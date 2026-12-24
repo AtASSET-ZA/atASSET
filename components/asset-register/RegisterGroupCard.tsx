@@ -1,3 +1,4 @@
+import RegisterWindow from './RegisterWindow';
 import type { MouseEventHandler, ReactNode } from 'react';
 import styles from '../../app/asset-register/page.module.css';
 import type {AssetGroup, AssetGroupPageEntry} from '../../lib/asset-groups-shared';
@@ -16,13 +17,16 @@ export function GroupAttentionPills({attention}: {attention: GroupAttention}) {
   </div>;
 }
 
-export function RegisterGroupList<T extends {id: string}>({entries, expandedIds, renderGroup, renderAsset}: {
+export function RegisterGroupList<T extends {id: string}>({entries, expandedIds, renderGroup, renderAsset, pinnedId}: {
   entries: AssetGroupPageEntry<T>[];
+  pinnedId?: string | null;
   expandedIds: ReadonlySet<string>;
   renderGroup: (group: AssetGroup, collapsed: boolean) => ReactNode;
   renderAsset: (asset: T, group: AssetGroup | null) => ReactNode;
 }) {
-  return <div className={styles.assetList}>{entries.map(entry => {
+  return <div className={styles.assetList}><RegisterWindow rows={entries} rowKey={entry => entry.key}
+    pinned={entry => Boolean(pinnedId && entry.assets.some(asset => asset.id === pinnedId))}
+    render={entry => {
     if (entry.kind === 'asset') return renderAsset(entry.asset, null);
     const {group} = entry;
     const expanded = expandedIds.has(group.id);
@@ -30,11 +34,12 @@ export function RegisterGroupList<T extends {id: string}>({entries, expandedIds,
       <div className={shared.groupCard+' '+styles.ownerGroupFrame}>
         {renderGroup(group, !expanded)}
         {expanded && <div id={'asset-group-members-'+group.id} className={shared.groupMembers+' '+styles.ownerGroupMembers}>
-          {entry.assets.map(asset => renderAsset(asset, group))}
+          <RegisterWindow rows={entry.assets} rowKey={asset => asset.id}
+            pinned={asset => asset.id === pinnedId} render={asset => renderAsset(asset, group)} />
         </div>}
       </div>
     </div>;
-  })}</div>;
+  }} /></div>;
 }
 
 export default function RegisterGroupCard({name, subtitle, preview, additionalAssetCount, collapsed, flagged, attention, rail, flagStatus, dropTarget,

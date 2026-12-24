@@ -1,3 +1,4 @@
+import { REGISTER_BATCH } from '../../../lib/register-pages';
 import {readDisposalSubmission, withDisposalDocuments, DisposalAttachmentError} from '../../../lib/disposal-attachment-save';
 import { isRegisterTypeChoice } from '../../../lib/valued-asset-type';
 import { editReplacementPrice } from '../../../lib/asset-edit-replacement';
@@ -36,6 +37,8 @@ import {
   createManualAssetRegisterItem,
   getAssetRegisterItemById,
   listAssetRegisterItems,
+  listAssetRegisterItemsForRegisters,
+  readRegisterPage,
   updateAssetRegisterItem,
   updateAssetRegisterItemFlag,
   updateAssetRegisterItemMedia,
@@ -554,6 +557,41 @@ async function readAssetRegister(request: NextRequest, userId: string) {
     return item ? NextResponse.json({ ok: true, item }) : NextResponse.json({ ok: false, error: 'Asset not found.' }, { status: 404 });
   }
   const scope = String(searchParams.get('scope') ?? '').trim().toLowerCase();
+  const batch = request.headers?.get?.('X-Register-Offset');
+  if (batch != null) {
+    const offset = Number(batch);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset % REGISTER_BATCH !== 0) {
+      return NextResponse.json({ok:false, error:'Invalid page.'}, {status:400});
+    }
+    const combined = scope === 'combined';
+    const id = combined ? '' : searchParams.get('registerId')?.trim() || (await getSelectedAssetRegister(userId)).id;
+    if (offset > 0) {
+      // Recheck ownership on every request without recomputing every register's
+      // totals and notification counts for subsequent batches.
+      const allowed = await getDb().query<{id:string}>(`
+        select id from public.asset_registers where user_id = $1 and ($2::text = '' or id::text = $2)
+      `, [userId, id]);
+      const page = await readRegisterPage(userId, allowed.rows.map(row => row.id), REGISTER_BATCH, offset);
+      const items = await attachOpenAssetAlerts(userId, page.items);
+      return NextResponse.json({ok:true, items, page:{offset, total:page.total, revision:page.revision}});
+    }
+
+    const registers = await listAssetRegisters(userId);
+    const selected = combined ? registers : registers.filter(register => register.id === id);
+    if (!selected.length) return NextResponse.json({ok:false, error:'Asset register not found.'}, {status:404});
+    const total = selected.reduce((sum, register) => sum + register.assetCount, 0);
+    const ids = selected.map(register => register.id);
+    const [rows, groups] = await Promise.all([
+      total > REGISTER_BATCH ? readRegisterPage(userId, ids, REGISTER_BATCH, 0)
+        : listAssetRegisterItemsForRegisters(userId, ids).then(items => ({items, total:items.length, revision:''})),
+      listAssetGroups(userId, combined ? undefined : id),
+    ]);
+    const items = await attachOpenAssetAlerts(userId, rows.items);
+    return NextResponse.json({
+      ok:true, items, registers, groups, register: combined ? undefined : selected[0],
+      combined, page:total > REGISTER_BATCH ? {offset, total:rows.total, revision:rows.revision} : undefined,
+    });
+  }
   if (scope === 'combined') {
     const registers = await listAssetRegisters(userId);
     if (!registers.length) {

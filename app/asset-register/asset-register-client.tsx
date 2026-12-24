@@ -1,4 +1,5 @@
 'use client';
+import { loadRegisterPages, type RegisterPage } from '../../lib/register-pages';
 import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
 import RegisterScope, { selectedRows, scopeLabel, type RegisterSelection } from '../../components/asset-register/RegisterScope';
 import { registerQuery } from '../../lib/register-search';
@@ -354,8 +355,9 @@ type AssetTransferReceipt = {
   recipientAccountType: 'owner_or_dealer' | 'dealer';
 };
 
+const registerCalendar = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Johannesburg'});
 function lifecycleToday(): string {
-  return new Date().toLocaleDateString('en-CA', {timeZone:'Africa/Johannesburg'});
+  return registerCalendar.format();
 }
 
 function createAcquisitionDraft(): AcquisitionDraft {
@@ -971,6 +973,8 @@ type AssetRegisterSummary = {
 
 type TransferReceipt = DisposalSummary & {assetId:string;title:string;serial:string};
 type AssetRegisterApiResponse = {
+  combined?: boolean;
+  page?: RegisterPage;
   transferred?: TransferReceipt[];
   ok: boolean;
   items?: RegisterAsset[];
@@ -2330,12 +2334,15 @@ function ReportSelect({ label, value, options, isOpen, disabled = false, onToggl
   );
 }
 
+const registerCurrency = new Intl.NumberFormat('en-ZA', {
+  style: 'currency',
+  currency: 'ZAR',
+  maximumFractionDigits: 0,
+});
+const usageFormatter = new Intl.NumberFormat('en-ZA', {maximumFractionDigits: 1});
+
 function money(value: number | null | undefined): string {
-  return new Intl.NumberFormat('en-ZA', {
-    style: 'currency',
-    currency: 'ZAR',
-    maximumFractionDigits: 0,
-  }).format(value || 0);
+  return registerCurrency.format(value || 0);
 }
 
 function dealerCorrectionActor(correction: DealerAssetCorrectionRequest): string {
@@ -4544,7 +4551,7 @@ function resolveLifeWorkedPercentForSave(nextValue: number | null, savedValue: n
 
 function formatUsagePercent(value: number): string {
   const rounded = Math.round(value * 10) / 10;
-  const formatted = rounded.toLocaleString('en-ZA', {maximumFractionDigits: 1});
+  const formatted = usageFormatter.format(rounded);
   return `${formatted}%`;
 }
 
@@ -4564,7 +4571,7 @@ function buildAssetUsageValue(asset: RegisterAsset): string {
     assetUsesPercentUsage(asset);
 
   if (asset.kind === 'vehicle') {
-    return hasHours ? `${hours.toLocaleString('en-ZA', {maximumFractionDigits: 1})} km${resolveAssetUsage(asset).estimated ? ' · Estimated' : ''}` : '—';
+    return hasHours ? `${usageFormatter.format(hours)} km${resolveAssetUsage(asset).estimated ? ' · Estimated' : ''}` : '—';
   }
 
   if (percent !== null && (usesPercentDepreciation || !hasHours)) {
@@ -4572,7 +4579,7 @@ function buildAssetUsageValue(asset: RegisterAsset): string {
   }
 
   if (hasHours) {
-    return `${hours.toLocaleString('en-ZA', {maximumFractionDigits: 1})} ${usageMetricLabel(usageMetric)}${resolveAssetUsage(asset).estimated ? ' · Estimated' : ''}`;
+    return `${usageFormatter.format(hours)} ${usageMetricLabel(usageMetric)}${resolveAssetUsage(asset).estimated ? ' · Estimated' : ''}`;
   }
 
   if (percent !== null) {
@@ -4643,8 +4650,19 @@ function normalizeCompactSearchText(value: unknown): string {
   return normalizeRegisterSearchText(value).replace(/\s+/g, '');
 }
 
-function buildSearchableText(asset: RegisterAsset): string {
+// Register edits replace the row. Object keys keep old values out of new
+// searches, including when the same ID is returned with different permissions.
+const searchTextByRow = new WeakMap<RegisterAsset, {day: string; text: string}>();
+function buildSearchableText(asset: RegisterAsset, day = lifecycleToday()): string {
+  const cached = searchTextByRow.get(asset);
+  if (cached?.day === day) return cached.text;
   const propertySize = asset.kind === 'property' ? readAssetPropertySize(asset) : '';
+  const insurance = readInsuranceStatusChoice(asset);
+  const finance = readFinanceStatusChoice(asset);
+  const licence = reportedLicenceStatus(asset, day);
+  const registration = readLicenseRegistrationNumber(asset);
+  const replacement = readAssetReplacementPriceExVat(asset);
+  const documents = assetDocuments(asset);
   const searchParts = [
     asset.title,
     asset.brandName,
@@ -4657,29 +4675,29 @@ function buildSearchableText(asset: RegisterAsset): string {
     getManualAssetNote(asset.note),
     asset.financeNote,
     readInsuranceNote(asset),
-    readLicenseRegistrationNumber(asset),
-    statusChoiceReportLabel(readFinanceStatusChoice(asset)),
-    statusChoiceReportLabel(readInsuranceStatusChoice(asset)),
-    licenceLabels[reportedLicenceStatus(asset)],
-    ...assetDocuments(asset).map((document) => document.fileName),
-    assetDocuments(asset).length ? 'documents paperwork invoice natis papers' : '',
-    readInsuranceStatusChoice(asset) === 'yes'
+    registration,
+    statusChoiceReportLabel(finance),
+    statusChoiceReportLabel(insurance),
+    licenceLabels[licence],
+    ...documents.map((document) => document.fileName),
+    documents.length ? 'documents paperwork invoice natis papers' : '',
+    insurance === 'yes'
       ? 'insured insurance'
-      : readInsuranceStatusChoice(asset) === 'no'
+      : insurance === 'no'
         ? 'not insured no insurance'
-        : readInsuranceStatusChoice(asset) === 'not_applicable'
+        : insurance === 'not_applicable'
           ? 'not applicable n/a insurance'
           : 'not sure unknown insurance',
-    readFinanceStatusChoice(asset) === 'yes' ? 'financed finance' : withoutActiveFinance(readFinanceStatusChoice(asset)) ? 'not financed no finance' : '',
-    reportedLicenceStatus(asset) === 'yes' ? 'licensed licence license registered' : readLicenseStatusChoice(asset) === 'no' ? 'not licensed no licence no license' : readLicenseStatusChoice(asset) === 'not_applicable' ? 'not applicable n/a licence license' : '',
+    finance === 'yes' ? 'financed finance' : withoutActiveFinance(finance) ? 'not financed no finance' : '',
+    licence === 'yes' ? 'licensed licence license registered' : readLicenseStatusChoice(asset) === 'no' ? 'not licensed no licence no license' : readLicenseStatusChoice(asset) === 'not_applicable' ? 'not applicable n/a licence license' : '',
     asset.tractorType,
     asset.drive,
     asset.cab,
     asset.yearModel ? String(asset.yearModel) : '',
     propertySize,
     asset.hours !== null && typeof asset.hours !== 'undefined' ? String(asset.hours) : '',
-    readAssetReplacementPriceExVat(asset) !== null ? String(readAssetReplacementPriceExVat(asset)) : '',
-    readAssetReplacementPriceExVat(asset) !== null ? `replacement price replacement value ${money(readAssetReplacementPriceExVat(asset) ?? 0)}` : 'replacement price not set',
+    replacement !== null ? String(replacement) : '',
+    replacement !== null ? `replacement price replacement value ${money(replacement ?? 0)}` : 'replacement price not set',
     getAssetUsageMetric(asset),
     asset.lifeWorkedPercent !== null && typeof asset.lifeWorkedPercent !== 'undefined' ? String(asset.lifeWorkedPercent) : '',
     buildAssetUsageMeta(asset),
@@ -4691,17 +4709,20 @@ function buildSearchableText(asset: RegisterAsset): string {
     .join(' ');
   const normalized = normalizeRegisterSearchText(searchParts);
   const compactSerial = normalizeCompactSearchText(asset.serialNumber);
-  const compactSearchParts = [compactSerial, normalizeCompactSearchText(readLicenseRegistrationNumber(asset)), normalizeCompactSearchText(asset.title), asset.serialNumber ? 'serial vin' : '', readLicenseRegistrationNumber(asset) ? 'registration reg' : ''].filter(Boolean).join(' ');
+  const compactSearchParts = [compactSerial, normalizeCompactSearchText(registration), normalizeCompactSearchText(asset.title), asset.serialNumber ? 'serial vin' : '', registration ? 'registration reg' : ''].filter(Boolean).join(' ');
 
-  return [normalized, compactSearchParts].filter(Boolean).join(' ');
+  const text = [normalized, compactSearchParts].filter(Boolean).join(' ');
+  searchTextByRow.set(asset, {day, text});
+  return text;
 }
 
 function matchRegisterAssets(rows: RegisterAsset[], query: ReturnType<typeof registerQuery>, groups?: Map<string, string>, includeValue = false) {
   const matching = query.statuses.reduce((list, key) => filterAssetsByRegisterFilter(list, key), rows);
   if (!query.hasTerms) return matching;
+  const day = lifecycleToday();
   return matching.filter(asset => {
     const value = includeValue ? ' ' + normalizeRegisterSearchText(money(asset.value)) + ' ' + String(asset.value ?? '') : '';
-    return query.matches(buildSearchableText(asset) + (groups?.get(asset.id) ?? '') + value);
+    return query.matches(buildSearchableText(asset, day) + (groups?.get(asset.id) ?? '') + value);
   });
 }
 
@@ -5550,6 +5571,39 @@ export default function AssetRegisterClient({
   const ownerFetch: typeof globalThis.fetch = desktopAccess
     ? async () => new Response(JSON.stringify({ ok: false, error: 'This action is managed by the account holder.' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
     : globalThis.fetch.bind(globalThis);
+  async function loadRegister(url: string, current: () => boolean): Promise<AssetRegisterApiResponse> {
+    const data = await loadRegisterPages<RegisterAsset, AssetRegisterApiResponse>(async offset => {
+      const response = await ownerFetch(url, {
+        cache: 'no-store', credentials: 'include',
+        headers: disposedMode ? undefined : { 'X-Register-Offset': String(offset) },
+      });
+      const batch = await response.json() as AssetRegisterApiResponse;
+      if (!response.ok || !batch.ok) throw new Error(batch.error || 'Failed to load asset register.');
+      return batch;
+    }, current);
+    if (!data.combined || !data.registers?.length || !data.items) return data;
+
+    // Restore register ordering and group-aware totals only after the last page.
+    const registers = data.registers;
+    const byRegister = new Map(registers.map(register => [register.id, {register, rows: [] as RegisterAsset[]}]));
+    for (const item of data.items) {
+      const source = byRegister.get(item.registerId ?? '');
+      if (!source) throw new Error('The register changed while loading. Please refresh.');
+      source.rows.push({...item, registerName: source.register.businessName,
+        registerIncludedInCombinedTotals: source.register.includeInCombinedTotals !== false});
+    }
+    const items = Array.from(byRegister.values()).flatMap(entry => entry.rows);
+    const groups = data.groups ?? [];
+    return {...data, items, register: {
+      id: COMBINED_REGISTER_ID, userId: registers[0].userId, businessName: 'Combined Asset Registers',
+      email: '', phone: '', addressLine1: 'All asset registers on this account', logoUrls: [],
+      showLogosOnRegister: false, isPrimary: false, isSelected: false, assetCount: items.length,
+      totalValue: registerValueForAssets(items, projectAssetGroupsToAssets(groups, items)),
+      totalReplacementPrice: registerValueForAssets(items.map(item => ({...item, value: item.replacementPriceExVat ?? 0})), groups),
+      createdAtIso: registers[0].createdAtIso,
+      updatedAtIso: registers.reduce((latest, entry) => entry.updatedAtIso > latest ? entry.updatedAtIso : latest, registers[0].updatedAtIso),
+    }};
+  }
   const valuesRestricted = Boolean(desktopAccess && !desktopAccess.data.permissions.viewValues);
   const hiddenValue = <span className={styles.restrictedValue} aria-label="Value restricted"><span aria-hidden="true">R ••• •••</span></span>;
   const [assets, setAssets] = useState<RegisterAsset[]>([]);
@@ -6499,7 +6553,7 @@ export default function AssetRegisterClient({
     setAssetGroupDropTargetId(null);
     if (!canDropAssetIntoGroup(assetId, targetGroup)) return;
 
-    const asset = assetGroupModalAssets.find((entry) => entry.id === assetId);
+    const asset = disposedMode ? assetGroupModalAssets.find(entry => entry.id === assetId) : assetsById.get(assetId);
     const sourceGroup = allAssetGroupMemberships.get(assetId)?.group ?? null;
     if (!asset) return;
 
@@ -7260,16 +7314,7 @@ export default function AssetRegisterClient({
         void loadAccountProfile();
 
         const registerUrl = registerDataUrl(requestedRegisterId);
-        const assetsResponse = await ownerFetch(registerUrl, {
-          cache: 'no-store',
-          credentials: 'include',
-        });
-
-        const assetsData = (await assetsResponse.json()) as AssetRegisterApiResponse;
-
-        if (!assetsResponse.ok || !assetsData.ok) {
-          throw new Error(assetsData.error ?? 'Failed to load asset register.');
-        }
+        const assetsData = await loadRegister(registerUrl, () => mounted && requestVersion === registerRequestVersion.current);
 
         if (!mounted || requestVersion !== registerRequestVersion.current) return;
 
@@ -7357,16 +7402,7 @@ export default function AssetRegisterClient({
       const requestedRegisterId = readRegisterIdFromLocation() || activeRegister?.id || activeRegisterId;
 
       const registerUrl = registerDataUrl(requestedRegisterId);
-      const assetsResponse = await ownerFetch(registerUrl, {
-        cache: 'no-store',
-        credentials: 'include',
-      });
-
-      const assetsData = (await assetsResponse.json()) as AssetRegisterApiResponse;
-
-      if (!assetsResponse.ok || !assetsData.ok) {
-        throw new Error(assetsData.error ?? 'Failed to refresh asset register.');
-      }
+      const assetsData = await loadRegister(registerUrl, () => requestVersion === registerRequestVersion.current);
 
       const loadedAssets = Array.isArray(assetsData.items)
         ? assetsData.items
@@ -8318,7 +8354,7 @@ export default function AssetRegisterClient({
     [assetGroups],
   );
   const assetGroupModalAssets = useMemo<AssetGroupModalAsset[]>(
-    () => [...assets.map((asset) => ({
+    () => !disposedMode && !isAssetGroupModalOpen ? [] : [...assets.map((asset) => ({
       id: asset.id,
       title: asset.title,
       registerId: asset.registerId,
@@ -8336,7 +8372,7 @@ export default function AssetRegisterClient({
       id, title: receipt.title, registerId: null, value: receipt.amount ?? 0, serialNumber: receipt.serial,
       sourceLabel: disposalDate(receipt), detailLine: 'Transferred to another account', notes: receipt.note,
     }))],
-    [assets, disposedMode, receiptRows],
+    [assets, disposedMode, receiptRows, isAssetGroupModalOpen],
   );
 
 
@@ -8658,6 +8694,22 @@ export default function AssetRegisterClient({
   }, [assetFilters, assetSort, registerFilterOptions]);
 
   const individualView = displayAssetGroups.length > 0 && assetLayout === 'individual';
+  // Warm the same cache used by interactive searches in short, interruptible
+  // batches. An immediate search still covers every row.
+  useEffect(() => {
+    if (assets.length < 100) return;
+    let index = 0;
+    let timer: number;
+    function warmSearch() {
+      const deadline = performance.now() + 6;
+      const day = lifecycleToday();
+      do { buildSearchableText(assets[index++], day); }
+      while (index < assets.length && performance.now() < deadline);
+      if (index < assets.length) timer = window.setTimeout(warmSearch, 0);
+    }
+    timer = window.setTimeout(warmSearch, 0);
+    return () => window.clearTimeout(timer);
+  }, [assets]);
   const searchMatchedAssets = useMemo(() => {
     const query = registerQuery(normalizeRegisterSearchText(searchTerm));
     if (!searchTerm.trim()) return assets;
@@ -8680,7 +8732,8 @@ export default function AssetRegisterClient({
     }
     return activeShareAssets;
   }, [directoryShareAssetIds, activeShareAssets]);
-  const activeExternalShareAssets = useMemo(() => externalRows.map(buildExternalShareAsset), [externalRows]);
+  const activeExternalShareAssets = useMemo(() => isRegisterShareModalOpen && assetShareDestination === 'outside'
+    ? externalRows.map(buildExternalShareAsset) : [], [externalRows, isRegisterShareModalOpen, assetShareDestination]);
   const hasResultsFilter = Boolean(searchTerm.trim() || assetFilters.length);
   function startRegisterSelection() {
     setRegisterSelection(hasResultsFilter ? {kind:'filtered', ids:filteredAssets.map(asset=>asset.id)} : {kind:'all'});
@@ -15961,7 +16014,7 @@ export default function AssetRegisterClient({
           {!isLoading && registerRows.length ? (
             filteredRegisterRows.length ? (
               <>
-                <RegisterGroupList entries={visiblePaginationEntries} expandedIds={expandedAssetGroupIds}
+                <RegisterGroupList pinnedId={expandedAssetId ?? draggingAssetId} entries={visiblePaginationEntries} expandedIds={expandedAssetGroupIds}
                   renderGroup={(group, isCollapsed) => {
                       const attention = umbrellaAttentionById.get(group.id);
                       const primaryAssetId = getAssetGroupPrimaryAssetId(group);

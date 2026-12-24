@@ -2657,6 +2657,29 @@ export async function listAssetRegisterItemsForRegisters(userId: string, registe
   return result.rows.map(mapAssetRegisterRow);
 }
 
+// Scope is resolved by the authenticated route. Read the revision and the
+// bounded set of full records in one PostgreSQL statement (one snapshot).
+export async function readRegisterPage(userId: string, registerIds: string[], limit: number, offset: number) {
+  const schema = await getAssetRegisterSchema();
+  const updated = resolveColumn(schema, 'updated_at', 'modified_at', 'updatedon');
+  const created = resolveColumn(schema, 'created_at');
+  const primary = updated && created ? `coalesce(${updated}, ${created})` : updated ?? created ?? 'id';
+  const where = `user_id = $1 and register_id = ANY($2::uuid[])
+    ${schema.columnNames.has('lifecycle_state') ? "and coalesce(lifecycle_state, 'active') = 'active'" : ''}`;
+  // xmin changes on row updates, even if the edit did not set updated_at.
+  // The uncorrelated subquery runs once, without fetching any photo or document data.
+  const result = await getDb().query<AssetRegisterRow & {page_revision: string; page_count: number}>(`
+    select ${buildSelectList(schema)},
+      (select count(*)::int from asset_register_items where ${where}) as page_count,
+      (select md5(string_agg(id::text || ':' || xmin::text, ',' order by id))
+         from asset_register_items where ${where}) as page_revision
+    from asset_register_items where ${where}
+    order by register_id, ${primary} desc nulls last${created ? ', ' + created + ' desc nulls last' : ''}, id desc
+    limit $3 offset $4
+  `, [userId, registerIds, limit, offset]);
+  return {items: result.rows.map(mapAssetRegisterRow), total: result.rows[0]?.page_count ?? 0, revision: result.rows[0]?.page_revision ?? ''};
+}
+
 export async function createManualAssetRegisterItem(
   userId: string,
   input: CreateManualAssetInput,

@@ -25,7 +25,7 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
     const page=await browser.newPage(), errors=[], mutations=[], movementUpdates=[];
     let device=null, movementConfirmed=false, movementFixed=false, failMovementSave=false, emptyPin=false;
     const title='Trailer & tank / #12 – 50%';
-    const message=`Hello atASSET, my ${title} already has a tracker. Could you check whether it can connect to atASSET? Please let me know what information you need.`;
+    const message=`Hi atASSET, I’d like to connect the tracker on my ${title}. Please check compatibility.`;
     page.on('pageerror',e=>errors.push(e.message));
     await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth});localStorage.setItem('aim4price.website-canvas.v2.intro','seen');});
     await page.setRequestInterception(true);
@@ -136,7 +136,14 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
     const whatsapp=new URL(hrefs[0]);assert.equal(whatsapp.origin,'https://wa.me');assert.equal(whatsapp.pathname,'/27625721650');assert.equal(whatsapp.searchParams.get('text'),message);
     const email=new URL(hrefs[1]);assert.equal(email.protocol,'mailto:');assert.equal(email.pathname,'hello@atasset.co.za');assert.equal(email.searchParams.get('body'),message);assert.equal(email.searchParams.get('subject'),`Tracker connection enquiry — ${title}`);assert.equal(hrefs[2],'tel:+27625721650');
     assert.equal(mutations.length,0,'Contact choices never mutate tracking');
-    assert.equal(await page.$eval('[data-tracking-options] h4',h=>h===document.activeElement),true,'Screen transition moves focus to its heading');
+    assert.equal(await page.$eval('[role="dialog"] h3', h => h.textContent), 'Connect an existing tracker');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.tagName),'TEXTAREA');
+    await page.keyboard.down('Control');await page.keyboard.press('End');await page.keyboard.up('Control');
+    await page.keyboard.type(' A & B');
+    const edited=await page.$$eval('[data-tracking-options] a',links=>links.map(a=>a.href));
+    assert.equal(new URL(edited[0]).searchParams.get('text'),message+' A & B');
+    assert.equal(new URL(edited[1]).searchParams.get('body'),message+' A & B');
     await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent.includes('WhatsApp')),true,'Contact buttons work with keyboard navigation');
     await assertFits('existing tracker');await page.screenshot({path:path.join(output,'existing-desktop.png')});
     await page.setViewport({width:390,height:844});assert(await page.$eval('[role="dialog"]',e=>e.scrollWidth<=e.clientWidth+1));await page.screenshot({path:path.join(output,'existing-mobile.png')});
@@ -148,11 +155,15 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
     await assertFits('phone preparation');
     await page.screenshot({path:path.join(output,'phone-desktop.png')});
     await click('Next');await assertFits('phone installation');await page.screenshot({path:path.join(output,'install-desktop.png')});
+    assert(await page.$('[aria-label="Scan to download atASSET Tracker"]'));
+    assert.deepEqual(mutations,[]);
     await click('Share app link');await page.waitForSelector('[data-tracker-install]');await page.click('[aria-label="Close Install Tracker"]');
     await click('Next');await assertFits('phone connection');
-    await click('Create pairing code');await page.waitForSelector('[data-tracker-pairing]');assert.deepEqual(mutations,['POST']);
+    await page.waitForSelector('[data-tracker-pairing]');assert.deepEqual(mutations,['POST']);
     await assertFits('pairing code');await page.screenshot({path:path.join(output,'pair-desktop.png')});await click('Back');await click('Back');await click('Back');await click('Use a tracking phone');await click('Next');await click('Next');assert(await page.$('[data-tracker-pairing]'),'Back navigation retains the pending pairing code');assert.deepEqual(mutations,['POST']);
     device={id:'paired-phone',name:'Equipment phone',status:'Connected',lastSeenAt:'2026-11-17T12:00:00Z',lastCapturedAt:'2026-11-17T11:59:00Z'};
+    await page.waitForSelector('[data-tracker-success]');await click('Done');
+    await page.waitForSelector('[data-tracker-connected]');
     await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('[data-tracker-connected]');assert.equal(await page.$('[data-tracking-options]'),null,'Connected phones open their controls directly');
     await page.waitForSelector('[data-tracker-connected] form, [data-tracker-connected] section h4');
     await assertFits('connected phone and automatic kilometres',[{width:1920,height:870},{width:1366,height:768}]);
@@ -261,7 +272,7 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
     await page.waitForSelector(position);
     assert.equal(await page.$eval(position + ' strong', el => el.textContent),'Set fixed location');
     assert.deepEqual(await actions(),['position','base']);
-    assert.deepEqual(errors,[]);console.log('PASS chooser, encoded contact messages, keyboard navigation, mobile overflow, phone requirements, app sharing, explicit pairing, connected controls, replacement and confirmed disconnect');
+    assert.deepEqual(errors,[]);console.log('PASS chooser, encoded contact messages, keyboard navigation, mobile overflow, phone requirements, app sharing, automatic pairing code and connection confirmation, connected controls, replacement and confirmed disconnect');
   } finally {
     if(browser)await browser.close();
     if(server&&server.exitCode===null){const stopped=new Promise(resolve=>server.once('exit',resolve));server.kill('SIGTERM');await stopped;}

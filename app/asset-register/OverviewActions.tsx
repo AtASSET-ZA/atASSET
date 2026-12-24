@@ -6,6 +6,7 @@ export type BudgetWarning = {id: string; assetId: string; status: 'warning' | 'o
 export type AssetActions = {
   estimate?: 'details' | 'update';
   suggestion: boolean;
+  correction?: {id: string; valuation: boolean; headline: string};
   open: (action: 'problem' | 'licence' | 'estimate' | 'suggestion', issueId: string) => void;
 };
 export type RegisterActions = {

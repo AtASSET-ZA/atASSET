@@ -180,7 +180,7 @@ test('overview routes every outstanding alert to the correct asset and never ack
     .map(fn => fn.getText(file)).join('\n'), {compilerOptions: {target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React}}).outputText;
   const links = [], calls = [];
   const [build, direct, clear] = new Function('window', 'maintenanceUnit', code+';return [buildOverviewItems, directAction, clearOverviewItem]')(
-    {location: {assign: url => links.push(url)}}, () => 'hours');
+    {location: {href:'https://example.org/asset-register?registerId=farm&action=dispose&convertedAssetId=old', assign: url => links.push(url)}}, () => 'hours');
   const asset = {id:'a&1', title:'Tractor', issueNoteStatuses:[{id:'p'}, {id:'p'}, {id:'q'}, {id:'read', notedAtIso:'yesterday'}],
     maintenanceAlerts:['due', 'overdue', 'cancelled', 'done'].map(computedStatus => ({
       id:computedStatus+'#1', computedStatus, currentUsage:0, dueUsage:10, maintenanceType:'service'
@@ -203,6 +203,11 @@ test('overview routes every outstanding alert to the correct asset and never ack
   assert.equal(direct(find('maintenance:due#1'), {...actions, owner:false}), null);
   assert.equal(direct(find('problem:q'), null), null);
   assert.equal(direct(find('note:n'), actions), null);
+  actions.byAsset.get(asset.id).correction = {id:'c', valuation:true, headline:'Review proposed replacement price'};
+  const correction = build([asset], [], actions).find(item => item.id === 'correction:c');
+  assert.equal(correction.area, 'Valuations');
+  direct(correction, actions)();
+  assert.equal(links.at(-1), '/asset-register?registerId=farm&assetId=a%261&action=review-update#asset-card-a%261');
   await assert.rejects(clear(find('budget:b&1')), /Review this update/);
   assert.equal(build([{...asset, issueNoteStatuses:[],latestIssueNoteStatus:{id:'old'}}],[]).some(i=>i.category==='problem'),false);
 });

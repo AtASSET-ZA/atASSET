@@ -92,3 +92,56 @@ test('Back and choosing the same type preserves answers for every manual option'
     assert.deepEqual(steps, ['identity', 2]);
   }
 });
+
+test('new acquisitions and existing assets use the same validation across all nine manual choices', () => {
+  const fn = name => {
+    const start = client.indexOf('function '+name+'(');
+    assert.notEqual(start,-1,name);
+    const indent = client.slice(client.lastIndexOf('\n',start)+1,start);
+    return client.slice(start,client.indexOf('\n'+indent+'}',start)+indent.length+2);
+  };
+  const draft = client.slice(client.indexOf('const initialAssetDraft:'),client.indexOf('const initialAssetStatusDraft:'));
+  const choose = client.slice(client.indexOf('onChoose={newlyAcquired => {')+'onChoose={'.length).split('}}\n')[0]+'}';
+  const compiled = ts.transpile([
+    draft, ...['createAcquisitionDraft','continueManualEntryFromAcquisitionChoice','selectManualAssetKind',
+      'assetKindSupportsLicensing','parseMoneyInput','parseRegisterValueInput','parseUsageAmountInput','validateAssetDetailsDraft'].map(fn),
+    'const choose = '+choose+';'
+  ].join('\n'), {target:ts.ScriptTarget.ES2022});
+  for (const acquired of [true,false]) for (const choice of ['equipment','vehicle','boat','property','tools','stock','livestock','manual','other']) {
+    const kind = choice === 'livestock' ? 'stock' : choice;
+    let acquisition, step, screen, row, notice;
+    const fields = {
+      assetFormKind:kind, editingAsset:null, hasManualAssetKindSelection:false,
+      assetStatusDraft:{insuredValueExVat:''}, lifecycleToday:()=> '2026-12-24',
+      licenceApplies:k=>['equipment','vehicle'].includes(k), setAssetStatusDraft(){},
+      setNewAssetAcquisitionDraft:update=>{acquisition=update({acquisitionDate:'2026-12-24'});},
+      setAcquisitionStep:v=>{screen=v;},setManualAssetStep:v=>{step=v;},
+      setChoosingCustomType(){},setIsAssetModalOpen(){},setHasManualAssetKindSelection(){},setAssetDetailsPage(){},
+      setAssetDraft:update=>{row=update(row);}, setNotice:v=>{notice=v;},
+      showUsageHoursField:['vehicle','equipment','boat'].includes(kind),showPercentUsageField:false,showLifeWorkedPercentField:false,
+      importPending:()=>false,getAssetSavedUsageReading:()=>null
+    };
+    const run = new Function(...Object.keys(fields),compiled+
+      'let assetDraft = {...initialAssetDraft}; return {assetDraft,choose,advance:continueManualEntryFromAcquisitionChoice,select:selectManualAssetKind,validate:validateAssetDetailsDraft};')(...Object.values(fields));
+    row=run.assetDraft;
+    run.choose(acquired);
+    assert.equal(acquisition.newlyAcquired, acquired);
+    if(acquired){assert.equal(screen,'details'); run.advance();}
+    assert.equal(step,1);
+    run.select(choice,true,'Generator');
+    Object.assign(run.assetDraft,row);
+    assert.equal(step,2);
+    assert.equal(row.kind,kind);
+    if(choice==='livestock')assert.equal(row.stockAssetSubtype,'livestock');
+    assert.equal(run.validate(true,'identity'),false);
+    assert.match(notice.message,/title/);
+    run.assetDraft.title='Sample '+choice;
+    assert.equal(run.validate(true,'identity'),true);
+    assert.equal(run.validate(true,'values'),false);
+    run.assetDraft.value='10 000';
+    assert.equal(run.validate(true,'values'),kind==='stock');
+    if(kind!=='stock')run.assetDraft.replacementPrice='12 000';
+    if(fields.showUsageHoursField)run.assetDraft.hours='0';
+    assert.equal(run.validate(),true,choice);
+  }
+});

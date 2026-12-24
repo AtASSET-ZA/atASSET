@@ -6853,7 +6853,16 @@ export default function AssetRegisterClient({
     const byAsset: RegisterActions['byAsset'] = new Map();
     const pending = new Set(pendingValueAssets);
     for (const asset of assets) {
+      const correction = actionableDealerCorrection(asset);
       byAsset.set(asset.id, {
+        correction: correction ? {
+          id: correction.id,
+          valuation: correction.replacementPriceChanged || correction.status === 'accepted',
+          headline: correction.status === 'accepted' ? 'Review valuation retry'
+            : correction.licenseRenewalDateChanged ? 'Review proposed licence renewal'
+            : correction.replacementPriceChanged ? 'Review proposed replacement price'
+            : 'Review proposed asset details',
+        } : undefined,
         estimate: !valuesRestricted && assetNeedsEstimateAttention(asset)
           ? asset.specsJson.automaticValuationStatus === 'needs_details' ? 'details' : 'update'
           : undefined,
@@ -8909,7 +8918,19 @@ export default function AssetRegisterClient({
     setCurrentPage(targetPage + 1);
     scrollToAssetCard(focusAssetId, true);
 
-    if (focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId) {
+    if (focusAction === 'review-update' && canUseOwnerOnlyAssetActions && !disposedMode) {
+      window.requestAnimationFrame(() => {
+        const banner = document.getElementById(`asset-correction-${focusAssetId}`);
+        const activity = banner?.closest('details');
+        if (!banner || !activity) {
+          setNotice({tone:'warning', message:'This proposed update is no longer available. Check the asset history.'});
+          return;
+        }
+        activity.open = true;
+        banner.focus({preventScroll:true});
+        banner.scrollIntoView({block:'center'});
+      });
+    } else if (focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId) {
       handleDeleteFromDialog(matchingAsset);
     } else if (!desktopAccess && shouldOpenMarketplaceModal && matchingAsset) {
       window.setTimeout(() => {
@@ -16878,7 +16899,7 @@ export default function AssetRegisterClient({
                               {dealerAssetCorrection && !canUseOwnerOnlyAssetActions && <p>{dealerCorrectionLabel}</p>}
                               {hasValueSuggestion && <div className={styles.partnerNoteBanner}><div className={styles.partnerNoteText}><strong>Value suggestion awaiting review</strong><p>The current asset value has not changed.</p></div><button className={styles.primaryButton} onClick={()=>setValueReviewAsset(asset)}>Review value</button></div>}
                               {dealerAssetCorrection && canUseOwnerOnlyAssetActions ? (
-                                <div className={`${styles.dealerCorrectionBanner} ${dealerCorrectionRevaluationAlert ? styles.dealerCorrectionBannerWarning : ''}`} role="status">
+                                <div id={`asset-correction-${asset.id}`} tabIndex={-1} className={`${styles.dealerCorrectionBanner} ${dealerCorrectionRevaluationAlert ? styles.dealerCorrectionBannerWarning : ''}`} role="status">
                                   <div className={styles.dealerCorrectionCopy}>
                                     <span className={styles.dealerCorrectionIcon} aria-hidden="true">{dealerCorrectionRevaluationAlert ? '!' : '✓'}</span>
                                     <div>

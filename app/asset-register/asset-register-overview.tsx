@@ -11,7 +11,7 @@ import registerStyles from './page.module.css';
 import RegisterUpdateCard from '../../components/asset-register/RegisterUpdateCard';
 import styles from './asset-register-overview.module.css';
 
-type OverviewCategory = 'problem' | 'maintenance' | 'licence' | 'note' | 'budget' | 'estimate' | 'suggestion';
+type OverviewCategory = 'problem' | 'maintenance' | 'licence' | 'note' | 'budget' | 'estimate' | 'suggestion' | 'correction';
 const areas = ['Maintenance', 'Financial', 'Paperwork', 'Valuations'] as const;
 type Area = typeof areas[number];
 type OverviewSection = 'needs_attention' | 'coming_up' | 'recent';
@@ -210,6 +210,12 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[], ac
     };
 
     const signals = actions?.byAsset.get(asset.id);
+    if (signals?.correction) {
+      const {id, valuation, headline} = signals.correction;
+      items.push({...base, id: 'correction:' + id, category: 'correction', area: valuation ? 'Valuations' : 'Paperwork',
+        section: 'needs_attention', status: 'Review needed', headline, detail: headline,
+        meta: '', sortPriority: 2, sortTime: 0});
+    }
     if (signals?.estimate) {
       const needsDetails = signals.estimate === 'details';
       items.push({...base, id: 'estimate:' + asset.id, category: 'estimate', area: 'Valuations',
@@ -362,7 +368,7 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[], ac
 }
 
 async function clearOverviewItem(item: OverviewItem): Promise<void> {
-  if (item.category === 'estimate' || item.category === 'suggestion' || item.category === 'budget') {
+  if (item.category === 'correction' || item.category === 'estimate' || item.category === 'suggestion' || item.category === 'budget') {
     throw new Error('Review this update in the asset register.');
   }
   const sourceId = encodeURIComponent(item.id.slice(item.id.indexOf(':') + 1));
@@ -394,6 +400,7 @@ function directAction(item: OverviewItem, actions: RegisterActions | null): (() 
   if (!asset) return null;
   const id = item.id.slice(item.id.indexOf(':') + 1);
   const category = item.category;
+  if (category === 'correction') return () => window.location.assign(buildAssetHref(item.assetId, true));
   if (category === 'budget' && actions?.owner) {
     return () => window.location.assign('/budgets?' + new URLSearchParams({budgetId: id}));
   }
@@ -433,9 +440,11 @@ function assetsViewIcon() {
   );
 }
 
-function buildAssetHref(assetId: string): string {
+function buildAssetHref(assetId: string, review = false): string {
   const url = new URL(window.location.href);
+  for (const key of ['convertedAssetId', 'focusAssetId', 'action', 'assetAction', 'valueReview', 'replacementReview']) url.searchParams.delete(key);
   url.searchParams.set('assetId', assetId);
+  if (review) url.searchParams.set('action', 'review-update');
   url.hash = `asset-card-${encodeURIComponent(assetId)}`;
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -730,7 +739,7 @@ export default function AssetRegisterOverview() {
 
       {activeView === 'overview' ? (
         <section className={styles.overview} aria-label="Asset Register overview">
-          <p className={styles.overviewHint}>Open an item to review it. Use Details to read or acknowledge a reminder.</p>
+          <p className={styles.overviewHint}>Open an item to review it. Acknowledging a reminder keeps the scheduled work open.</p>
           {clearError ? <p className={styles.actionError} role="alert">{clearError}</p> : null}
           <span className={styles.screenReaderStatus} role="status">{clearMessage}</span>
           {actions?.owner && actions.budgetState === 'error' && (
@@ -780,7 +789,7 @@ export default function AssetRegisterOverview() {
                     return <RegisterUpdateCard key={JSON.stringify([item.assetId, item.id])} category={item.category} title={item.assetTitle}
                       preview={[overviewPreview(item), item.meta, context].filter(Boolean).join(' · ')}
                       openLabel={`Open ${item.headline} for ${item.assetTitle}`}
-                      navigates={!!open && (item.category === 'budget' || item.category === 'maintenance')}
+                      navigates={!!open && (item.category === 'correction' || item.category === 'budget' || item.category === 'maintenance')}
                       onOpen={open ?? details}
                       removal={open && reminder ? <button type="button" className={styles.detailsButton}
                         aria-label={`Details for ${item.headline} on ${item.assetTitle}`} onClick={details}>Details</button> : undefined} />;

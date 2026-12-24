@@ -7,6 +7,7 @@ import shared from '../../app/leads/shared-assets.module.css';
 import documents from '../../app/documents/page.module.css';
 
 const categories = {
+  correction: {tone:overview.categoryNote, path:'M4 4h10M4 9h7M4 14h4M11 20l1-5 8-8 3 3-8 8z'},
   budget: {tone:overview.categoryProblem, path:'M3 6h18v13H3zM3 10h18M7 15h4'},
   estimate: {tone:overview.categoryLicence, path:'M3 18 10 11 14 15 21 5M14 5H21V12'},
   suggestion: {tone:overview.categoryNote, path:'M3 3h9l9 9-9 9-9-9zM7 7h1v1H7z'},

@@ -49,6 +49,10 @@ test('Discovery cleans generated names and keeps meaningful equipment identifier
   assert.equal(discoveryTitle('2,5-Cube Unknown Damscoop', '2.5-Cube Dam Scoop', 'Equipment'), '2.5-Cube Dam Scoop');
   assert.equal(discoveryTitle('Unknown', '2,5-Cube Unknown Damscoop 2.5-Cube Dam Scoop', 'Equipment'), '2.5-Cube Dam Scoop');
   assert.equal(discoveryTitle('New Holland', 'New Holland TS90', 'Tractors'), 'New Holland TS90');
+  assert.equal(discoveryTitle('Claas', 'Unknown', 'Balers'), 'Claas · Balers');
+  assert.equal(discoveryTitle('Toyota', 'Toyota', 'Bakkies'), 'Toyota · Bakkies');
+  assert.equal(advertTitle({title:'Equipment', brand:'Toyota', model:'Hilux', type:'Bakkies'}), 'Toyota Hilux');
+  assert.equal(advertTitle({title:'2015 Claas', year:'2015', brand:'Claas', model:'Unknown', type:'Balers'}), '2015 Claas · Balers');
   assert.equal(discoveryTitle('Claas', 'Axion 850', 'Tractors'), 'Claas Axion 850');
   assert.equal(advertTitle({title:'Specs-based valuation', brand:'Toyota', model:'Hilux', type:'Bakkies'}), 'Toyota Hilux');
 });
@@ -487,6 +491,10 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     assert.equal(filtered.adverts[0].status,'sold');
     assert.equal(filtered.adverts[0].priceExVat,50000);
     assert.equal(filtered.adverts[0].marketplaceHref,null);
+    await db.exec("update marketplace_listings set title='PRIVATE NAME 3 Ton Tip Trailer' where title='Trailer'");
+    const publicArchive = await recent.listRecentMarketplaceAdverts({status:'historical',search:'Trailer'});
+    assert.deepEqual(publicArchive.adverts.map(ad => ad.title), ['Tip Trailer']);
+    assert.ok(!JSON.stringify(publicArchive).includes('PRIVATE NAME'));
     const active = await recent.listRecentMarketplaceAdverts({period:'2026',status:'available'});
     assert.deepEqual(active.adverts.map(ad => ad.status),['available']);
     const searched = await recent.listRecentMarketplaceAdverts({period:'2026',status:'historical',search:'Trailer',identityVisible:true,viewerUserId:'viewer'});
@@ -627,4 +635,22 @@ test('Discovery changes require unique asset IDs, explicit booleans and supporte
     {ids,visible:'false'},{ids,publicPreview:1},{ids,interests:['Hire','Hire']},{ids,interests:['Other']}]) {
     assert.equal(validChange(change),false);
   }
+});
+
+test('only owners receive valuation inputs and exact comparisons', () => {
+  const { buildMarketplaceListing } = load('marketplace-db', null, '\nexports.buildMarketplaceListing = buildMarketplaceListing;');
+  const row = { id:'asset', user_id:'owner', title:'Tractor', selected_value_ex_vat:123456,
+    marketplace_price_ex_vat:100000, realistic_selling_assessment:{priceExVat:112233, assessedAt:'2026-01-01', needsReview:false} };
+  for (const options of [{}, {viewerUserId:'buyer', exposeContact:true}, {listingSnapshot:true}]) {
+    const listing = buildMarketplaceListing(row, options);
+    assert.equal(listing.askingPriceExVat,100000);
+    assert.equal(listing.dealRating,'fair');
+    for (const key of ['aim4priceValueExVat','realisticSellingPriceExVat','sellingPriceAssessedAt','sellingPriceNeedsReview','dealRatingPercentDiff']) {
+      assert.ok(!(key in listing), key);
+    }
+    assert.doesNotMatch(JSON.stringify(listing), /123456|112233/);
+  }
+  assert.equal(buildMarketplaceListing({...row, marketplace_price_ex_vat:null}, {}).askingPriceExVat,0);
+  assert.equal(buildMarketplaceListing({...row, marketplace_show_deal_rating:false}, {}).dealRating,'none');
+  assert.equal(buildMarketplaceListing(row,{viewerUserId:'owner'}).aim4priceValueExVat,123456);
 });

@@ -717,6 +717,9 @@ function getListingDealRating(listing: MarketplaceListing): MarketplaceDealRatin
     return 'none';
   }
 
+  if (listing.aim4priceValueExVat == null && listing.realisticSellingPriceExVat == null) {
+    return listing.dealRating ?? 'none';
+  }
   return calculateMarketplaceDealRating({...listing, isManualEquipment:isManualMarketplaceListing(listing)}).rating;
 }
 
@@ -753,7 +756,10 @@ function DealRatingBadge({
   if (listing.showDealRating === false) return null;
 
   const rating = getListingDealRating(listing);
-  const comparison = marketplaceDealComparison(listing);
+  const comparison = marketplaceDealComparison(listing) ?? (rating === 'none' ? null : {
+    label: getDealRatingLabel(rating),
+    difference: 'Based on the atASSET estimate',
+  });
   if (!comparison && variant === 'modal') return null;
 
   return (

@@ -307,10 +307,23 @@ const RECENT_ADVERTS_CTE = `
         'Equipment'
       ) as type_label,
       coalesce(nullif(trim(brand.name), ''), '') as taxonomy_brand_name,
-      coalesce(nullif(trim(model.model_name), ''), '') as taxonomy_model_name,
+      coalesce(nullif(trim(model.model_name), ''), nullif(trim(to_jsonb(model)->>'display_name'), ''), '') as taxonomy_model_name,
       coalesce(
         ${basicAssetFamilySql("listing.specs_json", 'label')},
         nullif(trim(family.family_label), ''),
+        -- Older ads lack family IDs. Only return fixed equipment labels,
+        -- never the original free text, including in search and filters.
+        case
+          when listing.title ~* '\\mtip(ping|per)? trailer(s)?\\M' then 'Tip Trailer'
+          when listing.title ~* '\\mtrailers?\\M' then 'Trailer'
+          when listing.title ~* '\\mslashers?\\M' then 'Slasher'
+          when listing.title ~* '\\mbalers?\\M' then 'Baler'
+          when listing.title ~* '\\m(tractor|trekker)s?\\M' then 'Tractor'
+          when listing.title ~* '\\m(generator|genset)s?\\M' then 'Generator'
+          when listing.title ~* '\\m(combine harvester|combine|harvester)s?\\M' then 'Harvester'
+          when listing.title ~* '\\m(excavator)s?\\M' then 'Excavator'
+          when listing.title ~* '\\m(dam scoop|damscoop)s?\\M' then 'Dam Scoop'
+        end,
         nullif(trim(sector.sector_label), ''),
         'Equipment'
       ) as taxonomy_type_label,

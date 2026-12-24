@@ -24,17 +24,27 @@ function equipmentName(value: string): string {
 
 export function discoveryTitle(brand: string, model: string, fallback: string): string {
   const make = knownDetail(brand);
-  const name = knownDetail(model);
+  const name = equipmentName(knownDetail(model));
+  const type = equipmentName(knownDetail(fallback));
+  if (make && (!name || name.toLowerCase() === make.toLowerCase())) {
+    if (!type || /^(asset|equipment)$/i.test(type) || type.toLowerCase() === make.toLowerCase()) return make;
+    return type.toLowerCase().startsWith(make.toLowerCase() + ' ') ? type : `${make} · ${type}`;
+  }
   const includesMake = name.toLowerCase().startsWith(make.toLowerCase() + ' ')
     || name.toLowerCase() === make.toLowerCase();
-  return equipmentName(includesMake ? name : `${make} ${name}`) || equipmentName(knownDetail(fallback)) || 'Asset';
+  return equipmentName(includesMake ? name : `${make} ${name}`) || type || 'Asset';
 }
 
 export function advertTitle(advert: { title: string; brand: string; model: string; type: string; year: string; usage: string; condition: string }): string {
   const title = knownDetail((advert.title || '').replace(/^year\s+(?:unknown|not saved)\b\s*[-:·]?\s*/i, ''));
   if (!title) return discoveryTitle(advert.brand, advert.model, advert.type);
   const [name, ...details] = title.split(/\s*[·•]\s*/);
-  const displayName = equipmentName(name) || discoveryTitle(advert.brand, advert.model, advert.type);
+  const year = knownDetail(advert.year);
+  const prefix = year && name.startsWith(year + ' ') ? year + ' ' : '';
+  const base = equipmentName(name.slice(prefix.length));
+  const generic = !base || /^(asset|equipment|atasset listing)$/i.test(base)
+    || [advert.brand, advert.type, advert.model].some(part => knownDetail(part).toLowerCase() === base.toLowerCase());
+  const displayName = prefix + (generic ? discoveryTitle(advert.brand, advert.model, advert.type) : base);
   if (!details.length) return displayName;
   // Older advert titles copied the fact values into a dot-separated suffix.
   const comparable = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();

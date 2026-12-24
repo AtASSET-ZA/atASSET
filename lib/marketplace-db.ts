@@ -484,7 +484,7 @@ async function createMarketplaceListingSnapshot(
       assetId,
       title,
       description,
-      Math.round(asNumber(pick(row, ['marketplace_price_ex_vat', 'selected_value_ex_vat', 'value']), 0)),
+      Math.round(asNumber(row.marketplace_price_ex_vat, 0)),
       asText(pick(row, ['marketplace_province'])) || asText(row.profile_province) || null,
       asText(pick(row, ['marketplace_area'])) || asText(row.profile_location) || asText(row.profile_town_city) || null,
       asText(pick(row, ['marketplace_seller_name'])) || asText(row.profile_name) || asText(row.profile_business_name) || 'atASSET seller',
@@ -552,9 +552,6 @@ function buildMarketplaceListing(
         'marketplace_price_ex_vat',
         'asking_price_ex_vat',
         'listing_price_ex_vat',
-        'selected_value_ex_vat',
-        'value',
-        'saved_value_ex_vat',
       ]),
       0,
     ),
@@ -616,6 +613,9 @@ function buildMarketplaceListing(
     },
   );
 
+  const canManage = Boolean(options.viewerUserId && options.viewerUserId === asText(row.user_id));
+  const showDealRating = (pick(row, ['marketplace_show_deal_rating']) ?? specs.showDealRating) !== false;
+
   return {
     id: listingSnapshot ? asText(row.id) : `asset-${assetId}`,
     sourceAssetId: listingSnapshot ? undefined : assetId,
@@ -650,13 +650,17 @@ function buildMarketplaceListing(
     advertisedPriceExVat: askingPriceExVat,
     priceExVat: askingPriceExVat,
     price: askingPriceExVat,
-    aim4priceValueExVat: aim4priceValueExVat > 0 ? aim4priceValueExVat : undefined,
-    realisticSellingPriceExVat: assessment?.priceExVat,
-    sellingPriceNeedsReview: assessment?.needsReview,
-    sellingPriceAssessedAt: assessment?.assessedAt,
-    dealRating: dealRating.rating,
-    dealRatingPercentDiff: dealRating.percentDiff,
-    showDealRating: (pick(row, ['marketplace_show_deal_rating']) ?? specs.showDealRating) !== false,
+    // Contact access does not grant access to the seller's valuation.
+    // Even the exact percentage can reveal the benchmark from the asking price.
+    ...(canManage ? {
+      aim4priceValueExVat: aim4priceValueExVat > 0 ? aim4priceValueExVat : undefined,
+      realisticSellingPriceExVat: assessment?.priceExVat,
+      sellingPriceNeedsReview: assessment?.needsReview,
+      sellingPriceAssessedAt: assessment?.assessedAt,
+      dealRatingPercentDiff: dealRating.percentDiff,
+    } : {}),
+    dealRating: showDealRating ? dealRating.rating : 'none',
+    showDealRating,
     imageSrc: imageUrls[0] ?? '',
     imageUrls,
     sectorKey,
@@ -668,7 +672,7 @@ function buildMarketplaceListing(
     conditionLabel: details.condition || undefined,
     publishedBy: 'asset-register',
     assetKind: assetKind || undefined,
-    canManage: Boolean(options.viewerUserId && options.viewerUserId === asText(row.user_id)),
+    canManage,
     adBrand: adBrand ?? undefined,
   };
 }
@@ -837,9 +841,6 @@ export async function publishAssetRegisterItemToMarketplace(input: {
         'marketplace_price_ex_vat',
         'asking_price_ex_vat',
         'listing_price_ex_vat',
-        'selected_value_ex_vat',
-        'value',
-        'saved_value_ex_vat',
       ]),
       0,
     ),

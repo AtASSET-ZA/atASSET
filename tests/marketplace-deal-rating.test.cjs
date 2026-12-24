@@ -53,8 +53,9 @@ test('visible badges and filter ratings agree; hidden ratings stay unclassified'
   const React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const source = fs.readFileSync('app/marketplace/marketplace-client.tsx', 'utf8');
   const ast = ts.createSourceFile('client.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const names = new Set(['getListingDealRating', 'getDealRatingToneClass', 'DealRatingBadge']);
-  const functions = ast.statements.filter(n => ts.isFunctionDeclaration(n) && names.has(n.name?.text)).map(n => n.getText(ast)).join('\n');
+  const names = new Set(['getListingDealRating', 'getDealRatingToneClass', 'getDealRatingLabel', 'getDealRatingOption', 'DealRatingBadge']);
+  const functions = ast.statements.filter(n => (ts.isFunctionDeclaration(n) && names.has(n.name?.text))
+    || (ts.isVariableStatement(n) && n.declarationList.declarations[0].name.getText(ast) === 'DEAL_RATING_OPTIONS')).map(n => n.getText(ast)).join('\n');
   const code = ts.transpileModule(functions, { compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText;
   const styles = new Proxy({}, { get: (_, key) => key });
   const ui = new Function('React', 'styles', 'marketplaceDealComparison', 'calculateMarketplaceDealRating', 'isManualMarketplaceListing', `${code}; return { DealRatingBadge, getListingDealRating };`)(React, styles, marketplaceDealComparison, calculateMarketplaceDealRating, () => false);
@@ -69,5 +70,9 @@ test('visible badges and filter ratings agree; hidden ratings stay unclassified'
     assert.equal(render({ ...listing, showDealRating: false }), '');
     assert.equal(ui.getListingDealRating({ ...listing, showDealRating: false }), 'none');
   }
+  const guest = { askingPriceExVat: 100000, dealRating: 'great' };
+  assert.equal(ui.getListingDealRating(guest), 'great');
+  assert.match(render(guest), /Good value/);
+  assert.doesNotMatch(render(guest), /%/);
   assert.match(render({ askingPriceExVat: 100000 }), /No rating/);
 });

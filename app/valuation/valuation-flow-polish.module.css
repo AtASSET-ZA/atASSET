@@ -316,6 +316,14 @@
   line-height: 1.28;
 }
 
+.familyOptionCopy small {
+  color: var(--app-text, #385748);
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 550;
+  line-height: 1.3;
+}
+
 .familyEmptyState {
   display: grid;
   min-height: 12rem;

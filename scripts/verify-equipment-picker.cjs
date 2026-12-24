@@ -128,29 +128,37 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>{
    const choices=document.getElementById('choices');
    choices.replaceChildren();
-   for(const [key,label,aliases,group] of [
-     ['rotary_tiller','Tiller - Rotary','rotavator','Soil Preparation'],
-     ['orchard_vineyard_tractor','Tractor - Orchard & Vineyard','orchard tractor|vineyard tractor|narrow tractor|wingerdtrekker|boordtrekker|orchard_vineyard_tractor','Tractors'],
-     ['field_cultivator','Tiller - Tine (Field Cultivator)','ghrop|tine tiller|field cultivator','Soil Preparation'],
+   for(const [key,label,aliases,group,familyDescription] of [
+     ['rotary_tiller','Tiller - Rotary','rotavator','Soil Preparation','Rotary Tiller'],
+     ['orchard_vineyard_tractor','Tractor - Orchard & Vineyard','orchard tractor|vineyard tractor|narrow tractor|wingerdtrekker|boordtrekker|orchard_vineyard_tractor','Tractors','Orchard & Vineyard Tractor'],
+     ['field_cultivator','Tiller - Tine (Field Cultivator)','ghrop|tine tiller|field cultivator','Soil Preparation','Field Cultivator'],
+     ['round_baler','Baler - Round','Round Baler|rondebaler|rolbaler|round bale press','Hay','Round Baler'],
+     ['tractor_front_loader','Loader - Tractor Front End','Tractor Front Loader|voorlaaier|trekkerlaaier|trekker voorlaaier','Loaders','Tractor Front Loader'],
    ]){
      const b=document.createElement('button');
-     Object.assign(b.dataset,{familyLabel:label,familyAliases:aliases,familyGroup:group});
+     Object.assign(b.dataset,{familyLabel:label,familyAliases:aliases,familyGroup:group,familyDescription});
      b.append(document.createElement('span'));
      b.firstChild.textContent=label;
      b.onclick=()=>{window.selectedFamily=key;document.getElementById('trigger').setAttribute('aria-expanded','false')};
      choices.append(b);
    }
  });
- for(const [term,expected] of [['ghrop','field_cultivator'],['boord trekker','orchard_vineyard_tractor']]){
+ for(const [term,expected,title,description] of [
+   ['ghrop','field_cultivator','Ghrop','Field Cultivator'],
+   ['boord trekker','orchard_vineyard_tractor','Boordtrekker','Orchard & Vineyard Tractor'],
+   ['baler - round','round_baler','Baler - Round','Round Baler'],
+   ['rolbaler','round_baler','Rolbaler','Round Baler'],
+   ['voorlaaier','tractor_front_loader','Voorlaaier','Tractor Front Loader'],
+   ['trekker voorlaaier','tractor_front_loader','Trekker Voorlaaier','Tractor Front Loader'],
+ ]){
+   await page.evaluate(()=>{window.selectedFamily=null});
    await page.click('#trigger');
    await page.waitForFunction(()=>document.activeElement?.matches('[role=dialog] input[type=search]'));
    await page.keyboard.type(term);
    assert.equal(await page.$eval('[role=dialog] input[type=search]',el=>el.value),term);
-   await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] button strong').length===1);
-   const title = await page.$eval('[role=dialog] button strong', el => el.textContent);
-   assert.equal(title, term === 'ghrop' ? 'Ghrop' : 'Boordtrekker');
-   assert.equal(await page.$('[role=dialog] button strong + small'), null);
-   await page.click('[role=dialog] button strong');
+   await page.waitForFunction(name=>document.querySelector('[role=dialog] button strong')?.textContent===name,{},title);
+   assert.equal(await page.$eval('[role=dialog] button strong + small', el => el.textContent),description);
+   await page.click('[role=dialog] button strong + small');
    await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
    assert.equal(await page.evaluate(()=>window.selectedFamily),expected);
  }

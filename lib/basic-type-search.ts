@@ -72,8 +72,7 @@ export function createBasicPickerSearch<T>(
   options: T[],
   describe: (option: T) => BasicType & { group?: string },
 ) {
-  const counts = new Map<string, number>();
-  const rows = options.flatMap(option => {
+  const choices = options.flatMap(option => {
     const { label, aliases, group } = describe(option);
     const seen = new Set<string>();
     return [label, ...aliases].flatMap((raw, index) => {
@@ -82,17 +81,13 @@ export function createBasicPickerSearch<T>(
       // Internal catalogue keys remain searchable through the family index.
       if (!name || (index && name.includes('_')) || seen.has(key)) return [];
       seen.add(key);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
       const title = index ? name.replace(/\b[a-z]/g, c => c.toUpperCase()) : label;
-      return [{ option, title, key, label, group, isAlias: index !== 0 }];
+      return [{ option, label: title, group }];
     });
   });
-  const choices = rows.map(({ option, title, key, label, group, isAlias }) => ({
-    option, title, group,
-    label: isAlias && counts.get(key)! > 1 ? `${title} (${label})` : title,
-  }));
+  // The English family name on the second line distinguishes shared aliases.
   const byName = createBasicTypeSearch(choices, row => ({
-    label: row.title, aliases: [], group: row.group,
+    label: row.label, aliases: [], group: row.group,
   }));
   const byFamily = createBasicTypeSearch(options, describe);
   return (query: string): { option: T; label: string }[] => {

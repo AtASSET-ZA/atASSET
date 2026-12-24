@@ -34,8 +34,13 @@ test('average review is independent of meter estimates and maintenance for both 
    for(const label of ['Per day','Per month','Per year','High confidence','Confirm','Edit average'])assert.ok(html.includes(label));
    assert.doesNotMatch(html,/maintenance|forecast|checkup|service|role="switch"/i);
    const empty=render({rate:undefined});
-   assert.match(empty,/Record meter reading/);
-   assert.match(empty,/Enter expected usage/);
+   assert.doesNotMatch(empty,/Record meter reading|Enter expected usage|How would you like/);
+   assert.match(empty,new RegExp((metric==='hours'?'Hours':'Kilometres')+' per working day'));
+   assert.equal((empty.match(/aria-pressed="true"/g)||[]).length,5);
+   assert.match(empty,/role="switch"/);
+   assert.match(empty,/>Save</);
+   assert.match(render({rate:{...rate,date:'2000-01-01'}}),/Working days/);
+   assert.match(render({rate:{...rate,unstable:true}}),/Working days/);
    assert.doesNotMatch(render({rate:{...rate,count:2}}),/>Confirm</);
    assert.match(render({settings:{suggestions:[],plan:{daily:8,days:[1,2,3,4,5],metric,until:''}}}),/Per working day/);
  }

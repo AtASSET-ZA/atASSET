@@ -18666,7 +18666,7 @@ export default function AssetRegisterClient({
                 <AssetAverageUsage key={editingAsset.id + assetSettingsView} assetId={editingAsset.id}
                   estimates={assetSettingsView === 'meterEstimates'} onClose={closeAssetSettingsModal}
                   onEstimates={() => setAssetSettingsView('meterEstimates')}
-                  onRecord={() => isSavedAim4priceAsset(editingAsset) ? openAssetSettingsUsageView() : openUpdater(editingAsset, 'usage')}/>
+                  onBack={goBackFromAssetSettingsSubView}/>
               ) : null}
 
               {assetSettingsView === 'tracking' && editingAsset ? <AssetTrackingPanel key={editingAsset.id} assetId={editingAsset.id} assetTitle={editingAsset.title} onBack={goBackFromAssetSettingsSubView}/> : null}

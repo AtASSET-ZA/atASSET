@@ -9,7 +9,7 @@ type Props = {
 export default function AssetPhotoNotice({ className, shared, upload }: Props) {
   return (
     <div className={`${className} ${styles.frame}`} data-upload={upload || undefined}>
-      <div className={styles.panel}>
+      <div className={styles.panel} data-photo-notice>
         <div className={styles.message}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="3" />

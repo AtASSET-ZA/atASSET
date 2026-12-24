@@ -572,7 +572,7 @@ const root=path.resolve(__dirname,'..');
  await checkFoldedLayout(triggerFor('Tractor B'));
  await selectView('Licensing view','Tractor A');
  await page.waitForSelector('#asset-empty [data-detail-icon="serial"]');
- assert.match(await page.$eval('#asset-empty',e=>e.textContent),/No shared photos/);
+ assert.match(await page.$eval('#asset-empty [data-photo-notice]',e=>e.textContent),/No photos available.*No photos have been shared/);
  assert.equal(await page.$eval('#asset-empty [data-detail-icon="serial"]',i=>i.parentElement.nextElementSibling.textContent),'Not recorded');
  await selectView('Licensing view','Tractor B');
  await page.waitForSelector('#asset-saved [data-detail-icon="registration"]');
@@ -754,8 +754,8 @@ const root=path.resolve(__dirname,'..');
  assert.equal(sizes.length,3);
  assert.ok(sizes.every(size=>size.width>=9 && size.height>=3.19 && Math.abs(size.width-sizes[0].width)<.05),'Standard full-size card actions: '+JSON.stringify(sizes));
  await selectView('Licensing view','John Deere 5075E');
- await page.waitForSelector('#asset-tractor [data-detail-icon="cube"]');
- assert.match(await page.$eval('#asset-tractor [role="img"]',node=>node.textContent),/Tractors/);
+ await page.waitForSelector('#asset-tractor [data-photo-notice] svg');
+ assert.match(await page.$eval('#asset-tractor [data-photo-notice] strong',node=>node.innerText),/No photos available/);
  await page.click('#asset-tractor button[class*="previewUploadPill"]');
  const picker='input[aria-label="Choose asset photos"]';
  await page.waitForSelector(picker);
@@ -1564,18 +1564,24 @@ const root=path.resolve(__dirname,'..');
  assert.equal(await page.$('[data-finance-photo] button'),null,'Document upload does not grant photo upload');
  await page.evaluate(()=>ReactDOM.flushSync(()=>window.renderEmptyFinance(false,['addPhotos'])));
  await page.waitForSelector('[data-finance-photo] button');
- assert.ok(await page.$('[data-finance-photo] [data-detail-icon="cube"]'));
- assert.match(await page.$eval('[data-finance-photo]',el=>el.innerText),/Tractors/i);
+ assert.ok(await page.$('[data-finance-photo] [data-photo-notice] svg'));
+ assert.match(await page.$eval('[data-finance-photo] [data-photo-notice] strong',el=>el.innerText),/No photos available/);
  for (const width of [1440,820,390,320]) {
    await page.setViewport({width,height:950});
    const fits=await page.$eval('[data-finance-photo]',el=>{
-     const frame=el.getBoundingClientRect(), cube=el.querySelector('svg').getBoundingClientRect();
-     const badge=el.querySelector('[role="img"] span').getBoundingClientRect();
+     const frame=el.getBoundingClientRect();
+     const notice=el.querySelector('[data-photo-notice]');
+     const icon=notice.querySelector('svg').getBoundingClientRect();
+     const title=notice.querySelector('strong').getBoundingClientRect();
      const upload=el.querySelector('button').getBoundingClientRect();
-     return cube.top>=frame.top+8 && badge.bottom<=frame.bottom-8 &&
-       (cube.left>=upload.right || cube.top>=upload.bottom) && badge.top>=cube.bottom;
+     return icon.width>0 && icon.top>=frame.top+8 && title.top>=icon.bottom &&
+       (icon.left>=upload.right || icon.top>=upload.bottom) &&
+       [...notice.querySelectorAll('strong,span')].every(node=>{
+         const rect=node.getBoundingClientRect();
+         return !rect.height || (rect.bottom<=frame.bottom-8 && rect.left>=frame.left && rect.right<=frame.right);
+       });
    });
-   assert.ok(fits,'Empty financier photo has room for upload, cube and category at '+width+'px');
+   assert.ok(fits,'Empty financier photo has room for upload, photo icon and message at '+width+'px');
  }
  await page.setViewport({width:1440,height:1100});
  await page.click('[data-finance-photo] button');

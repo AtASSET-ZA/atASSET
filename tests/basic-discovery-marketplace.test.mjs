@@ -283,6 +283,16 @@ test('business Discovery publishes only eligible assets in its own register and 
     assert.equal(before.summary.declined,1);
     assert.equal(before.summary.pending,2);
     assert.equal(before.summary.people,3);
+    assert.equal(before.summary.assets,1);
+    assert.equal(before.enquiries[0].asset_volume,3);
+    assert.equal(before.enquiries[0].recipients,1);
+    assert.equal((await report('other')).summary.total,1);
+    assert.equal((await admin.enquiryReport('','',0,'','','third')).summary.total,1);
+    await assert.rejects(admin.enquiryReport('','',0,'2026-02-29',''),/Invalid date/);
+    await assert.rejects(admin.enquiryReport('','',0,'2026-03-01','2026-02-28'),/Invalid date/);
+    await db.exec("update asset_discovery_enquiries set created_at='2020-03-01 22:00:00+00' where requester_user_id='other'");
+    assert.equal((await admin.enquiryReport('other','',0,'2020-03-02','2020-03-02')).summary.declined,1);
+    assert.equal((await admin.enquiryReport('other','',0,'','2020-03-01')).enquiries.length,0);
     assert.equal((await report('other','temporarily_denied')).enquiries.length,1);
     assert.deepEqual(before.limits,{hourly:5,daily:15,per_owner:3});
     await db.query("update asset_discovery_enquiries set status='retracted' where requester_user_id='third'");
@@ -318,6 +328,8 @@ test('business Discovery publishes only eligible assets in its own register and 
     assert.deepEqual(await publicIds(), []);
     const statuses = (await db.query('select owner_user_id, status from asset_discovery_enquiries')).rows;
     assert.deepEqual(Object.fromEntries(statuses.map(row => [row.owner_user_id, row.status])), {publisher:'revoked',viewer:'pending'});
+    assert.equal((await report('','revoked')).summary.revoked,1);
+    assert.equal((await report('','revoked')).enquiries.length,1);
     await toggle(true);
     assert.equal((await details(own)).ownerContact, null);
     await db.exec("update account_profiles set account_type='dealer' where user_id='publisher'");
@@ -499,6 +511,7 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
       kind: 'equipment', year_model: null, life_worked_percent: 80, condition: 'used', marketplace_price_ex_vat: 10000,
       specs_json: { usageMode: 'percentage', privateReference: 'PRIVATE FLEET NOTE' }, note: 'PRIVATE FLEET NOTE' };
     await db.exec("update asset_register_items set marketplace_published_at='2027-01-10'");
+    await assert.rejects(snapshot(register,{query:async()=>{throw Error('archive failure')}}),/archive failure/);
     await snapshot(register);
     const live = await db.query("select specs_json, description from marketplace_listings where status = 'live'");
     assert.equal(live.rows.length, 1);
@@ -506,13 +519,14 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     assert.equal(live.rows[0].specs_json.conditionLabel, 'Used');
     assert.equal(live.rows[0].specs_json.yearModel, null);
     assert.ok(!JSON.stringify(live.rows).includes('PRIVATE FLEET NOTE'));
-    await snapshot({ ...register, life_worked_percent: 90, marketplace_price_ex_vat: 9000 });
+    await snapshot({ ...register, life_worked_percent: 90, marketplace_price_ex_vat: 9000, photo_urls:["/original.png","/second.png"], marketplace_seller_name:"Original advertiser" });
     const saved = await db.query("select status, specs_json->>'usageAmount' as reading from marketplace_listings where specs_json ? 'marketplaceFactsVersion' order by reading");
     assert.deepEqual(saved.rows, [{ status: 'withdrawn', reading: '80' }, { status: 'live', reading: '90' }]);
     await db.exec(`alter table account_profiles add column share_archived_adverts boolean not null default false,
       add column marketplace_phone text, add column marketplace_email text;
       update account_profiles set marketplace_phone='082 123 4567', marketplace_email='sales@example.com';
-      update marketplace_listings set primary_image_url='/original.png', image_urls='["/original.png","/second.png","javascript:bad","//bad"]'`);
+      update marketplace_listings set image_urls=image_urls || '["javascript:bad","//bad"]'::jsonb;
+      update asset_register_items set photo_urls='["/new-private.jpg"]'`);
     const edited = await recent.listRecentMarketplaceAdverts({});
     assert.deepEqual(edited.adverts.map(ad => ad.priceExVat),[9000]);
     await db.exec("update marketplace_listings set status='withdrawn' where status='live'");
@@ -527,6 +541,8 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     });
     assert.equal(await recent.readSharedArchive('owner',listingId),null);
     const summary = await recent.listRecentMarketplaceAdverts({viewerUserId:'viewer',identityVisible:true});
+    assert.equal(summary.adverts[0].advertiserName,'Original advertiser');
+    assert.equal(summary.adverts[0].usage,'90% worked');
     assert.doesNotMatch(JSON.stringify(summary), /original.png|sales@example.com|082 123/);
     await db.exec("update account_profiles set share_archived_adverts=false");
     assert.equal(await archive(),null);

@@ -38,7 +38,9 @@ function Controls({account,save,busy}:{account:Account;save:Change;busy:boolean}
 }
 
 export default function EnquiryMonitor() {
-  const [filters,setFilters] = useState({q:"",status:"",page:0});
+  const [filters,setFilters] = useState({q:"",status:"",page:0,from:"",to:"",sender:""});
+  const [range,setRange] = useState({from:"",to:""});
+  const [senderName,setSenderName] = useState("");
   const [draft,setDraft] = useState("");
   const [report,setReport] = useState<EnquiryReport>();
   const [busy,setBusy] = useState(false);
@@ -80,12 +82,17 @@ export default function EnquiryMonitor() {
     {error && <div role="alert">{error} <button onClick={()=>refresh(v=>v+1)}>Refresh</button></div>}
     {notice && <div role="status">{notice}</div>}
     {summary && report && <>
-      <div className={s.metrics}>
-        {Object.entries({"All enquiries":summary.total,Pending:summary.pending,Approved:summary.approved,
-          Declined:summary.declined,"Unique enquirers":summary.people,
-          "Avg. response":summary.minutes===null?"—":summary.minutes<60?summary.minutes+" min":(summary.minutes/60).toFixed(1)+" h"
-        }).map(([label,value])=><article key={label}><span>{label}</span><strong>{value}</strong></article>)}
+      <div className={s.metrics} role="group" aria-label="Filter enquiries by status">
+        {([["","All enquiries",summary.total],["pending","Pending",summary.pending],
+          ["approved","Approved",summary.approved],["temporarily_denied","Declined",summary.declined],
+          ["revoked","Revoked",summary.revoked],["retracted","Retracted",summary.retracted],
+          ["expired","Expired",summary.expired]] as const).map(([key,label,count])=>
+          <button type="button" key={key} aria-pressed={key===filters.status}
+            onClick={()=>setFilters({...filters,status:key===filters.status?"":key,page:0})}>
+            <span>{label}</span><strong>{count}</strong>
+          </button>)}
       </div>
+      <small>Across all matching statuses · Unique enquirers {summary.people} · Assets {summary.assets} · Avg. response {summary.minutes===null?"—":summary.minutes<60?summary.minutes+" min":(summary.minutes/60).toFixed(1)+" h"}</small>
       <details>
         <summary>Enquiry limits · {report.limits.hourly} per hour · {report.limits.daily} per day · {report.limits.per_owner} per owner per day</summary>
         <p>Rolling limits apply per sending account, including retracted enquiries. Exceeding a limit flags the account for review.</p>
@@ -112,13 +119,19 @@ export default function EnquiryMonitor() {
     </>}
     <section>
       <h2>Discovery enquiries</h2>
-      <form className={s.toolbar} onSubmit={event=>{event.preventDefault();setFilters({...filters,q:draft,page:0});}}>
+      {filters.sender && <button type="button" onClick={()=>setFilters({...filters,sender:"",page:0})}>Enquirer · {senderName} ×</button>}
+      <form className={s.toolbar} onSubmit={event=>{event.preventDefault();setFilters({...filters,...range,q:draft,page:0});}}>
         <input type="search" aria-label="Search enquiries" placeholder="Search asset, enquirer or owner" maxLength={120} value={draft} onChange={e=>setDraft(e.target.value)}/>
-        <AdminSelect aria-label="Enquiry status" value={filters.status} onChange={e=>setFilters({q:draft,status:e.target.value,page:0})}>
+        <AdminSelect aria-label="Enquiry status" value={filters.status} onChange={e=>setFilters({...filters,status:e.target.value,page:0})}>
           <option value="">All statuses</option>
           {Object.entries(statuses).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </AdminSelect>
+        <label>Sent from (SAST)<input type="date" max={range.to} value={range.from} onChange={e=>setRange({...range,from:e.target.value})}/></label>
+        <label>Sent through (SAST)<input type="date" min={range.from} value={range.to} onChange={e=>setRange({...range,to:e.target.value})}/></label>
         <button disabled={busy} type="submit">Search</button>
+        <button type="button" onClick={()=>{
+          setDraft(""); setRange({from:"",to:""}); setFilters({q:"",from:"",to:"",status:"",page:0,sender:""});
+        }}>Clear all</button>
         <button disabled={busy} type="button" onClick={()=>refresh(v=>v+1)}>Refresh</button>
       </form>
       {!report && !error && <p>Loading enquiries…</p>}
@@ -127,13 +140,15 @@ export default function EnquiryMonitor() {
         <details>
           <summary>
             <span>{e.asset}<small>{date(e.created_at)}</small></span>
-            <span>{e.name}<small>Enquirer · {e.volume} total</small></span>
+            <span>{e.name}<small>Enquirer · {e.volume} matching</small></span>
             <span>{e.owner}<small>Asset owner</small></span>
             <span>{statuses[e.status]||e.status}{e.responded && <small>{date(e.responded)}</small>}
               {(e.suspended_reason || e.flag_reason) && <mark>{e.suspended_reason?"Suspended":"Flagged"}</mark>}
             </span>
           </summary>
           <blockquote>{e.requester_message || "No message included."}</blockquote>
+          <p>Across the matching dates and search, this account contacted <strong>{e.recipients}</strong> {e.recipients===1?"owner":"owners"}. This asset received <strong>{e.asset_volume}</strong> {e.asset_volume===1?"enquiry":"enquiries"}.</p>
+          <button type="button" onClick={()=>{setDraft("");setSenderName(e.name);setFilters({...filters,sender:e.user_id,q:"",status:"",page:0});}}>Review account activity</button>
           <small>Owner ID {e.owner_user_id} · Enquiry ID {e.id}</small>
           <Controls account={e} busy={busy} save={save}/>
         </details>

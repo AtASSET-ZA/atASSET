@@ -1467,7 +1467,7 @@ const USAGE_OVERRIDE_CONFIRMATION_TEXT =
 
 type AssetSettingsUsageMode = 'percent' | 'hours' | 'km' | 'none';
 type AssetSettingsLocationState = 'idle' | 'capturing' | 'savingManual' | 'savingDevice' | 'savingMap';
-type AssetSettingsView = 'average' | 'tracking' | 'menu' | 'location' | 'locationManual' | 'locationMap' | 'valueMethod' | 'manualValue' | 'type' | 'conversion' | 'usage' | 'lifetime';
+type AssetSettingsView = 'meterEstimates' | 'average' | 'tracking' | 'menu' | 'location' | 'locationManual' | 'locationMap' | 'valueMethod' | 'manualValue' | 'type' | 'conversion' | 'usage' | 'lifetime';
 type AssetUsageOverrideRequest = {
   mode: Exclude<AssetSettingsUsageMode, 'none'>;
   value: number;
@@ -18558,7 +18558,7 @@ export default function AssetRegisterClient({
                 <span className={advancedStyles.headingIcon}><AssetDetailIcon kind={assetSettingsView === 'usage' ? 'usage' : 'workingLife'} /></span>
               )}
               <div className={styles.modalHeaderText}>
-                <h3 id="asset-settings-title">{assetSettingsView === 'tracking' ? 'Asset tracking' : isManageMapLocationFlow ? 'Location' : assetSettingsView === 'usage' ? assetSettingsUsageHeading(settingsUsageMode) : assetSettingsView === 'lifetime' ? 'Expected working life' : assetSettingsView === 'average' ? 'Average usage settings' : 'Advanced settings'}</h3>
+                <h3 id="asset-settings-title">{assetSettingsView === 'tracking' ? 'Asset tracking' : isManageMapLocationFlow ? 'Location' : assetSettingsView === 'usage' ? assetSettingsUsageHeading(settingsUsageMode) : assetSettingsView === 'lifetime' ? 'Expected working life' : assetSettingsView === 'average' ? 'Average usage' : assetSettingsView === 'meterEstimates' ? 'Automatic meter estimates' : 'Advanced settings'}</h3>
                 <p>{editingAsset.title}{['location','locationManual','locationMap'].includes(assetSettingsView) && <span ref={setLocationStatusHost}/>}</p>
               </div>
 
@@ -18627,7 +18627,14 @@ export default function AssetRegisterClient({
                   {!desktopAccess && averageUsageMetric(editingAsset) ? (
                     <button type="button" className={styles.assetSettingsOptionButton} data-settings-action="average" onClick={() => setAssetSettingsView('average')} disabled={isAssetSettingsBusy}>
                       <TrendIcon className={styles.assetSettingsOptionIcon}/>
-                      <span><strong>Average usage</strong><small>Estimate usage</small></span>
+                      <span><strong>Average usage</strong><small>Review or edit your average</small></span>
+                    </button>
+                  ) : null}
+
+                  {!desktopAccess && averageUsageMetric(editingAsset) ? (
+                    <button type="button" className={styles.assetSettingsOptionButton} data-settings-action="meter-estimates" onClick={() => setAssetSettingsView('meterEstimates')} disabled={isAssetSettingsBusy}>
+                      <ManageIcon className={styles.assetSettingsOptionIcon}/>
+                      <span><strong>Meter estimates</strong><small>Estimate between readings</small></span>
                     </button>
                   ) : null}
 
@@ -18655,7 +18662,12 @@ export default function AssetRegisterClient({
                 </WholeRowGrid>
               ) : null}
 
-              {assetSettingsView === 'average' && !desktopAccess && averageUsageMetric(editingAsset) ? <AssetAverageUsage assetId={editingAsset.id}/> : null}
+              {(assetSettingsView === 'average' || assetSettingsView === 'meterEstimates') && !desktopAccess && averageUsageMetric(editingAsset) ? (
+                <AssetAverageUsage key={editingAsset.id + assetSettingsView} assetId={editingAsset.id}
+                  estimates={assetSettingsView === 'meterEstimates'} onClose={closeAssetSettingsModal}
+                  onEstimates={() => setAssetSettingsView('meterEstimates')}
+                  onRecord={() => isSavedAim4priceAsset(editingAsset) ? openAssetSettingsUsageView() : openUpdater(editingAsset, 'usage')}/>
+              ) : null}
 
               {assetSettingsView === 'tracking' && editingAsset ? <AssetTrackingPanel key={editingAsset.id} assetId={editingAsset.id} assetTitle={editingAsset.title} onBack={goBackFromAssetSettingsSubView}/> : null}
 

@@ -1,6 +1,6 @@
 'use client';
 
-import {useId, useState} from 'react';
+import {useId, useState, type ReactNode} from 'react';
 import {pricingInputExVat, pricingVatAmount} from '../../lib/pricing-vat';
 import {purchaseExVat, purchaseInclVat} from '../../lib/accounting-paperwork';
 import GroupedCurrencyInput from '../GroupedCurrencyInput';
@@ -33,15 +33,15 @@ export function NetCurrencyInput({value,onChange,basis,wholeRand=false,recordedG
 }
 
 // Only editing the input changes the stored net amount.
-export default function AssetNetAmountField({label,value,onChange,className,disabled,required,autoFocus,inlineVat=false,initialInclusive=false,placeholder,wholeRand=false,basis:controlledBasis,onBasisChange,onGrossEntry}: {
-  label: string; value: string; onChange: (net: string) => void; className: string; disabled?: boolean; required?:boolean; autoFocus?:boolean; wholeRand?: boolean; explainBasis?: boolean; inlineVat?:boolean;initialInclusive?:boolean; placeholder?:string;
+export default function AssetNetAmountField({label,optionalBadge,value,onChange,className,disabled,required,autoFocus,inlineVat=false,initialInclusive=false,placeholder,wholeRand=false,basis:controlledBasis,onBasisChange,onGrossEntry}: {
+  label: string; optionalBadge?: ReactNode; value: string; onChange: (net: string) => void; className: string; disabled?: boolean; required?:boolean; autoFocus?:boolean; wholeRand?: boolean; explainBasis?: boolean; inlineVat?:boolean;initialInclusive?:boolean; placeholder?:string;
   basis?:AssetVatBasis; onBasisChange?:(basis:AssetVatBasis)=>void; onGrossEntry?:(gross:string)=>void;
 }) {
   const id = useId();
   const [localBasis,setLocalBasis] = useState<AssetVatBasis>(initialInclusive ? 'Including VAT' : 'Excluding VAT');
   const basis=controlledBasis ?? localBasis;
   return <div className={`${className} ${layout.vatValueField}`}>
-    <label htmlFor={id}>{label}</label>
+    <label htmlFor={id}>{label}{optionalBadge}</label>
     <div className={inlineVat ? ui.loanRow : layout.vatValueRow}>
       <div className={inlineVat ? ui.loanAmount : layout.currencyControl}><span aria-hidden="true">R</span>
         <NetCurrencyInput id={id} required={required} autoFocus={autoFocus} value={value} basis={basis} wholeRand={wholeRand} disabled={disabled}

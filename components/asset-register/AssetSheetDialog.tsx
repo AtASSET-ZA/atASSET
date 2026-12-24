@@ -505,3 +505,33 @@ export function ChangeAssetMethodDialog({ assetTitle, onBack, onClose, ...choice
     </section>
   </div>;
 }
+
+export function AcquisitionChoiceDialog({ registerName, onChoose, onBack, onClose }: {
+  registerName: string; onChoose: (newlyAcquired: boolean) => void; onBack: () => void; onClose: () => void;
+}) {
+  const transition = useAssetFlowTransition();
+  const dialog = useLeadDialog(onClose, transition.pending);
+  return <div className={`${registerStyles.modalOverlay} ${registerStyles.assetEntryOverlay} ${css.overlay}`} data-website-overlay>
+    <div className={registerStyles.modalBackdrop} data-website-overlay onClick={() => { if (!transition.pending) onClose(); }} />
+    <section ref={dialog} tabIndex={-1} data-dialog-initial-focus className={`${parts.modal} ${parts.entryModal} ${css.dialog}`} role="dialog" aria-modal="true" aria-labelledby="new-acquisition-title">
+      {transition.feedback}
+      <div className={parts.closeWrap}><ShareModalCloseButton aria-label="Close acquisition question" disabled={transition.pending} onClick={onClose} /></div>
+      <header className={parts.dialogHeader}><h2 id="new-acquisition-title">Newly acquired asset?</h2><p>{registerName}</p></header>
+      <div className={css.choiceScroll}>
+        <fieldset className={css.body} disabled={transition.pending}>
+          <div className={`${parts.shareChoices} ${parts.entryMethods} ${parts.partsIntent} ${css.pair}`}>
+            <button type="button" data-tone="blue" onClick={event => transition.start(event.currentTarget, 'Acquisition details', () => onChoose(true))}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              <span><strong>Newly acquired</strong><small>Enter the date and optional price</small></span>
+            </button>
+            <button type="button" data-tone="green" onClick={event => transition.start(event.currentTarget, 'Choose asset type', () => onChoose(false))}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h6" /></svg>
+              <span><strong>Existing asset</strong><small>Add an asset you already own</small></span>
+            </button>
+          </div>
+        </fieldset>
+      </div>
+      <footer className={parts.entryFooter}><button type="button" disabled={transition.pending} onClick={onBack}>Back</button></footer>
+    </section>
+  </div>;
+}

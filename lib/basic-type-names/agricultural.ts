@@ -162,7 +162,7 @@ export const agricultural = {
   land_leveller: ['Land Leveller', 'gelykmaker', 'landskraper', 'laser leveller', 'land leveler', 'land plane'],
   mounted_tractor_grader: ['Grader - Tractor Mounted', ...mounted, 'trekkerskraper', 'skraperlem', 'grader blade', 'rear blade'],
   trailed_tractor_grader: ['Grader - Tractor Trailed', ...trailed, 'sleepskraper', 'trekkerskraper', 'tow grader'],
-  tractor_front_loader: ['Loader - Tractor Front End', 'voorlaaier', 'trekkerlaaier', 'front end loader', 'FEL'],
+  tractor_front_loader: ['Loader - Tractor Front End', 'voorlaaier', 'trekkerlaaier', 'trekker voorlaaier', 'front end loader', 'FEL'],
   tractor_post_hole_digger: ['Post-Hole Digger - Tractor', 'paalgatboor', 'grondboor', 'post auger', 'earth auger', 'fence auger'],
   skid_firefighting_unit: ['Firefighting Unit - Bakkie', 'brandbestrydingseenheid', 'brandspuit', 'bakkiesakkie', 'fire fighter', 'skid unit', 'fire skid'],
   farm_firefighting_trailer: ['Trailer - Farm Firefighting', ...trailer, 'brandwa', 'brandbestrydingswa', 'fire fighting trailer', 'fire cart'],

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BASIC_USAGE_FAMILIES, getBasicUsageProfile } from '../lib/basic-usage-profiles.ts';
 import { withBasicTypeNames } from '../lib/basic-type-names.ts';
-import { basicAliasLine, createBasicTypeSearch } from '../lib/basic-type-search.ts';
+import { createBasicPickerSearch, createBasicTypeSearch } from '../lib/basic-type-search.ts';
 
 const families = BASIC_USAGE_FAMILIES.map(([sectorKey, familyKey, familyLabel]) => {
   const optionId = `basic/${sectorKey}/${familyKey}`;
@@ -100,28 +100,42 @@ test('admin overrides, legacy Basic and custom names retain their identities and
   assert.deepEqual(find('   '), [custom, managed]);
 });
 
-test('Basic subheaders show natural names and prioritise matching aliases across sectors', () => {
-  function line(key, query = '') {
-    const {label, aliases} = families.find(f => f.familyKey === key).basicType;
-    return basicAliasLine(label, aliases, query);
+const picker = sector => createBasicPickerSearch(
+  families.filter(row => row.sectorKey === sector), row => row.basicType,
+);
+
+test('every readable Basic name has its own choice bound to its original option', () => {
+  for (const sector of ['agricultural', 'construction', 'industrial', 'motor']) {
+    const choices = picker(sector)('');
+    const titles = choices.map(row => row.label.toLowerCase());
+    assert.equal(new Set(titles).size, titles.length, sector);
+    assert.ok(titles.every(title => !title.includes('_')));
+    for (const family of families.filter(row => row.sectorKey === sector)) {
+      const names = choices.filter(row => row.option === family).map(row => row.label.toLowerCase());
+      const { label, aliases } = family.basicType;
+      for (const raw of [label, ...aliases]) {
+        if (raw.includes('_')) continue;
+        const name = raw.trim().replace(/\s+/g, ' ').toLowerCase();
+        assert.ok(names.includes(name) || names.includes(name + ' (' + label.toLowerCase() + ')'), raw);
+      }
+    }
   }
-  assert.equal(line('round_baler'), 'Round Baler · Rondebaler · Rolbaler');
-  assert.equal(line('small_field_tractor'), 'Small Tractor · Klein Trekker · Utility Tractor');
-  assert.equal(line('orchard_vineyard_tractor', 'wingerd trekker').split(' · ')[0], 'Wingerdtrekker');
-  assert.equal(line('mini_excavator', 'klein graaf').split(' · ')[0], 'Klein Graafmasjien');
-  assert.equal(line('electric_counterbalance_forklift', 'vurkhyser').split(' · ')[0], 'Vurkhyser');
-  assert.equal(line('double_cab_bakkie', 'd/c').split(' · ')[0], 'D/C');
-  assert.equal(basicAliasLine('Bale Handler', ['bale handler', 'bale_handler', 'Bale-Handler'], ''), '');
-  assert.equal(basicAliasLine('Custom', [], ''), '');
 });
 
-test('All catalogue subheaders are distinct, bounded and leave the search vocabulary intact', () => {
-  for (const {basicType: {label, aliases}} of families) {
-    const before = [...aliases];
-    const result = basicAliasLine(label, aliases, '');
-    const names = result.split(' · ');
-    assert.ok(result && names.length <= 3 && !result.includes('_'), label);
-    assert.equal(new Set([label, ...names].map(s => s.toLowerCase().replace(/[^a-z0-9]/g, ''))).size, names.length + 1, label);
-    assert.deepEqual(aliases, before);
+test('alias titles rank independently, including compound and shared names', () => {
+  const find = picker('agricultural');
+  for (const title of ['Voorlaaier', 'Trekker Voorlaaier', 'Trekkerlaaier', 'Tractor Front Loader', 'FEL']) {
+    assert.equal(find(title)[0].label, title);
+    assert.equal(find(title)[0].option.familyKey, 'tractor_front_loader');
   }
+  for (const title of ['Baler - Round', 'Round Baler', 'Rondebaler', 'Rolbaler']) {
+    assert.equal(find(title)[0].label, title);
+    assert.equal(find(title)[0].option.familyKey, 'round_baler');
+  }
+  assert.equal(find('boord trekker')[0].label, 'Boordtrekker');
+  const tractors = find('trekker').filter(row => row.label.startsWith('Trekker ('));
+  assert.equal(new Set(tractors.map(row => row.option.optionId)).size, 5);
+  assert.equal(picker('construction')('padskraper')[0].option.familyKey, 'motor_grader');
+  assert.equal(picker('industrial')('vurkhyser diesel')[0].option.familyKey, 'diesel_counterbalance_forklift');
+  assert.equal(picker('motor')('dubbel kajuit')[0].option.familyKey, 'double_cab_bakkie');
 });

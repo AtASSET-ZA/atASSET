@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { marketDifference } from '../lib/basic-owner-guidance';
 import type { GeneralSaleabilityInput, SaleabilityRefinementAnswers } from '../lib/saleability';
 import { validSaleabilityEase, saleabilityEaseLabel, validCurrentSaleabilityAnswers, type SaleabilityContext, type SaleabilityQuote } from '../lib/asset-saleability';
 import { SALEABILITY_PDF_PLAN_SESSION_KEY, createSaleabilityPdfPlanSnapshot } from '../lib/saleability-pdf';
@@ -12,7 +11,6 @@ import modalStyles from './estimate-modal.module.css';
 import accountStyles from '../app/account/page.module.css';
 
 type SaleabilityModalProps = {
-  basicValuation?: boolean;
   estimateStyle?: boolean; open: boolean; onClose: () => void;
   assetTitle: string; valuationExVat: number; input: GeneralSaleabilityInput;
   context?: SaleabilityContext; assetId?: string; basis?: string; previewEndpoint?: string;
@@ -116,7 +114,7 @@ function ChoiceQuestion<T extends string>({
 }
 
 export default function SaleabilityModal({
-  basicValuation = false, estimateStyle = false, open, onClose, assetTitle, valuationExVat,
+  estimateStyle = false, open, onClose, assetTitle, valuationExVat,
   context, assetId, basis, previewEndpoint, storageKey, initialAnswers, onSave, onComplete,
 }: SaleabilityModalProps) {
   const [answers, setAnswers] = useState<Partial<SaleabilityRefinementAnswers>>(defaults);
@@ -126,7 +124,6 @@ export default function SaleabilityModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [editingAnswer, setEditingAnswer] = useState(false);
   const [answersChanged, setAnswersChanged] = useState(false);
   const [vatIncluded, setVatIncluded] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -146,7 +143,7 @@ export default function SaleabilityModal({
     }
     setAnswers(validCurrentSaleabilityAnswers(restored) ? restored : defaults());
     setStep(validCurrentSaleabilityAnswers(restored) ? 'result' : 1);
-    setPlan(null); setError(''); setAnswersChanged(false); setEditingAnswer(false);
+    setPlan(null); setError(''); setAnswersChanged(false);
   }, [open, storageKey, initialAnswers]);
 
   useEffect(() => {
@@ -209,12 +206,7 @@ export default function SaleabilityModal({
     setAnswersChanged(true); setError(''); setPlan(null);
     const next = { ...answers, [key]: value };
     setAnswers(next);
-    setStep(editingAnswer || step === 5 ? 'result' : typeof step === 'number' ? step + 1 : 1);
-  }
-  const difference = basicValuation && plan ? marketDifference(valuationExVat, plan.priceExVat) : null;
-  function editAnswer(question: number) {
-    setEditingAnswer(true);
-    setStep(question);
+    setStep(step === 5 ? 'result' : typeof step === 'number' ? step + 1 : 1);
   }
   if (!open) return null;
   return (
@@ -229,9 +221,7 @@ export default function SaleabilityModal({
             {step === 1 ? <ChoiceQuestion icon="route" label="How would you like to sell?" value={answers.sellingRoute} options={ROUTE_OPTIONS} onChange={value => update('sellingRoute', value)} /> : null}
             {step === 2 ? <ChoiceQuestion icon="time" label="When would you like to sell?" value={answers.desiredTimeline} options={TIMELINE_OPTIONS} onChange={value => update('desiredTimeline', value)} /> : null}
             {step === 3 ? <ChoiceQuestion icon="location" label={answers.sellingRoute === 'dealer' ? 'Where will you seek trade-in offers?' : 'Where will you sell?'} value={answers.saleArea} options={SALE_AREA_OPTIONS} onChange={value => update('saleArea', value)} /> : null}
-            {step === 4 ? <ChoiceQuestion icon="demand" label={basicValuation ? 'How strong is buyer demand in your selling area right now?' : 'Current demand?'}
-              value={answers.currentDemand} options={basicValuation ? DEMAND_OPTIONS.map(option => option.value === 'unknown' ? { ...option, help: 'Use normal demand' } : option) : DEMAND_OPTIONS}
-              onChange={value => update('currentDemand', basicValuation && value === 'unknown' ? 'normal' : value)} /> : null}
+            {step === 4 ? <ChoiceQuestion icon="demand" label="Current demand?" value={answers.currentDemand} options={DEMAND_OPTIONS} onChange={value => update('currentDemand', value)} /> : null}
             {step === 5 ? <ChoiceQuestion icon="assets" label="How many similar assets are for sale in that area?" value={answers.similarAssetsAvailable} options={AVAILABLE_OPTIONS} onChange={value => update('similarAssetsAvailable', value)} /> : null}
           </section> : null}
           {step === 'result' && loading ? <p className={styles.loading} role="status"><span className={styles.spinner} aria-hidden="true" />Calculating your estimate…</p> : null}
@@ -243,35 +233,23 @@ export default function SaleabilityModal({
               </div>
               <strong>{displayMoney(plan.priceExVat)}</strong>
               <p>{vatLabel} · Before selling fees</p>
-              {difference && <p>{difference.direction === 'equal' ? 'Your selling plan matches your Ideal Value.' :
-                <>Your selling plan puts this estimate <b>{displayMoney(difference.amount)} ({difference.percent}%) {difference.direction}</b> your Ideal Value of {displayMoney(valuationExVat)}.</>}</p>}
             </section>
             {validSaleabilityEase(plan.ease) ? <section className={styles.easeCard} aria-label="Ease of selling">
               <div className={styles.easeHeading}><div><h3>Ease of selling</h3><p>{saleabilityEaseLabel(plan.ease.score)}{plan.ease.provisional ? ' · Provisional' : ''}</p></div><strong>{plan.ease.score}<span> / 100</span></strong></div>
               <div className={styles.easeMeter} role="meter" aria-label="Ease of selling score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={plan.ease.score} aria-valuetext={`${plan.ease.score} out of 100 — ${saleabilityEaseLabel(plan.ease.score)}`} data-level={plan.ease.score >= 65 ? 'strong' : plan.ease.score >= 45 ? 'moderate' : 'limited'}><span style={{width: `${plan.ease.score}%`}} /></div>
               <p className={styles.easeNote}>{plan.ease.provisional ? 'Some market answers are unknown. ' : ''}Based on your answers and selling plan. Not a probability or guarantee of sale.</p>
             </section> : <p className={styles.easeNote}>Ease of selling score unavailable.</p>}
-            {basicValuation ? <div className={styles.planChoices} role="group" aria-label="Change one answer to recalculate">
-              {[
-                ['Method', ROUTE_OPTIONS.find(o => o.value === answers.sellingRoute)?.label],
-                ['Timeframe', TIMELINE_OPTIONS.find(o => o.value === answers.desiredTimeline)?.label],
-                ['Area', SALE_AREA_OPTIONS.find(o => o.value === answers.saleArea)?.label],
-                ['Local demand', DEMAND_OPTIONS.find(o => o.value === answers.currentDemand)?.label],
-                ['Similar listings', AVAILABLE_OPTIONS.find(o => o.value === answers.similarAssetsAvailable)?.label],
-              ].map(([name, answer], index) => <button type="button" key={name} onClick={() => editAnswer(index + 1)}>
-                {name}<strong>{answer}</strong>
-              </button>)}
-            </div> : <dl className={styles.sellingSummary} aria-label="Your selling plan">
+            <dl className={styles.sellingSummary} aria-label="Your selling plan">
               <div><SaleIcon kind="route" value={answers.sellingRoute} /><dt>Method</dt><dd>{ROUTE_OPTIONS.find(option => option.value === answers.sellingRoute)?.label}</dd></div>
               <div><SaleIcon kind="time" value={answers.desiredTimeline} /><dt>Timeframe</dt><dd>{TIMELINE_OPTIONS.find(option => option.value === answers.desiredTimeline)?.label}</dd></div>
               <div><SaleIcon kind="location" value={answers.saleArea} /><dt>Area</dt><dd>{SALE_AREA_OPTIONS.find(option => option.value === answers.saleArea)?.label}</dd></div>
-            </dl>}
+            </dl>
           </div> : null}
         </div>
         {error ? <p role="alert" className={styles.error}>{error}</p> : null}
         <footer className={`${styles.actions} ${estimateStyle ? modalStyles.actions : ''}`}>
-          {step !== 'result' ? <button type="button" className={styles.secondary} onClick={editingAnswer ? () => setStep('result') : step === 1 ? onClose : () => setStep(step - 1)}>{editingAnswer ? 'Back to estimate' : step === 1 ? 'Cancel' : 'Back'}</button> : <>
-            <button type="button" className={styles.secondary} disabled={saving} onClick={() => { setError(''); setPlan(null); setEditingAnswer(false); setStep(1); }}>Change answers</button>
+          {step !== 'result' ? <button type="button" className={styles.secondary} onClick={step === 1 ? onClose : () => setStep(step - 1)}>{step === 1 ? 'Cancel' : 'Back'}</button> : <>
+            <button type="button" className={styles.secondary} disabled={saving} onClick={() => { setError(''); setPlan(null); setStep(1); }}>Change answers</button>
             {!plan && !loading ? <button type="button" className={styles.primary} onClick={() => setRetry(value => value + 1)}>Try again</button> : onSave ?
               <button type="button" className={styles.primary} disabled={saving || loading || !plan} onClick={async () => {
                 if (!plan || !validCurrentSaleabilityAnswers(answers)) return;

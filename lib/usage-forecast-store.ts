@@ -4,7 +4,7 @@ import {usageToday} from './average-usage-math';
 import {validPlan,type Plan,type Suggestion} from './usage-forecast';
 
 type Db=Pick<PoolClient,'query'>;
-type Settings={accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};
+type Settings={maintenance?:boolean;accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};
 
 async function ensure(db:Db){
   await db.query(`CREATE TABLE IF NOT EXISTS public.asset_usage_forecasts(
@@ -27,7 +27,9 @@ export async function readForecasts(db:Db,owner:string,ids:string[],includeSugge
     WHERE owner_id=$1 AND asset_id=ANY($2::uuid[]) AND (actor='' ${suggestions})`,[owner,ids]);
   for(const row of rows.rows){
     const entry:Settings=settings.get(row.asset_id)??{suggestions:[]};
-    if(row.actor==='') {if(row.payload.accepted) entry.accepted=row.payload.accepted; else entry.plan=row.payload;}
+    if(row.actor==='') {
+      if(typeof row.payload.maintenance==='boolean') entry.maintenance=row.payload.maintenance;
+      if(row.payload.accepted) entry.accepted=row.payload.accepted; else entry.plan=row.payload;}
     else if(validPlan(row.payload,row.payload.metric)) entry.suggestions.push(row.payload as Suggestion);
     settings.set(row.asset_id,entry);
   }
@@ -43,7 +45,7 @@ export async function saveForecast(db:Db,owner:string,id:string,metric:string,in
   if(input.plan===null && typeof input.accepted==='number' && input.accepted>0 && input.accepted<=(metric==='hours'?24:10000)){
     await db.query(`INSERT INTO public.asset_usage_forecasts(owner_id,asset_id,actor,payload) VALUES($1,$2,'',$3)
       ON CONFLICT(owner_id,asset_id,actor) DO UPDATE SET payload=excluded.payload,updated_at=now()`,
-      [owner,id,{accepted:{metric,daily:input.accepted}}]);
+      [owner,id,{accepted:{metric,daily:input.accepted},maintenance:input.maintenance}]);
     return;
   }
   if(input.plan===null){
@@ -53,8 +55,11 @@ export async function saveForecast(db:Db,owner:string,id:string,metric:string,in
   if(!validPlan(input.plan,metric)) throw Error('Check the daily usage, working days and end date.');
   const {daily,days,until}=input.plan;
   await db.query(`INSERT INTO public.asset_usage_forecasts(owner_id,asset_id,actor,payload) VALUES($1,$2,'',$3)
-    ON CONFLICT(owner_id,asset_id,actor) DO UPDATE SET payload=excluded.payload,updated_at=now()`,
-    [owner,id,{daily,days,until,metric,start:usageToday()}]);
+    ON CONFLICT(owner_id,asset_id,actor) DO UPDATE SET payload=CASE
+      WHEN (asset_usage_forecasts.payload - 'start' - 'maintenance')=(excluded.payload - 'start' - 'maintenance')
+      THEN asset_usage_forecasts.payload || (excluded.payload - 'start')
+      ELSE excluded.payload END,updated_at=now()`,
+    [owner,id,{daily,days,until,metric,start:usageToday(),maintenance:input.maintenance}]);
   if(typeof input.id==='string') await db.query("DELETE FROM public.asset_usage_forecasts WHERE owner_id=$1 AND asset_id=$2 AND actor<>'' AND payload->>'id'=$3",[owner,id,input.id]);
 }
 

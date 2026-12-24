@@ -61,7 +61,7 @@ function Editor({metric,initial,dealer,save,cancel,busy}:{metric:string;initial?
     {showTotals&&initial&&Math.abs(initial.daily*initial.days.length-weekly)>initial.daily*initial.days.length*.3&&<p>Weekly usage changes by more than 30%. Check your working days and daily amount.</p>}
     <div className={styles.editorActions}>
       <button type="button" onClick={cancel} disabled={busy}>Back</button>
-      <button type="button" disabled={!valid||busy} onClick={()=>save(plan,reason)}>{dealer?'Send suggestion':'Save'}</button>
+      <button type="button" disabled={!valid||busy} onClick={()=>save(plan,reason)}>{dealer?'Send suggestion':'Continue'}</button>
     </div>
   </div>;
 }
@@ -69,18 +69,33 @@ function Editor({metric,initial,dealer,save,cancel,busy}:{metric:string;initial?
 type OwnerProps={
   metric:string;
   rate?:MeasuredUsage;
-  settings?:{accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};
+  settings?:{maintenance?:boolean;accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};
   meter?:Plan;
+  register?:boolean;
   busy:boolean;
-  close:()=>void;
   back:()=>void;
-  estimates:()=>void;
-  save:(plan:Plan|null,id?:string,dismiss?:boolean,accepted?:number)=>void;
+  save:(input:Record<string,unknown>)=>void;
 };
 
-export function OwnerForecast({metric,rate,settings,meter,busy,close,back,estimates,save}:OwnerProps){
+function UsageSwitch({title,description,value,toggle,busy,path}:{
+  title:string;description:string;value:boolean;toggle:()=>void;busy:boolean;path:string;
+}){
+  return <button type="button" className={styles.choice} role="switch" aria-label={title}
+    aria-checked={value} disabled={busy} onClick={toggle}>
+    <span className={styles.choiceIcon} aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={path}/></svg>
+    </span>
+    <span><strong>{title}</strong><span>{description}</span></span>
+    <span className={styles.slider} aria-hidden="true"/><strong>{value?'On':'Off'}</strong>
+  </button>;
+}
+
+export function OwnerForecast({metric,rate,settings,meter,busy,register=false,back,save}:OwnerProps){
+  const [update,setUpdate]=useState(register);
+  const [maintenance,setMaintenance]=useState(settings?.maintenance??true);
+  const [plan,setPlan]=useState<Plan|undefined>(meter??(validPlan(settings?.plan,metric)?settings.plan:undefined));
   const [edit,setEdit]=useState<{initial?:Plan;id?:string}>();
-  const plan=meter??(validPlan(settings?.plan,metric)?settings.plan:undefined);
+  const [acceptedId,setAcceptedId]=useState<string>();
   const quality=rate&&confidence(rate);
   const automatic=rate && (quality==='High'||quality==='Medium') ? rate : undefined;
   const accepted=settings?.accepted?.metric===metric?settings.accepted.daily:undefined;
@@ -88,44 +103,62 @@ export function OwnerForecast({metric,rate,settings,meter,busy,close,back,estima
   const initial=automatic?{metric,daily:rounded(automatic.daily),days:allDays,until:''}:undefined;
   const unit=metric==='hours'?'hours':'km';
   const format=(n:number)=>n.toLocaleString('en-ZA',{maximumFractionDigits:n<1?4:2});
-  if(edit) return <>
-    <Editor metric={metric} initial={edit.initial} busy={busy} cancel={()=>setEdit(undefined)}
-      save={p=>save(p,edit.id)}/>
-    {plan && automatic && !edit.id && <button className={styles.secondary} type="button" disabled={busy}
-      onClick={()=>save(null,undefined,false,automatic.daily)}>Use calculated average · {format(automatic.daily)} {unit} per day</button>}
-  </>;
-
-  const weekly=plan?plan.daily*plan.days.length:0;
-  const values=plan?[plan.daily,weekly*365/84,weekly*365/7]:automatic?[automatic.daily,automatic.monthly,automatic.annual]:null;
-  return <div className={styles.averageReview}>
-    {!values && <p>{quality==='Stale'?'Your readings are out of date.':rate?.unstable?'Your readings vary too much for a reliable average.':"We don't have enough readings yet."} Enter your expected usage below.</p>}
-    {values && <>
-      <div className={styles.basis}>
-        {plan?<span>{meter?'Meter estimate':'Your average'} · {plan.days.map(d=>day[d]).join(', ')}{plan.until?' through '+plan.until:''}</span>
-          :automatic&&<>
-            <span>Calculated from {automatic.count} readings over {automatic.days} days</span>
-            <span className={styles.confidence} data-level={quality}>{quality==='High'?'✓ ':''}{quality} confidence</span>
-          </>}
-      </div>
-      <div className={styles.tiles}>
-        {values.map((value,i)=><div key={i}>
-          <span>{[plan&&plan.days.length<7?'Per working day':'Per day','Per month','Per year'][i]}</span>
-          <strong>{format(value)} {unit}</strong>
-        </div>)}
-      </div>
-      {!plan&&changed&&<p role="status">Your average has changed by more than 30%. Check the figures before confirming.</p>}
-    </>}
-    {settings?.suggestions.filter(s=>s.metric===metric).map(s=><div className={styles.notice} key={s.id}>
+  const suggestions=settings?.suggestions.filter(s=>s.metric===metric && s.id!==acceptedId).map(s=>
+    <div className={styles.notice} key={s.id}>
       <strong>{s.name} suggested {describe(s)}</strong><p>{s.reason}</p>
       <div className={styles.reviewActions}>
-        <button className={styles.secondary} type="button" disabled={busy} onClick={()=>save(null,s.id,true)}>Dismiss</button>
-        <button className={styles.primary} type="button" disabled={busy} onClick={()=>meter?estimates():setEdit({initial:s,id:s.id})}>{meter?'Manage meter estimates':'Review suggestion'}</button>
+        <button className={styles.secondary} type="button" disabled={busy} onClick={()=>save({action:'dismissForecast',id:s.id})}>Dismiss</button>
+        <button className={styles.primary} type="button" disabled={busy} onClick={()=>setEdit({initial:s,id:s.id})}>Review suggestion</button>
       </div>
-    </div>)}
-    {values?<div className={styles.reviewActions}>
-        <button className={styles.secondary} type="button" disabled={busy} onClick={()=>meter?estimates():setEdit({initial:plan??initial})}>Edit average</button>
-        <button className={styles.primary} type="button" disabled={busy} onClick={()=>plan?close():save(null,undefined,false,automatic?.daily)}>{busy?'Saving…':'Confirm'}</button>
-    </div>:<Editor metric={metric} busy={busy} cancel={back} save={p=>save(p)}/>}
+    </div>);
+  if(edit || (!plan&&!automatic))return <>
+    {!edit&&<>
+      <p>{quality==='Stale'?'Your readings are out of date.':rate?.unstable?'Your readings vary too much for a reliable average.':"We don't have enough readings yet."} Enter your expected usage below.</p>
+      {suggestions}
+    </>}
+    <Editor key={edit?.id??'manual'} metric={metric} initial={edit?.initial} busy={busy}
+      cancel={edit?()=>setEdit(undefined):back}
+      save={p=>{setPlan(p);setAcceptedId(edit?.id??acceptedId);setEdit(undefined);}}/>
+    {plan && automatic && !edit?.id && <button className={styles.secondary} type="button" disabled={busy}
+      onClick={()=>{setPlan(undefined);setEdit(undefined);setAcceptedId(undefined);}}>Use calculated average · {format(automatic.daily)} {unit} per day</button>}
+  </>;
+
+  const daily=plan?.daily??automatic!.daily;
+  const weekly=daily*(plan?.days.length??7);
+  const monthly=weekly*365/84;
+  const schedule=plan?.days.join(',')==='1,2,3,4,5'?'Monday to Friday':
+    plan?.days.length===7?'Every day':plan?.days.map(d=>day[d]).join(', ');
+  return <div className={styles.averageReview}>
+    <div className={styles.tiles}>
+      <div><span>{plan?'Per working day':'Per day'}</span><strong>{format(daily)} {unit}</strong></div>
+      <div><span>Per week</span><strong>{format(weekly)} {unit}</strong></div>
+      <div><span>Per month</span><strong>≈ {format(monthly>=10?Math.round(monthly):monthly)} {unit}</strong></div>
+    </div>
+    <div className={styles.basis}>
+      {plan?<span>{schedule}{plan.until?' through '+plan.until:''}</span>
+        :<span>{quality} confidence · {automatic?.count} readings over {automatic?.days} days</span>}
+      <button type="button" className={styles.editRate} disabled={busy} onClick={()=>setEdit({initial:plan??initial})}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>
+        Edit average
+      </button>
+    </div>
+    {!plan&&changed&&<p role="status">Your average has changed by over 30%. Check the figures before saving.</p>}
+    {suggestions}
+    <div className={styles.switches}>
+      <UsageSwitch title="Keep Asset Register updated" path="M5 2h14v20H5zM9 7h6M9 12h6M9 17h6"
+        description={'Estimate '+(metric==='km'?'kilometres':'hours')+' between actual meter readings.'}
+        value={update} toggle={()=>setUpdate(!update)} busy={busy}/>
+      <UsageSwitch title="Use for Maintenance" path="M21 5l-5 5-3-3 5-5a7 7 0 0 0-9 9L2 18a3 3 0 0 0 4 4l7-7a7 7 0 0 0 8-10z"
+        description="Estimate service and checkup dates for planning only."
+        value={maintenance} toggle={()=>setMaintenance(!maintenance)} busy={busy}/>
+    </div>
+    <p className={styles.priority}><span aria-hidden="true">ⓘ</span> Actual readings always take priority.</p>
+    <div className={styles.reviewActions}>
+      <button className={styles.secondary} type="button" disabled={busy} onClick={back}>Back</button>
+      <button className={styles.primary} type="button" disabled={busy}
+        onClick={()=>save({action:'usageChoices',metric,register:update,maintenance,plan:plan??null,
+          accepted:plan?undefined:automatic?.daily,id:acceptedId})}>{busy?'Saving…':'Save'}</button>
+    </div>
   </div>;
 }
 

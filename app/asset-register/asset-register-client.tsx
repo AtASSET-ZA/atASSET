@@ -1467,7 +1467,7 @@ const USAGE_OVERRIDE_CONFIRMATION_TEXT =
 
 type AssetSettingsUsageMode = 'percent' | 'hours' | 'km' | 'none';
 type AssetSettingsLocationState = 'idle' | 'capturing' | 'savingManual' | 'savingDevice' | 'savingMap';
-type AssetSettingsView = 'meterEstimates' | 'average' | 'tracking' | 'menu' | 'location' | 'locationManual' | 'locationMap' | 'valueMethod' | 'manualValue' | 'type' | 'conversion' | 'usage' | 'lifetime';
+type AssetSettingsView = 'average' | 'tracking' | 'menu' | 'location' | 'locationManual' | 'locationMap' | 'valueMethod' | 'manualValue' | 'type' | 'conversion' | 'usage' | 'lifetime';
 type AssetUsageOverrideRequest = {
   mode: Exclude<AssetSettingsUsageMode, 'none'>;
   value: number;
@@ -18558,7 +18558,7 @@ export default function AssetRegisterClient({
                 <span className={advancedStyles.headingIcon}><AssetDetailIcon kind={assetSettingsView === 'usage' ? 'usage' : 'workingLife'} /></span>
               )}
               <div className={styles.modalHeaderText}>
-                <h3 id="asset-settings-title">{assetSettingsView === 'tracking' ? 'Asset tracking' : isManageMapLocationFlow ? 'Location' : assetSettingsView === 'usage' ? assetSettingsUsageHeading(settingsUsageMode) : assetSettingsView === 'lifetime' ? 'Expected working life' : assetSettingsView === 'average' ? 'Average usage' : assetSettingsView === 'meterEstimates' ? 'Automatic meter estimates' : 'Advanced settings'}</h3>
+                <h3 id="asset-settings-title">{assetSettingsView === 'tracking' ? 'Asset tracking' : isManageMapLocationFlow ? 'Location' : assetSettingsView === 'usage' ? assetSettingsUsageHeading(settingsUsageMode) : assetSettingsView === 'lifetime' ? 'Expected working life' : assetSettingsView === 'average' ? 'Average usage' : 'Advanced settings'}</h3>
                 <p>{editingAsset.title}{['location','locationManual','locationMap'].includes(assetSettingsView) && <span ref={setLocationStatusHost}/>}</p>
               </div>
 
@@ -18631,13 +18631,6 @@ export default function AssetRegisterClient({
                     </button>
                   ) : null}
 
-                  {!desktopAccess && averageUsageMetric(editingAsset) ? (
-                    <button type="button" className={styles.assetSettingsOptionButton} data-settings-action="meter-estimates" onClick={() => setAssetSettingsView('meterEstimates')} disabled={isAssetSettingsBusy}>
-                      <ManageIcon className={styles.assetSettingsOptionIcon}/>
-                      <span><strong>Meter estimates</strong><small>Estimate between readings</small></span>
-                    </button>
-                  ) : null}
-
                   {isSavedAim4priceAsset(editingAsset) && shouldShowRevalueLifetimeInput(editingAsset) ? (
                     <button type="button" className={styles.assetSettingsOptionButton} data-settings-action="lifetime" onClick={openAssetLifetimeView} disabled={isAssetSettingsBusy}>
                       <TrendIcon className={styles.assetSettingsOptionIcon} />
@@ -18662,10 +18655,9 @@ export default function AssetRegisterClient({
                 </WholeRowGrid>
               ) : null}
 
-              {(assetSettingsView === 'average' || assetSettingsView === 'meterEstimates') && !desktopAccess && averageUsageMetric(editingAsset) ? (
+              {assetSettingsView === 'average' && !desktopAccess && averageUsageMetric(editingAsset) ? (
                 <AssetAverageUsage key={editingAsset.id + assetSettingsView} assetId={editingAsset.id}
-                  estimates={assetSettingsView === 'meterEstimates'} onClose={closeAssetSettingsModal}
-                  onEstimates={() => setAssetSettingsView('meterEstimates')}
+                  onClose={closeAssetSettingsModal}
                   onBack={goBackFromAssetSettingsSubView}/>
               ) : null}
 

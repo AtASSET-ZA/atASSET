@@ -576,7 +576,7 @@ function assetUsageReading(asset: AssetRegisterItem | AssetForAlert | { kind?: s
   const specs = isRecord(asset.specsJson) ? asset.specsJson : {};
   const resolved = resolveAssetUsage(asset);
 
-  if (resolved.metric === metric) return resolved.value;
+  if (resolved.metric === metric) return confirmedAssetUsage(asset);
 
   if (metric === 'percentage') {
     return asNumber(asset.lifeWorkedPercent) ?? numberFromSpecs(specs, [
@@ -782,10 +782,10 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
   const usageMetric = triggerType === 'usage' ? normalizeUsageMetric(row.usage_metric, asset.usageMetric) : null;
   const meter = {hours:asNumber(row.asset_hours),lifeWorkedPercent:asNumber(row.asset_life_worked_percent),kind:asText(row.asset_kind),specsJson:isRecord(row.asset_specs_json)?row.asset_specs_json:{}};
   const metadata = isRecord(meter.specsJson.trackingUsage) ? meter.specsJson.trackingUsage : {};
-  const estimatedUsage = status === 'upcoming' && triggerType === 'usage' && metadata.source === 'Average usage' && metadata.estimated === true && metadata.metric === usageMetric ? asset.usageReading : null;
+  // Estimates are planning guidance only. Never use them for status or reminders.
   const unconfirmedEstimate = metadata.estimated === true && metadata.metric === usageMetric && metadata.baselineValue == null;
   const currentUsage = triggerType === 'usage' && !unconfirmedEstimate ? confirmedAssetUsage(meter) : null;
-  const estimatedDueDate = status === 'upcoming' && triggerType === 'usage' && metadata.source === 'Average usage' && metadata.enabled === true && metadata.metric === usageMetric && dueUsage !== null && asset.usageReading !== null
+  const estimatedDueDate = metadata.sharedAverage !== true && status === 'upcoming' && triggerType === 'usage' && metadata.source === 'Average usage' && metadata.enabled === true && metadata.metric === usageMetric && dueUsage !== null && asset.usageReading !== null
     ? estimatedServiceDate(asset.usageReading,dueUsage,Number(metadata.dailyUsage),Array.isArray(metadata.workingDays)?metadata.workingDays:[]) : null;
   const alertBeforeValue = asNumber(row.alert_before_value);
   const alertBeforeUnit = row.alert_before_unit ? normalizeIntervalUnit(row.alert_before_unit, triggerType === 'date' ? 'days' : usageMetric ?? 'hours') : null;
@@ -794,7 +794,7 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     triggerType,
     dueDate,
     dueUsage,
-    currentUsage: estimatedUsage ?? currentUsage,
+    currentUsage,
     alertBeforeValue,
     alertBeforeUnit,
     usageMetric,
@@ -836,7 +836,7 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     triggerType,
     status,
     computedStatus: statusInfo.computedStatus,
-    computedStatusLabel: `${!dateLeads && estimatedUsage !== null ? 'Estimated · ' : ''}${statusLabel(statusInfo.computedStatus)}`,
+    computedStatusLabel: statusLabel(statusInfo.computedStatus),
     title: asText(row.title),
     notes: asLongText(row.notes),
     reminderRevision: row.reminder_revision ? toIsoString(row.reminder_revision) : undefined,
@@ -846,7 +846,7 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     dueUsage,
     usageMetric,
     currentUsage,
-    estimatedUsage,
+    estimatedUsage:null,
     estimatedDueDate,
     remainingUsage: statusInfo.remainingUsage,
     daysUntilDue: statusInfo.daysUntilDue,
@@ -1528,9 +1528,10 @@ export async function listAssetMaintenanceData(
     const routes = new Map(result.rows.map(row => [row.id, row]));
     for (const record of persistedRecords) {
       const rate=rates.get(record.assetId);
-      if(!rate && needsEstimate.has(record.assetId) && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate)
+      const allowForecast=plans.get(record.assetId)?.maintenance!==false;
+      if(allowForecast && !rate && needsEstimate.has(record.assetId) && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate)
         record.forecastNote='Record a current meter reading to see a forecast.';
-      if (rate && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate &&
+      if (allowForecast && rate && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate &&
           rate.metric===record.usageMetric && (record.computedStatus==='upcoming'||record.computedStatus==='due_soon')) {
         const prediction=forecast(rate,plans.get(record.assetId)?.plan,record.currentUsage,record.dueUsage,record.calendarLimit ? record.dueDate : null);
         record.measuredDueDate=prediction?.date;

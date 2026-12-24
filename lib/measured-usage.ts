@@ -36,9 +36,10 @@ export async function loadMeasuredUsage(db:Pick<PoolClient,'query'>,owner:string
     const installed=await db.query("SELECT name FROM unnest($1::text[]) AS t(name) WHERE to_regclass('public.'||name) IS NOT NULL",[Object.keys(sources)]);
     const tables=new Set(installed.rows.map(r=>r.name));
     const selects=[`SELECT id, (meter_confirmed_at AT TIME ZONE 'Africa/Johannesburg')::date AS day,
-        hours::text AS reading, NULL::text AS metric, kind::text AS kind, specs_json::jsonb AS specs
-      FROM public.asset_register_items WHERE user_id=$1 AND id=ANY($2::uuid[])
-        AND specs_json#>>'{trackingUsage,estimated}' IS DISTINCT FROM 'true'`,
+        CASE WHEN specs_json#>>'{trackingUsage,estimated}'='true'
+          THEN specs_json#>>'{trackingUsage,baselineValue}' ELSE hours::text END AS reading,
+        NULL::text AS metric, kind::text AS kind, specs_json::jsonb AS specs
+      FROM public.asset_register_items WHERE user_id=$1 AND id=ANY($2::uuid[])`,
       ...Object.entries(sources).filter(([table])=>tables.has(table)).map(([,sql])=>sql)];
     const result=await db.query(`SELECT id,day::text AS date,reading,metric,kind,specs FROM (
       ${selects.join(' UNION ALL ')}

@@ -306,3 +306,4 @@
   .savedToolbar .filters { gap:.45rem; }
   .savedPane .recordBody { flex-direction:column; align-items:start; }
 }
+.setupTracking { margin-top:1rem; padding:.8rem 1.4rem; font:inherit; font-weight:800; border-radius:1rem; border:none; color:white; background:#12664f; cursor:pointer; }

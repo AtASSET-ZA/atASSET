@@ -17,7 +17,7 @@ const dayLabel=(v:string)=>new Date(v+'T12:00:00+02:00').toLocaleDateString('en-
 const time=(v:string)=>new Date(v).toLocaleTimeString('en-ZA',{timeZone:'Africa/Johannesburg',hour:'2-digit',minute:'2-digit'});
 function Icon({type}:{type:'route'|'download'|'delete'|'refresh'|'calendar'}){return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{type==='calendar'?<><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18M8 15h2m4 0h2m-8 3h2"/></>:type==='route'?<><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8a4 4 0 0 1 0 8H9a4 4 0 0 0 0 8h8"/></>:<path d={type==='download'?'M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4':type==='delete'?'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6':'M3 12a9 9 0 0 1 9-9c2.5 0 4.9 1 6.7 2.8L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9c-2.5 0-4.9-1-6.7-2.8L3 16M8 16H3v5'}/>}</svg>;}
 type SelectedEntry={entry:TrackingSessionEntry;snapshotAt:string};
-export default function AssetMovementHistory({assetId,title='Asset',historyTabs}:{assetId:string;title?:string;historyTabs?:ReactNode}){
+export default function AssetMovementHistory({assetId,title='Asset',historyTabs,onSetUpTracking}:{onSetUpTracking?:()=>void;assetId:string;title?:string;historyTabs?:ReactNode}){
  const [from,setFrom]=useState(()=>new Date(Date.now()-6*86400000+7200000).toISOString().slice(0,10)),[to,setTo]=useState(()=>new Date(Date.now()+7200000).toISOString().slice(0,10));
  const [page,setPage]=useState<TrackingSessionPage|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  const [expanded,setExpanded]=useState<SelectedEntry|null>(null),[exportEntry,setExportEntry]=useState<SelectedEntry|null>(null),[deleteEntry,setDeleteEntry]=useState<SelectedEntry|null>(null);
@@ -42,6 +42,8 @@ export default function AssetMovementHistory({assetId,title='Asset',historyTabs}
   try{const r=await fetch(entryUrl(deleteEntry),{method:'DELETE'}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not delete this entry.');setPage(null);setExpanded(null);setDeleteEntry(null);setRevision(n=>n+1);}
   catch(e){setDeleteError(e instanceof Error?e.message:'Please try again.');}finally{setDeleting(false);}
  }
+ const canSetUp = onSetUpTracking && page && !busy && !error && !page.items.length &&
+   !page.previousDay && !page.nextBefore && to===new Date(Date.now()+7200000).toISOString().slice(0,10);
  return <section className={historyStyles.trackingHistory} aria-label="Saved tracking history">
   {exportEntry&&createPortal(<ReportDownloadFlow title="Download tracking report" allLabel={title} assets={[{id:assetId,title,meta:`Tracking · ${date(exportEntry.entry.firstCapturedAt)} – ${date(exportEntry.entry.lastCapturedAt)}`}]} lockedAssetId={assetId} skipTimeline instantDownload onClose={()=>setExportEntry(null)} onDownload={selection=>downloadAssetMapReport(entryUrl(exportEntry)+'&format='+selection.format,selection.format)}/>,document.body)}
   {deleteAllSnapshot&&<DeleteAllHistoryDialog title={title} kind="tracking" endpoint={endpoint} snapshotAt={deleteAllSnapshot} onClose={()=>setDeleteAllSnapshot(null)} onDeleted={()=>{generation.current++;moreAbort.current?.abort();setLoadingMore(false);setPage(null);setExpanded(null);setDeleteAllSnapshot(null);setRevision(n=>n+1);}}/>}
@@ -52,8 +54,10 @@ export default function AssetMovementHistory({assetId,title='Asset',historyTabs}
    {deleteError&&<p role="alert" className={historyStyles.deleteError}>{deleteError}</p>}
    <div className={historyStyles.confirmActions}><button type="button" disabled={deleting} onClick={()=>setDeleteEntry(null)}>Cancel</button><button type="button" className={historyStyles.deleteButton} disabled={deleting} onClick={()=>void confirmDelete()}>{deleting?'Deleting…':'Delete entry'}</button></div>
   </div></AssetAccessSettingsDialog>}
-  <div className={historyStyles.historyToolbar}><div className={historyStyles.filters}><label>From<DateInput value={from} max={to||undefined} onValueChange={value=>changeDates(value,'from')}/></label><label>To<DateInput value={to} min={from||undefined} onValueChange={value=>changeDates(value,'to')}/></label></div>{historyTabs}</div>
-  <div className={historyStyles.trackingListHeading}><div className={historyStyles.recordedHeading}><h3>Journeys & stops {page&&<span className={historyStyles.dayCount}>{page.items.length}{page.nextBefore?'+':''}</span>}</h3><p>Newest first · South African time</p></div><div className={historyStyles.historyActions}><button type="button" className={historyStyles.deleteAllAction} disabled={busy||loadingMore||!!error||!page?.snapshotAt} aria-haspopup="dialog" aria-label="Delete all tracking history" onClick={()=>{if(page)setDeleteAllSnapshot(page.snapshotAt);}}><HistoryDeleteIcon/>Delete all</button><button type="button" className={historyStyles.refreshButton} aria-busy={busy||loadingMore} disabled={busy||loadingMore} onClick={()=>{setExpanded(null);setRevision(n=>n+1);}}><span className={historyStyles.refreshIcon}><Icon type="refresh"/></span>{busy||loadingMore?'Refreshing…':'Refresh'}</button></div></div>
+  <div className={historyStyles.savedToolbar}>{historyTabs}<div className={historyStyles.filters}><label>From<DateInput value={from} max={to||undefined} onValueChange={value=>changeDates(value,'from')}/></label><label>To<DateInput value={to} min={from||undefined} onValueChange={value=>changeDates(value,'to')}/></label></div>
+   <button type="button" className={historyStyles.reload} aria-label="Refresh tracking history" title="Refresh tracking history" aria-busy={busy||loadingMore} disabled={busy||loadingMore} onClick={()=>{setExpanded(null);setRevision(n=>n+1);}}><Icon type="refresh"/></button>
+  </div>
+  <div className={historyStyles.trackingListHeading}><div className={historyStyles.recordedHeading}><h3>Journeys & stops {page&&<span className={historyStyles.dayCount}>{page.items.length}{page.nextBefore?'+':''}</span>}</h3><p>Newest first · South African time</p></div>{!!page?.items.length && <div className={historyStyles.historyActions}><button type="button" className={historyStyles.deleteAllAction} disabled={busy||loadingMore||!!error||!page?.snapshotAt} aria-haspopup="dialog" aria-label="Delete all tracking history" onClick={()=>{if(page)setDeleteAllSnapshot(page.snapshotAt);}}><HistoryDeleteIcon/>Delete all</button></div>}</div>
   {error&&<p role="alert" className={styles.error}>{error} <button type="button" onClick={()=>setRevision(n=>n+1)}>Try again</button></p>}
   {busy&&!page?<p role="status">Loading tracking history…</p>:page&&<>
    {page.items.length?<ol className={`${historyStyles.list} ${historyStyles.trackingList}`}>{page.items.map((entry,index)=>{
@@ -70,12 +74,16 @@ export default function AssetMovementHistory({assetId,title='Asset',historyTabs}
      </div>
      {isOpen&&<div id={`tracking-route-${entry.id}`} className={historyStyles.trackingRoute}><TrackingRoute key={entryUrl(expanded)} url={entryUrl(expanded)}/></div>}
     </li>;
-   })}</ol>:<div className={historyStyles.empty}><strong>No tracking entries in this period.</strong><p>No readings were found between {dayLabel(from)} and {dayLabel(to)}.</p></div>}
-   <div className={historyStyles.trackingListFooter}><span>Journeys split after 15 minutes stopped. Signal gaps start a separate record. Routes cover the selected dates. Widen the dates if a journey crosses the boundary.</span>{page.nextBefore&&<button type="button" disabled={loadingMore||busy} onClick={()=>void loadMore()}>{loadingMore?'Loading…':'Load earlier entries'}</button>}{page.previousDay && !page.nextBefore && <button type="button" disabled={busy||loadingMore} onClick={()=>{const day=page.previousDay!;setExpanded(null);setPage(null);setFrom(day);setTo(day);}}>View {dayLabel(page.previousDay)} tracking</button>}</div>
+   })}</ol>:canSetUp?<div className={historyStyles.empty}>
+     <strong>No tracker connected</strong>
+     <p>Connect a tracker or use a dedicated Android phone to record journeys and stops.</p>
+     <button type="button" className={historyStyles.setupTracking} onClick={onSetUpTracking}>Set up tracking</button>
+   </div>:<div className={historyStyles.empty}><strong>No tracking entries in this period.</strong><p>No readings were found between {dayLabel(from)} and {dayLabel(to)}.</p></div>}
+   <div className={historyStyles.trackingListFooter}>{!!page.items.length && <span>Journeys split after 15 minutes stopped. Signal gaps start a separate record. Routes cover the selected dates. Widen the dates if a journey crosses the boundary.</span>}{page.nextBefore&&<button type="button" disabled={loadingMore||busy} onClick={()=>void loadMore()}>{loadingMore?'Loading…':'Load earlier entries'}</button>}{page.previousDay && !page.nextBefore && <button type="button" disabled={busy||loadingMore} onClick={()=>{const day=page.previousDay!;setExpanded(null);setPage(null);setFrom(day);setTo(day);}}>View {dayLabel(page.previousDay)} tracking</button>}</div>
   </>}
  </section>;
 }
-const duration=(seconds:number)=>{const minutes=Math.round(seconds/60);return minutes>=60?`${Math.floor(minutes/60)} h ${minutes%60} min`:`${minutes} min`;};
+const duration=(seconds:number)=>{if(seconds>0&&seconds<60)return seconds<1?"<1 sec":Math.floor(seconds)+" sec";const minutes=Math.round(seconds/60);return minutes>=60?`${Math.floor(minutes/60)} h ${minutes%60} min`:`${minutes} min`;};
 function TrackingRoute({url}:{url:string}){
  const [report,setReport]=useState<MovementReport|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{const c=new AbortController();setError('');fetch(url,{signal:c.signal,cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||'Could not load this route.');if(!c.signal.aborted)setReport(d);}).catch(e=>{if(!c.signal.aborted)setError(e.message);});return()=>c.abort();},[url,retry]);

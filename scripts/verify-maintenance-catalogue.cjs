@@ -62,8 +62,8 @@ async function main() {
     }
     for(const source of ['basic','advanced'])for(const width of [430,1280]){
       await page.setViewport({width,height:900});await page.goto(`${url}?source=${source}`,{waitUntil:'networkidle0',timeout:120000});
-      await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
-      const options=await page.$$eval('button[aria-pressed]',els=>els.map(e=>e.textContent));assert.ok(options.some(t=>t.includes('Frame and welds condition')));assert.ok(!options.some(t=>t.includes('Engine oil')));assert.ok(!options.some(t=>t.includes('Ploughshares')));
+      await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds checked for cracks'));
+      const options=await page.$$eval('button[aria-pressed]',els=>els.map(e=>e.textContent));assert.ok(options.some(t=>t.includes('Frame and welds checked for cracks')));assert.ok(!options.some(t=>t.includes('Engine oil')));assert.ok(!options.some(t=>t.includes('Ploughshares')));
       // Later stages must stay hidden until the current stage is complete.
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       assert.equal(await page.$('input[placeholder="Name of person who checked the asset"]'), null);
@@ -77,14 +77,14 @@ async function main() {
         return document.activeElement === group && message?.textContent === 'Select at least one completed item.';
       }));
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
-      await clickText('Frame and welds condition');
+      await clickText('Frame and welds checked for cracks');
       await page.waitForSelector(invalidGroup,{hidden:true});
       assert.ok(await page.$eval(nextButton, e => !e.disabled && Number(getComputedStyle(e).opacity) === 1));
-      await clickText('Frame and welds condition');
+      await clickText('Frame and welds checked for cracks');
       await page.click(nextButton);
       await page.waitForSelector(invalidGroup);
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
-      await clickText('Frame and welds condition');
+      await clickText('Frame and welds checked for cracks');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Completion date"]');
       assert.equal(await page.$eval('input[aria-label="Completion date"]', e => e.type), 'text');
@@ -100,7 +100,7 @@ async function main() {
       assert.equal(await page.$('input[placeholder="Name of person who checked the asset"]'), null);
       await clickText('Back');
       await page.waitForSelector('button[aria-pressed="true"]');
-      assert.match(await page.$eval('button[aria-pressed="true"]', e => e.textContent), /Frame and welds condition/);
+      assert.match(await page.$eval('button[aria-pressed="true"]', e => e.textContent), /Frame and welds checked for cracks/);
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Completion date"]');
       await clickText('Next');
@@ -109,14 +109,14 @@ async function main() {
       await page.type('input[placeholder="Name of person who checked the asset"]','Test inspector');
       await clickText('Save completed checkup');
       await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
-      const saved=JSON.parse(await page.$eval('#result',e=>e.textContent));assert.equal(saved.maintenanceWork[0].family.source,source);assert.equal(saved.maintenanceWork[0].items[0].id,'frame_and_welds');assert.match(saved.completedNotes,/Frame and welds condition/);assert.equal(saved.maintenanceWork[0].items[0].action,'checked');
+      const saved=JSON.parse(await page.$eval('#result',e=>e.textContent));assert.equal(saved.maintenanceWork[0].family.source,source);assert.equal(saved.maintenanceWork[0].items[0].id,'frame_and_welds');assert.match(saved.completedNotes,/Frame and welds checked for cracks/);assert.equal(saved.maintenanceWork[0].items[0].action,'checked');
       await page.screenshot({path:path.join(output,`desktop-${source}-${width}.png`)});
     }
     console.log('PASS Basic and Advanced desktop selection and completion payloads at 430 and 1280 pixels');
     await page.setViewport({width:430,height:900,isMobile:true,hasTouch:true});await openPhoneView('app');
     await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(e=>e.textContent==='Add maintenance'));
-    await clickText('Add maintenance');await clickText('Checked');await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
-    await clickText('Frame and welds condition');await page.screenshot({path:path.join(output,'owner-app-plough.png')});
+    await clickText('Add maintenance');await clickText('Checked');await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds checked for cracks'));
+    await clickText('Frame and welds checked for cracks');await page.screenshot({path:path.join(output,'owner-app-plough.png')});
     await page.waitForFunction(()=>{const b=document.querySelector('[class*="editorFooter"] button:last-child');return b&&!b.disabled;});
     await page.$eval('[class*="editorFooter"] button:last-child',b=>b.click());
     await page.waitForFunction(()=>!document.querySelector('[class*="editorFooter"]'));
@@ -159,8 +159,8 @@ async function main() {
       await page.setViewport({width:360,height:780,isMobile:true,hasTouch:true});
       await openPhoneView(view);
       await clickText('Add maintenance');await clickText('Checked');
-      await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds condition'));
-      await clickText('Frame and welds condition');
+      await page.waitForFunction(()=>document.body.textContent.includes('Frame and welds checked for cracks'));
+      await clickText('Frame and welds checked for cracks');
       eventMode='rejected';await submitMaintenance();
       await page.waitForSelector('[aria-labelledby="scan-editor-title"] [role="alert"]');
       await new Promise(resolve=>setTimeout(resolve,4000));
@@ -194,7 +194,7 @@ async function main() {
     await page.waitForFunction(()=>document.body.textContent.includes('Record completed checkup'));
     assert.ok(!await page.evaluate(()=>[...document.querySelectorAll('h2')].some(e=>e.textContent==='Select maintenance type')));
     await page.screenshot({path:path.join(output,'dealer-unscheduled-checkup.png')});
-    await clickText('Visible damage and loose parts');await clickText('Next');
+    await clickText('Checked for visible damage and loose parts');await clickText('Next');
     await page.waitForSelector('input[aria-label="Completion date"]');await clickText('Next');
     await page.type('input[placeholder="Name of person who checked the asset"]','Test mechanic');await clickText('Save to history');
     await page.waitForFunction(()=>document.body.textContent.includes('saved successfully'));

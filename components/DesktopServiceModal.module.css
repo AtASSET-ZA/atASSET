@@ -170,11 +170,11 @@
   flex-wrap: wrap;
 }
 .workHeading { justify-content: space-between; margin-bottom: .75rem; }
-.workHeading span { font-size: .9rem; font-weight: 650; color: var(--app-muted, #415758); }
+.workHeading span { font-size: .9rem; font-weight: 750; color: var(--app-success,#10623c); background:var(--app-success-soft,#eaf7ed); padding:.35rem .8rem; border-radius:999px; }
 .workHeading button {
   background: transparent;
   border: 0;
-  border-left: 1px solid var(--app-line, #cedad5);
+  text-decoration: underline; text-underline-offset:.16em;
   color: var(--app-success, #10623c);
   padding: .35rem 0 .35rem .8rem;
   font: inherit;
@@ -511,9 +511,11 @@
 .customWork { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin-top: 1.15rem; }
 .customWork > label { flex: 1 1 20rem; }
 .customWork > button { padding: .8rem 1rem; }
-.workNotes { margin-top: 1rem; }
-.workNotes summary { width: fit-content; cursor: pointer; font-size: .9rem; font-weight: 700; }
-.workNotes textarea { margin-top: .65rem; }
+.workSearch { position:relative; margin-bottom:1rem; }
+.workSearch svg { position:absolute; left:1rem; top:50%; transform:translateY(-50%); pointer-events:none; }
+.field.workSearch input { padding-left:3rem; }
+.checklist > p { padding:0 1rem; font-weight:650; }
+
 .providerChoices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0,1fr));
@@ -578,6 +580,7 @@
 .completionModal button:focus-visible, .completionModal input:focus-visible, .completionModal textarea:focus-visible { outline: 3px solid var(--app-accent, #78b89b); outline-offset: 3px; }
 .modal:focus { outline: none; }
 @media (max-width: 700px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .modal.completionModal { width:100%; max-height:100dvh; border-radius:0; }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .header { padding: 1.25rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .header h2 { font-size: 1.5rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .body { padding: 1rem; }

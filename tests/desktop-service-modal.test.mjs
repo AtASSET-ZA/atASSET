@@ -27,8 +27,11 @@ test('Owner and Dealer desktop maintenance use one mobile-inspired service form'
   assert.match(modalStyles, /font-weight: 780/);
   assert.match(modal, /Completion date/);
   assert.match(modal, /Usage at completion/);
-  assert.match(modal, /<summary>Additional notes \(optional\)<\/summary>/);
-  assert.match(modal, /<textarea aria-label="Additional notes \(optional\)"/);
+  assert.doesNotMatch(modal, /Additional notes|Select all/);
+  assert.match(modal, /What work was done/);
+  assert.match(modal, /What was checked/);
+  assert.match(modal, /Clear selection/);
+  assert.match(modal, /Search work or parts/);
   assert.match(modal, /What work did you complete\?/);
   assert.match(modal, /Complete scheduled/);
   assert.match(modal, /Other work/);

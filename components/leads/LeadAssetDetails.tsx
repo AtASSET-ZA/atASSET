@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import type {FinanceView} from '../../lib/finance-summary';
 import SharedPhotoLayout from "./SharedPhotoLayout";
-import AssetDetailIcon from '../asset-register/AssetDetailIcon';
+import AssetPhotoNotice from '../asset-register/AssetPhotoNotice';
 import cardLayout from '../asset-register/AssetCardDetails.module.css';
 import financeLayout from "./FinanceDetails.module.css";
 import assetStyles from "../../app/asset-register/page.module.css";
@@ -42,7 +42,6 @@ export default function LeadAssetDetails({
   title,
   photos,
   photoIndex,
-  familyLabel = "Asset",
   ownerEmptyPhoto = false,
   showPhotoCategory = false,
   onUploadPhotos,
@@ -135,20 +134,11 @@ export default function LeadAssetDetails({
               ) : null}
             </>
           ) : (
-            <div
-              role={showOwnerPlaceholder ? "img" : undefined}
-              aria-label={showOwnerPlaceholder ? `No shared photos for ${title}. ${familyLabel}` : undefined}
+            <AssetPhotoNotice
+              shared
+              upload={Boolean((showOwnerPlaceholder || showPhotoCategory) && onUploadPhotos)}
               className={`${assetStyles.previewPlaceholder} ${showOwnerPlaceholder ? financeLayout.ownerPlaceholder : styles.leadPreviewPlaceholder}`}
-            >
-              {showPhotoCategory && <AssetDetailIcon kind="cube" className={cardLayout.emptyPhotoCube}/>}
-              <div className={assetStyles.previewPlaceholderBadges}>
-                <span
-                  className={`${assetStyles.badge} ${assetStyles.badgeNeutral} ${assetStyles.previewPlaceholderBadge}`}
-                >
-                  {showOwnerPlaceholder && !showPhotoCategory ? "No shared photos" : familyLabel}
-                </span>
-              </div>
-            </div>
+            />
           )}
           {(showOwnerPlaceholder || showPhotoCategory) && onUploadPhotos && (
             <button type="button" className={assetStyles.previewUploadPill}
@@ -203,7 +193,7 @@ export default function LeadAssetDetails({
     <div className={financeLayout.grid} data-accounting-layout={accountingLayout || undefined}>
       <div className={financeLayout.column}>
         <div className={financeLayout.photo} data-finance-photo>
-          {photo || ownerEmptyPhoto ? gallery : <div className={financeLayout.emptyPhoto}>{familyLabel}</div>}
+          {photo || ownerEmptyPhoto ? gallery : <AssetPhotoNotice shared className={financeLayout.emptyPhoto} />}
         </div>
         <section aria-label={photoDetailsLabel}>{financeDetails}</section>
       </div>

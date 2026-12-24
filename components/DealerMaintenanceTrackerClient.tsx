@@ -1,4 +1,5 @@
 'use client';
+import AssetPhotoNotice from './asset-register/AssetPhotoNotice';
 import SingleAssetPicker from './SingleAssetPicker';
 
 import MaintenanceScheduleFooter, {ReviewHistory, cardScheduleReview} from './MaintenanceScheduleFooter';
@@ -1557,13 +1558,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                 ) : null}
                               </>
                             ) : (
-                              <div className={`${assetStyles.previewPlaceholder} ${leadStyles.leadPreviewPlaceholder}`}>
-                                <div className={assetStyles.previewPlaceholderBadges}>
-                                  <span className={`${assetStyles.badge} ${assetStyles.badgeNeutral} ${assetStyles.previewPlaceholderBadge}`}>
-                                    {maintenanceLabel(asset.assetKind) || 'Tracked asset'}
-                                  </span>
-                                </div>
-                              </div>
+                              <AssetPhotoNotice className={`${assetStyles.previewPlaceholder} ${leadStyles.leadPreviewPlaceholder}`} shared />
                             )}
                           </div>
 

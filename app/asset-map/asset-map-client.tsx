@@ -1,4 +1,5 @@
 "use client";
+import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
 import AssetUsualSiteControl from '../../components/AssetUsualSiteControl';
 import {formatSitePin, isNoBase, splitSite} from '../../lib/asset-site';
 import ExportFormatCards from '../../components/ExportFormatCards';
@@ -2094,10 +2095,7 @@ export default function AssetMapClient() {
                       <img src={selectedAssetPhoto} alt={`${selectedAsset.title || "Selected asset"} photo ${selectedAssetSafePhotoIndex + 1}`} className={styles.selectedPhotoImage} />
                     </button>
                   ) : (
-                    <div className={styles.selectedPhotoPlaceholder}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="16" cy="8" r="2" /><path d="m3 17 6-6 12 10" /></svg>
-                      <span>No photo yet</span>
-                    </div>
+                    <AssetPhotoNotice className={styles.selectedPhotoPlaceholder} />
                   )}
                   {hasMultipleSelectedPhotos ? (
                     <>

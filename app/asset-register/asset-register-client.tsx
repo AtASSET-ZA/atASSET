@@ -1,4 +1,5 @@
 'use client';
+import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
 import RegisterScope, { selectedRows, scopeLabel, type RegisterSelection } from '../../components/asset-register/RegisterScope';
 import { registerQuery } from '../../lib/register-search';
 import { summaryValueInclVat } from '../../lib/register-vat';
@@ -16555,14 +16556,7 @@ export default function AssetRegisterClient({
                                           ) : null}
                                         </>
                                       ) : (
-                                        <div className={styles.previewPlaceholder}>
-                                          <AssetDetailIcon kind="cube" className={cardLayout.emptyPhotoCube} />
-                                          <div className={styles.previewPlaceholderBadges}>
-                                            <span className={`${styles.badge} ${styles.badgeNeutral} ${styles.previewPlaceholderBadge}`}>
-                                              {assetKindLabel(asset)}
-                                            </span>
-                                          </div>
-                                        </div>
+                                        <AssetPhotoNotice className={styles.previewPlaceholder} upload />
                                       )}
 
                                       {(canUseOwnerOnlyAssetActions || desktopAccess) ? (

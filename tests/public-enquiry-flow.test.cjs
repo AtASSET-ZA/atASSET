@@ -93,7 +93,7 @@ test('public enquiry renders an expandable Leads card for every selected asset',
       './SharedPhotoLayout':load('components/leads/SharedPhotoLayout.tsx',{
         '../asset-register/AssetPhotoPanel':load('components/asset-register/AssetPhotoPanel.tsx').default,
       }).default,
-      '../asset-register/AssetDetailIcon':load('components/asset-register/AssetDetailIcon.tsx').default,
+      '../asset-register/AssetPhotoNotice':load('components/asset-register/AssetPhotoNotice.tsx').default,
     }).default,
     // Outside sharing is covered by verify-shared-asset-export.cjs.
     '../leads/SharedAssetExport':()=>React.createElement('button',null,'Share'),

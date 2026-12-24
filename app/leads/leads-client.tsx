@@ -1,4 +1,5 @@
 'use client';
+import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { assetFinanceStatus, financeLabels, financeCardLabel, withoutActiveFinance, type AssetFinanceStatus } from '../../lib/asset-finance-status';
 import { assetLicenceStatus, licenceShowsRegistration, type LicenceStatus } from '../../lib/licence-share-readiness';
@@ -3309,11 +3310,7 @@ export default function LeadsClient({
                   ) : null}
                 </>
               ) : (
-                <div className={`${assetStyles.previewPlaceholder} ${styles.leadPreviewPlaceholder}`}>
-                  <div className={assetStyles.previewPlaceholderBadges}>
-                    <span className={`${assetStyles.badge} ${assetStyles.badgeNeutral} ${assetStyles.previewPlaceholderBadge}`}>{familyLabel}</span>
-                  </div>
-                </div>
+                <AssetPhotoNotice className={`${assetStyles.previewPlaceholder} ${styles.leadPreviewPlaceholder}`} shared />
               )}
             </div>
 

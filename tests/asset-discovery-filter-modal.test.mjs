@@ -20,9 +20,8 @@ test("Discovery offers shared filters across desktop and compact views", () => {
   }
   assert.match(modal, /label="Province"/);
   assert.match(client, /Filter by open to/);
-  assert.match(modal,/Pinned only/);
+  assert.doesNotMatch(modal,/Pinned only|minPrice|maxPrice/);
   assert.doesNotMatch(modal,/<dialog|Apply filters/);
-  assert.match(modal,/Asking price/);
 });
 
 test("Manage my assets and Account use the same inline Discovery settings modal", () => {

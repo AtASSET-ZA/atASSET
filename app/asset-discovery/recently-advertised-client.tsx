@@ -255,8 +255,8 @@ export default function RecentlyAdvertisedClient({
   const ready = useDiscoveryReturn("adverts", { ...criteria, search, currentPage, status, period }, saved => {
     setSearchInput(saved.search);
     setSearch(saved.search);
-    const { province,minPrice,maxPrice,pinned } = saved;
-    setCriteria({...defaults,province,minPrice,maxPrice,pinned});
+    const { province } = saved;
+    setCriteria({...defaults,province});
     setStatus(["available","historical"].includes(saved.status) ? saved.status : "all");
     setPeriod(saved.period);
     setCurrentPage(saved.currentPage);
@@ -732,8 +732,8 @@ export default function RecentlyAdvertisedClient({
             value={period} onChange={value => { setPeriod(value); setCurrentPage(1); }}
             options={dates} />
         </div>
-        <DiscoveryFilters value={criteria} provinces={provinces} personal={advertiserIdentityVisible}
-          prices apply={next=>{ setCriteria(next); setCurrentPage(1); }}/>
+        <DiscoveryFilters value={criteria} provinces={provinces}
+          apply={next=>{ setCriteria(next); setCurrentPage(1); }}/>
         <a href="/marketplace/browse" className={styles.viewMarketplace}>
           View Marketplace
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

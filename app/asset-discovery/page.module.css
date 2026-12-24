@@ -3365,7 +3365,7 @@
 .recentAdvertSummary button { cursor: pointer; font: inherit; }
 .recentAdvertSurface .advertToolbar.parityToolbar {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) 11rem 12rem 12rem auto auto !important;
+  grid-template-columns: minmax(0, 1fr) 11rem 12rem auto !important;
 }
 .advertToolbar button[aria-haspopup="listbox"] {
   height: 100%;

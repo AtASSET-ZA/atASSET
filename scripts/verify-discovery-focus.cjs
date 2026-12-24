@@ -290,9 +290,9 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     if (state) assert.equal(await page.$eval(cards, el => getComputedStyle(el).backgroundColor),'rgb(255, 235, 235)');
    }
    assert.equal(await page.$('button[aria-label="Filters"]'),null);
+   assert.equal(await page.$('aria/Pinned only[role="button"]'),null);
+   const change=page.waitForResponse(r=>!r.url().includes('pinned=') && new URL(r.url()).searchParams.get('province')==='Western Cape',{timeout:5000});
    await choose('Province','Western Cape');
-   const change=page.waitForResponse(r=>r.url().includes('pinned=1') && new URL(r.url()).searchParams.get('province')==='Western Cape',{timeout:5000});
-   await page.click('aria/Pinned only[role="button"]');
    await change;
    await page.waitForSelector(cards);
    const cleared = page.waitForResponse(r => new URL(r.url()).pathname === '/api/asset-discovery'
@@ -301,7 +301,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await cleared;
    await page.waitForSelector(pager+' button[aria-label="Page 7"]:enabled');
    await page.waitForSelector(cards);
-   console.log('PASS inline province, pinned only and clear filters at '+width);
+   console.log('PASS inline province and clear filters at '+width);
    const control = label => pager + ' button[aria-label="' + label + '"]';
    const activeColour = 'rgb(20, 102, 77)';
    for (const label of ['Page 1', 'Show 10 per page']) {
@@ -577,6 +577,10 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   denied = true;
   for (const [width, compact, zoom] of [[1920, false, 1.325], [1440, false, 1], [320, true, 1]]) {
    await open(width, compact, zoom);
+   assert.equal(await page.$eval('[data-discovery-card]', card => {
+    const badge = [...card.querySelectorAll('span')].find(el => el.textContent === 'Access declined');
+    return badge && getComputedStyle(badge).backgroundColor;
+   }), 'rgb(254, 226, 226)');
    await page.click(openHilux);
    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('2099'), {}, details);
    const layout = await page.$eval(details, dialog => {

@@ -75,13 +75,8 @@ if(r.url().includes('/api/'))return r.respond({contentType:'application/json',bo
 await page.evaluate(v=>window.compact=v,width<500);await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:appCode});await page.waitForSelector('button[aria-controls="recent-advert-a"]');const rowText=await page.$eval('[data-discovery-card]',e=>e.textContent);
 await page.waitForSelector('[data-discovery-card]');
 assert.equal(await page.$('button[aria-label="Filters"]'),null);
-const priceFilter=page.waitForResponse(r=>r.url().includes('maxPrice=45000'),{timeout:5000});
-await page.type('input[aria-label$="VAT) maximum"]','45000');
-await priceFilter;
-const cleared=page.waitForResponse(r=>r.url().includes('/api/asset-discovery/recently-advertised')&&!r.url().includes('maxPrice'),{timeout:5000});
-await page.click('aria/Clear all[role="button"]');
-await cleared;
-await page.waitForSelector('[data-discovery-card]');
+assert.equal(await page.$('input[aria-label*="Asking price"]'),null);
+assert.equal(await page.$('aria/Pinned only[role="button"]'),null);
 for (const state of [true, false]) {
   await page.click('[data-discovery-card] button[aria-pressed]');
   await page.waitForSelector('[data-discovery-card][data-pinned="'+state+'"] button[aria-controls="recent-advert-a"]');

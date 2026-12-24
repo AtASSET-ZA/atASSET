@@ -1,23 +1,11 @@
 .province { width:12rem; min-width:0; max-width:100%; }
 .province > button { height:100%; }
-.range,.pin,.matches {
+.matches {
   display:flex; align-items:center; gap:.5rem; background:white; color:#104b39;
   font:inherit; font-weight:700; border-radius:.9rem; min-width:0;
 }
-.range,.pin { justify-content:center; border:1px solid #b6c9c3; min-height:3.35rem; padding:.4rem .65rem; }
-.range { flex-wrap:wrap; }
-.range input { width:0; min-width:0; flex:1; font:inherit; font-size:.9rem; color:inherit; background:none; border:0; padding:.2rem; }
-.range small { width:100%; color:#953033; }
-.pin { cursor:pointer; white-space:nowrap; }
-.pin svg { width:1.15rem; height:1.15rem; }
-.pin[aria-pressed=true] { background:#ffebeb; color:#912834; border-color:#de9da4; }
 .matches { width:fit-content;max-width:100%;flex-wrap:wrap;padding:.45rem .85rem;font-size:.9rem;margin:.5rem 0; }
 .matches button { font:inherit;color:inherit;cursor:pointer;text-decoration:underline;background:none;min-height:2rem;border:none;padding:.2rem; }
 @media(max-width:960px) {
   :global(:where(html:not(:has([data-website-canvas])))) .province {width:100%}
-  :global(:where(html:not(:has([data-website-canvas])))) .pin {font-size:.85rem}
-}
-@media(max-width:600px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .range,
-  :global(:where(html:not(:has([data-website-canvas])))) .pin { grid-column:1/-1; }
 }

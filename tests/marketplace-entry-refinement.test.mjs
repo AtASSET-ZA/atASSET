@@ -37,3 +37,19 @@ test('both choosers keep the original large card height and pointer-only tilt', 
     assert.match(await read(path), /valuationStyles\.sectorLargeGrid.*entryStyles\.largeChoiceGrid/);
   }
 });
+
+test('signed-out Marketplace opens a two-card Value Asset chooser without help or subtitles', async () => {
+  const header = await read('components/AppHeader.tsx');
+  const publicNav = header.slice(header.indexOf('const PUBLIC_NAV_ITEMS'), header.indexOf('const DEFAULT_NAV_ITEMS'));
+  assert.ok(publicNav.includes("href: '/marketplace'"));
+  const source = await read('app/marketplace/page.tsx');
+  const chooser = source.slice(source.indexOf('function PublicMarketplaceChoices'), source.indexOf('export default async'));
+  assert.ok(source.includes('!session?.user ? <PublicMarketplaceChoices />'));
+  assert.match(chooser, /What would you like to explore\?/);
+  assert.deepEqual([...chooser.matchAll(/label: '([^']+)', href: '([^']+)'/g)].map(m => m.slice(1)), [
+    ['Marketplace', '/marketplace/browse'], ['Discovery', '/asset-discovery'],
+  ]);
+  assert.match(chooser, /<Link[^]*sectorBigCardLive[^]*<ContourCardSurface[^]*sectorLabel/);
+  assert.doesNotMatch(chooser, /PageHelp|<p[ >]|description=/);
+  assert.ok(source.indexOf('redirect(`/marketplace/browse?') < source.indexOf('const session ='));
+});

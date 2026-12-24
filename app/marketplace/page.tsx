@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import ContourCardSurface from '../../components/ContourCardSurface';
 import PublicPageSchema from '../../components/PublicPageSchema';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { PageHelpHeading } from '../../components/PageHelp';
@@ -68,6 +70,32 @@ export async function generateMetadata(
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function PublicMarketplaceChoices() {
+  return (
+    <div className={valuationStyles.sectorStart}>
+      <div className={valuationStyles.sectorIntro}>
+        <h1 className={valuationStyles.stepTitle}>What would you like to explore?</h1>
+      </div>
+      <nav className={valuationStyles.sectorLargeGrid} aria-label="Marketplace choices">
+        {[
+          { label: 'Marketplace', href: '/marketplace/browse' },
+          { label: 'Discovery', href: '/asset-discovery' },
+        ].map(({ label, href }) => (
+          <Link key={href} href={href}
+            className={`${valuationStyles.sectorBigCard} ${valuationStyles.sectorBigCardLive} ${entryStyles.publicChoice}`}>
+            <ContourCardSurface />
+            <span className={valuationStyles.sectorBigCardContent}>
+              <span className={valuationStyles.sectorLabelWrap}>
+                <strong className={valuationStyles.sectorLabel}>{label}</strong>
+              </span>
+            </span>
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
 export default async function MarketplaceEntryPage({
   searchParams,
 }: MarketplaceEntryPageProps) {
@@ -94,26 +122,28 @@ export default async function MarketplaceEntryPage({
             className={`${valuationStyles.wizardCard} ${valuationStyles.sectorWizardCard} ${entryStyles.entryCard}`}
           >
             <div
-              className={`${valuationStyles.stepContent} ${valuationStyles.sectorStepContent} ${entryStyles.entryContent}`}
+              className={`${valuationStyles.stepContent} ${valuationStyles.sectorStepContent} ${session?.user ? entryStyles.entryContent : ''}`}
             >
-              <div className={`${valuationStyles.sectorStart} ${entryStyles.entryStart}`}>
-                <div className={`${valuationStyles.sectorIntro} ${entryStyles.entryIntro}`}>
-                  <PageHelpHeading topic="marketplaceEntry"><h1 className={`${valuationStyles.stepTitle} ${entryStyles.entryTitle}`}>
-                    Explore assets on atASSET
-                  </h1></PageHelpHeading>
-                  <p className={`${valuationStyles.stepText} ${entryStyles.entryText}`}>
-                    Discover owner-approved assets or browse machinery currently listed for sale.
-                  </p>
-                </div>
+              {!session?.user ? <PublicMarketplaceChoices /> : (
+                <div className={`${valuationStyles.sectorStart} ${entryStyles.entryStart}`}>
+                  <div className={`${valuationStyles.sectorIntro} ${entryStyles.entryIntro}`}>
+                    <PageHelpHeading topic="marketplaceEntry"><h1 className={`${valuationStyles.stepTitle} ${entryStyles.entryTitle}`}>
+                      Explore assets on atASSET
+                    </h1></PageHelpHeading>
+                    <p className={`${valuationStyles.stepText} ${entryStyles.entryText}`}>
+                      Discover owner-approved assets or browse machinery currently listed for sale.
+                    </p>
+                  </div>
 
-                <nav
-                  className={`${valuationStyles.sectorLargeGrid} ${entryStyles.entryGrid} ${entryStyles.largeChoiceGrid}`}
-                  aria-label="Marketplace choices"
-                >
-                  <WorkspaceTile label="Discovery" href="/asset-discovery" topic="discovery" screenshot={screenshots.discovery} description="Discover assets" />
-                  <WorkspaceTile label="Marketplace" href="/marketplace/browse" topic="marketplace" screenshot={screenshots.marketplace} description="Browse assets for sale" />
-                </nav>
-              </div>
+                  <nav
+                    className={`${valuationStyles.sectorLargeGrid} ${entryStyles.entryGrid} ${entryStyles.largeChoiceGrid}`}
+                    aria-label="Marketplace choices"
+                  >
+                    <WorkspaceTile label="Discovery" href="/asset-discovery" topic="discovery" screenshot={screenshots.discovery} description="Discover assets" />
+                    <WorkspaceTile label="Marketplace" href="/marketplace/browse" topic="marketplace" screenshot={screenshots.marketplace} description="Browse assets for sale" />
+                  </nav>
+                </div>
+              )}
             </div>
           </div>
         </section>

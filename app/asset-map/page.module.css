@@ -2058,3 +2058,6 @@
 .storageRow span { color: var(--app-accent, #12664f); font-weight: 700; }
 .storageRow small { font-weight: 550; }
 .mapEmpty .storageRow { max-width: 22rem; justify-self: center; }
+
+/* The map provides its own accessible Clear search button. */
+.searchInput::-webkit-search-cancel-button { display: none; }

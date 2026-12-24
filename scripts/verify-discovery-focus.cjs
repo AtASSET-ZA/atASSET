@@ -286,10 +286,15 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.click(modal+' footer button:first-child');
    await choose('Condition','Good');
    await page.click(modal+' input[type="checkbox"]');
-   const change=page.waitForRequest(r=>r.url().includes('pinned=1') && r.url().includes('condition=Good'),{timeout:5000});
+   const change=page.waitForResponse(r=>r.url().includes('pinned=1') && r.url().includes('condition=Good'),{timeout:5000});
    await page.click(modal+' button[type="submit"]');
    await change;
+   await page.waitForSelector(cards);
+   const cleared = page.waitForResponse(r => new URL(r.url()).pathname === '/api/asset-discovery'
+     && !r.url().includes('pinned=') && !r.url().includes('condition='), {timeout:5000});
    await page.click('aria/Clear all[role="button"]');
+   await cleared;
+   await page.waitForSelector(pager+' button[aria-label="Page 7"]:enabled');
    await page.waitForSelector(cards);
    console.log('PASS filters and range validation at '+width);
    const control = label => pager + ' button[aria-label="' + label + '"]';

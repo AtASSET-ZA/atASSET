@@ -5,7 +5,7 @@
 }
 .trigger span { background:#10583f; color:white; padding:.15rem .5rem; border-radius:2rem; }
 .panel {
-  width:min(44rem,94%); max-height:90dvh; margin:auto; padding:1.4rem;
+  width:min(44rem,94%); max-height:calc(var(--website-design-vh, 1dvh) * 90); margin:auto; padding:1.4rem;
   border:1px solid #d3e2dc; border-radius:1.35rem; color:var(--app-text,#103b30);
   background:var(--app-surface,white); overscroll-behavior:contain;
   box-shadow:0 16px 48px #001e1840; box-sizing:border-box;

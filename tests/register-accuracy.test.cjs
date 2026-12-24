@@ -99,3 +99,19 @@ test('manual save rolls back a failed acquisition and replays only committed dra
   assert.equal(history[0].acquisitionDate, undefined);
   assert.equal(history[0].note, undefined);
 });
+
+test('only dialogs with a selection control require an explicit nonempty scope', () => {
+  const element = (type, props) => ({type, props});
+  const { default: dialog } = load('components/asset-register/ShareDestinationDialog.tsx', {
+    useState: value => [value, () => {}], jsx: element, jsxs: element,
+    AssetShareDestinationPicker: 'destination', default: {},
+  });
+  function disabled(props) {
+    const body = dialog({kind:'register', ...props}).props.children;
+    return body.props.children.find(child => child?.type === 'destination').props.disabled;
+  }
+  assert.equal(disabled({}), false);
+  assert.equal(disabled({scopeControls: {}}), true);
+  assert.equal(disabled({scopeControls: {}, assetIds:['a']}), false);
+  assert.equal(disabled({disabled:true, assetIds:['a']}), true);
+});

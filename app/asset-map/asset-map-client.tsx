@@ -890,7 +890,10 @@ export default function AssetMapClient() {
         const requestedAsset = requestedAssetId
           ? data.assets.find((asset) => asset.id === requestedAssetId) ?? null
           : null;
-        setAssets(data.assets);
+        setAssets(data.assets.map(asset => ({
+          ...asset,
+          title: asset.title?.replace(/^year unknown\b\s*/i, '').trim() || 'Saved asset',
+        })));
         setDataStatus("ready");
         setRegisterFilters(nextRegisterFilters);
         setSelectedRegisterId((currentRegisterId) =>
@@ -1168,6 +1171,24 @@ export default function AssetMapClient() {
     () => filteredMappedAssets.filter((asset) => matchesSearch(asset, search)),
     [filteredMappedAssets, search],
   );
+  // Keep unpinned storage records searchable without plotting their current GPS position.
+  const storage = useMemo(() => {
+    const missing: AssetMapItem[] = [];
+    const recorded: AssetMapItem[] = [];
+    if (showUsual) {
+      for (const asset of filterAssetsByRegister(currentAssets, selectedRegisterId)) {
+        const position = usualPosition(asset);
+        if (hasCoordinates(position) || !matchesSearch(position, search)) continue;
+        if (asset.usualSite?.trim()) recorded.push(asset);
+        else if (hasCoordinates(asset)) missing.push(asset);
+      }
+    }
+    return {missing, recorded, count: missing.length + recorded.length};
+  }, [currentAssets, selectedRegisterId, search, showUsual]);
+  const onlyUnpinned = !visibleAssets.length && storage.count > 0;
+  const singleUnpinned = onlyUnpinned && storage.count === 1
+    ? storage.missing[0] ?? storage.recorded[0] : undefined;
+
   const selectedMarkerPosition = useMemo(() => {
     const selectedAsset = visibleAssets.find(
       (asset) => asset.publicAssetCode === selectedCode,
@@ -1599,6 +1620,22 @@ export default function AssetMapClient() {
     setLocationDialog({ asset: selectedAsset, view });
   }
 
+  function storageRow(asset: AssetMapItem) {
+    const site = asset.usualSite?.trim();
+    const editable = !asset.disposed && desktop.can("updateLocation");
+    return <button key={asset.id} type="button" className={styles.storageRow}
+      disabled={!editable} onClick={event => {
+        if (!desktop.allow("updateLocation")) return;
+        locationTrigger.current = event.currentTarget;
+        setLocationDialog({asset, view: "usual"});
+      }}>
+      <strong>{asset.title}</strong>
+      <small>{[asset.registerLabel || asset.registerName, asset.serialNumber || asset.licenseRegistrationNumber].filter(Boolean).join(" · ")}</small>
+      <span>{!site ? (editable ? "+ Set usual location" : "Usual location not set")
+        : isNoBase(site) ? "No usual base" : site + " · Address only"}</span>
+    </button>;
+  }
+
   const hasMultipleSelectedPhotos = selectedAssetPhotos.length > 1;
 
   const showPreviousSelectedPhoto = useCallback(() => {
@@ -1897,7 +1934,7 @@ export default function AssetMapClient() {
                   <span className={styles.assetSidebarTitle}>
                     <strong>{visibleAssets.length}</strong>
                     <span>
-                      {visibleAssets.length === 1
+                      {showUsual ? (visibleAssets.length === 1 ? "usual pin" : "usual pins") : visibleAssets.length === 1
                         ? "mapped asset"
                         : "mapped assets"}
                     </span>
@@ -1919,6 +1956,16 @@ export default function AssetMapClient() {
 
               {listVisible ? (
                 <div className={styles.assetList}>
+                  {dataStatus === "ready" && storage.count > 0 && <>
+                    {storage.missing.length > 0 && <details key={onlyUnpinned ? "empty" : "pins"} className={styles.storageGroup} open={onlyUnpinned || !!search.trim()}>
+                      <summary>Usual location not set ({storage.missing.length})</summary>
+                      {storage.missing.map(storageRow)}
+                    </details>}
+                    {storage.recorded.length > 0 && <details key={onlyUnpinned ? "saved-empty" : "saved-pins"} className={styles.storageGroup} open={!!search.trim() || (onlyUnpinned && !storage.missing.length)}>
+                      <summary>Recorded without a pin ({storage.recorded.length})</summary>
+                      {storage.recorded.map(storageRow)}
+                    </details>}
+                  </>}
                   {dataStatus === "loading" ? (
                     <p className={styles.emptyState} role="status">
                       Loading mapped assets…
@@ -1935,7 +1982,7 @@ export default function AssetMapClient() {
                         Try again
                       </button>
                     </div>
-                  ) : !mappedAssets.length ? (
+                  ) : onlyUnpinned ? null : !mappedAssets.length ? (
                     <p className={styles.emptyState}>
                       {showUsual ? 'No storage pins yet. Choose Manage map assets to add one.' : 'No current locations saved yet. Set a location to place the first pin.'}
                     </p>
@@ -2223,6 +2270,17 @@ export default function AssetMapClient() {
                     Open Satellite
                   </button>
                 </div>
+              ) : onlyUnpinned ? (
+                <div className={styles.mapEmpty}>
+                  {singleUnpinned ? <>
+                    <strong>{singleUnpinned.usualSite?.trim() ? "No usual pin for this asset" : "This asset has no usual location set."}</strong>
+                    {storageRow(singleUnpinned)}
+                  </> : <>
+                    <strong>No usual pins for these assets</strong>
+                    <span>{storage.count} assets without a usual pin</span>
+                    {isSidebarCollapsed && <button type="button" className={styles.retryButton} onClick={() => updateSidebarCollapsed(false)}>Show asset list</button>}
+                  </>}
+                </div>
               ) : !mappedAssets.length ? (
                 <div className={styles.mapEmpty}>
                   <strong>{showUsual ? 'No usual locations pinned yet.' : 'No current locations saved yet.'}</strong>
@@ -2232,7 +2290,7 @@ export default function AssetMapClient() {
                 </div>
               ) : null}
               {dataStatus === "ready" &&
-              mapRendererStatus === "ready" &&
+              mapRendererStatus === "ready" && !onlyUnpinned &&
               mappedAssets.length > 0 &&
               !filteredMappedAssets.length ? (
                 <div className={styles.mapEmpty}>
@@ -2246,7 +2304,7 @@ export default function AssetMapClient() {
                 </div>
               ) : null}
               {dataStatus === "ready" &&
-              mapRendererStatus === "ready" &&
+              mapRendererStatus === "ready" && !onlyUnpinned &&
               filteredMappedAssets.length > 0 &&
               !visibleAssets.length ? (
                 <div className={styles.mapEmpty}>

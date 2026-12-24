@@ -360,6 +360,15 @@ async function main() {
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard]')?.textContent.includes('120 572 km'));
   await page.screenshot({path:'/tmp/map-refresh-desktop.png'});
   assert.equal(await page.$(pane+' [data-tracker-state]'),null);
+  await click('History');
+  await page.waitForSelector('[aria-label="History type"]');
+  await page.$eval('[aria-label="History type"] button:last-child',b=>b.click());
+  await page.waitForSelector('[class*=setupTracking]');
+  assert.equal(await page.$('[aria-label="Delete all tracking history"]'),null);
+  await click('Set up tracking');
+  await page.waitForSelector('[aria-label="Close Asset tracking"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role="dialog"]',{hidden:true});
   const usualRow='[data-location-row="usual"]:enabled';
   const originalPosition=await page.$eval('[data-location-row="current"]',el=>el.textContent);
   await page.click(usualRow);
@@ -684,6 +693,8 @@ async function main() {
     await page.keyboard.press('Escape');
   }
   assert.equal(currentWrites.length,7);
+  await toggle('Current location');
+  await page.waitForSelector('[data-test-marker="2019 Toyota Hilux"]');
   await page.evaluate(()=>{window.scale=1;window.zoomMap();});
   const group='[data-test-marker^="4 assets nearby"]';
   await page.waitForSelector(group);

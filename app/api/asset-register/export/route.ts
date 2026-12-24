@@ -1,3 +1,4 @@
+import { summaryValueInclVat } from '../../../../lib/register-vat';
 import { typeTable, typeMoney, type TypeValues } from '../../../../lib/asset-type-values';
 import { ATASSET_CONTACT_EMAIL } from '../../../../lib/email-brand';
 import { assetFinanceStatus, financeLabels, withoutActiveFinance } from '../../../../lib/asset-finance-status';
@@ -242,7 +243,7 @@ function moneyCell(value: unknown): XlsxCellValue {
 
 function moneyInclVatTotal(value: unknown): number {
   const numeric = numericValue(value);
-  return numeric === null ? 0 : Math.round(numeric * VAT_MULTIPLIER);
+  return numeric === null ? 0 : summaryValueInclVat(numeric);
 }
 
 function vatIncludedFormulaCell(exVatColumn: string, rowNumber: number, exVatValue: unknown): XlsxCellValue {
@@ -254,7 +255,7 @@ function vatIncludedFormulaCell(exVatColumn: string, rowNumber: number, exVatVal
 
   return {
     formula: `ROUND(${exVatColumn}${rowNumber}*${VAT_MULTIPLIER},0)`,
-    value: Math.round(numeric * VAT_MULTIPLIER),
+    value: summaryValueInclVat(numeric),
     style: 'currency',
   };
 }
@@ -614,10 +615,7 @@ function registerValueTotal(items: AssetRegisterItem[]): number {
 }
 
 function registerValueInclVatTotal(items: AssetRegisterItem[]): number {
-  return items.reduce(
-    (sum, item) => sum + (exportAssetCountsTowardRegisterTotal(item) ? moneyInclVatTotal(item.value) : 0),
-    0,
-  );
+  return moneyInclVatTotal(registerValueTotal(items));
 }
 
 function replacementValueTotal(items: AssetRegisterItem[]): number {
@@ -625,7 +623,7 @@ function replacementValueTotal(items: AssetRegisterItem[]): number {
 }
 
 function replacementValueInclVatTotal(items: AssetRegisterItem[]): number {
-  return items.reduce((sum, item) => sum + (exportAssetCountsTowardRegisterTotal(item) ? moneyInclVatTotal(replacementPriceExVat(item)) : 0), 0);
+  return moneyInclVatTotal(replacementValueTotal(items));
 }
 
 function insuredValueTotal(items: AssetRegisterItem[]): number {
@@ -633,7 +631,7 @@ function insuredValueTotal(items: AssetRegisterItem[]): number {
 }
 
 function insuredValueInclVatTotal(items: AssetRegisterItem[]): number {
-  return items.reduce((sum, item) => sum + (exportAssetCountsTowardRegisterTotal(item) ? moneyInclVatTotal(insuredValueExVat(item)) : 0), 0);
+  return moneyInclVatTotal(insuredValueTotal(items));
 }
 
 function countFinanced(items: AssetRegisterItem[]): number {
@@ -892,7 +890,7 @@ function buildSummaryRows(items: AssetRegisterItem[]): XlsxCellValue[][] {
     [
       textCell('Register value incl VAT', 'metaLabel'),
       registerValueInclVatRange && countsInRegisterTotalRange
-        ? formulaCell(`SUMIF(${countsInRegisterTotalRange},"Yes",${registerValueInclVatRange})`, registerValueInclVatTotal(items), 'currency')
+        ? formulaCell(`ROUND(SUMIF(${countsInRegisterTotalRange},"Yes",${registerValueExVatRange})*115/100,0)`, registerValueInclVatTotal(items), 'currency')
         : moneyCell(0),
     ],
     [
@@ -912,7 +910,7 @@ function buildSummaryRows(items: AssetRegisterItem[]): XlsxCellValue[][] {
     [
       textCell('Insured value incl VAT', 'metaLabel'),
       insuredValueInclVatRange
-        ? formulaCell(`SUMIF(${countsInRegisterTotalRange},"Yes",${insuredValueInclVatRange})`, insuredValueInclVatTotal(items), 'currency')
+        ? formulaCell(`ROUND(SUMIF(${countsInRegisterTotalRange},"Yes",${insuredValueExVatRange})*115/100,0)`, insuredValueInclVatTotal(items), 'currency')
         : moneyCell(0),
     ],
     [
@@ -928,7 +926,7 @@ function buildSummaryRows(items: AssetRegisterItem[]): XlsxCellValue[][] {
     [
       textCell('Replacement value incl VAT', 'metaLabel'),
       replacementValueInclVatRange
-        ? formulaCell(`SUMIF(${countsInRegisterTotalRange},"Yes",${replacementValueInclVatRange})`, replacementValueInclVatTotal(items), 'currency')
+        ? formulaCell(`ROUND(SUMIF(${countsInRegisterTotalRange},"Yes",${replacementValueExVatRange})*115/100,0)`, replacementValueInclVatTotal(items), 'currency')
         : moneyCell(0),
     ],
   ];

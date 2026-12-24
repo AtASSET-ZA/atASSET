@@ -265,12 +265,14 @@
 .reload svg,.timezone svg,.paneTitle button svg,.downloadBar button svg { width:1.3rem; height:1.3rem; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .split {
   display:grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr);
-  min-height:16rem; height:clamp(16rem,calc(var(--website-visible-height,100dvh) - 19rem),24rem); max-height:100%; gap:1.2rem;
+  min-height:0; height:clamp(14rem,calc(var(--website-visible-height,100dvh) - 18rem),28rem); max-height:100%; gap:1.2rem;
   --site-map-height:100%;
 }
 .split > div { height:100%; box-sizing:border-box; }
 .savedPane { min-height:0; display:flex; flex-direction:column; border-left:1px solid var(--app-line,#cfdfd7); padding-left:1rem; gap:.8rem; }
 .paneTitle,.timezone { display:flex; align-items:center; gap:.5rem; font-weight:700; }
+.paneTitle { flex-wrap:wrap; }
+.paneTitle .showAll { width:auto; padding:0 .4rem; font-size:.85rem; text-decoration:underline; }
 .paneTitle h4 { margin:0; font-size:1.3rem; font-weight:800; letter-spacing:-.03em; }
 .more { margin-left:auto; position:relative; }
 .more summary { list-style:none; letter-spacing:.08em; }
@@ -300,10 +302,16 @@
   .reload { align-self:flex-end; }
 }
 @container saved-history (max-width:43rem) {
-  .split { grid-template-columns:1fr; grid-template-rows:14rem minmax(14rem,1fr); max-height:none; min-height:29rem; }
+  .split { grid-template-columns:1fr; grid-template-rows:14rem auto; max-height:none; height:auto; }
+  .scroll { overflow:visible; }
   .savedPane { border:none; padding:0; }
   .savedToolbar .historySwitch button { white-space:normal; font-size:.82rem; }
   .savedToolbar .filters { gap:.45rem; }
   .savedPane .recordBody { flex-direction:column; align-items:start; }
 }
 .setupTracking { margin-top:1rem; padding:.8rem 1.4rem; font:inherit; font-weight:800; border-radius:1rem; border:none; color:white; background:#12664f; cursor:pointer; }
+
+@container saved-history (min-width:43.01rem) {
+  .split { grid-template-rows:minmax(0,1fr); }
+  .scroll { min-height:0; }
+}

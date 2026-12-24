@@ -851,6 +851,7 @@ export default function AssetMapClient() {
   const mapDataRequestIdRef = useRef(0);
   const mapDataAbortControllerRef = useRef<AbortController | null>(null);
   const [centreRequest, setCentreRequest] = useState(0);
+  const activeGroup = useRef<NumberedAssetMapItem[]>([]);
   const centringRow = useRef(false);
   const lastBoundsSignatureRef = useRef("");
   const isLoading = dataStatus === "loading";
@@ -1226,15 +1227,16 @@ export default function AssetMapClient() {
   const singleUnpinned = onlyUnpinned && storage.count === 1
     ? storage.missing[0] ?? storage.recorded[0] : undefined;
 
-  const selectedMarkerPosition = useMemo(() => {
-    const selectedAsset = visibleAssets.find(
-      (asset) => asset.publicAssetCode === selectedCode,
-    );
-
-    return selectedAsset
-      ? `${selectedAsset.lastKnownLat},${selectedAsset.lastKnownLng}`
-      : "";
-  }, [selectedCode, visibleAssets]);
+  // Keep the detail card across views, even if this view has no pin for it.
+  const selectedAsset = useMemo(() => {
+    if (!selectedCode) return null;
+    const match = assets.find(asset => asset.publicAssetCode === selectedCode);
+    if (!match || !matchesSearch(match, search) ||
+        !filterAssetsByRegister([match], selectedRegisterId).length) return null;
+    return match;
+  }, [assets, selectedCode, selectedRegisterId, search]);
+  const selectedMarkerPosition = selectedAsset && hasCoordinates(selectedAsset)
+    ? selectedAsset.lastKnownLat + "," + selectedAsset.lastKnownLng : "";
   const reportAssets = useMemo(() => currentAssets.filter(hasCoordinates), [currentAssets]);
   const exportScopedAssets = useMemo(
     () => filterAssetsByRegister(reportAssets, exportRegisterId),
@@ -1242,13 +1244,8 @@ export default function AssetMapClient() {
   );
 
   useEffect(() => {
-    if (
-      selectedCode &&
-      !visibleAssets.some((asset) => asset.publicAssetCode === selectedCode)
-    ) {
-      setSelectedCode(null);
-    }
-  }, [selectedCode, visibleAssets]);
+    if (selectedCode && !selectedAsset) setSelectedCode(null);
+  }, [selectedCode, selectedAsset]);
 
   useEffect(() => {
     setSelectedPhotoIndex(0);
@@ -1426,6 +1423,7 @@ export default function AssetMapClient() {
       return;
     }
 
+    activeGroup.current = [];
     markerLayer.clearLayers();
     markersByCodeRef.current.clear();
 
@@ -1446,6 +1444,7 @@ export default function AssetMapClient() {
       const lat = asset.lastKnownLat as number;
       const lng = asset.lastKnownLng as number;
       const isActive = asset.publicAssetCode === selectedCode;
+      if (isActive && grouped) activeGroup.current = group;
       const markerNumber = asset.mapNumber;
 
       const icon = L.divIcon({
@@ -1545,6 +1544,22 @@ export default function AssetMapClient() {
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Zoom only on selection. Subsequent manual zooming stays under user control.
+    if (activeGroup.current.length > 1) {
+      const point = marker.getLatLng();
+      let zoom = map.getZoom();
+      while (zoom < 19) {
+        const origin = map.project(point, zoom);
+        const overlaps = activeGroup.current.slice(1).some(other => {
+          const p = map.project([other.lastKnownLat, other.lastKnownLng], zoom);
+          return Math.abs(origin.x - p.x) < 46 && Math.abs(origin.y - p.y) < 52;
+        });
+        if (!overlaps) break;
+        zoom++;
+      }
+      map.setView(point, zoom, {animate:false});
+      return;
+    }
     map.panTo(marker.getLatLng(), {
       animate: !prefersReducedMotion,
       duration: prefersReducedMotion ? 0 : 0.55,
@@ -1585,13 +1600,6 @@ export default function AssetMapClient() {
       lastBoundsSignatureRef.current = "";
     };
   }, []);
-
-  const selectedAsset = useMemo(
-    () =>
-      visibleAssets.find((asset) => asset.publicAssetCode === selectedCode) ??
-      null,
-    [selectedCode, visibleAssets],
-  );
 
   const nearbyAssets = useMemo(()=>{
     const codes=new Set(groupCodes);
@@ -1652,8 +1660,8 @@ export default function AssetMapClient() {
     : 0;
   const selectedAssetPhoto =
     selectedAssetPhotos[selectedAssetSafePhotoIndex] ?? null;
-  const selectedAssetGoogleMapsHref = selectedAsset
-    ? buildGoogleMapsHref(selectedAsset)
+  const googleMapsHref = locationDialog?.view === "more"
+    ? buildGoogleMapsHref(locationDialog.asset)
     : null;
   const editingAsset = locationDialog && currentAssets.find(asset => asset.id === locationDialog.asset.id);
   const allowTrackingSettings = locationDialog?.asset.kind !== "property" && !desktop.workspace;
@@ -1872,14 +1880,10 @@ export default function AssetMapClient() {
       {locationDialog?.view==='tracking' && allowTrackingSettings && <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}><AssetTrackingPanel key={locationDialog.asset.id} assetId={locationDialog.asset.id} assetTitle={locationDialog.asset.title}/></AssetAccessSettingsDialog>}
       {locationDialog?.view==='more'&&<AssetAccessSettingsDialog locationLayout title="Location options" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
         <div className={`${locationStyles.mapCards} ${cardActions.options}`} data-location-options>
-          {!locationDialog.asset.fixedLocation && <a href={buildGoogleMapsHref(locationDialog.asset)||'#'} target="_blank" rel="noreferrer">
+          {googleMapsHref && <a href={googleMapsHref} target="_blank" rel="noreferrer">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m21 3-6.5 18-3.8-7.7L3 9.5 21 3Z"/><path d="m10.7 13.3 4-4"/></svg>
             <span><strong>Open Google Maps</strong><small>{showUsual ? 'View the usual location in Google Maps.' : 'View the saved pin in Google Maps.'}</small></span>
           </a>}
-          {locationDialog.asset.fixedLocation && (locationDialog.asset.hasSavedPins || showPastRoutes) && !desktop.workspace && <button type="button" onClick={()=>setLocationDialog({...locationDialog,view:'history'})}>
-            <LocationHistoryIcon/>
-            <span><strong>Location history</strong><small>Review saved location records.</small></span>
-          </button>}
           <Link onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey) rememberMap();}} href={buildAssetRegisterHref(locationDialog.asset)} className={cardActions.registerOption}>
             <RegisterIcon/>
             <span><strong>Open asset register</strong><small>View the full asset details.</small></span>
@@ -1889,7 +1893,7 @@ export default function AssetMapClient() {
           <button type="button" className={choiceStyles.back} onClick={closeLocationDialog}>Cancel</button>
         </footer>
       </AssetAccessSettingsDialog>}
-      {locationDialog?.view==='history' &&<AssetLocationHistoryDialog onSetUpTracking={allowTrackingSettings && !locationDialog.asset.fixedLocation && !editingAsset?.trackingStatus ? ()=>setLocationDialog({...locationDialog,view:'tracking'}) : undefined} savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
+      {locationDialog?.view==='history' &&<AssetLocationHistoryDialog onSetUpTracking={allowTrackingSettings && !locationDialog.asset.fixedLocation && !editingAsset?.trackingStatus ? ()=>setLocationDialog({...locationDialog,view:'tracking'}) : undefined} savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (showPastRoutes && !locationDialog.asset.hasSavedPins ? 'movement' : 'observations') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
       {locationDialog?.view==='usual' && editingAsset && <AssetUsualSiteControl
         assetTitle={editingAsset.title} key={editingAsset.id} directClose={closeLocationDialog} onSaved={saveUsualSite}
         endpoint={desktop.url(`/api/asset-register/${editingAsset.id}/usual-site`)}
@@ -2219,26 +2223,17 @@ export default function AssetMapClient() {
                       </span>
                       Update location
                     </button>
-                    {selectedAsset.fixedLocation ? (
-                      selectedAssetGoogleMapsHref && (
-                        <a className={cardActions.button} href={selectedAssetGoogleMapsHref} aria-label="Open in Google Maps" target="_blank" rel="noreferrer">
-                          <span className={cardActions.icon} aria-hidden="true"><MapIcon /></span>
-                          Google Maps
-                        </a>
-                      )
-                    ) : (
-                      <>
-                        <button type="button" aria-haspopup="dialog" className={cardActions.button} onClick={event => openLocationView("history", event.currentTarget)}>
-                          <span className={cardActions.icon} aria-hidden="true"><LocationHistoryIcon /></span>
-                          <span>History</span>
-                        </button>
-                        <button type="button" aria-haspopup="dialog" className={cardActions.button} onClick={event => openLocationView("tracking", event.currentTarget)}>
-                          <span className={cardActions.icon} aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M10 18h4" /></svg>
-                          </span>
-                          <span>Tracking</span>
-                        </button>
-                      </>
+                    <button type="button" aria-haspopup="dialog" className={cardActions.button} onClick={event => openLocationView("history", event.currentTarget)}>
+                      <span className={cardActions.icon} aria-hidden="true"><LocationHistoryIcon /></span>
+                      <span>History</span>
+                    </button>
+                    {!selectedAsset.fixedLocation && (
+                      <button type="button" aria-haspopup="dialog" className={cardActions.button} onClick={event => openLocationView("tracking", event.currentTarget)}>
+                        <span className={cardActions.icon} aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M10 18h4" /></svg>
+                        </span>
+                        <span>Tracking</span>
+                      </button>
                     )}
                     <button type="button" aria-haspopup="dialog" className={cardActions.button} data-tooltip="More" onClick={event => openLocationView("more", event.currentTarget)}>
                       <span className={cardActions.icon} aria-hidden="true">

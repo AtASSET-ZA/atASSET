@@ -342,15 +342,11 @@ section .locationChoices { grid-template-columns: repeat(2, minmax(0, 1fr)) !imp
   background: linear-gradient(135deg, #1c7659, #11553f);
   border-color: #11553f;
 }
-.setupPanel .secondaryAction, .setupPanel .manageBack, .confirmActions .secondaryAction {
-  color: #154e39;
-  border-color: #89b5a1;
-  background: linear-gradient(135deg, white, #e3f0e9);
-}
+.setupPanel .secondaryAction, .setupPanel .manageBack, .confirmActions .secondaryAction,
 .connectedActions .secondaryAction, .manageOptions .secondaryAction {
-  color: #59387c;
-  border-color: #ad91cb;
-  background: linear-gradient(135deg, white, #eae0f4);
+  color:var(--app-info,#194d78);
+  border-color:var(--app-info-line,#99bbd5);
+  background:var(--app-info-soft,#edf5fc);
 }
 .setupPanel .disconnectAction {
   color: #842f26;
@@ -387,3 +383,5 @@ section .locationChoices { grid-template-columns: repeat(2, minmax(0, 1fr)) !imp
   composes: appRedActionStrong from global;
 }
 .setupPanel .wizardFooter .secondaryAction { background:var(--app-info-soft,#e5eef7); border-color:var(--app-info-line,#85b0dc); color:var(--app-text,#154e39); }
+
+.wizardFooter { position:sticky; bottom:0; z-index:2; background:var(--app-surface,#fff); }

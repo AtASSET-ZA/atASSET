@@ -140,12 +140,12 @@
   --tone:#11805a;
   display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.6rem;
   min-width:0; min-height:10rem; padding:1rem; text-align:center; font:inherit; color:inherit; cursor:pointer;
-  border-radius:1.2rem; border:1px solid color-mix(in srgb,var(--tone) 55%,var(--app-surface,#fff));
-  background:linear-gradient(130deg,var(--app-surface,#fff),color-mix(in srgb,var(--tone) 10%,var(--app-surface,#fff)));
+  border-radius:1.2rem; border:1px solid color-mix(in srgb,var(--tone) 32%,var(--app-surface,#fff));
+  background:var(--app-surface,#fff);
   --action-hover-shadow:0 0 0 3px rgb(22 163 74 / 24%), 0 2px .55rem rgb(6 95 70 / 28%);
 }
 .mapCards > button:is([data-fixed=false],[data-location-action=base],[data-location-action=map],[data-site-option=map]) { --tone:#207cbd; }
-.mapCards > button:is([data-location-action=manual],[data-location-action=tracking],[data-site-option=manual]) { --tone:#a76410; }
+.mapCards > button:is([data-location-action=manual],[data-location-action=tracking],[data-site-option=manual]) { --tone:#207cbd; }
 .siteActions { display:flex; gap:1rem; margin-top:1rem; flex-wrap:wrap; }
 .siteActions button {
   flex:1 1 16rem; display:flex; justify-content:center; align-items:center; gap:.75rem;
@@ -224,7 +224,7 @@
 .mapMovement button:focus-visible, .mapCards > button[data-tracking-method]:focus-visible {
   outline:3px solid var(--app-info,#2672ac); outline-offset:3px;
 }
-.mapCards > button[data-tracking-method=existing] { --tone:#7648aa; }
+.mapCards > button[data-tracking-method=existing] { --tone:#207cbd; }
 
 /* On very narrow phones leave the entire card width for location labels. */
 @layer registerActionLayout {
@@ -241,4 +241,13 @@
       text-align: center !important;
     }
   }
+}
+
+.mapCards > :is(button,a):is(:hover,:focus-visible,[aria-pressed=true]) {
+  --tone:var(--app-accent,#147658);
+  border-color:var(--tone);
+  background:var(--app-success-soft,#eef7f3);
+}
+.editor[data-map-options] > .footer {
+  position:sticky; bottom:0; z-index:2; background:var(--app-surface,#fff);
 }

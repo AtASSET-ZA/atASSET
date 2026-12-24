@@ -18,3 +18,9 @@
 .markerRoot:focus-visible { outline:none; }
 .markerRoot:focus-visible .markerSymbol { outline:3px solid #57a382; outline-offset:3px; }
 .markerRoot:hover .markerSymbol { filter:drop-shadow(0 0 4px #307a6055); }
+
+.cluster {
+  display:grid; place-items:center; min-width:2.4rem; min-height:2.4rem;
+  width:max-content; padding:0 .35rem; border:2px solid white; border-radius:2rem;
+  box-sizing:border-box; box-shadow:0 2px 6px #163d3540;
+}

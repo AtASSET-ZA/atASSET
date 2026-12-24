@@ -57,13 +57,20 @@ async function main() {
     }
     return r.respond({status:200, contentType:'application/json', body:JSON.stringify(siteContext)});
   }
+  if(u.pathname.endsWith('/locations') && r.method()==='GET'){
+    const items=Array.from({length:15},(_,i)=>({
+      id:String(i),latitude:-34+i,longitude:22,recordedAt:'2026-12-22T21:55:00Z',
+      actor:'Fixture owner',source:'Device GPS',accuracy:190,note:''
+    }));
+    return r.respond({status:200,contentType:'application/json',body:JSON.stringify({items})});
+  }
   if(u.pathname.startsWith('/api/'))return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,items:[],user:null})});if(u.hostname!=='127.0.0.1')return r.abort();return r.continue();});
   await page.evaluateOnNewDocument(()=>{
    Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth});localStorage.setItem('aim4price.website-canvas.v2.intro','seen');window.tileRedraws=0;
    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.lastCopied=text;}}});
    const layers=new Set();
    window.L={control:{zoom:options=>({addTo(){const controls=document.createElement('div');controls.className='leaflet-bar leaflet-control-zoom';controls.style.cssText='position:absolute;left:.88rem;'+(options.position==='bottomleft'?'bottom':'top')+':.88rem';controls.innerHTML=`<a class="leaflet-control-zoom-in" title="Zoom in" aria-label="Zoom in" href="#">${options.zoomInText}</a><a class="leaflet-control-zoom-out" title="Zoom out" aria-label="Zoom out" href="#">${options.zoomOutText}</a>`;window.fixtureMapElement.append(controls);}})},divIcon:o=>o,layerGroup:()=>({addTo(){return this;},clearLayers(){window.fixtureMapElement.querySelectorAll("[data-test-marker]").forEach(el=>el.remove());}}),
-    map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : window.fixtureMapElement=element,{setView(){return this;},on(event,handler){if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(point){window.lastPan=point.join(',');},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
+    map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : element.getAttribute('aria-label')==='Recorded asset locations' ? window.historyMap=element : window.fixtureMapElement=element,{setView(){return this;},on(event,handler){if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(point){window.lastPan=point.join(',');},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
     tileLayer:()=>({addTo(){layers.add(this);return this;},on(){return this;},off(){return this;},redraw(){window.tileRedraws++;}}),
     marker:(point, options)=>{
       const pin=document.createElement('button');
@@ -71,7 +78,7 @@ async function main() {
       pin.dataset.point=point.join(',');
       pin.style.cssText='position:absolute;left:50%;top:50%';
       return {
-        addTo(){(options.draggable ? window.pickerElement : window.fixtureMapElement).append(pin);return this;},
+        addTo(){(options.alt?.startsWith('Location ') ? window.historyMap : options.draggable ? window.pickerElement : window.fixtureMapElement).append(pin);return this;},
         setLatLng(next){point=next;return this;},
         on(event, handler){pin.addEventListener(event,handler);return this;},
         bindTooltip(content, settings){if(settings.permanent) pin.append(content);return this;},
@@ -269,7 +276,16 @@ async function main() {
   await click('More');
   await checkLocationCards('[data-location-options] > *', 2);
   await click('Location history');
-  await page.waitForSelector('[data-location-history]');
+  await page.waitForSelector('[data-location-history] [data-point="-20,22"]');
+  assert(!await page.$eval('[data-location-history]',el=>el.textContent.includes('190 m')));
+  await page.$eval('[aria-label^="Show location 2 on map"]',button=>button.click());
+  await page.waitForFunction(()=>window.lastPan==='-33,22');
+  const mapTop=await page.evaluate(()=>window.historyMap.getBoundingClientRect().top);
+  await page.$eval('[data-location-history] [data-point="-20,22"]',pin=>pin.click());
+  await page.waitForSelector('[aria-label="Location record 15"][data-selected=true]');
+  await page.waitForFunction(()=>document.querySelector('[data-location-history] ol').parentElement.scrollTop>0);
+  assert.equal(await page.evaluate(()=>window.historyMap.getBoundingClientRect().top),mapTop);
+
   assert(!await page.$eval('[data-location-history]',history=>[...history.querySelectorAll('button')].some(b=>/movement|route/i.test(b.textContent))));
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});

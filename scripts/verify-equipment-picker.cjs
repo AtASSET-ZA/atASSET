@@ -136,7 +136,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      ['tractor_front_loader','Loader - Tractor Front End','Tractor Front Loader|voorlaaier|trekkerlaaier|trekker voorlaaier','Loaders','Tractor Front Loader'],
    ]){
      const b=document.createElement('button');
-     Object.assign(b.dataset,{familyLabel:label,familyAliases:aliases,familyGroup:group,familyDescription});
+     const cards={rotary_tiller:'rotavator',orchard_vineyard_tractor:'wingerdtrekker|boordtrekker',
+       field_cultivator:'ghrop',round_baler:'rondebaler|rolbaler',tractor_front_loader:'voorlaaier|trekker voorlaaier'};
+     Object.assign(b.dataset,{familyLabel:label,familyAliases:aliases,familyDisplayAliases:cards[key],familyGroup:group,familyDescription});
      b.append(document.createElement('span'));
      b.firstChild.textContent=label;
      b.onclick=()=>{window.selectedFamily=key;document.getElementById('trigger').setAttribute('aria-expanded','false')};
@@ -147,6 +149,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    ['ghrop','field_cultivator','Ghrop','Field Cultivator'],
    ['boord trekker','orchard_vineyard_tractor','Boordtrekker','Orchard & Vineyard Tractor'],
    ['baler - round','round_baler','Baler - Round','Round Baler'],
+   ['round bale press','round_baler','Baler - Round','Round Baler'],
    ['rolbaler','round_baler','Rolbaler','Round Baler'],
    ['voorlaaier','tractor_front_loader','Voorlaaier','Tractor Front Loader'],
    ['trekker voorlaaier','tractor_front_loader','Trekker Voorlaaier','Tractor Front Loader'],
@@ -157,6 +160,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.keyboard.type(term);
    assert.equal(await page.$eval('[role=dialog] input[type=search]',el=>el.value),term);
    await page.waitForFunction(name=>document.querySelector('[role=dialog] button strong')?.textContent===name,{},title);
+   assert.equal((await page.$$('[role=dialog] button strong')).length,1);
    assert.equal(await page.$eval('[role=dialog] button strong + small', el => el.textContent),description);
    await page.click('[role=dialog] button strong + small');
    await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));

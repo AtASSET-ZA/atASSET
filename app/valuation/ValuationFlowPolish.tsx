@@ -7,7 +7,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { createBasicPickerSearch } from '../../lib/basic-type-search';
+import { basicCardDescription, createBasicPickerSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
   SALEABILITY_PDF_PLAN_SESSION_KEY,
@@ -102,6 +102,7 @@ type FamilyOption = {
   meta: string;
   selected: boolean;
   aliases?: string;
+  displayAliases?: string;
   description?: string;
   sector?: string;
 };
@@ -166,6 +167,7 @@ function sameOptions(left: FamilyOption[], right: FamilyOption[]): boolean {
       && option.label === candidate.label
       && option.meta === candidate.meta
       && option.description === candidate.description
+      && option.displayAliases === candidate.displayAliases
       && option.aliases === candidate.aliases
       && option.sector === candidate.sector
       && option.selected === candidate.selected;
@@ -234,6 +236,7 @@ export default function ValuationFlowPolish() {
     ? createBasicPickerSearch(familyOptions, option => ({
         label: option.label,
         aliases: option.aliases?.split('|') ?? [],
+        displayAliases: option.displayAliases?.split('|').filter(Boolean),
         group: `${option.meta} ${option.sector ?? ''}`,
       }))
     : null, [familyOptions]);
@@ -352,6 +355,7 @@ export default function ValuationFlowPolish() {
           meta,
           selected: button.className.includes('equipmentDropdownOptionActive') || button.getAttribute('aria-pressed') === 'true',
           aliases: button.dataset.familyAliases,
+          displayAliases: button.dataset.familyDisplayAliases,
           description: button.dataset.familyDescription,
           sector: button.dataset.familySector,
         } satisfies FamilyOption;
@@ -551,7 +555,7 @@ export default function ValuationFlowPolish() {
         </div>
         <div className={styles.familyListHeading}>
           <strong>{familyGroup || 'All asset types'}</strong>
-          <span className={styles.familyResultCount} aria-live="polite">{visibleFamilyOptions.length} matching {basicTypeSearch ? 'name' : 'asset type'}{visibleFamilyOptions.length === 1 ? '' : 's'}{suggestCategory ? ' · Narrow by category' : ''}</span>
+          <span className={styles.familyResultCount} aria-live="polite">{visibleFamilyOptions.length} matching {basicTypeSearch && !familySearch.trim() ? 'name' : 'asset type'}{visibleFamilyOptions.length === 1 ? '' : 's'}{suggestCategory ? ' · Narrow by category' : ''}</span>
         </div>
         <div ref={optionsViewportRef} className={styles.familyOptionsViewport}>
           {visibleFamilyOptions.length ? (
@@ -568,7 +572,7 @@ export default function ValuationFlowPolish() {
                 >
                   <span className={styles.familyOptionCopy}>
                     <strong>{option.label}</strong>
-                    {option.description && <small id={`basic-picker-description-${index}`}>{option.description}</small>}
+                    {option.description && <small id={`basic-picker-description-${index}`}>{basicCardDescription(option.label, option.description, option.meta, option.sector ?? '')}</small>}
                   </span>
                 </button>
               ))}

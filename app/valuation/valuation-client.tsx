@@ -32,7 +32,7 @@ import { useDealerAppRoot } from '../../lib/use-dealer-app-root';
 import DealerNav from '../dealer/dealer-nav';
 import OwnerAppNav from '../owner-app/owner-app-nav';
 
-import { createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
+import { basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
@@ -2261,6 +2261,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const describe = (family: EquipmentFamilyRecord) => ({
       label: family.basicType?.label ?? family.familyLabel,
       aliases: family.basicType?.aliases ?? [family.familyKey],
+      displayAliases: family.basicType?.displayAliases,
       group: `${family.basicCatalogue?.groupLabel ?? ''} ${family.sectorLabel}`,
     });
     // On the website, ValuationFlowPolish expands the source buttons in its dialog.
@@ -6433,6 +6434,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                       aria-describedby={basicEstimateActive ? `basic-family-description-${index}` : undefined}
                       data-family-description={basicEstimateActive ? family.familyLabel : undefined}
                       data-family-label={family.basicType?.label ?? family.familyLabel}
+                      data-family-display-aliases={family.basicType?.displayAliases?.join('|')}
                       data-family-aliases={family.basicType?.aliases.join('|')}
                       data-family-sector={family.basicType ? family.sectorLabel : undefined}
                       data-family-group={family.basicCatalogue?.groupLabel ?? ''}
@@ -6442,7 +6444,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                         {family.basicType?.label ?? family.familyLabel}
                         {basicEstimateActive && (
                           <small id={`basic-family-description-${index}`} style={{ display: 'block', fontSize: '0.88em', fontWeight: 550, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
-                            {family.familyLabel}
+                            {basicCardDescription(family.basicType?.label ?? family.familyLabel, family.familyLabel, family.basicCatalogue?.groupLabel ?? '', family.sectorLabel)}
                           </small>
                         )}
                       </span>

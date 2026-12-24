@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BASIC_USAGE_FAMILIES, getBasicUsageProfile } from '../lib/basic-usage-profiles.ts';
 import { withBasicTypeNames } from '../lib/basic-type-names.ts';
-import { createBasicPickerSearch, createBasicTypeSearch } from '../lib/basic-type-search.ts';
+import { basicCardDescription, createBasicPickerSearch, createBasicTypeSearch } from '../lib/basic-type-search.ts';
 
 const families = BASIC_USAGE_FAMILIES.map(([sectorKey, familyKey, familyLabel]) => {
   const optionId = `basic/${sectorKey}/${familyKey}`;
@@ -104,40 +104,59 @@ const picker = sector => createBasicPickerSearch(
   families.filter(row => row.sectorKey === sector), row => row.basicType,
 );
 
-test('every readable Basic name has its own choice bound to its original option', () => {
+test('curated browse cards keep every family and search term across all Basic sectors', () => {
   for (const sector of ['agricultural', 'construction', 'industrial', 'motor']) {
-    const choices = picker(sector)('');
+    const find = picker(sector);
+    const choices = find('');
     const titles = choices.map(row => row.label.toLowerCase());
-    const cards = choices.map(({ label, option }) => [label, option.familyLabel].join('|').toLowerCase());
-    assert.equal(new Set(cards).size, cards.length, sector);
-    assert.ok(titles.every(title => !title.includes('_')));
+    assert.equal(new Set(titles).size, titles.length, sector);
+    for (const { option, label } of choices) {
+      assert.ok(label && !label.includes('_'));
+      assert.notEqual(basicCardDescription(label, option.familyLabel, 'Category', sector), label);
+      assert.ok(option.basicType.label === label || label.toLowerCase() !== option.familyLabel.toLowerCase());
+      assert.ok(find(label).some(row => row.option === option && row.label === label), label);
+    }
     for (const family of families.filter(row => row.sectorKey === sector)) {
-      const names = choices.filter(row => row.option === family).map(row => row.label.toLowerCase());
-      const { label, aliases } = family.basicType;
-      for (const raw of [label, ...aliases]) {
-        if (raw.includes('_')) continue;
-        const name = raw.trim().replace(/\s+/g, ' ').toLowerCase();
-        assert.ok(names.includes(name), raw);
+      const { label, aliases, displayAliases } = family.basicType;
+      const cards = choices.filter(row => row.option === family);
+      assert.equal(cards.length, 1 + displayAliases.length);
+      assert.ok(cards.some(row => row.label === label));
+      for (const name of displayAliases) assert.ok(aliases.includes(name), name);
+      for (const term of aliases) {
+        const matches = find(term).map(row => row.option);
+        assert.ok(matches.includes(family), term);
+        assert.equal(new Set(matches).size, matches.length, term);
       }
     }
   }
 });
 
-test('alias titles rank independently, including compound and shared names', () => {
+test('one result per type, including when several names match', () => {
   const find = picker('agricultural');
-  for (const title of ['Voorlaaier', 'Trekker Voorlaaier', 'Trekkerlaaier', 'Tractor Front Loader', 'FEL']) {
+  for (const title of ['Voorlaaier', 'Trekker Voorlaaier', 'Trekkerlaaier', 'FEL']) {
     assert.equal(find(title)[0].label, title);
     assert.equal(find(title)[0].option.familyKey, 'tractor_front_loader');
   }
-  for (const title of ['Baler - Round', 'Round Baler', 'Rondebaler', 'Rolbaler']) {
-    assert.equal(find(title)[0].label, title);
-    assert.equal(find(title)[0].option.familyKey, 'round_baler');
+  const balers = find('').filter(row => row.option.familyKey === 'round_baler');
+  assert.deepEqual(balers.map(row => row.label), ['Baler - Round', 'Rolbaler', 'Rondebaler']);
+  for (const term of ['Round Baler', 'Round Bale Press', 'Rondebaler', 'Rolbaler']) {
+    assert.equal(find(term)[0].option.familyKey, 'round_baler');
   }
   assert.equal(find('boord trekker')[0].label, 'Boordtrekker');
-  const tractors = find('trekker').filter(row => row.label === 'Trekker');
-  assert.equal(new Set(tractors.map(row => row.option.optionId)).size, 5);
-  assert.equal(new Set(tractors.map(row => row.option.familyLabel)).size, 5);
+  assert.equal(find('baler').length, 4);
+  assert.ok(find('trekker').slice(0, 5).every(row => row.label.startsWith('Tractor - ')));
+  assert.equal(find('3pt').length, 15);
+  assert.ok(!find('').some(row => /^(3pt|3 point|mounted|trailed|baler|trekker)$/i.test(row.label)));
+  assert.equal(picker('construction')('excavator').length, 13);
+  assert.equal(picker('industrial')('forklift').length, 9);
+  assert.equal(picker('motor')('bakkie').length, 3);
   assert.equal(picker('construction')('padskraper')[0].option.familyKey, 'motor_grader');
   assert.equal(picker('industrial')('vurkhyser diesel')[0].option.familyKey, 'diesel_counterbalance_forklift');
   assert.equal(picker('motor')('dubbel kajuit')[0].option.familyKey, 'double_cab_bakkie');
+});
+
+test('two-line cards use the category when the English name repeats the title', () => {
+  assert.equal(basicCardDescription('Baler - Round', 'Round Baler', 'Hay', 'Agricultural'), 'Round Baler');
+  assert.equal(basicCardDescription('Hay Rake', 'Hay Rake', 'Hay', 'Agricultural'), 'Hay');
+  assert.equal(basicCardDescription('Hay Rake', 'Hay Rake', '', 'Agricultural'), 'Agricultural');
 });

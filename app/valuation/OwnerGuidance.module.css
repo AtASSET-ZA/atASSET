@@ -30,7 +30,7 @@
 .sources[data-compact=true] button { padding: .5rem .35rem; }
 
 @media (max-width: 640px), (max-height: 700px) {
-  dialog[open]:has(.sources[data-compact=true]) {
+  :global(:where(html:not(:has([data-website-canvas])))) dialog[open]:has(.sources[data-compact=true]) {
     padding: 14px 16px;
   }
 }

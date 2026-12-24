@@ -234,7 +234,7 @@
   scroll-padding-block: 1.25rem;
 }
 
-.dialog.dialog .body.body:has([data-location-history]) { padding-right:1.5rem !important; scrollbar-width:thin; scrollbar-gutter:stable; scrollbar-color:#88aa99 #edf3ef; }
+.dialog.dialog .body.body:has([data-location-history]) { padding-right:1.5rem !important; scrollbar-width:thin; scrollbar-gutter:auto; scrollbar-color:#88aa99 #edf3ef; }
 .dialog.dialog .body.body:has([data-location-history])::-webkit-scrollbar { width:8px; }
 .dialog.dialog .body.body:has([data-location-history])::-webkit-scrollbar-track { background:#edf3ef; border-radius:10px; margin-block:1rem; }
 .dialog.dialog .body.body:has([data-location-history])::-webkit-scrollbar-thumb { background:#88aa99; border:2px solid #edf3ef; border-radius:10px; }
@@ -569,4 +569,19 @@
 }
 .locationDialog .header:has(.headerAction:not(:empty)) > [data-modal-close] {
   align-self:center;
+}
+
+/* The saved records pane owns scrolling. Short screens use one body instead. */
+.dialog.dialog:has([data-location-history]), .dialog.dialog.locationDialog {
+  height:auto !important;
+  max-height:calc(var(--website-visible-height,100dvh) - 4rem) !important;
+  overflow:hidden !important;
+}
+.dialog.dialog .body.body:has(> [data-location-history="observations"]) {
+  margin-bottom:0;
+  padding-bottom:.5rem !important;
+}
+.dialog:has([data-location-history]) .footer { flex:none; }
+.dialog.dialog .body.body > [data-location-history="observations"]:has(ol) {
+  flex-shrink:1;
 }

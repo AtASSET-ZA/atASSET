@@ -27,17 +27,18 @@ export default function AssetLocationHistoryDialog({assetId,title,onClose,initia
  const records=useRef(new Map<string,HTMLLIElement>());
  const [selectedRecord,setSelectedRecord]=useState<string|null>(null);
  const [showInfo,setShowInfo]=useState(false);
+ const [nearby,setNearby]=useState<Set<number>|null>(null);
  const [focusPin,setFocusPin]=useState<{index:number}|null>(null);
  function selectRecord(index:number,fromMap=false){
   const item=items[index];
   if(!item)return;
   setSelectedRecord(item.id);
   setFocusPin({index});
-  if(fromMap){
+  if(fromMap)requestAnimationFrame(()=>{
    const node=records.current.get(item.id);
    node?.querySelector('button')?.focus({preventScroll:true});
    node?.scrollIntoView({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-  }
+  });
  }
  const [exportEntry,setExportEntry]=useState<Entry|null>(null);
  const [tab,setTab]=useState<'observations'|'movement'>(savedPinsOnly?'observations':initialTab||'observations');
@@ -45,7 +46,7 @@ export default function AssetLocationHistoryDialog({assetId,title,onClose,initia
  useEffect(()=>{if(tabChosen||savedPinsOnly)return;const c=new AbortController();fetch(`/api/asset-register/${encodeURIComponent(assetId)}/tracking`,{signal:c.signal}).then(r=>r.ok?r.json():null).then(d=>{if(!c.signal.aborted&&d?.device)setTab('movement');}).catch(()=>{});return()=>c.abort();},[assetId,tabChosen,savedPinsOnly]);
  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[items,setItems]=useState<Entry[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(''),[truncated,setTruncated]=useState(false),[retry,setRetry]=useState(0),[exportOpen,setExportOpen]=useState(false);
  const points=useMemo(()=>items.map(item=>({latitude:item.latitude,longitude:item.longitude,label:`${date(item.recordedAt)} · ${item.source}${item.note?' · '+item.note:''}`})),[items]);
- useEffect(()=>{const controller=new AbortController();setBusy(true);setError('');setItems([]);setSnapshotAt('');setFocusPin(null);setSelectedRecord(null);setTruncated(false);
+ useEffect(()=>{const controller=new AbortController();setBusy(true);setError('');setItems([]);setSnapshotAt('');setFocusPin(null);setNearby(null);setSelectedRecord(null);setTruncated(false);
   fetch(`/api/asset-register/${encodeURIComponent(assetId)}/locations?${new URLSearchParams({from,to})}`,{signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Could not load location history.');if(controller.signal.aborted)return;setItems(data.items);setTruncated(data.truncated);setSnapshotAt(data.snapshotAt);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});return()=>controller.abort();
  },[assetId,from,to,retry]);
  const historyTabs=savedPinsOnly?null:<div className={styles.historyTypeField}><div className={styles.historySwitch} role="group" aria-label="History type"><button type="button" aria-pressed={tab==='observations'} onClick={()=>{setTabChosen(true);setTab('observations');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Saved locations</button><button type="button" aria-pressed={tab==='movement'} onClick={()=>{setTabChosen(true);setTab('movement');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8a4 4 0 0 1 0 8H9a4 4 0 0 0 0 8h8"/></svg>Tracking</button></div></div>;
@@ -77,10 +78,11 @@ export default function AssetLocationHistoryDialog({assetId,title,onClose,initia
    {busy?<p role="status">Loading location history…</p>:error?<div role="alert">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>Try again</button></div>:!items.length?
     <div className={styles.empty}><strong>No location records in this period.</strong><p>Choose different dates or save a location using Update location.</p></div>:
     <div className={styles.split}>
-     <AssetLocationHistoryMap points={points} focusPin={focusPin} onSelectPoint={index=>selectRecord(index,true)}/>
+     <AssetLocationHistoryMap points={points} focusPin={focusPin} onGroup={indices=>setNearby(indices?new Set(indices):null)} onSelectPoint={index=>selectRecord(index,true)}/>
      <section className={styles.savedPane} aria-label="Saved locations">
       <div className={styles.paneTitle}>
-       <h4>Saved locations</h4><span className={styles.dayCount}>{items.length}{truncated?'+':''}</span>
+       <h4>{nearby?'Nearby records':'Saved locations'}</h4><span className={styles.dayCount}>{nearby?.size??items.length}{!nearby&&truncated?'+':''}</span>
+       {nearby&&<button type="button" className={styles.showAll} onClick={()=>setNearby(null)}>Show all</button>}
        <button type="button" aria-label="About saved locations" aria-expanded={showInfo} onClick={()=>setShowInfo(value=>!value)}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
        </button>
@@ -90,9 +92,10 @@ export default function AssetLocationHistoryDialog({assetId,title,onClose,initia
        </details>
       </div>
       <div className={styles.scroll}>
-       {showInfo&&<p className={styles.help}>Each pin shows one recorded observation. Manual pins and device readings cannot confirm the asset’s presence. Older records may lack a name or source.</p>}
+       {showInfo&&<p className={styles.help}>Select a grouped pin to see nearby records. Select a record to centre its pin. Manual pins and device readings cannot confirm the asset’s presence. Older records may lack a name or source.</p>}
        {truncated&&<p role="status">Showing the latest 2 000 records. Narrow the dates for a complete report.</p>}
        <ol className={styles.list}>{items.map((item,index)=>{
+        if(nearby&&!nearby.has(index))return null;
         const selected=selectedRecord===null?index===0:selectedRecord===item.id;
         return <li key={item.id} ref={node=>{if(node)records.current.set(item.id,node);else records.current.delete(item.id);}} data-selected={selected} aria-label={`Location record ${index+1}`}>
          <div className={styles.row}>

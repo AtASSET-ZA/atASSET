@@ -1,10 +1,12 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {loadLeaflet} from '../../lib/asset-location-map';
+import {groupMapPins} from '../../app/asset-map/map-groups';
 import styles from '../AssetLocationPickerMap.module.css';
 import routeStyles from './AssetLocationHistoryMap.module.css';
-type Props={focusPin?:{index:number}|null;onSelectPoint?:(index:number)=>void;points:Array<{latitude:number;longitude:number;label:string}>;stops?:Array<{latitude:number;longitude:number;label:string}>;routeSegments?:Array<Array<{latitude:number;longitude:number}>>};
-export default function AssetLocationHistoryMap({points,focusPin,routeSegments,stops,onSelectPoint}:Props){
+type Props={onGroup?:(indices:number[]|null)=>void;focusPin?:{index:number}|null;onSelectPoint?:(index:number)=>void;points:Array<{latitude:number;longitude:number;label:string}>;stops?:Array<{latitude:number;longitude:number;label:string}>;routeSegments?:Array<Array<{latitude:number;longitude:number}>>};
+export default function AssetLocationHistoryMap({points,focusPin,onGroup,routeSegments,stops,onSelectPoint}:Props){
+ const groupHandler=useRef(onGroup);groupHandler.current=onGroup;
  const selectPoint=useRef(onSelectPoint);selectPoint.current=onSelectPoint;
  const node=useRef<HTMLDivElement>(null),runtime=useRef<any>(null);
  const [mode,setMode]=useState<'road'|'satellite'>('road'),[ready,setReady]=useState(false),[error,setError]=useState(''),[zoom,setZoom]=useState(5),[attempt,setAttempt]=useState(0);
@@ -41,16 +43,43 @@ export default function AssetLocationHistoryMap({points,focusPin,routeSegments,s
      else if(first.latitude===last.latitude&&first.longitude===last.longitude)marker(first,'Start / End','combined');
      else {marker(first,'Start','start');marker(last,'End','end');}
     }
-   } else points.forEach((point,index)=>{
-    const icon=L.divIcon({className:styles.marker,html:`<span class="${styles.pin}" style="background:var(--history-pin,#2263b4)"><b style="transform:rotate(45deg);color:white;font:800 12px Arial">${index+1}</b></span>`,iconSize:[38,48],iconAnchor:[19,48]});
-    const popup=document.createElement('div');popup.textContent=point.label;
-    const marker=L.marker([point.latitude,point.longitude],{icon,zIndexOffset:points.length-index,title:point.label,alt:`Location ${index+1}`}).addTo(map);
-    pins.push(marker);
-    if(selectPoint.current)marker.on("click",()=>selectPoint.current?.(index));else marker.bindPopup(popup);
-   });
+   }
    const fit=()=>{if(points.length)map.fitBounds(points.map(point=>[point.latitude,point.longitude]),{padding:[75,75],maxZoom:16});else map.setView([-29,24],5);};fit();
+   // Routes retain their original start, stop and end markers.
+   const redraw=(index:number)=>{
+    if(routeSegments)return;
+    for(const pin of new Set(pins))pin.remove();
+    pins.length=0;
+    const indices=points.map((_,i)=>({i}));
+    const groups=groupMapPins(indices,({i})=>map.project([points[i].latitude,points[i].longitude]),indices[index]);
+    for(const group of groups){
+     const members=group.map(item=>item.i);
+     const active=members.includes(index);
+     const first=active?index:members[0];
+     const point=points[first];
+     const grouped=members.length>1;
+     const title=grouped?members.length+' saved locations nearby. Show records':point.label;
+     const badge=document.createElement('span');
+     badge.className=grouped?routeStyles.cluster:styles.pin;
+     badge.style.background=active?'#0f5840':'#2263b4';
+     const number=document.createElement('b');
+     number.textContent=grouped?String(members.length)+'+':String(first+1);
+     if(!grouped)number.style.transform='rotate(45deg)';
+     number.style.color='white';
+     number.style.font='800 12px Arial';
+     badge.append(number);
+     const icon=L.divIcon({className:styles.marker,html:badge,iconSize:[38,48],iconAnchor:[19,48]});
+     const marker=L.marker([point.latitude,point.longitude],{icon,zIndexOffset:points.length+(active?2000:-first),title,alt:grouped?title:'Location '+(first+1)}).addTo(map);
+     marker.getElement()?.setAttribute('aria-label',title);
+     for(const i of members)pins[i]=marker;
+     marker.on('click',()=>{
+      groupHandler.current?.(grouped?members:null);
+      selectPoint.current?.(first);
+     });
+    }
+   };
    map.on('zoomend',()=>setZoom(map.getZoom()));
-   runtime.current={pins,map,road,satellite,labels,fit};setZoom(map.getZoom());setReady(true);
+   runtime.current={pins,map,road,satellite,labels,fit,redraw};setZoom(map.getZoom());setReady(true);
    if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(()=>map.invalidateSize({pan:false}));observer.observe(node.current);}map.invalidateSize();
   }).catch(()=>{if(!cancelled)setError('The map could not load. You can still browse recorded locations.');});
   return()=>{cancelled=true;observer?.disconnect();runtime.current=null;map?.remove();};
@@ -58,23 +87,17 @@ export default function AssetLocationHistoryMap({points,focusPin,routeSegments,s
  useEffect(()=>{const r=runtime.current;if(!ready||!r)return;[r.road,r.satellite,r.labels].forEach(layer=>{if(r.map.hasLayer(layer))r.map.removeLayer(layer);});if(mode==='satellite'){r.satellite.addTo(r.map);r.labels.addTo(r.map);}else r.road.addTo(r.map);},[mode,ready]);
  useEffect(()=>{
   const active=runtime.current;
-  if(!ready||!active||!active.pins.length)return;
-  const index=focusPin?.index??0;
-  const selected=active.pins[index];
-  if(!selected)return;
-  const element=selected.getElement?.();
-  element?.style.setProperty('--history-pin','#0f5840');
-  selected.setZIndexOffset?.(points.length+2000);
-  if(focusPin)active.map.panTo([points[index].latitude,points[index].longitude],{animate:false});
-  return ()=>{
-   element?.style.removeProperty('--history-pin');
-   selected.setZIndexOffset?.(points.length-index);
-  };
+  if(ready&&active)active.redraw(focusPin?.index??0);
+ },[ready,focusPin,points,zoom]);
+ useEffect(()=>{
+  if(!ready||!focusPin)return;
+  const point=points[focusPin.index];
+  if(point)runtime.current?.map.panTo([point.latitude,point.longitude],{animate:false});
  },[ready,focusPin,points]);
  return <div className={`${styles.frame} ${routeStyles.frame}`}>
   <div ref={node} className={styles.canvas} aria-label="Recorded asset locations"/>
   <div className={styles.layers} role="group" aria-label="Map style">{(['road','satellite'] as const).map(value=><button key={value} type="button" aria-pressed={mode===value} disabled={!ready} onClick={()=>setMode(value)}>{value==='road'?'Map':'Satellite'}</button>)}</div>
-  <div className={`${styles.zoom} ${routeStyles.zoom}`} role="group" aria-label="Map zoom"><button type="button" aria-label="Zoom in" data-tooltip="Zoom in" disabled={!ready||zoom>=19} onClick={()=>runtime.current?.map.zoomIn()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button type="button" aria-label="Zoom out" data-tooltip="Zoom out" disabled={!ready||zoom<=2} onClick={()=>runtime.current?.map.zoomOut()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button><button type="button" aria-label="Show all points" data-tooltip="Show all points" disabled={!ready} onClick={()=>runtime.current?.fit()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div>
+  <div className={`${styles.zoom} ${routeStyles.zoom}`} role="group" aria-label="Map zoom"><button type="button" aria-label="Zoom in" data-tooltip="Zoom in" disabled={!ready||zoom>=19} onClick={()=>runtime.current?.map.zoomIn()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button type="button" aria-label="Zoom out" data-tooltip="Zoom out" disabled={!ready||zoom<=2} onClick={()=>runtime.current?.map.zoomOut()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button><button type="button" aria-label="Show all points" data-tooltip="Show all points" disabled={!ready} onClick={()=>{groupHandler.current?.(null);runtime.current?.fit();}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div>
   {!ready&&<div className={styles.status} role={error?'alert':'status'}>{error||'Loading map…'}{error&&<button type="button" onClick={()=>setAttempt(n=>n+1)}>Try again</button>}</div>}
  </div>;
 }

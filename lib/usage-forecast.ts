@@ -24,14 +24,18 @@ export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,curren
   if(!rate || current===null || current!==rate.value || target===null || target<=current) return;
   const quality=confidence(rate,today);
   if(quality==='Stale') return {note:'Record a fresh meter reading to update the forecast.'};
-  const custom=validPlan(plan,rate.metric,today);
+  // Retain the seasonal days already worked until a reading supersedes them.
+  const custom=validPlan(plan,rate.metric,rate.date);
   if(!custom && quality==='Low') return {note:'Check recent readings or adjust average usage in the Asset Register.'};
   const daily=custom?plan.daily:rate.daily;
   const days=custom?plan.days:allDays;
-  const start=custom && plan.start && plan.start>rate.date ? plan.start : rate.date;
+  const start=custom && quality!=='Low' && plan.start && plan.start>rate.date ? plan.start : rate.date;
   const previous=quality==='Low'?0:workingDaysBetween(rate.date,start,allDays)*rate.daily;
-  let date=estimatedServiceDate(current+previous,target,daily,days,start);
+  const reachedBeforeChange=previous>=target-current;
+  let date=reachedBeforeChange?estimatedServiceDate(current,target,rate.daily,allDays,rate.date)
+    :estimatedServiceDate(current+previous,target,daily,days,start);
   let label=custom?'Adjusted':'Measured';
+  if(reachedBeforeChange) return date && (!calendar || date<calendar)?{date,note:'Target estimated before your adjustment. Check the meter.'}:undefined;
   if(custom && plan.until && date && date>plan.until){
     if(quality==='Low') return {note:'The target falls beyond this adjustment. Add more readings for a forecast.'};
     const resume=new Date(Date.parse(plan.until)+86400000).toISOString().slice(0,10);

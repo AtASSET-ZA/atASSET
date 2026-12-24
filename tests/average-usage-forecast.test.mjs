@@ -23,6 +23,8 @@ test('measured service and checkup forecasts respect calendar limits',()=>{
 test('working days, seasonal expiry, kilometres and invalid settings',()=>{
  assert.equal(forecast(rate,plan,5000,5050,null,today).date,'2026-12-31');
  assert.equal(forecast(rate,{...plan,until:'2026-12-25'},5000,5050,null,today).date,'2027-01-01');
+ assert.equal(forecast(rate,{...plan,until:'2026-12-25'},5000,5050,null,'2026-12-28').date,'2027-01-01');
+ assert.equal(forecast({...rate,date:'2026-12-28'},{...plan,until:'2026-12-25'},5000,5050,null,'2026-12-28').date,'2027-01-07');
  assert.equal(forecast({...rate,metric:'km'},plan,5000,5050,null,today).date,'2027-01-03');
  assert.equal(validPlan({...plan,daily:25},'hours'),false);
  assert.equal(validPlan({...plan,days:[1,1]},'hours'),false);

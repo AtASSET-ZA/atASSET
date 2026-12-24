@@ -52,7 +52,7 @@ export default function ServiceWorkItem({ children, itemKey, value, description,
   return <div className={styles.workRow} data-selected={selected}
     ref={node => { if (node) node.inert = !!editor && !editing && !adding; }}>
     <div className={styles.workRowMain} ref={node => { if (node) node.inert = editing || adding; }}>
-      <button type="button" className={selected ? styles.checkOptionSelected : styles.checkOption} onClick={onToggle} aria-pressed={selected} disabled={busy}>
+      <button type="button" className={selected ? styles.checkOptionSelected : styles.checkOption} onClick={onToggle} data-work-option="" aria-pressed={selected} disabled={busy}>
         <span className={styles.checkbox} aria-hidden="true">{selected ? <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" strokeWidth="2" d="m5 12 4 4L19 7" /></svg> : null}</span>
         <span><strong>{value.label}</strong>{description ? <small>{description}</small> : null}
           {!adding && value.parts.map((p, index) => <small key={index}>{p.name} · {p.partNumber}{p.brand ? ` · ${p.brand}` : ''}</small>)}

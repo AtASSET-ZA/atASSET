@@ -82,7 +82,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
           }
         }
       });
-      const workButton = '[role=dialog] button[aria-pressed]';
+      const workButton = '[role=dialog] button[data-work-option][aria-pressed]';
       for (const control of [workButton, 'button[data-action=edit]', 'button[aria-label^="Add parts to"]']) {
         await page.hover(control);
         if (control === workButton) await page.screenshot({path: path.join(root,'.next',`work-halo-${width}.png`)});
@@ -114,7 +114,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
           if (scrim.backgroundColor !== getComputedStyle(backdrop).backgroundColor || Number(scrim.zIndex) >= Number(getComputedStyle(editor).zIndex)) return false;
           return !editor.closest('[inert]') && getComputedStyle(editor).filter==='none'
             && blurred(dialog.querySelector('header')) && blurred(dialog.querySelector('footer'))
-            && blurred(dialog.querySelectorAll('button[aria-pressed]')[1].closest('[inert]'))
+            && blurred(dialog.querySelectorAll('button[data-work-option][aria-pressed]')[1].closest('[inert]'))
             && dialog.querySelector('footer button[type=submit]').disabled;
         }));
       }
@@ -160,7 +160,11 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       assert.equal(writes.length,expectedWrites);
       await fill('input[maxlength="160"]','Manual job');await click('+ Add item');
       await fill('input[type=search]','Manual job');
-      assert.equal(await page.$$eval('[data-work-list] button[aria-pressed]',els=>els.length),1);
+      assert.equal(await page.$$eval('[data-work-list] button[data-work-option][aria-pressed]',els=>els.length),1);
+      if (type==='Checkup') {
+        await click('All good');
+        assert.equal(await page.$$eval('[data-work-list] button[aria-pressed="true"]',els=>els.length),2);
+      }
       await click('Clear selection');
       await fill('input[type=search]','');
       assert.equal(await page.$$eval('button[aria-pressed="true"]',elements=>elements.length),0);

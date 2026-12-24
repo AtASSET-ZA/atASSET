@@ -87,50 +87,7 @@
 .locationText > span { color: var(--app-muted, #51685d); font-size: .87rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .status[data-warning="true"] :is(strong, .statusIcon) { color: var(--app-warning, #835011); }
 
-/* Match the Add asset cost chooser: neutral cards, green icons and a trailing arrow. */
-.options { display:grid; gap:.85rem; padding:.15rem 0 .25rem; }
-.options > :is(button,a) {
-  position:relative;
-  display:grid; grid-template-columns:3rem minmax(0,1fr) 1.75rem;
-  align-items:center; gap:1rem; min-height:5.5rem; box-sizing:border-box;
-  overflow:hidden; padding:1rem;
-  border:1px solid var(--app-info-line,#7eaff0); border-radius:1rem;
-  background:var(--app-surface,#fff); color:var(--app-text,#12352d);
-  text-decoration:none; text-align:left; font:inherit; cursor:pointer;
-  box-shadow:0 9px 20px var(--app-shadow-colour,rgba(18,55,45,.035)),inset 0 1px 0 var(--app-shadow-colour,rgba(255,255,255,.98));
-  transition:transform 160ms ease,box-shadow 160ms ease,border-color 160ms ease,background 160ms ease;
-}
-.options > :is(button,a)::before {
-  content:''; position:absolute; inset:0 auto 0 0; width:4px;
-  background:transparent; transition:background 160ms ease;
-}
-.optionIcon {
-  display:inline-flex; align-items:center; justify-content:center;
-  width:3rem; min-width:3rem; height:3rem;
-  border:1px solid var(--app-line,#b6d9c9); border-radius:.9rem;
-  background:var(--app-surface-soft,#edf8f1); color:var(--app-accent,#187456);
-  box-shadow:0 9px 18px var(--app-shadow-colour,rgba(16,31,28,.035)),inset 0 1px 0 var(--app-shadow-colour,rgba(255,255,255,.98));
-}
-.optionIcon svg { width:1.95rem; height:1.95rem; }
-.optionText { display:grid; align-content:center; justify-items:start; gap:.24rem; min-width:0; }
-.optionText strong { color:var(--app-text,#12352d); font-size:1rem; line-height:1.35; font-weight:800; letter-spacing:-.025em; }
-.optionText small { color:var(--app-muted,#64746a); font-size:.88rem; line-height:1.5; font-weight:650; }
-.optionArrow {
-  display:inline-flex; align-items:center; justify-content:center;
-  width:1.75rem; min-width:1.75rem; height:1.75rem;
-  border:1px solid var(--app-info-line,#7eaff0); border-radius:999px;
-  background:var(--app-surface,#fff); color:var(--app-accent,#197454);
-  transition:transform 160ms ease,border-color 160ms ease,background 160ms ease,color 160ms ease;
-}
-.optionArrow svg { width:.95rem; height:.95rem; }
-.options > :is(button,a):is(:hover,:focus-visible) {
-  border-color:var(--app-accent,#197454);
-  background:linear-gradient(180deg,var(--app-surface,#fff),var(--app-surface-soft,#f2faf6));
-  box-shadow:0 13px 26px var(--app-shadow-colour,rgba(18,55,45,.06)),inset 0 1px 0 var(--app-shadow-colour,rgba(255,255,255,.98));
-}
-.options > :is(button,a):hover { transform:translateY(-1px); }
-.options > :is(button,a):focus-visible { outline:3px solid var(--app-accent,#197454); outline-offset:3px; }
-.options > :is(button,a):is(:hover,:focus-visible)::before { background:#197454; }
-.options > :is(button,a):is(:hover,:focus-visible) .optionArrow {
-  transform:translateX(2px); border-color:var(--app-accent,#197454); background:#197454; color:#fff;
-}
+.options { margin-bottom: 1rem; }
+.options > a { text-decoration: none; }
+.options > a.registerOption { --tone: #207cbd; }
+.options > :is(button, a):focus-visible { outline: 3px solid var(--app-accent,#197454); outline-offset: 3px; }

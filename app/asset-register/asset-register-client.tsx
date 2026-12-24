@@ -8792,24 +8792,27 @@ export default function AssetRegisterClient({
     if (matchingAssetIndex < 0) return;
 
     const matchingAsset = assets[matchingAssetIndex];
-    const matchingMembership = assetGroupMemberships.get(focusAssetId);
-    const matchingStandaloneIndex = standalonePaginationEntries.findIndex(
-      (entry) => entry.asset.id === focusAssetId,
-    );
+    // Clearing filters resets pagination. Let that render finish before choosing
+    // the destination page, and never replace an already empty filter array.
+    if (searchTerm || assetFilters.length || assetSort !== 'all') {
+      setSearchTerm('');
+      setAssetFilters([]);
+      setAssetSort('all');
+      return;
+    }
 
+    const targetPage = paginationPages.findIndex(page =>
+      page.some(entry => entry.assets.some(asset => asset.id === focusAssetId)),
+    );
+    if (targetPage < 0) return;
+
+    const matchingMembership = assetGroupMemberships.get(focusAssetId);
     assetFocusActionHandledRef.current = true;
-    setSearchTerm('');
-    setAssetFilters([]);
-    setAssetSort('all');
     setExpandedAssetId(focusAssetId);
     if (matchingMembership && !individualView) {
       setExpandedAssetGroupIds(new Set([matchingMembership.group.id]));
     }
-    setCurrentPage(
-      isShowingAllAssets || matchingStandaloneIndex < 0
-        ? 1
-        : Math.floor(matchingStandaloneIndex / numericPageSize) + 1,
-    );
+    setCurrentPage(targetPage + 1);
     scrollToAssetCard(focusAssetId, true);
 
     if (focusAction === 'dispose' && canUseOwnerOnlyAssetActions && !disposedMode && !busyDeleteId) {
@@ -8831,7 +8834,7 @@ export default function AssetRegisterClient({
     const nextSearch = params.toString();
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [assetGroupMemberships, assets, individualView, isShowingAllAssets, numericPageSize, standalonePaginationEntries]);
+  }, [assetGroupMemberships, assets, individualView, paginationPages, searchTerm, assetFilters, assetSort]);
 
   function resetEditor() {
     setEditorPhotoUrl(null);

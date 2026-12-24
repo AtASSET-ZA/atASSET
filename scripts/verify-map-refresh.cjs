@@ -267,6 +267,7 @@ async function main() {
   assert.equal(new Set(dots.map(([x]) => x)).size, 1, 'More dots share a vertical axis');
   assert.equal(new Set(dots.map(([, y]) => y)).size, 3);
   await click('More');
+  await checkLocationCards('[data-location-options] > *', 2);
   await click('Location history');
   await page.waitForSelector('[data-location-history]');
   assert(!await page.$eval('[data-location-history]',history=>[...history.querySelectorAll('button')].some(b=>/movement|route/i.test(b.textContent))));
@@ -278,6 +279,21 @@ async function main() {
   await page.waitForSelector('[aria-label="Open asset list"]',{visible:true});
   await page.click('[aria-label="Open asset list"]');
   await click('2019 Toyota Hilux');
+  for (const [width,height] of [[390,844],[1440,900]]) {
+    await page.setViewport({width,height});
+    await page.click('[data-tooltip="More"]');
+    await checkLocationCards('[data-location-options] > a', 2);
+    await checkDialogTargets('[data-location-options] > a', 2);
+    const href = await page.$eval('[data-location-options] a:last-child', link=>link.href);
+    const target = new URL(href);
+    assert.equal(target.pathname,'/asset-register');
+    assert.equal(target.searchParams.get('registerId'),asset.registerId);
+    assert.equal(target.searchParams.get('assetId'),asset.id);
+    await page.screenshot({path:'/tmp/location-options-'+width+'.png'});
+    await page.click('[data-location-options] + footer button');
+    await page.waitForSelector('[role="dialog"]',{hidden:true});
+  }
+  await page.setViewport({width:1440,height:1000});
   for(const action of ['History','Tracking']){
     await click(action);
     await page.waitForSelector('[role="dialog"]');

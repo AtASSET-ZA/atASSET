@@ -1,5 +1,8 @@
 import type {PoolClient} from 'pg';
-import {averageUsageMetric} from './asset-usage';
+import {readForecasts,saveForecast} from './usage-forecast-store';
+import {allDays,confidence,registerProjection,validPlan} from './usage-forecast';
+import {loadMeasuredUsage} from './measured-usage';
+import {averageUsageMetric,confirmedAssetUsage} from './asset-usage';
 import {estimatedAverageUsage, usageToday, validUsageDate, validWorkingDays} from './average-usage-math';
 
 export type AverageUsageInput = {action: 'enable' | 'pause' | 'confirm'; reading?: number; readingDate?: string; dailyUsage?: number; workingDays?: number[]};
@@ -60,16 +63,70 @@ export async function refreshAverageUsage(client: PoolClient, owner: string, id:
   const config = (await client.query("SELECT * FROM public.asset_tracking_usage WHERE asset_id=$1 AND owner_id=$2 AND enabled=true AND mode='average' FOR UPDATE",[id,owner])).rows[0];
   if (!config) return;
   const metric = averageUsageMetric({hours:asset.hours,kind:asset.kind,lifeWorkedPercent:asset.life_worked_percent,specsJson:asset.specs_json});
-  if (metric !== config.metric || (asset.lifecycle_state && asset.lifecycle_state !== 'active')) {
+  if (!metric || metric !== config.metric || (asset.lifecycle_state && asset.lifecycle_state !== 'active')) {
     await client.query('UPDATE public.asset_tracking_usage SET enabled=false WHERE asset_id=$1',[id]); return;
   }
   const start = usageToday(new Date(config.baseline_at));
-  const value = estimatedAverageUsage(Number(config.baseline_value),start,Number(config.daily_usage),config.working_days,today);
+  const settings=(await readForecasts(client,owner,[id])).get(id);
+  const shared=settings?.maintenance!==undefined;
+  const base=Number(config.baseline_value);
+  const rate=shared ? (await loadMeasuredUsage(client,owner,[{id,usageMetric:metric}])).get(id) : undefined;
+  const value=shared ? registerProjection(base,start,today,metric,settings?.plan,rate)
+    :estimatedAverageUsage(base,start,Number(config.daily_usage),config.working_days,today);
   if (!Number.isFinite(value) || value >= 1e12) throw Error('Estimated usage out of range.');
-  const metadata = {estimated:value > Number(config.baseline_value), source:'Average usage',enabled:true,metric:config.metric,baselineValue:Number(config.baseline_value),baselineAt:new Date(config.baseline_at).toISOString(),dailyUsage:Number(config.daily_usage),workingDays:config.working_days,estimatedAt:today};
+  const metadata = {sharedAverage:shared,estimated:value > Number(config.baseline_value), source:'Average usage',enabled:true,metric:config.metric,baselineValue:Number(config.baseline_value),baselineAt:new Date(config.baseline_at).toISOString(),dailyUsage:Number(config.daily_usage),workingDays:config.working_days,estimatedAt:today};
   if (value !== Number(asset.hours) || JSON.stringify(asset.specs_json?.trackingUsage) !== JSON.stringify(metadata)) {
     await client.query("SELECT set_config('aim4price.audit_source','Average usage · estimated reading',true)");
     await writeReading(client,owner,id,value,metadata);
   }
   await client.query('UPDATE public.asset_tracking_usage SET last_estimated_date=$2 WHERE asset_id=$1',[id,today]);
+}
+
+// Both preferences are saved in one transaction. Toggling a projection must
+// never confirm a reading, change its timestamp, or switch off GPS tracking.
+export async function saveUsageChoices(client:PoolClient,owner:string,id:string,input:Record<string,unknown>){
+  if(typeof input.register!=='boolean'||typeof input.maintenance!=='boolean') throw Error('Choose both usage settings.');
+  const asset=(await client.query('SELECT * FROM public.asset_register_items WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,owner])).rows[0];
+  if(!asset || (asset.lifecycle_state && asset.lifecycle_state!=='active')) throw Error('Asset unavailable.');
+  const meter={hours:asset.hours,kind:asset.kind,specsJson:asset.specs_json,lifeWorkedPercent:asset.life_worked_percent};
+  const metric=averageUsageMetric(meter);
+  if(!metric || input.metric!==metric) throw Error('Refresh the asset to check its usage unit.');
+  const config=(await client.query('SELECT * FROM public.asset_tracking_usage WHERE asset_id=$1 FOR UPDATE',[id])).rows[0];
+  const average=config?.mode==='average' && config.owner_id===owner && config.metric===metric;
+  const base=confirmedAssetUsage(meter);
+  const manual=input.plan;
+  let daily:number,days:number[];
+  if(manual===null){
+    const rate=(await loadMeasuredUsage(client,owner,[{id,usageMetric:metric}])).get(id);
+    if(!rate || rate.value!==base || !['High','Medium'].includes(confidence(rate)) || rate.daily!==input.accepted)
+      throw Error('Your readings have changed. Reopen Average usage to review them.');
+    daily=rate.daily;
+    days=allDays;
+  }else{
+    if(!validPlan(manual,metric)) throw Error('Check your daily usage, working days and end date.');
+    daily=manual.daily;
+    days=manual.days;
+  }
+  await saveForecast(client,owner,id,metric,{...input,action:'forecast'});
+  const meta=asset.specs_json?.trackingUsage;
+  if(!input.register){
+    if(average){
+      await client.query("UPDATE public.asset_tracking_usage SET enabled=false,updated_at=now() WHERE asset_id=$1 AND owner_id=$2",[id,owner]);
+      if(meta?.source==='Average usage' && meta.metric===metric && base!=null)
+        await writeReading(client,owner,id,base,null);
+    }
+    return;
+  }
+  if(config && config.owner_id!==owner) throw Error('Check the current owner’s meter settings first.');
+  if((config?.enabled && !average) || (meta?.estimated && !average))
+    throw Error('Turn off GPS usage estimates and confirm the meter reading first.');
+  if(base==null || (meta?.estimated && meta.baselineValue==null)) throw Error('Add a confirmed reading before enabling register estimates.');
+  const at=asset.meter_confirmed_at ?? (average ? config.baseline_at : null);
+  if(!at) throw Error('Update the actual reading in the Asset Register before enabling estimates.');
+  await client.query(`INSERT INTO public.asset_tracking_usage(asset_id,owner_id,enabled,mode,metric,baseline_value,baseline_at,daily_usage,working_days)
+    VALUES($1,$2,true,'average',$3,$4,$5,$6,$7)
+    ON CONFLICT(asset_id) DO UPDATE SET mode='average',enabled=true,metric=excluded.metric,
+      baseline_value=excluded.baseline_value,baseline_at=excluded.baseline_at,daily_usage=excluded.daily_usage,
+      working_days=excluded.working_days,last_estimated_date=NULL,updated_at=now()`,[id,owner,metric,base,at,daily,days]);
+  await refreshAverageUsage(client,owner,id);
 }

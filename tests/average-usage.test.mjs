@@ -59,3 +59,61 @@ test('changing a metered asset to property or stock stops average estimates desp
     await assert.rejects(config(id),/only available/);
   }
 });
+
+test('independent preferences, projection reset and actual readings for both units',async()=>{
+ await db.exec('ALTER TABLE asset_register_items ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz');
+ const store=await import(trackingRuntimeModule('usage-forecast-store'));
+ for(const metric of ['hours','km']){
+   const id=await fixture(metric);
+   const today=math.usageToday();
+   const past=new Date(Date.parse(today)-7*86400000).toISOString().slice(0,10);
+   await db.query('UPDATE asset_register_items SET meter_confirmed_at=$1 WHERE id=$2',[past+'T12:00:00Z',id]);
+   const plan={metric,daily:6,days:[1,2,3,4,5],until:''};
+   const save=(register,maintenance)=>tx(()=>api.saveUsageChoices(adapter,'owner',id,{metric,register,maintenance,plan}));
+   for(const register of [true,false]) for(const maintenance of [false,true]){
+     await save(register,maintenance);
+     const saved=(await store.readForecasts(adapter,'owner',[id])).get(id);
+     assert.equal(saved.maintenance,maintenance);
+     assert.equal(saved.plan.daily,6);
+     const snapshot=await status(id);
+     assert.equal(snapshot.enabled,register);
+     assert.equal(snapshot.reading,register?90030:90000);
+     assert.equal(snapshot.estimated,register);
+     assert.equal(snapshot.baselineValue,90000);
+   }
+   await save(true,true);
+   await db.query('UPDATE asset_register_items SET hours=90012,meter_confirmed_at=now() WHERE id=$1',[id]);
+   await tx(()=>api.refreshAverageUsage(adapter,'owner',id));
+   assert.equal((await status(id)).reading,90012);
+   await save(false,true);
+   assert.equal((await status(id)).reading,90012);
+   await assert.rejects(save(true,null),/both usage/);
+ }
+});
+
+test('automatic choices recalculate from confirmed history, excluding projected meter values',async()=>{
+ await db.exec(`ALTER TABLE asset_register_items ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz;
+ CREATE TABLE fuel_slips(asset_register_item_id uuid,document_date date,usage_reading numeric,usage_metric text,user_id text,target_type text,record_status text);`);
+ const measured=await import(trackingRuntimeModule('measured-usage'));
+ const today=math.usageToday();
+ for(const metric of ['km','hours']){
+   const id=await fixture(metric);
+   const read=async()=> (await measured.loadMeasuredUsage(adapter,'owner',[{id,usageMetric:metric}])).get(id);
+   for(const n of [42,22,2]){
+     await db.query("insert into fuel_slips values($1,$2::date-$3::int,$4,$5,'owner','asset','active')",[id,today,n,90000-(n-2)*5,metric]);
+   }
+   await db.query("update asset_register_items set meter_confirmed_at=($1::date-2)::timestamp where id=$2",[today,id]);
+   const choices={metric,register:true,maintenance:true,plan:null,accepted:5};
+   await tx(()=>api.saveUsageChoices(adapter,'owner',id,choices));
+   assert.equal((await status(id)).reading,90010);
+   assert.equal((await read()).daily,5);
+   await db.query('update asset_register_items set hours=90016,meter_confirmed_at=now() where id=$1',[id]);
+   const rate=await read();
+   assert.equal(rate.daily,216/42);
+   await tx(()=>api.refreshAverageUsage(adapter,'owner',id));
+   assert.equal((await status(id)).reading,90016);
+   await assert.rejects(tx(()=>api.saveUsageChoices(adapter,'owner',id,choices)),/readings have changed/);
+   await tx(()=>api.saveUsageChoices(adapter,'owner',id,{...choices,accepted:rate.daily,register:false}));
+   assert.equal((await status(id)).reading,90016);
+ }
+});

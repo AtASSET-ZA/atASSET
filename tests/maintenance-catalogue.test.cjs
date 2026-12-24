@@ -387,9 +387,13 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     await pg.query('update asset_register_items set hours=980,specs_json=$1 where id=$2',[JSON.stringify({trackingUsage:{source:'Average usage',enabled:true,estimated:true,metric:'hours',baselineValue:900,dailyUsage:10,workingDays:[1,2,3,4,5]}}),assetId]);
     const forecast = await mod.getAssetMaintenanceRecordById(owner,meterId);
     assert.equal(forecast.currentUsage,900);
-    assert.equal(forecast.estimatedUsage,980);
-    assert.equal(forecast.remainingUsage,20);
-    assert.match(forecast.computedStatusLabel,/Estimated/);
+    assert.equal(forecast.estimatedUsage,null);
+    assert.equal(forecast.remainingUsage,100);
+    assert.doesNotMatch(forecast.computedStatusLabel,/Estimated/);
+    await pg.query('update asset_register_items set hours=1200 where id=$1',[assetId]);
+    const projectedPastTarget=await mod.getAssetMaintenanceRecordById(owner,meterId);
+    assert.equal(projectedPastTarget.remainingUsage,100);
+    assert.equal(projectedPastTarget.computedStatus,forecast.computedStatus);
     assert.match(forecast.estimatedDueDate,/^\d{4}-\d{2}-\d{2}$/);
     await pg.query("update asset_register_items set specs_json=jsonb_set(specs_json,'{trackingUsage,enabled}','false') where id=$1",[assetId]);
     assert.equal((await mod.getAssetMaintenanceRecordById(owner,meterId)).estimatedDueDate,null);

@@ -31,14 +31,19 @@ test('average review is independent of meter estimates and maintenance for both 
    const render=props=>renderToStaticMarkup(React.createElement(OwnerForecast,{metric,rate,...props}));
    const html=render({});
    assert.ok(html.includes(daily+' '+metric));
-   for(const label of ['Per day','Per month','Per year','High confidence','Confirm','Edit average'])assert.ok(html.includes(label));
-   assert.doesNotMatch(html,/maintenance|forecast|checkup|service|role="switch"/i);
+   for(const label of ['Per day','Per month','Per week','High confidence','Keep Asset Register updated','Use for Maintenance','Save','Edit average'])assert.ok(html.includes(label));
+   assert.equal((html.match(/role="switch"/g)||[]).length,2);
+   assert.doesNotMatch(html,/Next checkup|Next service/i);
+   for(const register of [true,false]) for(const maintenance of [true,false]){
+     const toggles=render({register,settings:{maintenance,suggestions:[]}}).match(/aria-checked="(true|false)"/g);
+     assert.deepEqual(toggles,[register,maintenance].map(x=>'aria-checked="'+x+'"'));
+   }
    const empty=render({rate:undefined});
    assert.doesNotMatch(empty,/Record meter reading|Enter expected usage|How would you like/);
    assert.match(empty,new RegExp((metric==='hours'?'Hours':'Kilometres')+' per working day'));
    assert.equal((empty.match(/aria-pressed="true"/g)||[]).length,5);
    assert.match(empty,/role="switch"/);
-   assert.match(empty,/>Save</);
+   assert.match(empty,/>Continue</);
    assert.match(render({rate:{...rate,date:'2000-01-01'}}),/Working days/);
    assert.match(render({rate:{...rate,unstable:true}}),/Working days/);
    assert.doesNotMatch(render({rate:{...rate,count:2}}),/>Confirm</);

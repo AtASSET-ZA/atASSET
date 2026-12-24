@@ -46,3 +46,17 @@ export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,curren
   if(!date || (calendar && calendar<=date)) return;
   return {date,note:label+' · '+Number(daily.toFixed(4))+' '+rate.metric+' per '+(days.length===7?'day':'working day')+' · Last reading '+rate.date};
 }
+
+// Project from the confirmed meter only. An expired seasonal rate applies only
+// through its end date, then reliable measured usage resumes.
+export function registerProjection(base:number,from:string,today:string,metric:string,plan:Plan|undefined,rate:MeasuredUsage|undefined){
+  const measured=rate && rate.metric===metric && rate.value===base && ['Medium','High'].includes(confidence(rate,today)) ? rate.daily : 0;
+  let added=0;
+  if(validPlan(plan,metric,from)){
+    const start=measured && plan.start && plan.start>from ? plan.start : from;
+    const end=plan.until && plan.until<today ? new Date(Date.parse(plan.until)+86400000).toISOString().slice(0,10) : today;
+    added=workingDaysBetween(from,start,allDays)*measured+workingDaysBetween(start,end,plan.days)*plan.daily+
+      workingDaysBetween(end,today,allDays)*measured;
+  }else added=workingDaysBetween(from,today,allDays)*measured;
+  return Math.round((base+added)*100)/100;
+}

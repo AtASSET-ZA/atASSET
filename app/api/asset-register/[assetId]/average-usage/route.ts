@@ -3,7 +3,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {trackingOwner,trackingJson,smallTrackingBody} from '../../../../../lib/asset-tracking-api';
 import {ensureTrackingTables} from '../../../../../lib/asset-tracking';
 import {trackingUsageStatus} from '../../../../../lib/asset-tracking-usage';
-import {configureAverageUsage,refreshAverageUsage} from '../../../../../lib/average-usage';
+import {configureAverageUsage,refreshAverageUsage,saveUsageChoices} from '../../../../../lib/average-usage';
 import {loadMeasuredUsage} from '../../../../../lib/measured-usage';
 import {getDb} from '../../../../../lib/db';
 export const runtime='nodejs';
@@ -18,7 +18,8 @@ async function handle(request:NextRequest,{params}:Context) {
     const input=request.method==='POST'?await smallTrackingBody(request):null;
     await client.query('BEGIN');
     await client.query("SELECT set_config('aim4price.audit_actor',$1,true),set_config('aim4price.audit_source','Advanced settings · average usage',true)",[access.ownerId]);
-    if(input?.action==='forecast'||input?.action==='dismissForecast'){
+    if(input?.action==='usageChoices')await saveUsageChoices(client,access.ownerId,params.assetId,input);
+    else if(input?.action==='forecast'||input?.action==='dismissForecast'){
       const status=await trackingUsageStatus(client,access.ownerId,params.assetId);
       if(input.action==='forecast' && status.enabled && status.mode==='average') throw Error('Turn off automatic meter estimates before changing the forecast.');
       await saveForecast(client,access.ownerId,params.assetId,status.metric,input);

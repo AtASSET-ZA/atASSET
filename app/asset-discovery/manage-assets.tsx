@@ -13,6 +13,9 @@ import type {
   ownDiscoveryAssets,
   SafeAssetSummary,
 } from "../../lib/asset-discovery";
+import ShareModalCloseButton from "../../components/asset-register/ShareModalCloseButton";
+import DiscoveryEnquiry from "../../components/DiscoveryEnquiry";
+import enquiryStyles from "../../components/DiscoveryEnquiry.module.css";
 import DiscoverySettingsModal from "../account/discovery-settings-modal";
 import FriendlySelect from "../account/friendly-select";
 import assetStyles from "../asset-register/page.module.css";
@@ -194,6 +197,11 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   }, !data);
   const [version, setVersion] = useState(0);
   useEffect(() => {
+    const refresh = () => setVersion(v => v + 1);
+    window.addEventListener("discovery-enquiry-reviewed", refresh);
+    return () => window.removeEventListener("discovery-enquiry-reviewed", refresh);
+  }, []);
+  useEffect(() => {
     let active = true;
     request(endpoint)
       .then((result) => {
@@ -223,7 +231,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
     setError("");
     try {
       await request(url, body);
-      openInbox.current = panel?.kind === "inbox";
+      if (panel?.kind === "inbox") window.dispatchEvent(new Event("aim4price-notifications-updated"));
       setIds([]);
       setPanel(undefined);
       setData(undefined);
@@ -543,7 +551,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
       ))}
       <dialog
         ref={dialog}
-        className={settings ? s.modal + " " + s.settings : s.modal}
+        className={panel?.kind === "inbox" && enquiries.length ? enquiryStyles.panel : settings ? s.modal + " " + s.settings : s.modal}
         aria-labelledby="manage-title"
         onClick={event => {
           if (busy || event.target !== event.currentTarget) return;
@@ -556,6 +564,19 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           if (!busy) close();
         }}
       >
+        {panel?.kind === "inbox" && enquiries.length ? (
+          <DiscoveryEnquiry
+            titleId="manage-title"
+            assetName={title(enquiries[0].asset)}
+            message={enquiries[0].requesterMessage}
+            busy={busy}
+            error={error}
+            closeButton={<ShareModalCloseButton aria-label="Close Discovery enquiry" disabled={busy} onClick={close} />}
+            onDecision={approve => save("/api/asset-discovery/enquiries/" + encodeURIComponent(enquiries[0].id), {
+              decision: approve ? "approve" : "deny",
+            })}
+          />
+        ) : <>
         <div className={s.modalHeader}>
           <div>
             <h2 id="manage-title">
@@ -654,44 +675,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
               Adverts stay unchanged.
             </p>
           )}
-          {panel?.kind === "inbox" && (
-            <>
-              {!enquiries.length ? (
-                <p>No pending enquiries.</p>
-              ) : (
-                <p>
-                  Approving shares contact details and asset photos for three
-                  months. Declining stops only this requester from enquiring about this asset for 90 days.
-                </p>
-              )}
-              {enquiries.map((e) => (
-                <section key={e.id}>
-                  <strong>{title(e.asset)}</strong>
-                  <p>
-                    {e.requesterAccountType === "owner" ? "Owner" : "Business"}{" "}
-                    · {new Date(e.createdAtIso).toLocaleDateString("en-ZA")}
-                  </p>
-                  {e.requesterMessage && <p className={s.enquiryMessage}>{e.requesterMessage}</p>}
-                  <footer>
-                    {["Decline", "Approve"].map((action) => (
-                      <button
-                        className={action === "Approve" ? s.primary : s.action}
-                        key={action}
-                        disabled={busy}
-                        onClick={() =>
-                          save("/api/asset-discovery/enquiries/" + e.id, {
-                            decision: action === "Approve" ? "approve" : "deny",
-                          })
-                        }
-                      >
-                        {action}
-                      </button>
-                    ))}
-                  </footer>
-                </section>
-              ))}
-            </>
-          )}
+          {panel?.kind === "inbox" && <p>No pending enquiries.</p>}
           {error && <p role="alert">{error}</p>}
           <footer>
             {settings?.bulk && (
@@ -751,6 +735,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
             )}
           </footer>
         </fieldset>
+        </>}
       </dialog>
     </div>
   );

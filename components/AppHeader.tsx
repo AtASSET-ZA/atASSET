@@ -1,4 +1,7 @@
 'use client';
+import DiscoveryEnquiry from './DiscoveryEnquiry';
+import enquiryStyles from './DiscoveryEnquiry.module.css';
+import { discoveryTitle } from '../lib/discovery-display';
 import MaintenancePhone from './MaintenancePhone';
 import { useDesktopWorkspace, desktopPageAllowed, desktopUrl } from './DesktopWorkspace';
 import type { TeamPermissions } from '../lib/team-access-policy';
@@ -1416,7 +1419,7 @@ export default function AppHeader({
 
       closeNotificationDetailModal();
       resolveNotifications((item) => item.assetDiscoveryEnquiryId === enquiryId);
-      markNotificationsSeen();
+      window.dispatchEvent(new Event('discovery-enquiry-reviewed'));
     } catch (error) {
       console.error('Failed to update Discovery enquiry notification', error);
       setNotificationDetailError(error instanceof Error ? error.message : 'Failed to update Discovery enquiry.');
@@ -1843,32 +1846,38 @@ export default function AppHeader({
 
   function renderAssetDiscoveryDetailModal(enquiry: AssetDiscoveryEnquiry) {
     const isProcessing = processingAssetDiscoveryEnquiryIds.has(enquiry.id);
-    const isPending = enquiry.status === 'pending';
+    if (enquiry.status === 'pending') {
+      return (
+        <div className={enquiryStyles.panel} role="dialog" aria-modal="true" aria-labelledby="notification-asset-discovery-title">
+          <DiscoveryEnquiry
+            titleId="notification-asset-discovery-title"
+            assetName={discoveryTitle(enquiry.asset.brand, enquiry.asset.model, enquiry.asset.type)}
+            message={enquiry.requesterMessage}
+            busy={isProcessing}
+            error={notificationDetailError}
+            closeButton={<ShareModalCloseButton aria-label="Close Discovery enquiry" disabled={isProcessing} onClick={closeNotificationDetailModal} />}
+            onDecision={approve => handleAssetDiscoveryDecision(enquiry.id, approve ? 'approved' : 'denied')}
+          />
+        </div>
+      );
+    }
     const isApproved = enquiry.status === 'approved';
-    const isDenied = !isPending && !isApproved;
+    const isDenied = !isApproved;
     const retryDate = formatDateTime(enquiry.requestAgainAtIso);
     const contact = enquiry.requesterContact || enquiry.ownerContact || enquiry.dealerContact;
-    const requesterLabel = enquiry.requesterAccountType === 'owner'
-      ? 'owner'
-      : enquiry.requesterAccountType === 'licensing'
-        ? 'licence renewal expert'
-        : 'dealer';
     const detailTitle = 'Discovery enquiry';
 
     return (
       <section
-        className={`${styles.notificationDetailModal} ${styles.notificationDiscoveryDetailModal} ${''}`}
+        className={`${styles.notificationDetailModal} ${styles.notificationDiscoveryDetailModal}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="notification-asset-discovery-title"
       >
         <div className={styles.notificationDetailHeader}>
           <div className={styles.notificationDetailHeaderText}>
-            {null}
             <h2 id="notification-asset-discovery-title">{detailTitle}</h2>
-            <p>{isPending
-              ? `${requesterLabel === 'owner' ? 'An' : 'A'} ${requesterLabel} has enquired about this asset. Approving shares photos and contact details for three months.`
-              : 'Asset-specific enquiry status.'}</p>
+            <p>Asset-specific enquiry status.</p>
           </div>
           <ShareModalCloseButton onClick={closeNotificationDetailModal} aria-label="Close Discovery enquiry" />
         </div>
@@ -1879,7 +1888,7 @@ export default function AppHeader({
               <span>{'Type'}</span>
               <strong>{enquiry.asset.type}</strong>
             </div>
-            <div className={`${styles.notificationDetailMetaCard} ${''}`}>
+            <div className={`${styles.notificationDetailMetaCard}`}>
               <span>{'Brand / model'}</span>
               <strong>{[enquiry.asset.brand, enquiry.asset.model].filter(Boolean).join(' ')}</strong>
             </div>
@@ -1893,20 +1902,16 @@ export default function AppHeader({
             </div>
           </div>
 
-          {null}
+          <div className={`${styles.notificationDetailStatusBox} ${isDenied ? styles.notificationDetailStatusBoxDenied : ''}`}>
+            <strong>{isApproved ? 'Access approved' : 'Request declined'}</strong>
+            <p>{isApproved
+              ? 'Approved. Your contact details are now visible to the interested user for three months.'
+              : retryDate
+                  ? `This requester can enquire about this asset again after ${retryDate}.`
+                  : 'This requester can enquire about this asset again in 90 days.'}</p>
+          </div>
 
-          {!isPending ? (
-            <div className={`${styles.notificationDetailStatusBox} ${isDenied ? styles.notificationDetailStatusBoxDenied : ''}`}>
-              <strong>{isApproved ? 'Access approved' : 'Request declined'}</strong>
-              <p>{isApproved
-                ? 'Approved. Your contact details are now visible to the interested user for three months.'
-                : retryDate
-                    ? `This requester can enquire about this asset again after ${retryDate}.`
-                    : 'This requester can enquire about this asset again in 90 days.'}</p>
-            </div>
-          ) : null}
-
-          {(isPending || isApproved) && enquiry.requesterMessage ? (
+          {isApproved && enquiry.requesterMessage ? (
             <div className={styles.notificationDetailMessageBox}>
               <strong>{enquiry.requesterAccountType === 'dealer' ? 'Dealer or Supplier' : enquiry.requesterAccountType === 'licensing' ? 'Licence renewal expert' : 'Owner'} message</strong>
               <p>{enquiry.requesterMessage}</p>
@@ -1935,43 +1940,20 @@ export default function AppHeader({
           ) : null}
         </div>
 
-        {isPending ? (
-          <div className={styles.notificationDetailActions}>
-            <button
-              type="button"
-              className={styles.notificationSoftDangerButton}
-              onClick={() => handleAssetDiscoveryDecision(enquiry.id, 'denied')}
-              disabled={isProcessing}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
-              {isProcessing ? 'Saving...' : 'No'}
-            </button>
-            <button
-              type="button"
+        <div className={styles.notificationDetailActions}>
+          <button type="button" className={styles.notificationSecondaryButton} onClick={closeNotificationDetailModal}>
+            Close
+          </button>
+          {isApproved && Boolean(enquiry.ownerContact) ? (
+            <a
               className={styles.notificationPrimaryButton}
-              onClick={() => handleAssetDiscoveryDecision(enquiry.id, 'approved')}
-              disabled={isProcessing}
+              href={`/asset-discovery?openAsset=${encodeURIComponent(enquiry.assetId)}`}
+              onClick={markNotificationsSeen}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
-              {isProcessing ? 'Saving...' : 'Yes'}
-            </button>
-          </div>
-        ) : (
-          <div className={styles.notificationDetailActions}>
-            <button type="button" className={styles.notificationSecondaryButton} onClick={closeNotificationDetailModal}>
-              Close
-            </button>
-            {isApproved && Boolean(enquiry.ownerContact) ? (
-              <a
-                className={styles.notificationPrimaryButton}
-                href={`/asset-discovery?openAsset=${encodeURIComponent(enquiry.assetId)}`}
-                onClick={markNotificationsSeen}
-              >
-                Open
-              </a>
-            ) : null}
-          </div>
-        )}
+              Open
+            </a>
+          ) : null}
+        </div>
       </section>
     );
   }

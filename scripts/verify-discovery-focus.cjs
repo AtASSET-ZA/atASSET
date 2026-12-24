@@ -71,6 +71,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   });
   let dealerShare=false,approved=false,fail=false,requested=false,denied=false,failedPhoto=false;
   const submissions = [];
+  let reviewed=false;
   let rejectNextEnquiry = false;
   const state = () => approved ? 'approved' : denied ? 'temporarily_denied' : requested ? 'pending' : null;
   await page.setRequestInterception(true);
@@ -80,6 +81,11 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     const body = JSON.parse(request.postData());
     assert.equal(body.tab,'assets');
     pinned = body.pinned;
+    return respond({ok:true});
+   }
+   if(url.endsWith('/enquiries/pending') && request.method()==='PATCH'){
+    assert.equal(JSON.parse(request.postData()).decision,'approve');
+    reviewed=true;
     return respond({ok:true});
    }
    if(url.endsWith('/api/asset-discovery/manage')){
@@ -95,7 +101,8 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
       });
       return respond({ok:true});
     }
-    return respond({assets:listings,participationEnabled,owner:accountType==='owner',enquiries:[{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Could I hire this for two weeks?'}]});
+    return respond({assets:listings,participationEnabled,owner:accountType==='owner',enquiries:[{id:'pending',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-18',requesterMessage:'Hire: Could I hire this for two weeks? '+ 'Long message. '.repeat(38)},
+     {id:'other',asset,requesterAccountType:'dealer',createdAtIso:'2026-10-17',requesterMessage:'Second request'}].slice(reviewed?1:0)});
    }
    if(url.includes('/recently-advertised'))return respond({ok:true,canContactAdvertisers:true,adverts:[{...asset,id:'advert-1',title:'Toyota Hilux',area:'George, Western Cape',advertiserName:'Test advertiser',advertiserType:'business',status:'available',statusLabel:'Available',publishedAtIso:'2026-10-18T00:00:00Z',priceExVat:275000,imageUrl:'',imageUrls:[],marketplaceHref:null,contactEligible:false,description:'Saved advert details'}]});
    if(url.endsWith('/api/asset-discovery/participation') && request.method()==='PATCH'){
@@ -155,6 +162,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
   management=true;
   accountType='owner';
   for(const [width,compact] of [[1440,false],[390,true],[320,true]]){
+    reviewed=false;
     await open(width,compact);
     await page.click('nav[aria-label="Discovery views"] button:last-child');
     const settings='button[aria-label="Settings for Toyota Hilux"]';
@@ -170,7 +178,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Management fits '+width);
     assert.equal(await page.$('[aria-label="View recent Marketplace adverts"]'), null);
     const metrics='section[aria-label="Discovery visibility and enquiries"] button';
-    assert.deepEqual(await page.$$eval(metrics+' strong',els=>els.map(el=>el.textContent)),['2','2','1']);
+    assert.deepEqual(await page.$$eval(metrics+' strong',els=>els.map(el=>el.textContent)),['2','2','2']);
     const bulk='aria/Bulk actions[role="button"]';
     assert(await page.$eval(bulk,el=>el.disabled));
     const selectAll='input[type="checkbox"]:not([aria-label])';
@@ -214,7 +222,18 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     assert.equal(await page.$$eval('[role="switch"]',els=>els.length),4);
     await page.click(metrics+':last-child');
     await page.waitForSelector('dialog[open] section');
-    assert.ok(await page.$eval('dialog[open] section', el=>el.textContent.includes('Could I hire this for two weeks?') && el.querySelectorAll('footer button').length===2));
+    assert.ok(await page.$eval('dialog[open] section', el=>el.textContent.includes('Could I hire this for two weeks?') &&
+      el.textContent.includes('Hire enquiry') && !el.textContent.includes('Second request') &&
+      el.querySelectorAll('footer button').length===2 && el.querySelector('[data-modal-close]') &&
+      el.scrollWidth<=el.clientWidth+1));
+    await page.screenshot({path:path.join(evidence,'single-enquiry-'+width+'.png')});
+    await page.click('dialog[open] footer button:last-child');
+    await page.waitForSelector('dialog[open]',{hidden:true});
+    await page.waitForFunction(sel=>document.querySelector(sel)?.textContent==='1',{},metrics+':last-child strong');
+    assert.equal(await page.$('dialog[open]'),null);
+    await page.click(metrics+':last-child');
+    await page.waitForSelector('dialog[open] section');
+    assert.ok(await page.$eval('dialog[open] section',el=>el.textContent.includes('Second request')));
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]',{hidden:true});
     await page.click('[aria-label="Add options for Toyota Hilux"]');

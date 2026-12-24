@@ -13,7 +13,6 @@ import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
 import website_mobileStyles from '../../components/website-styles/FieldManagerControls.module.css';
 
-import DropdownOverlay from '../../components/DropdownOverlay';
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   workspaceStyles,
@@ -396,44 +395,74 @@ function canEnquire(asset: AssetDiscoveryAsset): boolean {
   );
 }
 
-function DiscoveryEnquiryActions({ busy, onRequest }: {
+type Draft = { message: string; purpose: string; open: boolean };
+const emptyDraft: Draft = { message: "", purpose: "", open: false };
+
+function EnquirySlide({ asset, draft, update, busy, onRequest, contact }: {
+  asset: AssetDiscoveryAsset;
+  draft: Draft;
+  update: (draft: Draft) => void;
   busy: boolean;
   onRequest: (message: string) => void;
+  contact: DiscoveryContact | null;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const enquireButton = useRef<HTMLButtonElement>(null);
-  if (message === null) {
-    return <div className={detailStyles.actions}>
-      <button type="button" ref={enquireButton} className={detailStyles.primary} disabled={busy} onClick={() => setMessage("")}>
-        Enquire
-      </button>
-    </div>;
-  }
-
-  return (
-    <form className={detailStyles.enquiryForm} onSubmit={event => {
-      event.preventDefault();
-      if (!busy) onRequest(message.trim());
-    }}>
-      <label htmlFor="discovery-enquiry-message">Message (optional)</label>
-      <p id="discovery-enquiry-hint">The owner can read this before approving. Leave out your contact details.</p>
-      <textarea id="discovery-enquiry-message" aria-describedby="discovery-enquiry-hint"
-        autoFocus rows={3} maxLength={600} value={message} readOnly={busy}
-        onChange={event => setMessage(event.target.value)} />
-      <div className={detailStyles.enquiryFooter}>
-        <span>{message.length} / 600</span>
-        <div className={detailStyles.actions}>
-          <button type="button" className={detailStyles.secondary} disabled={busy} onClick={() => {
-            setMessage(null);
-            requestAnimationFrame(() => enquireButton.current?.focus());
-          }}>Cancel</button>
-          <button type="submit" className={detailStyles.primary} disabled={busy}>
-            {busy ? "Sending…" : "Send enquiry"}
-          </button>
-        </div>
-      </div>
-    </form>
-  );
+  const choices = interests.filter(option => asset.interests?.includes(option));
+  const purpose = choices.find(option => option === draft.purpose) ?? choices.find(option => option === "General enquiries") ?? choices[0] ?? "General enquiries";
+  const label = (option: string) => option === "General enquiries" ? "General enquiry"
+    : option === "Purchase offers" ? "Purchase offer" : option;
+  // Include the purpose in the existing owner-visible message, within its storage limit.
+  const prefix = purpose === "General enquiries" ? "" : label(purpose) + ": ";
+  const limit = 600 - prefix.length;
+  const message = draft.message.trim() ? prefix + draft.message.trim() : prefix ? label(purpose) : "";
+  const whatsapp = contact && ownerWhatsAppHref(contact, asset);
+  const body = encodeURIComponent(message);
+  const href = whatsapp ? whatsapp + (message ? "%0A" + body : "")
+    : contact?.email ? `mailto:${contact.email}?subject=${encodeURIComponent(assetDisplayName(asset))}&body=${body}` : "";
+  const meta = [asset.year, asset.usage, asset.condition, asset.province].map(knownDetail).filter(Boolean);
+  return <form className={detailStyles.enquiryForm} onSubmit={event => {
+    event.preventDefault();
+    if (!busy && !contact && draft.message.length <= limit) onRequest(message);
+  }}>
+    <div className={detailStyles.enquirySummary}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+        <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>
+      </svg>
+      <div><strong>{assetDisplayName(asset)}</strong><p>{meta.join(" · ")}</p></div>
+      {choices.length > 1 ? <FriendlySelect inDialog appearance="owner" label="Enquiry purpose"
+        value={purpose} options={choices.map(value => ({value,label:label(value)}))}
+        onChange={value => update({...draft,purpose:value})} />
+        : <span>{label(purpose)}</span>}
+    </div>
+    <label htmlFor="discovery-enquiry-message">Message (optional)</label>
+    <textarea id="discovery-enquiry-message" aria-describedby="discovery-enquiry-hint"
+      placeholder="What would you like to ask the owner?" autoFocus rows={5}
+      onFocus={({currentTarget}) => {
+        const end = currentTarget.value.length;
+        currentTarget.setSelectionRange(end, end);
+      }}
+      maxLength={limit} value={draft.message} readOnly={busy}
+      onChange={event => update({...draft,message:event.target.value})} />
+    <span className={detailStyles.counter}>{draft.message.length} / {limit}</span>
+    {draft.message.length > limit && <p role="alert">Shorten your message to fit the selected purpose.</p>}
+    <p id="discovery-enquiry-hint" className={detailStyles.enquiryHint}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6"/>
+      </svg>
+      {contact ? `Review and send your message in ${whatsapp ? "WhatsApp" : "your email app"}.`
+        : "Leave your contact details out of the message."}
+    </p>
+    <div className={detailStyles.enquiryFooter}>
+      <button type="button" disabled={busy} className={detailStyles.secondary}
+        onClick={() => update({...draft,open:false})}>Back</button>
+      {contact ? <a href={href} className={detailStyles.primary} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+        {whatsapp ? "Open WhatsApp" : "Open email"}
+      </a> : <button type="submit" className={detailStyles.primary} disabled={busy || draft.message.length > limit}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+          <path d="M22 2 2 10l8 4 4 8zM10 14 22 2"/>
+        </svg>{busy ? "Sending…" : "Send enquiry"}
+      </button>}
+    </div>
+  </form>;
 }
 
 function enquiryPriority(asset: AssetDiscoveryAsset): number {
@@ -490,17 +519,13 @@ export default function AssetDiscoveryClient({
   const autoOpenedAssetIdRef = useRef("");
   const [assets, setAssets] = useState<AssetDiscoveryAsset[]>([]);
   const [provinceOptions, setProvinceOptions] = useState<Option[]>([]);
-  const [typeOptions, setTypeOptions] = useState<Option[]>([]);
   const [criteria,setCriteria] = useState(defaults);
-  const [province, setProvince] = useState("all");
-  const [type, setType] = useState("all");
   const [summary, setSummary] = useState<DiscoverySummary>(EMPTY_SUMMARY);
   const [pagination, setPagination] =
     useState<DiscoveryPagination>(EMPTY_PAGINATION);
-  const [interest, setInterest] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [openFilter, setOpenFilter] = useState<"type" | "province" | "pageSize" | null>(null);
+
   const [showParticipationExclusions, setShowParticipationExclusions] =
     useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -520,6 +545,8 @@ export default function AssetDiscoveryClient({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [access, setAccess] = useState<DiscoveryAccess | null>(null);
   const [isUpdatingParticipation, setIsUpdatingParticipation] = useState(false);
+  const [draft, setDraft] = useState(emptyDraft);
+  const enquireButton = useRef<HTMLButtonElement>(null);
   const [expandedAssetId, setExpandedAssetId] = useState<string | null>(null);
   const [detailsByAssetId, setDetailsByAssetId] = useState<
     Record<string, DiscoveryAssetDetails>
@@ -535,15 +562,12 @@ export default function AssetDiscoveryClient({
     string | null
   >(null);
   const detailsRequest = useRef(0);
-  const ready = useDiscoveryReturn("assets", { ...criteria, search, province, type, interest, currentPage, pageSize },
+  const ready = useDiscoveryReturn("assets", { ...criteria, search, currentPage, pageSize },
     saved => {
       setSearchInput(saved.search);
       setSearch(saved.search);
-      const { condition, minYear, maxYear, status, pinned } = saved;
-      setCriteria({...defaults,condition,minYear,maxYear,status,pinned});
-      setProvince(saved.province);
-      setType(saved.type);
-      setInterest(saved.interest);
+      const {province, interest, pinned} = saved;
+      setCriteria({...defaults, province, interest, pinned});
       setCurrentPage(saved.currentPage);
       setPageSize(normalizeDiscoveryPageSize(String(saved.pageSize)));
     }, loading, activeDiscoveryView === "discovery", Boolean(requestedOpenAssetId));
@@ -568,9 +592,6 @@ export default function AssetDiscoveryClient({
     preparedOpenAssetIdRef.current = requestedOpenAssetId;
     autoOpenedAssetIdRef.current = "";
     setCriteria(defaults);
-    setProvince("all");
-    setType("all");
-    setInterest("");
     setSearchInput("");
     setSearch("");
 
@@ -589,35 +610,11 @@ export default function AssetDiscoveryClient({
   }, [searchInput, search]);
 
   useEffect(() => {
-    if (!openFilter) return undefined;
-
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target?.closest('[data-discovery-filter="true"]')) {
-        setOpenFilter(null);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenFilter(null);
-    };
-
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-      window.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [openFilter]);
-
-  useEffect(() => {
     if (!ready || activeDiscoveryView !== "discovery") return undefined;
 
     let mounted = true;
     const params = new URLSearchParams();
     addParams(params,criteria);
-    if (province !== "all") params.set("province", province);
-    if (type !== "all") params.set("type", type);
-    if (interest) params.set("interest", interest);
     if (search) params.set("search", search);
     if (requestedOpenAssetId) {
       params.set("focusAssetId", requestedOpenAssetId);
@@ -669,7 +666,7 @@ export default function AssetDiscoveryClient({
         setProvinceOptions(
           Array.isArray(data.provinceOptions) ? data.provinceOptions : [],
         );
-        setTypeOptions(Array.isArray(data.typeOptions) ? data.typeOptions : []);
+
         setSummary(data.summary ?? EMPTY_SUMMARY);
         setPagination(data.pagination ?? EMPTY_PAGINATION);
         if (data.pagination && data.pagination.page !== currentPage) {
@@ -724,23 +721,17 @@ export default function AssetDiscoveryClient({
     currentPage,
     pageSize,
     criteria,
-    province,
-    type,
     compactAppMode,
     refreshVersion,
     requestedOpenAssetId,
-    interest,
     search,
     activeDiscoveryView,
   ]);
 
-  const applied = {...criteria, province, type, interest};
+  const applied = criteria;
+  const {interest} = criteria;
   function applyFilters(next:typeof defaults) {
-    const {condition,minYear,maxYear,status,pinned} = next;
-    setCriteria({...defaults,condition,minYear,maxYear,status,pinned});
-    setProvince(next.province);
-    setType(next.type);
-    setInterest(next.interest);
+    setCriteria(next);
     setCurrentPage(1);
   }
   function clearAll() {
@@ -748,7 +739,7 @@ export default function AssetDiscoveryClient({
     setSearch("");
     applyFilters(defaults);
   }
-  const filters = <DiscoveryFilters value={applied} types={typeOptions} provinces={provinceOptions}
+  const filters = <DiscoveryFilters value={applied} provinces={provinceOptions}
     personal={privateDiscoveryAccess} apply={applyFilters}/>;
   const interestFilter = (
     <FriendlySelect
@@ -757,8 +748,7 @@ export default function AssetDiscoveryClient({
       label="Filter by open to"
       value={interest}
       onChange={(value) => {
-        setInterest(value);
-        setCurrentPage(1);
+        applyFilters({...criteria, interest:value});
       }}
       options={[
         { value: "", label: "Open to" },
@@ -769,16 +759,6 @@ export default function AssetDiscoveryClient({
 
   function handleSearchChange(value: string) {
     setSearchInput(value);
-  }
-
-  function handleTypeChange(value: string) {
-    setType(value);
-    setCurrentPage(1);
-  }
-
-  function handleProvinceChange(value: string) {
-    setProvince(value);
-    setCurrentPage(1);
   }
 
   function refreshAssets() {
@@ -842,6 +822,7 @@ export default function AssetDiscoveryClient({
 
     const request = ++detailsRequest.current;
     setNotice(null);
+    setDraft(emptyDraft);
     setExpandedAssetId(asset.id);
 
     const effectiveAccess = accessOverride ?? access;
@@ -930,80 +911,6 @@ export default function AssetDiscoveryClient({
     }
   }
 
-  function renderDealerFilter(
-    filterKey: "type" | "province",
-    value: string,
-    options: Option[],
-    allLabel: string,
-    ariaLabel: string,
-    onChange: (nextValue: string) => void,
-  ) {
-    const isOpen = openFilter === filterKey;
-    const selectedOption = options.find((option) => option.value === value);
-    const selectedLabel = selectedOption
-      ? `${selectedOption.label} (${selectedOption.count})`
-      : allLabel;
-
-    return (
-      <div
-        className={`${styles.customFilter} ${isOpen ? styles.customFilterOpen : ""}`}
-        data-discovery-filter="true"
-      >
-        <button
-          type="button"
-          className={styles.customFilterButton}
-          aria-label={ariaLabel}
-          aria-haspopup="listbox"
-          aria-expanded={isOpen}
-          onClick={() =>
-            setOpenFilter((current) => (current === filterKey ? null : filterKey))
-          }
-        >
-          <span>{selectedLabel}</span>
-          <ChevronDownIcon className={styles.customFilterChevron} />
-        </button>
-
-        {isOpen ? (
-          <DropdownOverlay className={styles.customFilterMenu} role="listbox" aria-label={ariaLabel}>
-            <button
-              type="button"
-              className={`${styles.customFilterOption} ${value === "all" ? styles.customFilterOptionSelected : ""}`}
-              role="option"
-              aria-selected={value === "all"}
-              onClick={() => {
-                onChange("all");
-                setOpenFilter(null);
-              }}
-            >
-              <span>{allLabel}</span>
-              {value === "all" ? <strong>✓</strong> : null}
-            </button>
-            {options.map((option) => {
-              const isSelected = value === option.value;
-              return (
-                <button
-                  type="button"
-                  key={`${filterKey}-${option.value}`}
-                  className={`${styles.customFilterOption} ${isSelected ? styles.customFilterOptionSelected : ""}`}
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    onChange(option.value);
-                    setOpenFilter(null);
-                  }}
-                >
-                  <span>{option.label}</span>
-                  <small>{option.count}</small>
-                  {isSelected ? <strong>✓</strong> : null}
-                </button>
-              );
-            })}
-          </DropdownOverlay>
-        ) : null}
-      </div>
-    );
-  }
-
   function handlePageSizeChange(value: string) {
     setPageSize(normalizeDiscoveryPageSize(value));
     setCurrentPage(1);
@@ -1015,6 +922,7 @@ export default function AssetDiscoveryClient({
   }
 
   async function handleEnquire(asset: AssetDiscoveryAsset, message: string) {
+    const request = detailsRequest.current;
     if (!privateDiscoveryAccess || !canEnquire(asset) || processingAssetIds.has(asset.id)) return;
 
     setNotice(null);
@@ -1056,6 +964,7 @@ export default function AssetDiscoveryClient({
           ),
         ),
       );
+      if (request === detailsRequest.current) setDraft(emptyDraft);
       setNotice({
         assetId: asset.id,
         tone: "success",
@@ -1155,9 +1064,10 @@ export default function AssetDiscoveryClient({
   function renderContact(asset: AssetDiscoveryAsset, details: DiscoveryAssetDetails) {
     const contact = privateDiscoveryAccess && details.contactUnlocked && details.ownerContact;
     const busy = processingAssetIds.has(asset.id);
+    const enquire = <button type="button" ref={enquireButton} disabled={busy} className={detailStyles.primary}
+      onClick={() => { setNotice(null); setDraft({...draft, open:true}); }}>Enquire</button>;
     if (contact) {
-      const whatsapp = ownerWhatsAppHref(contact, asset);
-      const enquiryHref = whatsapp || (contact.email ? `mailto:${contact.email}` : contact.phone ? `tel:${contact.phone}` : "");
+      const canMessage = ownerWhatsAppHref(contact, asset) || contact.email;
       return <section className={detailStyles.ownerCard} aria-label="Owner contact">
         <div className={detailStyles.contactLinks}>
           <div><span>Owner</span><strong>{contact.businessName || contact.name || "Asset owner"}</strong></div>
@@ -1170,12 +1080,7 @@ export default function AssetDiscoveryClient({
           </div>}
         </div>
         {asset.approvedAtIso && <p className={detailStyles.accessUntil}>Access until {contactAccessExpiry(asset.approvedAtIso)}</p>}
-        {enquiryHref && <a className={detailStyles.primary} href={enquiryHref}
-          aria-label={whatsapp ? "Enquire via WhatsApp" : contact.email ? "Enquire by email" : "Enquire by phone"}
-          title={whatsapp ? "WhatsApp owner" : undefined}
-          target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-          Enquire
-        </a>}
+        {canMessage ? enquire : contact.phone && <a className={detailStyles.primary} href={`tel:${contact.phone}`}>Call owner</a>}
       </section>;
     }
     const badge = discoveryAccessBadge(asset);
@@ -1196,7 +1101,7 @@ export default function AssetDiscoveryClient({
               </button>
             </div>
           : privateDiscoveryAccess && canEnquire(asset)
-            ? <DiscoveryEnquiryActions key={asset.id} busy={busy} onRequest={message => void handleEnquire(asset, message)} />
+            ? <div className={detailStyles.actions}>{enquire}</div>
             : null}
     </section>;
   }
@@ -1247,6 +1152,19 @@ export default function AssetDiscoveryClient({
 
 
     const info = details?.asset || asset;
+    const contact = privateDiscoveryAccess && details?.contactUnlocked ? details.ownerContact : null;
+    if (draft.open && privateDiscoveryAccess && details && !isLoading && !detailsError && (canEnquire(asset) || contact)) {
+      return <DiscoveryAppDetails id={`discovery-details-${asset.id}`} title="Send enquiry" subtitle={null}
+        onClose={() => setExpandedAssetId(null)}>
+        <EnquirySlide asset={asset} draft={draft} contact={contact} busy={processingAssetIds.has(asset.id)}
+          update={next => {
+            setDraft(next);
+            if (!next.open) requestAnimationFrame(() => enquireButton.current?.focus());
+          }}
+          onRequest={message => void handleEnquire(asset, message)} />
+        {notice?.assetId === asset.id && notice.tone === "error" && <div role="alert" className={styles.noticeError}>{notice.message}</div>}
+      </DiscoveryAppDetails>;
+    }
     const badge = discoveryAccessBadge(asset);
     return (
       <DiscoveryAppDetails id={`discovery-details-${asset.id}`} title={assetDisplayName(asset)}
@@ -1265,7 +1183,7 @@ export default function AssetDiscoveryClient({
                 : photoUrls.length > 0
                   ? <RecentAdvertGallery overlayControls assetDetails compact={compactAppMode} id={`discovery-${asset.id}`}
                       title={assetDisplayName(asset)} urls={photoUrls} onOpen={index => openDiscoveryPhotoModal(asset, photoUrls, index)} />
-                  : <PhotoNotice />}
+                  : <PhotoNotice owner />}
             </div>
             <div className={detailStyles.advertOffer}>
               <DiscoveryFacts facts={[["Year", knownDetail(info.year)], ["Usage", knownDetail(info.usage)], ["Condition", knownDetail(info.condition)]]} />
@@ -1295,7 +1213,7 @@ export default function AssetDiscoveryClient({
     return (
       <ListPagination label="Asset Discovery pagination" page={pagination.page} pageCount={pagination.totalPages}
         pageSize={pageSize} pageSizeOptions={DISCOVERY_PAGE_SIZE_OPTIONS}
-        onPageChange={goToPage} onPageSizeChange={(size) => { handlePageSizeChange(String(size)); setOpenFilter(null); }}
+        onPageChange={goToPage} onPageSizeChange={(size) => { handlePageSizeChange(String(size)); }}
         disabled={loading} />
     );
   }
@@ -1553,7 +1471,7 @@ export default function AssetDiscoveryClient({
                 type="search"
                 value={searchInput}
                 onChange={(event) => handleSearchChange(event.target.value)}
-                placeholder="Search brand, model or type"
+                placeholder="Search assets"
                 aria-label="Search Asset Discovery"
               />
               {searchInput ? (
@@ -1568,25 +1486,6 @@ export default function AssetDiscoveryClient({
               ) : null}
             </label>
 
-            <div className={styles.discoveryFilterRow}>
-              {renderDealerFilter(
-                "type",
-                type,
-                typeOptions,
-                "All types",
-                "Filter by asset type",
-                handleTypeChange,
-              )}
-
-              {renderDealerFilter(
-                "province",
-                province,
-                provinceOptions,
-                "All provinces",
-                "Filter by province",
-                handleProvinceChange,
-              )}
-            </div>
             {interestFilter}
             {filters}
           </section>
@@ -1602,7 +1501,7 @@ export default function AssetDiscoveryClient({
                 type="search"
                 value={searchInput}
                 onChange={(event) => handleSearchChange(event.target.value)}
-                placeholder="Search by type, brand, model, year, usage, condition or province"
+                placeholder="Search by brand, model or type"
                 aria-label="Search Asset Discovery"
               />
 

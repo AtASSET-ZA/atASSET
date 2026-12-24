@@ -74,12 +74,9 @@ if(r.url().includes('/api/'))return r.respond({contentType:'application/json',bo
 }
 await page.evaluate(v=>window.compact=v,width<500);await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:appCode});await page.waitForSelector('button[aria-controls="recent-advert-a"]');const rowText=await page.$eval('[data-discovery-card]',e=>e.textContent);
 await page.waitForSelector('[data-discovery-card]');
-const modal='dialog[open][aria-labelledby="discovery-criteria"]';
-await page.click('button[aria-label="Filters"]');
-await page.waitForSelector(modal,{visible:true,timeout:3000});
-await page.type(modal+' input[aria-label$="VAT) maximum"]','45000');
+assert.equal(await page.$('button[aria-label="Filters"]'),null);
 const priceFilter=page.waitForResponse(r=>r.url().includes('maxPrice=45000'),{timeout:5000});
-await page.click(modal+' button[type="submit"]');
+await page.type('input[aria-label$="VAT) maximum"]','45000');
 await priceFilter;
 const cleared=page.waitForResponse(r=>r.url().includes('/api/asset-discovery/recently-advertised')&&!r.url().includes('maxPrice'),{timeout:5000});
 await page.click('aria/Clear all[role="button"]');
@@ -189,11 +186,10 @@ async function filter(click,query){
   await page.waitForSelector('[aria-busy="false"] [data-discovery-card]');
 }
 await filter(cards+':last-child','status=historical');
-assert.equal(await page.$eval('[aria-haspopup="listbox"]',el=>el.textContent.trim()),'Historical adverts');
+assert(await page.$(cards+':last-child[aria-pressed="true"]'));
 await page.click('aria/Date advertised[role="button"]');
 await filter('aria/Last 30 days[role="option"]','status=historical&period=30');
-await page.click('aria/Advert status[role="button"]');
-await filter('aria/Active adverts[role="option"]','status=available&period=30');
+await filter(cards+':nth-child(2)','status=available&period=30');
 assert(await page.$(cards+':nth-child(2)[aria-pressed="true"]'));
 await page.waitForFunction(()=>history.state?.['discovery:adverts']?.filters.status==='available');
 await page.evaluate(()=>{ document.getElementById('app').replaceWith(Object.assign(document.createElement('div'),{id:'app'})); });

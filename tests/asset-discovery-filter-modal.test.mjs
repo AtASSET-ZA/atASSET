@@ -18,10 +18,10 @@ test("Discovery offers shared filters across desktop and compact views", () => {
     assert.match(page, /<Matches /);
     assert.match(page, /addParams\(params,criteria\)/);
   }
-  assert.match(client, /if \(province !== "all"\)/);
-  assert.match(client, /if \(type !== "all"\)/);
+  assert.match(modal, /label="Province"/);
+  assert.match(client, /Filter by open to/);
   assert.match(modal,/Pinned only/);
-  assert.match(modal,/Access status/);
+  assert.doesNotMatch(modal,/<dialog|Apply filters/);
   assert.match(modal,/Asking price/);
 });
 
@@ -35,7 +35,7 @@ test("Manage my assets and Account use the same inline Discovery settings modal"
   assert.match(account, /window\.location\.hash === "#discovery-settings"[\s\S]*?openDiscoveryEditor\(\)/);
 });
 
-test("Advertised assets retains inline status and date shortcuts alongside the modal", () => {
+test("Advertised assets uses status cards and inline date filters", () => {
   assert.doesNotMatch(recentAdvertsClient, /FilterIcon|RecentAdvertFilterDropdown|filterOpen|openFilterModal|resetFilters/);
   assert.match(recentAdvertsClient, /params\.set\("status", status/);
   assert.match(recentAdvertsClient, /params\.set\("period", period/);

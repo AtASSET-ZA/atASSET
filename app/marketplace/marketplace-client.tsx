@@ -802,33 +802,79 @@ function RatingExplanation({ listing, included, close }: { listing: MarketplaceL
   const comparison = listing.canManage ? marketplaceDealComparison(listing) : null;
   const benchmark = comparison?.basis === 'realistic' ? listing.realisticSellingPriceExVat : listing.aim4priceValueExVat;
   const format = (value: number) => money(value * (included ? 1.15 : 1));
+  const reason = ratingBands[rating];
   return (
     <dialog ref={ref} className={styles.ratingDialog} aria-labelledby="rating-heading" onClose={close}
       onKeyDown={event => event.stopPropagation()}
       onClick={event => { if (event.target === event.currentTarget) ref.current?.close(); }}>
       <div>
-        <h2 id="rating-heading">Why this rating?</h2>
-        <p>atASSET compares the asking price with the current realistic selling price, or the ideal selling price when a current assessment is unavailable.</p>
-        {comparison && benchmark ? <p>Asking price {format(listing.askingPriceExVat)} · {comparison.basis} selling price {format(benchmark)} ({included ? 'incl.' : 'excl.'} VAT)</p> : null}
-        <dl>{ratingBands.map(([key, reason]) => (
-          <div key={key} aria-current={rating === key ? 'true' : undefined}>
-            <dt>{getDealRatingLabel(key)}</dt><dd>{reason}</dd>
+        <header>
+          <h2 id="rating-heading">Why this rating?</h2>
+          <button type="button" data-modal-close="true" aria-label="Close rating explanation" onClick={() => ref.current?.close()}><IconClose /></button>
+        </header>
+        <div className={`${styles.ratingSummary} ${getDealRatingToneClass(rating)}`}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <path d="M3 21v-6h4v6zM10 21V9h4v12zM17 21V3h4v18z"/>
+          </svg>
+          <div>
+            <strong>{getDealRatingLabel(rating)}</strong>
+            <p>{rating === 'none' ? 'There is no price comparison available for this listing.' :
+              `The asking price is ${reason.toLowerCase().replace('the estimate', 'the atASSET estimate')}.`}</p>
           </div>
-        ))}</dl>
-        <p>The rating compares prices only. Inspect the asset and confirm its condition before buying.</p>
-        <button type="button" data-modal-close="text" aria-label="Close rating explanation" onClick={() => ref.current?.close()}>Close</button>
+        </div>
+        <h3>Which estimate is used?</h3>
+        <p>We use the current realistic selling price when available. Otherwise, we use the ideal selling price.</p>
+        {comparison && benchmark ? <p>Asking price {format(listing.askingPriceExVat)} · {comparison.basis} selling price {format(benchmark)} ({included ? 'incl.' : 'excl.'} VAT)</p> : null}
+        <details>
+          <summary>View all deal ratings</summary>
+          <dl>{DEAL_RATING_OPTIONS.map(({ value, label }) => (
+            <div key={value} className={getDealRatingToneClass(value)} aria-current={rating === value ? 'true' : undefined}>
+              <dt>{label}</dt>
+              <dd>{ratingBands[value]}{rating === value && <span aria-label="Current rating">✓</span>}</dd>
+            </div>
+          ))}</dl>
+        </details>
+        <p>This rating compares prices only. Always check the asset’s condition before buying.</p>
+        <button className={styles.ratingDone} type="button" onClick={() => ref.current?.close()}>Got it</button>
       </div>
     </dialog>
   );
 }
 
-const ratingBands = [
-  ['low', 'More than 20% below the estimate'],
-  ['great', 'More than 5% and up to 20% below'],
-  ['fair', 'Within 5% of the estimate'],
-  ['high', 'More than 5% above the estimate'],
-  ['none', 'No price comparison available'],
-] as const;
+const ratingBands: Record<MarketplaceDealRating, string> = {
+  low: 'More than 20% below the estimate',
+  great: 'More than 5% and up to 20% below the estimate',
+  fair: 'Within 5% of the estimate',
+  high: 'More than 5% above the estimate',
+  none: 'No price comparison available',
+};
+
+function focusPanel(panel: HTMLElement | null) {
+  panel?.focus({ preventScroll: true });
+}
+
+function ContactDetail({ label, value }: { label: string; value: string }) {
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(''), 2400);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    try {
+      await copyTextToClipboard(value);
+      setStatus('Copied');
+    } catch {
+      setStatus('Select the text to copy it manually');
+    }
+  }
+  return (
+    <div className={styles.contactRow}>
+      <div><span>{label}</span><strong>{value}</strong><small role="status">{status}</small></div>
+      <button className={styles.copyContact} type="button" aria-label={`Copy ${label.toLowerCase()}`} onClick={copy}><IconCopy /></button>
+    </div>
+  );
+}
 
 function buildListingSpecLine(listing: MarketplaceListing): string {
   const powerKw = Number(listing.powerKw || 0);
@@ -1032,8 +1078,11 @@ async function copyTextToClipboard(value: string): Promise<void> {
   textarea.style.left = '-9999px';
   document.body.appendChild(textarea);
   textarea.select();
-  document.execCommand('copy');
-  document.body.removeChild(textarea);
+  try {
+    if (!document.execCommand('copy')) throw new Error('Could not copy');
+  } finally {
+    textarea.remove();
+  }
 }
 
 function resolveCanvasImageSource(src: string): string {
@@ -2136,6 +2185,7 @@ export default function MarketplaceClient({
   const [listingLoadError, setListingLoadError] = useState('');
   const [isLoadingFamilies, setIsLoadingFamilies] = useState(true);
   const [vatIncluded, setVatIncluded] = useState(false);
+  const [contactId, setContactId] = useState<string | null>(null);
   const [activeListing, setActiveListing] = useState<MarketplaceListing | null>(null);
   const [manageListingTarget, setManageListingTarget] = useState<MarketplaceListing | null>(null);
   const [editListingTarget, setEditListingTarget] = useState<MarketplaceListing | null>(null);
@@ -2461,6 +2511,7 @@ export default function MarketplaceClient({
       : null,
   ].filter(Boolean) as ActiveFilterChip[];
 
+  const showingContact = !!activeListing && activeListing.id === contactId;
   const canManageActiveListing = Boolean(activeListing?.canManage);
   const activeSellerWhatsAppHref = activeListing && canExposeSellerContact
     ? sellerWhatsAppHref(activeListing)
@@ -2491,8 +2542,9 @@ export default function MarketplaceClient({
     const nextListing = getListingForCurrentViewer(matchedListing, canExposeSellerContact);
 
     setActiveListing(nextListing);
-    setActiveImageIndex(0);
     if (deepLinkViewRef.current !== matchedListing.id) {
+      setContactId(null);
+      setActiveImageIndex(0);
       deepLinkViewRef.current = matchedListing.id;
       trackListingOpen(matchedListing);
     }
@@ -2530,6 +2582,10 @@ export default function MarketplaceClient({
           setPhotoViewerOpen(false);
           return;
         }
+        if (showingContact) {
+          setContactId(null);
+          return;
+        }
         closeListing();
         return;
       }
@@ -2553,7 +2609,7 @@ export default function MarketplaceClient({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
+  }, [showingContact, activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
 
   useEffect(() => {
     if (!shareListing) {
@@ -2686,6 +2742,7 @@ export default function MarketplaceClient({
   }, [createListingModalOpen]);
 
   function openListing(listing: MarketplaceListing) {
+    setContactId(null);
     deepLinkViewRef.current = listing.id;
     trackListingOpen(listing);
     setActiveListing(getListingForCurrentViewer(listing, canExposeSellerContact));
@@ -2695,6 +2752,7 @@ export default function MarketplaceClient({
   }
 
   function closeListing() {
+    setContactId(null);
     setActiveListing(null);
     setManageListingTarget(null);
     setEditListingTarget(null);
@@ -3563,117 +3621,119 @@ export default function MarketplaceClient({
               ) : null}
             </div>
 
-            <aside className={styles.modalDetails} tabIndex={0} aria-label="Listing details">
-              <div className={styles.modalTitleArea}>
-                <div className={styles.listingVatRow}><strong className={styles.modalPrice}>{money(activeListing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
-                        <PricingVatToggle label="Include VAT in prices" included={vatIncluded} onChange={setVatIncluded}/></div>
-                <h2 id="marketplace-listing-title">{listingDisplayTitle(activeListing)}</h2>
-                <p><IconLocation />{formatLocation(activeListing, true)}</p>
-              </div>
-              <DealRatingBadge listing={activeListing} variant="modal" onExplain={setRatingListing} />
-              <div className={styles.modalActionRow}>
-                {activeListing.sourceUrl ? (
-                  <a
-                    href={activeListing.sourceUrl}
-                    className={styles.modalSourceButton}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open source
-                  </a>
-                ) : null}
-              </div>
-
-              <div className={styles.detailGrid}>
-                {marketplaceListingFacts(activeListing).map(({ key, label, value }) => <div key={key} className={styles.detailItem}>
-                  <span>{key === 'year' ? 'Year' : label}</span><strong>{value}</strong>
-                </div>)}
-                {listingAssetType(activeListing) && <div className={styles.detailItem}>
-                  <span>Asset type</span>
-                  <strong>{listingAssetType(activeListing)}</strong>
-                </div>}
-              </div>
-
-              <section className={styles.modalSection}>
-                {(buildListingSpecLine(activeListing) || getListingNote(activeListing)) && <h3>Details</h3>}
-                {buildListingSpecLine(activeListing) && <p>{buildListingSpecLine(activeListing)}</p>}
-                {getListingNote(activeListing) ? <p>{getListingNote(activeListing)}</p> : null}
-                <small>Listed {formatPublishedDate(activeListing.dateAdvertised || activeListing.publishedAtIso)}</small>
-              </section>
-
-              {canManageActiveListing ? (
-                <section className={styles.ownerActions}>
-                  <div>
-                    <h3>Your listing</h3>
-                    <p>Manage this marketplace listing</p>
+            <aside key={showingContact ? 'contact' : 'asset'} className={styles.modalDetails} tabIndex={-1}
+              aria-label={showingContact ? 'Seller contact details' : 'Listing details'} ref={focusPanel}>
+              {showingContact ? (
+                <>
+                  <div className={styles.modalTitleArea}>
+                    <h2 className={styles.contactTitle} id="marketplace-listing-title">Contact seller</h2>
+                    <h3>{listingDisplayTitle(activeListing)}</h3>
                   </div>
-                  <button type="button" onClick={openManageListingModal}>
-                    Manage
-                  </button>
-                </section>
-              ) : null}
-              <section className={styles.sellerSection}>
-                <h3>Seller information</h3>
-
-                {canExposeSellerContact ? (
-                  <>
-                    <div className={styles.contactRows}>
-                      <div className={styles.contactRow}>
-                        <span>Seller</span>
-                        <strong>{activeListing.sellerName || DEFAULT_MARKETPLACE_CONTACT_NAME}</strong>
-                      </div>
-                      {activeListing.sellerCompany ? (
+                  {canExposeSellerContact ? (
+                    <>
+                      <div className={styles.contactRows}>
                         <div className={styles.contactRow}>
-                          <span>Company</span>
-                          <strong>{activeListing.sellerCompany}</strong>
+                          <div><span>Seller</span>
+                          <strong>{activeListing.sellerName || DEFAULT_MARKETPLACE_CONTACT_NAME}</strong></div>
+                        </div>
+                        {activeListing.sellerCompany ? (
+                          <div className={styles.contactRow}>
+                            <div><span>Company</span>
+                            <strong>{activeListing.sellerCompany}</strong></div>
+                          </div>
+                        ) : null}
+                        {activeListing.sellerPhone && <ContactDetail label="Phone" value={activeListing.sellerPhone} />}
+                        {activeListing.sellerEmail && <ContactDetail label="Email" value={activeListing.sellerEmail} />}
+                      </div>
+                      {(activeSellerWhatsAppHref || activeListing.sellerPhone || activeListing.sellerEmail) ? (
+                        <div className={styles.sellerButtons}>
+                          {activeSellerWhatsAppHref && <MarketplaceWhatsAppAction compact href={activeSellerWhatsAppHref} sellerName={activeListing.sellerName} />}
+                          {activeListing.sellerPhone && <a href={`tel:${activeListing.sellerPhone}`}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c0 10 8 18 18 18v-5l-5-2-2 2-6-6 2-2-2-5Z"/></svg>Call</a>}
+                          {activeListing.sellerEmail && <a href={`mailto:${activeListing.sellerEmail}`}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 5l10 8 10-8"/></svg>Email</a>}
                         </div>
                       ) : null}
-                    </div>
-                    {(activeSellerWhatsAppHref || activeListing.sellerPhone || activeListing.sellerEmail) ? (
-                      <div className={styles.sellerButtons}>
-                        {activeSellerWhatsAppHref && <MarketplaceWhatsAppAction compact href={activeSellerWhatsAppHref} sellerName={activeListing.sellerName} />}
-                        {activeListing.sellerPhone && <a href={`tel:${activeListing.sellerPhone}`}>
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c0 10 8 18 18 18v-5l-5-2-2 2-6-6 2-2-2-5Z"/></svg>Call</a>}
-                        {activeListing.sellerEmail && <a href={`mailto:${activeListing.sellerEmail}`}>
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 5l10 8 10-8"/></svg>Email</a>}
+                    </>
+                  ) : (
+                    <div className={styles.blurredContactCard}>
+                      <div className={`${styles.contactRows} ${styles.contactRowsBlurred}`} aria-hidden="true">
+                        <div className={styles.contactRow}>
+                          <span>Seller</span>
+                          <strong>Seller information</strong>
+                        </div>
+                        <div className={styles.contactRow}>
+                          <span>Company</span>
+                          <strong>Marketplace seller</strong>
+                        </div>
+                        <div className={styles.contactRow}>
+                          <span>Phone</span>
+                          <strong>000 000 0000</strong>
+                        </div>
+                        <div className={styles.contactRow}>
+                          <span>Email</span>
+                          <strong>seller@example.com</strong>
+                        </div>
                       </div>
-                    ) : null}
-                  </>
-                ) : (
-                  <div className={styles.blurredContactCard}>
-                    <div className={`${styles.contactRows} ${styles.contactRowsBlurred}`} aria-hidden="true">
-                      <div className={styles.contactRow}>
-                        <span>Seller</span>
-                        <strong>Seller information</strong>
-                      </div>
-                      <div className={styles.contactRow}>
-                        <span>Company</span>
-                        <strong>Marketplace seller</strong>
-                      </div>
-                      <div className={styles.contactRow}>
-                        <span>Phone</span>
-                        <strong>000 000 0000</strong>
-                      </div>
-                      <div className={styles.contactRow}>
-                        <span>Email</span>
-                        <strong>seller@example.com</strong>
-                      </div>
-                    </div>
-                    <div className={styles.contactBlurOverlay}>
-                      <strong>Seller information is blocked.</strong>
-                      <p>
-                        Create an account or contact{' '}
-                        <span className={styles.marketplaceContactNoWrap}>{DEFAULT_MARKETPLACE_CONTACT_DISPLAY}</span>.
-                      </p>
-                      <div className={styles.lockedActions}>
-                        <a href="/auth#signup">Create account</a>
-                        <a href={`tel:${DEFAULT_MARKETPLACE_CONTACT_TEL}`}>Contact Kuyler</a>
+                      <div className={styles.contactBlurOverlay}>
+                        <strong>Seller information is blocked.</strong>
+                        <p>
+                          Create an account or contact{' '}
+                          <span className={styles.marketplaceContactNoWrap}>{DEFAULT_MARKETPLACE_CONTACT_DISPLAY}</span>.
+                        </p>
+                        <div className={styles.lockedActions}>
+                          <a href="/auth#signup">Create account</a>
+                          <a href={`tel:${DEFAULT_MARKETPLACE_CONTACT_TEL}`}>Contact Kuyler</a>
+                        </div>
                       </div>
                     </div>
+                  )}
+                  <button type="button" className={styles.backToAsset} onClick={() => setContactId(null)}>← Back to asset</button>
+                </>
+              ) : (
+                <>
+                  <div className={styles.modalTitleArea}>
+                    <div className={styles.listingVatRow}><strong className={styles.modalPrice}>{money(activeListing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
+                            <PricingVatToggle label="Include VAT in prices" included={vatIncluded} onChange={setVatIncluded}/></div>
+                    <h2 id="marketplace-listing-title">{listingDisplayTitle(activeListing)}</h2>
+                    <p><IconLocation />{formatLocation(activeListing, true)}</p>
                   </div>
-                )}
-              </section>
+                  <DealRatingBadge listing={activeListing} variant="modal" onExplain={setRatingListing} />
+                  <div className={styles.modalActionRow}>
+                    {activeListing.sourceUrl ? (
+                      <a
+                        href={activeListing.sourceUrl}
+                        className={styles.modalSourceButton}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open source
+                      </a>
+                    ) : null}
+                  </div>
 
+                  <div className={styles.detailGrid}>
+                    {marketplaceListingFacts(activeListing).map(({ key, label, value }) => <div key={key} className={styles.detailItem}>
+                      <span>{key === 'year' ? 'Year' : label}</span><strong>{value}</strong>
+                    </div>)}
+                    {listingAssetType(activeListing) && <div className={styles.detailItem}>
+                      <span>Asset type</span>
+                      <strong>{listingAssetType(activeListing)}</strong>
+                    </div>}
+                  </div>
+
+                  <section className={styles.modalSection}>
+                    {(buildListingSpecLine(activeListing) || getListingNote(activeListing)) && <h3>Details</h3>}
+                    {buildListingSpecLine(activeListing) && <p>{buildListingSpecLine(activeListing)}</p>}
+                    {getListingNote(activeListing) ? <p>{getListingNote(activeListing)}</p> : null}
+                    <small>Listed {formatPublishedDate(activeListing.dateAdvertised || activeListing.publishedAtIso)}</small>
+                  </section>
+                  <div className={styles.listingActions}>
+                    {canManageActiveListing && <button type="button" onClick={openManageListingModal}>Manage listing</button>}
+                    <button type="button" onClick={() => setContactId(activeListing.id)}>Contact seller <span aria-hidden="true">→</span></button>
+                  </div>
+                </>
+              )}
             </aside>
           </div>
         </div>

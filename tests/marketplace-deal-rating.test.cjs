@@ -53,16 +53,24 @@ test('visible badges and filter ratings agree; hidden ratings stay unclassified'
   const React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const source = fs.readFileSync('app/marketplace/marketplace-client.tsx', 'utf8');
   const ast = ts.createSourceFile('client.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const names = new Set(['getListingDealRating', 'getDealRatingToneClass', 'getDealRatingLabel', 'getDealRatingOption', 'DealRatingBadge']);
+  const names = new Set(['getListingDealRating', 'getDealRatingToneClass', 'getDealRatingLabel', 'getDealRatingOption', 'DealRatingBadge', 'RatingExplanation', 'IconClose']);
   const functions = ast.statements.filter(n => (ts.isFunctionDeclaration(n) && names.has(n.name?.text))
-    || (ts.isVariableStatement(n) && n.declarationList.declarations[0].name.getText(ast) === 'DEAL_RATING_OPTIONS')).map(n => n.getText(ast)).join('\n');
+    || (ts.isVariableStatement(n) && ['DEAL_RATING_OPTIONS', 'ratingBands'].includes(n.declarationList.declarations[0].name.getText(ast)))).map(n => n.getText(ast)).join('\n');
   const code = ts.transpileModule(functions, { compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText;
   const styles = new Proxy({}, { get: (_, key) => key });
-  const ui = new Function('React', 'styles', 'marketplaceDealComparison', 'calculateMarketplaceDealRating', 'isManualMarketplaceListing', `${code}; return { DealRatingBadge, getListingDealRating };`)(React, styles, marketplaceDealComparison, calculateMarketplaceDealRating, () => false);
+  const ui = new Function('React', 'styles', 'marketplaceDealComparison', 'calculateMarketplaceDealRating', 'isManualMarketplaceListing', `const { useRef, useEffect } = React; const money = String; ${code}; return { RatingExplanation, DealRatingBadge, getListingDealRating };`)(React, styles, marketplaceDealComparison, calculateMarketplaceDealRating, () => false);
   const render = listing => renderToStaticMarkup(React.createElement(ui.DealRatingBadge, { listing }));
   for (const [price, rating, label, tone] of [[70000, 'low', 'Low price', 'Low'], [90000, 'great', 'Good value', 'Great'], [100000, 'fair', 'Fair value', 'Fair'], [110000, 'high', 'Above estimate', 'High']]) {
     const listing = { askingPriceExVat: price, aim4priceValueExVat: 100000, dealRating: 'none' };
     const html = render(listing);
+    const explain = canManage => renderToStaticMarkup(React.createElement(ui.RatingExplanation, { listing: { ...listing, canManage } }));
+    const guide = explain(false);
+    assert.match(guide, /<details><summary>View all deal ratings<\/summary>/);
+    assert.equal(guide.match(/<dt>/g).length, 5);
+    assert.equal(guide.match(/aria-current="true"/g).length, 1);
+    assert.ok(guide.includes('aria-current="true"><dt>' + label + '</dt>'));
+    assert.doesNotMatch(guide, /100000/);
+    assert.match(explain(true), /ideal selling price 100000/);
     assert.equal(ui.getListingDealRating(listing), rating);
     assert.match(html, new RegExp(`dealRatingBadge dealRatingBadge${tone}`));
     assert.match(html, new RegExp(`<strong class="dealRatingTitle">${label}</strong>`));

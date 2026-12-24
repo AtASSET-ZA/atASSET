@@ -1036,10 +1036,10 @@
 .listingModal {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(620px, 1fr) minmax(620px, 660px);
-  width: min(1510px, calc(calc(var(--website-design-vw, 1vw) * 100) - 2.5rem));
-  height: min(720px, calc(calc(var(--website-design-vh, 1dvh) * 100) - 2.5rem));
-  max-height: min(720px, calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.5rem));
+  grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+  width: min(1200px, calc(calc(var(--website-design-vw, 1vw) * 100) - 2.5rem));
+  height: min(610px, calc(calc(var(--website-design-vh, 1dvh) * 100) - 2.5rem));
+  max-height: min(610px, calc(var(--website-visible-height, 100dvh) * .88));
   overflow: hidden;
   border-radius: 1.15rem;
   background: var(--app-surface, #ffffff);
@@ -1055,8 +1055,8 @@
 .listingModalNoMedia {
   grid-template-columns: minmax(380px, 460px) minmax(660px, 1fr);
   width: min(1210px, calc(calc(var(--website-design-vw, 1vw) * 100) - 2.5rem));
-  height: min(720px, calc(calc(var(--website-design-vh, 1dvh) * 100) - 2.5rem));
-  max-height: min(720px, calc(calc(var(--website-visible-height, 100dvh) * 1) - 2.5rem));
+  height: min(610px, calc(calc(var(--website-design-vh, 1dvh) * 100) - 2.5rem));
+  max-height: min(610px, calc(var(--website-visible-height, 100dvh) * .88));
 }
 
 .modalCloseButton,
@@ -1363,7 +1363,7 @@
 }
 
 
-.modalTitleArea {
+.modalTitleArea > .listingVatRow, .modalTitleArea .contactTitle {
   padding-right: 6.4rem;
 }
 
@@ -4117,7 +4117,7 @@
 }
 .ratingDialog {
   padding: 0;
-  width: min(29rem, calc(var(--website-design-vw, 1vw) * 92));
+  width: min(45rem, calc(var(--website-design-vw, 1vw) * 92));
   max-height: calc(var(--website-visible-height, 100dvh) * .9);
   color: var(--app-text, #173f31);
   background: var(--app-surface, white);
@@ -4127,30 +4127,142 @@
   line-height: 1.45;
 }
 .ratingDialog::backdrop { background: rgb(9 28 21 / 55%); }
-.ratingDialog > div { padding: 1.25rem; }
-.ratingDialog h2, .ratingDialog dd { margin: 0; }
+.ratingDialog > div { padding: 1.35rem; }
+.ratingDialog header, .ratingDialog summary, .ratingDialog dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.ratingDialog h2, .ratingDialog dl, .ratingDialog dd, .ratingDialog p { margin: 0; }
+.ratingDialog h2 { font-size: 1.6rem; color: var(--app-accent, #154738); }
+.ratingDialog h3 { margin: 1rem 0 .25rem; font-size: 1.06rem; }
+.ratingDialog p { font-size: .94rem; }
+.ratingDialog p + p { margin-top: .5rem; }
+.ratingSummary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--rating-surface, var(--app-info-soft, #eef1f4));
+  border: 1px solid var(--rating-line, #ced6dd);
+  border-radius: .7rem;
+  padding: .85rem 1rem;
+  margin-top: .9rem;
+}
+.ratingSummary svg { flex: none; width: 2.1rem; height: 2.1rem; }
+.ratingSummary strong, .ratingSummary svg, .ratingDialog [aria-current] dt, .ratingDialog dd span {
+  color: var(--rating-ink, var(--app-text, #45545a));
+}
+.ratingSummary strong { font-size: 1.2rem; }
+.ratingDialog details {
+  margin: 1rem 0;
+  border-block: 1px solid var(--app-line, #d6dfdc);
+}
+.ratingDialog summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--app-accent, #154738);
+  padding: .7rem .4rem;
+}
+.ratingDialog summary::-webkit-details-marker { display: none; }
+.ratingDialog summary::after {
+  content: '';
+  width: .55rem;
+  height: .55rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.ratingDialog details[open] summary::after { transform: rotate(225deg); }
 .ratingDialog dl div {
   display: grid;
-  grid-template-columns: 38% 1fr;
-  padding: .6rem;
-  border-radius: .5rem;
+  grid-template-columns: 32% 1fr;
+  gap: .5rem;
+  padding: .55rem;
+  border-top: 1px solid var(--app-line, #d6dfdc);
+  font-size: .9rem;
 }
-.ratingDialog dt { font-weight: 700; }
-.ratingDialog [aria-current='true'], .ratingDialog button {
-  background: #14513f;
-  color: white;
+.ratingDialog dt { display: flex; align-items: center; gap: .55rem; font-weight: 700; }
+.ratingDialog dt::before {
+  content: '';
+  width: .8rem;
+  height: .8rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--rating-dot, #788481);
 }
-.ratingDialog button {
-  width: 100%;
-  padding: .7rem;
+.ratingDialog .dealRatingBadgeLow { --rating-dot: #f57c14; }
+.ratingDialog .dealRatingBadgeGreat { --rating-dot: #198744; }
+.ratingDialog .dealRatingBadgeFair { --rating-dot: #00849d; }
+.ratingDialog .dealRatingBadgeHigh { --rating-dot: #d93842; }
+.ratingDialog [aria-current] {
+  border-radius: .6rem;
+  background: var(--rating-surface, var(--app-info-soft, #eef1f4));
+}
+.ratingDialog dd span { font-weight: 800; }
+.ratingDone, .listingActions button, .backToAsset {
+  padding: .75rem;
+  min-height: 3rem;
   border: none;
-  border-radius: .55rem;
+  border-radius: .6rem;
   font: inherit;
+  font-weight: 700;
   cursor: pointer;
+  color: #fff;
+  background: #10543f;
+}
+.ratingDone { margin-top: 1rem; width: 100%; }
+.listingActions {
+  display: flex;
+  gap: .75rem;
+  position: sticky;
+  bottom: 0;
+  padding-block: 1rem;
+  margin-top: auto;
+  border-top: 1px solid var(--app-line, #d6dfdc);
+  background: var(--app-surface, white);
+}
+.listingActions button { flex: 1 1 0; }
+.listingActions button:not(:last-child) {
+  border: 1px solid currentColor;
+  color: var(--app-accent, #154738);
+  background: transparent;
+}
+.backToAsset {
+  width: 100%;
+  margin-bottom: 1rem;
+  background: var(--app-surface-soft, #dff3eb);
+  color: var(--app-accent, #154738);
+}
+.listingActions button:hover, .backToAsset:hover, .ratingDone:hover { filter: brightness(.93); }
+.modalTitleArea h2.contactTitle { color: var(--app-accent, #154738); font-size: 2rem; margin: 0; }
+.modalTitleArea h3 { margin: .85rem 0; font-size: 1.22rem; overflow-wrap: anywhere; }
+.modalDetails .contactRows { margin: .35rem 0 1rem; border-top: 1px solid var(--app-line, #d6dfdc); }
+.modalDetails .contactRow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: .8rem .2rem;
+  gap: .4rem;
+}
+.modalDetails .contactRow strong { display: block; text-align: left; margin-top: .1rem; font-size: 1.08rem; }
+.contactRow small { display: block; }
+.copyContact {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--app-accent, #154738);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.copyContact svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
+@media (max-width: 640px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .ratingDialog dl div { grid-template-columns: 1fr; }
+  :global(:where(html:not(:has([data-website-canvas])))) .listingActions { flex-direction: column; }
 }
 .listingModal .modalPrice {
   color: var(--app-accent, #154738);
-  font-size: clamp(2rem, calc(var(--website-design-vw, 1vw) * 3.35), 3.65rem);
+  font-size: clamp(1.75rem, calc(var(--website-design-vw, 1vw) * 2.85), 2.65rem);
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
@@ -4183,21 +4295,12 @@
 .listingModal .modalSection { border: none; margin: .7rem 0; padding: 0; }
 .listingModal .modalDetails { display: flex; flex-direction: column; }
 .modalDetails > * { flex-shrink: 0; }
-.sellerSection { display: contents; }
-.sellerSection h3 { border-top: 1px solid var(--app-line, #dde5e1); margin: .85rem 0 0; padding-top: .8rem; font-size: 1.12rem; }
-.sellerSection .contactRows { margin-top: .25rem; }
-.sellerSection .contactRow { padding: .42rem 0; }
 .sellerButtons {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
-  position: sticky;
-  bottom: 0;
-  background: var(--app-surface, white);
   margin-top: auto;
-  flex-shrink: 0;
-  padding: .85rem 0;
-  z-index: 2;
+  padding-bottom: .85rem;
 }
 .sellerButtons > a {
   display: flex;
@@ -4220,6 +4323,7 @@
 .sellerButtons a > span svg { width: 100%; height: 100%; }
 .sellerButtons a > span { border: none; width: 1.45rem; height: 1.45rem; background: transparent; color: white; }
 @media (max-width: 900px) {
-  :global(html:not(:has([data-website-canvas]))) .modalTitleArea { padding-right: 0; }
+  :global(html:not(:has([data-website-canvas]))) .modalTitleArea > .listingVatRow,
+  :global(html:not(:has([data-website-canvas]))) .modalTitleArea .contactTitle { padding-right: 0; }
   :global(html:not(:has([data-website-canvas]))) .listingModal .modalDetails { padding-inline: .8rem; }
 }

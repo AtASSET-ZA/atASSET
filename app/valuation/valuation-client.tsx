@@ -6751,17 +6751,17 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         </dialog>
 
         {basicEstimateActive && (
-          <div className={ownerStyles.sources} role="group" aria-label="Replacement price source">
-            <p>{familyName} · {basicSpecLevelLabel} · <strong>{sourceLabels[source]}</strong></p>
+          <div className={ownerStyles.sources} data-compact={editingResult} role="group" aria-label="Replacement price source">
+            {(!editingResult || source === 'existing') && <p>{familyName} · {basicSpecLevelLabel} · <strong>{sourceLabels[source]}</strong></p>}
             {guide?.suggestedExVat != null && <>
-              <p>Our suggestion covers this category. Check the exact model price with a dealer.</p>
+              {!editingResult && <p>Our suggestion covers this category. Check the exact model price with a dealer.</p>}
               <button type="button" aria-pressed={source === 'suggested'} onClick={() => {
                 setNetPrice(String(Math.round(guide.suggestedExVat!)));
                 setSource('suggested');
                 setTypedReplacement(null);
                 setReplacementRangeAnchor(null);
                 if (!editingResult) resetResult();
-              }}>Use suggested price</button>
+              }}>{editingResult ? 'Suggested' : 'Use suggested price'}</button>
             </>}
             {(['owner', 'dealer'] as const).map(kind => (
               <button key={kind} type="button" aria-pressed={source === kind} onClick={() => {
@@ -6772,9 +6772,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                   if (!editingResult) resetResult();
                 }
                 priceField.current?.select();
-              }}>{kind === 'owner' ? 'Enter my own price' : 'Dealer quotation'}</button>
+              }}>{editingResult ? kind === 'owner' ? 'My price' : 'Dealer quote'
+                : kind === 'owner' ? 'Enter my own price' : 'Dealer quotation'}</button>
             ))}
-            <button type="button" aria-haspopup="dialog" onClick={() => replacementHelpDialogRef.current?.showModal()}>Help me determine the price</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => replacementHelpDialogRef.current?.showModal()}>{editingResult ? 'Help' : 'Help me determine the price'}</button>
           </div>
         )}
         <div className={styles.replacementColumns}>

@@ -29,6 +29,8 @@ export type MaintenanceCatalogue = {
 };
 type Power = 'electric' | 'petrol' | 'diesel' | 'external';
 export type MaintenanceIdentity = {
+  balerType?: 'round' | 'square';
+  runningGear?: 'tracks' | 'wheels';
   power?: Power;
   source: "basic" | "advanced" | "unknown";
   release?: string;
@@ -38,6 +40,8 @@ export type MaintenanceIdentity = {
   label?: string;
 };
 export type MaintenanceAsset = {
+  assetTitle?: string;
+  title?: string;
   maintenanceIdentity?: MaintenanceIdentity;
   equipmentFamilyId?: number | null;
   equipmentFamilyKey?: string | null;
@@ -53,6 +57,7 @@ export type MaintenanceChecklist = {
   profileKey: string;
   label: string;
   items: MaintenanceItem[];
+  runningGear?: 'tracks' | 'wheels';
   power?: Power;
   matched: boolean;
 };
@@ -68,6 +73,9 @@ export type MaintenanceWorkSnapshot = {
     label: string;
     action: "checked" | "serviced" | "repaired";
     parts?: MaintenanceWorkPart[];
+    result?: 'good' | 'problem';
+    problem?: string;
+    photos?: string[];
   }[];
 };
 
@@ -86,7 +94,13 @@ export function maintenanceIdentity(
   const power:Power|undefined = ['electric','battery','battery_electric','electric_battery','bev','solar','battery_solar','plug_in_electric'].includes(fuel) ? 'electric'
     : ['pto','tractor_pto','manual','pneumatic'].includes(fuel) ? 'external'
     : ['petrol','gasoline'].includes(fuel) ? 'petrol' : fuel==='diesel' ? 'diesel' : undefined;
-  const hint=power?{power}:{};
+  const model = [asset.assetTitle,asset.title,s.model,s.model_name,s.baler_type].map(text).join(' ');
+  const balerType = /\b(rollant|variant|round baler|round)\b/i.test(model) ? 'round' as const
+    : /\b(quadrant|square baler|square)\b/i.test(model) ? 'square' as const : undefined;
+  const gear = [s.running_gear, s.undercarriage, s.drive_type, s.wheel_type, s.track_type, asset.equipmentFamilyLabel, s.basic_family_label].map(text).join(' ');
+  const runningGear = /\b(tracked|tracks|crawler|rubber track|steel track)\b/i.test(gear) ? 'tracks' as const
+    : /\b(wheeled|wheels|tyres|tires)\b/i.test(gear) ? 'wheels' as const : undefined;
+  const hint = { ...(balerType ? {balerType} : {}), ...(power ? {power} : {}), ...(runningGear ? {runningGear} : {}) };
   if (asset.maintenanceIdentity) return {...asset.maintenanceIdentity,...hint};
   const basic = record(s.basic_catalogue) ? s.basic_catalogue : {};
   const basicKey = text(basic.familyKey) || text(s.basic_family_key);
@@ -147,6 +161,7 @@ export function resolveMaintenanceChecklist(
     version: catalogue.version,
     family: family
       ? {
+          balerType: identity.balerType,
           source: family.source,
           release: family.release,
           sector: family.sector,
@@ -159,6 +174,7 @@ export function resolveMaintenanceChecklist(
     label: family?.label || identity.label || "General equipment",
     items: profile.items,
     power: identity.power,
+    runningGear: identity.runningGear,
     matched: !!family,
   };
 }
@@ -403,7 +419,21 @@ export function validateMaintenanceWork(
           return { name: bounded(part.name, 160), partNumber: bounded(part.partNumber, 120), brand: part.brand === '' || part.brand == null ? '' : bounded(part.brand, 120) };
         });
       }
-      return { id: key(i.id), label: bounded(i.label, 160), action: mode, ...(parts?.length ? { parts } : {}) };
+      if (i.result != null && (mode !== 'checked' || (i.result !== 'good' && i.result !== 'problem')))
+        throw new Error('Invalid inspection result.');
+      const finding: Pick<MaintenanceWorkSnapshot['items'][number], 'result' | 'problem' | 'photos'> = {};
+      if (i.result === 'good') finding.result = 'good';
+      if (i.result === 'problem') {
+        finding.result = 'problem';
+        finding.problem = bounded(text(i.problem).replace(/[\r\n\t]+/g, ' '), 320);
+        if (i.photos != null) {
+          if (!Array.isArray(i.photos) || i.photos.length > 3 ||
+              i.photos.some(url => typeof url !== 'string' || !/^\/api\/asset-register\/uploads\/(?:bkt-)?[a-f0-9-]{36}$/.test(url)))
+            throw new Error('Invalid problem photo.');
+          finding.photos = i.photos;
+        }
+      }
+      return { id: key(i.id), label: bounded(i.label, 160), action: mode, ...finding, ...(parts?.length ? { parts } : {}) };
     });
     if (new Set(items.map((i) => i.id)).size !== items.length)
       throw new Error("Duplicate maintenance item.");

@@ -85,6 +85,9 @@ async function main() {
       await page.waitForSelector(invalidGroup);
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       await clickText('Frame and welds checked for cracks');
+      await clickText('Problem found');
+      await page.waitForSelector('textarea[data-finding]');
+      await page.type('textarea[data-finding]', 'Cracked frame');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Completion date"]');
       assert.equal(await page.$eval('input[aria-label="Completion date"]', e => e.type), 'text');
@@ -110,6 +113,8 @@ async function main() {
       await clickText('Save completed checkup');
       await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
       const saved=JSON.parse(await page.$eval('#result',e=>e.textContent));assert.equal(saved.maintenanceWork[0].family.source,source);assert.equal(saved.maintenanceWork[0].items[0].id,'frame_and_welds');assert.match(saved.completedNotes,/Frame and welds checked for cracks/);assert.equal(saved.maintenanceWork[0].items[0].action,'checked');
+      assert.equal(saved.maintenanceWork[0].items[0].problem,'Cracked frame');
+      assert.match(saved.completedNotes,/Cracked frame/);
       await page.screenshot({path:path.join(output,`desktop-${source}-${width}.png`)});
     }
     console.log('PASS Basic and Advanced desktop selection and completion payloads at 430 and 1280 pixels');

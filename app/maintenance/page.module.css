@@ -5912,3 +5912,17 @@
   background:color-mix(in srgb,var(--menu-ink) 14%,var(--menu-base)) !important;
   box-shadow:0 4px 14px color-mix(in srgb,var(--menu-ink) 17%,transparent) !important;
 }
+
+.scheduleSummary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem 1.25rem;
+  margin: 0;
+  padding: 1.1rem 1.25rem;
+  border-radius: 1rem;
+  background: var(--app-info-soft, #edf6fc);
+  color: var(--app-text, #143d33);
+  overflow-wrap: anywhere;
+}
+.scheduleSummary dt { font-size: .92em; font-weight: 600; }
+.scheduleSummary dd { margin: .25rem 0 0; font-weight: 750; }

@@ -1,6 +1,7 @@
 "use client";
 import dynamic from 'next/dynamic';
 import ScanFiles from './ScanFiles';
+import CheckResult, { type Finding } from '../../../components/CheckResult';
 import ScanProblem from './ScanProblem';
 import ScanReading from './ScanReading';
 import AssetScanMenu, { type AssetAction } from './AssetScanMenu';
@@ -207,6 +208,7 @@ type DraftState = {
   longitude: string;
   photoUrls: string[];
   serviceMode: ServiceMode;
+  findings?: Record<string, Finding>;
   checkedItems: string[];
   servicedItems: string[];
   repairDetails: string;
@@ -787,12 +789,15 @@ function buildServiceNote(draft: DraftState): string {
   if (!draft.serviceMode) return draft.note.trim();
   return buildMaintenanceCompletionNote({
     serviceMode: draft.serviceMode,
-    checkedItems: draft.checkedItems,
+    checkedItems: draft.checkedItems.map(label=>draft.findings?.[label]?.result==='good' ? label+' (all good)' : label),
     servicedItems: draft.servicedItems,
     repairDetails: [draft.repairDetails, draft.repairedItems.length ? `Components: ${draft.repairedItems.join(", ")}` : ""].filter(Boolean).join("\n"),
     serviceCompany: draft.serviceCompany,
     mechanicName: draft.mechanicName,
-    note: draft.note,
+    note: draft.serviceMode === 'checked' ? [...draft.checkedItems.flatMap(label => {
+      const finding = draft.findings?.[label];
+      return finding?.result==='problem' ? ['Problem found — '+label+' — '+finding.problem.trim()] : [];
+    }),draft.note].filter(Boolean).join('\n') : draft.note,
   });
 }
 
@@ -2559,6 +2564,10 @@ export default function ScanClient({
       );
 
       if (draft.serviceMode === "checked") {
+        if (draft.checkedItems.some(label => {
+          const finding = draft.findings?.[label];
+          return finding?.result === 'problem' && !finding.problem.trim();
+        })) return {ok:false,message:'Describe each problem before continuing.'};
         if (!draft.checkedItems.length && !draft.note.trim()) {
           return {
             ok: false,
@@ -3118,6 +3127,8 @@ export default function ScanClient({
       workDate: work.completedAt,
       clientEventId: work.clientEventId,
       maintenanceWork: work.maintenanceWork,
+      photoUrls: work.maintenanceWork?.flatMap(group=>group.items.flatMap(item=>item.photos ?? [])) ?? [],
+      hasPhotos: !!work.maintenanceWork?.some(group=>group.items.some(item=>item.photos?.length)),
       notes: [work.completedNotes, ...(screen === 'checkup' && work.completedBy ? ['Checked by: ' + work.completedBy] : [])],
       hasService: true,
       hasUsage: work.completedUsage !== null,
@@ -3478,6 +3489,7 @@ export default function ScanClient({
         maintenanceType: screen, title: 'Completed work', assignedName: operatorName,
         currentUsage: isMeterUsageMode(asset) ? asset.hours : null,
         usageMetric: asset.usageMode === 'km' || asset.usageMode === 'hours' ? asset.usageMode : null }}
+      uploadFindingPhotos={rights?.uploadPhotos === false ? undefined : async (files:File[])=>(await uploadScanPhotoFiles(files)).map(photo=>photo.url)}
       standalone busy={isSaving} canUpdateUsage={isMeterUsageMode(asset)} checklistEndpoint={endpoint}
       onClose={menu} onBack={() => setScreen('maintenance')} onSubmit={logWork} /></div>;
     return actions;
@@ -4584,7 +4596,7 @@ export default function ScanClient({
                               setDraft((current) => ({
                                 ...current,
                                 serviceMode: "serviced",
-                                checkedItems: [],
+                                findings: {}, checkedItems: [],
                                 repairDetails: "",
                               }));
                             }}
@@ -4608,7 +4620,7 @@ export default function ScanClient({
                               setDraft((current) => ({
                                 ...current,
                                 serviceMode: "repaired",
-                                checkedItems: [],
+                                findings: {}, checkedItems: [],
                                 servicedItems: [],
                               }));
                             }}
@@ -4666,7 +4678,7 @@ export default function ScanClient({
                           <strong>What was checked?</strong>
                           <small aria-live="polite">{draft.checkedItems.length} selected</small>
                           <button type="button" className={styles.changeWorkType} disabled={isSaving || !draft.checkedItems.length}
-                            onClick={()=>setDraft(current=>({...current,checkedItems:[]}))}>Clear selection</button>
+                            onClick={()=>setDraft(current=>({...current,findings:{},checkedItems:[]}))}>Clear selection</button>
                         </div>
                         <label className={styles.field}>
                           <input type="search" aria-label="Search work" placeholder="Search work" value={workSearch}
@@ -4680,14 +4692,15 @@ export default function ScanClient({
                             );
 
                             return (
+                              <div key={option.label}>
                               <button
                                 type="button"
-                                key={option.label}
                                 aria-pressed={selected}
                                 className={`${styles.listOptionButton} ${selected ? styles.listOptionActive : ""}`}
                                 onClick={() =>
                                   setDraft((current) => ({
                                     ...current,
+                                    findings: Object.fromEntries(Object.entries(current.findings ?? {}).filter(([key])=>key!==option.label)),
                                     checkedItems: toggleValue(
                                       current.checkedItems,
                                       option.label,
@@ -4704,6 +4717,10 @@ export default function ScanClient({
                                   {selected ? "✓" : ""}
                                 </span>
                               </button>
+                              {selected && <CheckResult label={option.label} disabled={isSaving}
+                                value={draft.findings?.[option.label]}
+                                change={finding=>setDraft(current=>({...current,findings:{...current.findings,[option.label]:finding}}))}/>}
+                              </div>
                             );
                           })}
                         </div>

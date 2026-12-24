@@ -10,7 +10,8 @@ import styles from './DesktopServiceModal.module.css';
 
 export type ServiceWorkDetail = { label: string; parts: MaintenanceWorkPart[] };
 
-export default function ServiceWorkItem({ itemKey, value, description, selected, busy, loadingParts, saveReference, referenceParts, partsError, reloadParts, editor, setEditor, onToggle, onChange, onRemove }: {
+export default function ServiceWorkItem({ children, itemKey, value, description, selected, busy, loadingParts, saveReference, referenceParts, partsError, reloadParts, editor, setEditor, onToggle, onChange, onRemove }: {
+  children?: React.ReactNode;
   itemKey: string; value: ServiceWorkDetail; description?: string; selected: boolean; busy: boolean;
   loadingParts: boolean;
   saveReference?: (key: string, part: MaintenanceWorkPart) => Promise<void>;
@@ -51,7 +52,7 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
   return <div className={styles.workRow} data-selected={selected}
     ref={node => { if (node) node.inert = !!editor && !editing && !adding; }}>
     <div className={styles.workRowMain} ref={node => { if (node) node.inert = editing || adding; }}>
-      <button type="button" className={selected ? styles.checkOptionSelected : styles.checkOption} onClick={onToggle} aria-pressed={selected} disabled={busy}>
+      <button type="button" className={selected ? styles.checkOptionSelected : styles.checkOption} onClick={onToggle} data-work-option="" aria-pressed={selected} disabled={busy}>
         <span className={styles.checkbox} aria-hidden="true">{selected ? <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" strokeWidth="2" d="m5 12 4 4L19 7" /></svg> : null}</span>
         <span><strong>{value.label}</strong>{description ? <small>{description}</small> : null}
           {!adding && value.parts.map((p, index) => <small key={index}>{p.name} · {p.partNumber}{p.brand ? ` · ${p.brand}` : ''}</small>)}
@@ -66,6 +67,7 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
         {onRemove ? <ItemActionButton action="delete" name={value.label} disabled={busy} onClick={onRemove} /> : null}
       </div>
     </div>
+    {!editor && selected && children}
     {editing ? <div data-keyboard-flow className={styles.workEditor} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditor(null); } }}>
       <label className={styles.field}><span>Work item</span><input autoFocus aria-label="Work item name" maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
       <small>For this record</small>

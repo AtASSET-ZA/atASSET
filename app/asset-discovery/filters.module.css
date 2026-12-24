@@ -14,8 +14,8 @@
 .matches { width:fit-content;max-width:100%;flex-wrap:wrap;padding:.45rem .85rem;font-size:.9rem;margin:.5rem 0; }
 .matches button { font:inherit;color:inherit;cursor:pointer;text-decoration:underline;background:none;min-height:2rem;border:none;padding:.2rem; }
 @media(max-width:960px) {
-  .province {width:100%}
-  .pin {font-size:.85rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .province {width:100%}
+  :global(:where(html:not(:has([data-website-canvas])))) .pin {font-size:.85rem}
 }
 @media(max-width:600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .range,

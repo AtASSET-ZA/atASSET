@@ -352,7 +352,7 @@
 .enquiryFooter { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid #cadbd3; padding-top:1rem; margin-top:.35rem; }
 .enquiryFooter > * { min-height:3.1rem; text-align:center; }
 @media(max-width:520px) {
-  .enquirySummary > svg { display:none; }
-  .enquiryFooter { grid-template-columns:auto 1fr; }
-  .enquiryFooter > * { padding:.6rem .45rem; font-size:.9rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .enquirySummary > svg { display:none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .enquiryFooter { grid-template-columns:auto 1fr; }
+  :global(:where(html:not(:has([data-website-canvas])))) .enquiryFooter > * { padding:.6rem .45rem; font-size:.9rem; }
 }

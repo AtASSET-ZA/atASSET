@@ -37,7 +37,7 @@ export function estimatedServiceDate(reading: number, target: number, daily: num
 }
 
 export type MeterSample = {date:string; value:number; metric:string};
-export type MeasuredUsage = MeterSample & {days:number; daily:number; monthly:number; annual:number};
+export type MeasuredUsage = MeterSample & {days:number; count?:number; unstable?:boolean; daily:number; monthly:number; annual:number};
 
 /** Closing readings per day prevent multiple entries and duplicate sources from weighting busy days. */
 export function measuredUsage(samples:MeterSample[], metric:string, today=usageToday()):MeasuredUsage|null {
@@ -62,7 +62,16 @@ export function measuredUsage(samples:MeterSample[], metric:string, today=usageT
   if (!days) return null;
   const daily = (value-first[1])/days;
   if (daily>(metric==='hours'?24:10000)) return null;
-  return {date,value,metric,days,daily,monthly:daily*365/12,annual:daily*365};
+  const series=entries.slice(entries.indexOf(first));
+  // Compare multi-day intervals so weekends and same-day entries do not dominate.
+  const unstable=series.some(([end,v],i)=>{
+    if(!i) return false;
+    const [start,prev]=series[i-1];
+    const span=dayNumber(end)-dayNumber(start);
+    const pace=(v-prev)/span;
+    return pace>daily*3 || (span>=7 && Math.abs(pace-daily)>daily*0.6);
+  });
+  return {date,value,metric,days,count:series.length,unstable,daily,monthly:daily*365/12,annual:daily*365};
 }
 
 export function measuredDueDate(rate:MeasuredUsage|undefined, target:number|null, current:number|null, calendar:string|null, today=usageToday()) {

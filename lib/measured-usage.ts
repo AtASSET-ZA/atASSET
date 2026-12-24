@@ -27,7 +27,7 @@ const sources = {
       AND status='done' AND completed_at >= ($3::date-90)::timestamp AT TIME ZONE 'Africa/Johannesburg'`,
 };
 
-export async function loadMeasuredUsage(db:Pick<PoolClient,'query'>,owner:string,assets:{id:string;usageMetric:string}[]) {
+export async function loadMeasuredUsage(db:Pick<PoolClient,'query'>,owner:string,assets:{id:string;usageMetric:string}[],includeBaseline=false) {
   const rates = new Map<string,MeasuredUsage>();
   const metrics = new Map(assets.filter(a=>['hours','km'].includes(a.usageMetric)).map(a=>[a.id,a.usageMetric]));
   if (!metrics.size) return rates;
@@ -54,6 +54,12 @@ export async function loadMeasuredUsage(db:Pick<PoolClient,'query'>,owner:string
     for (const [id,samples] of groups) {
       const rate=measuredUsage(samples,metrics.get(id)!,today);
       if (rate) rates.set(id,rate);
+      else if(includeBaseline){
+        // A single confirmed reading can anchor an owner-entered rate only.
+        const latest=samples.filter(s=>s.metric===metrics.get(id) && Number.isFinite(s.value) && s.value>=0 && s.date<=today)
+          .sort((a,b)=>b.date.localeCompare(a.date)||b.value-a.value)[0];
+        if(latest) rates.set(id,{...latest,count:1,days:0,daily:0,annual:0,monthly:0});
+      }
     }
   } catch(error) {
     // A forecast must never block editing or saving a real reading.

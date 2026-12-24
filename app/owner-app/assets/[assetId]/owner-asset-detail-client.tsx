@@ -1,4 +1,5 @@
 'use client';
+import AssetPhotoNotice from '../../../../components/asset-register/AssetPhotoNotice';
 import { maintenanceUnit } from '../../../../lib/maintenance-units';
 import AssetNetAmountField from '../../../../components/asset-register/AssetNetAmountField';
 import CardVatToggle from '../../../../components/CardVatToggle';
@@ -997,8 +998,10 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
               >
                 <img className={styles.detailPhoto} src={primaryPhoto} alt={`${draft.title} photo ${safePhotoIndex + 1}`} />
               </button>
+            ) : can('viewPhotos') ? (
+              <AssetPhotoNotice className={styles.detailPhotoPlaceholder} />
             ) : (
-              <div className={styles.detailPhotoPlaceholder}>{can('viewPhotos') ? 'No asset photo saved' : 'Photo access restricted'}</div>
+              <div className={styles.detailPhotoPlaceholder}>Photo access restricted</div>
             )}
 
             {photoCount > 1 ? (
@@ -1135,8 +1138,10 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
               >
                 <img className={styles.detailPhoto} src={primaryPhoto} alt={`${draft.title} photo ${safePhotoIndex + 1}`} />
               </button>
+            ) : can('viewPhotos') ? (
+              <AssetPhotoNotice className={styles.detailPhotoPlaceholder} />
             ) : (
-              <div className={styles.detailPhotoPlaceholder}>{can('viewPhotos') ? 'No asset photo saved' : 'Photo access restricted'}</div>
+              <div className={styles.detailPhotoPlaceholder}>Photo access restricted</div>
             )}
 
             {photoCount > 1 ? <>

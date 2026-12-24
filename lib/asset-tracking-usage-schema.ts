@@ -3,11 +3,18 @@ export const TRACKING_USAGE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS public.asset_tracking_usage (
  asset_id uuid PRIMARY KEY REFERENCES public.asset_register_items(id) ON DELETE CASCADE,
  owner_id text NOT NULL, enabled boolean NOT NULL DEFAULT false,
- metric text NOT NULL CHECK(metric IN ('hours','km')),
+ metric text NOT NULL CHECK(metric IN ('hours','km','percentage')),
  baseline_value numeric(14,2) NOT NULL CHECK(baseline_value>=0),
  baseline_at timestamptz NOT NULL, moving_seconds double precision NOT NULL DEFAULT 0, distance_km double precision NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.asset_tracking_usage ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'tracking' CHECK(mode IN ('tracking','average'));
+DO $upgrade$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.asset_tracking_usage'::regclass
+   AND conname='asset_tracking_usage_metric_check' AND pg_get_constraintdef(oid) NOT LIKE '%percentage%') THEN
+  ALTER TABLE public.asset_tracking_usage DROP CONSTRAINT asset_tracking_usage_metric_check,
+    ADD CONSTRAINT asset_tracking_usage_metric_check CHECK(metric IN ('hours','km','percentage'));
+ END IF;
+END $upgrade$;
 ALTER TABLE public.asset_tracking_usage ADD COLUMN IF NOT EXISTS daily_usage numeric(14,4);
 ALTER TABLE public.asset_tracking_usage ADD COLUMN IF NOT EXISTS working_days integer[] NOT NULL DEFAULT ARRAY[1,2,3,4,5];
 ALTER TABLE public.asset_tracking_usage ADD COLUMN IF NOT EXISTS last_estimated_date date;
@@ -41,6 +48,15 @@ BEGIN
  IF NEW.user_id IS DISTINCT FROM OLD.user_id THEN
   UPDATE public.asset_tracking_usage SET enabled=false WHERE asset_id=NEW.id;
   -- Keep the estimate label with the asset; the new owner must opt in again.
+  RETURN NEW;
+ END IF;
+ IF config.metric='percentage' THEN
+  IF (to_jsonb(NEW)->>'life_worked_percent') IS DISTINCT FROM (to_jsonb(OLD)->>'life_worked_percent') OR confirm_reading THEN
+   UPDATE public.asset_tracking_usage SET baseline_value=coalesce((to_jsonb(NEW)->>'life_worked_percent')::numeric,0),
+    baseline_at=clock_timestamp(),last_estimated_date=NULL,updated_at=clock_timestamp(),
+    enabled=enabled AND (to_jsonb(NEW)->>'life_worked_percent') IS NOT NULL WHERE asset_id=NEW.id;
+   NEW.specs_json:=NEW.specs_json-'trackingUsage';
+  END IF;
   RETURN NEW;
  END IF;
  IF NEW.hours IS DISTINCT FROM OLD.hours OR confirm_reading THEN

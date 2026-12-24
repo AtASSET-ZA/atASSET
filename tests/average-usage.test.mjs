@@ -117,3 +117,51 @@ test('automatic choices recalculate from confirmed history, excluding projected 
    assert.equal((await status(id)).reading,90016);
  }
 });
+
+test('percentage projections preserve actual wear and meter data for all four settings',async()=>{
+ await db.exec('ALTER TABLE asset_register_items ADD COLUMN IF NOT EXISTS life_worked_percent numeric, ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz');
+ const store=await import(trackingRuntimeModule('usage-forecast-store'));
+ const metric='percentage',plan={metric,daily:10/365,days:[1,2,3,4,5,6,0],until:''};
+ for(const register of [false,true])for(const maintenance of [false,true]){
+   const id=await fixture(metric);
+   await db.query("update asset_register_items set life_worked_percent=51,meter_confirmed_at='2026-01-01' where id=$1",[id]);
+   const save=patch=>tx(()=>api.saveUsageChoices(adapter,'owner',id,{metric,register,maintenance,plan,...patch}));
+   await save({});
+   assert.equal((await store.readForecasts(adapter,'owner',[id])).get(id).maintenance,maintenance);
+   await tx(()=>api.refreshAverageUsage(adapter,'owner',id,'2027-01-01'));
+   const s=await status(id);
+   assert.equal(s.enabled,register);
+   assert.equal(s.reading,register?61:51);
+   assert.equal(s.estimated,register);
+   await tx(()=>api.refreshAverageUsage(adapter,'owner',id,'2035-01-01'));
+   assert.equal((await status(id)).reading,register?100:51);
+   const row=(await db.query('select hours,life_worked_percent from asset_register_items where id=$1',[id])).rows[0];
+   assert.equal(Number(row.hours),90000);
+   assert.equal(Number(row.life_worked_percent),51);
+   await db.query('update asset_register_items set life_worked_percent=55 where id=$1',[id]);
+   assert.equal((await status(id)).reading,55);
+   await save({register:false});
+   assert.equal((await status(id)).reading,55);
+   for(const daily of [0,-1,101/365])await assert.rejects(save({plan:{...plan,daily}}));
+ }
+});
+
+test('percentage history calculates annual wear and forecasts from a confirmed percentage',async()=>{
+ const {loadMeasuredUsage}=await import(trackingRuntimeModule('measured-usage'));
+ const {forecast}=await import(trackingRuntimeModule('usage-forecast'));
+ const metric='percentage',today=math.usageToday(),id=await fixture(metric);
+ await db.exec(`CREATE TABLE IF NOT EXISTS asset_history_events(asset_id uuid,owner_id text,record_table text,created_at timestamptz,after_data jsonb,before_data jsonb)`);
+ await db.query("update asset_register_items set life_worked_percent=51,meter_confirmed_at=now() where id=$1",[id]);
+ for(const n of [40,20]){
+   const stamp=new Date(Date.parse(today)-86400000*n).toISOString();
+   await db.query("insert into asset_history_events values($1,'owner','asset_register_items',$2,$3,'{}')",
+     [id,stamp,{meter_confirmed_at:stamp,life_worked_percent:51-n*.025,kind:'equipment',specs_json:{usageMode:metric}}]);
+ }
+ const rate=(await loadMeasuredUsage(adapter,'owner',[{id,usageMetric:metric}])).get(id);
+ assert.equal(rate.daily,.025);
+ assert.equal(rate.annual,9.125);
+ await tx(()=>api.saveUsageChoices(adapter,'owner',id,{metric,register:true,maintenance:true,plan:null,accepted:rate.daily}));
+ const result=forecast(rate,undefined,51,52,null,today);
+ assert.equal(result.date,new Date(Date.parse(today)+40*86400000).toISOString().slice(0,10));
+ assert.match(result.note,/% per year/);
+});

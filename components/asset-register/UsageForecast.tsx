@@ -5,10 +5,57 @@ import {allDays,confidence,validPlan,type Plan,type Suggestion} from '../../lib/
 import styles from './AssetAverageUsage.module.css';
 
 const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const describe=(p:Plan)=>p.daily+' '+p.metric+' per working day · '+p.days.map(d=>day[d]).join(', ')+(p.until?' through '+p.until:'');
+const describe=(p:Plan)=>p.metric==='percentage'?percent(p.daily*365)+' per year':p.daily+' '+p.metric+' per working day · '+p.days.map(d=>day[d]).join(', ')+(p.until?' through '+p.until:'');
 const rounded=(n:number)=>Number(n.toFixed(4));
 
-function Editor({metric,initial,dealer,save,cancel,busy}:{metric:string;initial?:Plan;dealer?:boolean;save:(plan:Plan,reason:string)=>void;cancel:()=>void;busy:boolean}){
+const percent=(value:number)=>(value>0 && value<.005?'<0.01':String(Number(value.toFixed(2))))+'%';
+function lifeLeft(used:number|null|undefined,annual:number){
+  if(used==null || !annual)return '—';
+  const months=Math.round((100-used)*12/annual);
+  if(used>=100)return '0 mo';
+  if(!months)return '< 1 mo';
+  const years=Math.floor(months/12);
+  return [years?years+(years===1?' yr':' yrs'):'',months%12?months%12+' mo':''].filter(Boolean).join(' ');
+}
+
+type EditorProps={used?:number|null;metric:string;initial?:Plan;dealer?:boolean;save:(plan:Plan,reason:string)=>void;cancel:()=>void;busy:boolean};
+function PercentageEditor({used,initial,busy,save,cancel,dealer}:EditorProps){
+  const [year,setYear]=useState(true);
+  const [reason,setReason]=useState('');
+  // Keep the full rate when switching units, even when the displayed conversion rounds.
+  const [input,setInput]=useState({text:initial?String(rounded(initial.daily*365)):'',annual:(initial?.daily??0)*365});
+  const {text,annual}=input;
+  const plan={metric:'percentage',daily:annual/365,days:allDays,until:''};
+  const valid=validPlan(plan,plan.metric);
+  return <div className={styles.usageEditor}>
+    <div className={styles.editorField}>Enter usage by
+      <div className={styles.period} role="group" aria-label="Enter usage by">
+        {[false,true].map(y=><button type="button" key={String(y)} disabled={busy} aria-pressed={y===year}
+          onClick={()=>{if(y!==year){setYear(y);setInput({annual,text:text?String(rounded(annual/(y?1:12))):''});}}}>
+          {y?'Year':'Month'}</button>)}
+      </div>
+    </div>
+    <label className={styles.editorField}>Percentage of useful life used per {year?'year':'month'}
+      <span className={styles.rateField}>
+        <input type="number" inputMode="decimal" step="any" min="0" max={100/(year?1:12)} value={text} disabled={busy}
+          onChange={e=>setInput({text:e.target.value,annual:Number(e.target.value)*(year?1:12)})}/>
+        <span aria-hidden="true">%</span>
+      </span>
+    </label>
+    {valid?<p aria-live="polite">Equivalent to about {percent(year?annual/12:annual)} per {year?'month':'year'}.</p>
+      :text?<p role="alert">Enter a positive rate of up to 100% per year.</p>:null}
+    {used!=null&&<div className={styles.life} aria-live="polite">Estimated life remaining <strong>{valid?lifeLeft(used,annual):'—'}</strong></div>}
+    {dealer&&<label className={styles.editorField}>Why do you recommend this rate?<input disabled={busy} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+    <div className={styles.reviewActions}>
+      <button className={styles.secondary} type="button" disabled={busy} onClick={cancel}>Cancel</button>
+      <button className={styles.primary} type="button" disabled={busy||!valid||(dealer&&!reason.trim())} onClick={()=>save(plan,reason)}>{dealer?'Send suggestion':'Apply'}</button>
+    </div>
+  </div>;
+}
+function Editor(props:EditorProps){
+  return props.metric==='percentage'?<PercentageEditor {...props}/>:<MeterEditor {...props}/>;
+}
+function MeterEditor({metric,initial,dealer,save,cancel,busy}:EditorProps){
   const [daily,setDaily]=useState(initial?String(initial.daily):'');
   const [days,setDays]=useState(initial?.days??[1,2,3,4,5]);
   const [until,setUntil]=useState(initial?.until??'');
@@ -67,6 +114,7 @@ function Editor({metric,initial,dealer,save,cancel,busy}:{metric:string;initial?
 }
 
 type OwnerProps={
+  used?:number|null;
   metric:string;
   rate?:MeasuredUsage;
   settings?:{maintenance?:boolean;accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};
@@ -90,17 +138,18 @@ function UsageSwitch({title,description,value,toggle,busy,path}:{
   </button>;
 }
 
-export function OwnerForecast({metric,rate,settings,meter,busy,register=false,back,save}:OwnerProps){
+export function OwnerForecast({used,metric,rate,settings,meter,busy,register=false,back,save}:OwnerProps){
   const [update,setUpdate]=useState(register);
   const [maintenance,setMaintenance]=useState(settings?.maintenance??true);
   const [plan,setPlan]=useState<Plan|undefined>(meter??(validPlan(settings?.plan,metric)?settings.plan:undefined));
   const [edit,setEdit]=useState<{initial?:Plan;id?:string}>();
   const [acceptedId,setAcceptedId]=useState<string>();
+  const percentage=metric==='percentage';
   const quality=rate&&confidence(rate);
-  const automatic=rate && (quality==='High'||quality==='Medium') ? rate : undefined;
+  const automatic=rate && (!percentage || rate.value===used) && (quality==='High'||quality==='Medium') ? rate : undefined;
   const accepted=settings?.accepted?.metric===metric?settings.accepted.daily:undefined;
   const changed=accepted!=null && rate && Math.abs(rate.daily-accepted)>accepted*.3;
-  const initial=automatic?{metric,daily:rounded(automatic.daily),days:allDays,until:''}:undefined;
+  const initial=automatic?{metric,daily:percentage?automatic.daily:rounded(automatic.daily),days:allDays,until:''}:undefined;
   const unit=metric==='hours'?'hours':'km';
   const format=(n:number)=>n.toLocaleString('en-ZA',{maximumFractionDigits:n<1?4:2});
   const suggestions=settings?.suggestions.filter(s=>s.metric===metric && s.id!==acceptedId).map(s=>
@@ -116,11 +165,11 @@ export function OwnerForecast({metric,rate,settings,meter,busy,register=false,ba
       <p>{quality==='Stale'?'Your readings are out of date.':rate?.unstable?'Your readings vary too much for a reliable average.':"We don't have enough readings yet."} Enter your expected usage below.</p>
       {suggestions}
     </>}
-    <Editor key={edit?.id??'manual'} metric={metric} initial={edit?.initial} busy={busy}
+    <Editor used={used} key={edit?.id??'manual'} metric={metric} initial={edit?.initial} busy={busy}
       cancel={edit?()=>setEdit(undefined):back}
       save={p=>{setPlan(p);setAcceptedId(edit?.id??acceptedId);setEdit(undefined);}}/>
     {plan && automatic && !edit?.id && <button className={styles.secondary} type="button" disabled={busy}
-      onClick={()=>{setPlan(undefined);setEdit(undefined);setAcceptedId(undefined);}}>Use calculated average · {format(automatic.daily)} {unit} per day</button>}
+      onClick={()=>{setPlan(undefined);setEdit(undefined);setAcceptedId(undefined);}}>Use calculated average · {percentage?percent(automatic.daily*365)+' per year':format(automatic.daily)+' '+unit+' per day'}</button>}
   </>;
 
   const daily=plan?.daily??automatic!.daily;
@@ -130,12 +179,18 @@ export function OwnerForecast({metric,rate,settings,meter,busy,register=false,ba
     plan?.days.length===7?'Every day':plan?.days.map(d=>day[d]).join(', ');
   return <div className={styles.averageReview}>
     <div className={styles.tiles}>
+      {percentage?<>
+        <div><span>Per month</span><strong>≈ {percent(daily*365/12)}</strong></div>
+        <div><span>Per year</span><strong>{percent(daily*365)}</strong></div>
+        <div><span>Est. life remaining</span><strong>{lifeLeft(used,daily*365)}</strong></div>
+      </>:<>
       <div><span>{plan?'Per working day':'Per day'}</span><strong>{format(daily)} {unit}</strong></div>
       <div><span>Per week</span><strong>{format(weekly)} {unit}</strong></div>
       <div><span>Per month</span><strong>≈ {format(monthly>=10?Math.round(monthly):monthly)} {unit}</strong></div>
+      </>}
     </div>
     <div className={styles.basis}>
-      {plan?<span>{schedule}{plan.until?' through '+plan.until:''}</span>
+      {percentage?<span>{used==null?'No percentage recorded':percent(100-used)+' remaining'}{!plan&&' · '+automatic?.count+' readings'}</span>:plan?<span>{schedule}{plan.until?' through '+plan.until:''}</span>
         :<span>{quality} confidence · {automatic?.count} readings over {automatic?.days} days</span>}
       <button type="button" className={styles.editRate} disabled={busy} onClick={()=>setEdit({initial:plan??initial})}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>
@@ -146,14 +201,14 @@ export function OwnerForecast({metric,rate,settings,meter,busy,register=false,ba
     {suggestions}
     <div className={styles.switches}>
       <UsageSwitch title="Keep Asset Register updated" path="M5 2h14v20H5zM9 7h6M9 12h6M9 17h6"
-        description={'Estimate '+(metric==='km'?'kilometres':'hours')+' between actual meter readings.'}
+        description={percentage?'Estimate usage between readings.':'Estimate '+(metric==='km'?'kilometres':'hours')+' between actual meter readings.'}
         value={update} toggle={()=>setUpdate(!update)} busy={busy}/>
       <UsageSwitch title="Use for Maintenance" path="M21 5l-5 5-3-3 5-5a7 7 0 0 0-9 9L2 18a3 3 0 0 0 4 4l7-7a7 7 0 0 0 8-10z"
         description="Estimate service and checkup dates for planning only."
         value={maintenance} toggle={()=>setMaintenance(!maintenance)} busy={busy}/>
     </div>
-    <p className={styles.priority}><span aria-hidden="true">ⓘ</span> Actual readings always take priority.</p>
     <div className={styles.reviewActions}>
+    <p className={styles.priority}><span aria-hidden="true">ⓘ</span> Actual readings always take priority.</p>
       <button className={styles.secondary} type="button" disabled={busy} onClick={back}>Back</button>
       <button className={styles.primary} type="button" disabled={busy}
         onClick={()=>save({action:'usageChoices',metric,register:update,maintenance,plan:plan??null,

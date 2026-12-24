@@ -50,3 +50,21 @@ test('average review is independent of meter estimates and maintenance for both 
    assert.match(render({settings:{suggestions:[],plan:{daily:8,days:[1,2,3,4,5],metric,until:''}}}),/Per working day/);
  }
 });
+test('percentage review and annual entry use life remaining instead of working days',()=>{
+ const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+ const math=load('lib/average-usage-math.ts',{});
+ const rules=load('lib/usage-forecast.ts',{'./average-usage-math':math});
+ const {OwnerForecast}=load('components/asset-register/UsageForecast.tsx',{
+   react:React,'react/jsx-runtime':require('react/jsx-runtime'),'../../lib/average-usage-math':math,
+   '../../lib/usage-forecast':rules,'./AssetAverageUsage.module.css':{default:{}}
+ });
+ const metric='percentage';
+ const render=plan=>renderToStaticMarkup(React.createElement(OwnerForecast,{metric,used:51,settings:{suggestions:[],plan}}));
+ const review=render({metric,daily:10/365,days:rules.allDays,until:''});
+ for(const label of ['0.83%','10%','4 yrs 11 mo','49% remaining','Edit average'])assert.ok(review.includes(label),label);
+ assert.equal((review.match(/role="switch"/g)||[]).length,2);
+ const edit=render();
+ assert.match(edit,/aria-pressed="true">Year/);
+ assert.match(edit,/>Month</);
+ assert.doesNotMatch(edit+review,/working day|Temporary adjustment|Per week/i);
+});

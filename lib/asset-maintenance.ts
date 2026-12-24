@@ -1008,6 +1008,12 @@ BEGIN
       NEW.meter_confirmed_at := current_setting('aim4price.actual_meter_at')::timestamptz;
       PERFORM set_config('aim4price.actual_meter_at','',true);
     END IF;
+  ELSIF (to_jsonb(NEW)->>'life_worked_percent') IS NOT NULL AND
+    (NEW.hours IS NULL OR coalesce(NEW.specs_json->>'usageMode',NEW.specs_json->>'usageBasis','') LIKE 'percent%') THEN
+    IF TG_OP='INSERT' OR (to_jsonb(NEW)->>'life_worked_percent') IS DISTINCT FROM (to_jsonb(OLD)->>'life_worked_percent')
+      OR current_setting('aim4price.confirm_usage',true)='on' THEN
+      NEW.meter_confirmed_at:=clock_timestamp();
+    END IF;
   ELSIF NEW.hours IS NULL THEN
     NEW.meter_confirmed_at := NULL;
   ELSIF TG_OP='INSERT' OR NEW.hours IS DISTINCT FROM OLD.hours OR current_setting('aim4price.confirm_usage',true)='on' THEN
@@ -1527,7 +1533,11 @@ export async function listAssetMaintenanceData(
     ]);
     const routes = new Map(result.rows.map(row => [row.id, row]));
     for (const record of persistedRecords) {
-      const rate=rates.get(record.assetId);
+      const plan=plans.get(record.assetId)?.plan;
+      // An undated percentage starts from the day the owner set the rate.
+      const rate=rates.get(record.assetId) ?? (record.usageMetric==='percentage' && plan?.metric==='percentage' &&
+        plan.start && record.currentUsage!=null ? {metric:'percentage',date:plan.start,value:record.currentUsage,
+          days:0,count:1,daily:0,monthly:0,annual:0} : undefined);
       const allowForecast=plans.get(record.assetId)?.maintenance!==false;
       if(allowForecast && !rate && needsEstimate.has(record.assetId) && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate)
         record.forecastNote='Record a current meter reading to see a forecast.';
@@ -1684,12 +1694,18 @@ async function verifyAssetBelongsToUser(userId: string, assetId: string): Promis
 
 /** Service evidence supersedes estimates, never a newer confirmed meter or another usage unit. */
 async function confirmMaintenanceMeterReading(client: PoolClient,userId:string,assetId:string,actual:number|null,date:string,metric:string) {
-  if (actual === null || date !== todayJohannesburgDateOnly() || !['hours','km'].includes(metric)) return;
-  const live = (await client.query('SELECT hours,kind,specs_json FROM public.asset_register_items WHERE id=$1 AND user_id=$2 FOR UPDATE',[assetId,userId])).rows[0];
-  if (!live || resolveAssetUsage({hours:live.hours,kind:live.kind,specsJson:live.specs_json}).metric !== metric) return;
-  const confirmed = confirmedAssetUsage({hours:live.hours,kind:live.kind,specsJson:live.specs_json});
+  if (actual === null || date !== todayJohannesburgDateOnly() || !['hours','km','percentage'].includes(metric)) return;
+  const live = (await client.query(`SELECT hours,kind,specs_json,to_jsonb(ai)->>'life_worked_percent' AS wear FROM public.asset_register_items ai WHERE id=$1 AND user_id=$2 FOR UPDATE`,[assetId,userId])).rows[0];
+  if (!live || resolveAssetUsage({hours:live.hours,kind:live.kind,specsJson:live.specs_json,lifeWorkedPercent:live.wear}).metric !== metric) return;
+  const confirmed = confirmedAssetUsage({hours:live.hours,kind:live.kind,specsJson:live.specs_json,lifeWorkedPercent:live.wear});
   if (confirmed !== null && actual < confirmed) throw Error('COMPLETION_USAGE_LOWER_THAN_CURRENT');
   await client.query("SELECT set_config('aim4price.confirm_usage','on',true)");
+  if(metric==='percentage'){
+    await client.query(`UPDATE public.asset_register_items SET life_worked_percent=$3,life_remaining_percent=100-$3::numeric,
+      specs_json=coalesce(specs_json,'{}'::jsonb)||jsonb_build_object('lifeWorkedPercent',$3::numeric,'life_worked_percent',$3::numeric),
+      updated_at=now() WHERE id=$1 AND user_id=$2`,[assetId,userId,actual]);
+    return;
+  }
   await client.query('UPDATE public.asset_register_items SET hours=$3,updated_at=now() WHERE id=$1 AND user_id=$2',[assetId,userId,actual]);
 }
 

@@ -21,12 +21,12 @@ export function trackingUsageBucket(points: TrackingPoint[], day: number, baseli
 }
 
 export async function trackingUsageStatus(client: Pick<PoolClient, 'query'>, ownerId: string, assetId: string) {
-  const row = (await client.query(`SELECT a.hours,a.kind,a.specs_json,c.enabled,c.mode,c.daily_usage,c.working_days,c.metric,c.baseline_value,c.baseline_at,
+  const row = (await client.query(`SELECT a.hours,a.kind,a.specs_json,to_jsonb(a)->>'life_worked_percent' AS life_worked_percent,c.enabled,c.mode,c.daily_usage,c.working_days,c.metric,c.baseline_value,c.baseline_at,
    (SELECT last_tracked_at FROM public.asset_tracking_usage_buckets WHERE asset_id=a.id AND last_tracked_at IS NOT NULL ORDER BY bucket_start DESC LIMIT 1) AS last_tracked_at
    FROM public.asset_register_items a LEFT JOIN public.asset_tracking_usage c ON c.asset_id=a.id AND c.owner_id=a.user_id
    WHERE a.id=$1 AND a.user_id=$2`, [assetId, ownerId])).rows[0];
   if (!row) throw Error('ASSET_UNAVAILABLE');
-  const asset = {hours: row.hours, kind: row.kind, specsJson: row.specs_json};
+  const asset = {lifeWorkedPercent:row.life_worked_percent,hours: row.hours, kind: row.kind, specsJson: row.specs_json};
   const usage = resolveAssetUsage(asset);
   const enabledMetric = row.mode === 'average' ? averageUsageMetric(asset) : usage.metric;
   const estimated = usage.estimated === true;

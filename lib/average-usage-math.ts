@@ -41,12 +41,12 @@ export type MeasuredUsage = MeterSample & {days:number; count?:number; unstable?
 
 /** Closing readings per day prevent multiple entries and duplicate sources from weighting busy days. */
 export function measuredUsage(samples:MeterSample[], metric:string, today=usageToday()):MeasuredUsage|null {
-  if (metric !== 'hours' && metric !== 'km') return null;
+  if (metric !== 'hours' && metric !== 'km' && metric !== 'percentage') return null;
   const closing = new Map<string,number>();
   for (const sample of samples) {
     const {date,value} = sample;
     if (sample.metric !== metric || !validUsageDate(date,today) || dayNumber(today)-dayNumber(date)>90 ||
-        !Number.isFinite(value) || value<0) continue;
+        !Number.isFinite(value) || value<0 || (metric==='percentage' && value>100)) continue;
     closing.set(date,Math.max(value,closing.get(date) ?? 0));
   }
   const entries = Array.from(closing).sort(([a],[b])=>a.localeCompare(b));
@@ -61,7 +61,7 @@ export function measuredUsage(samples:MeterSample[], metric:string, today=usageT
   const days = dayNumber(date)-dayNumber(first[0]);
   if (!days) return null;
   const daily = (value-first[1])/days;
-  if (daily>(metric==='hours'?24:10000)) return null;
+  if (daily>(metric==='percentage'?100/365:metric==='hours'?24:10000)) return null;
   const series=entries.slice(entries.indexOf(first));
   // Compare multi-day intervals so weekends and same-day entries do not dominate.
   const unstable=series.some(([end,v],i)=>{

@@ -311,18 +311,23 @@
 }
 
 /* Fit the review and actions in one view, including the website zoomed canvas. */
-.panel .averageReview {gap:.8rem;padding:0;}
-.panel .tiles > div {gap:.22rem;padding:.75rem .4rem;}
+.panel {
+  --usage-gap:clamp(.55rem,calc(var(--website-visible-height,40rem) * .025 - .4rem),.8rem);
+}
+.panel .averageReview {gap:var(--usage-gap);padding:0;}
+.panel .tiles > div {gap:.22rem;padding:var(--usage-gap) .4rem;}
 .panel .editRate {
   padding:.55rem 1.05rem; border:1px solid #71a8d5; border-radius:.85rem;
   background:var(--app-info-soft,#e3f1ff); color:var(--app-info-text,#103a36);
   font-weight:800; text-decoration:none; min-height:2.6rem;
 }
 .panel .editRate:hover {box-shadow:inset 0 0 0 1px #578eb8;}
-.panel .choice {padding:.72rem 0;}
-.averageReview > .reviewActions {padding-top:.8rem;}
+.panel .choice {padding:var(--usage-gap) 0;}
+.panel .reviewActions,.panel .editorActions {padding-top:var(--usage-gap); }
 .averageReview .priority {margin-right:auto;font-size:.96rem;}
-.panel .usageEditor {gap:.75rem;}
+.panel .usageEditor {gap:var(--usage-gap);}
+.panel .rateField,.panel .editorField > input {padding-block:.45rem;}
+.panel .totals {padding-block:.35rem;}
 .period {display:grid;grid-template-columns:1fr 1fr;gap:.3rem;}
 .period button {
   cursor:pointer; font:inherit; color:inherit; padding:.75rem; border:1px solid #8db8a6;
@@ -340,12 +345,4 @@
   .panel .tiles > div {padding:.45rem .6rem;}
   .panel .tiles strong {font-size:1.25rem;}
   .panel .tiles {gap:.4rem;}
-}
-@media(max-height:800px) {
-  .panel .averageReview,.panel .usageEditor {gap:.55rem;}
-  .panel .choice {padding:.48rem 0;}
-  .panel .tiles > div {padding-block:.5rem;}
-  .panel .reviewActions,.panel .editorActions {padding-top:.55rem;}
-  .panel .rateField,.panel .editorField > input {padding-block:.45rem;}
-  .panel .totals {padding-block:.35rem;}
 }

@@ -361,7 +361,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           </button>
         </div>
       )}
-      <div className={s.tools}>
+      <div className={`${s.tools} ${s.controlBar}`}>
         <label>
           <svg
             viewBox="0 0 24 24"

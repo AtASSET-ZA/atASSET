@@ -32,3 +32,9 @@
   :global(:where(html:not(:has([data-website-canvas])))) .panel {padding:1rem}
   :global(:where(html:not(:has([data-website-canvas])))) .panel footer button {padding:.6rem}
 }
+button.trigger {
+  background: #e9f9ef;
+  border-color: #24855b;
+  color: #084934;
+}
+button.trigger:is(:hover,:focus-visible) { background: #d5f3e0; }

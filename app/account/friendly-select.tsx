@@ -20,6 +20,7 @@ type FriendlySelectProps<T extends string> = {
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  inDialog?: boolean;
   appearance?: 'default' | 'owner';
 };
 
@@ -31,6 +32,7 @@ export default function FriendlySelect<T extends string>({
   disabled = false,
   placeholder,
   className = '',
+  inDialog = false,
   appearance = 'default',
 }: FriendlySelectProps<T>) {
   const [open, setOpen] = useState(false);
@@ -52,13 +54,13 @@ export default function FriendlySelect<T extends string>({
       const button = buttonRef.current;
       if (!button) return;
 
-      const rect = websiteLogicalRect(button.getBoundingClientRect());
+      const rect = inDialog ? button.getBoundingClientRect() : websiteLogicalRect(button.getBoundingClientRect());
       const edge = 12;
       const gap = 8;
-      const viewportHeight = websiteVisibleViewport().height;
-      const viewportWidth = websiteVisibleViewport().width;
-      const viewportTop = websiteVisibleViewport().top;
-      const viewportLeft = websiteVisibleViewport().left;
+      const viewportHeight = inDialog ? window.innerHeight : websiteVisibleViewport().height;
+      const viewportWidth = inDialog ? window.innerWidth : websiteVisibleViewport().width;
+      const viewportTop = inDialog ? 0 : websiteVisibleViewport().top;
+      const viewportLeft = inDialog ? 0 : websiteVisibleViewport().left;
       const width = Math.min(Math.max(rect.width, 260), viewportWidth - edge * 2);
       const estimatedHeight = appearance === 'owner' && menuRef.current
         ? menuRef.current.scrollHeight + 2
@@ -90,6 +92,7 @@ export default function FriendlySelect<T extends string>({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (inDialog) event.preventDefault();
         setOpen(false);
         buttonRef.current?.focus();
       }
@@ -115,7 +118,7 @@ export default function FriendlySelect<T extends string>({
       window.visualViewport?.removeEventListener('resize', positionMenu);
       window.visualViewport?.removeEventListener('scroll', positionMenu);
     };
-  }, [open, options.length, appearance, Boolean(menuStyle)]);
+  }, [open, options.length, inDialog, appearance, Boolean(menuStyle)]);
 
   const menu = (
     <div
@@ -178,7 +181,7 @@ export default function FriendlySelect<T extends string>({
 
       {appearance === 'owner' && selected?.description ? <p className={styles.selectedDescription}>{selected.description}</p> : null}
 
-      {open && menuStyle && typeof document !== 'undefined' ? createPortal(menu, document.body) : null}
+      {open && menuStyle && typeof document !== 'undefined' ? (inDialog ? menu : createPortal(menu, document.body)) : null}
     </div>
   );
 }

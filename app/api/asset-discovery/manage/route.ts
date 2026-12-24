@@ -1,3 +1,4 @@
+import { aliasesForTypes } from "../../../../lib/discovery-search";
 import { NextResponse } from "next/server";
 import { getServerSession } from "../../../../lib/auth-session";
 import { getAccountProfile } from "../../../../lib/account-profile";
@@ -52,7 +53,7 @@ async function manage(request?: Request) {
       listPendingAssetDiscoveryEnquiriesForOwner(userId, true),
     ]);
     return NextResponse.json(
-      { participationEnabled, assets, enquiries, owner: profile.accountType === "owner" },
+      { participationEnabled, assets, aliases: aliasesForTypes(assets.map(asset => asset.type)), enquiries, owner: profile.accountType === "owner" },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {

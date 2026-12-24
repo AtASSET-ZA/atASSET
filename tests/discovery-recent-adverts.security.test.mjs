@@ -145,7 +145,7 @@ test("search and pagination are escaped, parameterized and bounded", () => {
   assert.match(store, /const MAX_SEARCH_LENGTH = 120/);
   assert.ok(listFunction.includes("discoveryMatch('$2', typeColumn, searchHaystack"));
   assert.ok(listFunction.includes('discoveryTerms(filterValue(input.search))'));
-  assert.match(listFunction, /limit \$8 offset \$9/);
+  assert.ok(listFunction.includes('limit $${filters.length+1} offset $${filters.length+2}'));
   assert.match(listFunction, /Math\.min\(requestedPage, totalPages\)/);
 });
 

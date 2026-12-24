@@ -1,4 +1,5 @@
 "use client";
+import { relevance, tokens, type TypeAliases } from "../../lib/discovery-query";
 import { useDiscoveryReturn } from "./use-discovery-return";
 import { useEffect, useRef, useState } from "react";
 import { discoveryTitle, knownDetail } from "../../lib/discovery-display";
@@ -21,6 +22,7 @@ import s from "./manage.module.css";
 type Asset = Awaited<ReturnType<typeof ownDiscoveryAssets>>[number];
 type Data = {
   assets: Asset[];
+  aliases?: TypeAliases;
   participationEnabled: boolean;
   owner: boolean;
   enquiries: AssetDiscoveryNotification[];
@@ -254,14 +256,14 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   const { assets, participationEnabled: enabled, enquiries } = data;
   const shown = (a: Asset) => enabled && a.visible;
   const count = assets.filter(shown).length;
-  const rows = assets.filter(
-    (a) =>
-      (!filter || shown(a) === (filter === "visible")) &&
-      [title(a), a.type, meta(a), ...a.interests]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+  const terms = tokens(query, data.aliases ?? {});
+  const rows = assets
+    .filter(a => !filter || shown(a) === (filter === "visible"))
+    .map(a => ({a, score: relevance(terms,a.type,a.model,
+      [title(a),a.type,a.brand,a.model,a.year,a.usage,a.condition,a.province,...a.interests])}))
+    .filter(row => row.score >= 0)
+    .sort((a,b) => b.score-a.score)
+    .map(row => row.a);
   function toggle(ids: string[], visible: boolean) {
     if (!enabled && visible) {
       setPanel({ kind: "enable" });

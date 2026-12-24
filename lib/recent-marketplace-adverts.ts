@@ -650,6 +650,12 @@ export async function listRecentMarketplaceAdverts(input: {
   pinActor?: string;
   viewerUserId?: string | null;
   identityVisible?: boolean;
+  condition?: string;
+  minYear?: string;
+  maxYear?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  pinned?: boolean;
   search?: string;
   status?: string;
   period?: string;
@@ -683,7 +689,33 @@ export async function listRecentMarketplaceAdverts(input: {
   const province = filterValue(input.province) || 'all';
   const requestedPage = pageNumber(input.page, 1);
   const pageSize = pageSizeNumber(input.pageSize);
+  const actor = identityVisible && input.pinActor;
+  if (actor) await ensureDiscoveryPins();
   const filters = [viewerUserId, search, status, type, province, ...advertDateBounds(input.period)];
+  const extra:string[] = [];
+  const year = "case when trim(year_label) ~ '^[0-9]{4}$' then trim(year_label)::int end";
+  for(const [op,value] of [[">=",input.minYear],["<=",input.maxYear]] as const) {
+    if(value && /^\d{4}$/.test(value)) {
+      filters.push(value);
+      extra.push(`${year} between 1900 and extract(year from now()) + 2 and ${year} ${op} $${filters.length}::int`);
+    }
+  }
+  for(const [op,value] of [[">=",input.minPrice],["<=",input.maxPrice]] as const) {
+    if(value && /^\d{1,15}$/.test(value)) {
+      filters.push(value);
+      extra.push(`asking_price_ex_vat > 0 and round(asking_price_ex_vat) ${op} $${filters.length}::numeric`);
+    }
+  }
+  if (input.condition) {
+    filters.push(input.condition);
+    const visible = identityVisible || safePublicCondition(input.condition) ? "" : "advert_status = 'available' and ";
+    extra.push(`${visible}lower(trim(condition_label)) = lower($${filters.length})`);
+  }
+  if (actor && input.pinned) {
+    filters.push(actor);
+    extra.push(`exists (select 1 from public.discovery_pins p where p.user_id=$1 and p.actor=$${filters.length}
+      and p.tab='adverts' and p.target_key=advert.asset_key)`);
+  }
   const typeColumn = identityVisible ? 'type_label' : 'taxonomy_type_label';
   const provinceColumn = identityVisible ? 'province' : 'public_province';
   const searchHaystack = identityVisible
@@ -702,6 +734,7 @@ export async function listRecentMarketplaceAdverts(input: {
       and ($7::timestamptz is null or published_at < $7)
       and ($4::text = 'all' or ${typeColumn} = $4)
       and ($5::text = 'all' or ${provinceColumn} = $5)
+      ${extra.map(test => 'and ' + test).join(' ')}
   `;
 
   const db = getDb();
@@ -713,7 +746,7 @@ export async function listRecentMarketplaceAdverts(input: {
        count(*) filter (where ${statusMatch})::int as total_adverts,
        count(distinct advertiser_user_id) filter (where ${statusMatch})::int as advertiser_count,
        count(distinct ${provinceColumn}) filter (where ${statusMatch})::int as province_count
-     from recent_marketplace_adverts
+     from recent_marketplace_adverts advert
      ${filteredWhere}`,
     filters,
   );
@@ -721,19 +754,18 @@ export async function listRecentMarketplaceAdverts(input: {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const offset = (page - 1) * pageSize;
-  const actor = identityVisible && input.pinActor;
-  if (actor) await ensureDiscoveryPins();
+
 
   const [advertResult, typeResult, provinceResult] = await Promise.all([
     db.query<RecentAdvertRow>(
       `${RECENT_ADVERTS_CTE}
        select advert.* ${actor ? ', pin.pinned_at as pin_time' : ''}
        from recent_marketplace_adverts advert
-       ${actor ? `left join public.discovery_pins pin on pin.user_id = $1 and pin.actor = $10
+       ${actor ? `left join public.discovery_pins pin on pin.user_id = $1 and pin.actor = $${filters.length+3}
          and pin.tab = 'adverts' and pin.target_key = advert.asset_key` : ''}
        ${filteredWhere} and ${statusMatch}
        order by ${actor ? 'pin_time desc nulls last,' : ''} ${search === '[]' ? '' : match.rank} published_at desc, id desc
-       limit $8 offset $9`,
+       limit $${filters.length+1} offset $${filters.length+2}`,
       [...filters, pageSize, offset, ...(actor ? [actor] : [])],
     ),
     db.query<OptionRow>(

@@ -11,12 +11,18 @@ const recentAdvertsClient = read(
 );
 const css = read("app/asset-discovery/page.module.css");
 
-test("desktop Discovery has no filter button, modal or hidden filter handlers", () => {
-  assert.doesNotMatch(client, /isFilterModalOpen|openDiscoveryFilterModal|closeDiscoveryFilterModal|resetDiscoveryFilters|DiscoveryFilterDropdown|discovery-filter-title|activeDiscoveryFilterLabel/);
-  assert.doesNotMatch(css, /\.discoveryFilterModal/);
-  assert.match(client, /aria-label="Search Asset Discovery"/);
-  assert.match(client, /if \(compactAppMode && province !== "all"\)/);
-  assert.match(client, /if \(compactAppMode && type !== "all"\)/);
+test("Discovery offers shared filters across desktop and compact views", () => {
+  const modal=read("app/asset-discovery/discovery-filters.tsx");
+  for(const page of [client,recentAdvertsClient]){
+    assert.match(page, /<DiscoveryFilters /);
+    assert.match(page, /<Matches /);
+    assert.match(page, /addParams\(params,criteria\)/);
+  }
+  assert.match(client, /if \(province !== "all"\)/);
+  assert.match(client, /if \(type !== "all"\)/);
+  assert.match(modal,/Pinned only/);
+  assert.match(modal,/Access status/);
+  assert.match(modal,/Asking price/);
 });
 
 test("Manage my assets and Account use the same inline Discovery settings modal", () => {
@@ -29,7 +35,7 @@ test("Manage my assets and Account use the same inline Discovery settings modal"
   assert.match(account, /window\.location\.hash === "#discovery-settings"[\s\S]*?openDiscoveryEditor\(\)/);
 });
 
-test("Advertised assets has inline status and date filters without a filter modal", () => {
+test("Advertised assets retains inline status and date shortcuts alongside the modal", () => {
   assert.doesNotMatch(recentAdvertsClient, /FilterIcon|RecentAdvertFilterDropdown|filterOpen|openFilterModal|resetFilters/);
   assert.match(recentAdvertsClient, /params\.set\("status", status/);
   assert.match(recentAdvertsClient, /params\.set\("period", period/);

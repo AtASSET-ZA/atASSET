@@ -1,5 +1,6 @@
 "use client";
 import { DiscoveryPin, useDiscoveryPins } from "./discovery-pin";
+import DiscoveryFilters, { defaults, addParams, Matches, activeCount } from "./discovery-filters";
 import { useDiscoveryReturn } from "./use-discovery-return";
 import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
 import SettingsDetailIcon from "../../components/SettingsDetailIcon";
@@ -235,6 +236,9 @@ export default function RecentlyAdvertisedClient({
     setRetry(n => n + 1);
   });
   const pinRefresh = pins.refreshing;
+  const [criteria,setCriteria]=useState(defaults);
+  const [types,setTypes]=useState<FilterOption[]>([]);
+  const [provinces,setProvinces]=useState<FilterOption[]>([]);
   const [status, setStatus] = useState("all");
   const [period, setPeriod] = useState("all");
   function filterStatus(value: string) {
@@ -254,14 +258,17 @@ export default function RecentlyAdvertisedClient({
   const [sourcingError, setSourcingError] = useState<{ advertId: string; message: string } | null>(null);
   const sourcingRequestRef = useRef(0);
   const [retry, setRetry] = useState(0);
-  const ready = useDiscoveryReturn("adverts", { search, currentPage, status, period }, saved => {
+  const ready = useDiscoveryReturn("adverts", { ...criteria, search, currentPage, status, period }, saved => {
     setSearchInput(saved.search);
     setSearch(saved.search);
+    const { type,province,condition,minYear,maxYear,minPrice,maxPrice,pinned } = saved;
+    setCriteria({...defaults,type,province,condition,minYear,maxYear,minPrice,maxPrice,pinned});
     setStatus(saved.status);
     setPeriod(saved.period);
     setCurrentPage(saved.currentPage);
   }, loading);
   function clearFilters() {
+    setCriteria(defaults);
     setSearchInput("");
     setSearch("");
     setPeriod("all");
@@ -295,6 +302,7 @@ export default function RecentlyAdvertisedClient({
       page: String(currentPage),
       pageSize: "10",
     });
+    addParams(params,criteria);
     if (status !== "all") params.set("status", status);
     if (period !== "all") params.set("period", period);
     if (search) params.set("search", search);
@@ -321,6 +329,8 @@ export default function RecentlyAdvertisedClient({
         setArchiveLoaded(false);
         setArchiveFailed(false);
         setAdverts(nextAdverts);
+        setTypes(payload.typeOptions ?? []);
+        setProvinces(payload.provinceOptions ?? []);
         setSummary(payload.summary ?? EMPTY_SUMMARY);
         setPagination(payload.pagination ?? EMPTY_PAGINATION);
         setContactAccess(
@@ -358,7 +368,7 @@ export default function RecentlyAdvertisedClient({
     return () => {
       mounted = false;
     };
-  }, [currentPage, status, period, search, ready, retry]);
+  }, [currentPage, criteria, status, period, search, ready, retry]);
 
   async function sendSourcingRequest(advert: RecentAdvert) {
     if (!advert.contactEligible || contactAccess !== "allowed") return;
@@ -666,6 +676,13 @@ export default function RecentlyAdvertisedClient({
   ];
   const years = new Set(summary.years ?? []);
   if (/^20[0-9]{2}$/.test(period)) years.add(Number(period));
+  const applied={...criteria,status,period};
+  const statuses=[...cards.map(({value, label}) => ({value, label})), ...STATUS_OPTIONS.filter(option => ["sold", "ended"].includes(option.value))];
+  const dates=[
+              { value: "all", label: "All dates" },
+              ...["7", "30", "90", "365"].map(days => ({value: days, label: `Last ${days} days`})),
+              ...Array.from(years, year => ({value: String(year), label: String(year)})),
+            ];
   return (
     <div className={styles.recentAdvertSurface}>
       <section aria-label="Advert status filters"
@@ -710,19 +727,21 @@ export default function RecentlyAdvertisedClient({
         </label>
 
         <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Advert status"
-          value={status} onChange={filterStatus} options={[...cards.map(({value, label}) => ({value, label})), ...STATUS_OPTIONS.filter(option => ["sold", "ended"].includes(option.value))]} />
+          value={status} onChange={filterStatus} options={statuses} />
         <div className={styles.advertDates}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/>
           </svg>
           <FriendlySelect className={manage.toolbarSelect} appearance="owner" label="Date advertised"
             value={period} onChange={value => { setPeriod(value); setCurrentPage(1); }}
-            options={[
-              { value: "all", label: "All dates" },
-              ...["7", "30", "90", "365"].map(days => ({value: days, label: `Last ${days} days`})),
-              ...Array.from(years, year => ({value: String(year), label: String(year)})),
-            ]} />
+            options={dates} />
         </div>
+        <DiscoveryFilters value={applied} types={types} provinces={provinces} personal={advertiserIdentityVisible}
+          dates={dates} statuses={statuses} apply={next=>{
+            setCriteria({...next,status:"all",period:"all"});
+            setPeriod(next.period);
+            filterStatus(next.status);
+          }}/>
         <a href="/marketplace/browse" className={styles.viewMarketplace}>
           View Marketplace
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -731,6 +750,7 @@ export default function RecentlyAdvertisedClient({
         </a>
       </section>
 
+      <Matches count={pagination.totalItems} filters={applied} loading={loading} search={search} clear={clearFilters}/>
       {pins.error && <div className={styles.errorPanel} role="alert">{pins.error}</div>}
       {error ? <div className={styles.errorPanel} role="alert">{error} <button type="button" className={styles.resetResults} onClick={() => setRetry(n => n + 1)}>Retry</button></div> : null}
 
@@ -763,7 +783,7 @@ export default function RecentlyAdvertisedClient({
           adverts.map(renderAdvertCard)
         ) : !error ? (
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
-            {search || status !== "all" || period !== "all" ? <>
+            {search || activeCount(applied) ? <>
               {search
                 ? "No adverts match your search. Try fewer words or clear the filters."
                 : period !== "all"

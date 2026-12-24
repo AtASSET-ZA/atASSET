@@ -548,7 +548,7 @@ async function main() {
   }
   const trailerPin='[data-test-marker="Farm trailer"]';
   const toggle = async label=>page.$$eval('[aria-label="Map location view"] button',(buttons,label)=>buttons.find(b=>b.textContent===label).click(),label);
-  await coordinates('-33','21','Next');
+  await click('Enter coordinates');await click('Next');
   await page.waitForSelector('[data-setup] [data-primary]:disabled');
   await click('No');await click('Next');
   await page.waitForFunction(()=>document.body.textContent.includes('Where is the asset usually kept overnight?'));

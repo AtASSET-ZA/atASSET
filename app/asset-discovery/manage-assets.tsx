@@ -1,4 +1,5 @@
 "use client";
+import { SearchRecovery } from "./search-recovery";
 import { relevance, tokens, type TypeAliases } from "../../lib/discovery-query";
 import { useDiscoveryReturn } from "./use-discovery-return";
 import { useEffect, useRef, useState } from "react";
@@ -58,7 +59,7 @@ type Panel =
   | { kind: "settings"; assets: Asset[]; initial: Settings; bulk: boolean }
   | { kind: "visibility"; ids: string[]; visible: boolean }
   | { kind: "enable" }
-  | { kind: "inbox" };
+  | { kind: "inbox"; checking?: boolean };
 
 async function request(url: string, body?: unknown) {
   const response = await fetch(url, {
@@ -195,6 +196,33 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
     setQuery(saved.query);
     setFilter(saved.filter);
   }, !data);
+  // Recheck the owner-scoped queue on open. Keep the displayed request stable
+  // during review so an incoming request cannot change the decision target.
+  const [inboxVersion, refreshInbox] = useState(0);
+  const loaded = Boolean(data);
+  useEffect(() => {
+    const refresh = () => refreshInbox(v => v + 1);
+    window.addEventListener("discovery-inbox-changed", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("discovery-inbox-changed", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  const reviewing = panel?.kind === "inbox";
+  const checking = reviewing && panel.checking;
+  useEffect(() => {
+    if (!loaded || (reviewing && !checking) || (!checking && !inboxVersion)) return;
+    let active = true;
+    request(endpoint + "?inbox=1").then(({ enquiries }) => {
+      if (!active) return;
+      setData(current => current && { ...current, enquiries });
+      if (checking) setPanel({ kind: "inbox" });
+    }).catch(() => {
+      if (active && checking) setError("Could not refresh enquiries. Close and try again.");
+    });
+    return () => { active = false; };
+  }, [inboxVersion, loaded, reviewing, checking]);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const refresh = () => setVersion(v => v + 1);
@@ -231,7 +259,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
     setError("");
     try {
       await request(url, body);
-      if (panel?.kind === "inbox") window.dispatchEvent(new Event("aim4price-notifications-updated"));
+      window.dispatchEvent(new Event("aim4price-notifications-updated"));
       setIds([]);
       setPanel(undefined);
       setData(undefined);
@@ -336,7 +364,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
       value: enquiries.length,
       caption: enquiries.length ? "Review pending enquiries." : "No enquiries awaiting review.",
       tone: leadStyles.leadOwnerSummaryCardDone,
-      onClick: () => setPanel({ kind: "inbox" }),
+      onClick: () => { setError(""); setPanel({ kind: "inbox", checking: true }); },
     },
   ];
   return (
@@ -444,7 +472,9 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           owner={data.owner}
           onClose={() => setShowSettings(false)}
           onSaved={(participationEnabled) => {
-            setData({ ...data, participationEnabled, enquiries: [] });
+            setData({ ...data, participationEnabled, enquiries: participationEnabled ? enquiries : [] });
+            refreshInbox(v => v + 1);
+            window.dispatchEvent(new Event("aim4price-notifications-updated"));
             setIds([]);
             setShowSettings(false);
           }}
@@ -474,7 +504,8 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           {!assets.length
             ? "No eligible machinery or equipment in your Asset Register."
             : query.trim()
-              ? "No assets match your search. Try fewer words or clear the filters."
+              ? <>No assets match your search.<SearchRecovery query={query} change={setQuery}
+                  removeFilters={filter ? () => filterBy("") : undefined} /></>
               : filter === "missing"
                 ? "No visible assets are missing Open to options."
                 : filter === "hidden"
@@ -551,7 +582,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
       ))}
       <dialog
         ref={dialog}
-        className={panel?.kind === "inbox" && enquiries.length ? enquiryStyles.panel : settings ? s.modal + " " + s.settings : s.modal}
+        className={reviewing && !checking && enquiries.length ? enquiryStyles.panel : settings ? s.modal + " " + s.settings : s.modal}
         aria-labelledby="manage-title"
         onClick={event => {
           if (busy || event.target !== event.currentTarget) return;
@@ -564,10 +595,12 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           if (!busy) close();
         }}
       >
-        {panel?.kind === "inbox" && enquiries.length ? (
+        {reviewing && !checking && enquiries.length ? (
           <DiscoveryEnquiry
             titleId="manage-title"
             assetName={title(enquiries[0].asset)}
+            requesterAccountType={enquiries[0].requesterAccountType}
+            createdAtIso={enquiries[0].createdAtIso}
             message={enquiries[0].requesterMessage}
             busy={busy}
             error={error}
@@ -675,7 +708,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
               Adverts stay unchanged.
             </p>
           )}
-          {panel?.kind === "inbox" && <p>No pending enquiries.</p>}
+          {reviewing && !error && <p role="status">{checking ? "Checking enquiries…" : "No pending enquiries."}</p>}
           {error && <p role="alert">{error}</p>}
           <footer>
             {settings?.bulk && (

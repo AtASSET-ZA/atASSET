@@ -460,7 +460,10 @@ function photoColumn(value: unknown): unknown[] {
 }
 
 function gallery(primary: unknown, columns: unknown): string[] {
-  const urls = [primary, ...photoColumn(columns).flatMap(photoColumn)]
+  // Older listings can store a single URL instead of a JSON array.
+  const urls = [primary, ...photoColumn(columns).flatMap(column =>
+    typeof column === 'string' && /^(https:\/\/|\/)/i.test(column.trim())
+      ? [column] : photoColumn(column))]
     .filter((value): value is string => typeof value === 'string')
     .map(value => value.trim())
     .filter(url => /^https:\/\//i.test(url) || /^\/(?![\/\\])/.test(url));

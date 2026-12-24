@@ -1,4 +1,5 @@
 "use client";
+import { SearchRecovery } from "./search-recovery";
 import { DiscoveryPin, useDiscoveryPins } from "./discovery-pin";
 import DiscoveryFilters, { defaults, addParams, Matches, activeCount } from "./discovery-filters";
 import { useDiscoveryReturn } from "./use-discovery-return";
@@ -460,6 +461,8 @@ export default function RecentlyAdvertisedClient({
   useEffect(() => {
     if (!selectedAdvert || selectedAdvert.status === "available" || !advertiserIdentityVisible || contactAccess !== "allowed") return;
     const controller = new AbortController();
+    setArchive(null);
+    setArchiveLoaded(false);
     setArchiveFailed(false);
     const params = new URLSearchParams({ archiveId: selectedAdvert.id });
     fetch(`/api/asset-discovery/recently-advertised?${params}`, {
@@ -553,8 +556,12 @@ export default function RecentlyAdvertisedClient({
             </div>}
             {archived && advertiserIdentityVisible && contactAccess === "allowed" && !archiveLoaded && !archiveFailed &&
               <p role="status" className={detailStyles.contactNote}>Checking shared photos and contact details…</p>}
-            {archived && archiveLoaded && !hasPhotos && !direct && (
-              <p className={detailStyles.contactNote}>Original photos and contact details are unavailable for this advert.</p>
+            {archived && archiveLoaded && (!hasPhotos || !direct) && (
+              <p className={detailStyles.contactNote}>{!archive
+                ? "The advertiser hasn’t shared photos or contact details for this ended advert."
+                : !hasPhotos && !direct
+                  ? "No original photos or Marketplace contact details are available."
+                  : !hasPhotos ? "No original photos are available." : "No Marketplace contact details are available."}</p>
             )}
             {archived && archiveFailed && <p role="status" className={detailStyles.contactNote}>Couldn’t load shared photos and contact details. <button type="button" className={styles.resetResults} onClick={()=>retryArchive(n=>n+1)}>Retry</button></p>}
             {direct && <p className={detailStyles.contactNote}>Ask the advertiser about similar equipment.</p>}
@@ -777,7 +784,8 @@ export default function RecentlyAdvertisedClient({
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
             {search || activeCount(applied) ? <>
               {search
-                ? "No adverts match your search. Try fewer words or clear the filters."
+                ? <>No adverts match your search.<SearchRecovery query={search} change={setSearchInput}
+                  removeFilters={activeCount(applied) ? () => { setCriteria(defaults); setPeriod("all"); filterStatus("all"); } : undefined} /></>
                 : period !== "all"
                   ? "No matching adverts in this period. Try a wider date range."
                   : "No adverts with this status. Choose All adverts to see other listings."}

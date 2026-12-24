@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
-function load(file,mocks){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>{if(n in mocks)return mocks[n];throw Error('Missing mock '+n);},m,m.exports);return m.exports;}
+function load(file,mocks){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>{if(n in mocks)return mocks[n];throw Error('Missing mock '+n);},m,m.exports);return m.exports;}
 class Response {constructor(body,status=200){this.body=body;this.status=status;}static json(body,opts){return new Response(body,opts?.status);}}
 test('average setup is owner-only even when a dealer has usage or maintenance access',async()=>{
  let session={user:{id:'owner'}},active=true;
@@ -17,4 +17,26 @@ test('UI exposes setup only in Advanced settings and resolves percentage eligibi
  assert.equal((source.match(/<AssetAverageUsage /g)||[]).length,1);
  assert.match(source,/assetSettingsView === 'average'/);
  const route=fs.readFileSync('app/api/asset-register/[assetId]/average-usage/route.ts','utf8');assert.match(route,/trackingOwner\(request,params.assetId\)/);
+});
+test('average review is independent of meter estimates and maintenance for both units',()=>{
+ const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+ const math=load('lib/average-usage-math.ts',{});
+ const rules=load('lib/usage-forecast.ts',{'./average-usage-math':math});
+ const {OwnerForecast}=load('components/asset-register/UsageForecast.tsx',{
+   react:React,'react/jsx-runtime':require('react/jsx-runtime'),'../../lib/average-usage-math':math,
+   '../../lib/usage-forecast':rules,'./AssetAverageUsage.module.css':{default:{}}
+ });
+ for(const [metric,daily] of [['km',120],['hours',5]]){
+   const rate={metric,daily,days:90,count:18,date:math.usageToday(),monthly:daily*365/12,annual:daily*365};
+   const render=props=>renderToStaticMarkup(React.createElement(OwnerForecast,{metric,rate,...props}));
+   const html=render({});
+   assert.ok(html.includes(daily+' '+metric));
+   for(const label of ['Per day','Per month','Per year','High confidence','Confirm','Edit average'])assert.ok(html.includes(label));
+   assert.doesNotMatch(html,/maintenance|forecast|checkup|service|role="switch"/i);
+   const empty=render({rate:undefined});
+   assert.match(empty,/Record meter reading/);
+   assert.match(empty,/Enter expected usage/);
+   assert.doesNotMatch(render({rate:{...rate,count:2}}),/>Confirm</);
+   assert.match(render({settings:{suggestions:[],plan:{daily:8,days:[1,2,3,4,5],metric,until:''}}}),/Per working day/);
+ }
 });

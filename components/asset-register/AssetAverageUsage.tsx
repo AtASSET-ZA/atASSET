@@ -11,7 +11,7 @@ import advancedStyles from './AdvancedSettings.module.css';
 type Usage={forecast?:{accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};measured?:MeasuredUsage;mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
 const number=(n:number|null)=>n==null?'Not recorded':n.toLocaleString('en-ZA',{maximumFractionDigits:4});
 const labels=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-export default function AssetAverageUsage({assetId}:{assetId:string}) {
+export default function AssetAverageUsage({assetId,estimates,onClose,onRecord,onEstimates}:{assetId:string;estimates:boolean;onClose:()=>void;onRecord:()=>void;onEstimates:()=>void}) {
   const id=useId(),[usage,setUsage]=useState<Usage|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[success,setSuccess]=useState('');
   const [reading,setReading]=useState(''),[date,setDate]=useState(usageToday()),[daily,setDaily]=useState(''),[days,setDays]=useState([1,2,3,4,5]),[serviceDate,setServiceDate]=useState('');
   const [editing,setEditing]=useState(false),[correction,setCorrection]=useState(false),[setup,setSetup]=useState(false);
@@ -24,12 +24,19 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
   async function save(action:'enable'|'pause'|'confirm'|'forecast'|'dismissForecast',plan?:Plan|null,id?:string,accepted?:number) {
     if(busy)return;setBusy(true);setError('');setSuccess('');
     try {const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,plan,id,accepted,reading:reading.trim()===''?null:Number(reading),readingDate:date,dailyUsage:daily.trim()===''?null:Number(daily),workingDays:days})});
-      const data=await response.json();if(!response.ok)throw Error(data.error||'Could not save average usage.');fill(data);setSetup(false);setEditing(false);setCorrection(false);setScreen('reading');setSuccess(action==='forecast'?'Maintenance forecast saved.':action==='dismissForecast'?'Suggestion dismissed.':action==='pause'?'Average usage turned off.':action==='confirm'?'Actual reading saved.':'Average usage enabled.');window.dispatchEvent(new CustomEvent('aim4price:asset-register-updated',{detail:{assetId}}));
+      const data=await response.json();if(!response.ok)throw Error(data.error||'Could not save average usage.');fill(data);setSetup(false);setEditing(false);setCorrection(false);setScreen('reading');if(action==='forecast')onClose();setSuccess(action==='forecast'?'Average saved.':action==='dismissForecast'?'Suggestion dismissed.':action==='pause'?'Meter estimates turned off.':action==='confirm'?'Actual reading saved.':'Meter estimates turned on.');window.dispatchEvent(new CustomEvent('aim4price:asset-register-updated',{detail:{assetId}}));
     } catch(e){setError(e instanceof Error?e.message:'Could not save.');}finally{setBusy(false);}
   }
   if(!usage)return <p role={error?'alert':'status'}>{error||'Loading average usage…'}</p>;
   if(!['hours','km'].includes(usage.metric))return null;
   const active=usage.mode==='average'&&usage.enabled,configured=usage.mode==='average';
+  if(!estimates) return <section className={styles.panel} aria-label="Average usage">
+    <OwnerForecast metric={usage.metric} busy={busy} settings={usage.forecast} rate={usage.measured}
+      meter={active && usage.dailyUsage ? {metric:usage.metric,daily:usage.dailyUsage,days:usage.workingDays,until:''} : undefined}
+      close={onClose} record={onRecord} estimates={onEstimates}
+      save={(plan,id,dismiss,accepted)=>void save(dismiss?'dismissForecast':'forecast',plan,id,accepted)}/>
+    {error&&<p className={styles.error} role="alert">{error}</p>}
+  </section>;
   const validMeter=reading.trim()!==''&&Number.isFinite(Number(reading))&&Number(reading)>=0&&Number(reading)<1e12;
   const validReading=validMeter&&validUsageDate(date);
   const limit=usage.metric==='hours'?24:10000;
@@ -45,7 +52,7 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
   const daySummary = workingDays.join() === '1,2,3,4,5' ? 'Mon – Fri'
     : workingDays.map(d=>labels[d].slice(0,3)).join(', ');
   const reminder = <p className={styles.reminder}><AssetDetailIcon kind="info"/>Fuel, maintenance and manual readings replace estimates.</p>;
-  const toggle = <button type="button" role="switch" aria-label="Average usage" aria-checked={active}
+  const toggle = <button type="button" role="switch" aria-label="Automatic meter estimates" aria-checked={active}
     className={styles.toggle} disabled={busy} onClick={()=>{
       if (active) void save('pause');
       else {setSetup(true); navigate('reading'); setSuccess('');}
@@ -64,21 +71,7 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
       setError('');
     } else navigate(screen==='usage'?'reading':'usage');
   }
-  return <section className={styles.panel} aria-label="Average usage settings">
-    {!editing&&!setup && <div className={styles.measured}>
-      <h4>Average usage over the last 90 days</h4>
-      {usage.measured ? <>
-        <div className={styles.summary}>
-          {(['daily','monthly','annual'] as const).map(period=><div key={period}>
-            <span>{{daily:'Per day',monthly:'Per month',annual:'Per year'}[period]}</span>
-            <strong>{usage.measured![period].toLocaleString('en-ZA',{maximumFractionDigits:2})} {usage.metric}</strong>
-          </div>)}
-        </div>
-        <p>Based on readings {usage.measured.days} {usage.measured.days===1?'day':'days'} apart. Monthly and yearly figures are estimates.</p>
-      </> : <p>Record two meter readings on different days within 90 days to see your average.</p>}
-      <OwnerForecast key={assetId+success+JSON.stringify(usage.forecast)} metric={usage.metric} active={active} busy={busy} settings={usage.forecast} rate={usage.measured}
-        save={(plan,id,dismiss,accepted)=>void save(dismiss?'dismissForecast':'forecast',plan,id,accepted)}/>
-    </div>}
+  return <section className={styles.panel} aria-label="Automatic meter estimates">
     {!active&&!setup?<div className={styles.introduction}>
       <div className={styles.switchPanel}>
         <h4>Estimate usage automatically</h4>

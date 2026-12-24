@@ -201,10 +201,11 @@ export default function AssetLocationEditor({assetTitle,location, onSave, siteEn
      setError(cause instanceof Error ? cause.message : 'Could not save location.');
    } finally { setBusy(false); }
  }
+ const latitude=Number(lat), longitude=Number(lng);
+ const invalidPosition = !lat.trim() || !lng.trim() || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+       Math.abs(latitude)>90 || Math.abs(longitude)>180 || (staged && !latitude && !longitude);
  function manualSave() {
-   const latitude=Number(lat), longitude=Number(lng);
-   if (!lat.trim() || !lng.trim() || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-       Math.abs(latitude)>90 || Math.abs(longitude)>180 || (staged && !latitude && !longitude)) {
+   if (invalidPosition) {
      setError('Enter valid latitude and longitude.');return;
    }
    const device = devicePin?.latitude===latitude && devicePin.longitude===longitude;
@@ -316,7 +317,7 @@ export default function AssetLocationEditor({assetTitle,location, onSave, siteEn
  const prompt = fixedMap ? 'Where is this asset located?' : enteringUsual ? 'Where is the asset usually kept overnight?' :
    stage === 'current' ? 'Where is the asset now?' : 'How would you like to set the location?';
  const coordinateFields = <>
- <div className={view==='map' ? mapStyles.coordinates : styles.assetSettingsStaticGrid}><label className={styles.assetSettingsField}><span>Latitude</span><input value={lat} inputMode="decimal" onChange={e=>{setLat(e.target.value);setSaved(false)}} onPaste={e=>{const pair=e.clipboardData.getData('text').trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);if(pair){e.preventDefault();setLat(pair[1]);setLng(pair[2])}}} placeholder="-33.924869"/></label><label className={styles.assetSettingsField}><span>Longitude</span><input value={lng} inputMode="decimal" onChange={e=>{setLng(e.target.value);setSaved(false)}} placeholder="18.424055"/></label></div>
+ <div className={view==='map' ? mapStyles.coordinates : styles.assetSettingsStaticGrid}><label className={styles.assetSettingsField}><span>Latitude</span><input value={lat} inputMode="decimal" onChange={e=>{setLat(e.target.value);setSaved(false)}} onPaste={e=>{const pair=e.clipboardData.getData('text').trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);if(pair){e.preventDefault();setLat(pair[1]);setLng(pair[2])}}} placeholder={view==='map' ? 'Select a point on the map' : 'e.g. -33.924869'}/></label><label className={styles.assetSettingsField}><span>Longitude</span><input value={lng} inputMode="decimal" onChange={e=>{setLng(e.target.value);setSaved(false)}} placeholder={view==='map' ? 'Select a point on the map' : 'e.g. 18.424055'}/></label></div>
  <label className={styles.assetSettingsField}><span>{enteringUsual ? 'Site name (optional)' : view==='map' ? 'Location note (optional)' : 'Optional location note'}</span><textarea rows={2} maxLength={180} value={note} onChange={e=>{setNote(e.target.value);setSaved(false)}} placeholder={view==='map' ? 'e.g. Main shed' : 'Example: Main shed, north camp, client yard'}/></label>
  </>;
  const mapChoices = Boolean(onMapCancel && screen === 'choice');
@@ -389,7 +390,7 @@ export default function AssetLocationEditor({assetTitle,location, onSave, siteEn
    {screen === 'methods' && enteringUsual && <button type="button" className={choiceStyles.back} disabled={busy}
      onClick={()=>current && void save(current)}>{busy ? 'Saving…' : 'Save current location only'}</button>}
    {screen === 'address' && current && <button className={styles.primaryButton} type="button" disabled={busy || !address.trim()} onClick={()=>void save(current,undefined,address.trim())}>{busy ? 'Saving…' : 'Save location'}</button>}
-   {screen !== 'methods' && screen !== 'address' && <button className={styles.primaryButton} type="button" disabled={busy} data-keyboard-action onClick={manualSave}>
+   {screen !== 'methods' && screen !== 'address' && <button className={styles.primaryButton} type="button" disabled={busy || (screen==='map' && invalidPosition)} data-keyboard-action onClick={manualSave}>
      {busy ? 'Saving…' : stage==='current' && !fixed ? 'Next' : 'Save location'}
    </button>}
  </footer>}

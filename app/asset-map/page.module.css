@@ -2025,3 +2025,39 @@
 .trackerIndicator::before { content:''; width:.58rem; height:.58rem; flex:none; border-radius:50%; background:currentColor; }
 .assetCardBody .trackerIndicator { margin-top:.22rem; }
 .selectedAssetContent button .setUsual { color:var(--app-accent,#14684f); text-decoration:underline; text-underline-offset:.16em; }
+
+.storageGroup, .storageRow {
+  border: 1px solid #b5d4c9;
+  border-radius: 1rem;
+  background: var(--app-surface, #fff);
+  color: var(--app-text, #12382f);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.storageGroup summary {
+  padding: .85rem;
+  cursor: pointer;
+  font-weight: 750;
+}
+.storageRow {
+  display: grid;
+  gap: .28rem;
+  width: 100%;
+  padding: .85rem;
+  text-align: left;
+  font: inherit;
+}
+.storageGroup .storageRow {
+  border: 0;
+  border-top: 1px solid #cfe0d9;
+  border-radius: 0;
+  background: transparent;
+}
+.storageRow:enabled { cursor: pointer; }
+.storageRow:enabled:hover { background: var(--app-surface-muted, #edf7f3); }
+.storageRow span { color: var(--app-accent, #12664f); font-weight: 700; }
+.storageRow small { font-weight: 550; }
+.mapEmpty .storageRow { max-width: 22rem; justify-self: center; }
+
+/* The map provides its own accessible Clear search button. */
+.searchInput::-webkit-search-cancel-button { display: none; }

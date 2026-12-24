@@ -699,8 +699,16 @@ async function main() {
   const group='[data-test-marker^="4 assets nearby"]';
   await page.waitForSelector(group);
   await page.$eval(group,b=>b.click());
-  await page.waitForSelector('[class*=groupList] button');
-  assert.equal(await page.$$eval('[class*=groupList] button',items=>items.length),4);
+  const choiceRows = '[data-asset-choice-row]';
+  await page.waitForSelector(choiceRows);
+  assert.equal(await page.$$eval(choiceRows, items => items.length), 4);
+  assert.equal(await page.$(choiceRows + ' > b'), null);
+  await click('Back');
+  await page.waitForSelector('[data-asset-choice-modal]', {hidden:true});
+  await page.$eval(group, b => b.click());
+  await page.waitForSelector('[aria-label="Search nearby assets"]');
+  await page.type('[aria-label="Search nearby assets"]', 'Pump');
+  await page.waitForFunction(selector => document.querySelectorAll(selector).length === 1, {}, choiceRows);
   await click('Pump station');
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard] h2')?.textContent==='Pump station');
   await page.evaluate(()=>{window.scale=10000;window.zoomMap();});

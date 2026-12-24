@@ -466,6 +466,18 @@ function mapAssetFacts(asset: AssetMapItem): AssetDisplayFact[] {
   });
 }
 
+function toMapAssetOption(asset: AssetMapItem) {
+  return {
+    id: asset.id,
+    title: asset.title || 'Saved asset',
+    subtitle: buildAssetMeta(asset),
+    register: asset.registerLabel || asset.registerName,
+    serial: asset.serialNumber,
+    registration: asset.licenseRegistrationNumber,
+    mapped: hasCoordinates(asset) || hasCoordinates(usualPosition(asset)),
+  };
+}
+
 function buildAssetMeta(asset: AssetMapItem): string {
   return assetDetailLine(mapAssetFacts(asset));
 }
@@ -785,7 +797,6 @@ export default function AssetMapClient() {
   const [search, setSearch] = useState("");
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [groupCodes,setGroupCodes] = useState<string[] | null>(null);
-  const [groupSearch,setGroupSearch] = useState("");
   const [zoomRevision, setZoomRevision] = useState(0);
   const returnView = useRef<{center:[number,number];zoom:number} | null>(null);
   function rememberMap() {
@@ -1462,7 +1473,6 @@ export default function AssetMapClient() {
       });
       marker.on("click", () => {
         if (!grouped) return setSelectedCode(asset.publicAssetCode);
-        setGroupSearch("");
         setGroupCodes(group.map(a=>a.publicAssetCode));
       });
       marker.addTo(markerLayer);
@@ -1587,7 +1597,6 @@ export default function AssetMapClient() {
     const codes=new Set(groupCodes);
     return visibleAssets.filter(a=>codes.has(a.publicAssetCode));
   },[groupCodes,visibleAssets]);
-  const nearbyResults=nearbyAssets.filter(a=>matchesSearch(a,groupSearch));
   const selectedRecord = selectedAsset && recordsById.get(selectedAsset.id);
   function centreLocation(target: AssetMapItem, usual: boolean) {
     if (!hasCoordinates(target)) return;
@@ -1837,7 +1846,7 @@ export default function AssetMapClient() {
     <main className={styles.page}>
       {assetPickerOpen && <AssetMapAssetDialog
         registerLabel={selectedRegisterId === ALL_REGISTER_FILTER_ID ? 'All registers' : selectedFilterLabel}
-        assets={filterAssetsByRegister(currentAssets, selectedRegisterId).map(asset => ({ id: asset.id, title: asset.title || 'Saved asset', subtitle: buildAssetMeta(asset), register: asset.registerLabel || asset.registerName, serial: asset.serialNumber, registration: asset.licenseRegistrationNumber, mapped: hasCoordinates(asset) || hasCoordinates(usualPosition(asset)) }))}
+        assets={filterAssetsByRegister(currentAssets, selectedRegisterId).map(toMapAssetOption)}
         onClose={() => { setAssetPickerOpen(false); requestAnimationFrame(() => locationTrigger.current?.focus()); }}
         onSelect={id => {
           const asset = currentAssets.find(item => item.id === id);
@@ -1846,17 +1855,19 @@ export default function AssetMapClient() {
           setLocationDialog({asset, view: 'update'});
         }}
       />}
-      {groupCodes && <AssetAccessSettingsDialog locationLayout title="Choose an asset" assetTitle={nearbyAssets.length+" assets nearby"} onClose={()=>setGroupCodes(null)}>
-        <div className={styles.groupList}>
-          {nearbyAssets.length>5 && <input type="search" aria-label="Search nearby assets" placeholder="Search name, serial or registration" value={groupSearch} onChange={e=>setGroupSearch(e.target.value)}/>}
-          {nearbyResults.map(a=><button key={a.id} type="button" aria-pressed={selectedCode===a.publicAssetCode}
-            onClick={()=>{setGroupCodes(null);setSelectedCode(a.publicAssetCode);setCentreRequest(n=>n+1);}}>
-            <b>{a.mapNumber}</b><span><strong>{a.title}</strong>
-            <small>{[a.registerLabel || a.registerName,a.serialNumber || a.licenseRegistrationNumber,buildAssetMeta(a)].filter(Boolean).join(" · ")}</small></span>
-          </button>)}
-          {!nearbyResults.length && <p>No matching assets.</p>}
-        </div>
-      </AssetAccessSettingsDialog>}
+      {groupCodes && <AssetMapAssetDialog
+        nearby
+        registerLabel={nearbyAssets.length + ' assets nearby'}
+        assets={nearbyAssets.map(toMapAssetOption)}
+        onClose={() => setGroupCodes(null)}
+        onSelect={id => {
+          const asset = nearbyAssets.find(item => item.id === id);
+          if (!asset) return;
+          setGroupCodes(null);
+          setSelectedCode(asset.publicAssetCode);
+          setCentreRequest(n => n + 1);
+        }}
+      />}
       {photoViewer&&<LeadPhotoViewerModal assetKey={photoViewer.assetId} title={photoViewer.title} urls={photoViewer.urls} initialIndex={photoViewer.index} onClose={closePhotoViewer}/>}
       {locationDialog?.view==='tracking' && allowTrackingSettings && <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}><AssetTrackingPanel key={locationDialog.asset.id} assetId={locationDialog.asset.id} assetTitle={locationDialog.asset.title}/></AssetAccessSettingsDialog>}
       {locationDialog?.view==='more'&&<AssetAccessSettingsDialog locationLayout title="Location options" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>

@@ -2,8 +2,9 @@
 import {type ReactNode,useEffect,useRef,useState} from 'react';
 import {loadLeaflet} from '../lib/asset-location-map';
 import styles from './AssetLocationPickerMap.module.css';
-type Props={storage?:boolean;children:ReactNode;latitude:string;longitude:string;onChange:(latitude:string,longitude:string)=>void};
-export default function AssetLocationPickerMap({latitude,longitude,onChange,children,storage}:Props){
+type Props={initialCenter?:{latitude:number;longitude:number};storage?:boolean;children:ReactNode;latitude:string;longitude:string;onChange:(latitude:string,longitude:string)=>void};
+export default function AssetLocationPickerMap({latitude,longitude,onChange,children,storage,initialCenter}:Props){
+ const start=useRef(initialCenter);
  const node=useRef<HTMLDivElement>(null),runtime=useRef<any>(null),change=useRef(onChange),coordinates=useRef({latitude,longitude});
  change.current=onChange;coordinates.current={latitude,longitude};
  const [mode,setMode]=useState<'road'|'satellite'>('road'),[ready,setReady]=useState(false),[error,setError]=useState(''),[zoom,setZoom]=useState(5),[attempt,setAttempt]=useState(0);
@@ -18,7 +19,10 @@ export default function AssetLocationPickerMap({latitude,longitude,onChange,chil
    let marker:any;
    const position=(a:number,b:number)=>{if(marker)marker.setLatLng([a,b]);else{marker=L.marker([a,b],{icon,draggable:true,title:'Asset location. Drag to reposition.',alt:'Asset location'}).addTo(map);marker.on('dragend',()=>{const point=marker.getLatLng();change.current(point.lat.toFixed(6),point.lng.toFixed(6));});}};
    const current=coordinates.current,a=Number(current.latitude),b=Number(current.longitude),has=current.latitude.trim()!==''&&current.longitude.trim()!==''&&Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180;
-   map.setView(has?[a,b]:[-29,25],has?15:5);if(has)position(a,b);
+   const centre=start.current;
+   const nearby=centre && Math.abs(centre.latitude)<=90 && Math.abs(centre.longitude)<=180;
+   map.setView(has?[a,b]:nearby?[centre.latitude,centre.longitude]:[-29,25],has||nearby?15:5);
+   if(has)position(a,b);
    map.on('click',(event:any)=>{position(event.latlng.lat,event.latlng.lng);change.current(event.latlng.lat.toFixed(6),event.latlng.lng.toFixed(6));});
    map.on('zoomend',()=>setZoom(map.getZoom()));
    runtime.current={map,road,satellite,labels,position};setZoom(map.getZoom());setReady(true);

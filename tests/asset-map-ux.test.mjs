@@ -103,7 +103,7 @@ test("reruns map effects when Leaflet becomes ready", () => {
   );
   assert.match(
     assetMapClient,
-    /\}, \[mapRendererStatus, selectedCode, visibleAssets\]\);/,
+    /\}, \[mapRendererStatus, selectedCode, visibleAssets, zoomRevision\]\);/,
   );
   assert.match(assetMapClient, /markerLayerRef\.current = L\.layerGroup/);
   assert.match(assetMapClient, /mapRendererAttempt/);

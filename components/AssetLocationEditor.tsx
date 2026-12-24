@@ -375,7 +375,7 @@ export default function AssetLocationEditor({assetTitle,location, onSave, siteEn
      <small>Saved for insurance suggestions. An address alone won’t add a pin.</small>
    </label>
  ) : view==='map' ? (
-   <AssetLocationPickerMap storage={enteringUsual} latitude={lat} longitude={lng} onChange={(a,b)=>{setLat(a);setLng(b);setSaved(false);}}>
+   <AssetLocationPickerMap storage={enteringUsual} initialCenter={enteringUsual ? current : undefined} latitude={lat} longitude={lng} onChange={(a,b)=>{setLat(a);setLng(b);setSaved(false);}}>
      {coordinateFields}
    </AssetLocationPickerMap>
  ) : <>

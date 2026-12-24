@@ -14,6 +14,7 @@ import locationStyles from '../../components/AssetLocationEditor.module.css';
 import choiceStyles from '../../components/asset-register/AssetChoiceCards.module.css';
 import AssetLocationEditor from '../../components/AssetLocationEditor';
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
+import {groupMapPins} from './map-groups';
 import AssetLocationHistoryDialog from '../../components/asset-register/AssetLocationHistoryDialog';
 import AssetTrackingPanel from '../../components/asset-register/AssetTrackingPanel';
 import cardActions from "./AssetMapCardActions.module.css";
@@ -783,6 +784,19 @@ export default function AssetMapClient() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [previewCode, setPreviewCode] = useState<string | null>(null);
+  const [groupCodes,setGroupCodes] = useState<string[] | null>(null);
+  const [groupSearch,setGroupSearch] = useState("");
+  const [zoomRevision, setZoomRevision] = useState(0);
+  const returnView = useRef<{center:[number,number];zoom:number} | null>(null);
+  function rememberMap() {
+    const map = mapRef.current;
+    if (!map?.getCenter || !selectedCode) return;
+    const {lat,lng} = map.getCenter();
+    const assetMapView = {selectedCode,search,selectedRegisterId,showUsual,isSidebarCollapsed,
+      center:[lat,lng],zoom:map.getZoom()};
+    // Keep this specific history entry independent of other tabs and fresh map visits.
+    window.history.replaceState({...window.history.state,assetMapView},"");
+  }
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>("road");
@@ -907,7 +921,17 @@ export default function AssetMapClient() {
             ? currentRegisterId
             : ALL_REGISTER_FILTER_ID,
         );
-        if (requestedAsset) {
+        const previous = initialLoad && typeof window !== "undefined" && window.history?.state?.assetMapView;
+        if (previous && data.assets.some(a => a.publicAssetCode===previous.selectedCode)) {
+          setSearch(previous.search);
+          setShowUsual(previous.showUsual);
+          setIsSidebarCollapsed(previous.isSidebarCollapsed);
+          setSelectedCode(previous.selectedCode);
+          if (nextRegisterFilters.some(r=>r.id===previous.selectedRegisterId)) setSelectedRegisterId(previous.selectedRegisterId);
+          returnView.current = {center:previous.center,zoom:previous.zoom};
+          const {assetMapView: consumed,...rest}=window.history.state;
+          window.history.replaceState(rest,"");
+        } else if (requestedAsset) {
           setSearch("");
           setSelectedRegisterId(ALL_REGISTER_FILTER_ID);
           if (hasCoordinates(requestedAsset)) {
@@ -1081,7 +1105,7 @@ export default function AssetMapClient() {
         }
       }
 
-      if (assetPickerOpen || locationDialog || photoViewer || event.key !== "Escape") return;
+      if (assetPickerOpen || groupCodes || locationDialog || photoViewer || event.key !== "Escape") return;
 
       if (isFilterMenuOpen || isExportScopeMenuOpen) {
         if (isExportScopeMenuOpen) {
@@ -1113,6 +1137,7 @@ export default function AssetMapClient() {
     };
   }, [
     closeSelectedAsset,
+    groupCodes,
     assetPickerOpen,
     photoViewer,
     locationDialog,
@@ -1239,7 +1264,7 @@ export default function AssetMapClient() {
         map.setView(bounds[0], 13);
       } else {
         map.fitBounds(bounds, {
-          paddingTopLeft: [58, 82],
+          paddingTopLeft: [58, 150],
           paddingBottomRight: [58, 82],
           maxZoom: 13,
         });
@@ -1334,6 +1359,7 @@ export default function AssetMapClient() {
         markerLayerRef.current = L.layerGroup().addTo(map);
         const handleMapClick = () => setSelectedCode(null);
         map.on("click", handleMapClick);
+        map.on("zoomend", () => setZoomRevision(n=>n+1));
 
         setMapRendererStatus("ready");
       } catch {
@@ -1398,9 +1424,14 @@ export default function AssetMapClient() {
       return;
     }
 
-    const bounds: Array<[number, number]> = [];
-
-    visibleAssets.forEach((asset) => {
+    const bounds = visibleAssets.map(a=>[a.lastKnownLat!,a.lastKnownLng!]);
+    const active = visibleAssets.find(a=>a.publicAssetCode===selectedCode);
+    const groups = groupMapPins(visibleAssets,
+      a=>map.project([a.lastKnownLat,a.lastKnownLng]),active);
+    groups.forEach((group) => {
+      const asset=group[0];
+      const grouped=group.length>1;
+      const groupTitle=group.length+" assets nearby. Choose an asset";
       const lat = asset.lastKnownLat as number;
       const lng = asset.lastKnownLng as number;
       const isActive = asset.publicAssetCode === selectedCode;
@@ -1408,7 +1439,7 @@ export default function AssetMapClient() {
 
       const icon = L.divIcon({
         className: `aim4priceMapMarker${isActive ? " aim4priceMapMarker--active" : ""}`,
-        html: `<span class="aim4priceMapMarkerPin"><b>${markerNumber}</b></span>`,
+        html: grouped ? `<span class="${styles.groupPin}">${group.length}<span aria-hidden="true">+</span></span>` : `<span class="aim4priceMapMarkerPin"><b>${markerNumber}</b></span>`,
         iconSize: [42, 48],
         iconAnchor: [21, 44],
         popupAnchor: [0, -38],
@@ -1416,23 +1447,26 @@ export default function AssetMapClient() {
 
       const marker = L.marker([lat, lng], {
         icon,
-        title: asset.title || asset.plateLabel || "Saved asset",
+        title: grouped ? groupTitle : asset.title || asset.plateLabel || "Saved asset",
         bubblingMouseEvents: false,
         zIndexOffset: isActive ? 1000 : 0,
       });
 
       const tooltipContent = document.createElement("span");
-      tooltipContent.textContent = asset.title || asset.plateLabel || "Saved asset";
+      tooltipContent.textContent = grouped && !isActive ? groupTitle : asset.title || asset.plateLabel || "Saved asset";
       marker.bindTooltip(tooltipContent, {
         permanent: isActive,
         direction: "top",
         offset: [0, -34],
         opacity: 0.92,
       });
-      marker.on("click", () => setSelectedCode(asset.publicAssetCode));
+      marker.on("click", () => {
+        if (!grouped) return setSelectedCode(asset.publicAssetCode);
+        setGroupSearch("");
+        setGroupCodes(group.map(a=>a.publicAssetCode));
+      });
       marker.addTo(markerLayer);
-      markersByCodeRef.current.set(asset.publicAssetCode, marker);
-      bounds.push([lat, lng]);
+      for(const item of group) markersByCodeRef.current.set(item.publicAssetCode, marker);
     });
 
     const signature = visibleAssets
@@ -1444,19 +1478,19 @@ export default function AssetMapClient() {
     if (signature !== lastBoundsSignatureRef.current) {
       lastBoundsSignatureRef.current = signature;
       // Keep the current zoom when switching layers from the selected card.
-      if (centringRow.current) return;
+      if (centringRow.current || returnView.current) return;
 
       if (bounds.length === 1) {
         map.setView(bounds[0], 13);
       } else {
         map.fitBounds(bounds, {
-          paddingTopLeft: [58, 82],
+          paddingTopLeft: [58, 150],
           paddingBottomRight: [58, 82],
           maxZoom: 13,
         });
       }
     }
-  }, [mapRendererStatus, selectedCode, visibleAssets]);
+  }, [mapRendererStatus, selectedCode, visibleAssets, zoomRevision]);
 
   // Preview an existing marker without rebuilding the layer or moving the map.
   useEffect(() => {
@@ -1477,7 +1511,7 @@ export default function AssetMapClient() {
       marker.closeTooltip();
       marker.setZIndexOffset(0);
     };
-  }, [previewCode, selectedCode, isSidebarCollapsed, mapRendererStatus, visibleAssets]);
+  }, [previewCode, selectedCode, isSidebarCollapsed, mapRendererStatus, visibleAssets, zoomRevision]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1486,6 +1520,13 @@ export default function AssetMapClient() {
       ? markersByCodeRef.current.get(selectedCode)
       : null;
 
+    if (map && returnView.current && mapRendererStatus==="ready" && visibleAssets.length) {
+      const {center,zoom}=returnView.current;
+      returnView.current=null;
+      map.invalidateSize();
+      map.setView(center,zoom,{animate:false});
+      return;
+    }
     if (!map || !marker) {
       return;
     }
@@ -1542,6 +1583,11 @@ export default function AssetMapClient() {
     [selectedCode, visibleAssets],
   );
 
+  const nearbyAssets = useMemo(()=>{
+    const codes=new Set(groupCodes);
+    return visibleAssets.filter(a=>codes.has(a.publicAssetCode));
+  },[groupCodes,visibleAssets]);
+  const nearbyResults=nearbyAssets.filter(a=>matchesSearch(a,groupSearch));
   const selectedRecord = selectedAsset && recordsById.get(selectedAsset.id);
   function centreLocation(target: AssetMapItem, usual: boolean) {
     if (!hasCoordinates(target)) return;
@@ -1800,6 +1846,17 @@ export default function AssetMapClient() {
           setLocationDialog({asset, view: 'update'});
         }}
       />}
+      {groupCodes && <AssetAccessSettingsDialog locationLayout title="Choose an asset" assetTitle={nearbyAssets.length+" assets nearby"} onClose={()=>setGroupCodes(null)}>
+        <div className={styles.groupList}>
+          {nearbyAssets.length>5 && <input type="search" aria-label="Search nearby assets" placeholder="Search name, serial or registration" value={groupSearch} onChange={e=>setGroupSearch(e.target.value)}/>}
+          {nearbyResults.map(a=><button key={a.id} type="button" aria-pressed={selectedCode===a.publicAssetCode}
+            onClick={()=>{setGroupCodes(null);setSelectedCode(a.publicAssetCode);setCentreRequest(n=>n+1);}}>
+            <b>{a.mapNumber}</b><span><strong>{a.title}</strong>
+            <small>{[a.registerLabel || a.registerName,a.serialNumber || a.licenseRegistrationNumber,buildAssetMeta(a)].filter(Boolean).join(" · ")}</small></span>
+          </button>)}
+          {!nearbyResults.length && <p>No matching assets.</p>}
+        </div>
+      </AssetAccessSettingsDialog>}
       {photoViewer&&<LeadPhotoViewerModal assetKey={photoViewer.assetId} title={photoViewer.title} urls={photoViewer.urls} initialIndex={photoViewer.index} onClose={closePhotoViewer}/>}
       {locationDialog?.view==='tracking' && allowTrackingSettings && <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}><AssetTrackingPanel key={locationDialog.asset.id} assetId={locationDialog.asset.id} assetTitle={locationDialog.asset.title}/></AssetAccessSettingsDialog>}
       {locationDialog?.view==='more'&&<AssetAccessSettingsDialog locationLayout title="Location options" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
@@ -1812,7 +1869,7 @@ export default function AssetMapClient() {
             <LocationHistoryIcon/>
             <span><strong>Location history</strong><small>Review saved location records.</small></span>
           </button>}
-          <Link href={buildAssetRegisterHref(locationDialog.asset)} className={cardActions.registerOption}>
+          <Link onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey) rememberMap();}} href={buildAssetRegisterHref(locationDialog.asset)} className={cardActions.registerOption}>
             <RegisterIcon/>
             <span><strong>Open asset register</strong><small>View the full asset details.</small></span>
           </Link>
@@ -1821,7 +1878,7 @@ export default function AssetMapClient() {
           <button type="button" className={choiceStyles.back} onClick={closeLocationDialog}>Cancel</button>
         </footer>
       </AssetAccessSettingsDialog>}
-      {locationDialog?.view==='history' &&<AssetLocationHistoryDialog savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
+      {locationDialog?.view==='history' &&<AssetLocationHistoryDialog onSetUpTracking={allowTrackingSettings && !locationDialog.asset.fixedLocation && !editingAsset?.trackingStatus ? ()=>setLocationDialog({...locationDialog,view:'tracking'}) : undefined} savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
       {locationDialog?.view==='usual' && editingAsset && <AssetUsualSiteControl
         assetTitle={editingAsset.title} key={editingAsset.id} directClose={closeLocationDialog} onSaved={saveUsualSite}
         endpoint={desktop.url(`/api/asset-register/${editingAsset.id}/usual-site`)}

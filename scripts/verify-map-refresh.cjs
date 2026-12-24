@@ -70,7 +70,7 @@ async function main() {
    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.lastCopied=text;}}});
    const layers=new Set();
    window.L={control:{zoom:options=>({addTo(){const controls=document.createElement('div');controls.className='leaflet-bar leaflet-control-zoom';controls.style.cssText='position:absolute;left:.88rem;'+(options.position==='bottomleft'?'bottom':'top')+':.88rem';controls.innerHTML=`<a class="leaflet-control-zoom-in" title="Zoom in" aria-label="Zoom in" href="#">${options.zoomInText}</a><a class="leaflet-control-zoom-out" title="Zoom out" aria-label="Zoom out" href="#">${options.zoomOutText}</a>`;window.fixtureMapElement.append(controls);}})},divIcon:o=>o,layerGroup:()=>({addTo(){return this;},clearLayers(){window.fixtureMapElement.querySelectorAll("[data-test-marker]").forEach(el=>el.remove());}}),
-    map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : element.getAttribute('aria-label')==='Recorded asset locations' ? window.historyMap=element : window.fixtureMapElement=element,{setView(){return this;},on(event,handler){if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({add:()=>p}),unproject:p=>p,panTo(point){window.lastPan=point.join(',');},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
+    map:element=>(element.getAttribute('aria-label')==='Choose asset location on map' ? window.pickerElement=element : element.getAttribute('aria-label')==='Recorded asset locations' ? window.historyMap=element : window.fixtureMapElement=element,{setView(center,zoom){if(element===window.pickerElement)window.pickerView={center,zoom};return this;},on(event,handler){if(element===window.fixtureMapElement&&event==="zoomend")window.zoomMap=handler;if(element===window.pickerElement && event==='click') window.placePin=handler;return this;},off(){return this;},fitBounds(){},getZoom:()=>13,getSize:()=>({y:700}),project:p=>({x:p[1]*(window.scale||10000),y:p[0]*(window.scale||10000),add:()=>p}),unproject:p=>p,panTo(point){window.lastPan=point.join(',');},hasLayer:l=>layers.has(l),removeLayer:l=>layers.delete(l),invalidateSize(){},remove(){}}),
     tileLayer:()=>({addTo(){layers.add(this);return this;},on(){return this;},off(){return this;},redraw(){window.tileRedraws++;}}),
     marker:(point, options)=>{
       const pin=document.createElement('button');
@@ -360,6 +360,15 @@ async function main() {
   await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard]')?.textContent.includes('120 572 km'));
   await page.screenshot({path:'/tmp/map-refresh-desktop.png'});
   assert.equal(await page.$(pane+' [data-tracker-state]'),null);
+  await click('History');
+  await page.waitForSelector('[aria-label="History type"]');
+  await page.$eval('[aria-label="History type"] button:last-child',b=>b.click());
+  await page.waitForSelector('[class*=setupTracking]');
+  assert.equal(await page.$('[aria-label="Delete all tracking history"]'),null);
+  await click('Set up tracking');
+  await page.waitForSelector('[aria-label="Close Asset tracking"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role="dialog"]',{hidden:true});
   const usualRow='[data-location-row="usual"]:enabled';
   const originalPosition=await page.$eval('[data-location-row="current"]',el=>el.textContent);
   await page.click(usualRow);
@@ -635,7 +644,9 @@ async function main() {
       assert.equal(currentWrites.length,before);
       if (answer==='different') {
         await click('Choose on map');
-        await page.waitForFunction(()=>window.placePin);
+        await page.waitForFunction(()=>window.placePin&&window.pickerView?.center[0]===-33);
+        assert.deepEqual(await page.evaluate(()=>window.pickerView),{center:[-33,21],zoom:15});
+        assert(await page.$eval('[role="dialog"]',d=>[...d.querySelectorAll('button')].some(b=>b.textContent==='Save location'&&b.disabled)));
         await page.evaluate(()=>window.placePin({latlng:{lat:-32,lng:22}}));
         await click('Save location');
       } else if(answer==='address'){
@@ -682,6 +693,18 @@ async function main() {
     await page.keyboard.press('Escape');
   }
   assert.equal(currentWrites.length,7);
+  await toggle('Current location');
+  await page.waitForSelector('[data-test-marker="2019 Toyota Hilux"]');
+  await page.evaluate(()=>{window.scale=1;window.zoomMap();});
+  const group='[data-test-marker^="4 assets nearby"]';
+  await page.waitForSelector(group);
+  await page.$eval(group,b=>b.click());
+  await page.waitForSelector('[class*=groupList] button');
+  assert.equal(await page.$$eval('[class*=groupList] button',items=>items.length),4);
+  await click('Pump station');
+  await page.waitForFunction(()=>document.querySelector('article[class*=selectedAssetCard] h2')?.textContent==='Pump station');
+  await page.evaluate(()=>{window.scale=10000;window.zoomMap();});
+  await page.waitForSelector('[data-test-marker="Pump station"]');
   assert.deepEqual(errors,[]);console.log('PASS staged setup, both map views, map pane layout, gallery, pin and list selection, History, Tracking, refresh request, duplicate guard, register update invalidation, usage modes, failure/retry, retained search, tile redraw, storage options and location footer layout');
  } finally {
   if(browser)await browser.close();if(server&&server.exitCode===null){server.kill('SIGTERM');await new Promise(resolve=>server.once('exit',resolve));}

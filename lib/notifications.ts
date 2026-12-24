@@ -107,7 +107,6 @@ type AssetScanNotificationRow = {
 };
 
 type ListHeaderNotificationsInput = {
-  groupDiscovery?: boolean;
   userId: string;
   accountType: AccountRole | string | null | undefined;
   includeCostBudgetNotifications?: boolean;
@@ -722,21 +721,9 @@ async function listPartnerLeadNotifications(userId: string, inboxPath?: string):
   }
 }
 
-async function listOwnerAssetDiscoveryNotifications(userId: string, group = false): Promise<HeaderNotificationItem[]> {
+async function listOwnerAssetDiscoveryNotifications(userId: string): Promise<HeaderNotificationItem[]> {
   try {
     const enquiries = await listPendingAssetDiscoveryEnquiriesForOwner(userId, true);
-    if (group && enquiries.length > 1) {
-      const latest = enquiries[0];
-      return [{
-        id: `asset-discovery-owner:group:${latest.id}:${enquiries.length}`,
-        actionRequired: true, priority: true, category: 'asset_discovery', tone: 'warning',
-        title: `${enquiries.length} Discovery enquiries`,
-        body: 'Review pending enquiries in Manage my assets.',
-        href: '/asset-discovery?view=manage&enquiries=1',
-        createdAtIso: isoFallback(latest.createdAtIso || latest.updatedAtIso),
-      }];
-    }
-
     return enquiries.map((enquiry) => {
       const assetName = `${enquiry.asset.brand} ${enquiry.asset.model}`.trim();
 
@@ -923,7 +910,7 @@ export async function listComputedHeaderNotifications(input: ListHeaderNotificat
           : listOwnerCostBudgetNotifications(input.userId),
         listOpenPartnerNoteNotifications(input.userId),
         listOwnerLeadNotifications(input.userId),
-        listOwnerAssetDiscoveryNotifications(input.userId, input.groupDiscovery),
+        listOwnerAssetDiscoveryNotifications(input.userId),
         listRequesterAssetDiscoveryNotifications(input.userId),
         listMarketplaceSourcingNotifications(input.userId),
         listOwnerRecurringMaintenanceNotifications(input.userId),
@@ -940,7 +927,7 @@ export async function listComputedHeaderNotifications(input: ListHeaderNotificat
               createdAtIso: item.createdAtIso,
             })))
           : Promise.resolve([]),
-        accountType === 'dealer' ? listOwnerAssetDiscoveryNotifications(input.userId, input.groupDiscovery) : Promise.resolve([]),
+        accountType === 'dealer' ? listOwnerAssetDiscoveryNotifications(input.userId) : Promise.resolve([]),
         accountType === 'dealer'
           ? listRequesterAssetDiscoveryNotifications(input.userId)
           : Promise.resolve([]),

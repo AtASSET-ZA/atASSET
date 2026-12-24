@@ -305,7 +305,6 @@ export async function listNotificationInbox(
     userId: input.userId,
     accountType: input.accountType,
     includeCostBudgetNotifications: input.includeCostBudgetNotifications,
-    groupDiscovery: input.viewerKey === `account:${input.userId}`,
     sharedAssetViewerEmail: input.viewerKey === `account:${input.userId}` ? input.email : undefined,
   });
   await syncNotificationSnapshots(stateKey, currentNotifications);

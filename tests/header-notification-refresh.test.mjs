@@ -44,18 +44,17 @@ test('Discovery approval produces a new requester notification linked to the enq
   const [notice]=await list('requester');assert.equal(notice.href,'/asset-discovery?openAsset=asset');assert.equal(notice.title,'Asset enquiry approved');assert.equal(notice.assetDiscoveryEnquiryId,'enquiry');assert.match(notice.id,/asset-discovery-requester:enquiry:approved:/);assert.equal(notice.actionRequired,false);
 });
 
-test('Discovery groups web requests and returns to a single direct action after review',async()=>{
+test('Discovery keeps each pending request independently actionable',async()=>{
   const source=readFileSync(new URL('../lib/notifications.ts',import.meta.url),'utf8');
   const part=source.slice(source.indexOf('async function listOwnerAssetDiscoveryNotifications('), source.indexOf('async function listRequesterAssetDiscoveryNotifications('));
   const code=ts.transpileModule(part,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
   const pending=['a','b'].map(id=>({id,asset:{brand:'Claas',model:'Axion'},updatedAtIso:'2026-12-01'}));
   const list=new Function('listPendingAssetDiscoveryEnquiriesForOwner','isoFallback',code+';return listOwnerAssetDiscoveryNotifications;')(async()=>pending,v=>v);
-  const group=await list('owner',true);
-  assert.equal(group.length,1);
-  assert.equal(group[0].href,'/asset-discovery?view=manage&enquiries=1');
-  assert.equal((await list('owner',false)).length,2);
+  const notices=await list('owner');
+  assert.deepEqual(notices.map(item=>item.assetDiscoveryEnquiryId), ['a','b']);
+  assert.ok(notices.every(item=>item.actionRequired));
   pending.pop();
-  assert.equal((await list('owner',true))[0].assetDiscoveryEnquiryId,'a');
+  assert.equal((await list('owner'))[0].assetDiscoveryEnquiryId,'a');
   pending.pop();
-  assert.deepEqual(await list('owner',true),[]);
+  assert.deepEqual(await list('owner'),[]);
 });

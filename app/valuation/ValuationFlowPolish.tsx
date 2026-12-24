@@ -7,7 +7,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { createBasicTypeSearch } from '../../lib/basic-type-search';
+import { basicAliasLine, createBasicTypeSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
   SALEABILITY_PDF_PLAN_SESSION_KEY,
@@ -558,11 +558,14 @@ export default function ValuationFlowPolish() {
                   key={option.id}
                   type="button"
                   className={`${styles.familyOption} ${option.selected ? styles.familyOptionSelected : ''}`}
+                  aria-label={option.aliases ? option.label : undefined}
+                  aria-describedby={option.aliases ? `${option.id}-aliases` : undefined}
                   aria-pressed={option.selected}
                   onClick={() => selectFamilyOption(option.id)}
                 >
                   <span className={styles.familyOptionCopy}>
                     <strong>{option.label}</strong>
+                    {option.aliases && <small id={`${option.id}-aliases`}>{basicAliasLine(option.label, option.aliases.split('|'), familySearch)}</small>}
                   </span>
                 </button>
               ))}

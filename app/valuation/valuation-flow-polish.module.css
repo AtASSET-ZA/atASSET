@@ -315,10 +315,13 @@
   line-height: 1.28;
 }
 
+.familyOptionCopy small:empty { display: none; }
+
 .familyOptionCopy small {
-  color: #385748;
-  font-size: 0.76rem;
-  font-weight: 640;
+  color: var(--app-text, #385748);
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 550;
   line-height: 1.3;
 }
 

@@ -11,7 +11,7 @@ import advancedStyles from './AdvancedSettings.module.css';
 type Usage={forecast?:{accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};measured?:MeasuredUsage;mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
 const number=(n:number|null)=>n==null?'Not recorded':n.toLocaleString('en-ZA',{maximumFractionDigits:4});
 const labels=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-export default function AssetAverageUsage({assetId,estimates,onClose,onRecord,onEstimates}:{assetId:string;estimates:boolean;onClose:()=>void;onRecord:()=>void;onEstimates:()=>void}) {
+export default function AssetAverageUsage({assetId,estimates,onClose,onBack,onEstimates}:{assetId:string;estimates:boolean;onClose:()=>void;onBack:()=>void;onEstimates:()=>void}) {
   const id=useId(),[usage,setUsage]=useState<Usage|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[success,setSuccess]=useState('');
   const [reading,setReading]=useState(''),[date,setDate]=useState(usageToday()),[daily,setDaily]=useState(''),[days,setDays]=useState([1,2,3,4,5]),[serviceDate,setServiceDate]=useState('');
   const [editing,setEditing]=useState(false),[correction,setCorrection]=useState(false),[setup,setSetup]=useState(false);
@@ -33,7 +33,7 @@ export default function AssetAverageUsage({assetId,estimates,onClose,onRecord,on
   if(!estimates) return <section className={styles.panel} aria-label="Average usage">
     <OwnerForecast metric={usage.metric} busy={busy} settings={usage.forecast} rate={usage.measured}
       meter={active && usage.dailyUsage ? {metric:usage.metric,daily:usage.dailyUsage,days:usage.workingDays,until:''} : undefined}
-      close={onClose} record={onRecord} estimates={onEstimates}
+      close={onClose} back={onBack} estimates={onEstimates}
       save={(plan,id,dismiss,accepted)=>void save(dismiss?'dismissForecast':'forecast',plan,id,accepted)}/>
     {error&&<p className={styles.error} role="alert">{error}</p>}
   </section>;

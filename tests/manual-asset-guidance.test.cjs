@@ -145,3 +145,12 @@ test('new acquisitions and existing assets use the same validation across all ni
     assert.equal(run.validate(),true,choice);
   }
 });
+
+test('matching serial feedback belongs to the same visible identity page as the serial field', () => {
+  const serial = client.indexOf('value={assetDraft.serialNumber}');
+  const warning = client.indexOf('id="matching-register-serial"');
+  assert.ok(serial > 0 && warning > serial);
+  assert.match(client.slice(serial, warning), /aria-describedby=\{serialMatch \? 'matching-register-serial'/);
+  // The paged dialog hides every direct child that lacks the current section.
+  assert.match(client.slice(warning, client.indexOf('>',warning)), /data-details-section="identity"/);
+});

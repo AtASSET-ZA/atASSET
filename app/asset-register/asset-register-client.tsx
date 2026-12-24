@@ -17943,7 +17943,7 @@ export default function AssetRegisterClient({
                         </div>
                       ) : null}
 
-                      {serialMatch && <p id="matching-register-serial" className={styles.serialMatch} role="status">
+                      {serialMatch && <p id="matching-register-serial" data-details-section="identity" className={styles.serialMatch} role="status">
                         <strong>Check the serial number.</strong> {serialMatch.title} already uses this serial or VIN in this register.
                       </p>}
                       {editingAsset && !desktopAccess && assetDraft.sheetDetails.length > 0 && <div className={`${styles.assetTripleGrid} ${updateStyles.compactGrid}`} data-details-section="identity">

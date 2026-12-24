@@ -32,6 +32,7 @@ type AssetMapFilterOption = {
   id: string;
   label: string;
   registerId: string | null;
+  currentValueInclVat?: number;
 };
 
 type AssetMapItem = {
@@ -405,12 +406,28 @@ export async function GET(request: Request) {
       return Date.now() - scannedAt <= 1000 * 60 * 60 * 24 * 30;
     });
 
+    // Register totals include unmapped assets and honour group exclusions.
+    // Never expose a whole register's value through a partial team view.
+    const summaries = new Map(registers.map(register => [register.id, register]));
+    const canViewValues = !disposedOnly && (!workspace.team || workspace.team.grant.permissions.viewValues);
+    const choices = registerBundles
+      .filter(({items}) => !allowedIds || items.some(item => allowedIds.has(item.id)))
+      .map(({register, items}) => ({
+        register,
+        total: canViewValues && (!allowedIds || items.every(item => allowedIds.has(item.id)))
+          ? summaries.get(register.id)?.totalValue : undefined,
+      }));
+    const included = choices.filter(({register}) => summaries.get(register.id)?.includeInCombinedTotals !== false);
+    const combined = canViewValues && choices.length > 0 && included.every(choice => choice.total !== undefined)
+      ? included.reduce((sum, choice) => sum + (choice.total ?? 0), 0) : undefined;
+    const withVat = (value?: number) => value === undefined ? undefined : Math.round(value * 1.15);
     const registerFilters: AssetMapFilterOption[] = [
-      { id: "all", label: "All Assets", registerId: null },
-      ...visibleRegisters.filter(register => !allowedIds || assets.some(asset => asset.registerId === register.id)).map((register) => ({
+      { id: "all", label: "All Assets", registerId: null, currentValueInclVat: withVat(combined) },
+      ...choices.map(({register, total}) => ({
         id: register.id,
         label: register.label,
         registerId: register.id,
+        currentValueInclVat: withVat(total),
       })),
     ];
 

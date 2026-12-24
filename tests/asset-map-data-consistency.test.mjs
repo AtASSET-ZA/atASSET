@@ -139,3 +139,34 @@ test('new map setup saves the base with the pin and rejects stale drafts',()=>fi
  await db.exec('ROLLBACK');
  assert.equal((await db.query('SELECT site FROM asset_usual_locations')).rows[0].site,'Newer site');
 }));
+
+test('map uses register summaries, respects combined exclusions and hides restricted totals', async () => {
+  let team = null;
+  let allowed = null;
+  const {GET} = loadTs('app/api/asset-map/route.ts', {
+    '../../../lib/owner-workspace-access': {
+      resolveOwnerWorkspaceContext: async () => ({ok:true, context:{ownerUserId:'owner', team}}),
+      getWorkspaceAssetIds: async () => allowed,
+    },
+    '../../../lib/asset-registers': {listAssetRegisters: async () => [
+      {id:'farm',totalValue:10000}, {id:'yard',totalValue:3000,includeInCombinedTotals:false},
+    ]},
+    '../../../lib/asset-register-db': {listAssetRegisterItems: async (_,id) =>
+      [1,2].map(n=>({id:id+n,kind:'vehicle',specsJson:{},value:100}))},
+    '../../../lib/asset-tracking': {latestTrackingPositions:async()=>new Map()},
+    '../../../lib/asset-location-history-db': {ensureLocationHistorySchema:async()=>{}},
+    '../../../lib/db': {getDb:()=>({query:async()=>({rows:[]})})},
+    'next/server': {NextResponse:Response},
+  });
+  async function amounts() {
+    const response = await GET(new Request('http://localhost/api/asset-map'));
+    assert.equal(response.status,200);
+    return (await response.json()).registerFilters.map(row=>row.currentValueInclVat);
+  }
+  assert.deepEqual(await amounts(),[11500,11500,3450]);
+  allowed = new Set(['farm1','yard1','yard2']);
+  team = {grant:{permissions:{viewValues:true}}};
+  assert.deepEqual(await amounts(),[undefined,undefined,3450]);
+  team.grant.permissions.viewValues = false;
+  assert.deepEqual(await amounts(),[undefined,undefined,undefined]);
+});

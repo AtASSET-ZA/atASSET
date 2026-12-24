@@ -12,6 +12,19 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* A one-shot highlight for controls that stay mounted after entry. */
+  .entry::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: registerFieldPulse 6s ease-in-out, entryGlow 6s ease-in-out;
+  }
+  @keyframes entryGlow {
+    0%, 100% { box-shadow: none; }
+    8%, 92% { box-shadow: 0 0 0 4px var(--register-field-ring), 0 0 1rem .2rem color-mix(in srgb, var(--register-field-ring) 45%, transparent); }
+  }
   .target[data-register-pulse] {
     animation: registerFieldPulse 6s ease-in-out !important;
   }

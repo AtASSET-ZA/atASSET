@@ -712,3 +712,33 @@
   background: var(--modal-backdrop-color);
 }
 .modal .workEditor { position: relative; z-index: 3; }
+
+.checkResult {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.65rem;
+  min-width:0;
+  padding:.65rem 1rem 1rem;
+  color:var(--app-text,#163b32);
+  background:var(--app-surface,#fff);
+}
+.checkResult button {
+  border:1px solid var(--app-line,#abc2ba);
+  border-radius:.75rem;
+  padding:.6rem .9rem;
+  min-height:2.75rem;
+  font:inherit;
+  font-weight:700;
+  color:inherit;
+  background:transparent;
+  cursor:pointer;
+}
+.checkResult button[aria-pressed=true] { color:white; background:#126248; }
+.checkResult button:nth-child(2)[aria-pressed=true] { background:#a32432; }
+.checkResult label { flex:1 0 100%; min-width:0; font-weight:700; }
+.checkResult textarea, .checkResult input {
+  display:block; box-sizing:border-box; width:100%; margin-top:.45rem; padding:.65rem;
+  color:inherit; background:transparent; border:1px solid var(--app-line,#abc2ba);
+  border-radius:.7rem; font:inherit; font-weight:500;
+}

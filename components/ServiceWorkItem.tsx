@@ -10,7 +10,8 @@ import styles from './DesktopServiceModal.module.css';
 
 export type ServiceWorkDetail = { label: string; parts: MaintenanceWorkPart[] };
 
-export default function ServiceWorkItem({ itemKey, value, description, selected, busy, loadingParts, saveReference, referenceParts, partsError, reloadParts, editor, setEditor, onToggle, onChange, onRemove }: {
+export default function ServiceWorkItem({ children, itemKey, value, description, selected, busy, loadingParts, saveReference, referenceParts, partsError, reloadParts, editor, setEditor, onToggle, onChange, onRemove }: {
+  children?: React.ReactNode;
   itemKey: string; value: ServiceWorkDetail; description?: string; selected: boolean; busy: boolean;
   loadingParts: boolean;
   saveReference?: (key: string, part: MaintenanceWorkPart) => Promise<void>;
@@ -66,6 +67,7 @@ export default function ServiceWorkItem({ itemKey, value, description, selected,
         {onRemove ? <ItemActionButton action="delete" name={value.label} disabled={busy} onClick={onRemove} /> : null}
       </div>
     </div>
+    {!editor && selected && children}
     {editing ? <div data-keyboard-flow className={styles.workEditor} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditor(null); } }}>
       <label className={styles.field}><span>Work item</span><input autoFocus aria-label="Work item name" maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
       <small>For this record</small>

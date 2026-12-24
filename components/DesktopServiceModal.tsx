@@ -1,5 +1,6 @@
 'use client';
 import { completionOptions, completedSnapshot, matchesWork, partKey } from '../lib/completed-work';
+import CheckResult, { type Finding } from './CheckResult';
 import MaintenanceFeedback from './MaintenanceFeedback';
 import { useVisibleRows } from './useVisibleRows';
 import { maintenanceUnit, nextMaintenancePreview } from '../lib/maintenance-units';
@@ -59,6 +60,8 @@ export type DesktopServiceRecord = {
 };
 
 type Props = {
+  uploadFindingPhotos?: (files: File[]) => Promise<string[]>;
+  allowFindingPhotos?: boolean;
   initialOperatorName?: string;
   canUpdateUsage?: boolean;
   checklistEndpoint?: string;
@@ -102,6 +105,8 @@ function serviceAssetDetails(record: DesktopServiceRecord): string {
 }
 
 export default function DesktopServiceModal({
+  uploadFindingPhotos,
+  allowFindingPhotos = false,
   initialOperatorName,
   record,
   canUpdateUsage = true,
@@ -271,7 +276,42 @@ export default function DesktopServiceModal({
       ...parts.flatMap(part=>[part.name,part.partNumber,part.brand]));
   });
 
+  const [findings, setFindings] = useState<Map<string,Finding>>(() => new Map());
+  function updateFinding(label:string, value?:Finding) {
+    setFindings(previous => {
+      const next = new Map(previous);
+      if (value) next.set(label, value);
+      else next.delete(label);
+      return next;
+    });
+  }
+
+  async function attachPhotos(label:string, files:File[]) {
+    const finding = findings.get(label);
+    if (!finding || busy) return;
+    const photos = finding.photos || [];
+    if (files.length + photos.length > 3) { setError('Choose up to three photos per problem.'); return; }
+    setSavingPart(true);
+    setError('');
+    try {
+      if (uploadFindingPhotos) {
+        const urls = await uploadFindingPhotos(files);
+        updateFinding(label,{...finding, photos:[...photos,...urls]});
+        return;
+      }
+      const body = new FormData();
+      body.set('uploadType','photo');
+      files.forEach(file=>body.append('files',file));
+      const response = await fetch('/api/asset-register/uploads',{method:'POST',body});
+      const data = await response.json();
+      if (!response.ok || data.uploads?.length !== files.length) throw Error(data.error || 'Unable to attach photos.');
+      updateFinding(label,{...finding, photos:[...photos,...data.uploads.map((photo:{url:string})=>photo.url)]});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to attach photos.');
+    } finally { setSavingPart(false); }
+  }
   function toggleItem(label: string) {
+    if (selectedItems.includes(label)) updateFinding(label);
     setSelectedItems((current) => current.includes(label)
       ? current.filter((item) => item !== label)
       : [...current, label]);
@@ -294,6 +334,10 @@ export default function DesktopServiceModal({
     if (current === 1 && !selectedItems.length) {
       return 'Select at least one completed item.';
     }
+    if (current === 1 && selectedItems.some(label => {
+      const finding = findings.get(label);
+      return finding?.result === 'problem' && !finding.problem.trim();
+    })) return 'Describe each problem before continuing.';
     if (current === 2) {
       if (!completedAt || !Number.isFinite(new Date(completedAt).getTime())) return `Select the date the ${actionName} was completed.`;
       if (completedAt > today) return 'The completion date cannot be in the future.';
@@ -332,6 +376,10 @@ export default function DesktopServiceModal({
   function showMissingField(current:number, message:string) {
     let field = '';
     if (current===1 && !workEditor) field='[data-work-list]';
+    if (current===1 && message.startsWith('Describe')) {
+      setWorkSearch('');
+      field='textarea[data-finding]:placeholder-shown';
+    }
     if (current===2) field=!completedAt || completedAt>today || !Number.isFinite(new Date(completedAt).getTime())
       ? 'input[aria-label="Completion date"]' : 'input[type=number]';
     if (current===3 && (mode==='serviced' && !inHouse && !company.trim() || !mechanic.trim()))
@@ -374,9 +422,12 @@ export default function DesktopServiceModal({
       snapshots[0].items.push(...fallback.map(option => ({ id: option.id, label: option.label, action: mode as 'checked' | 'serviced' })));
       const maintenanceWork = snapshots.map(work => ({ ...work, items: work.items.map(item => {
         const detail = workDetails[item.label];
-        return { ...item, label: detail?.label || item.label, ...(detail?.parts.length ? { parts: detail.parts } : {}) };
+        const finding = findings.get(item.label);
+        return { ...item, ...(finding?.result === 'problem' ? {...finding, problem:finding.problem.trim()} : finding ? {result:finding.result} : {}), label: detail?.label || item.label, ...(detail?.parts.length ? { parts: detail.parts } : {}) };
       }) }));
-      const workLabels = maintenanceWork.flatMap(work => work.items.map(item => item.label));
+      const workLabels = maintenanceWork.flatMap(work => work.items.map(item => item.label + (item.result === 'good' ? ' (all good)' : '')));
+      const problems = maintenanceWork.flatMap(work => work.items.filter(item => item.result === 'problem')
+        .map(item => 'Problem found — ' + item.label + ' — ' + item.problem?.replace(/[\r\n]+/g,' ')));
       const partNotes = maintenanceWork.flatMap(work => work.items.filter(item => item.parts?.length).map(item => `${item.label} — Parts: ${item.parts!.map(part => `${part.name} (${part.partNumber}${part.brand ? ` · ${part.brand}` : ''})`).join('; ')}`));
       const completedNotes = buildMaintenanceCompletionNote({
           serviceMode: mode,
@@ -385,7 +436,7 @@ export default function DesktopServiceModal({
           repairDetails: '',
           serviceCompany: inHouse ? 'Owner / in-house' : company,
           mechanicName: mechanic,
-          note: partNotes.join('\n'),
+          note: [...problems, ...partNotes].join('\n'),
         });
       if (completedNotes.length > 5000) { setStage(1); setError('This record is too long. Shorten the work notes or split it into separate records.'); return; }
       await onSubmit({
@@ -458,7 +509,7 @@ export default function DesktopServiceModal({
                 <div>
                   <span aria-live="polite">{selectedItems.length} selected</span>
                   <button type="button" disabled={busy || savedChecklist.loading || !!savedChecklist.error || !selectedItems.length}
-                    onClick={() => setSelectedItems([])}>
+                    onClick={() => { setSelectedItems([]); setFindings(new Map()); }}>
                     Clear selection
                   </button>
                 </div>
@@ -485,8 +536,12 @@ export default function DesktopServiceModal({
                     editor={workEditor} setEditor={changeEditor}
                     onToggle={() => toggleItem(option.label)}
                     onChange={detail => { setWorkDetails(current => ({ ...current, [option.label]: detail })); setSelectedItems(current => current.includes(option.label) ? current : [...current, option.label]); }}
-                    onRemove={custom ? () => { setCustomItems(items => items.filter(item => item !== option.label)); setSelectedItems(items => items.filter(item => item !== option.label)); setWorkDetails(current => { const next = { ...current }; delete next[option.label]; return next; }); setWorkEditor(null); } : undefined}
-                  />;
+                    onRemove={custom ? () => { updateFinding(option.label); setCustomItems(items => items.filter(item => item !== option.label)); setSelectedItems(items => items.filter(item => item !== option.label)); setWorkDetails(current => { const next = { ...current }; delete next[option.label]; return next; }); setWorkEditor(null); } : undefined}
+                  >
+                    {mode === 'checked' && <CheckResult label={workDetails[option.label]?.label || option.label}
+                      value={findings.get(option.label)} disabled={busy} change={value=>updateFinding(option.label,value)}
+                      upload={allowFindingPhotos || uploadFindingPhotos ? files=>void attachPhotos(option.label,files) : undefined} />}
+                  </ServiceWorkItem>;
                 })}
               </div>
               <div ref={backgroundRef} className={styles.customWork}>

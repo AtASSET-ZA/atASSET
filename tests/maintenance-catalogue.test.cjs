@@ -114,7 +114,7 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     create table valuation_runs(id bigint primary key,equipment_family_id bigint,specs_json jsonb);
     create table equipment_models(id bigint primary key,equipment_family_id bigint);
     create table owner_app_users(id uuid primary key,display_name text);
-    create table asset_scan_events(id uuid primary key,created_at timestamptz);
+    create table asset_scan_events(id uuid primary key,asset_id uuid,actor_type text,operator_name text,note text,photo_urls jsonb,created_at timestamptz);
     insert into equipment_families values(38,'tractors','Tractors',1);
     insert into asset_register_items values('${assetId}','${owner}','Test tractor','tractor',100,'{}',38,1);`);
   const asset = { id: assetId, title: 'Test tractor', userId: owner, kind: 'tractor', hours: 100, equipmentFamilyId: 38, sectorId: 1, specsJson: {} };
@@ -130,6 +130,7 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
   });
   try {
     const work = JSON.parse(JSON.stringify([shared.buildMaintenanceWorkSnapshot(get({equipmentFamilyId:38}), 'checked', ['Oil filter'])]));
+    work[0].items=[{id:'oil_filter',label:'Oil filter checked for leaks',action:'checked',result:'problem',problem:'Seal leaking'}];
     const input = { assetId, maintenanceType: 'checkup', sourceScanEventId: '22222222-2222-4222-8222-222222222222', completedNotes: 'Checked\nChecked items: Oil filter', completedBy: 'Tester', maintenanceWork: work };
     const first = await mod.recordStandaloneAssetMaintenanceCompletion(owner, input);
     assert.deepEqual(first.maintenanceWork, work);
@@ -173,6 +174,9 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     assert.deepEqual((await pg.query('SELECT routing FROM maintenance_schedule_routes WHERE record_id=$1',[result.nextRecord.id])).rows[0].routing,routing);
     const again = await mod.completeAssetMaintenanceRecord(owner, scheduledId, { maintenanceWork: [], continueSchedule: false });
     assert.deepEqual(again.completed.maintenanceWork, work);
+    const issues = (await pg.query("SELECT note FROM asset_scan_events WHERE asset_id=$1 AND note LIKE 'Notes/Problems:%'",[assetId])).rows;
+    assert.equal(issues.length,2,'one issue per actual completion, none for retries');
+    assert.ok(issues.every(issue=>issue.note.includes('Seal leaking')));
     assert.equal((await pg.query('select count(*)::int as n from asset_maintenance_records where generated_from_maintenance_id=$1', [scheduledId])).rows[0].n, 1);
     // The owner sees a redacted route. Editing dates must preserve private dealer reminders.
     const dealerRoute = {manager:'dealer',dealerId:'dealer',dealerManaged:true,dealerStaffId:'tech',email:'custom',address:'tech@example.test'};
@@ -638,4 +642,28 @@ test('completion suggestions respect explicit power and attached implements',()=
   assert.ok(labels('diesel').includes('Fuel filter replaced'));
   assert.ok(!labels('diesel').includes('Spark plugs replaced'));
   assert.ok(!completed.completionOptions(get(basic('plough')),'serviced').some(i=>/Engine oil/.test(i.label)));
+});
+
+test('checkup findings retain only validated results and internal photo references',()=>{
+  const snapshot=completed.completedSnapshot(get(basic('compact_tractor')),'checked',['Oil filter checked for leaks']);
+  const validate=patch=>shared.validateMaintenanceWork([{...snapshot,items:[{...snapshot.items[0],...patch}]}])[0].items[0];
+  const finding={result:'problem',problem:'Seal leaking',photos:['/api/asset-register/uploads/11111111-1111-4111-8111-111111111111']};
+  assert.deepEqual(validate(finding),{...snapshot.items[0],...finding});
+  assert.deepEqual(validate({...finding,result:'good'}),{...snapshot.items[0],result:'good'});
+  assert.throws(()=>validate({...finding,problem:'  '}));
+  assert.throws(()=>validate({...finding,photos:['https://example.test/photo.jpg']}));
+  assert.throws(()=>validate({result:'unknown'}));
+});
+
+test('tractor running gear and baler models narrow down actions',()=>{
+  const tractor=get(basic('compact_tractor'));
+  const labels=(checklist,mode='serviced')=>completed.completionOptions(checklist,mode).map(i=>i.label);
+  assert.ok(!labels(tractor).includes('Tracks replaced'));
+  const crawler=get({...basic('compact_tractor'),specsJson:{...basic('compact_tractor').specsJson,drive_type:'Tracked'}});
+  assert.ok(labels(crawler).includes('Tracks replaced'));
+  assert.ok(!labels(crawler).includes('Tyres replaced'));
+  assert.ok(!labels(tractor,'checked').includes('Operation checked'));
+  const baler=get({maintenanceIdentity:seed.families.find(f=>f.profileKey==='baler'),assetTitle:'2013 Claas Rollant 340'});
+  assert.ok(labels(baler).includes('Net wrapping unit serviced'));
+  assert.ok(!labels(baler).includes('Knotters serviced'));
 });

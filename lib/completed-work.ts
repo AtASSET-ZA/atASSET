@@ -82,7 +82,15 @@ const service:Record<string,string[]> = {
 };
 const checks:Record<string,string> = {
   inspection_visible_damage:'Checked for visible damage and loose parts',
-  inspection_safe_operation:'Operation checked',
+  inspection_safe_operation:'Checked for faults during use',
+  brakes:'Brakes checked for proper stopping',
+  steering:'Steering checked for excess play',
+  battery:'Battery and terminals checked for damage',
+  air_filter:'Air filter checked',
+  pto_guards:'PTO guards checked for damage',
+  drive_belts_and_chains:'Drive belts and chains checked for wear',
+  pickup_tines:'Pickup tines checked for damage', rollers:'Rollers checked for wear',
+  fasteners:'Fasteners checked for looseness', bale_chamber:'Bale chamber checked for damage',
   inspection_lights:'Lights, indicators and reflectors checked, where fitted',
   inspection_horn:'Horn and warning devices checked, where fitted',
   inspection_visibility:'Mirrors and visibility checked, where fitted',
@@ -149,7 +157,38 @@ export function completionOptions(c:MaintenanceChecklist,mode:Mode):Choice[] {
     if (c.power==='diesel' && /^spark_plug/.test(id)) return;
     const component=components.get(id);
     if (!component && !checks[id]) { add(option); return; }
+    const inspecting = mode === 'checked';
+    if (id === 'tyres_or_tracks') {
+      const gear = c.runningGear ?? (c.profileKey === 'tractors' ? 'wheels' : undefined);
+      if (gear) {
+        if (inspecting) add({...option,label:gear === 'tracks' ? 'Track tension and wear checked' : 'Tyre pressure and wear checked'});
+        else if (gear === 'tracks') add({...option,id:id+'__work_1',label:'Tracks replaced'});
+        else {
+          add({...option,label:'Tyres replaced'});
+          add({...option,id:id+'__work_2',label:'Tyre pressure adjusted'});
+        }
+        return;
+      }
+    }
     const names=actions(id,component?.label??option.label,mode);
+    if (id === 'inspection_safe_operation') {
+      if (['tractors','articulated_tractor'].includes(c.profileKey)) names[0]='Hydraulic lift checked for smooth movement, where fitted';
+      else if (c.profileKey.includes('baler')) names[0]='Bale formation and release checked';
+      else if (road.has(c.profileKey)) names[0]='Checked for warning lights with the engine running';
+      else if (c.profileKey.includes('pump')) names[0]='Pump checked for unusual noise and vibration';
+      else if (c.profileKey==='generators') names[0]='Generator output checked under load';
+      else if (c.profileKey.includes('trailer')) names[0]='Coupling checked for secure attachment';
+    }
+    if (c.profileKey==='baler' && c.family.balerType && id==='knotters_or_net_wrap_mechanism') {
+      if (c.family.balerType==='round') {
+        if (inspecting) add({...option,label:'Net or twine feed checked'});
+        else {
+          add({...option,id:id+'__work_1',label:'Net wrapping unit serviced'});
+          add({...option,id:id+'__work_2',label:'Twine unit serviced'});
+        }
+      } else add({...option,label:inspecting?'Knotters checked for wear':'Knotters serviced'});
+      return;
+    }
     if (mode==='serviced' && id==='brakes' && road.has(c.profileKey)) names.push('Brake pads replaced');
     names.forEach((label,index)=>add({...option,id:index?id+'__work_'+index:id,label}));
   }

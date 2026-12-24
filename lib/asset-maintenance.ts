@@ -1681,6 +1681,34 @@ async function confirmMaintenanceMeterReading(client: PoolClient,userId:string,a
   await client.query('UPDATE public.asset_register_items SET hours=$3,updated_at=now() WHERE id=$1 AND user_id=$2',[assetId,userId,actual]);
 }
 
+// One resolvable problem per finding. Run only on first completion, inside the
+// same transaction. A QR event already carries its own Notes/Problems entry.
+async function recordCheckupFindings(client:PoolClient, record:AssetMaintenanceRecord) {
+  if (record.maintenanceType !== 'checkup') return;
+  const problems = record.maintenanceWork?.flatMap(work => work.items.filter(item =>
+    item.action === 'checked' && item.result === 'problem' && item.problem)) ?? [];
+  if (!problems.length) return;
+  if (record.sourceScanEventId) {
+    const existing = await client.query("SELECT id FROM public.asset_scan_events WHERE id=$1::uuid AND asset_id=$2::uuid AND note ILIKE '%Notes/Problems:%'", [record.sourceScanEventId, record.assetId]);
+    if (existing.rows.length) return;
+  }
+  for (const item of problems) {
+    const photos = item.photos ?? [];
+    for (const url of photos) {
+      const id = url.split('/').pop()!;
+      const upload = await client.query(id.startsWith('bkt-')
+        ? "SELECT 1 FROM public.asset_register_bucket_uploads WHERE id=$1 AND user_id=$2 AND upload_category='photo' AND storage_state='ready'"
+        : "SELECT 1 FROM public.asset_register_uploads WHERE id::text=$1 AND user_id=$2 AND upload_category='photo'",
+        [id, record.userId]);
+      if (!upload.rows.length) throw Error('This photo is unavailable. Please attach it again.');
+    }
+    await client.query(`INSERT INTO public.asset_scan_events
+      (id, asset_id, actor_type, operator_name, note, photo_urls, created_at)
+      VALUES (gen_random_uuid(),$1::uuid,'owner_session',$2,$3,$4::jsonb,now())`,
+      [record.assetId, record.completedBy, 'Notes/Problems: Checkup — ' + item.label + ' — ' + item.problem, JSON.stringify(photos)]);
+  }
+}
+
 export async function recordStandaloneAssetMaintenanceCompletion(
   userId: string,
   input: AssetMaintenanceStandaloneCompletionInput,
@@ -1833,6 +1861,7 @@ export async function recordStandaloneAssetMaintenanceCompletion(
       throw new Error('MAINTENANCE_NOT_FOUND');
     }
 
+    if (result.rows[0]?.id) await recordCheckupFindings(client,record);
     await options.after?.(client,record);
     await client.query('commit');
     return record;
@@ -2549,6 +2578,7 @@ export async function completeAssetMaintenanceRecord(
       await client.query('commit');
       return {completed,nextRecord};
     }
+    await recordCheckupFindings(client,completed);
     const nextRecord = await createNextRecurringRecord(client, userId, completed);
     await guard.after?.(client, completed);
     if (input.offlineEventId) await client.query('insert into public.app_offline_completions (user_id, maintenance_id, event_id) values ($1,$2::uuid,$3) on conflict do nothing', [userId, maintenanceId, input.offlineEventId]);

@@ -4130,10 +4130,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       return;
     }
 
-    let replacementParts: ReturnType<typeof splitReplacementTotal> | null = null;
+    let replacementParts: (ReturnType<typeof splitReplacementTotal> & { basic_price_source: PriceSource }) | null = null;
     if (basicEstimateActive) {
       try {
-        replacementParts = splitReplacementTotal(priceExVat, basicExtraReplacementPriceExVat ?? 0);
+        replacementParts = {
+          ...splitReplacementTotal(priceExVat, basicExtraReplacementPriceExVat ?? 0),
+          basic_price_source: source,
+        };
       } catch (error) {
         setError(error instanceof Error ? error.message : 'Invalid replacement price.');
         return;
@@ -4156,7 +4159,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           equipmentModelId: selectedGenericModel?.id ?? null,
           typedModelName: submittedGenericModelName,
           saveModelCandidate: shouldSaveGenericModelCandidate,
-          specsJson: { ...enrichedSpecsJson, ...replacementParts, ...(basicEstimateActive ? { basic_price_source: source } : {}) },
+          specsJson: { ...enrichedSpecsJson, ...replacementParts },
           year: calculationYear,
           yearModelUnknown,
           usageAmount: usageNumber,

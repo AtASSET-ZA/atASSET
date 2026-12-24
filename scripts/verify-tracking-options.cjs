@@ -93,6 +93,12 @@ return <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTit
         await page.waitForFunction(() => document.querySelector('[data-website-canvas]')?.dataset.websiteScale === '1.06');
         await page.waitForSelector(selector, {visible:true});
         await page.evaluate(() => document.fonts.ready);
+        // The scale attribute can already be 106% while the new viewport is still settling.
+        await page.waitForFunction(selector => {
+          const card = document.querySelector(selector);
+          return card && !card.closest('[role="dialog"]').getAnimations({subtree:true}).some(a =>
+            a.playState === "running" && a.effect?.getTiming().iterations !== Infinity);
+        }, {}, selector);
         const problems = await page.$$eval(selector, (cards, width) => cards.flatMap(card => {
           const box = card.getBoundingClientRect();
           const issues = [];

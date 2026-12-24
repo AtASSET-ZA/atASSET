@@ -9,6 +9,8 @@ import LeadPhotoViewerModal from '../../components/LeadPhotoViewerModal';
 import pulse from '../../components/asset-register/RegisterFieldPulse.module.css';
 import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
 import AssetMapAssetDialog from '../../components/asset-register/AssetMapAssetDialog';
+import locationStyles from '../../components/AssetLocationEditor.module.css';
+import choiceStyles from '../../components/asset-register/AssetChoiceCards.module.css';
 import AssetLocationEditor from '../../components/AssetLocationEditor';
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
 import AssetLocationHistoryDialog from '../../components/asset-register/AssetLocationHistoryDialog';
@@ -319,10 +321,6 @@ function MapIcon({ className }: IconProps) {
       />
     </svg>
   );
-}
-
-function LocationOptionArrow() {
-  return <span className={cardActions.optionArrow} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>;
 }
 
 function CloseIcon({ className }: IconProps) {
@@ -1767,21 +1765,23 @@ export default function AssetMapClient() {
       {photoViewer&&<LeadPhotoViewerModal assetKey={photoViewer.assetId} title={photoViewer.title} urls={photoViewer.urls} initialIndex={photoViewer.index} onClose={closePhotoViewer}/>}
       {locationDialog?.view==='tracking' && allowTrackingSettings && <AssetAccessSettingsDialog locationLayout title="Asset tracking" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}><AssetTrackingPanel key={locationDialog.asset.id} assetId={locationDialog.asset.id} assetTitle={locationDialog.asset.title}/></AssetAccessSettingsDialog>}
       {locationDialog?.view==='more'&&<AssetAccessSettingsDialog locationLayout title="Location options" assetTitle={locationDialog.asset.title} onClose={closeLocationDialog}>
-        <div className={cardActions.options} data-location-options>
+        <div className={`${locationStyles.mapCards} ${cardActions.options}`} data-location-options>
           {!locationDialog.asset.fixedLocation && <a href={buildGoogleMapsHref(locationDialog.asset)||'#'} target="_blank" rel="noreferrer">
-            <span className={cardActions.optionIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m21 3-6.5 18-3.8-7.7L3 9.5 21 3Z"/><path d="m10.7 13.3 4-4"/></svg></span>
-            <span className={cardActions.optionText}><strong>Open Google Maps</strong><small>{showUsual ? 'View the usual location' : 'View this saved position'}</small></span>
-            <LocationOptionArrow/>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m21 3-6.5 18-3.8-7.7L3 9.5 21 3Z"/><path d="m10.7 13.3 4-4"/></svg>
+            <span><strong>Open Google Maps</strong><small>{showUsual ? 'View the usual location in Google Maps.' : 'View the saved pin in Google Maps.'}</small></span>
           </a>}
           {locationDialog.asset.fixedLocation && (locationDialog.asset.hasSavedPins || showPastRoutes) && !desktop.workspace && <button type="button" onClick={()=>setLocationDialog({...locationDialog,view:'history'})}>
-            <span className={cardActions.optionIcon}><LocationHistoryIcon/></span><span className={cardActions.optionText}><strong>Location history</strong><small>Review saved location records</small></span><LocationOptionArrow/>
+            <LocationHistoryIcon/>
+            <span><strong>Location history</strong><small>Review saved location records.</small></span>
           </button>}
-          <Link href={buildAssetRegisterHref(locationDialog.asset)}>
-            <span className={cardActions.optionIcon} aria-hidden="true"><RegisterIcon/></span>
-            <span className={cardActions.optionText}><strong>Open asset register</strong><small>View the full asset details</small></span>
-            <LocationOptionArrow/>
+          <Link href={buildAssetRegisterHref(locationDialog.asset)} className={cardActions.registerOption}>
+            <RegisterIcon/>
+            <span><strong>Open asset register</strong><small>View the full asset details.</small></span>
           </Link>
         </div>
+        <footer className={locationStyles.footer}>
+          <button type="button" className={choiceStyles.back} onClick={closeLocationDialog}>Cancel</button>
+        </footer>
       </AssetAccessSettingsDialog>}
       {locationDialog?.view==='history' &&<AssetLocationHistoryDialog savedPinsOnly={locationDialog.asset.fixedLocation && !showPastRoutes} initialTab={locationDialog.asset.fixedLocation ? (locationDialog.asset.hasSavedPins ? 'observations' : 'movement') : undefined} assetId={locationDialog.asset.id} title={locationDialog.asset.title} onClose={closeLocationDialog}/>}
       {locationDialog?.view==='usual' && editingAsset && <AssetUsualSiteControl

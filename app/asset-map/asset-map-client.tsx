@@ -1560,7 +1560,7 @@ export default function AssetMapClient() {
     selectedRegisterId,
   );
   const filterButtonLabel = selectedRegisterId !== ALL_REGISTER_FILTER_ID || search.trim()
-    ? `${visibleAssets.length} filtered`
+    ? `${visibleAssets.length + storage.count} filtered`
     : 'Filters';
   const exportFilterLabel = findRegisterFilterLabel(
     registerFilters,

@@ -56,7 +56,7 @@ const archivedTrailer = {
 };
 
 (async()=>{const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true,pipe:true});try{const page=await browser.newPage();await page.setCacheEnabled(false);const errors=[];let failPhoto=false;page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);let consent=false;
-let pinned = false;
+let pinned = false, archiveFailure = false;
 page.on('request',r=>{
 if(r.url().endsWith('/api/asset-discovery/pins')) {
   const body = JSON.parse(r.postData());
@@ -64,6 +64,7 @@ if(r.url().endsWith('/api/asset-discovery/pins')) {
   pinned = body.pinned;
   return r.respond({contentType:'application/json',body:'{"ok":true}'});
 }
+if(archiveFailure && r.url().includes('archiveId=trailer')) return r.respond({status:503,body:'Unavailable'});
 if(r.url().includes('archiveId=trailer')) return r.respond({contentType:'application/json',body:JSON.stringify({ok:true,archive:consent?{
   imageUrls:['/original.png','/second.png'],phone:'082 123 4567',number:'27821234567',email:'sales@example.com',
 }:null})});
@@ -158,8 +159,13 @@ assert(archived.fits && !archived.hasMedia && !archived.hasListing);
 await page.keyboard.press('Escape');
 await page.waitForSelector('#recent-advert-trailer',{hidden:true});
 consent=true;
+archiveFailure=true;
 await page.click('button[aria-controls="recent-advert-trailer"]');
 const archivePanel='#recent-advert-trailer';
+await page.waitForSelector(archivePanel+' [role="status"] button');
+assert.equal(await page.$(archivePanel+' a[href^="tel:"]'),null);
+archiveFailure=false;
+await page.click(archivePanel+' [role="status"] button');
 await page.waitForSelector(archivePanel+' a[href="tel:+27821234567"]');
 assert(await page.$(archivePanel+' a[href="mailto:sales@example.com"]'));
 assert(await page.$(archivePanel+' a[href^="https://wa.me/27821234567?"]'));

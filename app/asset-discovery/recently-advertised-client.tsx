@@ -251,6 +251,7 @@ export default function RecentlyAdvertisedClient({
   const [advertiserIdentityVisible, setAdvertiserIdentityVisible] = useState(false);
   const [archive, setArchive] = useState<Awaited<ReturnType<typeof readSharedArchive>>>(null);
   const [archiveLoaded, setArchiveLoaded] = useState(false);
+  const [archiveAttempt, retryArchive] = useState(0);
   const [archiveFailed, setArchiveFailed] = useState(false);
   const [expandedAdvertId, setExpandedAdvertId] = useState<string | null>(null);
   const [sourcingLoadingId, setSourcingLoadingId] = useState<string | null>(null);
@@ -466,6 +467,7 @@ export default function RecentlyAdvertisedClient({
   useEffect(() => {
     if (!selectedAdvert || selectedAdvert.status === "available" || !advertiserIdentityVisible || contactAccess !== "allowed") return;
     const controller = new AbortController();
+    setArchiveFailed(false);
     const params = new URLSearchParams({ archiveId: selectedAdvert.id });
     fetch(`/api/asset-discovery/recently-advertised?${params}`, {
       cache: "no-store", credentials: "include", signal: controller.signal,
@@ -480,7 +482,7 @@ export default function RecentlyAdvertisedClient({
       if (!controller.signal.aborted) setArchiveFailed(true);
     });
     return () => controller.abort();
-  }, [selectedAdvert, advertiserIdentityVisible, contactAccess]);
+  }, [selectedAdvert, advertiserIdentityVisible, contactAccess, archiveAttempt]);
 
   function renderExpanded(advert: RecentAdvert) {
     const archived = advert.status !== "available";
@@ -523,6 +525,7 @@ export default function RecentlyAdvertisedClient({
                 {archived && <span className={detailStyles.archiveLabel}>Advertised price</span>}
                 <strong className={detailStyles.price}>{price} <small>excl. VAT</small></strong>
               </div>}
+              {archived && !price && <span className={detailStyles.archiveLabel}>Price unavailable</span>}
               {!archived && !isLiveAdvert && renderStatus(advert)}
             </div>
             {!archived && facts}
@@ -555,10 +558,12 @@ export default function RecentlyAdvertisedClient({
                 </time></strong>
               </div>
             </div>}
+            {archived && advertiserIdentityVisible && contactAccess === "allowed" && !archiveLoaded && !archiveFailed &&
+              <p role="status" className={detailStyles.contactNote}>Checking shared photos and contact details…</p>}
             {archived && archiveLoaded && !hasPhotos && !direct && (
               <p className={detailStyles.contactNote}>Original photos and contact details are unavailable for this advert.</p>
             )}
-            {archived && archiveFailed && <p role="status" className={detailStyles.contactNote}>Couldn’t load shared photos and contact details. Reopen the advert to retry.</p>}
+            {archived && archiveFailed && <p role="status" className={detailStyles.contactNote}>Couldn’t load shared photos and contact details. <button type="button" className={styles.resetResults} onClick={()=>retryArchive(n=>n+1)}>Retry</button></p>}
             {direct && <p className={detailStyles.contactNote}>Ask the advertiser about similar equipment.</p>}
             {!direct && contactNote && <p className={detailStyles.contactNote} id={contactNoteId}>{contactNote}</p>}
             <div className={detailStyles.actions}>

@@ -800,3 +800,23 @@
   color: var(--app-text, #23473f);
   opacity: .82;
 }
+
+.completion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem;
+  padding: .9rem 1rem;
+  border: 1px solid #e7ca91;
+  border-radius: 1rem;
+  background: #fff7e7;
+  color: #633f0b;
+  line-height: 1.45;
+}
+.completion > div { flex: 1 1 20rem; font-size: .93rem; }
+.completion strong { font-weight: 800; }
+.manage .addOptions[data-missing] {
+  background: #fff7e7;
+  color: #724706;
+  border-color: #b17d2b;
+}

@@ -256,14 +256,16 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
   const { assets, participationEnabled: enabled, enquiries } = data;
   const shown = (a: Asset) => enabled && a.visible;
   const count = assets.filter(shown).length;
+  const missing = (a: Asset) => shown(a) && !a.interests.length;
   const terms = tokens(query, data.aliases ?? {});
   const rows = assets
-    .filter(a => !filter || shown(a) === (filter === "visible"))
+    .filter(a => filter === "missing" ? missing(a) : !filter || shown(a) === (filter === "visible"))
     .map(a => ({a, score: relevance(terms,a.type,a.model,
       [title(a),a.type,a.brand,a.model,a.year,a.usage,a.condition,a.province,...a.interests])}))
     .filter(row => row.score >= 0)
     .sort((a,b) => b.score-a.score)
     .map(row => row.a);
+  const incomplete = rows.filter(missing);
   function toggle(ids: string[], visible: boolean) {
     if (!enabled && visible) {
       setPanel({ kind: "enable" });
@@ -396,6 +398,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
             { value: "", label: "All visibility" },
             { value: "visible", label: "Visible" },
             { value: "hidden", label: "Hidden" },
+            { value: "missing", label: "Missing options" },
           ]}
         />
         <button
@@ -415,6 +418,18 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           <SettingsIcon /> Settings
         </button>
       </div>
+      {incomplete.length > 0 && ids.length === 0 && (
+        <aside className={s.completion} aria-label="Open to preferences">
+          <div>
+            <strong>{incomplete.length} visible {incomplete.length === 1 ? "asset has" : "assets have"} no “Open to” options</strong>
+            <div>Let others know which enquiries you welcome. This is optional.</div>
+          </div>
+          {filter !== "missing" && <button type="button" className={s.action} onClick={() => filterBy("missing")}>Review assets</button>}
+          <button type="button" className={s.primary} onClick={() => openSettings(incomplete, true)}>
+            Set options for {incomplete.length}
+          </button>
+        </aside>
+      )}
       {showSettings && (
         <DiscoverySettingsModal
           enabled={enabled}
@@ -452,9 +467,11 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
             ? "No eligible machinery or equipment in your Asset Register."
             : query.trim()
               ? "No assets match your search. Try fewer words or clear the filters."
-              : filter === "hidden"
-                ? "None of your assets are hidden from Discovery."
-                : "None of your assets are visible in Discovery."}
+              : filter === "missing"
+                ? "No visible assets are missing Open to options."
+                : filter === "hidden"
+                  ? "None of your assets are hidden from Discovery."
+                  : "None of your assets are visible in Discovery."}
           {assets.length > 0 && <button type="button" onClick={() => { setQuery(""); filterBy(""); }}>Clear filters</button>}
         </p>
       )}
@@ -481,6 +498,7 @@ export default function ManageAssets({ compact = false }: { compact?: boolean })
           <div>
             <button
               type="button"
+              data-missing={missing(a) || undefined}
               className={a.interests.length ? s.editTags : s.addOptions}
               aria-label={
                 (a.interests.length

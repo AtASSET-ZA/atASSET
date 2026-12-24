@@ -437,88 +437,88 @@ function buildMarketplaceListingTitle(row: MarketplaceAssetRow, fallbackTitle?: 
 }
 
 
-async function createMarketplaceListingSnapshot(row: MarketplaceAssetRow): Promise<void> {
-  try {
-    const db = getDb();
-    const assetId = asText(row.id);
-    const userId = asText(row.user_id);
-    const { brandName, modelName } = deriveBrandAndModel(row);
-    const rawTitle = asText(pick(row, ['title', 'name', 'asset_name'])) || `${brandName} ${modelName}`.trim() || 'atASSET listing';
-    const title = buildMarketplaceListingTitle(row, rawTitle);
-    const imageUrls = buildPhotoList(row);
-    const existingSpecs = row.registerAsset?.specsJson ?? pickJsonObject(row.specs_json);
-    const basicCatalogue = pickJsonObject(existingSpecs.basic_catalogue);
-    const basicProfile = pickJsonObject(existingSpecs.basic_usage_profile);
-    const basicSector = basicProfile.sectorKey ?? pickJsonObject(basicCatalogue.usageProfile).sectorKey;
-    const details = marketplaceDetails(row, false);
-    const description = asText(row.marketplace_notes);
+async function createMarketplaceListingSnapshot(
+  row: MarketplaceAssetRow,
+  db: Pick<import('pg').PoolClient, 'query'> = getDb(),
+): Promise<void> {
+  const assetId = asText(row.id);
+  const userId = asText(row.user_id);
+  const { brandName, modelName } = deriveBrandAndModel(row);
+  const rawTitle = asText(pick(row, ['title', 'name', 'asset_name'])) || `${brandName} ${modelName}`.trim() || 'atASSET listing';
+  const title = buildMarketplaceListingTitle(row, rawTitle);
+  const imageUrls = buildPhotoList(row);
+  const primary = asText(row.primary_image_url);
+  if (!imageUrls.length && primary) imageUrls.push(primary);
+  const existingSpecs = row.registerAsset?.specsJson ?? pickJsonObject(row.specs_json);
+  const basicCatalogue = pickJsonObject(existingSpecs.basic_catalogue);
+  const basicProfile = pickJsonObject(existingSpecs.basic_usage_profile);
+  const basicSector = basicProfile.sectorKey ?? pickJsonObject(basicCatalogue.usageProfile).sectorKey;
+  const details = marketplaceDetails(row, false);
+  const description = asText(row.marketplace_notes);
 
-    if (!assetId || !userId || !title) {
-      return;
-    }
-
-    await db.query(
-      `
-        with previous_advert as (
-          update marketplace_listings
-          set status = 'withdrawn', withdrawn_at = coalesce(withdrawn_at, now()), updated_at = now()
-          where user_id = $1 and asset_register_item_id = $2::uuid and status = 'live'
-        )
-        insert into marketplace_listings (
-          user_id, asset_register_item_id, status, title, description, asking_price_ex_vat,
-          province, area, seller_name, seller_company, seller_phone, seller_email,
-          primary_image_url, image_urls, published_at, sector_id, equipment_family_id,
-          brand_id, equipment_model_id, brand_name_snapshot, model_name_raw,
-          normalized_model_name, specs_json, created_at, updated_at
-        )
-        values (
-          $1, $2::uuid, 'live', $3, $4, $5, $6, $7, $8, nullif($9, ''), $10, nullif($11, ''),
-          $12, $13::jsonb, coalesce((select marketplace_published_at from asset_register_items where id = $2::uuid), now()), $14, $15, $16, $17, $18, $19, $20, $21::jsonb, now(), now()
-        )
-      `,
-      [
-        userId,
-        assetId,
-        title,
-        description,
-        Math.round(asNumber(pick(row, ['marketplace_price_ex_vat', 'selected_value_ex_vat', 'value']), 0)),
-        asText(pick(row, ['marketplace_province'])) || asText(row.profile_province) || null,
-        asText(pick(row, ['marketplace_area'])) || asText(row.profile_location) || asText(row.profile_town_city) || null,
-        asText(pick(row, ['marketplace_seller_name'])) || asText(row.profile_name) || asText(row.profile_business_name) || 'atASSET seller',
-        asText(pick(row, ['marketplace_seller_company'])) || asText(row.profile_business_name),
-        asText(pick(row, ['seller_phone'])) || asText(row.profile_phone),
-        asText(pick(row, ['marketplace_seller_email'])) || asText(row.profile_email),
-        imageUrls[0] ?? '',
-        JSON.stringify(imageUrls),
-        pick(row, ['sector_id']),
-        pick(row, ['equipment_family_id']),
-        pick(row, ['brand_id']),
-        pick(row, ['equipment_model_id']),
-        brandName,
-        modelName,
-        normalizeListingModelName(modelName),
-        JSON.stringify({
-          ...(basicAssetFamily(existingSpecs) ? {
-            basic_catalogue_release: existingSpecs.basic_catalogue_release,
-            basic_catalogue: { familyKey: basicCatalogue.familyKey },
-            basic_usage_profile: { sectorKey: basicSector },
-            basic_usage_basis: existingSpecs.basic_usage_basis,
-          } : {}),
-          sectorKey: row.equipment_sector_key ?? existingSpecs.sectorKey ?? existingSpecs.sector_key,
-          sectorLabel: row.equipment_sector_label ?? existingSpecs.sectorLabel ?? existingSpecs.sector_label,
-          marketplaceFactsVersion: 1,
-          yearModel: details.year,
-          usageAmount: details.usageAmount,
-          usageUnit: details.usageUnit,
-          conditionLabel: details.condition,
-          familyLabel: details.familyLabel,
-          marketplaceAdBrand: pick(row, ['marketplace_ad_brand']) ?? undefined,
-        }),
-      ],
-    );
-  } catch (error) {
-    console.error('marketplace listing snapshot sync failed', error);
+  if (!assetId || !userId || !title) {
+    throw new Error('MARKETPLACE_PUBLISH_FAILED');
   }
+
+  await db.query(
+    `
+      with previous_advert as (
+        update marketplace_listings
+        set status = 'withdrawn', withdrawn_at = coalesce(withdrawn_at, now()), updated_at = now()
+        where user_id = $1 and asset_register_item_id = $2::uuid and status = 'live'
+      )
+      insert into marketplace_listings (
+        user_id, asset_register_item_id, status, title, description, asking_price_ex_vat,
+        province, area, seller_name, seller_company, seller_phone, seller_email,
+        primary_image_url, image_urls, published_at, sector_id, equipment_family_id,
+        brand_id, equipment_model_id, brand_name_snapshot, model_name_raw,
+        normalized_model_name, specs_json, created_at, updated_at
+      )
+      values (
+        $1, $2::uuid, 'live', $3, $4, $5, $6, $7, $8, nullif($9, ''), $10, nullif($11, ''),
+        $12, $13::jsonb, coalesce((select marketplace_published_at from asset_register_items where id = $2::uuid), now()), $14, $15, $16, $17, $18, $19, $20, $21::jsonb, now(), now()
+      )
+    `,
+    [
+      userId,
+      assetId,
+      title,
+      description,
+      Math.round(asNumber(pick(row, ['marketplace_price_ex_vat', 'selected_value_ex_vat', 'value']), 0)),
+      asText(pick(row, ['marketplace_province'])) || asText(row.profile_province) || null,
+      asText(pick(row, ['marketplace_area'])) || asText(row.profile_location) || asText(row.profile_town_city) || null,
+      asText(pick(row, ['marketplace_seller_name'])) || asText(row.profile_name) || asText(row.profile_business_name) || 'atASSET seller',
+      asText(pick(row, ['marketplace_seller_company'])) || asText(row.profile_business_name),
+      asText(pick(row, ['seller_phone'])) || asText(row.profile_phone),
+      asText(pick(row, ['marketplace_seller_email'])) || asText(row.profile_email),
+      imageUrls[0] ?? '',
+      JSON.stringify(imageUrls),
+      pick(row, ['sector_id']),
+      pick(row, ['equipment_family_id']),
+      pick(row, ['brand_id']),
+      pick(row, ['equipment_model_id']),
+      brandName,
+      modelName,
+      normalizeListingModelName(modelName),
+      JSON.stringify({
+        ...(basicAssetFamily(existingSpecs) ? {
+          basic_catalogue_release: existingSpecs.basic_catalogue_release,
+          basic_catalogue: { familyKey: basicCatalogue.familyKey },
+          basic_usage_profile: { sectorKey: basicSector },
+          basic_usage_basis: existingSpecs.basic_usage_basis,
+        } : {}),
+        sectorKey: row.equipment_sector_key ?? existingSpecs.sectorKey ?? existingSpecs.sector_key,
+        sectorLabel: row.equipment_sector_label ?? existingSpecs.sectorLabel ?? existingSpecs.sector_label,
+        marketplaceFactsVersion: 1,
+        yearModel: details.year,
+        usageAmount: details.usageAmount,
+        usageUnit: details.usageUnit,
+        conditionLabel: details.condition,
+        familyLabel: details.familyLabel,
+        marketplaceAdBrand: pick(row, ['marketplace_ad_brand']) ?? undefined,
+      }),
+    ],
+  );
 }
 
 function buildMarketplaceListing(
@@ -925,45 +925,49 @@ export async function publishAssetRegisterItemToMarketplace(input: {
 
   updateAssignments.push('updated_at = now()');
 
-  const updated = await (await import('./business-credits')).saveBusinessResult(input.userId,'Published an asset listing',
-    writer=>writer.query<MarketplaceAssetRow>(
-    `
-      update asset_register_items
-      set
-        ${updateAssignments.join(',\n        ')}
-      where user_id = $1 and id = $2
-      returning *
-    `,
-    updateValues,
-  ), saved=>saved.rows.length && row.marketplace_status !== 'live' ? 'asset-listing:'+input.assetId : null);
-
-  const updatedRow = updated.rows[0];
-
-  if (!updatedRow) {
-    throw new Error('MARKETPLACE_PUBLISH_FAILED');
-  }
-
-  const listingRow: MarketplaceAssetRow = {
-    ...updatedRow,
-    profile_business_name: row.profile_business_name,
-    profile_phone: row.profile_phone,
-    profile_province: row.profile_province,
-    profile_town_city: row.profile_town_city,
-    profile_location: row.profile_location,
-    profile_name: row.profile_name,
-    profile_email: row.profile_email,
-    equipment_sector_key: row.equipment_sector_key,
-    equipment_sector_label: row.equipment_sector_label,
-    equipment_family_key: row.equipment_family_key,
-    equipment_family_label: row.equipment_family_label,
-    equipment_family_usage_metric_type: row.equipment_family_usage_metric_type,
-    equipment_family_valuation_mode: row.equipment_family_valuation_mode,
-  };
-
+  // Read the register facts before reserving a transaction connection. The
+  // publication only edits advert fields and photos, taken from RETURNING.
   const assessed = await withRealisticSellingAssessments(await getAssetRegisterItemsByRefs([{userId:input.userId,assetId:input.assetId}]));
-  listingRow.registerAsset = assessed[0];
-  listingRow.realistic_selling_assessment = assessed[0]?.realisticSellingAssessment;
-  await createMarketplaceListingSnapshot(listingRow);
+  const listingRow = await (await import('./business-credits')).saveBusinessResult(
+    input.userId, 'Published an asset listing',
+    async writer => {
+      const updated = await writer.query<MarketplaceAssetRow>(`
+        update asset_register_items
+        set ${updateAssignments.join(',\n            ')}
+        where user_id = $1 and id = $2
+        returning *
+      `, updateValues);
+      const updatedRow = updated.rows[0];
+
+      if (!updatedRow) {
+        throw new Error('MARKETPLACE_PUBLISH_FAILED');
+      }
+
+      const listingRow: MarketplaceAssetRow = {
+        ...updatedRow,
+        profile_business_name: row.profile_business_name,
+        profile_phone: row.profile_phone,
+        profile_province: row.profile_province,
+        profile_town_city: row.profile_town_city,
+        profile_location: row.profile_location,
+        profile_name: row.profile_name,
+        profile_email: row.profile_email,
+        equipment_sector_key: row.equipment_sector_key,
+        equipment_sector_label: row.equipment_sector_label,
+        equipment_family_key: row.equipment_family_key,
+        equipment_family_label: row.equipment_family_label,
+        equipment_family_usage_metric_type: row.equipment_family_usage_metric_type,
+        equipment_family_valuation_mode: row.equipment_family_valuation_mode,
+      };
+
+      listingRow.registerAsset = assessed[0];
+      listingRow.realistic_selling_assessment = assessed[0]?.realisticSellingAssessment;
+      await createMarketplaceListingSnapshot(listingRow, writer);
+      return listingRow;
+    },
+    () => row.marketplace_status !== 'live' ? 'asset-listing:'+input.assetId : null,
+    {transactional:true},
+  );
 
   return buildMarketplaceListing(listingRow, {
     viewerUserId: input.userId,

@@ -8,51 +8,78 @@ async function prepare() {
 }
 
 type Limits = {hourly:number; daily:number; per_owner:number};
-type Summary = {total:number; pending:number; approved:number; declined:number; people:number; minutes:number|null};
+type Summary = {total:number; pending:number; approved:number; declined:number; revoked:number; retracted:number; expired:number; assets:number; people:number; minutes:number|null};
 type Account = {user_id:string; name:string; suspended_reason:string|null; flag_reason:string|null; flagged_at:string|null};
-type Enquiry = Account & {id:string; asset:string; owner:string; owner_user_id:string; created_at:string; responded:string|null; status:string; requester_message:string; volume:number};
+type Enquiry = Account & {id:string; asset:string; owner:string; owner_user_id:string; created_at:string; responded:string|null; status:string; requester_message:string; volume:number; recipients:number; asset_volume:number};
 type Audit = {id:string; actor_id:string; subject_id:string|null; action:string; reason:string; created_at:string};
 
-export async function enquiryReport(query:string, status:string, page:number) {
+// Interpret both calendar bounds in South African time, including the entire last day.
+export function validEnquiryRange(from:string, to:string) {
+  const valid = (day:string) => !day || (/^[1-9]\d{3}-\d{2}-\d{2}$/.test(day) &&
+    Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day));
+  return valid(from) && valid(to) && (!from || !to || from <= to);
+}
+
+export async function enquiryReport(query:string, status:string, page:number, from="", to="", sender="") {
+  if (!validEnquiryRange(from,to)) throw new InvalidControl("Invalid date range.");
   await prepare();
   const db = getDb();
+  const params = [query.slice(0,120).trim(),from || null,to || null,sender];
+  // Keep the cards and activity counts scoped to the same search before selecting a status or page.
+  const scope = `with matched as (
+    select e.id,e.requester_user_id,e.owner_user_id,e.asset_register_item_id,e.created_at,
+      e.approved_at,e.denied_at,e.requester_message,
+      case when e.status='approved' and coalesce(e.approved_at,e.updated_at,e.created_at) <= now()-interval '3 months'
+        then 'expired' else e.status end as status,
+      coalesce(nullif(a.title,''),nullif(a.typed_model_name,''),nullif(trim(concat_ws(' ',a.brand_name,a.model_name)),''),e.asset_register_item_id::text) asset,
+      coalesce(nullif(p.business_name,''),nullif(p.display_name,''),u.email,e.requester_user_id) as name,
+      coalesce(nullif(o.business_name,''),nullif(o.display_name,''),v.email,e.owner_user_id) as owner
+    from asset_discovery_enquiries e
+      left join asset_register_items a on a.id=e.asset_register_item_id
+      left join account_profiles p on p.user_id=e.requester_user_id
+      left join account_profiles o on o.user_id=e.owner_user_id
+      left join public."user" u on u.id=e.requester_user_id
+      left join public."user" v on v.id=e.owner_user_id
+    where ($4='' or e.requester_user_id=$4)
+      and ($1='' or strpos(lower(concat_ws(' ',a.title,a.typed_model_name,a.brand_name,a.model_name,
+      e.asset_register_item_id,p.business_name,p.display_name,o.business_name,o.display_name,
+      u.email,v.email,e.requester_user_id,e.owner_user_id,e.id)),lower($1))>0)
+      and ($2::date is null or e.created_at >= ($2::date::timestamp at time zone 'Africa/Johannesburg'))
+      and ($3::date is null or e.created_at < (($3::date + 1)::timestamp at time zone 'Africa/Johannesburg'))
+  )`;
   const [limits, summary, accounts, activity, history] = await Promise.all([
     db.query<Limits>('select hourly,daily,per_owner from discovery_enquiry_limits'),
-    db.query<Summary>(`
+    db.query<Summary>(`${scope}
       select count(*)::int total, count(distinct requester_user_id)::int people,
         count(*) filter(where status='pending')::int pending,
         count(*) filter(where status='approved')::int approved,
         count(*) filter(where status='temporarily_denied')::int declined,
+        count(*) filter(where status='revoked')::int revoked,
+        count(*) filter(where status='retracted')::int retracted,
+        count(*) filter(where status='expired')::int expired,
+        count(distinct asset_register_item_id)::int assets,
         round(avg(extract(epoch from coalesce(approved_at,denied_at)-created_at))/60)::int minutes
-      from asset_discovery_enquiries`),
+      from matched`,params),
     db.query<Account>(`
       select c.*,coalesce(nullif(p.business_name,''),nullif(p.display_name,''),u.email,c.user_id) as name
       from discovery_enquiry_controls c left join account_profiles p on p.user_id=c.user_id
       left join public."user" u on u.id=c.user_id
       where c.flagged_at is not null or c.suspended_reason is not null
       order by c.flagged_at desc,c.user_id`),
-    db.query<Enquiry>(`
-      with activity as (
-        select e.*,count(*) over(partition by requester_user_id)::int volume
-        from asset_discovery_enquiries e
-      )
-      select e.id,e.requester_user_id user_id,e.owner_user_id,e.created_at,e.status,e.volume,
-        coalesce(e.approved_at,e.denied_at) responded,e.requester_message,
-        coalesce(nullif(a.title,''),nullif(a.typed_model_name,''),nullif(concat_ws(' ',a.brand_name,a.model_name),''),e.asset_register_item_id::text) asset,
-        coalesce(nullif(p.business_name,''),nullif(p.display_name,''),u.email,e.requester_user_id) as name,
-        coalesce(nullif(o.business_name,''),nullif(o.display_name,''),v.email,e.owner_user_id) as owner,
-        c.flagged_at,c.flag_reason,c.suspended_reason
-      from activity e
-      left join asset_register_items a on a.id=e.asset_register_item_id
-      left join account_profiles p on p.user_id=e.requester_user_id
-      left join account_profiles o on o.user_id=e.owner_user_id
-      left join public."user" u on u.id=e.requester_user_id
-      left join public."user" v on v.id=e.owner_user_id
-      left join discovery_enquiry_controls c on c.user_id=e.requester_user_id
-      where ($1='' or e.status=$1) and ($2='' or strpos(lower(concat_ws(' ',a.title,a.typed_model_name,
-        a.brand_name,a.model_name,e.asset_register_item_id,p.business_name,p.display_name,o.business_name,
-        o.display_name,u.email,v.email,e.requester_user_id,e.owner_user_id)),lower($2))>0)
-      order by e.created_at desc,e.id desc limit 26 offset $3`,[status,query.slice(0,120).trim(),page*25]),
+    db.query<Enquiry>(`${scope}, senders as (
+      select requester_user_id,count(*)::int volume,count(distinct owner_user_id)::int recipients
+      from matched group by requester_user_id
+    ), activity as (
+      select m.*,count(*) over(partition by asset_register_item_id)::int asset_volume
+      from matched m
+    )
+    select e.id,e.requester_user_id user_id,e.owner_user_id,e.created_at,e.status,s.volume,s.recipients,e.asset_volume,
+      coalesce(e.approved_at,e.denied_at) responded,e.requester_message,e.asset,e.name,e.owner,
+      c.flagged_at,c.flag_reason,c.suspended_reason
+    from activity e join senders s using(requester_user_id)
+    left join discovery_enquiry_controls c on c.user_id=e.requester_user_id
+    where ($5='' or e.status=$5)
+    order by e.created_at desc,e.id desc limit 26 offset $6`,[...params,status,page*25]),
     db.query<Audit>('select * from discovery_enquiry_audit order by id desc limit 25')
   ]);
   return {limits:limits.rows[0],summary:summary.rows[0],accounts:accounts.rows,history:history.rows,

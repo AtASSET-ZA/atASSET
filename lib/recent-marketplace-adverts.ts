@@ -336,6 +336,7 @@ const RECENT_ADVERTS_CTE = `
       coalesce(
         nullif(trim(listing.seller_company), ''),
         nullif(trim(listing.specs_json#>>'{marketplaceAdBrand,businessName}'), ''),
+        case when listing.status <> 'live' then nullif(trim(listing.seller_name), '') end,
         nullif(trim(advertiser.business_name), ''),
         nullif(trim(listing.seller_name), ''),
         nullif(trim(advertiser.marketplace_seller_name), ''),

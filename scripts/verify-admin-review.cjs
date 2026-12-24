@@ -147,10 +147,10 @@ const evidence=path.join(root,'.next/admin-review-validation');
        assert.equal(userId,'buyer');assert.equal(reason,'Reviewed');assert.equal(action,'suspend');
        return respond({ok:true});
      }
-     return respond({summary:{total:1,people:1,approved:0,pending:1,declined:0,minutes:null},
+     return respond({summary:{total:1,people:1,assets:1,approved:0,pending:1,declined:0,revoked:0,retracted:0,expired:0,minutes:null},
        limits:{hourly:5,daily:15,per_owner:3},accounts:[],history:[],enquiries:[{
          id:'example',user_id:'buyer',name:'Test buyer',asset:'Claas Axion',owner:'Example farm',
-         owner_user_id:'farm',created_at:now,volume:1,status:'pending',requester_message:'Available for hire?'
+         owner_user_id:'farm',created_at:now,volume:1,recipients:1,asset_volume:1,status:'pending',requester_message:'Available for hire?'
        }]});
    }
    if(url.includes('/api/admin/discovery'))return failReport?respond({error:'Report unavailable'},503):respond({ok:true,report:discovery});
@@ -183,6 +183,12 @@ const evidence=path.join(root,'.next/admin-review-validation');
   if (process.env.ADMIN_ENQUIRY_QA) {
     await open('discovery');
     await page.click('button::-p-text(Enquiries)');
+    await page.waitForSelector('article summary');
+    const revoked=page.waitForRequest(r=>r.url().includes('status=revoked'));
+    await page.click('button::-p-text(Revoked)');
+    await revoked;
+    await page.waitForSelector('[aria-label="Filter enquiries by status"] button[aria-pressed="true"]');
+    await page.click('button::-p-text(Clear all)');
     await page.waitForSelector('article summary');
     await page.click('article summary');
     await page.waitForSelector('blockquote',{visible:true});

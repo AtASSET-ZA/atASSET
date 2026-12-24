@@ -921,7 +921,7 @@ export default function AssetMapClient() {
             ? currentRegisterId
             : ALL_REGISTER_FILTER_ID,
         );
-        const previous = initialLoad && window.history.state?.assetMapView;
+        const previous = initialLoad && typeof window !== "undefined" && window.history?.state?.assetMapView;
         if (previous && data.assets.some(a => a.publicAssetCode===previous.selectedCode)) {
           setSearch(previous.search);
           setShowUsual(previous.showUsual);

@@ -1,5 +1,6 @@
 "use client";
 import { DiscoveryPin, useDiscoveryPins } from "./discovery-pin";
+import DiscoveryFilters, { defaults, addParams, Matches, activeCount } from "./discovery-filters";
 import { useDiscoveryReturn } from "./use-discovery-return";
 import { PageHelpHeading } from '../../components/PageHelp';
 import DiscoveryAppDetails, { DiscoveryFacts, DiscoveryLocation, PhotoNotice } from '../../components/DiscoveryAppDetails';
@@ -490,6 +491,7 @@ export default function AssetDiscoveryClient({
   const [assets, setAssets] = useState<AssetDiscoveryAsset[]>([]);
   const [provinceOptions, setProvinceOptions] = useState<Option[]>([]);
   const [typeOptions, setTypeOptions] = useState<Option[]>([]);
+  const [criteria,setCriteria] = useState(defaults);
   const [province, setProvince] = useState("all");
   const [type, setType] = useState("all");
   const [summary, setSummary] = useState<DiscoverySummary>(EMPTY_SUMMARY);
@@ -533,10 +535,12 @@ export default function AssetDiscoveryClient({
     string | null
   >(null);
   const detailsRequest = useRef(0);
-  const ready = useDiscoveryReturn("assets", { search, province, type, interest, currentPage, pageSize },
+  const ready = useDiscoveryReturn("assets", { ...criteria, search, province, type, interest, currentPage, pageSize },
     saved => {
       setSearchInput(saved.search);
       setSearch(saved.search);
+      const { condition, minYear, maxYear, status, pinned } = saved;
+      setCriteria({...defaults,condition,minYear,maxYear,status,pinned});
       setProvince(saved.province);
       setType(saved.type);
       setInterest(saved.interest);
@@ -563,6 +567,7 @@ export default function AssetDiscoveryClient({
 
     preparedOpenAssetIdRef.current = requestedOpenAssetId;
     autoOpenedAssetIdRef.current = "";
+    setCriteria(defaults);
     setProvince("all");
     setType("all");
     setInterest("");
@@ -609,8 +614,9 @@ export default function AssetDiscoveryClient({
 
     let mounted = true;
     const params = new URLSearchParams();
-    if (compactAppMode && province !== "all") params.set("province", province);
-    if (compactAppMode && type !== "all") params.set("type", type);
+    addParams(params,criteria);
+    if (province !== "all") params.set("province", province);
+    if (type !== "all") params.set("type", type);
     if (interest) params.set("interest", interest);
     if (search) params.set("search", search);
     if (requestedOpenAssetId) {
@@ -717,6 +723,7 @@ export default function AssetDiscoveryClient({
     ready,
     currentPage,
     pageSize,
+    criteria,
     province,
     type,
     compactAppMode,
@@ -727,6 +734,22 @@ export default function AssetDiscoveryClient({
     activeDiscoveryView,
   ]);
 
+  const applied = {...criteria, province, type, interest};
+  function applyFilters(next:typeof defaults) {
+    const {condition,minYear,maxYear,status,pinned} = next;
+    setCriteria({...defaults,condition,minYear,maxYear,status,pinned});
+    setProvince(next.province);
+    setType(next.type);
+    setInterest(next.interest);
+    setCurrentPage(1);
+  }
+  function clearAll() {
+    setSearchInput("");
+    setSearch("");
+    applyFilters(defaults);
+  }
+  const filters = <DiscoveryFilters value={applied} types={typeOptions} provinces={provinceOptions}
+    personal={privateDiscoveryAccess} apply={applyFilters}/>;
   const interestFilter = (
     <FriendlySelect
       className={`${manageStyles.toolbarSelect} ${styles.interestFilter}`}
@@ -1565,6 +1588,7 @@ export default function AssetDiscoveryClient({
               )}
             </div>
             {interestFilter}
+            {filters}
           </section>
         ) : (
           <div
@@ -1596,6 +1620,7 @@ export default function AssetDiscoveryClient({
 
             <div className={leadStyles.leadToolbarActions}>
               {interestFilter}
+            {filters}
               <button
                 type="button"
                 className={`${assetStyles.secondaryButton} ${workspaceStyles.actionButton} ${workspaceStyles.actionNeutral} ${leadStyles.leadRefreshButton} ${styles.discoveryRefreshButton} ${access?.accountType === "owner" ? styles.ownerDiscoveryRefreshButton : ""}`}
@@ -1611,6 +1636,7 @@ export default function AssetDiscoveryClient({
         )}
       </section>
 
+      <Matches count={summary.totalAssets} loading={loading} filters={applied} clear={clearAll} search={search}/>
       {notice ? (
         <div
           className={`${styles.notice} ${notice.tone === "success" ? styles.noticeSuccess : styles.noticeError}`}
@@ -1727,16 +1753,13 @@ export default function AssetDiscoveryClient({
           })
         ) : !error ? (
           <div className={`${workspaceStyles.emptyState} ${styles.emptyState}`} role="status">
-            {search || interest || type !== "all" || province !== "all" ? <>
+            {search || activeCount(applied) ? <>
               {search
                 ? "No assets match your search. Try fewer words or clear the filters."
                 : interest
                   ? `No assets match “${interest}”. Choose another Open to option or clear the filters.`
                   : "No assets match these filters. Clear the filters to see all available assets."}
-              <button type="button" className={styles.resetResults} onClick={() => {
-                setSearchInput(""); setSearch(""); setInterest("");
-                setType("all"); setProvince("all"); setCurrentPage(1);
-              }}>Clear filters</button>
+              <button type="button" className={styles.resetResults} onClick={clearAll}>Clear filters</button>
             </> : "No equipment is available in Discovery yet."}
           </div>
         ) : null}

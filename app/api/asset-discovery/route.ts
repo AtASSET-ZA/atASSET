@@ -63,6 +63,9 @@ export async function GET(request: NextRequest) {
     const { searchParams } = request.nextUrl;
     const commonFilters = {
       interest: searchParams.get("interest") || undefined,
+      minYear: searchParams.get("minYear") || undefined,
+      maxYear: searchParams.get("maxYear") || undefined,
+      condition: searchParams.get("condition") || undefined,
       search: searchParams.get("search") ?? undefined,
       province: searchParams.get("province") ?? undefined,
       type: searchParams.get("type") ?? undefined,
@@ -107,6 +110,7 @@ export async function GET(request: NextRequest) {
         const result = await listAssetDiscoveryAssets({
           viewerUserId: session.user.id,
           pinActor: discoveryPinActor(session),
+          pinned: searchParams.get("pinned") === "1",
           viewerAccountType: profile.accountType,
           ...commonFilters,
           renewalTiming: searchParams.get("renewalTiming") ?? undefined,

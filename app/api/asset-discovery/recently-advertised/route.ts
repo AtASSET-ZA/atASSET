@@ -113,7 +113,13 @@ export async function GET(request: NextRequest) {
     const result = await listRecentMarketplaceAdverts({
       viewerUserId: viewer.userId,
       pinActor: viewer.pinActor,
+      pinned: searchParams.get("pinned") === "1",
       identityVisible: viewer.identityVisible,
+      minYear: searchParams.get("minYear") || undefined,
+      maxYear: searchParams.get("maxYear") || undefined,
+      condition: searchParams.get("condition") || undefined,
+      minPrice: searchParams.get("minPrice") || undefined,
+      maxPrice: searchParams.get("maxPrice") || undefined,
       search: searchParams.get('search') ?? undefined,
       period: searchParams.get('period') ?? undefined,
       status: searchParams.get('status') ?? undefined,

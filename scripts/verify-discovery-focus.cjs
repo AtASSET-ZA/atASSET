@@ -276,6 +276,27 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
     assert.equal(await page.$('[role="dialog"]'), null);
     if (state) assert.equal(await page.$eval(cards, el => getComputedStyle(el).backgroundColor),'rgb(255, 235, 235)');
    }
+   const modal='dialog[open][aria-labelledby="discovery-criteria"]';
+   await page.click('button[aria-label="Filters"]');
+   await page.waitForSelector(modal,{visible:true,timeout:3000});
+   assert(await page.$eval(modal,e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth+1));
+   await page.type(modal+' input[aria-label="Year minimum"]','2020');
+   await page.type(modal+' input[aria-label="Year maximum"]','2019');
+   assert(await page.$(modal+' button[type="submit"]:disabled'));
+   await page.click(modal+' footer button:first-child');
+   await choose('Condition','Good');
+   await page.click(modal+' input[type="checkbox"]');
+   const change=page.waitForResponse(r=>r.url().includes('pinned=1') && r.url().includes('condition=Good'),{timeout:5000});
+   await page.click(modal+' button[type="submit"]');
+   await change;
+   await page.waitForSelector(cards);
+   const cleared = page.waitForResponse(r => new URL(r.url()).pathname === '/api/asset-discovery'
+     && !r.url().includes('pinned=') && !r.url().includes('condition='), {timeout:5000});
+   await page.click('aria/Clear all[role="button"]');
+   await cleared;
+   await page.waitForSelector(pager+' button[aria-label="Page 7"]:enabled');
+   await page.waitForSelector(cards);
+   console.log('PASS filters and range validation at '+width);
    const control = label => pager + ' button[aria-label="' + label + '"]';
    const activeColour = 'rgb(20, 102, 77)';
    for (const label of ['Page 1', 'Show 10 per page']) {

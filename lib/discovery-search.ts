@@ -1,7 +1,7 @@
 import { discoveryTypeNames } from './basic-type-names';
 import { BASIC_USAGE_FAMILIES } from './basic-usage-profiles';
 
-const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+import { compact, tokens } from './discovery-query';
 const aliases = new Map<string, Set<string>>();
 const labels = new Map(BASIC_USAGE_FAMILIES.map(([,key,label]) => [key, label]));
 for (const [key, names] of discoveryTypeNames()) {
@@ -15,25 +15,14 @@ for (const [key, names] of discoveryTypeNames()) {
   }
 }
 
-// Pass a single bound JSON value to list, summary and facet queries. Only the
-// caller's permitted columns are searched. No user input becomes SQL or regex.
-export function discoveryTerms(input: string) {
-  const words = input.slice(0, 120).toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  const terms = [];
-  for (let i = 0; i < words.length;) {
-    let term = words[i++];
-    // Match TS-90 as a unit without swallowing a separate four-digit year.
-    if (/^[a-z]{1,3}$/.test(term) && /^\d/.test(words[i] ?? '') && !/^(19|20)\d\d$/.test(words[i])) {
-      term += words[i++];
-    }
-    for (let end = Math.min(words.length, i + 3); end > i; end--) {
-      const phrase = term + words.slice(i, end).join('');
-      if (aliases.has(phrase)) { term = phrase; i = end; break; }
-    }
-    const types = aliases.get(term) ?? aliases.get(term.replace(/s$/, ''));
-    terms.push({ term, types: [...(types ?? [])] });
-  }
-  return JSON.stringify(terms);
+const dictionary = Object.fromEntries(Array.from(aliases, ([key, types]) => [key, [...types]]));
+export function aliasesForTypes(types:string[]) {
+  const included = new Set(types.map(compact));
+  return Object.fromEntries(Object.entries(dictionary).filter(([,values])=>values.some(t=>included.has(t))));
+}
+
+export function discoveryTerms(input:string) {
+  return JSON.stringify(tokens(input,dictionary));
 }
 
 export function discoveryMatch(param: string, type: string, fields: string, model: string) {
@@ -43,6 +32,8 @@ export function discoveryMatch(param: string, type: string, fields: string, mode
     where: `not exists (select 1 from ${values}
       where strpos(${clean(fields)}, item->>'term') = 0
         and not ((item->'types') ? ${clean(type)}))`,
-    rank: `exists (select 1 from ${values} where item->>'term' = ${clean(model)}) desc,`,
+    rank: `(select sum(case when item->>'term' = ${clean(model)} then 2
+          when item->>'term' = any(string_to_array(${clean(fields)}, '|')) then 1 else 0 end)
+          from ${values}) desc,`,
   };
 }

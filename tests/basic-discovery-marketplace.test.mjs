@@ -11,7 +11,7 @@ function load(name, db, extra = '') {
   const source = readFileSync(new URL(`../lib/${name}.ts`, import.meta.url), 'utf8') + extra;
   const exports = {};
   const require = dependency => {
-    if (dependency === './discovery-enquiry-controls' || dependency === './discovery-pins' || dependency === './discovery-search' || dependency.startsWith('./basic-type-names')) return load(dependency.slice(2).replace(/\.ts$/, ''), db);
+    if (dependency === './discovery-enquiry-controls' || dependency === './discovery-pins' || dependency === './discovery-query' || dependency === './discovery-search' || dependency.startsWith('./basic-type-names')) return load(dependency.slice(2).replace(/\.ts$/, ''), db);
     if (dependency.startsWith('node:')) return nativeRequire(dependency);
     if (dependency === './marketplace') return { calculateMarketplaceDealRating: () => ({ rating: 'fair', percentDiff: 0 }) };
     if (dependency === './business-credits') return {saveBusinessResult: (_id, _label, write) => write(db)};
@@ -23,6 +23,26 @@ function load(name, db, extra = '') {
   vm.runInThisContext(`(function(require,exports){${code}\n})`)(require, exports);
   return exports;
 }
+test('model, brand and equipment aliases match across SQL and owner search',async()=>{
+  const db=new PGlite();
+  try {
+    const search=load('discovery-search',db);
+    const {tokens,relevance}=load('discovery-query',db);
+    const aliases=search.aliasesForTypes(['Tractors']);
+    const match=search.discoveryMatch('$1','family',"concat_ws('|',brand,model,family,year)",'model');
+    for(const [query,expected] of [['JD 5075','5075E'],['John Deere 5075','5075E'],['trekker 2020','5075E'],
+      ['T6050','T6050 Plus'],['NH TS-90','TS90'],['Hilux 2020','Hilux'],['1980 New Holland TS90',undefined]]) {
+      const rows=[['John Deere','5075E','Tractors','2020'],['New Holland','T6050 Plus','Tractors','2015'],
+        ['New Holland','TS90','Tractors','2000'],['Toyota','Hilux','Bakkies','2020']];
+      const result=await db.query(`select model from jsonb_to_recordset($2::jsonb) as records(brand text,model text,family text,year text)
+        where ${match.where} order by ${match.rank} model`,[search.discoveryTerms(query),JSON.stringify(rows.map(([brand,model,family,year])=>({brand,model,family,year})))]);
+      assert.equal(result.rows[0]?.model,expected,query);
+      const local=rows.filter(row=>relevance(tokens(query,aliases),row[2],row[1],row)>=0);
+      assert.equal(local[0]?.[1],expected,query);
+    }
+  } finally {await db.close();}
+});
+
 test('Discovery cleans generated names and keeps meaningful equipment identifiers', () => {
   const { discoveryTitle, advertTitle } = load('discovery-display');
   assert.equal(discoveryTitle('Unknown', 'Specs-based valuation', 'Generators'), 'Generators');
@@ -120,6 +140,13 @@ test('public Discovery lists Basic assets across sectors, filters by family, and
     const first = (await pins.listAssetDiscoveryAssets(viewer)).assets[0];
     assert.equal(first.id, pin.id);
     assert.equal(first.pinned, true);
+    const filteredPins = await pins.listAssetDiscoveryAssets({...viewer,pinned:true,minYear:'2020',maxYear:'2020',condition:'Good',enquiryStatus:'required'});
+    assert.equal(filteredPins.summary.totalAssets,1);
+    assert.equal(filteredPins.assets[0].id,pin.id);
+    assert.equal((await pins.listAssetDiscoveryAssets({...viewer,pinned:true,pinActor:'dealer:1'})).pagination.totalItems,0);
+    assert.equal((await pins.listAssetDiscoveryAssets({...viewer,enquiryStatus:'approved'})).pagination.totalItems,0);
+    assert.equal((await discovery.listPublicAssetDiscoveryAssets({minYear:'2021'})).assets.length,0);
+    assert.equal((await discovery.listPublicAssetDiscoveryAssets({condition:'Fair'})).assets.length,0);
     assert.ok((await pins.listAssetDiscoveryAssets({...viewer, pinActor:'dealer:1'})).assets.every(a => !a.pinned));
     await pins.setAssetPin({...pin,pinned:false});
     assert.ok((await pins.listAssetDiscoveryAssets(viewer)).assets.every(a => !a.pinned));
@@ -421,6 +448,12 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     const pinned = await recent.listRecentMarketplaceAdverts(viewer);
     assert.equal(pinned.adverts[0].id, pin.id);
     assert.equal(pinned.adverts[0].pinned, true);
+    const filteredPins=await recent.listRecentMarketplaceAdverts({...viewer,pinned:true,status:'historical',period:'2026',minPrice:'45000',maxPrice:'45000'});
+    assert.equal(filteredPins.pagination.totalItems,1);
+    assert.equal(filteredPins.adverts[0].id,pin.id);
+    assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,pinned:true,pinActor:'dealer:1'})).summary.allCount,0);
+    assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,pinned:true,minPrice:'45001'})).summary.allCount,0);
+    assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,pinned:true,minYear:'1990'})).summary.allCount,0);
     assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,period:'2025'})).adverts[0].pinned, false);
     assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,pinActor:'dealer:1'})).adverts[0].pinned, false);
     assert.equal((await recent.listRecentMarketplaceAdverts({...viewer,identityVisible:false})).adverts[0].pinned, undefined);

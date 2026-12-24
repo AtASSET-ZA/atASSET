@@ -1234,7 +1234,28 @@ async function assertAssetDiscoveryRequesterEligible(input: {
   return access;
 }
 
-function baseAssetWhere(input: {
+type DiscoveryCriteria = {
+  condition?:string;
+  minYear?:string;
+  maxYear?:string;
+  pinned?:boolean;
+  pinActor?:string;
+};
+
+function addCriteria(input:DiscoveryCriteria, params:unknown[], where:string[], condition:string) {
+  if(input.condition) {
+    params.push(input.condition);
+    where.push(`lower(trim(${condition})) = lower($${params.length})`);
+  }
+  for(const [op,value] of [[">=",input.minYear],["<=",input.maxYear]] as const) {
+    if(value && /^\d{4}$/.test(value)) {
+      params.push(value);
+      where.push(`asset.year_model ${op} $${params.length}::int`);
+    }
+  }
+}
+
+function baseAssetWhere(input: DiscoveryCriteria & {
   viewerUserId: string;
   viewerAccountType?: string;
   interest?: string;
@@ -1255,6 +1276,24 @@ function baseAssetWhere(input: {
     "asset.user_id <> $1",
     DISCOVERY_ELIGIBILITY_SQL,
   ];
+
+  addCriteria(input,params,where,"asset.condition");
+  if(input.pinned && input.pinActor) {
+    params.push(input.pinActor);
+    where.push(`exists (select 1 from public.discovery_pins p where p.user_id=$1
+      and p.actor=$${params.length} and p.tab='assets' and p.target_key='asset:' || asset.id::text)`);
+  }
+  if(input.enquiryStatus && ['required','pending','approved','temporarily_denied'].includes(input.enquiryStatus)) {
+    params.push(input.enquiryStatus);
+    where.push(`coalesce((select case
+        when e.status='approved' and coalesce(e.approved_at,e.updated_at,e.created_at)<=now()-interval '3 months' then 'required'
+        when e.status='temporarily_denied' and coalesce(e.request_again_at,now())<=now() then 'required'
+        else e.status end
+      from public.asset_discovery_enquiries e where e.requester_user_id=$1
+      and e.asset_register_item_id=asset.id and e.owner_user_id=asset.user_id
+      and e.status in ('pending','approved','temporarily_denied')
+      order by e.created_at desc limit 1),'required') = $${params.length}`);
+  }
 
   if (input.interest) {
     params.push(input.interest);
@@ -1298,7 +1337,7 @@ function baseAssetWhere(input: {
   return { params, searchRank, whereClause: `where ${where.join(" and ")}` };
 }
 
-function basePublicAssetWhere(input: {
+function basePublicAssetWhere(input: DiscoveryCriteria & {
   interest?: string;
   search?: string;
   province?: string;
@@ -1318,6 +1357,7 @@ function basePublicAssetWhere(input: {
     `(${BASIC_ASSET_TYPE_SQL} is not null or ${PUBLIC_ASSET_TYPE_SQL} !~* '${PROPERTY_LIKE_ASSET_PATTERN}')`,
   ];
 
+  addCriteria(input,params,where,PUBLIC_SAFE_CONDITION_SQL);
   if (input.interest) {
     params.push(input.interest);
     where.push(`${INTERESTS_SQL} @> array[$${params.length}::text]`);
@@ -1372,7 +1412,7 @@ export async function setAssetPin(change: PinChange) {
     ${whereClause} and asset.id = $4::uuid`);
 }
 
-export async function listAssetDiscoveryAssets(input: {
+export async function listAssetDiscoveryAssets(input: DiscoveryCriteria & {
   pinActor?: string;
   viewerUserId: string;
   viewerAccountType: string;
@@ -1392,6 +1432,7 @@ export async function listAssetDiscoveryAssets(input: {
     accountType: input.viewerAccountType,
   });
   const db = getDb();
+  if (input.pinActor) await ensureDiscoveryPins();
   const { params, searchRank, whereClause } = baseAssetWhere(input);
   const requestedPage = positiveInt(input.page, 1);
   const pageSize = normalizeDiscoveryPageSize(input.pageSize);
@@ -1460,7 +1501,6 @@ export async function listAssetDiscoveryAssets(input: {
   const listParams = [...params];
   let pinJoin = "";
   if (input.pinActor) {
-    await ensureDiscoveryPins();
     listParams.push(input.pinActor);
     pinJoin = `left join public.discovery_pins pin on pin.user_id = $1
       and pin.actor = $${listParams.length} and pin.tab = 'assets'
@@ -1591,7 +1631,7 @@ export async function listAssetDiscoveryAssets(input: {
   };
 }
 
-export async function listPublicAssetDiscoveryAssets(input: {
+export async function listPublicAssetDiscoveryAssets(input: DiscoveryCriteria & {
   interest?: string;
   search?: string;
   province?: string;

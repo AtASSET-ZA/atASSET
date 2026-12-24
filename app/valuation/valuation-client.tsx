@@ -2268,7 +2268,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     if (!compactAppMode) return createBasicTypeSearch(families, describe);
     const find = createBasicPickerSearch(families, describe);
     return (query: string) => find(query).map(({ option, label }) => ({
-      ...option, basicType: { label, aliases: option.basicType?.aliases ?? [] },
+      ...option, basicType: { ...option.basicType, label, aliases: option.basicType?.aliases ?? [] },
     }));
   }, [basicEstimateActive, compactAppMode, families]);
   const filteredFamilies = useMemo(() => {

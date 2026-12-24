@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { checkManualFields, useManualField } from './useManualField';
 import { createPortal } from '../WebsitePortal';
 import LeadActionDialog from '../leads/LeadActionDialog';
 import AssetOptionIcon from './AssetOptionIcon';
@@ -18,6 +19,7 @@ export default function CustomAssetTypeDialog({ value, onBack, onSelect }: {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [manual, setManual] = useState(false);
   const [name, setName] = useState('');
+  const typeGuide = useManualField(manual, name, name.trim() ? '' : 'Enter an asset type.');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -43,7 +45,7 @@ export default function CustomAssetTypeDialog({ value, onBack, onSelect }: {
   }, [attempt]);
 
   async function save() {
-    if (!name.trim() || saving) return;
+    if (saving || !checkManualFields(typeGuide)) return;
     setSaving(true);
     setError('');
     try {
@@ -95,9 +97,13 @@ export default function CustomAssetTypeDialog({ value, onBack, onSelect }: {
     const back = () => { setManual(false); setError(''); };
     return createPortal(<LeadActionDialog title="Enter asset type" assetTitle="" busy={saving} onClose={back}
       footer={<><button type="button" className={styles.back} onClick={back} disabled={saving}>Back</button>
-        <button type="submit" form="custom-type-form" className={controls.primaryButton} disabled={saving || !name.trim()}>{saving ? 'Saving…' : 'Save type'}</button></>}>
-      <form id="custom-type-form" onSubmit={event => { event.preventDefault(); void save(); }}>
-        <label className={styles.typeName}>Type name<input autoFocus maxLength={40} value={name} onChange={event => setName(event.target.value)} required /></label>
+        <button type="submit" form="custom-type-form" className={controls.primaryButton} disabled={saving}>{saving ? 'Saving…' : 'Save type'}</button></>}>
+      <form id="custom-type-form" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
+        <label className={styles.typeName}>Type name *
+          <input {...typeGuide.input} className={typeGuide.ring} data-register-pulse={typeGuide.pulse}
+            autoFocus maxLength={40} value={name} onChange={event => setName(event.target.value)} required />
+          {typeGuide.error}
+        </label>
         {error && <p role="alert">{error}</p>}
       </form>
     </LeadActionDialog>, document.body);

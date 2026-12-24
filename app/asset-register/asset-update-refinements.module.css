@@ -330,3 +330,26 @@
   min-height: 3.75rem !important;
   padding: .75rem 1rem !important;
 }
+
+/* Manual entry only. Match the contrast of the acquisition step. */
+.addEntry[data-add-entry] .detailsStack :is(input, textarea),
+.addEntry[data-add-entry] .detailsStack :is(input, textarea)::placeholder {
+  color: var(--app-text, #143d32) !important;
+  font-weight: 650 !important;
+  opacity: 1 !important;
+}
+.addEntry[data-add-entry] .detailsStack label > span:first-child,
+.addEntry[data-add-entry] .detailsStack .vatValueField > span:first-child {
+  color: var(--app-text, #143d32) !important;
+  font-weight: 800 !important;
+  opacity: 1 !important;
+}
+.addEntry[data-add-entry] .detailsStack label:has(> input[aria-invalid="true"]) {
+  height: auto !important;
+  grid-template-rows: auto auto auto !important;
+}
+.addEntry[data-add-entry] [role="status"][aria-live="polite"] {
+  color: var(--app-text, #143d32);
+  font-weight: 700;
+  line-height: 1.35;
+}

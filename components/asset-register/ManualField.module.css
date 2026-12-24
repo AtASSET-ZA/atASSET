@@ -1,0 +1,15 @@
+.invalid.invalid[aria-invalid="true"],
+.invalid.invalid:has(input[aria-invalid="true"]) {
+  outline: 3px solid var(--app-danger, #bd3026) !important;
+  outline-offset: -2px !important;
+}
+.error.error[role="alert"] {
+  display: block;
+  color: var(--app-danger, #af291f) !important;
+  font-size: .88rem !important;
+  line-height: 1.3;
+  font-weight: 750 !important;
+  text-transform: none;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}

@@ -4,6 +4,7 @@ import { registerQuery } from '../../lib/register-search';
 import { summaryValueInclVat } from '../../lib/register-vat';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { guardViewClick } from '../../components/asset-register/guardViewClick';
+import { checkManualFields, useManualField } from '../../components/asset-register/useManualField';
 import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
 import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
 import { ownerViewDestination, type OwnerViewDestination } from '../../lib/owner-view-destinations';
@@ -2400,7 +2401,8 @@ function parseRegisterValueInput(value: unknown): number {
 
 type AssetPriceVatMode = 'excluded' | 'included';
 
-export function AssetVatValueField({ label, value, onChange, initialVatMode, className, placeholder, target, onOpen, disabled }: {
+export function AssetVatValueField({ label, value, onChange, initialVatMode, className, placeholder, target, onOpen, disabled, guidance }: {
+  guidance?: ReturnType<typeof useManualField>;
   label: string;
   value: string;
   onChange: (valueExVat: string) => void;
@@ -2423,7 +2425,7 @@ export function AssetVatValueField({ label, value, onChange, initialVatMode, cla
   return (
     <div className={`${styles.field} ${className} ${updateStyles.vatValueField} ${financeLayout.inlineMoneyField}`} data-asset-detail-edit-target={target}>
       <span>{label}</span>
-      <div className={financeLayout.loanRow}>
+      <div className={`${financeLayout.loanRow} ${guidance?.ring ?? ''}`} data-register-pulse={guidance?.pulse}>
         <div className={financeLayout.loanAmount}>
           <span aria-hidden="true">R</span>
           {onOpen ? (
@@ -2433,6 +2435,7 @@ export function AssetVatValueField({ label, value, onChange, initialVatMode, cla
             </button>
           ) : (
             <input
+              {...guidance?.input}
               disabled={disabled}
               aria-label={label.replace(' *', '')}
               type="text"
@@ -2456,6 +2459,7 @@ export function AssetVatValueField({ label, value, onChange, initialVatMode, cla
           value={vatMode === 'included' ? 'Including VAT' : 'Excluding VAT'}
           onChange={basis => {setVatMode(basis === 'Including VAT' ? 'included' : 'excluded');setEntry(null);}} />
       </div>
+      {guidance?.error}
     </div>
   );
 }
@@ -5652,6 +5656,7 @@ export default function AssetRegisterClient({
   const [acquisitionStep, setAcquisitionStep] = useState<'choice' | 'details' | null>(null);
   const isAcquisitionChoiceOpen = acquisitionStep !== null;
   const manualCreateKey = useRef('');
+  const returningFromManualRegister = useRef('');
   const manualCreatePending = useRef(false);
   const [newAssetAcquisitionDraft, setNewAssetAcquisitionDraft] = useState<AcquisitionDraft>(createAcquisitionDraft);
   const assetFlow = useAssetFlowTransition();
@@ -8882,6 +8887,7 @@ export default function AssetRegisterClient({
 
   function openAddAssetChoiceModal(entry: AssetSheetEntry = 'choose') {
     if (!canAddAssetsToActiveRegister) return;
+    returningFromManualRegister.current = '';
     setAddAssetEntry(entry);
     setNotice(null);
     setIsAssetFilterOpen(false);
@@ -8931,9 +8937,12 @@ export default function AssetRegisterClient({
     }
 
     assetModalReturnRef.current = null;
-    resetEditor();
-    manualCreateKey.current = crypto.randomUUID();
-    setNewAssetAcquisitionDraft(createAcquisitionDraft());
+    if (returningFromManualRegister.current !== registerId) {
+      resetEditor();
+      manualCreateKey.current = crypto.randomUUID();
+      setNewAssetAcquisitionDraft(createAcquisitionDraft());
+    }
+    returningFromManualRegister.current = '';
     setResumeSingleAsset(false);
     setAddAssetTargetRegisterId(registerId);
     setNotice(null);
@@ -9582,6 +9591,17 @@ export default function AssetRegisterClient({
 
   function selectManualAssetKind(choice: AssetKind | 'livestock', shouldAdvance = false, customType?: string) {
     const nextKind = choice === 'livestock' ? 'stock' : choice;
+    // Revisiting the same choice is navigation. Keep the usage unit,
+    // condition, classification and any other captured answers intact.
+    if (!editingAsset && hasManualAssetKindSelection && nextKind === assetDraft.kind &&
+        (choice === 'livestock') === (assetDraft.stockAssetSubtype === 'livestock') &&
+        (choice !== 'other' || customType === assetDraft.customAssetType)) {
+      if (shouldAdvance) {
+        setAssetDetailsPage('identity');
+        setManualAssetStep(2);
+      }
+      return;
+    }
     const supportsLicensing = assetKindSupportsLicensing(nextKind);
     setHasManualAssetKindSelection(true);
 
@@ -10223,7 +10243,10 @@ export default function AssetRegisterClient({
 
   function navigateDetailsPage(button: HTMLButtonElement, direction: -1 | 1) {
     const current = assetDetailsPages[assetDetailsPageIndex];
-    if (!editingAsset && direction === 1 && !validateAssetDetailsDraft(true, current.id)) return;
+    if (!editingAsset && direction === 1) {
+      if (!checkManualFields(titleGuide, currentGuide, replacementGuide)) return;
+      if (!validateAssetDetailsDraft(true, current.id)) return;
+    }
     const target = assetDetailsPages[assetDetailsPageIndex + direction];
     if (editingAsset) {
       const saved = !hasLowerUsageDraft && assetAutosaveState !== 'error'
@@ -15058,6 +15081,16 @@ export default function AssetRegisterClient({
     showConditionField && (assetDraft.condition || assetDraft.stockCondition) && `Condition: ${registerConditionLabel(assetFormKind, assetDraft, assetDraft.condition, conditionLabel(assetDraft.condition))}`,
   ].filter(Boolean).join(' • ');
   const replacementPriceRequiredForDraft = assetFormKind !== 'stock' && !isLandPropertyDraft;
+  const entryPage = isAssetModalOpen && isPagedAssetDetails && !editingAsset && !desktopAccess
+    ? assetDetailsPages[assetDetailsPageIndex].id : null;
+  const dateGuide = useManualField(acquisitionStep === 'details', newAssetAcquisitionDraft.acquisitionDate,
+    newAssetAcquisitionDraft.acquisitionDate ? '' : 'Enter a valid acquisition date.');
+  const titleGuide = useManualField(entryPage === 'identity', assetDraft.title,
+    assetDraft.title.trim() ? '' : 'Enter an asset title.');
+  const currentGuide = useManualField(entryPage === 'values', assetDraft.value,
+    parseRegisterValueInput(assetDraft.value) > 0 ? '' : 'Enter a current value greater than zero.');
+  const replacementGuide = useManualField(entryPage === 'values' && replacementPriceRequiredForDraft, assetDraft.replacementPrice,
+    parseRegisterValueInput(assetDraft.replacementPrice) > 0 ? '' : 'Enter a replacement value greater than zero.');
   const assetLicenseApplicable = assetKindSupportsLicensing(assetFormKind);
   const isExternalAssetShareView = !selectedQuoteOption && assetShareDestination === 'outside';
   const currentValueFieldLabel = assetFormKind === 'stock'
@@ -17224,7 +17257,11 @@ export default function AssetRegisterClient({
         savedColumns={Array.from(new Set(assets.filter(asset => asset.registerId === addAssetTargetRegisterId)
           .flatMap(asset => savedSheetDetails(asset.specsJson).map(detail => `custom:${detail.name}` as CustomColumn))))}
         valuationHref={addAssetValuationHref} request={ownerFetch} onManual={openManualEntryFromChoice} onClose={closeAddAssetChoiceModal}
-        onBack={()=>{closeAddAssetChoiceModal();setIsAddAssetDestinationModalOpen(true);}}
+        onBack={() => {
+          returningFromManualRegister.current = resumeSingleAsset ? addAssetTargetRegisterId : '';
+          closeAddAssetChoiceModal();
+          setIsAddAssetDestinationModalOpen(true);
+        }}
         onSaved={(added,skipped)=>{closeAddAssetChoiceModal();setSearchTerm('');setAssetFilters([]);setCurrentPage(1);
           setNotice({tone:'success',message:`${added} asset${added===1?'':'s'} added to ${addAssetTargetRegisterName}.${skipped?' '+skipped+' skipped.':''}`});
           void handleRefreshAssetRegister(true);}} />}
@@ -17260,8 +17297,10 @@ export default function AssetRegisterClient({
             <div className={`${styles.modalScrollBody} ${styles.assetLifecycleBody} ${styles.newAcquisitionChoiceBody}`}>
               <div className={`${styles.assetLifecycleFields} ${updateStyles.acquisitionFields}`}>
                 <label className={accountStyles.modalField}>
-                  <span>Date acquired</span>
-                  <DateInput value={newAssetAcquisitionDraft.acquisitionDate} onValueChange={(value) => setNewAssetAcquisitionDraft(current => ({ ...current, acquisitionDate: value }))} required />
+                  <span>Date acquired *</span>
+                  <DateInput {...dateGuide.input} className={dateGuide.ring} data-register-pulse={dateGuide.pulse}
+                    value={newAssetAcquisitionDraft.acquisitionDate} onValueChange={(value) => setNewAssetAcquisitionDraft(current => ({ ...current, acquisitionDate: value }))} required />
+                  {dateGuide.error}
                 </label>
                 <AssetNetAmountField className={accountStyles.modalField} label="Purchase price" placeholder="0.00"
                   optionalBadge={<small>Optional</small>}
@@ -17276,8 +17315,9 @@ export default function AssetRegisterClient({
             <div className={`${styles.assetSettingsActions} ${styles.newAcquisitionChoiceActions}`}>
               <button type="button" className={accountStyles.ghostButton} onClick={() => setAcquisitionStep('choice')}>Back</button>
               <button type="button" className={accountStyles.primaryButton}
-                onClick={event => assetFlow.start(event.currentTarget, 'Choose asset type', continueManualEntryFromAcquisitionChoice)}
-                disabled={!newAssetAcquisitionDraft.acquisitionDate}>Continue</button>
+                onClick={event => {
+                  if (checkManualFields(dateGuide)) assetFlow.start(event.currentTarget, 'Choose asset type', continueManualEntryFromAcquisitionChoice);
+                }}>Continue</button>
             </div>
           </div>
         </div>
@@ -17525,8 +17565,11 @@ export default function AssetRegisterClient({
                       tabIndex={isPagedAssetDetails ? -1 : undefined}>
                       <div className={showEngineNumber ? `${styles.assetTripleGrid} ${updateStyles.compactGrid} ${updateStyles.engineIdentity}` : styles.assetTitleRow} data-details-section="identity">
                         <label className={`${styles.field} ${styles.manualTitleField}`} ref={node => {if(node) node.inert = Boolean(desktopAccess && !(desktopAccess.data.permissions.editDetails));}} data-access-restricted={desktopAccess && !(desktopAccess.data.permissions.editDetails) ? "true" : undefined}>
-                          <span>Asset title</span>
+                          <span>Asset title{!editingAsset && ' *'}</span>
                           <input
+                            {...titleGuide.input}
+                            className={titleGuide.ring}
+                            data-register-pulse={titleGuide.pulse}
                             value={assetDraft.title}
                             onChange={(event) =>
                               setAssetDraft((current) => ({
@@ -17537,6 +17580,7 @@ export default function AssetRegisterClient({
                             placeholder={selectedManualAssetType.titlePlaceholder}
                             autoFocus
                           />
+                          {titleGuide.error}
                         </label>
                         {showEngineNumber && brandAndModel}
                       </div>
@@ -17888,6 +17932,7 @@ export default function AssetRegisterClient({
                           onOpen={editingAsset?basis=>openConfirmedValue(editingAsset,'override',true,basis):undefined}
                           disabled={valueEditorsDisabled}
                           label={currentValueFieldLabel}
+                          guidance={currentGuide}
                           value={assetDraft.value}
                           onChange={(value) => setAssetDraft((current) => ({ ...current, value }))}
                           initialVatMode={assetValueVatModes[editingAssetId ?? ''] ?? registerValueVatMode}
@@ -17900,11 +17945,12 @@ export default function AssetRegisterClient({
                             onOpen={editingAsset?basis=>openConfirmedValue(editingAsset,'replacement',true,basis):undefined}
                             disabled={valueEditorsDisabled}
                             label={replacementValueFieldLabel}
+                            guidance={replacementGuide}
                             value={assetDraft.replacementPrice}
                             onChange={(replacementPrice) => setAssetDraft((current) => ({ ...current, replacementPrice }))}
                             initialVatMode={assetValueVatModes[editingAssetId ?? ''] ?? registerValueVatMode}
                             className={styles.manualReplacementValueField}
-                            placeholder={editingAsset ? "Not set" : "Required"}
+                            placeholder={editingAsset ? 'Not set' : '0'}
                             target="replacement"
                           />
                         ) : assetFormKind === 'stock' ? (
@@ -18205,7 +18251,11 @@ export default function AssetRegisterClient({
                   role="status"
                   aria-live="polite"
                 >
-                  {!editingAsset ? 'Saved when you finish' : hasLowerUsageDraft ? 'Lower reading needs review'
+                  {!editingAsset ? (
+                    entryPage === 'identity' || entryPage === 'values'
+                      ? '* Required · Saved when you finish'
+                      : entryPage ? 'Optional · Saved when you finish' : 'Saved when you finish'
+                  ) : hasLowerUsageDraft ? 'Lower reading needs review'
                     : valuesAwaitingSave && !isAssetAutosaveBusy ? (assetAutosaveState === 'error' ? 'Could not save changes' : 'Unsaved changes')
                     : detailsSaveLabel}
                 </span>

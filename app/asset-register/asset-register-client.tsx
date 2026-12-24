@@ -31,7 +31,7 @@ import { appendReportCategories } from '../../lib/cost-categories';
 import OwnershipReportCategories from '../../components/OwnershipReportCategories';
 import categoryStyles from '../my-invoices/cost-categories.module.css';
 import AssetMediaPanel from '../../components/asset-register/AssetMediaPanel';
-import AssetSheetDialog, { ChangeAssetMethodDialog, type AssetSheetEntry } from '../../components/asset-register/AssetSheetDialog';
+import AssetSheetDialog, { AcquisitionChoiceDialog, ChangeAssetMethodDialog, type AssetSheetEntry } from '../../components/asset-register/AssetSheetDialog';
 import { importPending, savedSheetDetails, type AssetSheetDetail, type CustomColumn } from '../../lib/asset-sheet';
 import { useMeteredManage } from '../../components/BusinessCreditControls';
 import AssetAverageUsage from '../../components/asset-register/AssetAverageUsage';
@@ -17220,77 +17220,55 @@ export default function AssetRegisterClient({
           setNotice({tone:'success',message:`${added} asset${added===1?'':'s'} added to ${addAssetTargetRegisterName}.${skipped?' '+skipped+' skipped.':''}`});
           void handleRefreshAssetRegister(true);}} />}
 
-      {isAcquisitionChoiceOpen ? (
+      {isAcquisitionChoiceOpen && acquisitionStep === 'choice' ? (
+        <AcquisitionChoiceDialog
+          registerName={addAssetTargetRegisterName}
+          onClose={() => setAcquisitionStep(null)}
+          onBack={() => {
+            setAcquisitionStep(null);
+            setResumeSingleAsset(true);
+            setIsAddChoiceModalOpen(true);
+          }}
+          onChoose={newlyAcquired => {
+            setNewAssetAcquisitionDraft(current => ({ ...current, newlyAcquired }));
+            if (newlyAcquired) setAcquisitionStep('details');
+            else continueManualEntryFromAcquisitionChoice();
+          }}
+        />
+      ) : isAcquisitionChoiceOpen && acquisitionStep === 'details' ? (
         <div className={`${styles.modalOverlay} ${styles.assetEntryOverlay}`} data-website-overlay>
           <div className={styles.modalBackdrop} data-website-overlay onClick={() => setAcquisitionStep(null)} />
           <div className={`${styles.modalCard} ${styles.assetLifecycleModal} ${styles.newAcquisitionChoiceModal} ${styles.assetEntryModal} ${updateStyles.addEntry} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-labelledby="new-acquisition-title">
             <div className={`${styles.modalHeader} ${styles.newAcquisitionChoiceHeader}`}>
               <div className={styles.modalHeaderText}>
-                <h3 id="new-acquisition-title">{acquisitionStep === 'details' ? 'Acquisition details' : 'Newly acquired asset?'}</h3>
-                <p>Adding to <strong>{addAssetTargetRegisterName}</strong>.{acquisitionStep === 'choice' && ' Choose how this asset entered the register.'}</p>
+                <h3 id="new-acquisition-title">Acquisition details</h3>
+                <p><strong>{addAssetTargetRegisterName}</strong></p>
               </div>
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => setAcquisitionStep(null)} aria-label="Close acquisition question" data-modal-close="true">
+              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => setAcquisitionStep(null)} aria-label="Close acquisition details" data-modal-close="true">
                 ×
               </button>
             </div>
             <div className={`${styles.modalScrollBody} ${styles.assetLifecycleBody} ${styles.newAcquisitionChoiceBody}`}>
-              {acquisitionStep === 'details' ? (
-                <div className={styles.assetLifecycleFields}>
-                  <label className={accountStyles.modalField}>
-                    <span>Acquisition date</span>
-                    <DateInput value={newAssetAcquisitionDraft.acquisitionDate} onValueChange={(value) => setNewAssetAcquisitionDraft((current) => ({ ...current, acquisitionDate: value }))} required />
-                  </label>
-                  <AssetNetAmountField className={accountStyles.modalField} label="Purchase or acquisition amount"
-                    value={newAssetAcquisitionDraft.acquisitionAmountExVat} onChange={acquisitionAmountExVat=>setNewAssetAcquisitionDraft(current=>({...current,acquisitionAmountExVat}))}/>
-                  <label className={accountStyles.modalField}>
-                    <span>Note or source <small>Optional</small></span>
-                    <textarea value={newAssetAcquisitionDraft.note} onChange={(event) => setNewAssetAcquisitionDraft((current) => ({ ...current, note: event.target.value }))} placeholder="Purchase reference or source note" />
-                  </label>
-                </div>
-              ) : (
-                <div className={updateStyles.acquisitionChoices}>
-                  <button
-                    type="button"
-                    className={categoryStyles.card}
-                    data-category="other"
-                    onClick={() => {
-                      setNewAssetAcquisitionDraft(current => ({ ...current, newlyAcquired: true }));
-                      setAcquisitionStep('details');
-                    }}
-                    aria-pressed={newAssetAcquisitionDraft.newlyAcquired === true}
-                  >
-                    <span className={categoryStyles.icon}><PlusIcon /></span>
-                    <strong>Newly acquired</strong>
-                  </button>
-                  <button
-                    type="button"
-                    className={categoryStyles.card}
-                    onClick={event => {
-                      setNewAssetAcquisitionDraft(current => ({ ...current, newlyAcquired: false }));
-                      assetFlow.start(event.currentTarget, 'Choose asset type', continueManualEntryFromAcquisitionChoice);
-                    }}
-                    aria-pressed={newAssetAcquisitionDraft.newlyAcquired === false}
-                  >
-                    <span className={categoryStyles.icon}><DocumentIcon /></span>
-                    <strong>Existing asset</strong>
-                  </button>
-                </div>
-              )}
+              <div className={`${styles.assetLifecycleFields} ${updateStyles.acquisitionFields}`}>
+                <label className={accountStyles.modalField}>
+                  <span>Date acquired</span>
+                  <DateInput value={newAssetAcquisitionDraft.acquisitionDate} onValueChange={(value) => setNewAssetAcquisitionDraft(current => ({ ...current, acquisitionDate: value }))} required />
+                </label>
+                <AssetNetAmountField className={accountStyles.modalField} label="Purchase price" placeholder="0.00"
+                  optionalBadge={<small>Optional</small>}
+                  value={newAssetAcquisitionDraft.acquisitionAmountExVat}
+                  onChange={acquisitionAmountExVat => setNewAssetAcquisitionDraft(current => ({ ...current, acquisitionAmountExVat }))} />
+                <label className={accountStyles.modalField}>
+                  <span>Reference or notes <small>Optional</small></span>
+                  <textarea value={newAssetAcquisitionDraft.note} onChange={event => setNewAssetAcquisitionDraft(current => ({ ...current, note: event.target.value }))} placeholder="e.g. Invoice number or supplier name" />
+                </label>
+              </div>
             </div>
             <div className={`${styles.assetSettingsActions} ${styles.newAcquisitionChoiceActions}`}>
-              <button type="button" className={accountStyles.ghostButton} onClick={() => {
-                if (acquisitionStep === 'details') setAcquisitionStep('choice');
-                else {
-                  setAcquisitionStep(null);
-                  setResumeSingleAsset(true);
-                  setIsAddChoiceModalOpen(true);
-                }
-              }}>
-                Back
-              </button>
-              {acquisitionStep === 'details' && <button type="button" className={accountStyles.primaryButton}
+              <button type="button" className={accountStyles.ghostButton} onClick={() => setAcquisitionStep('choice')}>Back</button>
+              <button type="button" className={accountStyles.primaryButton}
                 onClick={event => assetFlow.start(event.currentTarget, 'Choose asset type', continueManualEntryFromAcquisitionChoice)}
-                disabled={!newAssetAcquisitionDraft.acquisitionDate}>Continue</button>}
+                disabled={!newAssetAcquisitionDraft.acquisitionDate}>Continue</button>
             </div>
           </div>
         </div>

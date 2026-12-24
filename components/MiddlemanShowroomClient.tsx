@@ -791,10 +791,7 @@ ${publicSiteUrl(publicHref(showroom.slug))}`)}`} target="_blank" rel="noreferrer
         <div className={marketplaceStyles.createListingOverlay} data-website-overlay onClick={(event) => { if (event.target === event.currentTarget) setCreateDialogOpen(false); }}>
           <section ref={manageDialogRef} className={`${marketplaceStyles.createListingDialog} ${marketplaceStyles.accountCreateListingDialog} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-labelledby="create-advert-title" tabIndex={-1}>
             <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${marketplaceStyles.accountCreateListingClose}`} aria-label="Close create advert" onClick={() => setCreateDialogOpen(false)} data-modal-close="true"><span aria-hidden="true">×</span></button>
-            <CreateAdvertChoices titleId="create-advert-title" middlemanMode={middlemanMode} manualHref={manualHref} registerHref={registerHref} onValueAsset={() => { window.location.href = `${valuationHref}?marketplace=1`; }} />
-            <div className={marketplaceStyles.createListingFooter}>
-              <button type="button" className={accountStyles.ghostButton} onClick={() => setCreateDialogOpen(false)}>Cancel</button>
-            </div>
+            <CreateAdvertChoices titleId="create-advert-title" middlemanMode={middlemanMode} manualHref={manualHref} registerHref={registerHref} onValueAsset={() => { window.location.href = `${valuationHref}?marketplace=1`; }} onBack={() => setCreateDialogOpen(false)} />
           </section>
         </div>
       ) : null}

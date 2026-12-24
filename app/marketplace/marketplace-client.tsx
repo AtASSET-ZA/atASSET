@@ -3537,15 +3537,8 @@ export default function MarketplaceClient({
                 </div>
               </>
             ) : (
-              <>
-                <CreateAdvertChoices titleId="create-listing-title" middlemanMode={isMiddleman} manualHref={manualListingPath} registerHref={registerPath} onValueAsset={goToMarketplaceEstimate} />
-              </>
+              <CreateAdvertChoices titleId="create-listing-title" middlemanMode={isMiddleman} manualHref={manualListingPath} registerHref={registerPath} onValueAsset={goToMarketplaceEstimate} onBack={() => setCreateListingModalOpen(false)} />
             )}
-            {isSignedIn ? (
-              <div className={styles.createListingFooter}>
-                <button type="button" className={accountStyles.ghostButton} onClick={() => setCreateListingModalOpen(false)}>Cancel</button>
-              </div>
-            ) : null}
           </div>
         </div>
       ) : null}
@@ -4025,43 +4018,39 @@ export default function MarketplaceClient({
 }
 
 
-function CreateAdvertChoices({ titleId, middlemanMode, manualHref, registerHref, onValueAsset }: {
+function CreateAdvertChoices({ titleId, middlemanMode, manualHref, registerHref, onValueAsset, onBack }: {
   titleId: string;
   middlemanMode: boolean;
   manualHref: string;
   registerHref: string;
   onValueAsset: () => void;
+  onBack: () => void;
 }) {
   return <>
     <div className={styles.createListingHeader}>
-      <h2 id={titleId}>How would you like to start?</h2>
-      <p>{middlemanMode ? 'Add the details yourself, or value an asset first.' : 'Add details yourself, use a saved asset, or value an asset first.'}</p>
+      <h2 id={titleId}>Create a listing</h2>
+      <p>How would you like to start?</p>
     </div>
 
     <WholeRowGrid className={styles.createListingChoiceGrid}>
-      <a href={manualHref} className={styles.createListingChoiceCard}>
-        <span className={`${styles.createListingChoiceIcon} ${styles.createListingRegisterIcon}`} aria-hidden="true"><StudioIcon name="edit" /></span>
-        <span className={styles.createListingChoiceCopy}><strong>Manual</strong><small>Add details and photos. No valuation needed.</small></span>
+      {!middlemanMode && (
+        <a href={registerHref} className={styles.createListingChoiceCard} data-tone="green">
+          <span className={styles.createListingChoiceIcon} aria-hidden="true"><IconAssetRegister /></span>
+          <span className={styles.createListingChoiceCopy}><strong>Asset Register</strong><small>Use a saved asset</small></span>
+        </a>
+      )}
+      <a href={manualHref} className={styles.createListingChoiceCard} data-tone="blue">
+        <span className={styles.createListingChoiceIcon} aria-hidden="true"><StudioIcon name="edit" /></span>
+        <span className={styles.createListingChoiceCopy}><strong>Manual entry</strong><small>Add details and photos</small></span>
       </a>
-      {!middlemanMode ? <a href={registerHref} className={styles.createListingChoiceCard}>
-        <span className={`${styles.createListingChoiceIcon} ${styles.createListingRegisterIcon}`} aria-hidden="true">
-          <IconAssetRegister />
-        </span>
-        <span className={styles.createListingChoiceCopy}>
-          <strong>Asset Register</strong>
-          <small>Create an advert for an asset you have saved.</small>
-        </span>
-      </a> : null}
-      <button type="button" className={styles.createListingChoiceCard} onClick={onValueAsset}>
-        <span className={`${styles.createListingChoiceIcon} ${styles.createListingValueIcon}`} aria-hidden="true">
-          <IconAssetValue />
-        </span>
-        <span className={styles.createListingChoiceCopy}>
-          <strong>Value Asset</strong>
-          <small>Value your asset, then create your advert.</small>
-        </span>
+      <button type="button" className={styles.createListingChoiceCard} data-tone="amber" onClick={onValueAsset}>
+        <span className={styles.createListingChoiceIcon} aria-hidden="true"><IconAssetValue /></span>
+        <span className={styles.createListingChoiceCopy}><strong>Value Asset</strong><small>Get an estimate first</small></span>
       </button>
     </WholeRowGrid>
+    <div className={styles.createListingFooter}>
+      <button type="button" className={accountStyles.ghostButton} onClick={onBack}>Back</button>
+    </div>
   </>;
 }
 

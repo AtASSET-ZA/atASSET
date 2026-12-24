@@ -61,6 +61,22 @@ export async function POST(request: Request, { params }: { params: { accessId: s
     return NextResponse.json({ ok: false, error: 'Invalid maintenance completion payload.' }, { status: 400 });
   }
 
+  if(body?.action==='suggestForecast'||body?.action==='reviewForecast'){
+    const asset=await getDealerTrackedAsset(session.user.id,params.accessId);
+    if(!asset?.permissions.canCreateMaintenanceSchedules || !asset.permissions.canUpdateUsage || asset.sharedLink ||
+       !['hours','km'].includes(asset.usageMetric)) return NextResponse.json({error:'Usage access required.'},{status:403});
+    const {getDb}=await import('../../../../../lib/db');
+    if(body.action==='reviewForecast'){
+      const {loadMeasuredUsage}=await import('../../../../../lib/measured-usage');
+      const rate=(await loadMeasuredUsage(getDb(),asset.ownerUserId,[{id:asset.assetId,usageMetric:asset.usageMetric}])).get(asset.assetId);
+      const {confidence}=await import('../../../../../lib/usage-forecast');
+      return NextResponse.json({trusted:rate && ['High','Medium'].includes(confidence(rate)),daily:rate?.daily,count:rate?.count,date:rate?.date});
+    }
+    const {proposeForecast}=await import('../../../../../lib/usage-forecast-store');
+    const ok=await proposeForecast(getDb(),params.accessId,asset.ownerUserId,asset.assetId,session.user.id,
+      profile.businessName || profile.displayName || session.user.name || 'Dealer',asset.usageMetric,body);
+    return NextResponse.json({ok},{status:ok?200:400});
+  }
   const maintenanceId = String(body.maintenanceId ?? '').trim();
   const maintenanceType = body.maintenanceType === 'checkup' || body.maintenanceType === 'service' ? body.maintenanceType : undefined;
   if (!maintenanceId && !(body.linkToScheduledMaintenance === false && maintenanceType)) {

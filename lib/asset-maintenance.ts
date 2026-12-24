@@ -1,7 +1,7 @@
 import { parseScheduleRouting, type ScheduleRouting } from './schedule-routing';
 import { maintenanceUnit, addDateInterval, nextCalendarDate, scheduleReview, restartTargets, elapsedTarget, validatePastWork, type CompletionBatch, type ScheduleReview } from './maintenance-units';
 import { registerAssetDetailLine } from './asset-display-details';
-import {estimatedServiceDate, measuredDueDate} from './average-usage-math';
+import {estimatedServiceDate} from './average-usage-math';
 import {installMaintenanceAssetLifecycle} from './maintenance-asset-lifecycle';
 import {installAssetHistoryTriggers} from './asset-history-schema';
 import { maintenanceIdentity, validateMaintenanceWork, type MaintenanceIdentity, type MaintenanceWorkSnapshot } from './maintenance-catalogue';
@@ -101,6 +101,7 @@ export type AssetMaintenanceRecord = {
   usageMetric: AssetMaintenanceUsageMetric | null;
   currentUsage: number | null;
   estimatedUsage?: number | null;
+  forecastNote?: string;
   measuredDueDate?: string | null;
   estimatedDueDate?: string | null;
   remainingUsage: number | null;
@@ -1516,17 +1517,27 @@ export async function listAssetMaintenanceData(
     const { loadMeasuredUsage } = await import('./measured-usage');
     const needsEstimate = new Set(persistedRecords.filter(r=>r.status==='upcoming' && r.triggerType==='usage' &&
       !r.estimatedDueDate && (r.computedStatus==='upcoming'||r.computedStatus==='due_soon')).map(r=>r.assetId));
-    const [rates, result, schedulers] = await Promise.all([
-      loadMeasuredUsage(getDb(),userId,assets.filter(a=>needsEstimate.has(a.id))),
+    const {readForecasts}=await import('./usage-forecast-store');
+    const {forecast}=await import('./usage-forecast');
+    const [plans,rates, result, schedulers] = await Promise.all([
+      readForecasts(getDb(),userId,Array.from(needsEstimate)),
+      loadMeasuredUsage(getDb(),userId,assets.filter(a=>needsEstimate.has(a.id)),true),
       getDb().query('SELECT record_id AS id, member_id, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]),
       maintenanceSchedulers(getDb(), userId, persistedRecords.filter(r => r.status === 'upcoming').map(r => r.id)),
     ]);
     const routes = new Map(result.rows.map(row => [row.id, row]));
     for (const record of persistedRecords) {
       const rate=rates.get(record.assetId);
+      if(!rate && needsEstimate.has(record.assetId) && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate)
+        record.forecastNote='Record a current meter reading to see a forecast.';
       if (rate && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate &&
           rate.metric===record.usageMetric && (record.computedStatus==='upcoming'||record.computedStatus==='due_soon')) {
-        record.measuredDueDate=measuredDueDate(rate,record.dueUsage,record.currentUsage,record.calendarLimit ? record.dueDate : null);
+        const prediction=forecast(rate,plans.get(record.assetId)?.plan,record.currentUsage,record.dueUsage,record.calendarLimit ? record.dueDate : null);
+        record.measuredDueDate=prediction?.date;
+        const approved=plans.get(record.assetId)?.accepted;
+        record.forecastNote=prediction?.note;
+        if(prediction?.date && approved?.metric===rate.metric && Math.abs(rate.daily-approved.daily)>approved.daily*.3)
+          record.forecastNote+=' · Usage changed by over 30%. Review average usage.';
       }
       record.scheduledByBusiness = schedulers.get(record.id);
       const row=routes.get(record.id);

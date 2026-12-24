@@ -194,3 +194,10 @@
 .measured :is(h4,p) { margin:0; }
 .measured .summary { grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
 .measured strong { font-size:1.2rem; overflow-wrap:anywhere; }
+
+.forecast { display:grid; gap:.65rem; min-width:0; overflow-wrap:anywhere; color:var(--app-text,#153d31); font-weight:600; }
+.forecast label { display:grid; gap:.4rem; }
+.forecast input,.forecast button { color:inherit; font:inherit; padding:.6rem .85rem; background:var(--app-surface-soft,#edf5f1); border:1px solid var(--app-border,#95b9ad); border-radius:.75rem; min-width:0; max-width:100%; }
+.forecast button { cursor:pointer; margin:.2rem .35rem .2rem 0; }
+.forecast button[aria-pressed=true],.forecast button:last-child:not([aria-pressed]) { background:#15543f; color:white; }
+.forecast button:disabled { cursor:default; opacity:.65; }

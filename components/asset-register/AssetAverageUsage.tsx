@@ -1,12 +1,14 @@
 'use client';
 import {useEffect,useId,useRef,useState} from 'react';
 import {type MeasuredUsage,suggestedDailyUsage,usageToday,validUsageDate,validWorkingDays} from '../../lib/average-usage-math';
+import {OwnerForecast} from './UsageForecast';
+import type {Plan,Suggestion} from '../../lib/usage-forecast';
 import DateInput from '../DateInput';
 import AssetDetailIcon from './AssetDetailIcon';
 import account from '../../app/account/page.module.css';
 import styles from './AssetAverageUsage.module.css';
 import advancedStyles from './AdvancedSettings.module.css';
-type Usage={measured?:MeasuredUsage;mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
+type Usage={forecast?:{accepted?:{metric:string;daily:number};plan?:Plan;suggestions:Suggestion[]};measured?:MeasuredUsage;mode:string;enabled:boolean;metric:string;reading:number|null;estimated:boolean;baselineValue:number|null;baselineAt:string|null;dailyUsage:number|null;workingDays:number[];yearModel:number|null;events?:{id:string;action:string;reading:number;metric:string;created_at:string}[]};
 const number=(n:number|null)=>n==null?'Not recorded':n.toLocaleString('en-ZA',{maximumFractionDigits:4});
 const labels=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export default function AssetAverageUsage({assetId}:{assetId:string}) {
@@ -19,10 +21,10 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
   const endpoint=`/api/asset-register/${encodeURIComponent(assetId)}/average-usage`;
   function fill(data:Usage){setUsage(data);setReading('');setDate(usageToday());setDaily(String(data.dailyUsage??''));setDays(data.workingDays);setServiceDate(data.yearModel&&data.yearModel<new Date().getFullYear()?`${data.yearModel}-01-01`:'');}
   useEffect(()=>{const controller=new AbortController();fetch(endpoint,{cache:'no-store',signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);fill(d);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[endpoint]);
-  async function save(action:'enable'|'pause'|'confirm') {
+  async function save(action:'enable'|'pause'|'confirm'|'forecast'|'dismissForecast',plan?:Plan|null,id?:string,accepted?:number) {
     if(busy)return;setBusy(true);setError('');setSuccess('');
-    try {const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,reading:reading.trim()===''?null:Number(reading),readingDate:date,dailyUsage:daily.trim()===''?null:Number(daily),workingDays:days})});
-      const data=await response.json();if(!response.ok)throw Error(data.error||'Could not save average usage.');fill(data);setSetup(false);setEditing(false);setCorrection(false);setScreen('reading');setSuccess(action==='pause'?'Average usage turned off.':action==='confirm'?'Actual reading saved.':'Average usage enabled.');window.dispatchEvent(new CustomEvent('aim4price:asset-register-updated',{detail:{assetId}}));
+    try {const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,plan,id,accepted,reading:reading.trim()===''?null:Number(reading),readingDate:date,dailyUsage:daily.trim()===''?null:Number(daily),workingDays:days})});
+      const data=await response.json();if(!response.ok)throw Error(data.error||'Could not save average usage.');fill(data);setSetup(false);setEditing(false);setCorrection(false);setScreen('reading');setSuccess(action==='forecast'?'Maintenance forecast saved.':action==='dismissForecast'?'Suggestion dismissed.':action==='pause'?'Average usage turned off.':action==='confirm'?'Actual reading saved.':'Average usage enabled.');window.dispatchEvent(new CustomEvent('aim4price:asset-register-updated',{detail:{assetId}}));
     } catch(e){setError(e instanceof Error?e.message:'Could not save.');}finally{setBusy(false);}
   }
   if(!usage)return <p role={error?'alert':'status'}>{error||'Loading average usage…'}</p>;
@@ -74,6 +76,8 @@ export default function AssetAverageUsage({assetId}:{assetId:string}) {
         </div>
         <p>Based on readings {usage.measured.days} {usage.measured.days===1?'day':'days'} apart. Monthly and yearly figures are estimates.</p>
       </> : <p>Record two meter readings on different days within 90 days to see your average.</p>}
+      <OwnerForecast key={assetId+success+JSON.stringify(usage.forecast)} metric={usage.metric} active={active} busy={busy} settings={usage.forecast} rate={usage.measured}
+        save={(plan,id,dismiss,accepted)=>void save(dismiss?'dismissForecast':'forecast',plan,id,accepted)}/>
     </div>}
     {!active&&!setup?<div className={styles.introduction}>
       <div className={styles.switchPanel}>

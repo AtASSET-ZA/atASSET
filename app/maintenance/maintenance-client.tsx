@@ -121,6 +121,7 @@ type MaintenanceRecord = {
   usageMetric: UsageMetric | null;
   currentUsage: number | null;
   estimatedUsage?: number | null;
+  forecastNote?: string;
   measuredDueDate?: string | null;
   estimatedDueDate?: string | null;
   remainingUsage: number | null;
@@ -1387,9 +1388,10 @@ export default function MaintenanceClient({
                           <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? repeatInterval(record) : 'Once-off'}</span>
                           <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
                         </p> : null}
+                        {record.forecastNote && !record.measuredDueDate && <p className={styles.scheduleRecordMeta}>{record.forecastNote}</p>}
                         {record.measuredDueDate ? <p className={styles.scheduleRecordMeta}>
                           <strong>{forecastCountdown(record.measuredDueDate)} · Estimated {record.maintenanceType} on {dateOnly(record.measuredDueDate)}</strong>
-                          <span>Based on recent usage. Confirm the meter reading before booking.</span>
+                          <span>{record.forecastNote}. Confirm the meter reading before booking.</span>
                         </p> : record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)} · {forecastCountdown(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>

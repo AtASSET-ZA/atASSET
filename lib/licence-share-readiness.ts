@@ -113,8 +113,9 @@ export function licenceDuplicates(rows:{registration?:string;serial?:string}[]) 
     (counts[1].get(serial) || 0)>1 && 'serial / VIN'].filter(Boolean).join(' and '));
 }
 
-export function licenceDiscExpired(expiry: string, date = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'})) {
-  return validDiscDate(expiry) && expiry < date;
+const discCalendar = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Johannesburg'});
+export function licenceDiscExpired(expiry: string, date?: string) {
+  return !!expiry && validDiscDate(expiry) && expiry < (date ?? discCalendar.format());
 }
 
 export function reportedLicenceStatus(asset:LicenceAsset, date?:string):LicenceStatus {

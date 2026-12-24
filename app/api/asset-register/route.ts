@@ -1,7 +1,8 @@
 import {readDisposalSubmission, withDisposalDocuments, DisposalAttachmentError} from '../../../lib/disposal-attachment-save';
 import { isRegisterTypeChoice } from '../../../lib/valued-asset-type';
 import { editReplacementPrice } from '../../../lib/asset-edit-replacement';
-import { getDb } from '../../../lib/db';
+import { ensureCreditSchema } from '../../../lib/business-credits';
+import { getDb, withDatabaseClient } from '../../../lib/db';
 import { retryDatabaseRead, isTransientDatabaseReadError } from '../../../lib/database-read-retry';
 import { attachOpenAssetAlerts } from '../../../lib/asset-register-alerts';
 import { NextRequest, NextResponse } from 'next/server';
@@ -10,13 +11,14 @@ import { getServerSession, isAdminSupportSession } from '../../../lib/auth-sessi
 import { getAssetRegisterAccountAccess } from '../../../lib/asset-register-account-access';
 import { listAssetGroups } from '../../../lib/asset-groups';
 import { projectAssetGroupsToAssets, registerValueForAssets } from '../../../lib/asset-groups-shared';
-import { disposeOrDeleteAsset, recordManualAssetLifecycle, type AssetDisposalReason } from '../../../lib/asset-lifecycle';
+import { ensureAssetLifecycleSchema, disposeOrDeleteAsset, recordManualAssetLifecycle, type AssetDisposalReason } from '../../../lib/asset-lifecycle';
 import {
   normalizeAssetDocumentCategory,
   normalizeAssetDocumentType,
 } from '../../../lib/asset-document-permissions';
 import { resolveOwnerWorkspaceContext } from '../../../lib/owner-workspace-access';
 import {
+  getOrCreatePrimaryAssetRegister,
   getAssetRegisterForUser,
   getSelectedAssetRegister,
   listAssetRegisters,
@@ -30,6 +32,7 @@ import {
 import {
   changeValuedAssetType,
   setAssetManualValue,
+  withAssetInputTransaction, prepareAssetRegisterRevaluation,
   createManualAssetRegisterItem,
   getAssetRegisterItemById,
   listAssetRegisterItems,
@@ -702,34 +705,72 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const item = await createManualAssetRegisterItem(ownerUserId, {
-      registerId: String((body as { registerId?: unknown }).registerId ?? '').trim() || null,
-      kind,
-      title,
-      value,
-      note: body.note ?? null,
-      serialNumber: body.serialNumber ?? null,
-      brandName,
-      modelName,
-      isFinanced: Boolean(body.isFinanced),
-      isInsured: insuranceStatus === 'yes',
-      insuredValueExVat: insuredValueForSave,
-      isLicensed: Boolean(body.isLicensed),
-      licenseRegistrationNumber,
-      financeNote: body.financeNote ?? null,
-      photos: normalizePhotos(body.photos),
-      documents: normalizeDocuments(body.documents),
-      yearModel: normalizeYearModel(body.yearModel),
-      hours: normalizeHours(body.hours),
-      usageMetric,
-      lifeWorkedPercent,
-      replacementPriceExVat,
-      specsJson: buildManualSpecsJson(specsJsonWithInsuranceStatus, usageMetric, lifeWorkedPercent, replacementPriceExVat, insuredValueForSave, brandName, modelName),
-      condition: normalizeCondition(body.condition),
-    });
+    const {requestKey, newlyAcquired, acquisitionDate, acquisitionAmountExVat, acquisitionNote,
+      acquisitionSourceDocumentReference, acquisitionSourceReference} = body as Record<string, unknown>;
+    if (requestKey !== undefined && (typeof requestKey !== 'string' || !/^[a-f0-9-]{36}$/i.test(requestKey))) {
+      return NextResponse.json({ok:false, error:'Invalid save reference.'}, {status:400});
+    }
+    const registerId = String(body.registerId ?? '').trim();
+    const register = registerId ? await getAssetRegisterForUser(ownerUserId, registerId)
+      : await getOrCreatePrimaryAssetRegister(ownerUserId);
+    if (!register) throw new Error('ASSET_REGISTER_NOT_FOUND');
+    await Promise.all([ensureAssetLifecycleSchema(), prepareAssetRegisterRevaluation(), ensureCreditSchema()]);
+    const {item, created} = await withAssetInputTransaction(client =>
+      withDatabaseClient(client, async () => {
+        // A retry after a lost response must not insert another asset or spend another credit.
+        if (requestKey) {
+          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [ownerUserId + ':' + requestKey]);
+          const saved = await client.query<{asset_id:string}>(
+            'SELECT asset_id FROM public.asset_creation_requests WHERE owner_id=$1 AND request_key=$2',
+            [ownerUserId, requestKey]);
+          if (saved.rows.length) {
+            const existing = await getAssetRegisterItemById(ownerUserId, saved.rows[0].asset_id, client);
+            if (!existing || existing.registerId !== register.id) throw new Error('ASSET_CREATE_ALREADY_COMPLETED');
+            return {item:existing, created:false};
+          }
+        }
+        const item = await createManualAssetRegisterItem(ownerUserId, {
+          registerId: register.id,
+          kind,
+          title,
+          value,
+          note: body.note ?? null,
+          serialNumber: body.serialNumber ?? null,
+          brandName,
+          modelName,
+          isFinanced: Boolean(body.isFinanced),
+          isInsured: insuranceStatus === 'yes',
+          insuredValueExVat: insuredValueForSave,
+          isLicensed: Boolean(body.isLicensed),
+          licenseRegistrationNumber,
+          financeNote: body.financeNote ?? null,
+          photos: normalizePhotos(body.photos),
+          documents: normalizeDocuments(body.documents),
+          yearModel: normalizeYearModel(body.yearModel),
+          hours: normalizeHours(body.hours),
+          usageMetric,
+          lifeWorkedPercent,
+          replacementPriceExVat,
+          specsJson: buildManualSpecsJson(specsJsonWithInsuranceStatus, usageMetric, lifeWorkedPercent, replacementPriceExVat, insuredValueForSave, brandName, modelName),
+          condition: normalizeCondition(body.condition),
+        }, { client, register });
 
+        const acquired = newlyAcquired === true;
+        await recordManualAssetLifecycle({
+          ownerUserId, asset: item, newlyAcquired: acquired,
+          acquisitionDate: acquired ? acquisitionDate : undefined,
+          acquisitionAmountExVat: acquired ? acquisitionAmountExVat : undefined,
+          note: acquired ? acquisitionNote : undefined,
+          sourceDocumentReference: acquired ? acquisitionSourceDocumentReference ?? acquisitionSourceReference : undefined,
+          actorName: session.user.name,
+        });
+        if (requestKey) await client.query(
+          'INSERT INTO public.asset_creation_requests (owner_id, request_key, asset_id) VALUES ($1,$2,$3)',
+          [ownerUserId, requestKey, item.id]);
+        return {item, created:true};
+      }));
     const usageUserId = getUsageUserId(session);
-    if (usageUserId) {
+    if (created && usageUserId) {
       await recordAdminUsageEventSafely({
         userId: usageUserId,
         eventType: 'asset_saved',
@@ -737,19 +778,6 @@ export async function POST(request: NextRequest) {
         metadata: { assetId: item.id, kind: item.kind, selectedMethod: 'manual' },
       });
     }
-
-    await recordManualAssetLifecycle({
-      ownerUserId,
-      asset: item,
-      newlyAcquired: (body as { newlyAcquired?: unknown }).newlyAcquired === true,
-      acquisitionDate: (body as { acquisitionDate?: unknown }).acquisitionDate,
-      acquisitionAmountExVat: (body as { acquisitionAmountExVat?: unknown }).acquisitionAmountExVat,
-      note: (body as { acquisitionNote?: unknown }).acquisitionNote,
-      sourceDocumentReference:
-        (body as { acquisitionSourceDocumentReference?: unknown }).acquisitionSourceDocumentReference
-        ?? (body as { acquisitionSourceReference?: unknown }).acquisitionSourceReference,
-      actorName: session.user.name,
-    });
 
     const [itemWithAlertStatus] = await attachOpenAssetAlerts(ownerUserId, [item]);
     return NextResponse.json({ ok: true, item: itemWithAlertStatus ?? item });
@@ -762,6 +790,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Replacement price is required and must be greater than zero.' }, { status: 400 });
     }
 
+    if (error instanceof Error && error.message === 'ASSET_CREATE_ALREADY_COMPLETED') {
+      return NextResponse.json({ok:false, error:'This asset was saved and subsequently moved or removed. Refresh the register.'}, {status:409});
+    }
     console.error('asset register POST failed', error);
     return NextResponse.json(
       { ok: false, error: formatUnknownError(error, 'Failed to create asset.') },

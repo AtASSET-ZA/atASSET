@@ -1,4 +1,6 @@
 'use client';
+import RegisterScope, { selectedRows, scopeLabel, type RegisterSelection } from '../../components/asset-register/RegisterScope';
+import { registerQuery } from '../../lib/register-search';
 import { summaryValueInclVat } from '../../lib/register-vat';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { guardViewClick } from '../../components/asset-register/guardViewClick';
@@ -347,7 +349,7 @@ type AssetTransferReceipt = {
 };
 
 function lifecycleToday(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toLocaleDateString('en-CA', {timeZone:'Africa/Johannesburg'});
 }
 
 function createAcquisitionDraft(): AcquisitionDraft {
@@ -4672,9 +4674,18 @@ function buildSearchableText(asset: RegisterAsset): string {
     .join(' ');
   const normalized = normalizeRegisterSearchText(searchParts);
   const compactSerial = normalizeCompactSearchText(asset.serialNumber);
-  const compactSearchParts = [compactSerial].filter(Boolean).join(' ');
+  const compactSearchParts = [compactSerial, normalizeCompactSearchText(readLicenseRegistrationNumber(asset)), normalizeCompactSearchText(asset.title), asset.serialNumber ? 'serial vin' : '', readLicenseRegistrationNumber(asset) ? 'registration reg' : ''].filter(Boolean).join(' ');
 
   return [normalized, compactSearchParts].filter(Boolean).join(' ');
+}
+
+function matchRegisterAssets(rows: RegisterAsset[], query: ReturnType<typeof registerQuery>, groups?: Map<string, string>, includeValue = false) {
+  const matching = query.statuses.reduce((list, key) => filterAssetsByRegisterFilter(list, key), rows);
+  if (!query.hasTerms) return matching;
+  return matching.filter(asset => {
+    const value = includeValue ? ' ' + normalizeRegisterSearchText(money(asset.value)) + ' ' + String(asset.value ?? '') : '';
+    return query.matches(buildSearchableText(asset) + (groups?.get(asset.id) ?? '') + value);
+  });
 }
 
 function buildExportDetail(asset: RegisterAsset): string {
@@ -4685,7 +4696,7 @@ function buildExportDetail(asset: RegisterAsset): string {
     `Finance: ${statusChoiceReportLabel(readFinanceStatusChoice(asset))}`,
     asset.kind !== 'property' ? `Licence: ${licenceLabels[reportedLicenceStatus(asset)]}` : '',
     asset.kind !== 'property' && readLicenseRegistrationNumber(asset) ? `Registration: ${readLicenseRegistrationNumber(asset)}` : '',
-    readAssetReplacementPriceExVat(asset) !== null ? `Replacement: ${money(readAssetReplacementPriceExVat(asset) ?? 0)}` : 'Replacement: Not set',
+    readAssetReplacementPriceExVat(asset) !== null ? `Replacement: ${money(readAssetReplacementPriceExVat(asset) ?? 0)} excl. VAT` : 'Replacement: Not set',
     assetDocuments(asset).length ? `Documents: ${assetDocuments(asset).length}` : '',
   ].filter(Boolean);
 
@@ -5640,6 +5651,8 @@ export default function AssetRegisterClient({
   const [isAddChoiceModalOpen, setIsAddChoiceModalOpen] = useState(false);
   const [acquisitionStep, setAcquisitionStep] = useState<'choice' | 'details' | null>(null);
   const isAcquisitionChoiceOpen = acquisitionStep !== null;
+  const manualCreateKey = useRef('');
+  const manualCreatePending = useRef(false);
   const [newAssetAcquisitionDraft, setNewAssetAcquisitionDraft] = useState<AcquisitionDraft>(createAcquisitionDraft);
   const assetFlow = useAssetFlowTransition();
   const [choosingCustomType, setChoosingCustomType] = useState(false);
@@ -6928,7 +6941,9 @@ export default function AssetRegisterClient({
       [assetGroupShareTarget],
     );
   }, [assetGroupShareTarget, assets]);
-  const activeShareAssets = assetGroupShareTarget ? assetGroupShareAssets : assets;
+  const [registerSelection, setRegisterSelection] = useState<RegisterSelection>({kind:'all'});
+  const scopedRows = useMemo(() => selectedRows(assets, registerSelection), [assets, registerSelection]);
+  const activeShareAssets = assetGroupShareTarget ? assetGroupShareAssets : scopedRows;
   const activeShareGroups = useMemo(
     () => projectAssetGroupsToAssets(assetGroups, activeShareAssets),
     [activeShareAssets, assetGroups],
@@ -8528,33 +8543,15 @@ export default function AssetRegisterClient({
 
   const individualView = displayAssetGroups.length > 0 && assetLayout === 'individual';
   const searchMatchedAssets = useMemo(() => {
-    const normalizedSearch = normalizeRegisterSearchText(searchTerm);
-    const compactSearch = normalizeCompactSearchText(searchTerm);
-
-    const matchingGroupAssetIds = new Set<string>();
-    if (normalizedSearch && !individualView) {
-      assetGroups.forEach((group) => {
-        const searchableGroupName = normalizeRegisterSearchText(group.name);
-        const compactGroupName = normalizeCompactSearchText(group.name);
-        if (
-          searchableGroupName.includes(normalizedSearch)
-          || (compactSearch ? compactGroupName.includes(compactSearch) : false)
-        ) {
-          group.members.forEach((member) => matchingGroupAssetIds.add(member.assetId));
-        }
-      });
+    const query = registerQuery(normalizeRegisterSearchText(searchTerm));
+    if (!searchTerm.trim()) return assets;
+    const groups = new Map<string, string>();
+    if (!individualView) for (const group of assetGroups) {
+      const name = normalizeRegisterSearchText(group.name);
+      for (const member of group.members) groups.set(member.assetId, (groups.get(member.assetId) ?? '') + ' ' + name);
     }
-
-    return normalizedSearch
-      ? assets.filter((asset) => {
-          const searchableText = buildSearchableText(asset);
-          return matchingGroupAssetIds.has(asset.id)
-            || searchableText.includes(normalizedSearch)
-            || (compactSearch ? searchableText.includes(compactSearch) : false);
-        })
-      : assets;
+    return matchRegisterAssets(assets, query, groups);
   }, [assetGroups, assets, individualView, searchTerm]);
-
   const filteredAssets = useMemo(
     () => sortAssetsByRegisterPriority(assetFilters.reduce((matches, filter) => filterAssetsByRegisterFilter(matches, filter), searchMatchedAssets), assetSort),
     [assetFilters, assetSort, searchMatchedAssets],
@@ -8565,36 +8562,27 @@ export default function AssetRegisterClient({
       const selected = new Set(directoryShareAssetIds);
       return activeShareAssets.filter(asset => selected.has(asset.id));
     }
-    return assetGroupShareTarget ? assetGroupShareAssets : filteredAssets;
-  }, [directoryShareAssetIds, activeShareAssets, assetGroupShareTarget, assetGroupShareAssets, filteredAssets]);
+    return activeShareAssets;
+  }, [directoryShareAssetIds, activeShareAssets]);
   const activeExternalShareAssets = useMemo(() => externalRows.map(buildExternalShareAsset), [externalRows]);
-  const exportRows = externalShareReportScope === 'register' ? externalRows : filteredAssets;
-  const pdfPickerAssets = exportAudience !== 'Owner' ? recipientPdfAssets : externalShareReportScope === 'register' ? externalRows : assets;
-  const normalizedPdfAssetSearch = useMemo(() => normalizeRegisterSearchText(pdfAssetSearchTerm), [pdfAssetSearchTerm]);
-  const compactPdfAssetSearch = useMemo(() => normalizeCompactSearchText(pdfAssetSearchTerm), [pdfAssetSearchTerm]);
-  const visiblePdfAssets = useMemo(() => {
-    if (!normalizedPdfAssetSearch) {
-      return pdfPickerAssets;
-    }
-
-    return pdfPickerAssets.filter((asset) => {
-      const searchableText = [
-        buildSearchableText(asset),
-        buildAssetMeta(asset),
-        assetKindLabel(asset),
-        methodLabel(asset.selectedMethod),
-        money(asset.value),
-        String(asset.value ?? ''),
-      ].join(' ');
-      const normalizedSearchableText = normalizeRegisterSearchText(searchableText);
-      const compactSearchableText = normalizeCompactSearchText(searchableText);
-
-      return (
-        normalizedSearchableText.includes(normalizedPdfAssetSearch) ||
-        (compactPdfAssetSearch ? compactSearchableText.includes(compactPdfAssetSearch) : false)
-      );
-    });
-  }, [pdfPickerAssets, compactPdfAssetSearch, normalizedPdfAssetSearch]);
+  const hasResultsFilter = Boolean(searchTerm.trim() || assetFilters.length);
+  function startRegisterSelection() {
+    setRegisterSelection(hasResultsFilter ? {kind:'filtered', ids:filteredAssets.map(asset=>asset.id)} : {kind:'all'});
+  }
+  const scopeControls = <RegisterScope rows={assets} filtered={hasResultsFilter ? filteredAssets : undefined}
+    scope={registerSelection} change={next => {
+      setRegisterSelection(next);
+      setExportError('');
+      if (isRegisterShareModalOpen) resetExternalShareDraft();
+    }}
+    search={(rows, term) => matchRegisterAssets(rows, registerQuery(normalizeRegisterSearchText(term)))}
+    detail={buildAssetMeta} disabled={isExporting || isSendingQuoteLead} />;
+  const exportRows = externalShareReportScope === 'register' ? externalRows : scopedRows;
+  const reportScopeLabel = isAttachingExternalReport ? 'Shared assets (' + exportRows.length + ')' : scopeLabel(registerSelection, exportRows.length);
+  const reportMatchCount = filterAssetsByPdfReportKind(exportRows, pdfReportSelection && pdfReportSelection !== 'specific' ? pdfReportSelection : 'full').length;
+  const pdfPickerAssets = exportAudience !== 'Owner' ? recipientPdfAssets : exportRows;
+  const visiblePdfAssets = useMemo(() => matchRegisterAssets(pdfPickerAssets,
+    registerQuery(normalizeRegisterSearchText(pdfAssetSearchTerm)), undefined, !valuesRestricted), [pdfPickerAssets, pdfAssetSearchTerm, valuesRestricted]);
   const selectedPdfAssetIdSet = useMemo(() => new Set(selectedPdfAssetIds), [selectedPdfAssetIds]);
   const selectedPdfAssets = useMemo(
     () => pdfPickerAssets.filter((asset) => selectedPdfAssetIdSet.has(asset.id)),
@@ -8611,9 +8599,7 @@ export default function AssetRegisterClient({
     ].filter(Boolean).join(' ')).includes(search))];
   }, [disposedMode, filteredAssets, receiptRows, searchTerm, individualView]);
   const filterAccountingDisposals=useCallback((records:RegisterAsset[])=>{
-    const normal=normalizeRegisterSearchText(searchTerm);
-    const compact=normalizeCompactSearchText(searchTerm);
-    const matches=normal ? records.filter(asset=>{const text=buildSearchableText(asset);return text.includes(normal) || Boolean(compact && normalizeCompactSearchText(text).includes(compact));}) : records;
+    const matches = matchRegisterAssets(records, registerQuery(normalizeRegisterSearchText(searchTerm)));
     return assetFilters.reduce((list,filter)=>filterAssetsByRegisterFilter(list,filter),matches).map(asset=>asset.id);
   },[searchTerm,assetFilters]);
   const registerBasicSummary = useMemo(
@@ -8943,6 +8929,7 @@ export default function AssetRegisterClient({
 
     assetModalReturnRef.current = null;
     resetEditor();
+    manualCreateKey.current = crypto.randomUUID();
     setNewAssetAcquisitionDraft(createAcquisitionDraft());
     setResumeSingleAsset(false);
     setAddAssetTargetRegisterId(registerId);
@@ -10928,7 +10915,7 @@ export default function AssetRegisterClient({
   }
 
   function openDeleteConfirmDialog(asset: RegisterAsset, saved?: DisposalSummary) {
-    setDeleteCandidateAsset({id:asset.id, title:asset.title, photo:assetPreviewImage(asset), modelTitle:[asset.yearModel,asset.brandName,asset.modelName].filter(Boolean).join(' '), summary:saved ? disposalValue(saved)+(disposalShowsAmount(saved) ? ' Excl. VAT' : '') : `${buildAssetMeta(asset)} · ${money(asset.value)}`, saved});
+    setDeleteCandidateAsset({id:asset.id, title:asset.title, photo:assetPreviewImage(asset), modelTitle:[asset.yearModel,asset.brandName,asset.modelName].filter(Boolean).join(' '), summary:saved ? disposalValue(saved)+(disposalShowsAmount(saved) ? ' Excl. VAT' : '') : `${buildAssetMeta(asset)} · ${money(asset.value)} excl. VAT`, saved});
   }
 
   function closeDeleteConfirmDialog() {
@@ -11789,6 +11776,12 @@ export default function AssetRegisterClient({
       });
     }
 
+    if (!editingAsset) {
+      if (manualCreatePending.current) return false;
+      manualCreateKey.current ||= crypto.randomUUID();
+      manualCreatePending.current = true;
+    }
+    const draftKey = manualCreateKey.current;
     setIsSavingAsset(true);
 
     const pendingPhotosForSave = pendingPhotoFiles;
@@ -11911,11 +11904,14 @@ export default function AssetRegisterClient({
           },
           body: JSON.stringify({
             ...payload,
-            newlyAcquired: newAssetAcquisitionDraft.newlyAcquired === true,
-            acquisitionDate: newAssetAcquisitionDraft.acquisitionDate,
-            acquisitionAmountExVat: newAssetAcquisitionDraft.acquisitionAmountExVat,
-            acquisitionNote: newAssetAcquisitionDraft.note,
-            acquisitionSourceDocumentReference: newAssetAcquisitionDraft.sourceDocumentReference,
+            requestKey: draftKey,
+            ...(newAssetAcquisitionDraft.newlyAcquired ? {
+              newlyAcquired: true,
+              acquisitionDate: newAssetAcquisitionDraft.acquisitionDate,
+              acquisitionAmountExVat: newAssetAcquisitionDraft.acquisitionAmountExVat,
+              acquisitionNote: newAssetAcquisitionDraft.note,
+              acquisitionSourceDocumentReference: newAssetAcquisitionDraft.sourceDocumentReference,
+            } : { newlyAcquired: false }),
           }),
         });
 
@@ -11930,7 +11926,7 @@ export default function AssetRegisterClient({
         const savedRegisterId = String(savedAsset.registerId || destinationRegisterId || '').trim();
         savedAssetForEditor = savedAsset;
         if (isCombinedRegisterView || savedRegisterId === currentRegisterId) {
-          setAssets((current) => [savedAsset, ...current]);
+          setAssets((current) => [savedAsset, ...current.filter(asset => asset.id !== savedAsset.id)]);
           setSearchTerm('');
           setAssetFilters([]);
           setAssetSort('all');
@@ -11998,6 +11994,7 @@ export default function AssetRegisterClient({
       }
       return false;
     } finally {
+      if (!editingAsset) manualCreatePending.current = false;
       setIsSavingAsset(false);
     }
   }
@@ -12613,7 +12610,7 @@ export default function AssetRegisterClient({
       const marketplaceNote = isLiveOnMarketplace(asset) ? ' Marketplace asking price was not changed.' : '';
       const message = savedRevalueValueStayedTheSame(data, asset)
         ? `${STAGED_DEPRECIATION_NOTICE_MESSAGE}${data.warning ? ` ${data.warning}` : ''}${marketplaceNote}`
-        : `${updatedAsset.title} ${updateLabel} updated to ${money(updatedAsset.value)}.${data.warning ? ` ${data.warning}` : ''}${marketplaceNote}`;
+        : `${updatedAsset.title} ${updateLabel} updated to ${money(updatedAsset.value)} excl. VAT.${data.warning ? ` ${data.warning}` : ''}${marketplaceNote}`;
 
       setNotice({
         tone: 'success',
@@ -12780,7 +12777,7 @@ export default function AssetRegisterClient({
         : '';
       const message = savedRevalueValueStayedTheSame(data, asset)
         ? `${STAGED_DEPRECIATION_NOTICE_MESSAGE}${replacementNote}${data.warning ? ` ${data.warning}` : ''}${marketplaceNote}`
-        : `${updatedAsset.title} ${updateLabel} saved at ${money(updatedAsset.value)}.${replacementNote}${data.warning ? ` ${data.warning}` : ''}${marketplaceNote}`;
+        : `${updatedAsset.title} ${updateLabel} saved at ${money(updatedAsset.value)} excl. VAT.${replacementNote}${data.warning ? ` ${data.warning}` : ''}${marketplaceNote}`;
 
       setNotice({
         tone: 'success',
@@ -13764,6 +13761,7 @@ export default function AssetRegisterClient({
     setNotice(null);
     setIsAssetFilterOpen(false);
     resetExternalShareDraft();
+    startRegisterSelection();
     setAssetGroupShareTarget(null);
     setAssetShareDestination('choice');
     setIsRegisterShareModalOpen(true);
@@ -13920,8 +13918,8 @@ export default function AssetRegisterClient({
     const sharedAssets = isAssetGroupShare
       ? assetGroupShareAssets
       : leadType === 'replacement_quote' || leadType === 'license_renewal'
-        ? assets.filter((asset) => selectedAssetIds.has(asset.id))
-        : assets;
+        ? activeShareAssets.filter((asset) => selectedAssetIds.has(asset.id))
+        : activeShareAssets;
     const sharedAssetGroups = projectAssetGroupsToAssets(assetGroups, sharedAssets);
     const sharedAssetGroupMemberships = buildAssetGroupMembershipMap(sharedAssetGroups);
     const registerAssets = orderAssetsByGroups(sharedAssets, sharedAssetGroups).map((asset) => {
@@ -13969,7 +13967,7 @@ export default function AssetRegisterClient({
     const combinedRegisterName = buildCombinedAssetRegisterShareName(accountProfile ?? profile, assetRegisters);
     const snapshotTitle = isAssetGroupShare
       ? assetGroupShareTarget?.name || 'Asset group'
-      : isCombinedRegisterView ? combinedRegisterName : 'Full Asset Register';
+      : registerSelection.kind !== 'all' ? scopeLabel(registerSelection, sharedAssets.length) : isCombinedRegisterView ? combinedRegisterName : 'Full Asset Register';
     const snapshotOwnerName = isCombinedRegisterView ? combinedRegisterName : buildOwnerName(profile);
     const snapshotLogoUrl = isCombinedRegisterView
       ? toAbsoluteUrl(accountProfile?.logoUrl || profile?.logoUrl) ?? ''
@@ -14007,9 +14005,9 @@ export default function AssetRegisterClient({
         totalAssets: sharedAssets.length,
         totalValue: sharedTotalValue,
         registerValue: sharedTotalValue,
-        totalValueInclVat: sharedTotalValue * 1.15,
+        totalValueInclVat: summaryValueInclVat(sharedTotalValue),
         totalReplacementValue: sharedTotalReplacementValue,
-        totalReplacementValueInclVat: sharedTotalReplacementValue * 1.15,
+        totalReplacementValueInclVat: summaryValueInclVat(sharedTotalReplacementValue),
         replacementPricedAssetCount: sharedAssets.filter((asset) => (readAssetReplacementPriceExVat(asset) ?? 0) > 0).length,
         assetGroups: sharedAssetGroups,
         aim4priceAssetCount: sharedAssets.filter((asset) => asset.selectedMethod === 'aim4price').length,
@@ -14023,7 +14021,7 @@ export default function AssetRegisterClient({
   }
 
   function openFullRegisterQuotePartnerPicker(leadType: AssetLeadType, licenceReviewed = false) {
-    const shareAssets = isAssetGroupShare ? assetGroupShareAssets : assets;
+    const shareAssets = activeShareAssets;
     if (leadType === 'license_renewal' && !licenceReviewed) {
       setIsRegisterShareModalOpen(false);
       setLicenceReviewAssetIds(shareAssets.map(asset => asset.id));
@@ -14226,13 +14224,17 @@ export default function AssetRegisterClient({
     if (desktopAccess) {
       if (!desktopAccess.data.permissions.exportAssets) throw new Error('Report downloads are not available for this login.');
       const params = new URLSearchParams({ format: 'html', reportKind: 'full', entityName: exportEntityName });
-      if (overrideAssets) params.set('assetIds', overrideAssets.map(asset => asset.id).join(','));
+      const permittedRows = overrideAssets ?? exportRows;
+      if (!permittedRows.length) throw Error('Choose at least one asset.');
+      if (overrideAssets || registerSelection.kind !== 'all') params.set('assetIds', permittedRows.map(asset => asset.id).join(','));
       if (activeRegisterId && activeRegisterId !== COMBINED_REGISTER_ID) params.set('registerId', activeRegisterId);
       if (!openCanonicalReportUrl(`/api/team-workspaces/${encodeURIComponent(desktopAccess.membership)}/export?${params}`))
         throw new Error('Allow pop-ups to open your report.');
       return;
     }
-    const isCustomAssetSelection = Boolean(overrideAssets);
+    if (!overrideReportDetails && reportKind === 'full' && (registerSelection.kind !== 'all' || isAttachingExternalReport)) {
+      overrideReportDetails = {...SELECTED_ASSETS_PDF_REPORT, label:reportScopeLabel};
+    }
     const reportOption = overrideReportDetails ? { value: reportKind, ...overrideReportDetails } : getPdfReportOption(reportKind);
     const reportAssets = overrideAssets ?? filterAssetsByPdfReportKind(exportRows, reportKind);
 
@@ -14310,7 +14312,7 @@ export default function AssetRegisterClient({
           value: String(reportAssets.length),
 
         },
-        { label: 'Replacement value', value: replacement.amount == null ? 'N/A' : money(replacement.amount),
+        { label: 'Replacement value excl. VAT', value: replacement.amount == null ? 'N/A' : money(replacement.amount),
           note: replacement.amount == null ? undefined : money(summaryValueInclVat(replacement.amount)) + ' incl. VAT' },
         { label: 'Insured assets', value: String(insured.assets.length), note: insuredAmountNote(insured,money) },
         { label: 'Financed assets', value: String(financed.assets.length),
@@ -14388,7 +14390,7 @@ export default function AssetRegisterClient({
   }
 
   async function getRecipientExportAssets(): Promise<RegisterAsset[]> {
-    if (exportAudience !== 'Accountant') return filteredAssets;
+    if (exportAudience !== 'Accountant' || registerSelection.kind === 'selected') return exportRows;
     const registerIds = reportRegisterScope.map(register => register.id);
     const response = await ownerFetch('/api/asset-register/audience-report', {
       method: 'POST',
@@ -14397,9 +14399,9 @@ export default function AssetRegisterClient({
     });
     if (!response.ok) throw new Error('Could not load disposals for this reporting date. Please try again.');
     const { assets: disposals } = await response.json() as { assets: RegisterAsset[] };
-    const included = new Set(filterAccountingDisposals(disposals));
-    const activeIds = new Set(filteredAssets.map(asset => asset.id));
-    return [...filteredAssets, ...disposals.filter(asset => included.has(asset.id) && !activeIds.has(asset.id))];
+    const included = new Set(registerSelection.kind === 'all' ? disposals.map(asset=>asset.id) : filterAccountingDisposals(disposals));
+    const activeIds = new Set(exportRows.map(asset => asset.id));
+    return [...exportRows, ...disposals.filter(asset => included.has(asset.id) && !activeIds.has(asset.id))];
   }
 
   async function downloadRecipientRegister(format: ExportFormat, reportKind: PdfReportKind = 'full', selection?: RegisterAsset[]) {
@@ -14452,7 +14454,7 @@ export default function AssetRegisterClient({
       return;
     }
 
-    const reportOption = getPdfReportOption(reportKind);
+    const reportOption = reportKind === 'full' ? { label: reportScopeLabel } : getPdfReportOption(reportKind);
 
     setExportFormat('pdf');
     setPdfReportKind(reportKind);
@@ -14515,18 +14517,20 @@ export default function AssetRegisterClient({
 
   async function handleExportXlsx(options: { entityName?: string; groupId?: string } = {}) {
     if (!exportRows.length) throw Error('No assets match these filters.');
+    const scopedExport = registerSelection.kind !== 'all' || exportRows.length !== assets.length;
+    if (scopedExport && exportRows.length > 200) throw Error('Select up to 200 assets for Excel or choose All assets.');
     const reportUrl = buildAssetRegisterExportUrl(
       activeRegister?.id || (disposedMode ? COMBINED_REGISTER_ID : activeRegisterId),
       options.entityName ?? exportEntityName,
       assetRegisters.map((register) => register.id),
-      options.groupId, 'xlsx', exportRows.length !== assets.length ? exportRows.map(asset=>asset.id) : [],
+      options.groupId, 'xlsx', scopedExport ? exportRows.map(asset=>asset.id) : [],
     ) + (disposedMode ? '&disposed=1' : '');
 
     if (externalShareReportScope === 'register') {
       const reportName = options.entityName?.trim() || exportEntityName.trim() || activeRegister?.businessName || 'Asset Register';
       addExternalShareReport(buildExternalReportSource({
         label: `${reportName} · Excel`,
-        description: 'atASSET asset register workbook',
+        description: reportScopeLabel + ' · atASSET asset register workbook',
         fileName: `${shareFileSlug(reportName, 'asset-register')}.xlsx`,
         url: reportUrl,
         format: 'xlsx',
@@ -15321,7 +15325,7 @@ export default function AssetRegisterClient({
               <RegisterHeaderButton
                 action="download"
                 ref={downloadTriggerRef}
-                onClick={() => desktopAccess ? openExportModal() : setAudiencePickerOpen(true)}
+                onClick={() => { startRegisterSelection(); return desktopAccess ? openExportModal() : setAudiencePickerOpen(true); }}
                 aria-haspopup="dialog"
                 aria-expanded={isExportModalOpen || audiencePickerOpen}
                 data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined}
@@ -17047,6 +17051,8 @@ export default function AssetRegisterClient({
           kind={isAssetGroupShare ? 'umbrella' : 'register'}
           titleId="asset-register-share-title"
           subject={activeShareName}
+          scopeControls={isAssetGroupShare ? undefined : scopeControls}
+          assetDetails={isAssetGroupShare ? undefined : scopeLabel(registerSelection, activeShareAssets.length)}
           disabled={isExporting || isSendingQuoteLead}
           onClose={backFromShareModal}
           onSendLink={() => setAssetShareDestination('link')}
@@ -17230,7 +17236,7 @@ export default function AssetRegisterClient({
             setIsAddChoiceModalOpen(true);
           }}
           onChoose={newlyAcquired => {
-            setNewAssetAcquisitionDraft(current => ({ ...current, newlyAcquired }));
+            setNewAssetAcquisitionDraft(current => ({ ...(newlyAcquired ? current : createAcquisitionDraft()), newlyAcquired }));
             if (newlyAcquired) setAcquisitionStep('details');
             else continueManualEntryFromAcquisitionChoice();
           }}
@@ -19089,7 +19095,7 @@ export default function AssetRegisterClient({
                                     ? `By sending this request, you allow atASSET to share ${activeShareName}, its grouped asset information and your saved business contact details with the selected ${selectedQuotePartners.length === 1 ? 'company' : 'companies'}.`
                                     : selectedQuoteOption.leadType === 'replacement_quote'
                                       ? `By continuing, you allow atASSET to share the selected assets and your saved business contact details with the selected ${selectedQuotePartners.length === 1 ? 'dealer' : 'dealers'}. Ongoing access uses the permissions shown and can be revoked.`
-                                      : `By sending this request, you allow atASSET to share a once-off full Asset Register snapshot, saved valuation details and your saved business contact details with the selected ${selectedQuotePartners.length === 1 ? 'company' : 'companies'}.`
+                                      : `By sending this request, you allow atASSET to share a once-off snapshot of the ${activeShareAssets.length} included assets, saved valuation details and your saved business contact details with the selected ${selectedQuotePartners.length === 1 ? 'company' : 'companies'}.`
                                   : `By sending this request, you allow atASSET to share this selected asset, its saved valuation details and your saved business contact details with the selected ${selectedQuotePartners.length === 1 ? 'company' : 'companies'}.`}
                                 {' '}This is only a lead request and does not create a finance, insurance, valuation or sales agreement.
                               </p>
@@ -20497,6 +20503,9 @@ export default function AssetRegisterClient({
               <div className={exportStep === 'pdf-assets' ? pickerStyles.contents : styles.exportModalBody} data-download-body="true">
                 {exportStep === 'format' ? (
                   <>
+                    {isAttachingExternalReport ? <strong>{reportScopeLabel}</strong> : scopeControls}
+                    {exportAudience === 'Accountant' && registerSelection.kind !== 'selected' &&
+                      <small>Asset counts exclude qualifying disposals added for the reporting date.</small>}
                     <label className={accountStyles.modalField}>
                       <span>Asset register / report name</span>
                       <input
@@ -20520,7 +20529,7 @@ export default function AssetRegisterClient({
                       selectExportFormat(format);
                       if (format === 'pdf' || !isAttachingExternalReport) void handleConfirmExport(format);
                     }}
-                      disabled={isExporting || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} pdfOnly={Boolean(desktopAccess)} />
+                      disabled={isExporting || (!exportRows.length && (exportAudience !== 'Accountant' || registerSelection.kind === 'selected')) || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} pdfOnly={Boolean(desktopAccess)} />
                   </>
                 ) : (
                   <>
@@ -20531,7 +20540,9 @@ export default function AssetRegisterClient({
                             label="Include assets"
                             value={pdfReportSelection || 'full'}
                             options={[
-                              { value: 'full', label: 'Full asset register' },
+                              ...(registerSelection.kind === 'all' && !isAttachingExternalReport
+                                ? [{ value: 'full', label: 'Full asset register' }]
+                                : [{ value: 'full', label: reportScopeLabel }]),
                               { value: 'specific', label: 'Choose specific assets' },
                               ...(desktopAccess ? [] : PDF_REPORT_OPTIONS.filter((option) => option.value !== 'full')).map((option) => ({
                                 value: option.value,
@@ -20554,8 +20565,10 @@ export default function AssetRegisterClient({
                               <strong>PDF report</strong>
                               <p>{pdfReportSelection === 'specific'
                                 ? 'Select the individual assets to include next.'
+                                : !pdfReportSelection || pdfReportSelection === 'full'
+                                  ? reportScopeLabel + (desktopAccess && valuesRestricted ? ' · Values excluded' : '') + (exportAudience === 'Accountant' && registerSelection.kind !== 'selected' ? ' plus qualifying disposals' : '')
                                 : desktopAccess ? `Only assets you can access. ${valuesRestricted ? 'Values are excluded.' : 'Values are included.'}`
-                                : getPdfReportOption(pdfReportSelection || 'full').description}</p>
+                                : getPdfReportOption(pdfReportSelection || 'full').description + ' · ' + reportMatchCount + ' matching assets' + (exportAudience === 'Accountant' && registerSelection.kind !== 'selected' ? ' plus qualifying disposals' : '')}</p>
                             </div>
                           </div>
                         </div>
@@ -20674,7 +20687,7 @@ export default function AssetRegisterClient({
                 </button>
 
                 {isAttachingExternalReport && exportFormat === 'xlsx' && <button type="button" className={accountStyles.primaryButton}
-                  onClick={() => void handleConfirmExport('xlsx')} disabled={isExporting || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} data-download-primary="true">
+                  onClick={() => void handleConfirmExport('xlsx')} disabled={isExporting || (!exportRows.length && (exportAudience !== 'Accountant' || registerSelection.kind === 'selected')) || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} data-download-primary="true">
                   {isExporting ? 'Preparing report...' : 'Add Excel report'}
                 </button>}
               </div>

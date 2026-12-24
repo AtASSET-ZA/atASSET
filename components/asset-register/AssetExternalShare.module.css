@@ -997,3 +997,33 @@ textarea.messagePreview:focus { outline:2px solid #168461; outline-offset:2px; }
   backdrop-filter:var(--modal-backdrop-filter,blur(12px) saturate(.9));
 }
 .assetChoicePanel { margin:auto; }
+
+/* The parent has its own padding. Size against its content box, not the canvas. */
+.accountShareTheme:has(> .externalPanel) {
+  min-width:0;
+  grid-template-columns:minmax(0,1fr);
+}
+.externalPanel.externalPanel {
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  container-type:inline-size;
+}
+.externalPanel :is(.sendFooter, .shareLayout, .shareContext, .sectionHeader, .attachmentsHeader, .sendButton, .attachmentCopy) {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.externalPanel .sendFooter { grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr); }
+.externalPanel .sendButton { box-sizing:border-box; }
+@container (max-width: 48rem) {
+  .externalPanel .sendFooter, .accountShareTheme .externalPanel .shareLayout {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto;
+  }
+  .accountShareTheme .externalPanel .shareLayout { flex:none; }
+  .externalPanel .shareContext, .externalPanel .sectionHeader { flex-wrap:wrap; }
+}
+@container (max-width: 26rem) {
+  .externalPanel .sendButtons { grid-template-columns:minmax(0,1fr); }
+}

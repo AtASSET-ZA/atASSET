@@ -106,7 +106,7 @@ async function ensureLifecycleSchemaOnce(): Promise<void> {
       original_owner_user_id, transfer_status, transfer_offer_id,
       transferred_to_user_id, disposal_group_name, disposal_group_details, created_at
     from public.asset_lifecycle_events
-    where false
+    where false and exists (select owner_id, request_key, asset_id from public.asset_creation_requests)
   `));
   if (schemaReady) return;
 
@@ -121,6 +121,10 @@ async function ensureLifecycleSchemaOnce(): Promise<void> {
       created_at timestamptz not null default now()
     )
   `);
+  await db.query(`create table if not exists public.asset_creation_requests (
+    owner_id text not null, request_key text not null, asset_id uuid not null,
+    primary key (owner_id, request_key)
+  )`);
   await db.query(`create index if not exists idx_asset_lifecycle_owner_register_date on public.asset_lifecycle_events(owner_user_id, register_id, effective_date desc, created_at desc)`);
   await db.query(`
     alter table public.asset_lifecycle_events

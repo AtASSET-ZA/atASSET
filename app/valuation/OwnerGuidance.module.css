@@ -28,3 +28,9 @@
 .wear { display: block; font-size: .8rem; line-height: 1.15; }
 .sources[data-compact=true] { gap: .25rem; font-size: .85rem; }
 .sources[data-compact=true] button { padding: .5rem .35rem; }
+
+@media (max-width: 640px), (max-height: 700px) {
+  dialog[open]:has(.sources[data-compact=true]) {
+    padding: 14px 16px;
+  }
+}

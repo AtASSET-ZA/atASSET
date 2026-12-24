@@ -1,3 +1,4 @@
+import { createBasicModelSearch } from '../lib/basic-model-search.ts';
 import { basicBrandLookup } from '../lib/basic-brand-search.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -197,4 +198,31 @@ test('manufacturers narrow the current sector without adding cards or mixing dif
   assert.equal(searchSector('industrial')('Toyota diesel')[0].option.familyKey, 'diesel_counterbalance_forklift');
   assert.deepEqual(lookup('agricultural', 'round_baler'), ['John Deere']);
   assert.deepEqual(lookup('agricultural', 'tractors'), ['John Deere', 'New Holland']);
+});
+
+test('model names, aliases and numbers stay with their own brand and classification', () => {
+  const ag = createBasicModelSearch('agricultural', [
+    { family: 'tractors', brand: 'John Deere', names: ['5090GN', 'JD 5090 GN'], types: ['orchard'] },
+    { family: 'tractors', brand: 'Kubota', names: ['M-6090'], types: [] },
+  ]);
+  for (const query of ['5090GN', '5090 GN', 'John Deere 5090GN', 'john-deere 5090', 'JD5090GN']) {
+    assert.deepEqual(ag(query), ['tractors', 'orchard_vineyard_tractor'], query);
+  }
+  assert.equal(ag('Kubota M6090').length, 6);
+  assert.deepEqual(ag('John Deere 6090'), []);
+  assert.deepEqual(ag('john deere'), []);
+  const motor = createBasicModelSearch('motor', [
+    { family: 'bakkies_ldvs', brand: 'Ford', names: ['Ranger', 'Wildtrak'], types: ['double_cab'] },
+    { family: 'bakkies_ldvs', brand: 'Ford', names: ['Ranger'], types: ['single_cab', 'extended_cab'] },
+    { family: 'cars_suvs', brand: 'Ford', names: ['Everest'], types: ['SUV'] },
+  ]);
+  const find = createBasicPickerSearch(families.filter(x => x.sectorKey === 'motor'),
+    row => ({ ...row.basicType, familyKey: row.familyKey }));
+  assert.equal(find('Ford Ranger', new Set(motor('Ford Ranger'))).length, 3);
+  assert.equal(find('Wildtrak', new Set(motor('Wildtrak')))[0].option.familyKey, 'double_cab_bakkie');
+  assert.equal(find('Everest', new Set(motor('Everest')))[0].option.familyKey, 'suv_crossover');
+  assert.deepEqual(motor('Toyota Ranger'), []);
+  assert.deepEqual(motor('Ranger Everest'), []);
+  assert.deepEqual(find('Ranger', new Set()), []);
+  assert.equal(find('bakkie', new Set(motor('Ranger'))).length, 3);
 });

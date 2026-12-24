@@ -41,6 +41,9 @@ const groups: Record<SectorKey, Record<string, RegExp>> = {
     trucks: /(_truck|^truck_tractor|^truck_chassis_cab|^truck_street_sweeper|^truck_aerial_platform)$/,
     trailers: /_trailer$/,
     buses: /(bus|coach)$/,
+    motorcycles: /(_motorcycle|^scooter)$/,
+    quadbikes: /_quad$/,
+    side_by_sides: /_side_by_side$/,
   },
 };
 
@@ -61,4 +64,8 @@ export function basicBrandLookup(links: BrandLink[]) {
     }
     return [...names];
   };
+}
+
+export function matchesBasicGroup(sector: SectorKey, group: string, family: string) {
+  return group === family || (Object.hasOwn(groups[sector], group) && groups[sector][group].test(family));
 }

@@ -7,6 +7,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBasicModelSearch } from './useBasicModelSearch';
 import { basicCardDescription, createBasicPickerSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
@@ -104,6 +105,8 @@ type FamilyOption = {
   aliases?: string;
   displayAliases?: string;
   brands?: string;
+  familyKey?: string;
+  sectorKey?: string;
   description?: string;
   sector?: string;
 };
@@ -168,6 +171,8 @@ function sameOptions(left: FamilyOption[], right: FamilyOption[]): boolean {
       && option.label === candidate.label
       && option.meta === candidate.meta
       && option.description === candidate.description
+      && option.familyKey === candidate.familyKey
+      && option.sectorKey === candidate.sectorKey
       && option.brands === candidate.brands
       && option.displayAliases === candidate.displayAliases
       && option.aliases === candidate.aliases
@@ -237,6 +242,7 @@ export default function ValuationFlowPolish() {
   const basicTypeSearch = useMemo(() => familyOptions.some(option => option.aliases !== undefined)
     ? createBasicPickerSearch(familyOptions, option => ({
         label: option.label,
+        familyKey: option.familyKey,
         aliases: option.aliases?.split('|') ?? [],
         displayAliases: option.displayAliases?.split('|').filter(Boolean),
         brands: option.brands?.split('|').filter(Boolean),
@@ -244,15 +250,18 @@ export default function ValuationFlowPolish() {
       }))
     : null, [familyOptions]);
 
+  const modelSearch = useBasicModelSearch(
+    familyModalOpen && basicTypeSearch ? familyOptions[0]?.sectorKey : undefined, familySearch,
+  );
   const searchMatchedOptions = useMemo(() => {
-    if (basicTypeSearch) return basicTypeSearch(familySearch).map(({ option, label }) => ({ ...option, label }));
+    if (basicTypeSearch) return basicTypeSearch(familySearch, modelSearch.families).map(({ option, label }) => ({ ...option, label }));
     const normalise = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_/]/g, ' ').replace(/\s+/g, ' ').trim();
     const query = normalise(familySearch);
     const terms = query.split(' ').filter(Boolean);
     return familyOptions.filter(option => terms.every(term => normalise(`${option.label} ${option.meta}`).includes(term)))
       .sort((a, b) => Number(normalise(b.label) === query) - Number(normalise(a.label) === query)
         || a.label.localeCompare(b.label, 'en', {numeric: true, sensitivity: 'base'}));
-  }, [familyOptions, familySearch, basicTypeSearch]);
+  }, [familyOptions, familySearch, basicTypeSearch, modelSearch.families]);
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     searchMatchedOptions.forEach(option => { if (option.meta) counts[option.meta] = (counts[option.meta] ?? 0) + 1; });
@@ -360,6 +369,8 @@ export default function ValuationFlowPolish() {
           aliases: button.dataset.familyAliases,
           displayAliases: button.dataset.familyDisplayAliases,
           brands: button.dataset.familyBrands,
+          familyKey: button.dataset.familyKey,
+          sectorKey: button.dataset.familySectorKey,
           description: button.dataset.familyDescription,
           sector: button.dataset.familySector,
         } satisfies FamilyOption;
@@ -524,7 +535,7 @@ export default function ValuationFlowPolish() {
         <header className={styles.familyModalHeader}>
           <div className={styles.familyModalHeading}>
             <h2 data-estimate-modal-title id={FAMILY_MODAL_TITLE_ID}>{modalTitle}</h2>
-            <p className={valuationStyles.subheader} id={FAMILY_MODAL_DESCRIPTION_ID}>{basicTypeSearch ? 'Search by asset type or brand in English or Afrikaans.' : 'Choose the closest match to your asset.'}</p>
+            <p className={valuationStyles.subheader} id={FAMILY_MODAL_DESCRIPTION_ID}>{basicTypeSearch ? 'Search by asset type, brand or model in English or Afrikaans.' : 'Choose the closest match to your asset.'}</p>
           </div>
           <button
             type="button"
@@ -548,7 +559,7 @@ export default function ValuationFlowPolish() {
               type="search"
               value={familySearch}
               onChange={(event) => setFamilySearch(event.target.value)}
-              placeholder={basicTypeSearch ? 'Search asset type or brand' : `Search ${familyTypeLabel}`}
+              placeholder={basicTypeSearch ? 'Search asset type, brand or model' : `Search ${familyTypeLabel}`}
               autoComplete="off"
             />
             {familySearch ? (
@@ -583,8 +594,8 @@ export default function ValuationFlowPolish() {
             </div>
           ) : (
             <div className={styles.familyEmptyState} role="status">
-              <strong>No matching {familyTypeLabel}</strong>
-              <span>Try a shorter name or choose another category.</span>
+              <strong>{modelSearch.message || `No matching ${familyTypeLabel}`}</strong>
+              {!modelSearch.message && <span>Try a shorter name or choose another category.</span>}
               {familyGroup ? <button type="button" onClick={() => setFamilyGroup('')}>Search all categories</button> : null}
               {familySearch ? <button type="button" onClick={() => setFamilySearch('')}>Clear search</button> : null}
             </div>

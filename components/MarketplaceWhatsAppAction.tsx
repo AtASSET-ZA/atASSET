@@ -24,7 +24,7 @@ export default function MarketplaceWhatsAppAction({ href, sellerName, compact }:
           <path d="M8.55 7.65c.22-.48.45-.5.68-.5h.6c.2 0 .43.05.57.38l.78 1.82c.1.27.08.5-.08.72l-.42.53c-.1.12-.13.28-.05.43.48.9 1.35 1.78 2.34 2.34.15.08.3.05.43-.05l.53-.42c.22-.17.45-.2.72-.08l1.82.78c.33.13.38.37.38.57v.6c0 .23-.02.47-.5.68-.5.22-1.14.34-1.9.24-2.28-.32-5.83-3.86-6.15-6.15-.1-.76.02-1.4.25-1.9Z" fill="currentColor" />
         </svg>
       </span>
-      {compact ? <strong>WhatsApp seller</strong> : <>
+      {compact ? <strong>WhatsApp</strong> : <>
       <span className={styles.copy}>
         <strong className={styles.title}>Chat on WhatsApp</strong>
         <span className={styles.description}>Message {contactName} about this advert</span>

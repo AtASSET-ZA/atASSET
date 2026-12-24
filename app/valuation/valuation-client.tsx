@@ -32,7 +32,7 @@ import { useDealerAppRoot } from '../../lib/use-dealer-app-root';
 import DealerNav from '../dealer/dealer-nav';
 import OwnerAppNav from '../owner-app/owner-app-nav';
 
-import { createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
+import { basicAliasLine, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
@@ -6415,18 +6415,26 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             {equipmentDropdownOpen ? (
               <div className={styles.equipmentDropdownMenu}>
                 {filteredFamilies.length ? (
-                  filteredFamilies.map((family) => (
+                  filteredFamilies.map((family, index) => (
                     <button
                       key={family.optionId ?? family.familyKey}
                       type="button"
                       className={`${styles.equipmentDropdownOption} ${familyKey === (family.optionId ?? family.familyKey) ? styles.equipmentDropdownOptionActive : ''}`}
+                      aria-label={basicEstimateActive ? family.basicType?.label : undefined}
+                      aria-describedby={basicEstimateActive && family.basicType ? `basic-type-aliases-${index}` : undefined}
                       data-family-label={family.basicType?.label ?? family.familyLabel}
                       data-family-aliases={family.basicType?.aliases.join('|')}
                       data-family-sector={family.basicType ? family.sectorLabel : undefined}
                       data-family-group={family.basicCatalogue?.groupLabel ?? ''}
                       onClick={() => handleFamilySelection(family.optionId ?? family.familyKey)}
                     >
-                      <span>{family.basicType?.label ?? family.familyLabel}</span>
+                      <span>{family.basicType?.label ?? family.familyLabel}
+                        {basicEstimateActive && family.basicType && (
+                          <small id={`basic-type-aliases-${index}`} style={{ display: 'block', fontSize: '0.88em', fontWeight: 550, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                            {basicAliasLine(family.basicType.label, family.basicType.aliases, familySearch)}
+                          </small>
+                        )}
+                      </span>
                     </button>
                   ))
                 ) : (

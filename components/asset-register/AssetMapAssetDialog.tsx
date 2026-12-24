@@ -46,8 +46,8 @@ export default function AssetMapAssetDialog({ assets, registerLabel, onSelect, o
 
   return createPortal(<div className={frame.overlay} data-website-overlay data-page-scroll-lock>
     <div className={frame.backdrop} onClick={onClose} />
-    <section ref={ref} tabIndex={-1} className={`${frame.dialog} ${group ? picker.modal : styles.menu}`} data-asset-choice-modal={group ? true : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <header className={frame.header} data-asset-choice-header={group ? true : undefined}>
+    <section ref={ref} tabIndex={-1} className={`${styles.dialog} ${group ? picker.modal : styles.menu}`} data-asset-choice-modal={group ? true : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <header className={styles.header} data-asset-choice-header={group ? true : undefined}>
         <div><h2 id={titleId}>{group?.title ?? 'Manage map assets'}</h2><p>{registerLabel}</p></div>
         <ShareModalCloseButton onClick={onClose} aria-label="Close asset picker" />
       </header>

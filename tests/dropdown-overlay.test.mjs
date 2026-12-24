@@ -294,7 +294,8 @@ test('marketplace filters use branded listboxes instead of browser-native select
   ]);
 
   assert.ok(marketplace.includes("import MarketplaceFilterSelect from './marketplace-filter-select';"));
-  assert.equal((marketplace.match(/<MarketplaceFilterSelect/g) ?? []).length, 3);
+  assert.equal((marketplace.match(/<MarketplaceFilterSelect/g) ?? []).length, 4);
+  assert.ok(marketplace.includes('ariaLabel="Sort listings"'));
   assert.doesNotMatch(marketplace, /<select\b/);
   assert.ok(filterSelect.includes("import DropdownOverlay from '../../components/DropdownOverlay';"));
   assert.match(filterSelect, /<DropdownOverlay[\s\S]*?role="listbox"/);

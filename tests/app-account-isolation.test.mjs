@@ -97,6 +97,7 @@ test('shared authentication and Marketplace use only the selected app account', 
   let viewer;
   let publisher;
   const route = await load('app/api/marketplace/route.ts', {
+    '../../../lib/discovery-search': { aliasesForTypes: () => ({}) },
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
     '../../../lib/auth-session': auth, '../../../lib/account-profile': { getAccountProfile: getProfile },
     '../../../lib/dealer-app-access': await load('lib/dealer-app-access.ts'),

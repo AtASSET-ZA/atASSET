@@ -1,3 +1,4 @@
+import { withdrawAssetAdverts } from './marketplace-withdrawal';
 import type {SaveDisposalDocuments} from './disposal-attachment-save';
 import { getAccountProfile } from './account-profile';
 import { getAssetRegisterItemsByRefs, getAssetRegisterItemById, withAssetInputTransaction, type AssetRegisterItem } from './asset-register-db';
@@ -386,6 +387,7 @@ async function recordDisposal(input: DisposalInput, batch?: {
       [input.ownerUserId, asset.id, deleteRecord ? 'archived' : 'disposed'],
     );
     if (!changed.rowCount) throw new Error('ASSET_ALREADY_DISPOSED');
+    await withdrawAssetAdverts(client, input.ownerUserId, asset.id);
     const event = await client.query<{id:string}>(
       `insert into public.asset_lifecycle_events
          (owner_user_id, register_id, asset_register_item_id, event_type, reason, effective_date,

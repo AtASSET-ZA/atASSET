@@ -15,6 +15,7 @@ function load(name, db, extra = '') {
     if (dependency.startsWith('node:')) return nativeRequire(dependency);
     if (dependency === './marketplace') return { calculateMarketplaceDealRating: () => ({ rating: 'fair', percentDiff: 0 }) };
     if (dependency === './business-credits') return {saveBusinessResult: (_id, _label, write) => write(db)};
+    if (dependency === './realistic-selling-assessments') return { withRealisticSellingAssessments: () => [] };
     if (dependency === './db') return { getDb: () => db };
     if (['./basic-asset-catalogue', './basic-usage-profiles', './asset-usage', './asset-display-details', './asset-field-rules', './general-asset-catalogue', './marketplace-equipment', './marketplace-listing-facts', './marketplace-title', './asset-display-title'].includes(dependency)) return load(dependency.slice(2), db);
     return new Proxy({}, { get: () => () => undefined });
@@ -657,4 +658,32 @@ test('only owners receive valuation inputs and exact comparisons', () => {
   assert.equal(buildMarketplaceListing({...row, marketplace_price_ex_vat:null}, {}).askingPriceExVat,0);
   assert.equal(buildMarketplaceListing({...row, marketplace_show_deal_rating:false}, {}).dealRating,'none');
   assert.equal(buildMarketplaceListing(row,{viewerUserId:'owner'}).aim4priceValueExVat,123456);
+});
+
+test('Marketplace and showrooms exclude disposed register and Studio listings even with stale live flags', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create table equipment_families (id bigint, sector_id bigint, family_key text, family_label text, usage_metric_type text, valuation_mode text);
+      create table sectors (id bigint, sector_key text, sector_label text);
+      create table account_profiles (user_id text, business_name text, marketplace_phone text, phone text, province text,
+        town_city text, marketplace_location text, marketplace_seller_name text, display_name text, marketplace_email text);
+      create table asset_register_items (id uuid primary key, user_id text, lifecycle_state text, marketplace_status text,
+        equipment_family_id bigint, sector_id bigint, created_at timestamptz, marketplace_published_at timestamptz);
+      create table marketplace_listings (id uuid default gen_random_uuid(), user_id text, asset_register_item_id uuid,
+        status text, specs_json jsonb, equipment_family_id bigint, sector_id bigint, published_at timestamptz, created_at timestamptz);
+      insert into asset_register_items values (gen_random_uuid(),'owner','active','live');
+      insert into marketplace_listings(user_id,status,specs_json)
+        select user_id,'live',jsonb_build_object('studioSourceAsset',id) from asset_register_items;
+      insert into marketplace_listings(user_id,status,specs_json) values ('owner','live','{}');
+    `);
+    const market = load('marketplace-db', db, '\nmarketplaceColumnsEnsured = true;');
+    const list = sellerUserId => market.listPublishedMarketplaceAssetListings({sellerUserId, exposeContact:false});
+    assert.equal((await list()).length,3);
+    for (const state of ['disposed','transfer_pending','archived']) {
+      await db.query('update asset_register_items set lifecycle_state=$1',[state]);
+      assert.equal((await list()).length,1);
+      assert.equal((await list('owner')).length,1);
+    }
+  } finally { await db.close(); }
 });

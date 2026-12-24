@@ -271,6 +271,7 @@ export async function ensureMarketplaceColumns(): Promise<void> {
 
   await db.query(`
     alter table asset_register_items
+      add column if not exists lifecycle_state text not null default 'active',
       add column if not exists seller_phone text,
       add column if not exists marketplace_notes text,
       add column if not exists marketplace_title text,
@@ -718,6 +719,7 @@ export async function listPublishedMarketplaceAssetListings(options: {
         left join public.sectors s on s.id = coalesce(a.sector_id, ef.sector_id)
         left join account_profiles p on p.user_id = a.user_id
         where coalesce(a.marketplace_status, 'draft') = 'live'
+          and coalesce(a.lifecycle_state, 'active') = 'active'
           and ($1::text is null or a.user_id = $1)
         order by coalesce(a.marketplace_published_at, a.created_at) desc, a.id desc
       `,
@@ -746,6 +748,12 @@ export async function listPublishedMarketplaceAssetListings(options: {
         left join account_profiles p on p.user_id = listing.user_id
         where listing.asset_register_item_id is null
           and lower(coalesce(listing.status, '')) = 'live'
+          and (listing.specs_json->>'studioSourceAsset' is null or exists (
+            select 1 from asset_register_items source
+            where source.id::text = listing.specs_json->>'studioSourceAsset'
+              and source.user_id = listing.user_id
+              and coalesce(source.lifecycle_state, 'active') = 'active'
+          ))
           and ($1::text is null or listing.user_id = $1)
         order by coalesce(listing.published_at, listing.created_at) desc, listing.id desc
       `,
@@ -816,6 +824,7 @@ export async function publishAssetRegisterItemToMarketplace(input: {
       left join public.sectors s on s.id = coalesce(a.sector_id, ef.sector_id)
       left join account_profiles p on p.user_id = a.user_id
       where a.user_id = $1 and a.id = $2
+        and coalesce(a.lifecycle_state, 'active') = 'active'
       limit 1
     `,
     [input.userId, input.assetId],
@@ -936,6 +945,7 @@ export async function publishAssetRegisterItemToMarketplace(input: {
         update asset_register_items
         set ${updateAssignments.join(',\n            ')}
         where user_id = $1 and id = $2
+          and coalesce(asset_register_items.lifecycle_state, 'active') = 'active'
         returning *
       `, updateValues);
       const updatedRow = updated.rows[0];
@@ -1000,7 +1010,8 @@ export async function publishStudioAdvert(userId: string, input: ReturnType<type
     ) select $1::uuid,$2,$15,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,now(),now(),now()
     where $16::uuid is null or exists (
       select 1 from asset_register_items source where source.id=$16::uuid and source.user_id=$2
-        and coalesce(to_jsonb(source)->>'lifecycle_state','active')='active'
+        and coalesce(source.lifecycle_state,'active')='active'
+      for share
     )
     on conflict (id) do update set
       title=excluded.title,description=excluded.description,asking_price_ex_vat=excluded.asking_price_ex_vat,

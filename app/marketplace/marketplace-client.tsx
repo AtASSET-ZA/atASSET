@@ -526,13 +526,13 @@ function listingDisplayTitle(listing: MarketplaceListing): string {
 }
 
 function getListingNote(listing: MarketplaceListing): string {
-  const note = String(listing.description ?? '').replace(/\s+/g, ' ').trim();
+  const note = String(listing.description ?? '').trim();
 
   if (!note) {
     return '';
   }
 
-  const normalizedNote = note.toLowerCase().replace(/\baim4price\b/g, 'atasset');
+  const normalizedNote = note.replace(/\s+/g, ' ').toLowerCase().replace(/\baim4price\b/g, 'atasset');
   const normalizedTitle = listingDisplayTitle(listing).toLowerCase();
 
   if (normalizedNote === normalizedTitle) {
@@ -2185,7 +2185,7 @@ export default function MarketplaceClient({
   const [listingLoadError, setListingLoadError] = useState('');
   const [isLoadingFamilies, setIsLoadingFamilies] = useState(true);
   const [vatIncluded, setVatIncluded] = useState(false);
-  const [contactId, setContactId] = useState<string | null>(null);
+  const [listingStep, setListingStep] = useState<'asset' | 'description' | 'contact'>('asset');
   const [activeListing, setActiveListing] = useState<MarketplaceListing | null>(null);
   const [manageListingTarget, setManageListingTarget] = useState<MarketplaceListing | null>(null);
   const [editListingTarget, setEditListingTarget] = useState<MarketplaceListing | null>(null);
@@ -2511,7 +2511,11 @@ export default function MarketplaceClient({
       : null,
   ].filter(Boolean) as ActiveFilterChip[];
 
-  const showingContact = !!activeListing && activeListing.id === contactId;
+  const description = activeListing ? getListingNote(activeListing) : '';
+  const showingContact = listingStep === 'contact';
+  const showingDescription = listingStep === 'description' && Boolean(description);
+  const listingUnavailable = listingQueryId && !isLoadingListings && !listingLoadError
+    && !items.some(listing => listingMatchesReference(listing, listingQueryId));
   const canManageActiveListing = Boolean(activeListing?.canManage);
   const activeSellerWhatsAppHref = activeListing && canExposeSellerContact
     ? sellerWhatsAppHref(activeListing)
@@ -2536,6 +2540,13 @@ export default function MarketplaceClient({
     const matchedListing = items.find((listing) => listingMatchesReference(listing, listingQueryId));
 
     if (!matchedListing) {
+      if (listingUnavailable) {
+        setActiveListing(null);
+        setPhotoViewerOpen(false);
+        setRatingListing(null);
+        setShareListing(null);
+        deepLinkViewRef.current = '';
+      }
       return;
     }
 
@@ -2543,7 +2554,7 @@ export default function MarketplaceClient({
 
     setActiveListing(nextListing);
     if (deepLinkViewRef.current !== matchedListing.id) {
-      setContactId(null);
+      setListingStep('asset');
       setActiveImageIndex(0);
       deepLinkViewRef.current = matchedListing.id;
       trackListingOpen(matchedListing);
@@ -2562,7 +2573,7 @@ export default function MarketplaceClient({
       setManageListingTarget(nextListing);
       setManageListingFeedback('');
     }
-  }, [canExposeSellerContact, items, listingQueryId, openCreatedAdFromUrl, openManageFromUrl, trackListingOpen]);
+  }, [canExposeSellerContact, items, listingQueryId, listingUnavailable, openCreatedAdFromUrl, openManageFromUrl, trackListingOpen]);
 
   useEffect(() => {
     if (!activeListing) {
@@ -2582,8 +2593,8 @@ export default function MarketplaceClient({
           setPhotoViewerOpen(false);
           return;
         }
-        if (showingContact) {
-          setContactId(null);
+        if (showingContact || showingDescription) {
+          setListingStep('asset');
           return;
         }
         closeListing();
@@ -2609,7 +2620,7 @@ export default function MarketplaceClient({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [showingContact, activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
+  }, [showingContact, showingDescription, activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
 
   useEffect(() => {
     if (!shareListing) {
@@ -2742,7 +2753,7 @@ export default function MarketplaceClient({
   }, [createListingModalOpen]);
 
   function openListing(listing: MarketplaceListing) {
-    setContactId(null);
+    setListingStep('asset');
     deepLinkViewRef.current = listing.id;
     trackListingOpen(listing);
     setActiveListing(getListingForCurrentViewer(listing, canExposeSellerContact));
@@ -2752,7 +2763,7 @@ export default function MarketplaceClient({
   }
 
   function closeListing() {
-    setContactId(null);
+    setListingStep('asset');
     setActiveListing(null);
     setManageListingTarget(null);
     setEditListingTarget(null);
@@ -3359,6 +3370,7 @@ export default function MarketplaceClient({
           ref={resultsAreaRef}
           className={`${styles.resultsArea} ${showroomMode ? styles.showroomResults : ''}`}
         >
+          {listingUnavailable && <p role="status">This asset is no longer available.</p>}
           {!showroomHasNoInventory && activeFilterChips.length ? (
             <div className={styles.activeFilters}>
               {activeFilterChips.map((chip) => (
@@ -3621,8 +3633,8 @@ export default function MarketplaceClient({
               ) : null}
             </div>
 
-            <aside key={showingContact ? 'contact' : 'asset'} className={styles.modalDetails} tabIndex={-1}
-              aria-label={showingContact ? 'Seller contact details' : 'Listing details'} ref={focusPanel}>
+            <aside key={listingStep} className={styles.modalDetails} tabIndex={-1}
+              aria-label={showingContact ? 'Seller contact details' : showingDescription ? 'Asset description' : 'Listing details'} ref={focusPanel}>
               {showingContact ? (
                 <>
                   <div className={styles.modalTitleArea}>
@@ -3688,7 +3700,18 @@ export default function MarketplaceClient({
                       </div>
                     </div>
                   )}
-                  <button type="button" className={styles.backToAsset} onClick={() => setContactId(null)}>← Back to asset</button>
+                  <button type="button" className={styles.backToAsset} onClick={() => setListingStep('asset')}>Back to asset</button>
+                </>
+              ) : showingDescription ? (
+                <>
+                  <div className={styles.modalTitleArea}>
+                    <h2 className={styles.contactTitle} id="marketplace-listing-title">Description</h2>
+                    <h3>{listingDisplayTitle(activeListing)}</h3>
+                  </div>
+                  <section className={styles.modalSection}><p className={styles.descriptionText}>{description}</p></section>
+                  <div className={styles.listingActions}>
+                    <button type="button" onClick={() => setListingStep('contact')}>Contact seller</button>
+                  </div>
                 </>
               ) : (
                 <>
@@ -3723,14 +3746,14 @@ export default function MarketplaceClient({
                   </div>
 
                   <section className={styles.modalSection}>
-                    {(buildListingSpecLine(activeListing) || getListingNote(activeListing)) && <h3>Details</h3>}
                     {buildListingSpecLine(activeListing) && <p>{buildListingSpecLine(activeListing)}</p>}
-                    {getListingNote(activeListing) ? <p>{getListingNote(activeListing)}</p> : null}
                     <small>Listed {formatPublishedDate(activeListing.dateAdvertised || activeListing.publishedAtIso)}</small>
                   </section>
                   <div className={styles.listingActions}>
                     {canManageActiveListing && <button type="button" onClick={openManageListingModal}>Manage listing</button>}
-                    <button type="button" onClick={() => setContactId(activeListing.id)}>Contact seller <span aria-hidden="true">→</span></button>
+                    <button type="button" onClick={() => setListingStep(description ? 'description' : 'contact')}>
+                      {description ? 'See more' : 'Contact seller'}
+                    </button>
                   </div>
                 </>
               )}

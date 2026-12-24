@@ -3212,14 +3212,20 @@
   width: auto;
   max-width: none;
   margin-inline-start: min(0px, calc(0px - var(--website-canvas-left, 0px)));
-  margin-inline-end: calc((100% - var(--website-page-width)) / 2);
+  margin-inline-end: min(0px, calc(0px - var(--website-canvas-left, 0px)));
 }
 
 :global([data-website-canvas]) .page:has(> .topBand):not(.showroomPage) .resultsArea {
-  max-width: var(--website-design-width);
   width: 100%;
-  justify-self: center;
-  padding-inline-end: 0;
+  container: marketplace-results / inline-size;
+}
+
+@container marketplace-results (min-width: 1580px) {
+  .listingGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@container marketplace-results (min-width: 2090px) {
+  .listingGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 :global([data-website-canvas]) .showroomShell {
@@ -4291,7 +4297,24 @@
 .quickShare svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; }
 .modalActionRow:empty { display: none; }
 .modalGallery .thumbnailButton { flex: 1 0 4.5rem; max-width: 24%; height: auto; aspect-ratio: 4/3; max-height: 6rem; }
-.listingModal .detailItem { min-height: 0; padding: .65rem .9rem; }
+.listingModal .detailGrid {
+  flex: 1 0 auto;
+  grid-auto-rows: 1fr;
+  min-height: min-content;
+  gap: 1rem;
+  margin-block: 1.2rem .5rem;
+}
+.listingModal .detailGrid:not(:has(:nth-child(3))) { flex-grow: 0; }
+.listingModal .detailItem {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  padding: .85rem 1rem;
+  overflow-wrap: anywhere;
+}
+.listingModal .descriptionText { white-space: pre-line; overflow-wrap: anywhere; }
+.listingModal .listingActions { flex-shrink: 0; }
 .listingModal .modalSection { border: none; margin: .7rem 0; padding: 0; }
 .listingModal .modalDetails { display: flex; flex-direction: column; }
 .modalDetails > * { flex-shrink: 0; }

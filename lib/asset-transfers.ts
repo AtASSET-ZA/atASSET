@@ -1,3 +1,4 @@
+import { withdrawAssetAdverts } from './marketplace-withdrawal';
 import type {SaveDisposalDocuments} from './disposal-attachment-save';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -470,6 +471,7 @@ export async function createAssetTransferOffer(input: {
       [input.asset.id, input.sellerUserId],
     );
     if (!assetUpdate.rows[0]) throw new Error('ASSET_NOT_FOUND');
+    await withdrawAssetAdverts(client, input.sellerUserId, input.asset.id);
     await client.query(
       `insert into public.access_audit_events
          (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
@@ -718,10 +720,11 @@ export async function adminAllocateDisposedAsset(input: {
         await client.query(
           `update public.asset_register_items
            set register_id = coalesce(register_id, $2::uuid), lifecycle_state = 'active',
-               qr_status = 'active', updated_at = now()
+               marketplace_status = 'withdrawn', qr_status = 'active', updated_at = now()
            where id = $1::uuid and user_id = $3`,
           [input.assetId, buyerRegister.id, input.sellerUserId],
         );
+        await withdrawAssetAdverts(client, input.sellerUserId, input.assetId);
         await client.query(
           `insert into public.access_audit_events
              (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)

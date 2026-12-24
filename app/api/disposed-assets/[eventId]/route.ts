@@ -1,3 +1,4 @@
+import { withdrawAssetAdverts } from '../../../../lib/marketplace-withdrawal';
 import { ensureFuelLedgerTables } from '../../../../lib/fuel-ledger';
 import { ensureCostBudgetTables } from '../../../../lib/cost-budgets';
 import { disposedAssetDeletion } from '../../../../lib/disposed-asset-deletion';
@@ -63,7 +64,8 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
             await client.query("UPDATE asset_transfer_offers SET status='cancelled',cancelled_at=now(),updated_at=now() WHERE id=$1 AND seller_user_id=$2 AND status='pending'",[event.transfer_offer_id,owner]);
           }
           await client.query("UPDATE asset_lifecycle_events SET event_type='disposal_reversed',transfer_status=CASE WHEN transfer_status='pending' THEN 'cancelled' ELSE transfer_status END WHERE id=$1",[event.id]);
-          await client.query("UPDATE asset_register_items SET lifecycle_state='active',updated_at=now() WHERE user_id=$1 AND id=$2",[owner,event.asset_id]);
+          await client.query("UPDATE asset_register_items SET lifecycle_state='active',marketplace_status='withdrawn',updated_at=now() WHERE user_id=$1 AND id=$2",[owner,event.asset_id]);
+          await withdrawAssetAdverts(client, owner, event.asset_id);
           await client.query('DELETE FROM disposal_record_shares WHERE event_id=$1',[event.id]);
         } else if (body.action==='edit') {
           if (body.version !== undefined && body.version !== event.version) throw new ValidationError('This disposal changed. Reopen its details before saving.');

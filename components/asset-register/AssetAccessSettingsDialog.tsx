@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState, type Ref, type ReactNode } from 'react';
+import { createContext, useEffect, useId, useState, type Ref, type ReactNode } from 'react';
 import { createPortal } from '../WebsitePortal';
 import { useLeadDialog } from '../leads/useLeadDialog';
 import ShareModalCloseButton from './ShareModalCloseButton';
@@ -8,11 +8,15 @@ import layout from './AssetAccessSettingsDialog.module.css';
 import styles from '../../app/asset-register/page.module.css';
 
 /** The same settings surface for inside sharing and asset links. */
+export const TrackingTitleContext = createContext<((existing: boolean) => void) | null>(null);
+
 export default function AssetAccessSettingsDialog({licensing,headerActionRef,title,assetTitle,onClose,children,footer,linkSettings=false,onViewOnly,onAllowUpdating,subjectHeader=false,locationLayout=false,documentsLayout=false,compactLayout=false,guideLayout=false,shareLayout=linkSettings || guideLayout || subjectHeader,focusSelector='input',guideDescription,permissionsDescription='Choose what they can edit or download.'}: {
   licensing?:boolean;
   headerActionRef?:Ref<HTMLSpanElement>;
   title:string;assetTitle:ReactNode;onClose:()=>void;children:ReactNode;footer?:ReactNode;linkSettings?:boolean;onViewOnly?:()=>void;onAllowUpdating?:()=>void;subjectHeader?:boolean;locationLayout?:boolean;documentsLayout?:boolean;compactLayout?:boolean;guideLayout?:boolean;shareLayout?:boolean;focusSelector?:string;guideDescription?:string;permissionsDescription?:string;
 }) {
+  const [existingTracker, setExistingTracker] = useState(false);
+  const displayTitle = existingTracker ? "Connect an existing tracker" : title;
   const titleId=useId();
   const hintId=useId();
   const [showGuide,setShowGuide]=useState(linkSettings);
@@ -23,9 +27,9 @@ export default function AssetAccessSettingsDialog({licensing,headerActionRef,tit
     <div className={`${styles.modalBackdrop} ${layout.backdrop}`} data-website-overlay onClick={dismiss}/>
     <section ref={ref} tabIndex={-1} className={`${styles.modalCard} ${styles.pricingModal} ${styles.dealerTrackingModal} ${styles.quoteTrackingSettingsModal} ${layout.dialog} ${shareLayout ? flow.frame : ''} ${compactLayout && !showGuide ? layout.compactDialog : ''} ${documentsLayout ? layout.documentsDialog : ''} ${locationLayout ? `${styles.assetSettingsLocationModal} ${layout.locationDialog}` : ''} ${(showGuide || guideLayout) ? layout.guideDialog : ''} ${subjectHeader ? layout.subjectDialog : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} data-asset-access-mode={onAllowUpdating ? true : undefined} data-asset-link-dialog={linkSettings || guideLayout || undefined}>
       <div className={`${styles.modalHeader} ${styles.pricingModalHeader} ${styles.dealerTrackingHeader} ${layout.header} ${shareLayout ? flow.heading : ''}`}>
-        <div className={styles.modalHeaderText}><h3 id={titleId}>{title}</h3><p>{assetTitle}</p></div>
+        <div className={styles.modalHeaderText}><h3 id={titleId}>{displayTitle}</h3><p>{assetTitle}</p></div>
         {headerActionRef && <span className={layout.headerAction} ref={headerActionRef}/>}
-        <ShareModalCloseButton onClick={dismiss} aria-label={`Close ${title}`} />
+        <ShareModalCloseButton onClick={dismiss} aria-label={`Close ${displayTitle}`} />
       </div>
       <div className={`${styles.modalScrollBody} ${styles.pricingModalBody} ${styles.dealerTrackingBody} ${layout.body}`}>{showGuide ? <div className={layout.guideBody}>
         {guideDescription && <p className={layout.guideDescription}>{guideDescription}</p>}
@@ -49,7 +53,7 @@ export default function AssetAccessSettingsDialog({licensing,headerActionRef,tit
             </span>}
           </button>
         </div>
-      </div> : children}</div>
+      </div> : <TrackingTitleContext.Provider value={title === "Asset tracking" ? setExistingTracker : null}>{children}</TrackingTitleContext.Provider>}</div>
       {!showGuide && footer && <div className={layout.footer} data-access-footer>{footer}</div>}
     </section>
   </div>,document.body);

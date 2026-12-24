@@ -280,7 +280,8 @@ test('the Asset Register exposes create, manage, collapse, search, and clear umb
   assert.match(client, /clickedUmbrella\?\.dataset\.assetGroupId === focusedAssetGroupId/);
   assert.match(groupCard, /data-asset-group-id=\{group\.id\}/);
   assert.match(client, /data-asset-group-id=\{assetGroup\?\.id\}/);
-  assert.match(client, /matchingGroupAssetIds/);
+  assert.ok(client.includes('groups.set(member.assetId,'));
+  assert.ok(client.includes('matchRegisterAssets(assets, query, groups)'));
   assert.match(groupCard, /valueLabel='Combined value'/);
   assert.match(modal, /No primary asset/);
   assert.match(modal, /Choose a primary asset/);
@@ -573,6 +574,8 @@ test('combined register creation always chooses a real owning register', async (
   const bindings = {
     addAssetRegisterOptions: [{ value: 'farm' }, { value: 'fleet' }],
     assetModalReturnRef: { current: null },
+    returningFromManualRegister: { current: '' }, manualCreateKey: { current: '' },
+    setManualTouched() {}, crypto: {randomUUID: () => 'draft-id'},
     resetEditor() {}, createAcquisitionDraft() {}, setNewAssetAcquisitionDraft() {}, setResumeSingleAsset() {},
     setNotice(value) { state.notice = value; },
     setAddAssetTargetRegisterId(value) { state.target = value; },
@@ -588,6 +591,7 @@ test('combined register creation always chooses a real owning register', async (
     assert.equal(state.choices, false);
   }
   select('fleet');
+  assert.equal(bindings.manualCreateKey.current, 'draft-id');
   assert.deepEqual(state, { target: 'fleet', notice: null, picker: false, choices: true });
   assert.match(client, /<AddAssetRegisterPicker\s+advanceOnSelect initialSelectedId=\{addAssetTargetRegisterId\}\s+options=\{addAssetRegisterOptions\}\s+onSelect=\{continueAddAssetForRegister\}/);
   assert.match(client, /const destinationRegisterId = String\([\s\S]*?addAssetTargetRegisterId/);

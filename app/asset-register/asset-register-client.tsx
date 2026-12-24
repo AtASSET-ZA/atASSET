@@ -3876,6 +3876,12 @@ function timestampFromSpecs(specs: Record<string, unknown>, keys: string[]): num
   return 0;
 }
 
+function matchingSerial(assets: RegisterAsset[], registerId: string, input: string) {
+  const serial = input.trim().toUpperCase();
+  if (!serial || !registerId) return undefined;
+  return assets.find(row => row.registerId === registerId && row.serialNumber?.trim().toUpperCase() === serial);
+}
+
 function assetNeedsEstimateAttention(asset: RegisterAsset): boolean {
   return doesEstimateNeedUpdate(asset) && isValuationUpdateAvailable(asset) && staleValuationNeedsAction(asset.specsJson);
 }
@@ -15168,6 +15174,9 @@ export default function AssetRegisterClient({
   const selectedManualAssetType = assetFormKind === 'other' && assetDraft.customAssetType
     ? { ...manualAssetType, label: assetDraft.customAssetType } : manualAssetType;
   const machineIdentity = assetFormKind !== 'property' && assetFormKind !== 'stock';
+  const serialMatch = machineIdentity && !editingAsset && isAssetModalOpen && !desktopAccess
+    ? matchingSerial(assets, addAssetTargetRegisterId || activeRegister?.id || activeRegisterId || '', assetDraft.serialNumber)
+    : undefined;
   const detailChecks = [
     {label:'asset name',value:assetDraft.title},
     ...(machineIdentity ? [
@@ -17892,6 +17901,7 @@ export default function AssetRegisterClient({
                             <span>{editingAsset ? 'Serial / VIN' : 'Serial'}</span>
                             <input
                               value={assetDraft.serialNumber}
+                              aria-describedby={serialMatch ? 'matching-register-serial' : undefined}
                               onChange={(event) =>
                                 setAssetDraft((current) => ({
                                   ...current,
@@ -17912,6 +17922,9 @@ export default function AssetRegisterClient({
                         </div>
                       ) : null}
 
+                      {serialMatch && <p id="matching-register-serial" className={styles.serialMatch} role="status">
+                        <strong>Check the serial number.</strong> {serialMatch.title} already uses this serial or VIN in this register.
+                      </p>}
                       {editingAsset && !desktopAccess && assetDraft.sheetDetails.length > 0 && <div className={`${styles.assetTripleGrid} ${updateStyles.compactGrid}`} data-details-section="identity">
                         {assetDraft.sheetDetails.map((detail, index) => <label data-asset-detail-edit-target={`sheet-${index}`} key={detail.name} className={styles.field}>
                           <span>{detail.name}</span><input value={detail.value} maxLength={250} onChange={event => {

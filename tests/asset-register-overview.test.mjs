@@ -206,3 +206,15 @@ test('overview routes every outstanding alert to the correct asset and never ack
   await assert.rejects(clear(find('budget:b&1')), /Review this update/);
   assert.equal(build([{...asset, issueNoteStatuses:[],latestIssueNoteStatus:{id:'old'}}],[]).some(i=>i.category==='problem'),false);
 });
+
+test('manual duplicate guidance matches serials in the destination register only', async () => {
+  const {default:ts} = await import('typescript');
+  const source = read('app/asset-register/asset-register-client.tsx');
+  const fn = source.slice(source.indexOf('function matchingSerial('),source.indexOf('function assetNeedsEstimateAttention('));
+  const match = new Function(ts.transpile(fn)+'; return matchingSerial;')();
+  const rows = [{registerId:'fleet',serialNumber:' abc001 '},{registerId:'farm',serialNumber:'ABC001'}];
+  assert.equal(match(rows,'farm',' aBc001 '), rows[1]);
+  assert.equal(match(rows,'other','ABC001'), undefined);
+  assert.equal(match(rows,'fleet','abc1'), undefined);
+  assert.equal(match(rows,'fleet',' '), undefined);
+});

@@ -4,6 +4,7 @@ import { registerQuery } from '../../lib/register-search';
 import { summaryValueInclVat } from '../../lib/register-vat';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { guardViewClick } from '../../components/asset-register/guardViewClick';
+import { useRegisterExit, useRegisterReturn } from '../../components/asset-register/RegisterInteraction';
 import { checkManualFields, useManualField } from '../../components/asset-register/useManualField';
 import { pulseRegisterField } from '../../components/asset-register/RegisterFieldPulse';
 import { OwnerDetailRow } from '../../components/asset-register/OwnerDetailRow';
@@ -2521,7 +2522,8 @@ function formatDate(value?: string | null): string {
   if (Number.isNaN(parsed.getTime())) return '—';
 
   return new Intl.DateTimeFormat('en-ZA', {
-    day: 'numeric',
+    timeZone: 'Africa/Johannesburg',
+    day: '2-digit',
     month: 'short',
     year: 'numeric',
   }).format(parsed);
@@ -2534,7 +2536,8 @@ function formatDateTime(value?: string | null, fallback = '—'): string {
   if (Number.isNaN(parsed.getTime())) return fallback;
 
   return new Intl.DateTimeFormat('en-ZA', {
-    day: 'numeric',
+    timeZone: 'Africa/Johannesburg',
+    day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
@@ -4531,7 +4534,7 @@ function resolveLifeWorkedPercentForSave(nextValue: number | null, savedValue: n
 
 function formatUsagePercent(value: number): string {
   const rounded = Math.round(value * 10) / 10;
-  const formatted = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  const formatted = rounded.toLocaleString('en-ZA', {maximumFractionDigits: 1});
   return `${formatted}%`;
 }
 
@@ -4542,7 +4545,7 @@ function buildAssetUsageValue(asset: RegisterAsset): string {
 
   const percent = getAssetLifeWorkedPercent(asset);
   const hours = Number(asset.hours);
-  const hasHours = Number.isFinite(hours) && hours > 0;
+  const hasHours = asset.hours != null && String(asset.hours).trim() !== '' && Number.isFinite(hours) && hours >= 0;
   const usageMetric = getAssetUsageMetric(asset);
   const depreciationMethod = String(asset.depreciationMethodUsed ?? '').trim().toLowerCase();
   const usesPercentDepreciation =
@@ -5658,6 +5661,10 @@ export default function AssetRegisterClient({
   const manualCreateKey = useRef('');
   const returningFromManualRegister = useRef('');
   const manualCreatePending = useRef(false);
+  const groupPending = useRef(false);
+  const reportPending = useRef(false);
+  const sharePending = useRef(false);
+  const [manualTouched, setManualTouched] = useState(false);
   const [newAssetAcquisitionDraft, setNewAssetAcquisitionDraft] = useState<AcquisitionDraft>(createAcquisitionDraft);
   const assetFlow = useAssetFlowTransition();
   const [choosingCustomType, setChoosingCustomType] = useState(false);
@@ -5794,6 +5801,7 @@ export default function AssetRegisterClient({
   const [disposalInformationView, setDisposalInformationView] = useState<'summary' | 'destination'>('summary');
   const disposalBodyRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
+    setDisposalEditError('');
     disposalBodyRef.current?.scrollTo({ top: 0 });
     disposalBodyRef.current?.querySelector<HTMLElement>('[data-disposal-heading]')?.focus({ preventScroll: true });
   }, [disposalWizardStep, disposalInformationView]);
@@ -6357,6 +6365,8 @@ export default function AssetRegisterClient({
   async function handleSaveAssetGroup(input: AssetGroupSaveInput) {
     if (isSavingAssetGroup) return;
 
+    if (groupPending.current) return;
+    groupPending.current = true;
     setIsSavingAssetGroup(true);
     setAssetGroupError('');
 
@@ -6404,6 +6414,7 @@ export default function AssetRegisterClient({
     } catch (error) {
       setAssetGroupError(error instanceof Error ? error.message : 'Failed to save the group.');
     } finally {
+      groupPending.current = false;
       setIsSavingAssetGroup(false);
     }
   }
@@ -6476,6 +6487,8 @@ export default function AssetRegisterClient({
     const sourceGroup = allAssetGroupMemberships.get(assetId)?.group ?? null;
     if (!asset) return;
 
+    if (groupPending.current) return;
+    groupPending.current = true;
     setIsSavingAssetGroup(true);
     setAssetGroupError('');
 
@@ -6520,6 +6533,7 @@ export default function AssetRegisterClient({
         message: error instanceof Error ? error.message : 'The asset could not be added to this group.',
       });
     } finally {
+      groupPending.current = false;
       setIsSavingAssetGroup(false);
     }
   }
@@ -6528,6 +6542,8 @@ export default function AssetRegisterClient({
     if (isSavingAssetGroup) return;
     if (!window.confirm(disposedMode ? `Ungroup “${group.name}”? All disposal records will stay in the register.` : `Remove “${group.name}”? Shared links to this group will stop working. This cannot be undone: you will need to rebuild the group and create and send new links. The assets and their records will not be deleted.`)) return;
 
+    if (groupPending.current) return;
+    groupPending.current = true;
     setIsSavingAssetGroup(true);
     setAssetGroupError('');
 
@@ -6559,6 +6575,7 @@ export default function AssetRegisterClient({
     } catch (error) {
       setAssetGroupError(error instanceof Error ? error.message : 'Failed to remove the group.');
     } finally {
+      groupPending.current = false;
       setIsSavingAssetGroup(false);
     }
   }
@@ -7251,7 +7268,7 @@ export default function AssetRegisterClient({
   useEffect(() => {
     if (!notice) return undefined;
 
-    const timeout = window.setTimeout(() => setNotice(null), 3600);
+    const timeout = window.setTimeout(() => setNotice(null), notice.tone === 'success' ? 4200 : 10000);
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
@@ -7825,6 +7842,37 @@ export default function AssetRegisterClient({
     Boolean(projectionAsset) ||
     Boolean(marketplaceAsset);
 
+  const captureRegisterOrigin = useRegisterReturn(anyModalOpen, JSON.stringify([
+    activeRegisterId, currentPage, assetSort, assetFilters, searchTerm, selectedOwnerView,
+  ]));
+  const manualOpen = !editingAssetId && (isAssetModalOpen || isAcquisitionChoiceOpen ||
+    ((isAddChoiceModalOpen || isAddAssetDestinationModalOpen) && resumeSingleAsset));
+  const manualDirty = manualOpen && Boolean(manualTouched || assetDraft.title.trim() ||
+    (newAssetAcquisitionDraft.newlyAcquired && newAssetAcquisitionDraft.acquisitionDate !== lifecycleToday()) ||
+    newAssetAcquisitionDraft.acquisitionAmountExVat || newAssetAcquisitionDraft.note.trim() ||
+    stagedDocuments.length || pendingPhotoFiles.length);
+  const disposalDirty = Boolean(disposalCandidateAsset && (disposalDraft.documents.length ||
+    disposalDraft.reason !== (savedDisposal?.reason ?? '') ||
+    disposalDraft.disposalDate !== (savedDisposal?.day ?? lifecycleToday()) ||
+    disposalDraft.note !== (savedDisposal?.note ?? '') ||
+    disposalDraft.disposalAmountExVat !== (savedDisposal?.amount?.toString() ?? '') ||
+    disposalDraft.documentId !== (savedDisposal?.documentId ?? '') ||
+    disposalDraft.aim4priceOutcomeInfluence !== (savedDisposal?.influence ?? '') ||
+    disposalDraft.transferAction !== 'archive'));
+  const exitGuard = useRegisterExit(manualDirty || disposalDirty || (isAssetModalOpen && assetAutosaveState === 'error'));
+
+  function requestManualExit(leave: () => void) {
+    if (manualCreatePending.current || isSavingAsset || isUploadingPhotos || isUploadingDocuments) return;
+    if (manualDirty) exitGuard.confirm(assetDraft.title.trim() || 'New asset', leave);
+    else leave();
+  }
+
+  function requestDisposalExit() {
+    if (disposalSaving.current || busyDeleteId) return;
+    if (disposalDirty) exitGuard.confirm(disposalCandidateAsset?.title || 'Disposal', closeDisposalDraft);
+    else closeDisposalDraft();
+  }
+
   const isShareModalFocusOpen = isRegisterShareModalOpen || isQuoteModalOpen;
 
   useEffect(() => {
@@ -7921,6 +7969,7 @@ export default function AssetRegisterClient({
     }
 
     const handleEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || exitGuard.dialog || document.querySelector('dialog[open]')) return;
       if (photoViewer) {
         if (event.key === 'Escape') {
           event.preventDefault();
@@ -7996,7 +8045,7 @@ export default function AssetRegisterClient({
 
       if (disposalCandidateAsset) {
         if (documentUploadAsset) return;
-        if (!busyDeleteId) closeDisposalDraft();
+        requestDisposalExit();
         return;
       }
 
@@ -8006,7 +8055,7 @@ export default function AssetRegisterClient({
       }
 
       if (isAcquisitionChoiceOpen) {
-        setAcquisitionStep(null);
+        requestManualExit(() => setAcquisitionStep(null));
         return;
       }
 
@@ -8050,6 +8099,12 @@ export default function AssetRegisterClient({
         return;
       }
 
+      if (isExportModalOpen) {
+        if (exportStep === 'pdf-assets') backToPdfReportChooser();
+        else if (exportStep === 'pdf-report') closePdfReportChooser();
+        else closeExportModal();
+        return;
+      }
       if (isQuoteModalOpen) {
         backFromShareModal();
         return;
@@ -8066,7 +8121,7 @@ export default function AssetRegisterClient({
       }
 
       if (isAddAssetDestinationModalOpen) {
-        closeAddAssetDestinationModal();
+        requestManualExit(closeAddAssetDestinationModal);
         return;
       }
 
@@ -8075,10 +8130,6 @@ export default function AssetRegisterClient({
         return;
       }
 
-      if (isExportModalOpen) {
-        closeExportModal();
-        return;
-      }
 
       if (isRegisterShareModalOpen) {
         backFromShareModal();
@@ -8095,7 +8146,8 @@ export default function AssetRegisterClient({
     return () => {
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [partsOpen, assetShareDestination, financeChoice, selectedQuoteOption, isExporting, isSendingQuoteLead, assetUpdateMenuEnabled, showAssetUpdateMenu, manualAssetStep, assetAutosaveState, activeAsset, anyModalOpen, assetRegisterMoveAsset, isCreatingUmbrellaFromMove, isCreatingRegisterFromMove, deleteCandidateAsset, disposalCandidateAsset, acquisitionDetailsAsset, isSavingAcquisitionDetails, isAcquisitionChoiceOpen, isAddAssetDestinationModalOpen, isAddChoiceModalOpen, isAssetGroupModalOpen, isAssetFilterOpen, isChangeRegisterModalOpen, isAssetModalOpen, isSavingAssetStatus, isAssetReportModalOpen, isExportModalOpen, isPricingModalOpen, saleabilityAsset, pricingPreview, isQrModalOpen, isRegisterShareModalOpen, marketplaceAsset, ownerAssetCommandPanel, disposalUploadFiles, documentUploadAsset, editorDocumentFlow, documentRetry, assetDocumentListId, projectionAsset, isQuoteModalOpen, isQuoteTrackingSettingsOpen, quoteLeadStep, isAssetSettingsModalOpen, pendingUsageOverride, isManualConversionConfirmOpen, isSavingAssetSettings, replacementPriceRevaluePrompt, photoViewer]);
+  }, [exitGuard.dialog, manualDirty, disposalDirty, busyDeleteId, assetDraft.title, isUploadingPhotos, isUploadingDocuments,
+    isSavingAsset, isSavingAssetGroup, assetDetailsPage, assetDraft, assetStatusDraft, exportStep, partsOpen, assetShareDestination, financeChoice, selectedQuoteOption, isExporting, isSendingQuoteLead, assetUpdateMenuEnabled, showAssetUpdateMenu, manualAssetStep, assetAutosaveState, activeAsset, anyModalOpen, assetRegisterMoveAsset, isCreatingUmbrellaFromMove, isCreatingRegisterFromMove, deleteCandidateAsset, disposalCandidateAsset, acquisitionDetailsAsset, isSavingAcquisitionDetails, isAcquisitionChoiceOpen, isAddAssetDestinationModalOpen, isAddChoiceModalOpen, isAssetGroupModalOpen, isAssetFilterOpen, isChangeRegisterModalOpen, isAssetModalOpen, isSavingAssetStatus, isAssetReportModalOpen, isExportModalOpen, isPricingModalOpen, saleabilityAsset, pricingPreview, isQrModalOpen, isRegisterShareModalOpen, marketplaceAsset, ownerAssetCommandPanel, disposalUploadFiles, documentUploadAsset, editorDocumentFlow, documentRetry, assetDocumentListId, projectionAsset, isQuoteModalOpen, isQuoteTrackingSettingsOpen, quoteLeadStep, isAssetSettingsModalOpen, pendingUsageOverride, isManualConversionConfirmOpen, isSavingAssetSettings, replacementPriceRevaluePrompt, photoViewer]);
 
   useEffect(() => {
     if (!isAssetSettingsModalOpen || assetSettingsView !== 'locationMap' || !assetSettingsMapElementRef.current) {
@@ -8577,6 +8629,8 @@ export default function AssetRegisterClient({
   const scopeControls = <RegisterScope rows={assets} filtered={hasResultsFilter ? filteredAssets : undefined}
     scope={registerSelection} change={next => {
       setRegisterSelection(next);
+      setSelectedPdfAssetIds([]);
+      setPdfAssetSearchTerm('');
       setExportError('');
       if (isRegisterShareModalOpen) resetExternalShareDraft();
     }}
@@ -8744,10 +8798,10 @@ export default function AssetRegisterClient({
   }, [anyModalOpen, documentUploadAsset, draggingAssetId, expandedAssetId, focusedAssetGroupId]);
 
   useEffect(() => {
-    if (currentPage > pageCount) {
+    if (!isLoading && !isRefreshingRegister && !registerLoadError && currentPage > pageCount) {
       setCurrentPage(pageCount);
     }
-  }, [currentPage, pageCount]);
+  }, [currentPage, pageCount, isLoading, isRefreshingRegister, registerLoadError]);
 
   useEffect(() => {
     if (!expandedAssetId) return;
@@ -8888,6 +8942,8 @@ export default function AssetRegisterClient({
   function openAddAssetChoiceModal(entry: AssetSheetEntry = 'choose') {
     if (!canAddAssetsToActiveRegister) return;
     returningFromManualRegister.current = '';
+    setManualTouched(false);
+    setResumeSingleAsset(false);
     setAddAssetEntry(entry);
     setNotice(null);
     setIsAssetFilterOpen(false);
@@ -8939,6 +8995,7 @@ export default function AssetRegisterClient({
     assetModalReturnRef.current = null;
     if (returningFromManualRegister.current !== registerId) {
       resetEditor();
+      setManualTouched(false);
       manualCreateKey.current = crypto.randomUUID();
       setNewAssetAcquisitionDraft(createAcquisitionDraft());
     }
@@ -9043,6 +9100,12 @@ export default function AssetRegisterClient({
     if (isSavingAssetStatus || assetAutosaveState === 'pending' || assetAutosaveState === 'saving') return;
     if (paperworkExitRef.current) {
       paperworkExitRef.current();
+      return;
+    }
+    if (!editingAssetId) { requestManualExit(closeAssetModal); return; }
+    if (isSavingAsset || isUploadingDocuments || isUploadingPhotos) return;
+    if (assetAutosaveState === 'error' || valuesAwaitingSave) {
+      exitGuard.confirm(assetDraft.title || 'Asset details', closeAssetModal);
       return;
     }
     if (licenceReviewAssetIds || isRegisterShortcut) { closeAssetModal(); return; }
@@ -10806,6 +10869,8 @@ export default function AssetRegisterClient({
     }
 
     if (selectedQuotePartners.some(p => p.isExternalBusiness) && !selectedQuotePartners.filter(p => p.isExternalBusiness).every(p => businessPreviewStates[p.userId])) return;
+    if (sharePending.current) return;
+    sharePending.current = true;
     setIsSendingQuoteLead(true);
 
     try {
@@ -10901,6 +10966,7 @@ export default function AssetRegisterClient({
     } catch (error) {
       setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to send asset lead.' });
     } finally {
+      sharePending.current = false;
       setIsSendingQuoteLead(false);
     }
   }
@@ -11953,17 +12019,15 @@ export default function AssetRegisterClient({
         savedAssetForEditor = savedAsset;
         if (isCombinedRegisterView || savedRegisterId === currentRegisterId) {
           setAssets((current) => [savedAsset, ...current.filter(asset => asset.id !== savedAsset.id)]);
-          setSearchTerm('');
-          setAssetFilters([]);
-          setAssetSort('all');
-          setCurrentPage(1);
-          setExpandedAssetId(savedAsset.id);
-          assetIdToFocus = savedAsset.id;
+          if (!hasResultsFilter && assetSort === 'all' && currentPage === 1) {
+            setExpandedAssetId(savedAsset.id);
+            assetIdToFocus = savedAsset.id;
+          }
         } else {
           // The selected register stays empty, but the account now has an asset elsewhere.
           void handleRefreshAssetRegister(true);
         }
-        if (showFeedback) setNotice({ tone: 'success', message: `Asset added to ${addAssetTargetRegisterName}.` });
+        if (showFeedback) setNotice({ tone: 'success', message: `Asset added to ${addAssetTargetRegisterName}.${hasResultsFilter ? " Your search and filters are still applied." : ""}` });
         if (documentsToLink.length) {
           await saveStagedDocuments(savedAsset, documentsToLink);
           setStagedDocuments([]);
@@ -12015,7 +12079,8 @@ export default function AssetRegisterClient({
       if (showFeedback) {
         setNotice({
           tone: 'error',
-          message: error instanceof Error ? error.message : 'Failed to save asset.',
+          message: error instanceof Error && error.message !== 'Failed to fetch'
+            ? error.message : 'Could not save this asset. Your entries are still here. Check your connection and try again.',
         });
       }
       return false;
@@ -12166,6 +12231,7 @@ export default function AssetRegisterClient({
           throw new Error(result.error || 'Could not save the disposal.');
         }
         closeDisposalDraft();
+        setNotice({tone:'success', message:'Disposal changes saved.'});
         await handleRefreshAssetRegister(true);
       } catch(error) {setDisposalEditError(error instanceof Error ? error.message : 'Could not save the disposal.');}
       finally {disposalSaving.current = false; setBusyDeleteId(null);}
@@ -12183,28 +12249,35 @@ export default function AssetRegisterClient({
     if (disposalSaving.current) return;
     disposalSaving.current = true;
     setDisposalEditError('');
-    const wasRemoved = await handleDeleteAsset(assetId, disposalDraft);
-    disposalSaving.current = false;
-    if (wasRemoved) {
+    try {
+      if (!await handleDeleteAsset(assetId, disposalDraft)) return;
       closeDisposalDraft();
       setActiveAsset((current) => current?.id === assetId ? null : current);
-    }
+    } finally { disposalSaving.current = false; }
+  }
+
+  function flagDisposalField(message: string) {
+    setDisposalEditError(message);
+    const field = disposalBodyRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), button:not(:disabled)');
+    field?.focus({preventScroll:true});
+    field?.scrollIntoView({block:'nearest'});
   }
 
   function handleDisposalWizardNext() {
     if (disposalStepId === 'outcome' && !disposalDraft.reason) {
-      setNotice({ tone: 'error', message: 'Choose what happened to the asset.' });
+      flagDisposalField('Choose what happened to the asset.');
       return;
     }
     if (disposalStepId === 'details' && disposalDraft.reason !== 'mistake_duplicate' && !disposalDraft.disposalDate) {
-      setNotice({ tone: 'error', message: 'Choose the date this happened.' });
+      flagDisposalField('Choose the date this happened.');
       return;
     }
     if (disposalStepId === 'impact' && disposalImpactRequired(disposalDraft.reason) && !disposalDraft.aim4priceOutcomeInfluence && !(savedDisposal?.reason===disposalDraft.reason && !savedDisposal.influence)) {
-      setNotice({ tone: 'error', message: 'Tell us whether atASSET helped with this outcome.' });
+      flagDisposalField('Tell us whether atASSET helped with this outcome.');
       return;
     }
     setNotice(null);
+    setDisposalEditError('');
     if (disposalStepId === 'information' && !savedDisposal && disposalDraft.reason !== 'mistake_duplicate') {
       setDisposalInformationView('destination');
       return;
@@ -14133,6 +14206,19 @@ export default function AssetRegisterClient({
     setActiveRegister(current => current && update(current));
   }
 
+  function beginReport() {
+    if (reportPending.current) return false;
+    reportPending.current = true;
+    setIsExporting(true);
+    setExportError('');
+    return true;
+  }
+
+  function finishReport() {
+    reportPending.current = false;
+    setIsExporting(false);
+  }
+
   function openExportModal(audience: Audience = 'Owner') {
     if (desktopAccess && !desktopAccess.data.permissions.exportAssets) return;
     if (!assets.length) {
@@ -14155,7 +14241,7 @@ export default function AssetRegisterClient({
   }
 
   function closeExportModal() {
-    if (isExporting) return;
+    if (isExporting || reportPending.current) return;
 
     setIsExportModalOpen(false);
     setExportStep('format');
@@ -14170,16 +14256,10 @@ export default function AssetRegisterClient({
     setExportError('');
     setExportFormat(nextFormat);
     setExportStep('format');
-    setPdfReportSelection('');
-    setSelectedPdfAssetIds([]);
-    setPdfAssetSearchTerm('');
   }
 
   function openPdfReportChooser() {
     setExportStep('pdf-report');
-    setPdfReportSelection('');
-    setSelectedPdfAssetIds([]);
-    setPdfAssetSearchTerm('');
   }
 
   function closePdfReportChooser() {
@@ -14187,30 +14267,25 @@ export default function AssetRegisterClient({
     setExportError('');
 
     setExportStep('format');
-    setPdfReportSelection('');
-    setSelectedPdfAssetIds([]);
-    setPdfAssetSearchTerm('');
   }
 
   async function openPdfAssetChooser() {
     if (isExporting) return;
     if (exportAudience !== 'Owner') {
       setExportError('');
-      setIsExporting(true);
+      if (!beginReport()) return;
       try {
         setRecipientPdfAssets(await getRecipientExportAssets());
       } catch (error) {
         setExportError(error instanceof Error ? error.message : 'Could not load the assets.');
         return;
       } finally {
-        setIsExporting(false);
+        finishReport();
       }
     }
 
     setExportStep('pdf-assets');
-    setPdfReportSelection('');
-    setSelectedPdfAssetIds([]);
-    setPdfAssetSearchTerm('');
+    setPdfReportSelection('specific');
   }
 
   function backToPdfReportChooser() {
@@ -14218,8 +14293,7 @@ export default function AssetRegisterClient({
     setExportError('');
 
     setExportStep('pdf-report');
-    setPdfReportSelection('');
-    setPdfAssetSearchTerm('');
+    setPdfReportSelection('specific');
   }
 
   function selectAllPdfAssets() {
@@ -14432,6 +14506,7 @@ export default function AssetRegisterClient({
 
   async function downloadRecipientRegister(format: ExportFormat, reportKind: PdfReportKind = 'full', selection?: RegisterAsset[]) {
     if (isExporting) return;
+    if (reportPending.current) return;
     const preview = format === 'pdf' ? window.open('', '_blank') : null;
     if (format === 'pdf' && !preview) {
       setExportError('Allow pop-ups to open your PDF report.');
@@ -14441,7 +14516,7 @@ export default function AssetRegisterClient({
       preview.opener = null;
       preview.document.body.textContent = 'Preparing your report…';
     }
-    setIsExporting(true);
+    if (!beginReport()) return;
     setExportError('');
     try {
       const records = selection ?? filterAssetsByPdfReportKind(await getRecipientExportAssets(), reportKind);
@@ -14470,7 +14545,7 @@ export default function AssetRegisterClient({
       preview?.close();
       setExportError(error instanceof Error ? error.message : 'Could not download this report.');
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
@@ -14484,7 +14559,7 @@ export default function AssetRegisterClient({
 
     setExportFormat('pdf');
     setPdfReportKind(reportKind);
-    setIsExporting(true);
+    if (!beginReport()) return;
 
     try {
       await handleExportPdf(reportKind);
@@ -14499,13 +14574,9 @@ export default function AssetRegisterClient({
           : `${reportOption.label} PDF opened.`,
       });
     } catch (error) {
-      setPdfReportSelection('');
-      setNotice({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Failed to export the asset register PDF.',
-      });
+      setExportError(error instanceof Error ? error.message : 'Could not open the PDF. Check your selection and try again.');
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
@@ -14517,7 +14588,7 @@ export default function AssetRegisterClient({
 
     setExportFormat('pdf');
     setPdfReportKind('full');
-    setIsExporting(true);
+    if (!beginReport()) return;
 
     try {
       await handleExportPdf('full', selectedPdfAssets, SELECTED_ASSETS_PDF_REPORT);
@@ -14532,12 +14603,9 @@ export default function AssetRegisterClient({
           : `${selectedPdfAssetCount} selected asset${selectedPdfAssetCount === 1 ? '' : 's'} PDF opened.`,
       });
     } catch (error) {
-      setNotice({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Failed to export the selected assets PDF.',
-      });
+      setExportError(error instanceof Error ? error.message : 'Could not open the PDF. Check your selection and try again.');
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
@@ -14606,7 +14674,7 @@ export default function AssetRegisterClient({
     }
 
     setExportFormat('pdf');
-    setIsExporting(true);
+    if (!beginReport()) return;
 
     try {
       await handleExportPdf(
@@ -14632,7 +14700,7 @@ export default function AssetRegisterClient({
         message: error instanceof Error ? error.message : `Failed to export ${group.name} as a PDF.`,
       });
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
@@ -14668,7 +14736,7 @@ export default function AssetRegisterClient({
     }
 
     setExportFormat('xlsx');
-    setIsExporting(true);
+    if (!beginReport()) return;
 
     try {
       const response = await ownerFetch(reportUrl, {
@@ -14689,7 +14757,7 @@ export default function AssetRegisterClient({
         message: error instanceof Error ? error.message : `Failed to export ${group.name} as an Excel file.`,
       });
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
@@ -14759,7 +14827,7 @@ export default function AssetRegisterClient({
       return;
     }
 
-    setIsExporting(true);
+    if (!beginReport()) return;
 
     try {
       if (format === 'pdf') {
@@ -14790,7 +14858,7 @@ export default function AssetRegisterClient({
         message: error instanceof Error ? error.message : `Failed to prepare the ${reportLabel.toLowerCase()}.`,
       });
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
@@ -14800,7 +14868,7 @@ export default function AssetRegisterClient({
     }
 
     setExportFormat('xlsx');
-    setIsExporting(true);
+    if (!beginReport()) return;
 
     try {
       await handleExportXlsx();
@@ -14811,14 +14879,12 @@ export default function AssetRegisterClient({
         message: error instanceof Error ? error.message : 'Failed to export the asset register Excel file.',
       });
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
   async function handleConfirmExport(format: ExportFormat) {
-    if (!assets.length) {
-      return;
-    }
+    if (isExporting || reportPending.current || !assets.length) return;
 
     if (format === 'pdf') {
       setExportError('');
@@ -14827,7 +14893,7 @@ export default function AssetRegisterClient({
     }
     if (exportAudience !== 'Owner') return downloadRecipientRegister('xlsx');
 
-    setIsExporting(true);
+    if (!beginReport()) return;
 
     try {
       await handleExportXlsx();
@@ -14837,15 +14903,12 @@ export default function AssetRegisterClient({
         tone: 'success',
         message: externalShareReportScope === 'register'
           ? 'Asset register Excel added to your share.'
-          : 'Asset register XLSX downloaded.',
+          : 'Asset register Excel downloaded.',
       });
     } catch (error) {
-      setNotice({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Failed to export the asset register.',
-      });
+      setExportError(error instanceof Error ? error.message : 'Could not download Excel. Check your connection and try again.');
     } finally {
-      setIsExporting(false);
+      finishReport();
     }
   }
 
@@ -15132,9 +15195,9 @@ export default function AssetRegisterClient({
           : 'Add asset';
   const assetAutosaveLabel =
     assetAutosaveState === 'pending'
-      ? 'Saving...'
+      ? 'Saving…'
       : assetAutosaveState === 'saving'
-        ? 'Saving...'
+        ? 'Saving…'
         : assetAutosaveState === 'error'
           ? 'Check fields'
           : manualAssetStep === 3 ? (paperworkSavedAt ? '✓ Saved' : '') : assetAutosaveState === 'saved' ? 'Saved automatically' : '';
@@ -15284,20 +15347,25 @@ export default function AssetRegisterClient({
       : savedRegisterTitle;
 
   return (
-    <main data-disposed-register={disposedMode || undefined} data-page-scroll-lock={anyModalOpen || undefined} className={`${styles.page} ${desktopAccess ? styles.delegatedRegister : ""}`} onClickCapture={event => { if (desktopAccess && (event.target as HTMLElement).closest('[data-access-restricted="true"]')) {event.preventDefault(); event.stopPropagation(); desktop.unavailable();} }}>
+    <main data-disposed-register={disposedMode || undefined} data-page-scroll-lock={anyModalOpen || undefined} className={`${styles.page} ${desktopAccess ? styles.delegatedRegister : ""}`} onClickCapture={event => { if (desktopAccess && (event.target as HTMLElement).closest('[data-access-restricted="true"]')) {event.preventDefault(); event.stopPropagation(); desktop.unavailable(); return;} captureRegisterOrigin(event); }}>
       {desktop.dialog}
+      {exitGuard.dialog}
       {disposedMode ? <DisposedHeader/> : showAppHeader ? <AppHeader active="asset-register" brandAlignment="working-column" /> : null}
 
       <section className={styles.shell}>
         {notice ? (
-          <div className={`${styles.notice} ${
+          <div role={notice.tone === 'error' ? 'alert' : 'status'} aria-atomic="true"
+            className={`${styles.notice} ${styles.registerFeedback} ${
             notice.tone === 'success'
               ? styles.noticeSuccess
               : notice.tone === 'warning'
                 ? styles.noticeWarning
                 : styles.noticeError
           }`}>
-            {notice.message}
+            <div><strong>{notice.tone === 'error' ? 'Action needed' : notice.tone === 'warning' ? 'Please check' : 'Success'}</strong>
+              <span>{notice.message}</span>
+            </div>
+            <button type="button" aria-label="Dismiss notification" onClick={() => setNotice(null)}>×</button>
           </div>
         ) : null}
 
@@ -16982,7 +17050,7 @@ export default function AssetRegisterClient({
               </>
             ) : (
               <div className={styles.emptyState}>
-                <h3>No assets match your search or filter</h3>
+                <h3 role="status">No assets match your search or filter</h3>
                 <p>Try a broader term, choose another filter, or clear both to see the full register again.</p>
                 <div className={styles.emptyStateActions}>
                   <button
@@ -16999,11 +17067,17 @@ export default function AssetRegisterClient({
               </div>
             )
           ) : !isLoading && !registerLoadError ? (
-            disposedMode ? <div className={styles.emptyState}><h3>No disposed assets yet</h3><p>Your disposed assets appear here.</p></div> : showRegisterGuide ? (
+            disposedMode ? <div className={styles.emptyState} role="status"><h3>No disposed assets yet</h3><p>Assets you sell, trade in or write off will appear here.</p></div> : showRegisterGuide ? (
               <AssetRegisterGuide onAdd={openAddAssetChoiceModal} />
             ) : (
               <div className={styles.emptyState}>
                 <h3>No assets in this register</h3>
+                {canAddAssetsToActiveRegister ? <>
+                  <p>Add a single asset or upload a list to get started.</p>
+                  <div className={styles.emptyStateActions}>
+                    <button type="button" className={styles.primaryButton} onClick={() => openAddAssetChoiceModal()}>Add your first asset</button>
+                  </div>
+                </> : <p>Choose another register or ask the owner to add assets.</p>}
               </div>
             )
           ) : null}
@@ -17247,7 +17321,7 @@ export default function AssetRegisterClient({
           advanceOnSelect initialSelectedId={addAssetTargetRegisterId}
           options={addAssetRegisterOptions}
           onSelect={continueAddAssetForRegister}
-          onClose={closeAddAssetDestinationModal}
+          onClose={() => requestManualExit(closeAddAssetDestinationModal)}
           onCreate={createRegisterFromAddAsset}
           busy={isCreatingAddAssetRegister}
         />
@@ -17256,20 +17330,20 @@ export default function AssetRegisterClient({
       {isAddChoiceModalOpen && <AssetSheetDialog initialStage={addAssetEntry} resumeSingle={resumeSingleAsset} registerId={addAssetTargetRegisterId} registerName={addAssetTargetRegisterName}
         savedColumns={Array.from(new Set(assets.filter(asset => asset.registerId === addAssetTargetRegisterId)
           .flatMap(asset => savedSheetDetails(asset.specsJson).map(detail => `custom:${detail.name}` as CustomColumn))))}
-        valuationHref={addAssetValuationHref} request={ownerFetch} onManual={openManualEntryFromChoice} onClose={closeAddAssetChoiceModal}
+        valuationHref={addAssetValuationHref} request={ownerFetch} onManual={openManualEntryFromChoice} onClose={() => requestManualExit(closeAddAssetChoiceModal)}
         onBack={() => {
           returningFromManualRegister.current = resumeSingleAsset ? addAssetTargetRegisterId : '';
           closeAddAssetChoiceModal();
           setIsAddAssetDestinationModalOpen(true);
         }}
-        onSaved={(added,skipped)=>{closeAddAssetChoiceModal();setSearchTerm('');setAssetFilters([]);setCurrentPage(1);
+        onSaved={(added,skipped)=>{closeAddAssetChoiceModal();
           setNotice({tone:'success',message:`${added} asset${added===1?'':'s'} added to ${addAssetTargetRegisterName}.${skipped?' '+skipped+' skipped.':''}`});
           void handleRefreshAssetRegister(true);}} />}
 
       {isAcquisitionChoiceOpen && acquisitionStep === 'choice' ? (
         <AcquisitionChoiceDialog
           registerName={addAssetTargetRegisterName}
-          onClose={() => setAcquisitionStep(null)}
+          onClose={() => requestManualExit(() => setAcquisitionStep(null))}
           onBack={() => {
             setAcquisitionStep(null);
             setResumeSingleAsset(true);
@@ -17283,19 +17357,19 @@ export default function AssetRegisterClient({
         />
       ) : isAcquisitionChoiceOpen && acquisitionStep === 'details' ? (
         <div className={`${styles.modalOverlay} ${styles.assetEntryOverlay}`} data-website-overlay>
-          <div className={styles.modalBackdrop} data-website-overlay onClick={() => setAcquisitionStep(null)} />
+          <div className={styles.modalBackdrop} data-website-overlay onClick={() => requestManualExit(() => setAcquisitionStep(null))} />
           <div className={`${styles.modalCard} ${styles.assetLifecycleModal} ${styles.newAcquisitionChoiceModal} ${styles.assetEntryModal} ${updateStyles.addEntry} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" aria-labelledby="new-acquisition-title">
             <div className={`${styles.modalHeader} ${styles.newAcquisitionChoiceHeader}`}>
               <div className={styles.modalHeaderText}>
                 <h3 id="new-acquisition-title">Acquisition details</h3>
                 <p><strong>{addAssetTargetRegisterName}</strong></p>
               </div>
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => setAcquisitionStep(null)} aria-label="Close acquisition details" data-modal-close="true">
+              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={() => requestManualExit(() => setAcquisitionStep(null))} aria-label="Close acquisition details" data-modal-close="true">
                 ×
               </button>
             </div>
             <div className={`${styles.modalScrollBody} ${styles.assetLifecycleBody} ${styles.newAcquisitionChoiceBody}`}>
-              <div className={`${styles.assetLifecycleFields} ${updateStyles.acquisitionFields}`}>
+              <div className={`${styles.assetLifecycleFields} ${updateStyles.acquisitionFields}`} onChangeCapture={() => setManualTouched(true)}>
                 <label className={accountStyles.modalField}>
                   <span>Date acquired *</span>
                   <DateInput {...dateGuide.input} className={dateGuide.ring} data-register-pulse={dateGuide.pulse}
@@ -17404,7 +17478,7 @@ export default function AssetRegisterClient({
                 onClick={editingPaperworkHub ? closeAssetModal : navigateBackFromAssetForm}
                 aria-label={assetCloseLabel}
                 title={manualAssetStep === 3 && !showAssetUpdateMenu ? assetCloseLabel : undefined}
-                disabled={isAssetAutosaveBusy || isSavingAssetStatus || (editingPaperworkHub && (paperworkAutosavePending || assetAutosaveState === 'error'))}
+                disabled={valuesSaveBusy || isAssetAutosaveBusy || isSavingAssetStatus || (editingPaperworkHub && (paperworkAutosavePending || assetAutosaveState === 'error'))}
                 data-modal-close="true"
               >
                 <span aria-hidden="true">×</span>
@@ -17475,7 +17549,7 @@ export default function AssetRegisterClient({
                 </nav>
               ) : null}
 
-              <form id="manual-asset-step-form" className={`${styles.modalForm} ${styles.manualAssetForm} ${styles.manualStepForm}`} onSubmit={(event) => event.preventDefault()}>
+              <form id="manual-asset-step-form" onChangeCapture={() => { if (!editingAsset) setManualTouched(true); }} className={`${styles.modalForm} ${styles.manualAssetForm} ${styles.manualStepForm}`} onSubmit={(event) => event.preventDefault()}>
                 {manualAssetStep === 1 ? (
                   <section className={`${styles.manualStageCard} ${styles.manualSingleStageCard} ${styles.manualCompactStageCard} ${styles.manualStepOneCard} ${styles.fullWidth}`}>
                     <div className={styles.manualStepIntro}>
@@ -18269,7 +18343,7 @@ export default function AssetRegisterClient({
                       type="button"
                       className={styles.secondaryButton}
                       onClick={event => editingAsset ? goToPreviousManualAssetStep() : assetFlow.start(event.currentTarget, 'Going back…', goToPreviousManualAssetStep)}
-                      disabled={isAssetAutosaveBusy}
+                      disabled={isAssetAutosaveBusy || valuesSaveBusy}
                     >
                       Back
                     </button>
@@ -18306,10 +18380,10 @@ export default function AssetRegisterClient({
                     >
                       {editingAsset
                         ? isAssetAutosaveBusy
-                          ? 'Saving...'
+                          ? 'Saving…'
                           : 'Done'
                         : isSavingAsset
-                          ? 'Saving...'
+                          ? 'Saving…'
                           : manualStepPrimaryLabel}
                     </button>
                   )}
@@ -18646,7 +18720,7 @@ export default function AssetRegisterClient({
                 Cancel
               </button>
               <button type="button" className={styles.primaryButton} onClick={() => void confirmAim4priceUsageOverrideSetting()} disabled={isSavingAssetSettings}>
-                {isSavingAssetSettings ? 'Saving...' : 'Save correction'}
+                {isSavingAssetSettings ? 'Saving…' : 'Save correction'}
               </button>
             </footer>
           </div>
@@ -19901,7 +19975,7 @@ export default function AssetRegisterClient({
                     onClick={() => void handleSavePricingPreview()}
                     disabled={!canSavePricingPreview}
                   >
-                    {isSavingPricingPreview ? 'Saving...' : pricingPreviewShouldSaveReplacement ? 'Save valuation and price' : 'Save valuation'}
+                    {isSavingPricingPreview ? 'Saving…' : pricingPreviewShouldSaveReplacement ? 'Save valuation and price' : 'Save valuation'}
                   </button>
                 </>
               ) : (
@@ -19915,7 +19989,7 @@ export default function AssetRegisterClient({
                     onClick={() => void handleSavePricingPreview()}
                     disabled={!canSavePricingPreview}
                   >
-                    {isSavingPricingPreview ? 'Saving...' : 'Save new value'}
+                    {isSavingPricingPreview ? 'Saving…' : 'Save new value'}
                   </button>
                 </>
               )}
@@ -20332,7 +20406,7 @@ export default function AssetRegisterClient({
           className={disposalStyles.backdrop} data-website-overlay
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !busyDeleteId) closeDisposalDraft();
+            if (event.target === event.currentTarget && !busyDeleteId) requestDisposalExit();
           }}
         >
           <section className={`${disposalStyles.dialog} ${disposalLayout.dialog}`} role="dialog" aria-modal="true" data-asset-outcome-dialog aria-labelledby="disposal-title">
@@ -20348,7 +20422,7 @@ export default function AssetRegisterClient({
                   <h2 id="disposal-title">{savedDisposal ? 'Disposal details' : disposalStepId === 'information' && disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset?' : disposalInformationView === 'destination' ? (disposalDraft.reason === 'traded_in' ? 'Confirm trade-in' : disposalDraft.reason === 'sold' ? 'Confirm sale' : 'Confirm disposal') : 'Sell or remove this asset'}</h2>
                   {disposalInformationView !== 'destination' && <p>{disposalCandidateAsset.title}</p>}
                 </div>
-                <button type="button" className={disposalStyles.closeButton} onClick={() => closeDisposalDraft()} disabled={busyDeleteId === disposalCandidateAsset.id} aria-label="Close disposal details" data-modal-close="true">
+                <button type="button" className={disposalStyles.closeButton} onClick={() => requestDisposalExit()} disabled={busyDeleteId === disposalCandidateAsset.id} aria-label="Close disposal details" data-modal-close="true">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
                 </button>
                 <AssetFlowProgress
@@ -20359,7 +20433,9 @@ export default function AssetRegisterClient({
                 />
               </header>
 
-                <div ref={disposalBodyRef} className={`${disposalStyles.body} ${disposalStyles.wizardBody} ${disposalLayout.body}`}>
+                <div ref={disposalBodyRef} onChangeCapture={() => setDisposalEditError('')}
+                  onClickCapture={event => { if (event.target instanceof Element && event.target.closest('button[aria-pressed]')) setDisposalEditError(''); }}
+                  data-disposal-invalid={Boolean(disposalEditError) || undefined} className={`${disposalStyles.body} ${disposalStyles.wizardBody} ${disposalLayout.body}`}>
 
               {disposalStepId === 'outcome' ? <section className={`${disposalStyles.step} ${disposalLayout.step}`} aria-labelledby="asset-disposal-outcome-title">
                 <div className={`${disposalStyles.stepHeader} ${disposalLayout.stepHeader}`}>
@@ -20400,7 +20476,7 @@ export default function AssetRegisterClient({
                     <small>{savedDisposal ? 'Enter the disposal details.' : 'Add the date, plus an optional amount or reference.'}</small>
                 </div>
                 {disposalDraft.reason === 'mistake_duplicate' ? <p className={disposalLayout.notice}>No price or disposal details are required. The final step will clearly confirm what is removed and what audit information is retained.</p> : <div className={`${disposalStyles.detailsGrid} ${disposalLayout.fields}`}>
-                  <label className={disposalStyles.textField}><span>Effective date</span><DateInput required value={disposalDraft.disposalDate} onValueChange={(value) => setDisposalDraft((current) => ({ ...current, disposalDate: value }))} /></label>
+                  <label className={disposalStyles.textField}><span>Effective date *</span><DateInput required aria-invalid={!disposalDraft.disposalDate && Boolean(disposalEditError)} value={disposalDraft.disposalDate} onValueChange={(value) => setDisposalDraft((current) => ({ ...current, disposalDate: value }))} /></label>
                   <div className={`${disposalStyles.textField} ${disposalLayout.amountField}`}>
                     <label htmlFor="asset-disposal-amount" className={disposalLayout.amountLabel}>{disposalAmountLabel(disposalDraft.reason)} <small>Optional</small></label>
                     <div className={disposalLayout.amountControl}>
@@ -20489,7 +20565,7 @@ export default function AssetRegisterClient({
 
               {disposalEditError && <p role="alert" className={disposalLayout.notice}>{disposalEditError}</p>}
               <footer className={`${disposalStyles.actions} ${disposalStyles.wizardActions} ${disposalLayout.footer}`}>
-                <button type="button" className={disposalStyles.cancelButton} onClick={() => { if (disposalInformationView === 'destination') setDisposalInformationView('summary'); else if (disposalStepId === 'outcome') closeDisposalDraft(); else setDisposalWizardStep((current) => Math.max(1, current - 1)); }} disabled={busyDeleteId === disposalCandidateAsset.id}>{disposalStepId === 'outcome' ? 'Cancel' : 'Back'}</button>
+                <button type="button" className={disposalStyles.cancelButton} onClick={() => { if (disposalInformationView === 'destination') setDisposalInformationView('summary'); else if (disposalStepId === 'outcome') requestDisposalExit(); else setDisposalWizardStep((current) => Math.max(1, current - 1)); }} disabled={busyDeleteId === disposalCandidateAsset.id}>{disposalStepId === 'outcome' ? 'Cancel' : 'Back'}</button>
                 {disposalStepId !== 'information' || (!savedDisposal && disposalDraft.reason !== 'mistake_duplicate' && disposalInformationView === 'summary') ? <button type="submit" className={disposalStyles.primaryButton} disabled={busyDeleteId === disposalCandidateAsset.id || (disposalStepId === 'outcome' && !disposalDraft.reason) || (disposalStepId === 'impact' && disposalImpactRequired(disposalDraft.reason) && !disposalDraft.aim4priceOutcomeInfluence && !(savedDisposal?.reason===disposalDraft.reason && !savedDisposal.influence))}>Next</button> : <button type="submit" className={disposalDraft.reason === 'mistake_duplicate' ? disposalLayout.outcomeButton : disposalStyles.primaryButton} disabled={busyDeleteId === disposalCandidateAsset.id}>{busyDeleteId === disposalCandidateAsset.id ? 'Saving…' : savedDisposal ? 'Save changes' : disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset' : disposalDraft.reason === 'traded_in' ? 'Save trade-in' : disposalDraft.reason === 'sold' ? 'Save sale' : 'Save disposal'}</button>}
               </footer>
             </form>
@@ -20539,7 +20615,7 @@ export default function AssetRegisterClient({
             data-asset-choice-modal={exportStep === 'pdf-assets' ? 'true' : undefined}
             role="dialog"
             aria-modal="true"
-            aria-labelledby="export-title" data-download-dialog={exportStep !== 'pdf-assets' ? 'true' : undefined}
+            aria-labelledby="export-title" aria-busy={isExporting} data-download-dialog={exportStep !== 'pdf-assets' ? 'true' : undefined}
           >
             <div className={`${styles.modalHeader} ${styles.exportModalHeader}`} data-asset-choice-header={exportStep === 'pdf-assets' ? 'true' : undefined} data-download-header="true">
               <div className={styles.modalHeaderText}>
@@ -20547,7 +20623,7 @@ export default function AssetRegisterClient({
                 <p>{isAttachingExternalReport ? 'Choose a report to attach.' : 'Choose which assets to include.'}</p>
               </div>
 
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeExportModal} aria-label="Close export options" data-modal-close="true">
+              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeExportModal} disabled={isExporting} aria-label="Close export options" data-modal-close="true">
                 ×
               </button>
             </div>
@@ -20698,7 +20774,10 @@ export default function AssetRegisterClient({
                               })}
                               </>
                             ) : (
-                              <div className={styles.pdfAssetDownloadEmpty}>No assets match your search.</div>
+                              <div className={styles.pdfAssetDownloadEmpty} role="status">
+                                {pdfAssetSearchTerm ? <>No assets match your search. <button type="button" className={styles.secondaryButton} onClick={() => setPdfAssetSearchTerm('')}>Clear search</button></>
+                                : 'There are no assets in this selection. Go back to choose another selection.'}
+                              </div>
                             )}
                           </div>
                         </section>
@@ -20732,16 +20811,22 @@ export default function AssetRegisterClient({
                 )}
               </div>
             </div>
-            {exportError && <p role="alert">{exportError}</p>}
+            {exportError && <p className={styles.registerProblem} role="alert">{exportError}</p>}
+            {isExporting && <span role="status" className={styles.registerProgress}>Preparing your report…</span>}
             {exportStep === 'format' ? (
               <div className={styles.registerUtilityFooter} data-download-footer="true">
+                {!desktopAccess && !isAttachingExternalReport && <button type="button" className={accountStyles.ghostButton}
+                  disabled={isExporting} onClick={() => {
+                    setIsExportModalOpen(false);
+                    setAudiencePickerOpen(true);
+                  }}>Back</button>}
                 <button type="button" className={accountStyles.ghostButton} onClick={closeExportModal} disabled={isExporting}>
                   Cancel
                 </button>
 
                 {isAttachingExternalReport && exportFormat === 'xlsx' && <button type="button" className={accountStyles.primaryButton}
                   onClick={() => void handleConfirmExport('xlsx')} disabled={isExporting || (!exportRows.length && (exportAudience !== 'Accountant' || registerSelection.kind === 'selected')) || (exportAudience === 'Accountant' && (!exportDate || editingExportYearEnd))} data-download-primary="true">
-                  {isExporting ? 'Preparing report...' : 'Add Excel report'}
+                  {isExporting ? 'Preparing report…' : 'Add Excel report'}
                 </button>}
               </div>
             ) : exportStep === 'pdf-report' ? (

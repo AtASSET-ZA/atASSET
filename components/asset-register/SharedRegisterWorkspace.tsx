@@ -235,7 +235,14 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
         return <SharedRegisterGroupCard key={key} members={members} finance={financeGroup} specialistGroup={licenceGroup || financeGroup ? fullGroup : undefined}
           guestReturnTo={guestReturnTo} messages={updates.filter(m => m.assetId && ids.has(m.assetId))}/>;
       })}
-        {!visible.length && <p className={owner.emptyState}>No shared assets match your search or filters.</p>}
+        {!visible.length && <div className={owner.emptyState} role="status">
+          {assets.length ? <>
+            <h3>No shared assets match your search or filters.</h3>
+            <div className={owner.emptyStateActions}>
+              <button type="button" className={owner.secondaryButton} onClick={() => { setQuery(''); clearFilters(); }}>Clear search and filters</button>
+            </div>
+          </> : <><h3>No shared assets available</h3><p>Assets you have permission to view will appear here.</p></>}
+        </div>}
       </div>
       </SharedRegisterViewContext.Provider>
     </>}

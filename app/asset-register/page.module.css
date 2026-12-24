@@ -42154,3 +42154,173 @@ button.documentOpenLink {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Register dialogs keep their own content widths. Share sizing and interaction
+   rules across the owner, shared and disposed views without resizing Manage. */
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  --register-gap: clamp(.65rem, calc(1.2 * var(--website-design-vw, 1vw)), 1rem);
+  --register-action-height: 3rem;
+}
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) > .modalHeader {
+  min-width: 0;
+  flex-shrink: 0;
+  column-gap: var(--register-gap);
+}
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) .modalHeaderText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) .modalHeaderText h3 {
+  color: var(--app-text, #12392f);
+  font-weight: 800;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) :is(.modalHeaderText p, .assetUpdateSaveText),
+.emptyState p, .emptyState h3 {
+  color: var(--app-text, #193e34) !important;
+  font-weight: 700;
+  opacity: 1;
+  overflow-wrap: anywhere;
+}
+:is(.modalCard, .optionsModal)[role="dialog"] :is(input, textarea):not(:disabled)::placeholder,
+.searchInput::placeholder {
+  color: var(--app-text, #264b40);
+  font-weight: 600;
+  opacity: 1;
+}
+:is(.modalCard, .optionsModal)[role="dialog"] :is(.field, .modalField) > span > small {
+  color: var(--app-text, #193e34);
+  font-weight: 700;
+  font-size: .82rem;
+  text-transform: none;
+  opacity: 1;
+}
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) > .modalScrollBody {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  margin-inline: 0;
+  scrollbar-gutter: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 1rem;
+}
+:is(.modalCard, .optionsModal)[role="dialog"] :is(.field, .modalField, .formActions, .assetUpdateFooter, .assetUpdateFooterActions, .registerUtilityFooter) {
+  min-width: 0;
+  box-sizing: border-box;
+}
+:is(.modalCard, .optionsModal)[role="dialog"] :is(.field, .modalField) :is(input,textarea,select) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+:is(.modalCard, .optionsModal)[role="dialog"] :is(.formActions, .assetUpdateFooterActions, .registerUtilityFooter) {
+  gap: .75rem;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+:is(.modalCard, .optionsModal)[role="dialog"] :is(.formActions, .assetUpdateFooterActions, .registerUtilityFooter) > button,
+.emptyStateActions > button, .discardButton {
+  min-height: var(--register-action-height, 3rem);
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 1rem;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+:is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) .modalHeader > [data-modal-close] {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+}
+:is(.modalCard, .optionsModal, .emptyStateActions, .registerFeedback, .page) button:focus-visible,
+.discardButton:focus-visible {
+  outline: 3px solid var(--app-accent, #19795a);
+  outline-offset: -3px;
+}
+:is(.modalCard, .optionsModal)[aria-busy="true"] button:disabled { cursor: progress; }
+.discardMessage { color: var(--app-text, #14392f); font-weight: 650; overflow-wrap: anywhere; }
+.discardButton {
+  border: 1px solid var(--app-danger-line, #ae342a);
+  background: var(--app-danger-soft, #fff1ef);
+  color: var(--app-danger, #a12019);
+  padding: .65rem 1.2rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+.registerFeedback.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: .85rem;
+  max-height: calc(var(--website-visible-height, 100dvh) - 3rem);
+  overflow-y: auto;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+.registerFeedback > div { min-width: 0; flex: 1; display: grid; gap: .3rem; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.registerFeedback strong { font-weight: 800; }
+.registerFeedback button {
+  flex: 0 0 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  background: var(--app-surface, white);
+  color: inherit;
+  border: 1px solid var(--app-line, #c8d7d3);
+  border-radius: .8rem;
+  font: inherit;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+.registerProgress, .registerProblem {
+  margin: .45rem 1.25rem;
+  padding: .65rem .9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  border-radius: .8rem;
+  color: var(--app-text, #14392f);
+  background: var(--app-surface-soft, #ecf6f1);
+}
+.registerProblem {
+  max-height: 6rem;
+  overflow-y: auto;
+  color: var(--app-danger, #9c3029);
+  background: var(--app-danger-soft, #fff2ef);
+}
+.page [data-disposal-invalid] :is([role="group"]:not(:has([aria-pressed="true"])), input[aria-invalid="true"]) {
+  outline: 2px solid var(--app-danger, #af3328);
+  outline-offset: -2px;
+  border-radius: .9rem;
+}
+@media (max-width: 700px), (max-height: 540px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .modalOverlay {
+    padding: .6rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) :is(.modalCard, .optionsModal)[role="dialog"]:not([data-fit-desktop-menu]) {
+    --entry-padding: 1rem;
+    --entry-padding-right: 1rem;
+    --management-padding: 1rem;
+    --register-action-height: 2.8rem;
+    max-height: calc(var(--website-visible-height, 100dvh) - 1.25rem) !important;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .assetEntryModal .registerUtilityFooter {
+    padding: .65rem 1rem max(.75rem, env(safe-area-inset-bottom)) !important;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) :is(.assetUpdateFooter, .assetUpdateFooterActions, .registerUtilityFooter) {
+    flex-wrap: wrap;
+    gap: .55rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) :is(.assetUpdateFooterActions, .registerUtilityFooter) > button {
+    min-width: 0 !important;
+    flex: 1 1 6rem;
+    white-space: normal;
+  }
+}

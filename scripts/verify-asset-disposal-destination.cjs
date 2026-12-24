@@ -53,6 +53,7 @@ add('lib/disposal-document-options');
 add('lib/account-document-taxonomy');
 add('components/DateInput');
 add('components/VatPriceInput');add('components/PricingVatToggle');
+add('components/asset-register/RegisterInteraction');
 add('components/asset-register/DisposalIcon');
 add('components/asset-register/DisposalConfirmation');
 add('components/asset-register/AssetFlowProgress');
@@ -78,8 +79,9 @@ assert(introStart>=0 && introEnd>introStart,'Expected the disposal review and ne
 const intro=client.slice(introStart,introEnd+') : null}'.length);
 const freshDraft=client.slice(client.indexOf('function createDisposalDraft()'),client.indexOf('const DISPOSAL_WIZARD_STEPS'));
 const helpers=client.slice(client.indexOf('const DISPOSAL_WIZARD_STEPS'),client.indexOf('type PartnerDirectoryEntry'));
-const next=client.slice(client.indexOf('  function handleDisposalWizardNext()'),client.indexOf('  async function copyAssetTransferDetails()'));
+const next=client.slice(client.indexOf('  function flagDisposalField('),client.indexOf('  async function copyAssetTransferDetails()'));
 const source=`
+const {useRegisterExit}=require('components/asset-register/RegisterInteraction');
 const {DisposalDetailsDialog}=require('app/asset-register/DisposedActions');
 const WholeRowGrid=require('components/WholeRowGrid').default;
 const disposalStyles=require('components/MarketplaceOutcomeModal.module.css'),disposalLayout=require('components/asset-register/AssetDisposal.module.css');
@@ -123,6 +125,10 @@ function Fixture({reason,editing}){
  window.disposalDraft=disposalDraft;
  const disposalBodyRef=React.useRef(null),disposalCandidateAsset={id:'fixture',title:'2022 John Deere 6135B',photo:'data:image/png;base64,${fs.readFileSync(path.join(root,'public/brand/Tractor.png')).toString('base64')}'},busyDeleteId=null;
  ${client.slice(client.indexOf('  const disposalDocuments = disposalCandidateAsset'), client.indexOf('  const editorVaultDocuments ='))}
+ const disposalSaving=React.useRef(false);
+ ${client.slice(client.indexOf('  const disposalDirty ='),client.indexOf('  const exitGuard ='))}
+ const exitGuard=useRegisterExit(disposalDirty);
+ ${client.slice(client.indexOf('  function requestDisposalExit()'),client.indexOf('  const isShareModalFocusOpen ='))}
  const setNotice=()=>{},setDisposalCandidateAsset=()=>setShowIntro(true);
  ${client.slice(client.indexOf('  function stageDisposalDocuments('),client.indexOf('  function openDisposalReview('))}
  window.stageFile=name=>ReactDOM.flushSync(()=>stageDisposalDocuments([{requestId:name,file:new File(['draft preview'],name,{type:'text/plain'}),documentType:'accounting-record'}]));
@@ -131,7 +137,7 @@ function Fixture({reason,editing}){
  ${next}
  const deleteCandidateAsset={...disposalCandidateAsset,summary:'2022 · Good · R 50 000',saved:savedDisposal},handleConfirmDeleteAsset=()=>setShowIntro(false),closeDeleteConfirmDialog=()=>{};
  if(showIntro)return <main className={styles.page}>${intro}</main>;
- return <div className={disposalStyles.backdrop}>${jsx}</div>;
+ return <div className={disposalStyles.backdrop}>${jsx}{exitGuard.dialog}</div>;
 }
 const root=ReactDOM.createRoot(document.getElementById('app'));window.renderFixture=(reason,editing=false)=>{window.saved=null;ReactDOM.flushSync(()=>root.render(<Fixture key={Math.random()} reason={reason} editing={editing}/>));};`;
 const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
@@ -330,6 +336,11 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await click('Back');await click('Back');
  await page.evaluate(()=>window.stageFile('discard.txt'));
  await page.click('[aria-label="Close disposal details"]');
+ assert.equal(await page.evaluate(()=>window.disposalDraft.documents.length),1);
+ await click('Keep editing');
+ assert.equal(await page.evaluate(()=>window.disposalDraft.documents.length),1);
+ await page.click('[aria-label="Close disposal details"]');
+ await click('Discard changes');
  assert.equal(await page.evaluate(()=>window.disposalDraft.documents.length),0);
  assert.equal(await page.evaluate(()=>window.saved),null);
  for(const reason of ['scrapped','written_off','mistake_duplicate','other']){

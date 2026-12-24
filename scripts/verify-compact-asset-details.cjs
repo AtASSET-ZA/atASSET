@@ -898,7 +898,7 @@ async function click(page, text) {
         await click(page,'Share app link');await page.waitForSelector('[data-tracker-install]');await checkTracking('share-install');
         await page.click('[aria-label="Close Install Tracker"]');await checkTracking('install-return');
         await click(page,'Next');await checkTracking('connect');
-        await click(page,'Create pairing code');await page.waitForSelector('[data-tracker-pairing]');await checkTracking('pairing');
+        await page.waitForSelector('[data-tracker-pairing]');await checkTracking('pairing');
         assert.equal(await page.$eval('[data-tracker-pairing]',e=>e===document.activeElement),true,'Pairing card receives focus without scrolling');
         await click(page,'Back');await checkTracking('pairing-back');await click(page,'Next');await checkTracking('pairing-return');
       }

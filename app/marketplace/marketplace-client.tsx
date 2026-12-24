@@ -411,8 +411,7 @@ function getListingImages(listing: MarketplaceListing): string[] {
 }
 
 function formatPlaceholderLabel(listing: MarketplaceListing): string {
-  return isTractorListing(listing) && listing.tractorType
-    ? formatTypeLabel(listing.tractorType) + ' tractor' : getListingFamilyLabel(listing);
+  return getListingFamilyLabel(listing);
 }
 
 function ListingPlaceholder({
@@ -697,7 +696,8 @@ function getListingPrimaryFamilyLabel(listing: MarketplaceListing): string {
 }
 
 function listingAssetType(listing: MarketplaceListing): string {
-  return getListingFamilyLabel(listing);
+  return isTractorListing(listing) && listing.tractorType
+    ? formatTypeLabel(listing.tractorType) + ' tractor' : getListingFamilyLabel(listing);
 }
 
 function getListingConditionKey(listing: MarketplaceListing): ConditionFilterValue | 'not-set' {
@@ -784,7 +784,6 @@ function DealRatingBadge({
         <span className={styles.dealRatingExplanation}>{comparison?.difference ?? 'Price comparison unavailable'}</span>
       </span>
       {onExplain && <button type="button" className={styles.explainRating} aria-label="How is this deal rated?"
-        onKeyDown={event => event.stopPropagation()}
         onClick={event => { event.stopPropagation(); onExplain(listing); }}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.25"/>
@@ -805,7 +804,8 @@ function RatingExplanation({ listing, included, close }: { listing: MarketplaceL
   const format = (value: number) => money(value * (included ? 1.15 : 1));
   return (
     <dialog ref={ref} className={styles.ratingDialog} aria-labelledby="rating-heading" onClose={close}
-      onKeyDown={event => event.stopPropagation()} onClick={event => { if (event.target === event.currentTarget) ref.current?.close(); }}>
+      onKeyDown={event => event.stopPropagation()}
+      onClick={event => { if (event.target === event.currentTarget) ref.current?.close(); }}>
       <div>
         <h2 id="rating-heading">Why this rating?</h2>
         <p>atASSET compares the asking price with the current realistic selling price, or the ideal selling price when a current assessment is unavailable.</p>
@@ -816,7 +816,7 @@ function RatingExplanation({ listing, included, close }: { listing: MarketplaceL
           </div>
         ))}</dl>
         <p>The rating compares prices only. Inspect the asset and confirm its condition before buying.</p>
-        <button type="button" onClick={() => ref.current?.close()}>Close</button>
+        <button type="button" data-modal-close="text" aria-label="Close rating explanation" onClick={() => ref.current?.close()}>Close</button>
       </div>
     </dialog>
   );
@@ -2521,7 +2521,7 @@ export default function MarketplaceClient({
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (ratingListing || shareListing || manageListingTarget || editListingTarget || outcomeListingTarget) {
+      if (shareListing || manageListingTarget || editListingTarget || outcomeListingTarget) {
         return;
       }
 
@@ -2553,7 +2553,7 @@ export default function MarketplaceClient({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [ratingListing, activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
+  }, [activeImages.length, activeListing, editListingTarget, manageListingTarget, outcomeListingTarget, photoViewerOpen, shareListing]);
 
   useEffect(() => {
     if (!shareListing) {
@@ -3586,7 +3586,7 @@ export default function MarketplaceClient({
 
               <div className={styles.detailGrid}>
                 {marketplaceListingFacts(activeListing).map(({ key, label, value }) => <div key={key} className={styles.detailItem}>
-                  <span>{label}</span><strong>{value}</strong>
+                  <span>{key === 'year' ? 'Year' : label}</span><strong>{value}</strong>
                 </div>)}
                 {listingAssetType(activeListing) && <div className={styles.detailItem}>
                   <span>Asset type</span>

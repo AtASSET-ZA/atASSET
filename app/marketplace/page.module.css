@@ -4170,11 +4170,13 @@
   cursor: pointer;
 }
 .listingModal .quickShare { right: 4.9rem; }
-.quickShare svg { width: 1.2rem; height: 1.2rem; }
+.quickShare svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; }
 .modalActionRow:empty { display: none; }
 .modalGallery .thumbnailButton { flex: 1 0 4.5rem; max-width: 24%; height: auto; aspect-ratio: 4/3; max-height: 6rem; }
 .listingModal .detailItem { min-height: 0; padding: .65rem .9rem; }
 .listingModal .modalSection { border: none; margin: .7rem 0; padding: 0; }
+.listingModal .modalDetails { display: flex; flex-direction: column; }
+.modalDetails > * { flex-shrink: 0; }
 .sellerSection { display: contents; }
 .sellerSection h3 { border-top: 1px solid var(--app-line, #dde5e1); margin: .85rem 0 0; padding-top: .8rem; font-size: 1.12rem; }
 .sellerSection .contactRows { margin-top: .25rem; }
@@ -4186,6 +4188,8 @@
   position: sticky;
   bottom: 0;
   background: var(--app-surface, white);
+  margin-top: auto;
+  flex-shrink: 0;
   padding: .85rem 0;
   z-index: 2;
 }
@@ -4207,7 +4211,8 @@
 }
 .sellerButtons a:not([target]) { color: var(--app-accent, #14513f); border: 1px solid currentColor; }
 .sellerButtons a > svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; }
-.sellerButtons a > span { width: 1.45rem; height: 1.45rem; background: transparent; color: white; }
+.sellerButtons a > span svg { width: 100%; height: 100%; }
+.sellerButtons a > span { border: none; width: 1.45rem; height: 1.45rem; background: transparent; color: white; }
 @media (max-width: 900px) {
   :global(html:not(:has([data-website-canvas]))) .modalTitleArea { padding-right: 0; }
   :global(html:not(:has([data-website-canvas]))) .listingModal .modalDetails { padding-inline: .8rem; }

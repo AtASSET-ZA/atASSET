@@ -6424,11 +6424,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             {equipmentDropdownOpen ? (
               <div className={styles.equipmentDropdownMenu}>
                 {filteredFamilies.length ? (
-                  filteredFamilies.map((family) => (
+                  filteredFamilies.map((family, index) => (
                     <button
                       key={JSON.stringify([family.optionId ?? family.familyKey, family.basicType?.label])}
                       type="button"
                       className={`${styles.equipmentDropdownOption} ${familyKey === (family.optionId ?? family.familyKey) ? styles.equipmentDropdownOptionActive : ''}`}
+                      aria-label={basicEstimateActive ? family.basicType?.label ?? family.familyLabel : undefined}
+                      aria-describedby={basicEstimateActive ? `basic-family-description-${index}` : undefined}
                       data-family-description={basicEstimateActive ? family.familyLabel : undefined}
                       data-family-label={family.basicType?.label ?? family.familyLabel}
                       data-family-aliases={family.basicType?.aliases.join('|')}
@@ -6439,7 +6441,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                       <span>
                         {family.basicType?.label ?? family.familyLabel}
                         {basicEstimateActive && (
-                          <small style={{ display: 'block', fontSize: '0.88em', fontWeight: 550, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                          <small id={`basic-family-description-${index}`} style={{ display: 'block', fontSize: '0.88em', fontWeight: 550, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
                             {family.familyLabel}
                           </small>
                         )}

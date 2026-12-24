@@ -556,17 +556,19 @@ export default function ValuationFlowPolish() {
         <div ref={optionsViewportRef} className={styles.familyOptionsViewport}>
           {visibleFamilyOptions.length ? (
             <div className={styles.familyOptionsGrid}>
-              {visibleFamilyOptions.map((option) => (
+              {visibleFamilyOptions.map((option, index) => (
                 <button
                   key={JSON.stringify([option.id, option.label])}
                   type="button"
                   className={`${styles.familyOption} ${option.selected ? styles.familyOptionSelected : ''}`}
+                  aria-label={option.description ? option.label : undefined}
+                  aria-describedby={option.description ? `basic-picker-description-${index}` : undefined}
                   aria-pressed={option.selected}
                   onClick={() => selectFamilyOption(option.id)}
                 >
                   <span className={styles.familyOptionCopy}>
                     <strong>{option.label}</strong>
-                    {option.description && <small>{option.description}</small>}
+                    {option.description && <small id={`basic-picker-description-${index}`}>{option.description}</small>}
                   </span>
                 </button>
               ))}

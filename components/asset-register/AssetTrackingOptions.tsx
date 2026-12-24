@@ -1,7 +1,8 @@
 'use client';
 
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
-import { useEffect, useRef, useState } from 'react';
+import { TrackingTitleContext } from "./AssetAccessSettingsDialog";
+import { useContext, useLayoutEffect, useEffect, useRef, useState } from 'react';
 import locationStyles from '../AssetLocationEditor.module.css';
 import styles from './AssetTrackingOptions.module.css';
 
@@ -24,19 +25,26 @@ export default function AssetTrackingOptions({ assetTitle, connected, onPhone, o
   const [existing, setExisting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [existing]);
-  const message = `Hello atASSET, my ${assetTitle} already has a tracker. Could you check whether it can connect to atASSET? Please let me know what information you need.`;
+  const setTitle = useContext(TrackingTitleContext);
+  useLayoutEffect(() => {
+    if (!existing || !setTitle) return;
+    setTitle(true);
+    return () => setTitle(false);
+  }, [existing, setTitle]);
+  const [draft, setDraft] = useState<string | null>(null);
+  const message = draft ?? `Hi atASSET, I’d like to connect the tracker on my ${assetTitle}. Please check compatibility.`;
   const emailHref = `mailto:${ATASSET_CONTACT_EMAIL}?subject=${encodeURIComponent(`Tracker connection enquiry — ${assetTitle}`)}&body=${encodeURIComponent(message)}`;
 
   return <section className={styles.flow} data-tracking-options={existing ? 'existing' : 'choice'} aria-label="Asset tracking options">
     {existing ? <>
       <div className={styles.intro}>
-        <h4 ref={heading} tabIndex={-1}>Connect an existing tracker</h4>
-        <p>Contact us to check compatibility with your tracking provider.</p>
+        {!setTitle && <h4>Connect an existing tracker</h4>}
+        <p ref={heading} tabIndex={-1}>Let’s check whether your existing tracker can connect to atASSET.</p>
       </div>
-      <div className={styles.message}>
+      <label className={styles.message}>
         <strong>Your message</strong>
-        <p>{message}</p>
-      </div>
+        <textarea rows={2} value={message} onChange={event => setDraft(event.target.value)} />
+      </label>
       <div className={styles.contacts}>
         <a className={`${styles.contact} ${styles.green}`} href={`https://wa.me/27625721650?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer">
           <span className={styles.icon}><TrackingIcon kind="whatsapp"/></span><span><strong>WhatsApp</strong><small>062 572 1650</small></span>
@@ -48,7 +56,6 @@ export default function AssetTrackingOptions({ assetTitle, connected, onPhone, o
           <span className={styles.icon}><TrackingIcon kind="call"/></span><span><strong>Call</strong><small>062 572 1650</small></span>
         </a>
       </div>
-      <p className={styles.note}>WhatsApp and Email prepare this message for you to review and send.</p>
     </> : <>
       <div className={styles.intro}>
         <h4 ref={heading} tabIndex={-1}>Choose a tracking method</h4>
@@ -69,9 +76,9 @@ export default function AssetTrackingOptions({ assetTitle, connected, onPhone, o
 export function PhoneTrackingRequirements() {
   return <section className={styles.requirements} aria-label="Tracking phone requirements">
     <ul>
-      <li><TrackingIcon kind="phone"/><span><strong>Android phone</strong><span>GPS switched on.</span></span></li>
-      <li><TrackingIcon kind="sim"/><span><strong>SIM with data</strong><span>Sends locations to atASSET.</span></span></li>
-      <li><TrackingIcon kind="power"/><span><strong>Reliable power</strong><span>Keep the phone charged.</span></span></li>
+      <li className={styles.green}><span className={styles.icon}><TrackingIcon kind="phone"/></span><span><strong>Android phone</strong><span>Switch on GPS.</span></span></li>
+      <li className={styles.blue}><span className={styles.icon}><TrackingIcon kind="sim"/></span><span><strong>SIM with data</strong><span>Keep mobile data on.</span></span></li>
+      <li className={styles.amber}><span className={styles.icon}><TrackingIcon kind="power"/></span><span><strong>Reliable power</strong><span>Keep the phone charged.</span></span></li>
     </ul>
   </section>;
 }

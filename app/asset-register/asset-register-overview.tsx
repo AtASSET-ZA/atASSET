@@ -5,12 +5,15 @@ import messageStyles from '../../components/asset-register/AssetMessageReader.mo
 import { disposedRegisterApiUrl, registerIdFromLocation, buildAssetRegisterApiUrl } from '../../lib/asset-register-location';
 
 import { createPortal } from '../../components/WebsitePortal';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Actions, type RegisterActions } from './OverviewActions';
+import { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import registerStyles from './page.module.css';
 import RegisterUpdateCard from '../../components/asset-register/RegisterUpdateCard';
 import styles from './asset-register-overview.module.css';
 
-type OverviewCategory = 'problem' | 'maintenance' | 'licence' | 'note';
+type OverviewCategory = 'problem' | 'maintenance' | 'licence' | 'note' | 'budget' | 'estimate' | 'suggestion';
+const areas = ['Maintenance', 'Financial', 'Paperwork', 'Valuations'] as const;
+type Area = typeof areas[number];
 type OverviewSection = 'needs_attention' | 'coming_up' | 'recent';
 type RegisterContentView = 'overview' | 'assets';
 
@@ -59,6 +62,7 @@ type LicenseAlert = {
 };
 
 type PartnerNote = {
+  partnerType?: string;
   id: string;
   noteText: string;
   partnerName: string;
@@ -72,6 +76,9 @@ type OverviewAsset = {
   title: string;
   serialNumber?: string;
   registerName?: string;
+  issueNoteStatuses?: IssueNoteStatus[];
+  maintenanceStatuses?: MaintenanceStatus[];
+  maintenanceAlerts?: MaintenanceAlert[];
   latestIssueNoteStatus?: IssueNoteStatus | null;
   latestMaintenanceStatus?: MaintenanceStatus | null;
   maintenanceAlert?: MaintenanceAlert | null;
@@ -102,6 +109,7 @@ type OverviewItem = {
   registerName: string;
   umbrellaName: string;
   category: OverviewCategory;
+  area: Area;
   section: OverviewSection;
   status: string;
   headline: string;
@@ -174,7 +182,13 @@ function priorityForStatus(status: string, fallback: number): number {
   return fallback;
 }
 
-function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): OverviewItem[] {
+function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[], actions?: RegisterActions | null): OverviewItem[] {
+  const budgets = new Map<string, RegisterActions['budgets']>();
+  for (const budget of actions?.budgets ?? []) {
+    const rows = budgets.get(budget.assetId) ?? [];
+    rows.push(budget);
+    budgets.set(budget.assetId, rows);
+  }
   const umbrellaByAssetId = new Map<string, string>();
 
   groups.forEach((group) => {
@@ -195,13 +209,35 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
       umbrellaName,
     };
 
-    const problem = asset.latestIssueNoteStatus;
-    if (problem && !problem.notedAtIso) {
+    const signals = actions?.byAsset.get(asset.id);
+    if (signals?.estimate) {
+      const needsDetails = signals.estimate === 'details';
+      items.push({...base, id: 'estimate:' + asset.id, category: 'estimate', area: 'Valuations',
+        section: 'needs_attention', status: 'Review needed', headline: 'Review estimate',
+        detail: needsDetails ? 'Check the asset details to complete the valuation.' : 'Review and update the asset estimate.',
+        meta: '', sortPriority: 4, sortTime: 0});
+    }
+    if (signals?.suggestion) {
+      items.push({...base, id: 'suggestion:' + asset.id, category: 'suggestion', area: 'Valuations',
+        section: 'needs_attention', status: 'Review needed', headline: 'Review suggested value',
+        detail: 'A suggested value is waiting for your review. The current value has not changed.',
+        meta: '', sortPriority: 3, sortTime: 0});
+    }
+    for (const budget of budgets.get(asset.id) ?? []) {
+      const exceeded = budget.status === 'over_budget';
+      const status = exceeded ? 'Over budget' : 'Budget warning';
+      items.push({...base, id: 'budget:' + budget.id, category: 'budget', area: 'Financial',
+        section: 'needs_attention', status, headline: 'Review spending budget',
+        detail: [status, budget.periodKey, 'Review spending'].filter(Boolean).join(' · '),
+        meta: '', sortPriority: exceeded ? 1 : 3, sortTime: 0});
+    }
+    for (const problem of asset.issueNoteStatuses ?? (asset.latestIssueNoteStatus ? [asset.latestIssueNoteStatus] : [])) {
+      if (problem.notedAtIso) continue;
       const reported = dateLabel(problem.createdAtIso);
       items.push({
         ...base,
         id: `problem:${problem.id}`,
-        category: 'problem',
+        category: 'problem', area: 'Maintenance',
         section: 'needs_attention',
         status: 'Needs attention',
         headline: 'Problem reported',
@@ -223,7 +259,7 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
       items.push({
         ...base,
         id: `note:${partnerNote.id}`,
-        category: 'note',
+        category: 'note', area: partnerNote.partnerType === 'finance' ? 'Financial' : 'Paperwork',
         section: 'needs_attention',
         status: 'New note',
         headline: partner ? `Note from ${partner}` : 'Partner note',
@@ -234,14 +270,14 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
       });
     }
 
-    const maintenance = asset.maintenanceAlert;
-    if (maintenance && maintenance.computedStatus !== 'done' && maintenance.computedStatus !== 'cancelled') {
+    for (const maintenance of asset.maintenanceAlerts ?? (asset.maintenanceAlert ? [asset.maintenanceAlert] : [])) {
+      if (maintenance.computedStatus === 'done' || maintenance.computedStatus === 'cancelled') continue;
       const status = text(maintenance.computedStatusLabel) || statusLabel(maintenance.computedStatus);
       const heading = text(maintenance.heading);
       items.push({
         ...base,
         id: `maintenance:${maintenance.id}`,
-        category: 'maintenance',
+        category: 'maintenance', area: 'Maintenance',
         section: sectionForAlert(maintenance.computedStatus),
         status,
         headline: heading && heading !== 'Maintenance upcoming'
@@ -263,7 +299,7 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
         ...base,
         id: `licence:${licence.id}`,
         renewalDate: licence.renewalDate,
-        category: 'licence',
+        category: 'licence', area: 'Paperwork',
         section: sectionForAlert(licence.computedStatus),
         status: text(licence.computedStatusLabel) || statusLabel(licence.computedStatus),
         headline: text(licence.heading) || 'Licence renewal',
@@ -277,8 +313,8 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
       });
     }
 
-    const maintenanceStatus = asset.latestMaintenanceStatus;
-    if (maintenanceStatus && !maintenanceStatus.notedAtIso) {
+    for (const maintenanceStatus of asset.maintenanceStatuses ?? (asset.latestMaintenanceStatus ? [asset.latestMaintenanceStatus] : [])) {
+      if (maintenanceStatus.notedAtIso) continue;
       const performed = dateLabel(maintenanceStatus.createdAtIso);
       const kindLabel = maintenanceStatus.kind === 'repaired'
         ? 'Repair recorded'
@@ -289,7 +325,7 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
       items.push({
         ...base,
         id: `maintenance-update:${maintenanceStatus.id}`,
-        category: 'maintenance',
+        category: 'maintenance', area: 'Maintenance',
         section: 'recent',
         status: 'Recent update',
         headline: kindLabel,
@@ -306,7 +342,8 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
     }
   });
 
-  return items.sort((left, right) => {
+  const unique = new Map(items.map(item => [JSON.stringify([item.assetId, item.id]), item]));
+  return Array.from(unique.values()).sort((left, right) => {
     const sectionPriority: Record<OverviewSection, number> = {
       needs_attention: 0,
       coming_up: 1,
@@ -325,6 +362,9 @@ function buildOverviewItems(assets: OverviewAsset[], groups: OverviewGroup[]): O
 }
 
 async function clearOverviewItem(item: OverviewItem): Promise<void> {
+  if (item.category === 'estimate' || item.category === 'suggestion' || item.category === 'budget') {
+    throw new Error('Review this update in the asset register.');
+  }
   const sourceId = encodeURIComponent(item.id.slice(item.id.indexOf(':') + 1));
   const url = item.id.startsWith('maintenance-update:')
     ? `/api/asset-maintenance-status/${sourceId}`
@@ -347,6 +387,23 @@ async function clearOverviewItem(item: OverviewItem): Promise<void> {
   if (!response.ok || !result.ok) {
     throw new Error(result.error || 'This update could not be cleared. Please try again.');
   }
+}
+
+function directAction(item: OverviewItem, actions: RegisterActions | null): (() => void) | null {
+  const asset = actions?.byAsset.get(item.assetId);
+  if (!asset) return null;
+  const id = item.id.slice(item.id.indexOf(':') + 1);
+  const category = item.category;
+  if (category === 'budget' && actions?.owner) {
+    return () => window.location.assign('/budgets?' + new URLSearchParams({budgetId: id}));
+  }
+  if (category === 'maintenance' && item.section !== 'recent' && actions?.owner) {
+    return () => window.location.assign('/maintenance?' + new URLSearchParams({assetId: item.assetId, maintenanceId: id}));
+  }
+  if (category === 'problem' || category === 'licence' || category === 'estimate' || category === 'suggestion') {
+    return () => asset.open(category, id);
+  }
+  return null;
 }
 
 function categoryLabel(category: OverviewCategory): string {
@@ -386,6 +443,7 @@ function buildAssetHref(assetId: string): string {
 function assetMeta(item: OverviewItem): string {
   return [
     item.registerName,
+    item.umbrellaName,
     item.assetIdentifier ? `Serial / VIN · ${item.assetIdentifier}` : '',
   ].filter(Boolean).join(' • ');
 }
@@ -446,6 +504,7 @@ function syncAssetViewSiblings(host: HTMLDivElement | null, showAssets: boolean)
 }
 
 export default function AssetRegisterOverview() {
+  const actions = useContext(Actions);
   const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
   const [activeView, setActiveView] = useState<RegisterContentView>('assets');
   const [assets, setAssets] = useState<OverviewAsset[]>([]);
@@ -610,7 +669,10 @@ export default function AssetRegisterOverview() {
     }
   }
 
-  const overviewItems = useMemo(() => buildOverviewItems(assets, groups), [assets, groups]);
+  const overviewItems = useMemo(() => buildOverviewItems(assets, groups, actions), [assets, groups, actions]);
+  const sections = useMemo(() => areas.map(area => ({
+    area, rows: overviewItems.filter(item => item.area === area),
+  })), [overviewItems]);
   const attentionCount = useMemo(
     () => overviewItems.filter((item) => item.section === 'needs_attention').length,
     [overviewItems],
@@ -637,7 +699,7 @@ export default function AssetRegisterOverview() {
           type="button"
           className={`${styles.viewSwitchButton} ${activeView === 'overview' ? styles.viewSwitchButtonActive : ''}`}
           aria-pressed={activeView === 'overview'}
-          data-tooltip="View problems, notes and maintenance updates."
+          data-tooltip="Review maintenance, finances, paperwork and valuations."
           data-tooltip-style="description"
           onClick={() => selectView('overview')}
         >
@@ -668,15 +730,21 @@ export default function AssetRegisterOverview() {
 
       {activeView === 'overview' ? (
         <section className={styles.overview} aria-label="Asset Register overview">
-          <p className={styles.overviewHint}>Open an update to view the asset or mark the update as noted.</p>
+          <p className={styles.overviewHint}>Open an item to review it. Use Details to read or acknowledge a reminder.</p>
           {clearError ? <p className={styles.actionError} role="alert">{clearError}</p> : null}
           <span className={styles.screenReaderStatus} role="status">{clearMessage}</span>
+          {actions?.owner && actions.budgetState === 'error' && (
+            <div className={styles.stateCard} role="alert">
+              <strong>Budget warnings could not be checked.</strong>
+              <button type="button" className={styles.retryButton} onClick={() => window.dispatchEvent(new Event('aim4price:cost-ledger-updated'))}>Retry budgets</button>
+            </div>
+          )}
           {loading ? (
             <div className={`${styles.stateCard} ${styles.loadingCard}`} role="status">
               <span className={styles.loadingDot} aria-hidden="true" />
               <div>
                 <strong>Checking the register</strong>
-                <p>Loading maintenance, licensing and problem notes.</p>
+                <p>Checking for updates across your assets.</p>
               </div>
             </div>
           ) : error ? (
@@ -689,22 +757,37 @@ export default function AssetRegisterOverview() {
                 Retry
               </button>
             </div>
+          ) : overviewItems.length === 0 && actions?.owner && actions.budgetState === 'loading' ? (
+            <p role="status">Checking budgets…</p>
           ) : overviewItems.length === 0 ? (
             <div className={`${styles.stateCard} ${styles.clearCard}`}>
               <span className={styles.clearIcon} aria-hidden="true">✓</span>
               <div>
                 <strong>No open updates to show</strong>
-                <p>Cleared updates remain in the asset history. Check Maintenance and Licensing for any outstanding work.</p>
+                <p>Acknowledged updates remain in the asset history. Scheduled work stays open.</p>
               </div>
             </div>
           ) : (
-            <div className={registerStyles.assetList}>
-              {overviewItems.map(item => (
-                <RegisterUpdateCard key={item.id} category={item.category} title={item.assetTitle}
-                  preview={overviewPreview(item)} openLabel={`Open ${item.headline} for ${item.assetTitle}`}
-                  onOpen={() => {setClearError(''); setOpenItem(item);}} />
-              ))}
-            </div>
+            sections.map(({area, rows}) => rows.length ? (
+              <section key={area} className={styles.updateGroup} aria-label={area}>
+                <h2 className={styles.areaTitle}>{area} <span>({rows.length})</span></h2>
+                <div className={registerStyles.assetList}>
+                  {rows.map(item => {
+                    const open = directAction(item, actions);
+                    const details = () => {setClearError(''); setOpenItem(item);};
+                    const reminder = item.category === 'licence' || item.category === 'maintenance';
+                    const context = [item.registerName, item.umbrellaName, item.assetIdentifier].filter(Boolean).join(' · ');
+                    return <RegisterUpdateCard key={JSON.stringify([item.assetId, item.id])} category={item.category} title={item.assetTitle}
+                      preview={[overviewPreview(item), item.meta, context].filter(Boolean).join(' · ')}
+                      openLabel={`Open ${item.headline} for ${item.assetTitle}`}
+                      navigates={!!open && (item.category === 'budget' || item.category === 'maintenance')}
+                      onOpen={open ?? details}
+                      removal={open && reminder ? <button type="button" className={styles.detailsButton}
+                        aria-label={`Details for ${item.headline} on ${item.assetTitle}`} onClick={details}>Details</button> : undefined} />;
+                  })}
+                </div>
+              </section>
+            ) : null)
           )}
         </section>
       ) : null}

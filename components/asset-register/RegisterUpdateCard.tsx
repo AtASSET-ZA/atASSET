@@ -7,6 +7,9 @@ import shared from '../../app/leads/shared-assets.module.css';
 import documents from '../../app/documents/page.module.css';
 
 const categories = {
+  budget: {tone:overview.categoryProblem, path:'M3 6h18v13H3zM3 10h18M7 15h4'},
+  estimate: {tone:overview.categoryLicence, path:'M3 18 10 11 14 15 21 5M14 5H21V12'},
+  suggestion: {tone:overview.categoryNote, path:'M3 3h9l9 9-9 9-9-9zM7 7h1v1H7z'},
   note: {tone:overview.categoryNote, path:'M4 4h16v12H9l-5 4V4ZM8 8h8M8 12h5'},
   problem: {tone:overview.categoryProblem, path:'M12 3 2.8 19h18.4L12 3ZM12 9v4M12 16.5h.01'},
   maintenance: {tone:overview.categoryMaintenance, path:'M14.8 6.2a5.2 5.2 0 0 0-6.5 6.5L3.6 17.4a2.1 2.1 0 1 0 3 3l4.7-4.7a5.2 5.2 0 0 0 6.5-6.5l-3 3-3-3 3-3Z'},
@@ -26,8 +29,8 @@ export function RegisterUpdateIcon({category, count, compact = false}: {category
   </span>;
 }
 
-export default function RegisterUpdateCard({category,count,title,preview,openLabel,onOpen,removal,unread}: {
-  category:UpdateCategory; count?:number; title:string; preview:string; openLabel:string; onOpen:()=>void; removal?:ReactNode; unread?:boolean;
+export default function RegisterUpdateCard({category,count,title,preview,openLabel,onOpen,removal,unread,navigates}: {
+  category:UpdateCategory; navigates?:boolean; count?:number; title:string; preview:string; openLabel:string; onOpen:()=>void; removal?:ReactNode; unread?:boolean;
 }) {
   return <div className={shared.frame}>
     <article className={`${shared.card} ${register.cardToggleSurface}`} data-message-banner data-unread={unread} onClick={event => {
@@ -42,7 +45,7 @@ export default function RegisterUpdateCard({category,count,title,preview,openLab
         <div className={shared.metadata}><p className={overview.updatePreview}>{preview}</p></div>
       </div>
       <div className={shared.actions}>
-        <button type="button" className={documents.disclosureAction} aria-label={openLabel} aria-haspopup="dialog" data-tooltip="Open update" onClick={onOpen}>
+        <button type="button" className={documents.disclosureAction} aria-label={openLabel} aria-haspopup={navigates ? undefined : "dialog"} data-tooltip="Open update" onClick={onOpen}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           Open
         </button>

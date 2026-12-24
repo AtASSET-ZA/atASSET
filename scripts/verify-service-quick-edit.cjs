@@ -159,7 +159,10 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       await click('Done');
       assert.equal(writes.length,expectedWrites);
       await fill('input[maxlength="160"]','Manual job');await click('+ Add item');
-      await click('Select all');await click('Deselect all');
+      await fill('input[type=search]','Manual job');
+      assert.equal(await page.$$eval('[data-work-list] button[aria-pressed]',els=>els.length),1);
+      await click('Clear selection');
+      await fill('input[type=search]','');
       assert.equal(await page.$$eval('button[aria-pressed="true"]',elements=>elements.length),0);
       await click('Renamed work');await click('Manual job');
       assert.equal(await page.$eval('[role=dialog] [aria-live="polite"]',e=>e.textContent),'2 selected');
@@ -168,12 +171,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'No horizontal overflow');
       const output=path.join(root,'.next/maintenance-validation');await fs.mkdir(output,{recursive:true});await page.screenshot({path:path.join(output,`service-quick-edit-${width}.png`)});
       await checkActions();
-      const notes='textarea[aria-label="Additional notes (optional)"]';
-      assert.equal(await page.$eval(notes,el=>el.closest('details').open),false);
-      if(type==='Service'){
-        await page.click('[role=dialog] details summary');
-        await page.type(notes,'Inspect again in 50 hours');
-      }
+      assert.equal(await page.$('textarea[aria-label="Additional notes (optional)"]'),null);
       await click('Next');await checkActions();await click('Back');assert.ok(await page.$('button[aria-label="Edit Renamed work"]'));
       await click('Next');
       await page.screenshot({path:path.join(output,`service-date-${width}.png`)});
@@ -196,7 +194,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       else await page.type('input[placeholder="Name of person who checked the asset"]','Tester');
       await click('Save to history');await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
       const result=JSON.parse(await page.$eval('#result',e=>e.textContent));const item=result.maintenanceWork.flatMap(w=>w.items).find(i=>i.label==='Renamed work');
-      if(type==='Service')assert.match(result.completedNotes,/Inspect again in 50 hours/);
+      assert.doesNotMatch(result.completedNotes,/Manual job edited.*Manual job edited/);
       if(type==='Service')assert.ok(result.completedNotes.includes(width===1280?'Owner / in-house':'Company: Workshop'));
       assert.ok(result.maintenanceWork.flatMap(w=>w.items).some(i=>i.label==='Manual job edited'));assert.ok(item);assert.deepEqual(item.parts,[{name:'Gasket',partNumber:'G-123',brand:'OEM'},{name:'Seal',partNumber:'S-42',brand:''},{name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}]);assert.match(result.completedNotes,/Renamed work/);assert.match(result.completedNotes,/G-123/);assert.match(result.completedNotes,/OF-42/);
     }

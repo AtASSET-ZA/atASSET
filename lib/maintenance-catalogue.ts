@@ -27,7 +27,9 @@ export type MaintenanceCatalogue = {
   profiles: MaintenanceProfile[];
   families: MaintenanceFamily[];
 };
+type Power = 'electric' | 'petrol' | 'diesel' | 'external';
 export type MaintenanceIdentity = {
+  power?: Power;
   source: "basic" | "advanced" | "unknown";
   release?: string;
   sector?: string;
@@ -51,6 +53,7 @@ export type MaintenanceChecklist = {
   profileKey: string;
   label: string;
   items: MaintenanceItem[];
+  power?: Power;
   matched: boolean;
 };
 export type MaintenanceWorkPart = { name: string; partNumber: string; brand: string };
@@ -78,12 +81,18 @@ const sectorIds: Record<number, string> = {
 export function maintenanceIdentity(
   asset: MaintenanceAsset,
 ): MaintenanceIdentity {
-  if (asset.maintenanceIdentity) return asset.maintenanceIdentity;
   const s = asset.specsJson || {};
+  const fuel=text(s.fuel_type ?? s.fuelType ?? s.power_source ?? s.powerSource).toLowerCase().replace(/[ -]/g,'_');
+  const power:Power|undefined = ['electric','battery','battery_electric','electric_battery','bev','solar','battery_solar','plug_in_electric'].includes(fuel) ? 'electric'
+    : ['pto','tractor_pto','manual','pneumatic'].includes(fuel) ? 'external'
+    : ['petrol','gasoline'].includes(fuel) ? 'petrol' : fuel==='diesel' ? 'diesel' : undefined;
+  const hint=power?{power}:{};
+  if (asset.maintenanceIdentity) return {...asset.maintenanceIdentity,...hint};
   const basic = record(s.basic_catalogue) ? s.basic_catalogue : {};
   const basicKey = text(basic.familyKey) || text(s.basic_family_key);
   if (basicKey || s.basic_catalogue_release)
     return {
+      ...hint,
       source: "basic",
       release:
         text(s.basic_catalogue_release) || text(basic.releaseKey) || undefined,
@@ -97,6 +106,7 @@ export function maintenanceIdentity(
       label: text(basic.familyLabel) || text(s.basic_family_label) || basicKey,
     };
   return {
+    ...hint,
     source:
       asset.equipmentFamilyId || asset.equipmentFamilyKey
         ? "advanced"
@@ -148,6 +158,7 @@ export function resolveMaintenanceChecklist(
     profileKey: profile.key,
     label: family?.label || identity.label || "General equipment",
     items: profile.items,
+    power: identity.power,
     matched: !!family,
   };
 }

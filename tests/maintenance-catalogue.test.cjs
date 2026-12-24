@@ -591,3 +591,51 @@ test('restart intervals use today and the confirmed meter, with hard percentage 
     {nextUsage:5250,nextDate:'2027-06-23'});
   assert.equal(restart({triggerType:'date',dueDate:'2024-01-01',recurringIntervalValue:1,recurringIntervalUnit:'weeks'},{value:2}).nextDate,'2027-01-06');
 });
+
+const completed = load('lib/completed-work.ts', {
+  './maintenance-catalogue': shared, './maintenance-catalogue-seed': seedModule,
+});
+test('completion labels round-trip for every family without changing parts or the original checklist', () => {
+  const before = JSON.stringify(seed);
+  for (const family of seed.families) {
+    const checklist = get({ maintenanceIdentity: family });
+    assert.equal(checklist.profileKey, family.profileKey);
+    for (const mode of ['checked','serviced']) {
+      const options = completed.completionOptions(checklist,mode);
+      const labels = options.map(i=>i.label);
+      assert.ok(labels.length && labels.length<=80,family.familyKey);
+      assert.equal(new Set(labels).size,labels.length);
+      const work = completed.completedSnapshot(checklist,mode,labels);
+      const [saved] = shared.validateMaintenanceWork([work]);
+      assert.deepEqual(saved.items.map(i=>[i.id,i.label]),options.map(i=>[i.id,i.label]));
+      if (mode==='checked') assert.ok(labels.every(l=>/checked/i.test(l)),JSON.stringify(labels));
+      else assert.ok(labels.every(l=>!/ condition$/.test(l)),JSON.stringify(labels));
+    }
+  }
+  assert.equal(JSON.stringify(seed),before);
+});
+test('completion actions preserve part keys, search, custom wording, and old drafts',()=>{
+  const tractor=get({maintenanceIdentity:seed.families.find(f=>f.profileKey==='tractors')});
+  const work=completed.completedSnapshot(tractor,'serviced',['Air filter cleaned','Air filter replaced']);
+  assert.equal(work.items.length,2);
+  assert.equal(new Set(work.items.map(i=>i.id)).size,2);
+  assert.deepEqual(work.items.map(i=>completed.partKey(i.id)),['air_filter','air_filter']);
+  assert.equal(completed.completedSnapshot(tractor,'serviced',['Oil filter']).items[0].label,'Oil filter');
+  assert.ok(completed.matchesWork('fanbelt','Fan belt replaced'));
+  assert.ok(completed.matchesWork('tire','Tyre pressure adjusted'));
+  assert.ok(completed.matchesWork('of-42','Oil filter replaced','OF-42'));
+  const customItems=[{id:'a',mode:'serviced',sourceId:'oil_filter',hidden:true},{id:'b',mode:'serviced',sourceId:'air_filter',label:'Owner filter task',description:''}];
+  const labels=completed.completionOptions({...tractor,customItems},'serviced').map(i=>i.label);
+  assert.ok(labels.includes('Owner filter task'));
+  assert.ok(!labels.some(l=>/^(Oil filter|Air filter)/.test(l)));
+});
+test('completion suggestions respect explicit power and attached implements',()=>{
+  const identity=seed.families.find(f=>f.profileKey==='cars_suvs');
+  const labels=(fuel_type,mode='serviced')=>completed.completionOptions(get({maintenanceIdentity:identity,specsJson:{fuel_type}}),mode).map(i=>i.label);
+  assert.ok(!labels('electric').some(l=>/Engine oil|Oil filter|Spark plug|Fuel filter/.test(l)));
+  assert.ok(labels('electric','checked').includes('Charging system checked'));
+  assert.ok(labels('petrol').includes('Spark plugs replaced'));
+  assert.ok(labels('diesel').includes('Fuel filter replaced'));
+  assert.ok(!labels('diesel').includes('Spark plugs replaced'));
+  assert.ok(!completed.completionOptions(get(basic('plough')),'serviced').some(i=>/Engine oil/.test(i.label)));
+});

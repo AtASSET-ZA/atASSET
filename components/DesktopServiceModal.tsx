@@ -1,4 +1,5 @@
 'use client';
+import { completionOptions, completedSnapshot, matchesWork, partKey } from '../lib/completed-work';
 import MaintenanceFeedback from './MaintenanceFeedback';
 import { useVisibleRows } from './useVisibleRows';
 import { maintenanceUnit, nextMaintenancePreview } from '../lib/maintenance-units';
@@ -12,7 +13,6 @@ import {
   buildMaintenanceCompletionNote,
   checkedOptionsForProfile,
   resolveAssetServiceProfile,
-  serviceCopyForProfile,
   servicedOptionsForProfile,
 } from '../lib/maintenance-service-guidelines';
 import styles from './DesktopServiceModal.module.css';
@@ -169,28 +169,26 @@ export default function DesktopServiceModal({
     categoryLabel: record.assetCategoryLabel,
     usageMetric: record.usageMetric ?? record.assetUsageMetric,
   }), [record.assetCategoryLabel, record.assetKind, record.assetTitle, record.assetUsageMetric, record.usageMetric]);
-  const copy = serviceCopyForProfile(profile);
+  const [workSearch,setWorkSearch]=useState('');
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const baseChecklist = useMaintenanceChecklist(record, selectedItems.length > 0);
   const savedChecklist = useAssetChecklistItems((dealerAppMode && !checklistEndpoint) ? undefined : record.assetId, checklistEndpoint);
   const checklist = { ...baseChecklist, customItems: savedChecklist.items };
   const repairChecklist = { ...checklist, items: [] };
   const repairOptions = mode === 'serviced' ? checklistOptions(repairChecklist, 'repaired') : [];
-  const options = [...(checklist.items.length ? checklistOptions(checklist, mode) : (mode === 'checked' ? checkedOptionsForProfile(profile) : servicedOptionsForProfile(profile)).map((option, index) => ({ ...option, id: `fallback_${index}` }))), ...repairOptions];
+  const options = [...(checklist.items.length || checklist.customItems.length ? completionOptions(checklist, mode) : (mode === 'checked' ? checkedOptionsForProfile(profile) : servicedOptionsForProfile(profile)).map((option, index) => ({ ...option, id: `fallback_${index}` }))), ...repairOptions];
   const today = todayInputValue();
   const [completedAt, setCompletedAt] = useState(pastIntervals ? '' : today);
   const [completedUsage, setCompletedUsage] = useState(pastIntervals || standalone || record.readingWarning || record.currentUsage === null ? '' : String(record.currentUsage));
   const [company, setCompany] = useState('');
   const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' ? record.assignedName?.trim() || '' : ''));
-  const [notesOpen, setNotesOpen] = useState(false);
-  const [notes, setNotes] = useState('');
   const [ownItem, setOwnItem] = useState('');
   const [customItems, setCustomItems] = useState<string[]>([]);
   const [inHouse, setInHouse] = useState(false);
   const [error, setError] = useState('');
   const [attempt,setAttempt] = useState<{message:string; field:string} | null>(null);
   const [stage, setStage] = useState(1);
-  const rowLimit = useVisibleRows(workEditor ? 0 : 5);
+  const rowLimit = useVisibleRows(workEditor ? 0 : 7);
   const stageRef = useRef<HTMLDivElement>(null);
   const [clientEventId] = useState(() => globalThis.crypto.randomUUID());
   const [scheduleDecision, setScheduleDecision] = useState<
@@ -265,8 +263,13 @@ export default function DesktopServiceModal({
       ? `Complete the ${actionName} due ${new Date(record.dueDate.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}.`
       : `Complete the scheduled ${actionName}.`;
   const workOptions = [...options, ...customItems.map((label, index) => ({ id: `custom_${index}`, label, description: '' }))];
-  const availableLabels = Array.from(new Set(workOptions.map(option => option.label)));
-  const allSelected = availableLabels.length > 0 && availableLabels.every(label => selectedItems.includes(label));
+  const visibleWork = workOptions.filter(option=>{
+    if (!workSearch.trim()) return true;
+    const detail=workDetails[option.label];
+    const parts=[...(detail?.parts ?? []),...(partsData?.parts ?? []).filter(part=>part.itemKey===partKey(option.id))];
+    return matchesWork(workSearch,option.label,detail?.label??'',option.description,
+      ...parts.flatMap(part=>[part.name,part.partNumber,part.brand]));
+  });
 
   function toggleItem(label: string) {
     setSelectedItems((current) => current.includes(label)
@@ -282,6 +285,7 @@ export default function DesktopServiceModal({
       setCustomItems(items => [...items, label]);
     }
     setSelectedItems(items => items.includes(label) ? items : [...items, label]);
+    setWorkSearch('');
     setOwnItem('');
   }
 
@@ -364,7 +368,7 @@ export default function DesktopServiceModal({
     try {
       const ownWork = buildCustomMaintenanceWorkSnapshot(checklist, mode, [...customItems.filter(item => selectedItems.includes(item)), ownItem]);
       // Preserve the catalogue IDs while saving record-specific wording and parts.
-      const snapshots = [buildMaintenanceWorkSnapshot(checklist, mode, selectedItems), ...(mode === 'serviced' && repairOptions.some(item => selectedItems.includes(item.label)) ? [buildMaintenanceWorkSnapshot(repairChecklist, 'repaired', selectedItems)] : []), ...(ownWork.items.length ? [ownWork] : [])];
+      const snapshots = [completedSnapshot(checklist, mode, selectedItems), ...(mode === 'serviced' && repairOptions.some(item => selectedItems.includes(item.label)) ? [buildMaintenanceWorkSnapshot(repairChecklist, 'repaired', selectedItems)] : []), ...(ownWork.items.length ? [ownWork] : [])];
       const captured = new Set(snapshots.flatMap(work => work.items.map(item => item.label)));
       const fallback = options.filter(option => selectedItems.includes(option.label) && !captured.has(option.label));
       snapshots[0].items.push(...fallback.map(option => ({ id: option.id, label: option.label, action: mode as 'checked' | 'serviced' })));
@@ -381,7 +385,7 @@ export default function DesktopServiceModal({
           repairDetails: '',
           serviceCompany: inHouse ? 'Owner / in-house' : company,
           mechanicName: mechanic,
-          note: [notes.trim(), ...partNotes].filter(Boolean).join('\n'),
+          note: partNotes.join('\n'),
         });
       if (completedNotes.length > 5000) { setStage(1); setError('This record is too long. Shorten the work notes or split it into separate records.'); return; }
       await onSubmit({
@@ -450,25 +454,34 @@ export default function DesktopServiceModal({
           <div className={styles.body} ref={stageRef} tabIndex={-1} aria-label={`Step ${stage} of ${stageCount}`}>
             {stage === 1 ? <section className={styles.section}>
               <div ref={backgroundRef} className={styles.workHeading}>
-                <h3>{mode === 'checked' ? 'Select completed checks' : 'Select completed work'}</h3>
+                <h3>{mode === 'checked' ? 'What was checked?' : 'What work was done?'}</h3>
                 <div>
                   <span aria-live="polite">{selectedItems.length} selected</span>
-                  <button type="button" disabled={busy || savedChecklist.loading || !!savedChecklist.error || !availableLabels.length}
-                    onClick={() => setSelectedItems(allSelected ? [] : availableLabels)}>
-                    {allSelected ? 'Deselect all' : 'Select all'}
+                  <button type="button" disabled={busy || savedChecklist.loading || !!savedChecklist.error || !selectedItems.length}
+                    onClick={() => setSelectedItems([])}>
+                    Clear selection
                   </button>
                 </div>
               </div>
+              <label ref={backgroundRef} className={`${styles.field} ${styles.workSearch}`}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                </svg>
+                <input type="search" aria-label="Search work or parts" placeholder="Search work or parts"
+                  value={workSearch} onChange={e=>setWorkSearch(e.target.value)}
+                  onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/>
+              </label>
               {savedChecklist.loading ? <p ref={backgroundRef} role="status">Loading your saved checklist items…</p> : null}
               {savedChecklist.error ? <p ref={backgroundRef} role="alert">Your saved checklist items could not be loaded. <button type="button" onClick={savedChecklist.reload}>Try again</button></p> : null}
               <div ref={rowLimit} className={styles.checklist} data-work-list tabIndex={-1} role="group" aria-label="Completed items">
-                {workOptions.map(option => {
+                {!visibleWork.length && !savedChecklist.loading && <p role="status">No matches. Try another search or add an item below.</p>}
+                {visibleWork.map(option => {
                   const custom = customItems.includes(option.label);
                   return <ServiceWorkItem key={option.id} itemKey={option.id}
                     value={workDetails[option.label] || { label: option.label, parts: [] }} description={option.description}
                     selected={selectedItems.includes(option.label)} busy={busy}
                     referenceParts={partsData?.parts ?? []} loadingParts={loadingParts}
-                    saveReference={partsData?.canAdd ? saveReferencePart : undefined} partsError={partsError} reloadParts={() => setPartsReload(value => value + 1)}
+                    saveReference={partsData?.canAdd ? (key,part)=>saveReferencePart(partKey(key),part) : undefined} partsError={partsError} reloadParts={() => setPartsReload(value => value + 1)}
                     editor={workEditor} setEditor={changeEditor}
                     onToggle={() => toggleItem(option.label)}
                     onChange={detail => { setWorkDetails(current => ({ ...current, [option.label]: detail })); setSelectedItems(current => current.includes(option.label) ? current : [...current, option.label]); }}
@@ -486,12 +499,6 @@ export default function DesktopServiceModal({
                 <button type="button" className={styles.cancelButton} disabled={!ownItem.trim() || customItems.length >= 20 || busy} onClick={addWorkItem}>+ Add item</button>
               </div>
               {!selectedItems.length && ownItem.trim() && <strong role="status">Select “+ Add item” to include this work before continuing.</strong>}
-              <details ref={backgroundRef} className={styles.workNotes} open={notesOpen} onToggle={event => setNotesOpen(event.currentTarget.open)}>
-                <summary>Additional notes (optional)</summary>
-                <label className={styles.field}>
-                  <textarea aria-label="Additional notes (optional)" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={mode === 'checked' ? copy.checkedNotePlaceholder : copy.servicedNotePlaceholder} rows={3} />
-                </label>
-              </details>
             </section> : null}
 
             {stage === 2 ? <section className={styles.section}>

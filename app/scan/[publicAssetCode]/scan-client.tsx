@@ -23,7 +23,8 @@ import AppMaintenanceActions from '../../../components/AppMaintenanceActions';
 import { useAssetChecklistItems } from '../../../lib/use-asset-checklist-items';
 
 import { useMaintenanceChecklist } from '../../../lib/use-maintenance-checklist';
-import { checklistOptions, buildMaintenanceWorkSnapshot, type MaintenanceIdentity, type MaintenanceWorkSnapshot } from '../../../lib/maintenance-catalogue';
+import { completionOptions, completedSnapshot, matchesWork } from '../../../lib/completed-work';
+import { checklistOptions, type MaintenanceIdentity, type MaintenanceWorkSnapshot } from '../../../lib/maintenance-catalogue';
 import {
   useEffect,
   useMemo,
@@ -2733,7 +2734,7 @@ export default function ScanClient({
           [...nextPendingUpdate.photoUrls, ...stagedPhotos],
           MAX_QR_PHOTOS,
         ),
-        maintenanceWork: [...(nextPendingUpdate.maintenanceWork || []), buildMaintenanceWorkSnapshot(checklist, draft.serviceMode || "checked", draft.serviceMode === "checked" ? draft.checkedItems : draft.serviceMode === "repaired" ? draft.repairedItems : draft.servicedItems)],
+        maintenanceWork: [...(nextPendingUpdate.maintenanceWork || []), completedSnapshot(checklist, draft.serviceMode || "checked", draft.serviceMode === "checked" ? draft.checkedItems : draft.serviceMode === "repaired" ? draft.repairedItems : draft.servicedItems)],
         hasService: true,
         hasPhotos: stagedPhotos.length > 0 || nextPendingUpdate.hasPhotos,
       });
@@ -3170,12 +3171,14 @@ export default function ScanClient({
   const baseChecklist = useMaintenanceChecklist(asset, draft.checkedItems.length > 0 || draft.servicedItems.length > 0 || draft.repairedItems.length > 0 || pendingUpdate.hasService);
   const savedChecklist = useAssetChecklistItems((ownerAppMode || fieldManagerMode) && activeEditor === 'service' ? asset?.id : undefined, asset ? `/api/${ownerAppMode ? 'owner-app' : 'field-manager'}/assets/${asset.id}/checklist` : undefined);
   const checklist = { ...baseChecklist, customItems: savedChecklist.items };
+  const [workSearch,setWorkSearch]=useState('');
+  useEffect(()=>setWorkSearch(''),[activeEditor,draft.serviceMode,asset?.id]);
   const checkedOptions = useMemo(
-    () => (checklist.items.length || checklist.customItems.length) ? checklistOptions(checklist, "checked") : checkedOptionsForProfile(serviceProfile),
+    () => (checklist.items.length || checklist.customItems.length) ? completionOptions(checklist, "checked") : checkedOptionsForProfile(serviceProfile),
     [serviceProfile, checklist],
   );
   const servicedOptions = useMemo(
-    () => (checklist.items.length || checklist.customItems.length) ? checklistOptions(checklist, "serviced") : servicedOptionsForProfile(serviceProfile),
+    () => (checklist.items.length || checklist.customItems.length) ? completionOptions(checklist, "serviced") : servicedOptionsForProfile(serviceProfile),
     [serviceProfile, checklist],
   );
   const serviceCopy = useMemo(
@@ -4660,13 +4663,18 @@ export default function ScanClient({
                     {draft.serviceMode === "checked" ? (
                       <div className={styles.servicePanel}>
                         <div className={styles.serviceSectionHeader}>
-                          <strong>{serviceCopy.checkedHeader}</strong>
-                          <small>{checklist.label} · Select applicable items.</small>
+                          <strong>What was checked?</strong>
+                          <small aria-live="polite">{draft.checkedItems.length} selected</small>
+                          <button type="button" className={styles.changeWorkType} disabled={isSaving || !draft.checkedItems.length}
+                            onClick={()=>setDraft(current=>({...current,checkedItems:[]}))}>Clear selection</button>
                         </div>
-
+                        <label className={styles.field}>
+                          <input type="search" aria-label="Search work" placeholder="Search work" value={workSearch}
+                            onChange={e=>setWorkSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/>
+                        </label>
                         <div className={styles.optionList}>
-                          <button type="button" className={styles.listOptionButton} disabled={isSaving || !checkedOptions.length} onClick={() => setDraft(current => ({ ...current, checkedItems: checkedOptions.every(option => current.checkedItems.includes(option.label)) ? current.checkedItems.filter(label => !checkedOptions.some(option => option.label === label)) : Array.from(new Set([...current.checkedItems, ...checkedOptions.map(option => option.label)])) }))}>{checkedOptions.length > 0 && checkedOptions.every(option => draft.checkedItems.includes(option.label)) ? 'Deselect all' : 'Select all'}</button>
-                          {checkedOptions.map((option) => {
+                          {!checkedOptions.some(option=>matchesWork(workSearch,option.label)) && <p role="status">No matches. Try another search.</p>}
+                          {checkedOptions.filter(option=>matchesWork(workSearch,option.label)).map((option) => {
                             const selected = draft.checkedItems.includes(
                               option.label,
                             );
@@ -4699,14 +4707,6 @@ export default function ScanClient({
                             );
                           })}
                         </div>
-
-                        {draft.checkedItems.length ? (
-                          <p className={styles.selectedSummary}>
-                            {draft.checkedItems.length} checked item
-                            {draft.checkedItems.length === 1 ? "" : "s"}{" "}
-                            selected.
-                          </p>
-                        ) : null}
 
                         <label className={styles.field}>
                           <span>Notes/Problems</span>
@@ -4753,13 +4753,18 @@ export default function ScanClient({
                         {!showServiceDetailsStep ? (
                           <>
                             <div className={styles.serviceSectionHeader}>
-                              <strong>{serviceCopy.servicedHeader}</strong>
-                              <small>{checklist.label} · Add actions or other work in notes.</small>
-                            </div>
-
-                            <div className={styles.optionList}>
-                              <button type="button" className={styles.listOptionButton} disabled={isSaving || !servicedOptions.length} onClick={() => setDraft(current => ({ ...current, servicedItems: servicedOptions.every(option => current.servicedItems.includes(option.label)) ? current.servicedItems.filter(label => !servicedOptions.some(option => option.label === label)) : Array.from(new Set([...current.servicedItems, ...servicedOptions.map(option => option.label)])) }))}>{servicedOptions.length > 0 && servicedOptions.every(option => draft.servicedItems.includes(option.label)) ? 'Deselect all' : 'Select all'}</button>
-                          {servicedOptions.map((option) => {
+                              <strong>What work was done?</strong>
+                          <small aria-live="polite">{draft.servicedItems.length} selected</small>
+                          <button type="button" className={styles.changeWorkType} disabled={isSaving || !draft.servicedItems.length}
+                            onClick={()=>setDraft(current=>({...current,servicedItems:[]}))}>Clear selection</button>
+                        </div>
+                        <label className={styles.field}>
+                          <input type="search" aria-label="Search work" placeholder="Search work" value={workSearch}
+                            onChange={e=>setWorkSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/>
+                        </label>
+                        <div className={styles.optionList}>
+                          {!servicedOptions.some(option=>matchesWork(workSearch,option.label)) && <p role="status">No matches. Try another search.</p>}
+                          {servicedOptions.filter(option=>matchesWork(workSearch,option.label)).map((option) => {
                                 const selected = draft.servicedItems.includes(
                                   option.label,
                                 );
@@ -4793,14 +4798,6 @@ export default function ScanClient({
                                 );
                               })}
                             </div>
-
-                            {draft.servicedItems.length ? (
-                              <p className={styles.selectedSummary}>
-                                {draft.servicedItems.length} serviced item
-                                {draft.servicedItems.length === 1 ? "" : "s"}{" "}
-                                selected.
-                              </p>
-                            ) : null}
 
                             <label className={styles.field}>
                               <span>Notes/Problems</span>

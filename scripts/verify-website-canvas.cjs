@@ -324,6 +324,10 @@ async function check(browser, url) {
       await visit(route,width);
       const actual=await geometry();
       if (name === 'home') await assertHeroFitsViewport();
+      if (name === 'marketplace') {
+        const left = await page.$eval('aside[aria-label="Marketplace filters"]', sidebar => sidebar.getBoundingClientRect().left);
+        assert.ok(Math.abs(left) < 1, `Marketplace sidebar starts at ${left}px on a ${width}px screen`);
+      }
       assert.ok(Math.abs(actual.scale-Math.min(1.2,width/1440))<.012,`${name}/${width}: automatic scale`);
       assert.ok(Math.abs(actual.width-1440)<.1,`${name}/${width}: logical canvas width`);
       assert.ok(actual.headerFits,`${name}/${width}: header controls overlap or escape the canvas`);

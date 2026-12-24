@@ -108,7 +108,8 @@ test('every readable Basic name has its own choice bound to its original option'
   for (const sector of ['agricultural', 'construction', 'industrial', 'motor']) {
     const choices = picker(sector)('');
     const titles = choices.map(row => row.label.toLowerCase());
-    assert.equal(new Set(titles).size, titles.length, sector);
+    const cards = choices.map(({ label, option }) => [label, option.familyLabel].join('|').toLowerCase());
+    assert.equal(new Set(cards).size, cards.length, sector);
     assert.ok(titles.every(title => !title.includes('_')));
     for (const family of families.filter(row => row.sectorKey === sector)) {
       const names = choices.filter(row => row.option === family).map(row => row.label.toLowerCase());
@@ -116,7 +117,7 @@ test('every readable Basic name has its own choice bound to its original option'
       for (const raw of [label, ...aliases]) {
         if (raw.includes('_')) continue;
         const name = raw.trim().replace(/\s+/g, ' ').toLowerCase();
-        assert.ok(names.includes(name) || names.includes(name + ' (' + label.toLowerCase() + ')'), raw);
+        assert.ok(names.includes(name), raw);
       }
     }
   }
@@ -133,8 +134,9 @@ test('alias titles rank independently, including compound and shared names', () 
     assert.equal(find(title)[0].option.familyKey, 'round_baler');
   }
   assert.equal(find('boord trekker')[0].label, 'Boordtrekker');
-  const tractors = find('trekker').filter(row => row.label.startsWith('Trekker ('));
+  const tractors = find('trekker').filter(row => row.label === 'Trekker');
   assert.equal(new Set(tractors.map(row => row.option.optionId)).size, 5);
+  assert.equal(new Set(tractors.map(row => row.option.familyLabel)).size, 5);
   assert.equal(picker('construction')('padskraper')[0].option.familyKey, 'motor_grader');
   assert.equal(picker('industrial')('vurkhyser diesel')[0].option.familyKey, 'diesel_counterbalance_forklift');
   assert.equal(picker('motor')('dubbel kajuit')[0].option.familyKey, 'double_cab_bakkie');

@@ -102,6 +102,7 @@ type FamilyOption = {
   meta: string;
   selected: boolean;
   aliases?: string;
+  description?: string;
   sector?: string;
 };
 
@@ -164,6 +165,7 @@ function sameOptions(left: FamilyOption[], right: FamilyOption[]): boolean {
       && option.id === candidate.id
       && option.label === candidate.label
       && option.meta === candidate.meta
+      && option.description === candidate.description
       && option.aliases === candidate.aliases
       && option.sector === candidate.sector
       && option.selected === candidate.selected;
@@ -350,6 +352,7 @@ export default function ValuationFlowPolish() {
           meta,
           selected: button.className.includes('equipmentDropdownOptionActive') || button.getAttribute('aria-pressed') === 'true',
           aliases: button.dataset.familyAliases,
+          description: button.dataset.familyDescription,
           sector: button.dataset.familySector,
         } satisfies FamilyOption;
       });
@@ -563,6 +566,7 @@ export default function ValuationFlowPolish() {
                 >
                   <span className={styles.familyOptionCopy}>
                     <strong>{option.label}</strong>
+                    {option.description && <small>{option.description}</small>}
                   </span>
                 </button>
               ))}

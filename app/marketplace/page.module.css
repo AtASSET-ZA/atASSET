@@ -4118,7 +4118,8 @@
 }
 .ratingDialog {
   padding: 0;
-  width: min(45rem, calc(var(--website-design-vw, 1vw) * 92));
+  width: min(60rem, calc(var(--website-design-vw, 1vw) * 92));
+  overscroll-behavior: contain;
   max-height: calc(var(--website-visible-height, 100dvh) * .9);
   color: var(--app-text, #173f31);
   background: var(--app-surface, white);
@@ -4127,9 +4128,13 @@
   font-size: 1rem;
   line-height: 1.45;
 }
-.ratingDialog::backdrop { background: rgb(9 28 21 / 55%); }
-.ratingDialog > div { padding: 1.35rem; }
-.ratingDialog header, .ratingDialog summary, .ratingDialog dd {
+.ratingDialog::backdrop {
+  background: rgb(4 20 15 / 76%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.ratingDialog > div { padding: 1.5rem; }
+.ratingDialog header, .ratingDialog dd {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4137,7 +4142,17 @@
 }
 .ratingDialog h2, .ratingDialog dl, .ratingDialog dd, .ratingDialog p { margin: 0; }
 .ratingDialog h2 { font-size: 1.6rem; color: var(--app-accent, #154738); }
-.ratingDialog h3 { margin: 1rem 0 .25rem; font-size: 1.06rem; }
+/* Both slides occupy one grid cell, so the taller view sets the size once. */
+.ratingSlides { display: grid; margin-block: 1rem; }
+.ratingSlides > div { grid-area: 1 / 1; min-width: 0; }
+.ratingSlides > [aria-hidden="true"] { visibility: hidden; }
+.ratingExplanation { display: grid; align-content: space-between; gap: 1rem; }
+.ratingNote { border-top: 1px solid var(--app-line, #d6dfdc); padding-top: 1rem; }
+.ratingDialog footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+.ratingDialog footer button:first-child {
+  background: var(--app-info-soft, #e5f2f6);
+  color: var(--app-text, #154738);
+}
 .ratingDialog p { font-size: .94rem; }
 .ratingDialog p + p { margin-top: .5rem; }
 .ratingSummary {
@@ -4148,36 +4163,17 @@
   border: 1px solid var(--rating-line, #ced6dd);
   border-radius: .7rem;
   padding: .85rem 1rem;
-  margin-top: .9rem;
 }
 .ratingSummary svg { flex: none; width: 2.1rem; height: 2.1rem; }
 .ratingSummary strong, .ratingSummary svg, .ratingDialog [aria-current] dt, .ratingDialog dd span {
   color: var(--rating-ink, var(--app-text, #45545a));
 }
 .ratingSummary strong { font-size: 1.2rem; }
-.ratingDialog details {
-  margin: 1rem 0;
-  border-block: 1px solid var(--app-line, #d6dfdc);
-}
-.ratingDialog summary {
-  cursor: pointer;
-  font-weight: 700;
-  color: var(--app-accent, #154738);
-  padding: .7rem .4rem;
-}
-.ratingDialog summary::-webkit-details-marker { display: none; }
-.ratingDialog summary::after {
-  content: '';
-  width: .55rem;
-  height: .55rem;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-}
-.ratingDialog details[open] summary::after { transform: rotate(225deg); }
+.ratingDialog dl { margin-top: .6rem; }
 .ratingDialog dl div {
   display: grid;
-  grid-template-columns: 32% 1fr;
+  background: transparent;
+  grid-template-columns: minmax(10rem, 40%) 1fr;
   gap: .5rem;
   padding: .55rem;
   border-top: 1px solid var(--app-line, #d6dfdc);
@@ -4212,7 +4208,7 @@
   color: #fff;
   background: #10543f;
 }
-.ratingDone { margin-top: 1rem; width: 100%; }
+
 .listingActions {
   display: flex;
   gap: .75rem;
@@ -4258,7 +4254,9 @@
 }
 .copyContact svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
 @media (max-width: 640px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .ratingDialog dl div { grid-template-columns: 1fr; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ratingDialog > div { padding: 1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ratingDialog dl div { grid-template-columns: 42% 1fr; padding-inline: .15rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ratingDialog dt { gap: .3rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .listingActions { flex-direction: column; }
 }
 .listingModal .modalPrice {

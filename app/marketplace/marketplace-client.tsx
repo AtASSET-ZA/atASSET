@@ -796,6 +796,7 @@ function DealRatingBadge({
 export { DealRatingBadge, getDealRatingToneClass };
 
 function RatingExplanation({ listing, included, close }: { listing: MarketplaceListing; included: boolean; close: () => void }) {
+  const [showGuide, setShowGuide] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   const rating = getListingDealRating(listing);
@@ -809,43 +810,53 @@ function RatingExplanation({ listing, included, close }: { listing: MarketplaceL
       onClick={event => { if (event.target === event.currentTarget) ref.current?.close(); }}>
       <div>
         <header>
-          <h2 id="rating-heading">Why this rating?</h2>
+          <h2 id="rating-heading" aria-live="polite">{showGuide ? 'Deal ratings' : 'Why this rating?'}</h2>
           <button type="button" data-modal-close="true" aria-label="Close rating explanation" onClick={() => ref.current?.close()}><IconClose /></button>
         </header>
-        <div className={`${styles.ratingSummary} ${getDealRatingToneClass(rating)}`}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-            <path d="M3 21v-6h4v6zM10 21V9h4v12zM17 21V3h4v18z"/>
-          </svg>
-          <div>
-            <strong>{getDealRatingLabel(rating)}</strong>
-            <p>{rating === 'none' ? 'There is no price comparison available for this listing.' :
-              `The asking price is ${reason.toLowerCase().replace('the estimate', 'the atASSET estimate')}.`}</p>
+        <div className={styles.ratingSlides}>
+          <div className={styles.ratingExplanation} aria-hidden={showGuide}>
+            <div className={`${styles.ratingSummary} ${getDealRatingToneClass(rating)}`}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M3 21v-6h4v6zM10 21V9h4v12zM17 21V3h4v18z"/>
+              </svg>
+              <div>
+                <strong>{getDealRatingLabel(rating)}</strong>
+                <p>{rating === 'none' ? 'There is no price comparison available for this listing.' :
+                  `The asking price is ${reason.toLowerCase()}${rating === 'fair' ? ' of' : ''} the atASSET estimate.`}</p>
+              </div>
+            </div>
+            <div>
+              <p>We use the realistic selling price when available. Otherwise, we use the ideal selling price.</p>
+              {comparison && benchmark ? <p>Asking price {format(listing.askingPriceExVat)} · {comparison.basis} selling price {format(benchmark)} ({included ? 'incl.' : 'excl.'} VAT)</p> : null}
+            </div>
+            <p className={styles.ratingNote}>This rating compares prices only. Check the asset’s condition before buying.</p>
+          </div>
+          <div aria-hidden={!showGuide}>
+            <p>Asking price compared with the atASSET estimate</p>
+            <dl>{DEAL_RATING_OPTIONS.map(({ value, label }) => (
+              <div key={value} className={getDealRatingToneClass(value)} aria-current={rating === value ? 'true' : undefined}>
+                <dt>{label}</dt>
+                <dd>{ratingBands[value]}{rating === value && <span aria-label="Current rating">✓</span>}</dd>
+              </div>
+            ))}</dl>
           </div>
         </div>
-        <h3>Which estimate is used?</h3>
-        <p>We use the current realistic selling price when available. Otherwise, we use the ideal selling price.</p>
-        {comparison && benchmark ? <p>Asking price {format(listing.askingPriceExVat)} · {comparison.basis} selling price {format(benchmark)} ({included ? 'incl.' : 'excl.'} VAT)</p> : null}
-        <details>
-          <summary>View all deal ratings</summary>
-          <dl>{DEAL_RATING_OPTIONS.map(({ value, label }) => (
-            <div key={value} className={getDealRatingToneClass(value)} aria-current={rating === value ? 'true' : undefined}>
-              <dt>{label}</dt>
-              <dd>{ratingBands[value]}{rating === value && <span aria-label="Current rating">✓</span>}</dd>
-            </div>
-          ))}</dl>
-        </details>
-        <p>This rating compares prices only. Always check the asset’s condition before buying.</p>
-        <button className={styles.ratingDone} type="button" onClick={() => ref.current?.close()}>Got it</button>
+        <footer>
+          <button className={styles.ratingDone} type="button" data-local-step-style="true" onClick={() => setShowGuide(current => !current)}>
+            {showGuide ? 'Back' : 'View all ratings'}
+          </button>
+          <button className={styles.ratingDone} type="button" onClick={() => ref.current?.close()}>Got it</button>
+        </footer>
       </div>
     </dialog>
   );
 }
 
 const ratingBands: Record<MarketplaceDealRating, string> = {
-  low: 'More than 20% below the estimate',
-  great: 'More than 5% and up to 20% below the estimate',
-  fair: 'Within 5% of the estimate',
-  high: 'More than 5% above the estimate',
+  low: 'More than 20% below',
+  great: 'More than 5% and up to 20% below',
+  fair: 'Within 5%',
+  high: 'More than 5% above',
   none: 'No price comparison available',
 };
 

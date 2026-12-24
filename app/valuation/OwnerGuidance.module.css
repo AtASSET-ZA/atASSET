@@ -1,0 +1,28 @@
+.sources {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  flex-wrap: wrap;
+  color: var(--app-text, #153e31);
+  font-size: .9rem;
+  text-align: center;
+}
+.sources p { flex-basis: 100%; margin: 0; line-height: 1.35; }
+.sources button, .unsure {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  border: 1px solid var(--app-line, #94b5a4);
+  background: var(--app-surface, white);
+  border-radius: .7rem;
+  padding: .55rem .75rem;
+  cursor: pointer;
+}
+.sources button:hover, .unsure:hover { border-color: currentColor; }
+.sources button[aria-pressed=true], .unsure[aria-pressed=true] {
+  background: #17513d;
+  color: white;
+}
+.unsure { margin-top: .65rem; width: 100%; }
+.wear { display: block; font-size: .8rem; line-height: 1.15; }

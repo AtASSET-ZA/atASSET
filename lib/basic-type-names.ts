@@ -1,13 +1,20 @@
 import type { SectorKey } from './equipment-types';
-import { agricultural } from './basic-type-names/agricultural.ts';
-import { construction } from './basic-type-names/construction.ts';
-import { industrial } from './basic-type-names/industrial.ts';
-import { motor } from './basic-type-names/motor.ts';
+import { agricultural, agriculturalCardNames } from './basic-type-names/agricultural.ts';
+import { construction, constructionCardNames } from './basic-type-names/construction.ts';
+import { industrial, industrialCardNames } from './basic-type-names/industrial.ts';
+import { motor, motorCardNames } from './basic-type-names/motor.ts';
 
 // Server only. Send just the requested sector's aliases alongside the available options.
 // Tuple format is [picker label, ...search aliases]. Neither is a new valuation family.
 type Names = readonly [string, ...string[]];
 const catalogue: Record<SectorKey, Record<string, Names>> = { agricultural, construction, industrial, motor };
+
+const cardNames: Record<SectorKey, Record<string, string[]>> = {
+  agricultural: agriculturalCardNames,
+  construction: constructionCardNames,
+  industrial: industrialCardNames,
+  motor: motorCardNames,
+};
 
 // Public families can still be offered in Basic, including when the detailed catalogue is off.
 // Keep their broad labels. A search match must never imply a more specific price band.
@@ -73,7 +80,10 @@ export function withBasicTypeNames<T extends Family>(family: T) {
   const aliases = new Set([familyLabel, ...(entry ?? [])]);
   aliases.delete(label);
   if (!familyKey.startsWith('custom_')) aliases.add(familyKey);
-  return { ...family, basicType: { label, aliases: [...aliases] } };
+  const displayAliases = family.basicCatalogue && entry && !family.managedOption
+    ? cardNames[sectorKey][familyKey] ?? []
+    : [];
+  return { ...family, basicType: { label, aliases: [...aliases], displayAliases } };
 }
 
 // Index both the picker and stored family names. Aliases never alter the saved type.

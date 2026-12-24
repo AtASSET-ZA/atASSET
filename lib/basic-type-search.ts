@@ -1,6 +1,7 @@
 export type BasicType = {
   label: string;
   aliases: string[];
+  displayAliases?: string[];
 };
 
 const alphabetical = new Intl.Collator('en-ZA', { numeric: true, sensitivity: 'base' });
@@ -67,35 +68,39 @@ export function createBasicTypeSearch<T>(
   };
 }
 
-// Keep the display name separate from the option used for selection and storage.
+export function basicCardDescription(title: string, english: string, category: string, sector: string) {
+  return [english, category, sector].find(text => text && normalise(text) !== normalise(title)) || 'Asset type';
+}
+
+// Browse curated names, but search the full vocabulary and return one card per family.
 export function createBasicPickerSearch<T>(
   options: T[],
   describe: (option: T) => BasicType & { group?: string },
 ) {
-  const choices = options.flatMap(option => {
-    const { label, aliases, group } = describe(option);
-    const seen = new Set<string>();
-    return [label, ...aliases].flatMap((raw, index) => {
-      const name = raw.trim().replace(/\s+/g, ' ');
-      const key = name.toLowerCase();
-      // Internal catalogue keys remain searchable through the family index.
-      if (!name || (index && name.includes('_')) || seen.has(key)) return [];
-      seen.add(key);
-      const title = index ? name.replace(/\b[a-z]/g, c => c.toUpperCase()) : label;
-      return [{ option, label: title, group }];
-    });
-  });
-  // The English family name on the second line distinguishes shared aliases.
-  const byName = createBasicTypeSearch(choices, row => ({
-    label: row.label, aliases: [], group: row.group,
-  }));
   const byFamily = createBasicTypeSearch(options, describe);
-  return (query: string): { option: T; label: string }[] => {
-    const matches = byName(query);
-    if (!query.trim()) return matches;
-    // A mixed query can span multiple names, e.g. "diesel vurkhyser".
-    const shown = new Set(matches.map(row => row.option));
-    return [...matches, ...byFamily(query).filter(option => !shown.has(option))
-      .map(option => ({ option, label: describe(option).label }))];
+  const searchOnly = new Map<T, Set<string>>();
+  const choices = options.flatMap(option => {
+    const { label, aliases, displayAliases = [] } = describe(option);
+    const hidden = new Set(aliases.map(normalise));
+    for (const name of displayAliases) hidden.delete(normalise(name));
+    searchOnly.set(option, hidden);
+    return [label, ...displayAliases.map(name => name.replace(/(^|\s)[a-z]/g, c => c.toUpperCase()))]
+      .map(title => ({ option, label: title }));
+  });
+  const byName = createBasicTypeSearch(choices, row => ({ label: row.label, aliases: [] }));
+  const browse = byName('');
+  return (query: string) => {
+    const term = normalise(query);
+    if (!term) return browse;
+    const titles = new Map<T, string>();
+    for (const row of byName(query)) {
+      // Broad keywords like "trekker" should show the standard tractor titles.
+      if (!titles.has(row.option) && !searchOnly.get(row.option)?.has(term)) {
+        titles.set(row.option, row.label);
+      }
+    }
+    return byFamily(query).map(option => ({
+      option, label: titles.get(option) ?? describe(option).label,
+    }));
   };
 }

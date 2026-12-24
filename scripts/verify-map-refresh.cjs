@@ -443,32 +443,68 @@ async function main() {
   assert(await page.$eval('[role="dialog"]',e=>e.scrollWidth<=e.clientWidth+1),'No dialog horizontal overflow on phone');
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});
-  await click('Manage map assets');
+  // A button under the backdrop can still receive a programmatic click.
+  async function checkDialogTargets(selector, count) {
+    await page.waitForFunction((selector,count) => {
+      const buttons = [...document.querySelectorAll(selector)];
+      return buttons.length === count && buttons.every(button => {
+        // Asset results scroll independently of the fixed header and footer.
+        if (button.hasAttribute('data-asset-choice-row')) {
+          button.scrollIntoView({block:'nearest',behavior:'instant'});
+        }
+        const rect = button.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && button.contains(
+          document.elementFromPoint(rect.left + rect.width/2, rect.top + rect.height/2)
+        );
+      });
+    }, {timeout:5000}, selector, count);
+    if (selector === '[data-asset-choice-row]') {
+      await page.$eval('[data-asset-choice-list]',list=>{list.scrollTop=0;});
+    }
+  }
+  const manage = '[data-tooltip="Add a map pin or manage an existing location."]';
+  const registers = '[data-tooltip="Choose which asset register to show on the map."]';
+  const registerRows = '#asset-map-register-dialog [aria-pressed]';
+  await page.click(manage);
+  await checkDialogTargets('[data-map-group]', 2);
+  await page.screenshot({path:'/tmp/map-management-phone.png'});
+  await page.click('[data-map-group="mapped"]');
+  await checkDialogTargets('[data-asset-choice-row]', 3);
+  await page.click('[aria-label="Close asset picker"]');
+  await page.click(registers);
+  await checkDialogTargets(registerRows, 3);
+  await page.screenshot({path:'/tmp/map-register-picker-phone.png'});
+  await page.click('#asset-map-register-dialog [aria-pressed="true"]');
+  await page.waitForSelector('#asset-map-register-dialog',{hidden:true});
+  await page.setViewport({width:1440,height:900});
+  await page.click(manage);
+  await checkDialogTargets('[data-map-group]', 2);
   await checkLocationCards('[data-map-group]', 2);
   const counts = () => page.$$eval('[data-map-group] small:last-child', items=>items.map(item=>item.textContent));
   assert.deepEqual(await counts(), ['1 asset','3 assets']);
-  await page.setViewport({width:1440,height:900});
   await page.screenshot({path:'/tmp/map-management.png'});
-  await click('Map unmapped assets');
+  await page.click('[data-map-group="unmapped"]');
+  await checkDialogTargets('[data-asset-choice-row]', 1);
   const titles = () => page.$$eval('[data-asset-choice-row] strong', items=>items.map(item=>item.textContent));
   assert.deepEqual(await titles(),['Farm trailer']);
   await page.type('[aria-label="Search assets"]','TR-004');
   assert.deepEqual(await titles(),['Farm trailer']);
-  await click('Back');
-  await click('Manage mapped assets');
+  await page.click('[data-asset-choice-footer] button');
+  await page.click('[data-map-group="mapped"]');
+  await checkDialogTargets('[data-asset-choice-row]', 3);
   assert.deepEqual(await titles(),['2019 Toyota Hilux','Farm land','Pump station']);
   await page.screenshot({path:'/tmp/map-management-list.png'});
   await click('Farm land');
   await page.waitForSelector('[aria-label="Close Update location"]');
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});
-  await page.click('[data-tooltip="Choose which asset register to show on the map."]');
-  await page.waitForSelector('#asset-map-register-dialog');
+  await page.click(registers);
+  await checkDialogTargets(registerRows, 3);
   const rows=await page.$$eval('#asset-map-register-dialog [aria-pressed]',nodes=>nodes.map(n=>n.textContent.replace(/[\s,]/g,'')));
   assert.match(rows[0],/Allregisters4assets·3mappedRegistervalue·includingVATR46000/);
   assert.match(rows[2],/Yard1asset·0mappedRegistervalue·includingVATR11500/);
   await page.screenshot({path:'/tmp/map-register-picker.png'});
-  await click('Yard');
+  await (await page.$$(registerRows))[2].click();
   await click('Manage map assets');
   assert.deepEqual(await counts(),['1 asset','0 assets']);
   await click('Manage mapped assets');

@@ -105,7 +105,7 @@ export default function ValuationPdfOptions({
             </div>
             {marketValue
               ? <ReportSwitch label="Include Realistic Market Value" checked={includeMarket} disabled={busy} onChange={changeMarketPreference} />
-              : <button type="button" className={styles.rowButton} aria-label={stale ? 'Update market value' : 'Calculate market value'} disabled={busy} onClick={onCalculate}>{stale ? 'Update' : 'Calculate'}</button>}
+              : <button type="button" data-result-pulse className={styles.rowButton} aria-label={stale ? 'Update market value' : 'Calculate market value'} disabled={busy} onClick={onCalculate}>{stale ? 'Update' : 'Calculate'}</button>}
           </section>
           <div data-report-photo-slot />
         </div>
@@ -113,7 +113,7 @@ export default function ValuationPdfOptions({
         {error && <p role="alert" className={styles.error}>{error}</p>}
         <footer data-valuation-footer className={`${modal.actions} ${styles.actions}`}>
           <button type="button" disabled={busy} onClick={onClose}>Back</button>
-          <button type="button" disabled={busy} onClick={() => onDownload(Boolean(marketValue) && includeMarket)}>{busy ? 'Preparing PDF…' : 'Download PDF'}</button>
+          <button type="button" data-result-pulse disabled={busy} onClick={() => onDownload(Boolean(marketValue) && includeMarket)}>{busy ? 'Preparing PDF…' : 'Download PDF'}</button>
         </footer>
       </div>
     </dialog>

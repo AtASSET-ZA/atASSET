@@ -15949,7 +15949,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   }
   body:has(.page[data-value-guidance]) [data-valuation-family-modal-root] label:has(> input[type='search']:placeholder-shown):not(:hover, :focus-within),
   .page[data-value-guidance] [data-number-prompt] [data-value-input-surface]:has(> input:enabled:not([aria-invalid='true'])),
-  .page[data-value-guidance] [data-number-prompt] input[type='range']:enabled,
+  .page[data-value-guidance] button[data-result-pulse]:enabled:not(:hover, :focus-within, :active),
   .page[data-value-guidance] [data-number-prompt] [role='radiogroup']:not(:has(:checked)) label:not(:hover, :focus-within) > span,
   .page[data-value-guidance] .basicLevelGrid:not(:has([aria-pressed='true'])) > .basicLevelCard:enabled,
   .page[data-value-guidance] :is(
@@ -15966,7 +15966,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
     .dealerAssessmentOptions:not(:has(.dealerAssessmentOptionActive)) > .dealerAssessmentOption,
     .basicExtrasGrid:not(:has(.choiceCardActive)) > .choiceCard,
     .assetPricePanel:not([data-price-edited]) .replacementAmountEntry:has(input:enabled:not([aria-invalid='true'])),
-    .assetPricePanel:not([data-price-edited]) [data-replacement-price-slider]:enabled,
+
     .primaryButton[data-valuation-action='next'],
     .detailsModalActions .primaryButton,
     dialog[open] footer button[type='submit'],
@@ -16032,3 +16032,36 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   font-weight: 800;
 }
 .levelNextArrow { margin-inline-start: .45rem; vertical-align: middle; }
+
+@keyframes sliderGuide {
+  0%, 33%, 66%, 100% { color: #1d634b; }
+  16% { color: #d34f43; }
+  49% { color: #ed932b; }
+  83% { color: #238457; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .page[data-value-guidance] :is([data-number-prompt], .assetPricePanel:not([data-price-edited])) input[type='range']:enabled {
+    --guide-track: linear-gradient(90deg, currentColor 0 var(--range-progress, var(--year-progress)), #cfdfd6 var(--range-progress, var(--year-progress)) 100%);
+    animation: sliderGuide 5.4s ease-in-out infinite;
+  }
+
+  .page[data-value-guidance] :is([data-number-prompt], .assetPricePanel:not([data-price-edited])) input[type='range']:enabled::-webkit-slider-runnable-track {
+    color: inherit;
+    background: var(--guide-track);
+  }
+
+  .page[data-value-guidance] :is([data-number-prompt], .assetPricePanel:not([data-price-edited])) input[type='range']:enabled::-moz-range-track {
+    color: inherit;
+    background: var(--guide-track);
+  }
+
+  .page[data-value-guidance] :is([data-number-prompt], .assetPricePanel:not([data-price-edited])) input[type='range']:enabled::-webkit-slider-thumb {
+    color: inherit;
+    background: currentColor;
+  }
+
+  .page[data-value-guidance] :is([data-number-prompt], .assetPricePanel:not([data-price-edited])) input[type='range']:enabled::-moz-range-thumb {
+    color: inherit;
+    background: currentColor;
+  }
+}

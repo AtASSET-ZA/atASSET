@@ -49,9 +49,9 @@ function formatDueDate(value: string | Date | null): string {
   if (!value) return '';
   const parsed = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(parsed.getTime())) return '';
-  return new Intl.DateTimeFormat('en-ZA', {
-    day: '2-digit',
-    month: 'short',
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
   }).format(parsed);

@@ -423,7 +423,8 @@ export default function DealerMaintenanceScheduleModal({
               pinEnabled={offerPin ? !!temporaryPin : undefined}/>}
             {scheduleStep===lastStep && recipient && <label className={styles.filterField}>
               <span>Workshop instructions (optional)</span>
-              <textarea maxLength={1000} placeholder="Shared with the person doing this job" value={instructions} onChange={event=>setInstructions(event.target.value)}/>
+                    <small>Visible to the person doing this job, including anyone with job PIN access.</small>
+              <textarea maxLength={1000} placeholder="What should the workshop do?" value={instructions} onChange={event=>setInstructions(event.target.value)}/>
               {recipient.email==='custom' && !temporaryPin && <small>Email alone grants no job access.</small>}
             </label>}
             {scheduleStep===5 && offerPin ? (

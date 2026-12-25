@@ -1,4 +1,5 @@
 'use client';
+import {completionText} from '../../lib/maintenance-display';
 import WorkshopJobPanel from '../../components/WorkshopJobPanel';
 import type {WorkshopJob,Brief} from '../../lib/workshop-job';
 import dynamic from 'next/dynamic';
@@ -1472,7 +1473,7 @@ export default function MaintenanceClient({
                         </dl>
                       </div>
                       {record.notes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Notes</h4><p>{record.notes}</p></div> : null}
-                      {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><p>{record.completedNotes}</p></div> : null}
+                      {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><p>{completionText(record.completedNotes)}</p></div> : null}
                       <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
                     {basis && record.measuredDueDate && <div className={styles.seasonalForecast}>
@@ -1714,7 +1715,8 @@ export default function MaintenanceClient({
                 {slide==='Notes' && !desktop.workspace && <>
                   <label className={styles.scheduleField}>
                     <span>Workshop instructions (optional)</span>
-                    <textarea value={draft.brief?.instructions||''} maxLength={1000} placeholder="Shared with the person doing this job"
+                    <small>Visible to the person doing this job, including anyone with job PIN access.</small>
+                    <textarea value={draft.brief?.instructions||''} maxLength={1000} placeholder="What should the workshop do?"
                       onChange={e=>updateDraft({brief:{instructions:e.target.value,checklist:!!draft.brief?.checklist}})}/>
                   </label>
                   <label className={styles.repeatChoice}>Share this asset’s saved checklist for this job

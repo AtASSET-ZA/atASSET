@@ -122,6 +122,7 @@ export function confidence(rate:MeasuredUsage,today=usageToday()) {
 export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,current:number|null,target:number|null,calendar:string|null,today=usageToday()):{date?:string;note:string;seasons?:SeasonalBasis[]}|undefined {
   if(!rate || current===null || current!==rate.value || target===null || target<=current) return;
   const quality=confidence(rate,today);
+  const readingDate = () => new Date(rate.date).toLocaleDateString('en-GB', {dateStyle:'long',timeZone:'UTC'});
   if(rate.metric==='percentage' && validPlan(plan,rate.metric)){
     const date=estimatedServiceDate(current,target,plan.daily,allDays,rate.date);
     return date && (!calendar || date<calendar)?{date,note:'Adjusted · '+Number((plan.daily*365).toFixed(2))+'% per year'}:undefined;
@@ -134,7 +135,7 @@ export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,curren
     const horizon=new Date(Date.parse(rate.date)+36525*86400000).toISOString().slice(0,10);
     const {date,seasons}=seasonalUsage(plan,rate.date,horizon,quality==='Low'?0:rate.daily,target-current);
     if(!date || (calendar && calendar<=date))return;
-    return {date,seasons,note:(seasons.length?'Includes seasonal usage':'Normal usage')+' · Last reading '+rate.date};
+    return {date,seasons,note:(seasons.length?'Includes seasonal usage':'Normal usage')+' · Last reading '+readingDate()};
   }
   const daily=custom?plan.daily:rate.daily;
   const days=custom?plan.days:allDays;
@@ -154,7 +155,7 @@ export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,curren
   }
   if(!date || (calendar && calendar<=date)) return;
   if(rate.metric==='percentage')return {date,note:'Measured · '+Number((daily*365).toFixed(2))+'% per year'};
-  return {date,note:label+' · '+Number(daily.toFixed(4))+' '+rate.metric+' per '+(days.length===7?'day':'working day')+' · Last reading '+rate.date};
+  return {date,note:label+' · '+Number(daily.toFixed(4))+' '+rate.metric+' per '+(days.length===7?'day':'working day')+' · Last reading '+readingDate()};
 }
 
 // Project from the confirmed meter only. An expired seasonal rate applies only

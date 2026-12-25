@@ -232,14 +232,16 @@ export function ScheduleSummary({ draft, assigned, email, pinEnabled }: {
   const reminder = interval(draft.alertBeforeValue, draft.alertBeforeUnit);
   const months = Number(draft.calendarMonths ?? 12);
   const days = Number(draft.calendarDays ?? 7);
-  return <dl className={styles.scheduleSummary} aria-label="Schedule summary">
+  return <>
+    <h3 style={{margin:0,fontSize:'1.1rem',fontWeight:700}}>Review {draft.maintenanceType} schedule</h3>
+    <dl className={styles.scheduleSummary} aria-label="Schedule summary">
     <div><dt>Due</dt><dd>{due}{combined && ' or ' + dateOnly(draft.dueDate) + ', whichever comes first'}</dd></div>
     <div><dt>Repeat</dt><dd>{draft.recurringEnabled ? 'Every ' + repeat + (combined ? ' or ' + months + (months === 1 ? ' month' : ' months') : '') : 'Once only'}</dd></div>
     <div><dt>Reminder</dt><dd>{Number(draft.alertBeforeValue) ? reminder + ' before' : 'When due'}{combined && (days ? ' or ' + days + (days === 1 ? ' day' : ' days') + ' before' : ' or on the due date')}</dd></div>
     {assigned && <div><dt>Assigned to</dt><dd>{assigned}</dd></div>}
     {email && <div><dt>Email reminders</dt><dd>{email}</dd></div>}
     {pinEnabled !== undefined && <div><dt>Temporary PIN</dt><dd>{pinEnabled ? 'Enabled' : 'Off'}</dd></div>}
-  </dl>;
+  </dl></>;
 }
 
 export function ScheduleFields({ step, draft, current, notesLimit, update, editing }: {
@@ -266,8 +268,9 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   if (step === 4) return (
     <label className={styles.scheduleField}>
       <span>{typeLabel(work)} notes <small>(optional)</small></span>
+      <small>Part of the maintenance record. The owner and people with access to this record can read these notes.</small>
       <textarea maxLength={notesLimit} aria-label="Notes" value={draft.notes} onChange={event => update({ notes: event.target.value })}
-        placeholder="e.g. Check the hydraulic hose for leaks." />
+        placeholder="Add background information for the maintenance record" />
     </label>
   );
 

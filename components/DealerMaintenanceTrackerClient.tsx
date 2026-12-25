@@ -1,4 +1,5 @@
 'use client';
+import {availableLimits, completionText} from '../lib/maintenance-display';
 import WorkshopJobPanel from './WorkshopJobPanel';
 import {plannedDay,weekRange} from '../lib/workshop-job';
 import {seasonalCountdown} from '../lib/average-usage-math';
@@ -58,7 +59,7 @@ import sharedStyles from '../app/leads/shared-assets.module.css';
 import leadStyles from '../app/leads/page.module.css';
 import styles from './DealerMaintenanceTrackerClient.module.css';
 
-type TrackerStatusFilter = 'all' | 'attention' | 'upcoming' | 'done' | 'recurring';
+type TrackerStatusFilter = 'all' | 'attention' | 'upcoming' | 'done' | 'recurring' | 'open';
 type FilterDropdownKey = 'owner' | 'status';
 type HistoryRecordType = 'all' | 'maintenance' | 'notes';
 type HistoryTimelineFilter = 'all' | '12months' | '90days' | 'custom';
@@ -117,6 +118,7 @@ const statusOptions: Option[] = [
   { value: 'all', label: 'All tracked assets' },
   { value: 'attention', label: 'Needs attention' },
   { value: 'upcoming', label: 'Upcoming / tracking' },
+  { value: 'open', label: 'All open jobs' },
   { value: 'done', label: 'Done' },
   { value: 'recurring', label: 'Recurring schedules' },
 ];
@@ -254,9 +256,9 @@ function formatDate(value: string | null, includeTime = false): string {
   if (!value) return 'Not set';
   const parsed = value.includes('T') ? new Date(value) : new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat('en-ZA', {
+  return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric',
     ...(includeTime ? { hour: '2-digit', minute: '2-digit' } : {}),
     timeZone: value.includes('T') ? 'Africa/Johannesburg' : 'UTC',
@@ -312,6 +314,15 @@ function daysUntilMaintenance(dueDate: string): number | null {
   const today = new Date(`${todayKey}T00:00:00Z`);
   if (Number.isNaN(due.getTime()) || Number.isNaN(today.getTime())) return null;
   return Math.round((due.getTime() - today.getTime()) / 86_400_000);
+}
+
+function matchesStatus(asset: TrackerMaintenanceCard, statusFilter: TrackerStatusFilter) {
+    if (statusFilter === 'open' && (!asset.nextMaintenance || asset.status === 'done')) return false;
+    if (statusFilter === 'attention' && !needsAttention(asset.status)) return false;
+    if (statusFilter === 'upcoming' && !['upcoming', 'no_open'].includes(asset.status)) return false;
+    if (statusFilter === 'recurring' && (asset.status === 'done' || !asset.nextMaintenance?.recurringEnabled)) return false;
+    if (statusFilter === 'done' && asset.status !== 'done') return false;
+    return true;
 }
 
 function assetMatchesProximityFilters(
@@ -652,7 +663,7 @@ function RecordCard({ record, asset }: { record: DealerMaintenanceRecordSummary;
         <div><span>Updated</span><strong>{formatDate(record.updatedAtIso)}</strong></div>
       </div>
       {record.notes ? <div className={styles.note}><span>Maintenance note</span><p>{record.notes}</p></div> : null}
-      {record.completedNotes ? <div className={`${styles.note} ${styles.completedNote}`}><span>Completion note</span><p>{record.completedNotes}</p>{record.completedBy && !record.completedNotes.split('\n').some((line) => line.trim().toLocaleLowerCase() === `mechanic: ${record.completedBy}`.toLocaleLowerCase()) ? <small>Completed by {record.completedBy}</small> : null}</div> : null}
+      {record.completedNotes ? <div className={`${styles.note} ${styles.completedNote}`}><span>Completion note</span><p>{completionText(record.completedNotes)}</p>{record.completedBy && !record.completedNotes.split('\n').some((line) => line.trim().toLocaleLowerCase() === `mechanic: ${record.completedBy}`.toLocaleLowerCase()) ? <small>Completed by {record.completedBy}</small> : null}</div> : null}
     </article>
   );
 }
@@ -702,7 +713,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
   const [draftOwnerFilter, setDraftOwnerFilter] = useState('all');
   const [draftStatusFilter, setDraftStatusFilter] = useState<TrackerStatusFilter>('all');
   const [proximityFilters, setProximityFilters] = useState<MaintenanceProximityFilters>({ ...EMPTY_PROXIMITY_FILTERS });
-  const [draftProximityFilters, setDraftProximityFilters] = useState<MaintenanceProximityFilters>({ ...EMPTY_PROXIMITY_FILTERS });
+  const [draftLimits, setDraftProximityFilters] = useState<MaintenanceProximityFilters>({ ...EMPTY_PROXIMITY_FILTERS });
   const [openFilterDropdown, setOpenFilterDropdown] = useState<FilterDropdownKey | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [photoIndexes, setPhotoIndexes] = useState<Record<string, number>>({});
@@ -861,16 +872,28 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     }
     if (!matchesSearch(asset, search)) return false;
     if (ownerFilter !== 'all' && asset.ownerUserId !== ownerFilter) return false;
-    if (statusFilter === 'attention' && !needsAttention(asset.status)) return false;
-    if (statusFilter === 'upcoming' && !['upcoming', 'no_open'].includes(asset.status)) return false;
-    if (statusFilter === 'recurring' && (asset.status === 'done' || !asset.nextMaintenance?.recurringEnabled)) return false;
-    if (statusFilter === 'done' && asset.status !== 'done') return false;
+    if (!matchesStatus(asset, statusFilter)) return false;
     if (!assetMatchesProximityFilters(asset, proximityFilters)) return false;
     return true;
   }), [maintenanceCards, ownerFilter, proximityFilters, search, statusFilter,week,start,end]);
 
-  const attentionCount = maintenanceCards.filter((asset) => needsAttention(asset.status)).length;
-  const doneCount = maintenanceCards.filter((asset) => asset.status === 'done').length;
+  const {attentionCount, doneCount, limits} = useMemo(() => {
+    const candidates = filterOpen ? maintenanceCards.filter(card =>
+      (draftOwnerFilter === 'all' || card.ownerUserId === draftOwnerFilter) && matchesSearch(card, search)
+    ) : [];
+    const jobs = candidates.filter(card => matchesStatus(card, draftStatusFilter))
+      .flatMap(card => card.openMaintenanceRecords.map(record => ({
+        date: plannedDay(record),
+        metric: record.triggerType === 'date' ? null : record.usageMetric || card.usageMetric,
+        remaining: record.remainingUsage,
+      })));
+    return {
+      attentionCount: candidates.filter(card => needsAttention(card.status)).length,
+      doneCount: candidates.filter(card => card.status === 'done').length,
+      limits: availableLimits(jobs, draftLimits),
+    };
+  }, [filterOpen, maintenanceCards, draftOwnerFilter, draftStatusFilter, search, draftLimits]);
+  const draftProximityFilters = limits.values;
   const hasActiveProximityFilter = Object.values(proximityFilters)
     .some((value) => numericProximityLimit(value) !== null);
   const hasActiveFilter = ownerFilter !== 'all' || statusFilter !== 'all' || hasActiveProximityFilter;
@@ -1346,14 +1369,24 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           </section>
 
           <div className={owner.rowActions} style={{flexWrap:'wrap',marginBlock:'0.75rem'}}>
-            <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week===null?0:null)}>{week===null?'Weekly workload':'All dates'}</button>
+            <button type="button" className={owner.secondaryButtonSmall} onClick={()=>{
+              if (week === null && statusFilter === 'done') setStatusFilter('all');
+              setWeek(week===null?0:null);
+            }}>{week===null?'Weekly workload':'All dates'}</button>
             {week!==null && <>
               <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week-1)}>Previous week</button>
               <strong aria-live="polite">{formatDate(start)} – {formatDate(end)} · {filteredCards.length} booked or due</strong>
               <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week+1)}>Next week</button>
             </>}
           </div>
-          {!filteredCards.length ? <div className={`${assetStyles.emptyState} ${workspaceStyles.emptyState}`}>{assets.length ? 'No maintenance cards match this search or filter.' : 'No tracked assets yet. Assets appear here after an owner or Manager enables dealer or supplier maintenance tracking.'}</div> : null}
+          {!filteredCards.length && <div className={`${assetStyles.emptyState} ${workspaceStyles.emptyState}`}>
+            {week !== null ? <>
+              <p>{search.trim() || hasActiveFilter ? 'No matching maintenance booked or due this week.' : 'No maintenance booked or due this week.'}</p>
+              <button className={owner.secondaryButtonSmall} type="button" onClick={()=>{
+                clearFilters(); setSearch(''); setWeek(null); setStatusFilter('open');
+              }}>View all upcoming work</button>
+            </> : assets.length ? 'No maintenance cards match this search or filter.' : 'No tracked assets yet. Assets appear here after an owner or Manager enables dealer or supplier maintenance tracking.'}
+          </div>}
 
           <div className={leadStyles.leadStack}>
             {filteredCards.map((asset) => {
@@ -1412,6 +1445,11 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                     <div className={owner.invoiceTitleBlock}>
                       <h2 className={owner.invoiceTitle}>{asset.assetTitle}</h2>
                       <p className={styles.ownerName}>{asset.ownerName}</p>
+                      {record && <p className={owner.ledgerMeta}>
+                        <strong>{record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</strong>
+                        {!isOpen && !historyAsset && (isCompletedCard ? (record.completedBy ? ' · Completed by ' + record.completedBy : ' · Technician not recorded') :
+                          record.assignedName ? ' · Assigned to ' + record.assignedName : ' · Unassigned')}
+                      </p>}
                       <p className={owner.ledgerMeta}>{[String(asset.usageMetric) !== 'none' && 'Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
                       <div className={owner.ledgerBadges}>
                         <span className={`${owner.maintenanceStatusPill} ${danger ? owner.maintenanceStatusDanger : soon ? owner.maintenanceStatusWarning : owner.maintenanceStatusGood}`}>{asset.statusLabel}</span>
@@ -1425,7 +1463,10 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         <strong className={owner.invoicePrice}>{!record ? 'Not scheduled' : isCompletedCard ? formatDate(record.completedAtIso) : dueLabel(record,asset.usageMetric)}</strong>
                         <span className={owner.invoiceVatLabel}>{isCompletedCard ? 'Completed on' : record?.title || 'Maintenance'}</span>
                       </div>
-                      {!asset.permissions.canAddMaintenance && <small>{asset.permissions.canCreateMaintenanceSchedules?'You can schedule work. The owner must allow recording completed work.':'View only. Ask the owner for maintenance update access.'}</small>}
+                      {!asset.permissions.canAddMaintenance && <details className={styles.accessHint} data-tracker-actions onClick={event=>event.stopPropagation()}>
+                        <summary>{asset.permissions.canCreateMaintenanceSchedules ? 'Scheduling access only' : 'View only'}</summary>
+                        <p>{asset.permissions.canCreateMaintenanceSchedules ? 'You can schedule work. Ask the owner for permission to record completed work.' : 'Ask the owner for permission to schedule or record work.'}</p>
+                      </details>}
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
                         {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} disabled={reviewFirst} title={reviewFirst ? "Use Review schedule to record this work." : undefined} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
                           <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record checkup' : 'Record service'}</button>}
@@ -1456,8 +1497,10 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         <div><dt>Work</dt><dd>{record?.title || asset.statusLabel}</dd></div>
                       </dl>
                       <dl className={owner.ledgerDetailGroup}>
-                        <div><dt>{isCompletedCard ? 'Completed by' : 'Assigned to'}</dt><dd>{isCompletedCard ? record?.completedBy || '—' : record?.assignedName || 'Unassigned'}</dd></div>
-                        <div><dt>Notes</dt><dd>{record?.completedNotes || record?.notes || '—'}</dd></div>
+                        {!(isCompletedCard && record?.completedBy && record.completedNotes?.split('\n').some(line =>
+                          line.trim().toLowerCase() === ('Mechanic: ' + record.completedBy).toLowerCase())) &&
+                          <div><dt>{isCompletedCard ? 'Completed by' : 'Assigned to'}</dt><dd>{isCompletedCard ? record?.completedBy || '—' : record?.assignedName || 'Unassigned'}</dd></div>}
+                        <div><dt>Notes</dt><dd>{record?.completedNotes ? completionText(record.completedNotes) : record?.notes || '—'}</dd></div>
                       </dl>
                       <dl className={owner.ledgerDetailGroup}>
                         <div><dt>Interval</dt><dd>{record ? recurringLabel(record) : '—'}</dd></div>
@@ -2071,12 +2114,12 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         onDone={()=>{setWorkChoiceAsset(timing);setTiming(null)}}
         onUpcoming={timing.permissions.canCreateMaintenanceSchedules ? ()=>{setNewSchedule(true);setScheduleAccessId(timing.accessId);setTiming(null)} : undefined}/>}
       {filterOpen ? (
-        <FilterFlow title="Filter tracked equipment" onClose={() => setFilterOpen(false)} onClear={clearFilters} onApply={() => { setOwnerFilter(draftOwnerFilter); setStatusFilter(draftStatusFilter); setProximityFilters({ ...draftProximityFilters }); setOpenFilterDropdown(null); setFilterOpen(false); }}>
+        <FilterFlow title="Filter tracked equipment" onClose={() => setFilterOpen(false)} onClear={clearFilters} onApply={() => { setOwnerFilter(draftOwnerFilter); setStatusFilter(draftStatusFilter); if (draftStatusFilter === 'done') setWeek(null); setProximityFilters({ ...draftProximityFilters }); setOpenFilterDropdown(null); setFilterOpen(false); }}>
           <FilterQuestion label="Which asset owner?" presentation="list" value={draftOwnerFilter} options={ownerOptions} onChange={setDraftOwnerFilter} searchable searchPlaceholder="Search owners" />
           <FilterQuestion label="Which maintenance status?" presentation="cards" value={draftStatusFilter} options={statusOptions.map(option => ({...option,label:option.value === 'attention' ? 'Needs attention ('+attentionCount+')' : option.value === 'done' ? 'Done ('+doneCount+')' : option.label}))} onChange={(value) => setDraftStatusFilter(value as TrackerStatusFilter)} />
-          <FilterThresholdQuestion label="Due within how many days?" unit="days" value={draftProximityFilters.days} presets={[7, 30, 90]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, days: value }))} />
-          <FilterThresholdQuestion label="Due within how many machine hours?" unit="machine hours" value={draftProximityFilters.hours} presets={[50, 100, 250]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, hours: value }))} />
-          <FilterThresholdQuestion label="Due within how many kilometres?" unit="kilometres" value={draftProximityFilters.km} presets={[500, 1000, 5000]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, km: value }))} />
+          {limits.days && <FilterThresholdQuestion label="Due within how many days?" unit="days" value={draftProximityFilters.days} presets={[7, 30, 90]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, days: value }))} />}
+          {limits.hours && <FilterThresholdQuestion label="Due within how many machine hours?" unit="machine hours" value={draftProximityFilters.hours} presets={[50, 100, 250]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, hours: value }))} />}
+          {limits.km && <FilterThresholdQuestion label="Due within how many kilometres?" unit="kilometres" value={draftProximityFilters.km} presets={[500, 1000, 5000]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, km: value }))} />}
 
         </FilterFlow>
       ) : null}

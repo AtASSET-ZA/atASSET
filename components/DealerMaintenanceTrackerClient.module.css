@@ -3130,3 +3130,7 @@
   border: 1px solid var(--app-line, #cbded4);
   border-radius: .65rem;
 }
+
+.accessHint { font-size: .9rem; max-width: 26rem; }
+.accessHint summary { cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.accessHint p { margin: .4rem 0 0; line-height: 1.45; }

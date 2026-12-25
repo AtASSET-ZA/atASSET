@@ -24,7 +24,7 @@ test('due maintenance stays in attention and saved completions move assets to Do
   assert.match(tracker, /\['overdue', 'due', 'due_soon', 'usage_needed'\]/);
   assert.match(tracker, /type TrackerStatusFilter = 'all' \| 'attention' \| 'upcoming' \| 'done' \| 'recurring'/);
   assert.match(tracker, /statusFilter === 'done' && asset\.status !== 'done'/);
-  assert.match(tracker, /const doneCount = maintenanceCards\.filter\(\(asset\) => asset\.status === 'done'\)\.length/);
+  assert.match(tracker, /doneCount: candidates\.filter\(card => card\.status === 'done'\)\.length/);
   assert.match(tracker, /value: 'done', label: 'Done'/);
   assert.match(tracker, /statusFilter === 'recurring'.*recurringEnabled/);
   assert.doesNotMatch(tracker, /dealerAppMode \? 'Due' : 'Nothing due'/);

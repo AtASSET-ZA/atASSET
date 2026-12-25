@@ -610,7 +610,10 @@ export type FuelConsumptionSummary = {
  * The starting fill is excluded; all subsequent partial fills are included.
  * Invalid records break the chain instead of silently understating fuel use.
  */
-export function calculateFuelConsumption(events: FuelLedgerEvent[]): FuelConsumptionSummary[] {
+type FuelInterval = { metric: 'hours' | 'km'; litres: number; usage: number; cost: number | null; time: number };
+type FuelTrace = { intervals: FuelInterval[]; issues: Set<string>; open: boolean };
+
+export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: FuelTrace): FuelConsumptionSummary[] {
   const issues = events.filter(event => event.eventType === 'asset_issue');
   const assetIds = new Set(issues.map(event => event.assetId));
   if (assetIds.size !== 1 || !issues[0]?.assetId) return [];
@@ -624,7 +627,10 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[]): FuelConsump
     return { event, time: Date.parse(value), dateOnly };
   });
   // Without a date we cannot know which interval contains the unplaced fuel.
-  if (dated.some(item => !Number.isFinite(item.time))) return [];
+  if (dated.some(item => !Number.isFinite(item.time))) {
+    trace?.issues.add('Add the missing fill date so the records can be ordered.');
+    return [];
+  }
   dated.sort((a, b) => a.time - b.time);
   const day = (time: number) => new Date(time + 2 * 3600000).toISOString().slice(0, 10);
   const ambiguous = new Set<number>();
@@ -643,6 +649,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[]): FuelConsump
   let anchor: { reading: number; metric: 'km' | 'hours' } | null = null;
   let previousReading: number | null = null;
   let pendingLitres = 0;
+  let pendingCost: number | null = 0;
   for (const { event, time } of dated) {
     const metric = event.assetUsageMetric;
     const reading = event.assetUsageReading;
@@ -651,6 +658,11 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[]): FuelConsump
       && Number.isFinite(event.litres) && event.litres > 0
       && !event.fuelSlipReviewRequired && event.fuelSlipExtractionStatus !== 'needs_review';
     if (!valid) {
+      if (ambiguous.has(time)) trace?.issues.add('Check the times of same-day fills so they can be ordered.');
+      else if (event.fuelSlipReviewRequired || event.fuelSlipExtractionStatus === 'needs_review')
+        trace?.issues.add('Complete slips marked for review.');
+      else if (!(event.litres > 0)) trace?.issues.add('Check missing fuel quantities.');
+      else trace?.issues.add('Record kilometres or hours at each fill, including partial fills.');
       anchor = null; previousReading = null; pendingLitres = 0;
       continue;
     }
@@ -658,12 +670,21 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[]): FuelConsump
     const currentReading = reading as number;
     const currentMetric = metric as 'km' | 'hours';
     if (anchor && (anchor.metric !== currentMetric || (previousReading !== null && currentReading <= previousReading))) {
+      trace?.issues.add(anchor.metric !== currentMetric
+        ? 'Use the same meter unit between full tanks.'
+        : 'Check readings that did not increase between fills.');
       anchor = null; pendingLitres = 0;
     }
-    if (anchor) pendingLitres += event.litres;
+    if (anchor) {
+      pendingLitres += event.litres;
+      const cost = event.totalAmount;
+      pendingCost = pendingCost !== null && typeof cost === 'number' && Number.isFinite(cost) && cost > 0
+        ? pendingCost + cost : null;
+    }
     if (event.assetFuelPercentAfter === 100) {
       if (anchor) {
         const usage = currentReading - anchor.reading;
+        trace?.intervals.push({metric: currentMetric, usage, litres: pendingLitres, cost: pendingCost, time});
         const total = totals.get(currentMetric) || { metric: currentMetric, litres: 0, usage: 0, intervals: 0, average: 0 };
         total.litres += pendingLitres;
         total.usage += usage;
@@ -672,11 +693,40 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[]): FuelConsump
         totals.set(currentMetric, total);
       }
       anchor = { reading: currentReading, metric: currentMetric };
+      pendingCost = 0;
       pendingLitres = 0;
     }
     previousReading = currentReading;
   }
+  if (trace) trace.open = pendingLitres > 0;
   return [...totals.values()];
+}
+
+// The same intervals drive both the printed report and the asset details.
+export function fuelAssetInsights(events: FuelLedgerEvent[]) {
+  const trace: FuelTrace = { intervals: [], issues: new Set(), open: false };
+  const totals = calculateFuelConsumption(events, trace);
+  if (!totals.length) trace.issues.add('Two full tanks with increasing readings are needed. Mark each full tank as 100%.');
+  else if (trace.open) trace.issues.add('Partial fills since the last full tank will count at the next full fill.');
+  const metrics = totals.map(total => {
+    const intervals = trace.intervals.filter(i => i.metric === total.metric);
+    const latest = intervals[intervals.length - 1];
+    const previous = intervals.slice(-6, -1);
+    const scale = total.metric === 'km' ? 100 : 1;
+    const rate = latest.litres / latest.usage * scale;
+    const baseline = previous.length >= 3
+      ? previous.reduce((sum, i) => sum + i.litres, 0) / previous.reduce((sum, i) => sum + i.usage, 0) * scale
+      : null;
+    const change = baseline === null ? null : (rate / baseline - 1) * 100;
+    const priced = intervals.filter(i => i.cost !== null);
+    const cost = priced.length ? priced.reduce((sum, i) => sum + (i.cost ?? 0), 0)
+      / priced.reduce((sum, i) => sum + i.usage, 0) : null;
+    if (priced.length !== intervals.length) trace.issues.add('Fuel cost excludes intervals with missing or zero amounts.');
+    return { ...total, cost, priced: priced.length, rate, baseline, change, high: change !== null && change >= 20 - 1e-8,
+      compared: previous.length, ended: latest.time,
+      trend: intervals.slice(-6).map(i => i.litres / i.usage * scale) };
+  });
+  return {metrics, issues: [...trace.issues]};
 }
 
 function fuelConsumptionRows(options: FuelReportOptions): KeyValueRow[] {

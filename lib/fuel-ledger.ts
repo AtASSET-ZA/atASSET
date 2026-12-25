@@ -2784,7 +2784,7 @@ function fuelSlipReportDateSql(alias: string): string {
   `;
 }
 
-async function listFuelEvents(userId: string, options: { storageId?: string; limit?: number | null; fromIso?: string; toIso?: string; includeFuelSlipEvents?: boolean } = {}): Promise<FuelLedgerEvent[]> {
+async function listFuelEvents(userId: string, options: { assetId?: string; storageId?: string; limit?: number | null; fromIso?: string; toIso?: string; includeFuelSlipEvents?: boolean } = {}): Promise<FuelLedgerEvent[]> {
   await ensureFuelLedgerTables();
   const db = getDb();
   const limit = options.limit === null ? null : Math.max(1, Math.min(2000, Math.round(options.limit ?? 80)));
@@ -2792,6 +2792,10 @@ async function listFuelEvents(userId: string, options: { storageId?: string; lim
   const params: unknown[] = [userId];
   const eventDateExpression = `coalesce(${fuelSlipReportDateSql('fs')}, e.issue_at, e.created_at)`;
   let filter = 'e.user_id = $1';
+  if (options.assetId) {
+    params.push(options.assetId);
+    filter += ` and e.asset_register_item_id::text = $${params.length} and e.event_type = 'asset_issue' and coalesce(e.source_type, '') <> 'fuel_slip'`;
+  }
 
   if (options.storageId) {
     params.push(options.storageId);
@@ -2935,7 +2939,7 @@ function mapFuelSlipToReportEvent(slip: FuelSlipTransaction): FuelLedgerEvent {
 
 async function listFuelSlipEventsForReport(
   userId: string,
-  options: { storageId?: string; limit?: number | null; fromIso?: string; toIso?: string } = {},
+  options: { assetId?: string; storageId?: string; limit?: number | null; fromIso?: string; toIso?: string } = {},
 ): Promise<FuelLedgerEvent[]> {
   await ensureFuelLedgerTables();
   const db = getDb();
@@ -2945,6 +2949,10 @@ async function listFuelSlipEventsForReport(
   const dateExpression = `coalesce(${fuelSlipReportDateSql('fs')}, fs.created_at)`;
   let filter = `fs.user_id = $1 and fs.record_status = 'active' and (fs.target_type = 'asset' or fs.fuel_storage_event_id is null)`;
 
+  if (options.assetId) {
+    params.push(options.assetId);
+    filter += ` and fs.target_type = 'asset' and fs.asset_register_item_id::text = $${params.length}`;
+  }
   if (options.storageId) {
     params.push(options.storageId);
     filter += ` and fs.target_type = 'storage_tank' and fs.storage_id::text = $${params.length}`;
@@ -4969,6 +4977,7 @@ export async function getFuelLateEntryEvidence(userId: string, eventId: string):
 
 
 type SaveFuelSlipInput = {
+  confirmDuplicate?: boolean;
   offlineEventId?: string;
   captureRequestId?: unknown;
   id?: unknown;
@@ -5361,6 +5370,34 @@ export async function voidFuelSlipTransaction(
 
 export type SlipAttachment = Pick<SaveFuelSlipInput,'uploadId'|'originalFilename'|'documentFileUrl'|'byteSize'|'contentType'>;
 
+// Share matching rules across typed, scanned, assisted and spreadsheet entries.
+export async function possibleFuelDuplicate(
+  userId: string,
+  slip: { assetId: string; supplierName: string; slipNumber: string; transactionNumber?: string;
+    documentDate: string | null; litres: number | null; totalAmount: number | null },
+  excludeId = '',
+  client: Pick<PoolClient, 'query'> = getDb(),
+  assetOnly = false,
+) {
+  const key = (value = '') => value.toLowerCase().replace(/[\s./_-]+/g, '');
+  const result = await client.query(`
+    select 1 from public.fuel_slips
+    where user_id=$1 and record_status='active' and id::text<>$2
+      and (not $10::boolean or asset_register_item_id::text=$3)
+      and ((asset_register_item_id::text=$3 and document_date=$4::date and litres=$5 and total_amount=$6)
+        or ($7<>'' and lower(trim(supplier_name))=lower($7) and (
+          ($8<>'' and regexp_replace(lower(slip_number), '[[:space:]./_-]+', '', 'g')=$8)
+          or ($9<>'' and regexp_replace(lower(transaction_number), '[[:space:]./_-]+', '', 'g')=$9)
+        ))) limit 1`,
+    [userId, excludeId, slip.assetId, slip.documentDate || null, slip.litres, slip.totalAmount,
+      slip.supplierName.trim(), key(slip.slipNumber), key(slip.transactionNumber), assetOnly]);
+  return result.rows.length > 0;
+}
+
+async function lockSlipWrites(client: PoolClient, userId: string) {
+  await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [userId + ':fuel-slip-duplicates']);
+}
+
 export async function recordFuelSlipBatch(
   userId: string,
   actor: Pick<SaveFuelSlipInput, 'auditActorUserId' | 'auditActorName' | 'auditActorEmail'>,
@@ -5375,6 +5412,7 @@ export async function recordFuelSlipBatch(
   });
   await ensureFuelLedgerTables();
   return fuelTransaction(async client => {
+    await lockSlipWrites(client, userId);
     // Use dedicated bulk row keys for retries after a lost response, including voided slips.
     const ids = entries.map((_, i) => {
       const key = createHash('sha256').update(JSON.stringify(['fuel-slips', userId, batchId, i])).digest('hex');
@@ -5392,16 +5430,8 @@ export async function recordFuelSlipBatch(
         const asset = assets.get(entry.serial);
         if (!asset) throw Error(asset===null?'Ambiguous serial number.':'Unknown serial number.');
         const assetId = asset.id;
-        if (!confirmDuplicates) {
-          const prior = await client.query(`select 1 from public.fuel_slips
-            where user_id=$1 and record_status='active' and (
-              (lower(supplier_name)=lower($2) and (($3<>'' and lower(slip_number)=lower($3))
-                or ($4<>'' and lower(transaction_number)=lower($4))))
-              or (asset_register_item_id::text=$5 and document_date=$6::date
-                and litres=$7 and total_amount=$8)) limit 1`,
-            [userId,entry.supplierName,entry.slipNumber,entry.transactionNumber,assetId,
-              entry.documentDate,entry.litres,entry.totalAmount]);
-          if(prior.rows.length)throw new FuelDuplicateError(`Row ${i+1} matches a possible duplicate slip. Check supplier references and same-day purchases before saving.`);
+        if (!confirmDuplicates && await possibleFuelDuplicate(userId, {...entry, assetId}, '', client)) {
+          throw new FuelDuplicateError(`Row ${i+1} matches a possible duplicate slip. Check supplier references and same-day purchases before saving.`);
         }
         await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),targetType:'asset',assetId,mode:'manual'},guardForRow(),'owner_session',client,ids[i]);
       } catch(error){
@@ -5560,7 +5590,17 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         return { fuelSlip, storage: null, event: null, assets: [], pendingReview: fuelSlip.reviewRequired, message: 'Fuel slip already synced.' };
       }
     }
+    if (!bulkRowId) await lockSlipWrites(client, userId);
     const existingSlip = existingFuelSlipId ? await loadFuelSlipRowForUpdate(client, userId, existingFuelSlipId) : null;
+    const duplicate = !bulkRowId && input.confirmDuplicate !== true && await possibleFuelDuplicate(userId,
+      {assetId, supplierName, slipNumber, transactionNumber, documentDate, litres, totalAmount},
+      existingFuelSlipId || '', client, actorType === 'scan_pin' || Boolean(guard.before));
+    if (duplicate) {
+      const warning = 'Possible duplicate fuel slip. Check the supplier reference or the same asset, date, litres and total.';
+      if (!offlineEventId) throw new FuelDuplicateError(captureRequestId ? 'CAPTURE_FUEL_DUPLICATE' : warning);
+      // Preserve offline work without posting a second cost or meter update.
+      extractionWarnings.unshift(warning);
+    }
     if (existingSlip?.historical_asset_id) throw Error('Fuel slips for permanently deleted assets cannot be reassigned.');
     if (existingSlip) {
       await removeFuelSlipSideEffects(client, userId, existingSlip);
@@ -5690,7 +5730,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     if (actorType === 'scan_pin' && !isComplete) {
       throw new Error('Enter the remaining fuel details: ' + completionMissingReasons.join(', '));
     }
-    const pendingReview = !isComplete;
+    const pendingReview = !isComplete || duplicate;
 
     extractionWarnings = [...new Set(normalizeFuelSlipWarningList(extractionWarnings))].slice(0, 12);
     const finalReviewRequired = pendingReview;
@@ -6332,6 +6372,15 @@ export async function getFuelScanPayload(userId: string, storageId: string): Pro
   ]);
 
   return { storage, accountBusinessName, assets, recentEvents };
+}
+
+export async function listAssetFuelHistory(userId: string, assetId: string) {
+  if (!assetId) return [];
+  const [issues, purchases] = await Promise.all([
+    listFuelEvents(userId, { assetId, limit: null }),
+    listFuelSlipEventsForReport(userId, { assetId, limit: null }),
+  ]);
+  return [...issues, ...purchases];
 }
 
 export async function listFuelEventsForReport(

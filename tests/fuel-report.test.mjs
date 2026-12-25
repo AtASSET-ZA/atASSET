@@ -17,7 +17,7 @@ function loadReportHelpers() {
   assert.notEqual(start, -1, 'report helper start marker must exist');
   assert.notEqual(end, -1, 'report helper end marker must exist');
 
-  const helperSource = `${reportRoute.slice(start, end)}\nmodule.exports = { buildReportHtml, calculateFuelConsumption, calculateAssetDieselBeforeFill, eventIssuedDateTime, eventWorkActivityLabel, eventWorkAreaLabel, renderFuelEventTable, eventGaugeIncrease, assetDieselBeforeFillFormula };`;
+  const helperSource = `${reportRoute.slice(start, end)}\nmodule.exports = { buildReportHtml, fuelAssetInsights, calculateFuelConsumption, calculateAssetDieselBeforeFill, eventIssuedDateTime, eventWorkActivityLabel, eventWorkAreaLabel, renderFuelEventTable, eventGaugeIncrease, assetDieselBeforeFillFormula };`;
   const output = ts.transpileModule(helperSource, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -336,4 +336,47 @@ test('partial-only and unknown-unit history never fabricate consumption', () => 
   assert.deepEqual(helpers.calculateFuelConsumption(consumptionEvents([{ assetFuelPercentAfter: 75 }, { assetFuelPercentAfter: 80 }])), []);
   assert.deepEqual(helpers.calculateFuelConsumption(consumptionEvents([{ assetUsageMetric: '' }, { assetUsageMetric: '' }])), []);
   assert.deepEqual(helpers.calculateFuelConsumption([]), []);
+});
+
+test('asset rates include partial purchases and only fully priced intervals contribute to cost', () => {
+  const {metrics,issues} = helpers.fuelAssetInsights(consumptionEvents([
+    {totalAmount: 999}, {assetFuelPercentAfter: 60, litres: 5, totalAmount:100},
+    {litres:15, totalAmount:300}, {totalAmount:null}, {totalAmount:200}, {litres:12, totalAmount:240},
+  ]).reverse());
+  const [km] = metrics;
+  assert.equal(km.rate,12);
+  assert.equal(km.baseline,10);
+  assert.equal(km.high,true);
+  assert.equal(km.cost,840/400);
+  assert.equal(km.priced,3);
+  assert.deepEqual(km.trend,[10,10,10,12]);
+  assert.match(issues.join(' '),/missing or zero/);
+});
+
+test('hourly rates require sufficient history for an alert and exclude invalid gaps', () => {
+  const events = consumptionEvents([{}, {assetUsageReading:null}, {}, {litres:500,totalAmount:10000},
+    {assetFuelPercentAfter:75}]).map(e => ({...e,assetUsageMetric:'hours'}));
+  const {metrics:[hours],issues} = helpers.fuelAssetInsights(events);
+  assert.equal(hours.rate,5);
+  assert.equal(hours.cost,100);
+  assert.equal(hours.high,false);
+  assert.equal(hours.baseline,null);
+  assert.match(issues.join(' '),/kilometres or hours/);
+  assert.match(issues.join(' '),/Partial fills/);
+  assert.match(helpers.fuelAssetInsights(events.slice(0,2)).issues.join(' '), /Two full tanks/);
+});
+
+test('price warnings compare only earlier completed purchases of the same grade within 90 days', () => {
+  const source = read('lib/fuel-price.ts');
+  const target = {};
+  new Function('exports', ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(target);
+  const current = {id:'now',fuelType:'Diesel 50ppm',documentDate:'2026-12-23',documentTime:'10:00',litres:10,totalAmount:230};
+  const prior = [210,190,200].map((totalAmount,i)=>({...current,id:String(i),documentDate:'2026-12-20',totalAmount}));
+  const warn = target.fuelPriceWarning;
+  assert.match(warn(current,prior),/15%.*20.00/);
+  assert.equal(warn({...current,totalAmount:229},prior),null);
+  for (const patch of [{fuelType:'Diesel 10ppm'}, {recordStatus:'voided'}, {reviewRequired:true}, {documentDate:'2026-12-24'},
+    {documentDate:'2026-02-01'}, {documentDate:current.documentDate,documentTime:''}, {id:current.id}]) {
+    assert.equal(warn(current,[prior[0],prior[1],{...prior[2],...patch}]),null);
+  }
 });

@@ -200,6 +200,7 @@ function friendlyCaptureError(message: string): string {
     CAPTURE_FUEL_WORK_AREA_REQUIRED: "Enter the location, route or work area.",
     CAPTURE_FUEL_LEVELS_REQUIRED: "Enter both fuel levels from 0 to 100%. The final level must be at least the starting level.",
     CAPTURE_FUEL_USAGE_REQUIRED: "Enter the asset usage reading or choose N/A.",
+    CAPTURE_FUEL_DUPLICATE: "Possible duplicate fuel slip. Check the supplier reference, asset, date, litres and total before posting.",
     CAPTURE_FUEL_FIELDS_INCOMPLETE: "Complete the required fuel fields or choose N/A where available.",
     CAPTURE_USAGE_READING_REQUIRED: "Enter the document usage reading before updating the Asset Register.",
     CAPTURE_USAGE_METRIC_MISMATCH: "The document usage unit does not match this asset's saved unit.",
@@ -413,6 +414,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           ? existing : await saveAdminDraft(existing, draft, actor);
         const target = draftMatch(saved, draft);
         const finalized = await finalizeCaptureRequestForAdmin(requestId, actor, {
+          confirmDuplicate: body.confirmDuplicate === true,
           expectedVersion: saved.version,
           expectedTarget: {
             ownerUserId: target.ownerUserId,
@@ -433,6 +435,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         const target = draftMatch(saved, draft);
         const finalized = await finalizeCaptureRequestForAdmin(requestId, actor, {
           ownerApprovalOverrideReason: note,
+          confirmDuplicate: body.confirmDuplicate === true,
           expectedVersion: saved.version,
           expectedTarget: {
             ownerUserId: target.ownerUserId,

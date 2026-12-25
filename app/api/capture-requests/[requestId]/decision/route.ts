@@ -268,7 +268,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       });
     }
 
-    const finalized = await approveCaptureRequestForOwner(requestId, actor);
+    const finalized = await approveCaptureRequestForOwner(requestId, actor,
+      body?.confirmDuplicate === true ? Number(body.version) : undefined);
     const detail = await getCaptureRequestDetail(finalized.request.id);
     return NextResponse.json({
       ok: true,
@@ -280,6 +281,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         : 'The verified fuel slip was added to your Fuel Ledger.',
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'CAPTURE_FUEL_DUPLICATE') {
+      return NextResponse.json({ ok: false, duplicate: true, error: 'Possible duplicate fuel slip. Check the reference, date, litres and total.' }, {status: 409});
+    }
     return captureDecisionError(error);
   }
 }

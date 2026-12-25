@@ -91,6 +91,8 @@ export default function Page() { const [checklist,setChecklist]=useState(false);
     assert.equal(await page.$eval('footer button:last-child',e=>e.disabled),true);
     await click('Oil filter');await setName('Primary oil filter');await click('Save changes');await page.waitForSelector('[role=alert]');assert.equal(parts[0].name,'Oil filter');
     await click('Cancel');await click('Oil filter');await setName('Primary oil filter');await click('Save changes');await page.waitForFunction(()=>document.body.innerText.includes('Part updated.'));assert.equal(parts[0].name,'Primary oil filter');assert.equal(parts[0].partNumber,'001-ABC');
+    // The update notice appears before the refreshed saved-parts table is ready.
+    await page.waitForSelector('button[aria-label="Delete Primary oil filter"]:enabled', {visible:true});
     await page.click('button[aria-label="Delete Primary oil filter"]');await click('Cancel');assert.equal(parts.length,1);
     await page.click('button[aria-label="Delete Primary oil filter"]');await click('Delete');await page.waitForFunction(()=>document.body.innerText.includes('No parts added yet'));assert.equal(parts.length,0);
     assert.equal(await page.$('[role=dialog] input[type=search]'),null);

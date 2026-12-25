@@ -661,6 +661,13 @@ test('bulk slips match owner serials, roll back all costs and replay once', asyn
     const result = (await db.query('select asset_register_item_id, total_amount::int as amount, work_area_text from fuel_slips')).rows[0];
     assert.deepEqual(result, {asset_register_item_id:asset,amount:2150,work_area_text:'Barn'});
     await assert.rejects(save([slip], 'bbbbbbbb-aaaa-4aaa-aaaa-aaaaaaaaaaaa'), /matches/);
+    const manual = {...assetSlip, assetId:asset, supplierName:'Garage', slipNumber:'01-23', workAreaText:'Farm'};
+    await assert.rejects(api.saveFuelSlipTransaction('owner',manual), /Possible duplicate/);
+    await assert.rejects(api.saveFuelSlipTransaction('owner',manual,{},'scan_pin'), /Possible duplicate/);
+    const existing = (await db.query('select id from fuel_slips')).rows[0].id;
+    assert.equal(await api.possibleFuelDuplicate('owner',manual,existing),false);
+    assert.equal(await api.possibleFuelDuplicate('another',manual),false);
+    assert.deepEqual(await counts(), {slips:1, costs:1});
     const batch = [2,3].map(n => ({...slip, litres:String(n), slipNumber:'QA-'+n, time:'10:0'+n}));
     const key = 'eeeeeeee-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
     await save(batch, key);

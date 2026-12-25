@@ -32,7 +32,8 @@ import { useDealerAppRoot } from '../../lib/use-dealer-app-root';
 import DealerNav from '../dealer/dealer-nav';
 import OwnerAppNav from '../owner-app/owner-app-nav';
 
-import { useBasicModelSearch } from './useBasicModelSearch';
+import type { BasicIdentity } from '../../lib/basic-search-terms';
+import { basicSelection, useBasicModelSearch } from './useBasicModelSearch';
 import { basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
@@ -1864,6 +1865,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const [basicFamilyExtraReplacementPrice, setBasicFamilyExtraReplacementPrice] = useState('');
   const [families, setFamilies] = useState<EquipmentFamilyRecord[]>([]);
   const [familiesLoading, setFamiliesLoading] = useState(false);
+  const pendingBasicIdentity = useRef<BasicIdentity | undefined>(undefined);
   const [familySearch, setFamilySearch] = useState('');
   const [equipmentDropdownOpen, setEquipmentDropdownOpen] = useState(false);
   const [familyKey, setFamilyKey] = useState('');
@@ -3044,6 +3046,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     let ignore = false;
 
     setFamilies([]);
+    pendingBasicIdentity.current = undefined;
     setFamilyKey('');
     setMotorSubtypeValue('');
     setMotorSubtypeDropdownOpen(false);
@@ -3153,7 +3156,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       setBrands([]);
       setBrandsLoading(false);
       setBrandSlug(UNKNOWN_BRAND_SLUG);
-      setUnlistedBrandName('');
+      const suggestion = pendingBasicIdentity.current;
+      pendingBasicIdentity.current = undefined;
+      setUnlistedBrandName(suggestion?.brand ?? '');
       setModelQuery('');
       setModelDropdownOpen(false);
       setModelId('');
@@ -3166,7 +3171,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       setGenericModelLookupKey('');
       setGenericModelsFullyLoadedKey('');
       clearGenericModelSelection({ clearManual: true, clearPrefilledSpecs: true });
-      setTypedModelName('');
+      setTypedModelName(suggestion?.model ?? '');
+      if (suggestion?.model) setGenericModelMode('manual');
       setYear(String(CURRENT_YEAR));
       setMeterUnitOverride(null);
       setUsageAmount('');
@@ -5958,7 +5964,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return null;
   }
 
-  function handleFamilySelection(nextFamilyKey: string) {
+  function handleFamilySelection(nextFamilyKey: string, suggestion?: BasicIdentity) {
     if (!nextFamilyKey) return;
 
     setFamilyKey(nextFamilyKey);
@@ -5984,6 +5990,14 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     setBrandSlug(basicEstimateActive ? UNKNOWN_BRAND_SLUG : '');
     setUnlistedBrandName('');
     if (basicEstimateActive) {
+      // A changed family runs the reset effect above. Re-selecting the same
+      // family does not, so apply the suggestion directly in that case.
+      pendingBasicIdentity.current = nextFamilyKey !== familyKey ? suggestion : undefined;
+      if (suggestion && nextFamilyKey === familyKey) {
+        setUnlistedBrandName(suggestion.brand);
+        setTypedModelName(suggestion.model);
+        if (suggestion.model) setGenericModelMode('manual');
+      }
       setFlowMode('generic_specs');
       setBasicSpecLevel('');
       setBasicExtraChoice('');
@@ -6447,7 +6461,11 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                       data-family-aliases={family.basicType?.aliases.join('|')}
                       data-family-sector={family.basicType ? family.sectorLabel : undefined}
                       data-family-group={family.basicCatalogue?.groupLabel ?? ''}
-                      onClick={() => handleFamilySelection(family.optionId ?? family.familyKey)}
+                      onClick={event => handleFamilySelection(
+                        family.optionId ?? family.familyKey,
+                        compactAppMode ? modelSearch.suggestion(family.familyKey, family.basicType?.brands)
+                          : basicSelection.get(event.currentTarget),
+                      )}
                     >
                       <span>
                         {family.basicType?.label ?? family.familyLabel}

@@ -1,4 +1,4 @@
-import { createBasicModelSearch } from '../lib/basic-model-search.ts';
+import { createBasicModelLookup, createBasicModelSearch } from '../lib/basic-model-search.ts';
 import { basicBrandLookup } from '../lib/basic-brand-search.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -225,4 +225,58 @@ test('model names, aliases and numbers stay with their own brand and classificat
   assert.deepEqual(motor('Ranger Everest'), []);
   assert.deepEqual(find('Ranger', new Set()), []);
   assert.equal(find('bakkie', new Set(motor('Ranger'))).length, 3);
+});
+
+test('tractor specifications narrow and order candidates without assuming a price band', () => {
+  const lookup = createBasicModelLookup('agricultural', [
+    { family: 'tractors', brand: 'John Deere', model: '6155R', names: ['6155R'], power: 114, types: ['field'] },
+    { family: 'tractors', brand: 'Massey Ferguson', model: 'MF 240', names: ['240'], power: 36, types: ['field'] },
+    { family: 'tractors', brand: 'John Deere', model: '5090GN', names: ['5090GN'], power: 66, types: ['orchard'] },
+  ]);
+  for (const term of ['6155R', 'John Deer 6155R', 'JohnDeere 6155 R']) {
+    const result = lookup(term);
+    assert.deepEqual(result.families.slice(1), ['big_field_tractor', 'small_field_tractor']);
+    assert.deepEqual(result.identities.big_field_tractor, { brand: 'John Deere', model: '6155R' });
+  }
+  assert.equal(lookup('Massey Fergusen 240').families[1], 'small_field_tractor');
+  assert.deepEqual(lookup('5090GN').families.slice(1), ['orchard_vineyard_tractor']);
+  assert.deepEqual(lookup('6156R').families, []);
+  assert.equal(lookup('John Deere 615').identities.big_field_tractor.model, '');
+});
+
+test('cab, configuration and fuel distinguish records and ambiguous names remain manual', () => {
+  const lookup = createBasicModelLookup('motor', [
+    { family: 'bakkies_ldvs', brand: 'Ford', model: 'Ranger', names: ['Ranger'], types: ['single_cab','double_cab'] },
+    { family: 'bakkies_ldvs', brand: 'Toyota', model: 'Hilux', names: ['Hilux 2.8 GD-6'], types: ['double_cab'] },
+    { family: 'cars_suvs', brand: 'A', model: 'Series 10', names: ['Series 10'], types: ['suv'] },
+    { family: 'cars_suvs', brand: 'B', model: 'Series 10', names: ['Series 10'], types: ['suv'] },
+  ]);
+  assert.deepEqual(lookup('Ford Ranger Double Cab').families.slice(1), ['double_cab_bakkie']);
+  assert.deepEqual(lookup('Ford Ranger enkelkajuit').identities.single_cab_bakkie, {brand:'Ford',model:'Ranger'});
+  assert.deepEqual(lookup('Toyota Hilux GD6').families, lookup('Toyota Hilux GD-6').families);
+  assert.equal(lookup('Toyota Hilux GD6').identities.double_cab_bakkie.model, 'Hilux');
+  assert.deepEqual(lookup('Series 10').identities, {});
+  assert.deepEqual(lookup('Toyota Ranger').families, []);
+  assert.deepEqual(lookup('Ford Rangre').families.slice(1), ['single_cab_bakkie','double_cab_bakkie']);
+  for (const [sector,family,type,target] of [
+    ['construction','excavators','tracked','tracked_excavator'],
+    ['industrial','forklifts','diesel','diesel_counterbalance_forklift'],
+  ]) {
+    const find = createBasicModelLookup(sector,[{family,brand:'Example',model:'AB-123',names:['AB 123'],types:[type]}]);
+    assert.deepEqual(find('AB123').families.slice(1), [target]);
+    assert.deepEqual(find('Example AB-123').identities[target], {brand:'Example',model:'AB-123'});
+  }
+});
+
+test('brand relevance, tolerant terms and model rank preserve plain browsing', () => {
+  const rows = families.filter(row => row.sectorKey === 'agricultural');
+  const find = createBasicPickerSearch(rows, row => ({ ...row.basicType, familyKey:row.familyKey, brands:['John Deere','Massey Ferguson'] }));
+  for (const term of ['John Deere', 'JohnDeere', 'John Deer', 'Massey Fergusen']) {
+    const matches = find(term);
+    assert.ok(matches.slice(0,5).every(match => match.label.startsWith('Tractor - ')),term);
+    assert.match(matches[5].label,/Harvester/);
+  }
+  assert.equal(find('tracotr')[0].label.startsWith('Tractor'), true);
+  assert.equal(find('John Deere 6155R',new Set(['big_field_tractor','small_field_tractor']))[0].label,'Tractor - Large');
+  assert.equal(find('')[0].label, 'Aartappelgrawer');
 });

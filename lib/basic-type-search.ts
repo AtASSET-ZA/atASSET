@@ -1,3 +1,5 @@
+import { brandResolver, cleanTerm, nearWord } from './basic-search-terms.ts';
+
 export type BasicType = {
   label: string;
   aliases: string[];
@@ -80,15 +82,35 @@ export function basicCardDescription(title: string, english: string, category: s
   return [english, category, sector].find(text => text && normalise(text) !== normalise(title)) || 'Asset type';
 }
 
+// Keep normal browsing alphabetical. For broad brand queries start with the
+// most relevant equipment groups, using the original order to break ties.
+const priorities = [
+  /^(compact|orchard_vineyard|small_field|big_field|articulated)_tractor$/, /_harvester$/,
+  /_planter$/, /_sprayer$/, /_baler$|^baler_wrapper$/,
+  /_bakkie$/, /^(suv_crossover|hatchback|sedan_fastback)$/, /_van$/, /^truck_tractor$/,
+  /_excavator$/, /^backhoe_loader$/, /_loader$/, /^motor_grader$/, /_dump_truck$/,
+  /_forklift$/, /_generator(_set)?$/, /_air_compressor$/, /_pump$/,
+];
+
+function priority(key: string) {
+  const rank = priorities.findIndex(pattern => pattern.test(key));
+  return rank < 0 ? priorities.length : rank;
+}
+
 // Browse curated names, but search the full vocabulary and return one card per family.
 export function createBasicPickerSearch<T>(
   options: T[],
   describe: (option: T) => BasicType & { group?: string },
 ) {
   const byFamily = createBasicTypeSearch(options, describe);
+  const resolve = brandResolver(options.flatMap(option => describe(option).brands ?? []));
+  const vocabulary = new Set<string>();
   const searchOnly = new Map<T, Set<string>>();
   const choices = options.flatMap(option => {
     const { label, aliases, displayAliases = [] } = describe(option);
+    for (const phrase of [label, ...aliases]) {
+      for (const word of normalise(phrase).split(' ')) vocabulary.add(word);
+    }
     const hidden = new Set(aliases.map(normalise));
     for (const name of displayAliases) hidden.delete(normalise(name));
     searchOnly.set(option, hidden);
@@ -107,13 +129,27 @@ export function createBasicPickerSearch<T>(
         titles.set(row.option, row.label);
       }
     }
-    const results = byFamily(query);
+    const { brand, rest } = resolve(query);
+    const resolved = [brand, rest].join(' ').trim();
+    let results = byFamily(query);
+    if (!results.length && brand) results = byFamily(resolved);
+    if (!results.length && !modelFamilies?.size && rest) {
+      const corrected = rest.split(' ').map(word => {
+        if (word.length < 5 || vocabulary.has(word)) return word;
+        const alternatives = [...vocabulary].filter(candidate => nearWord(word, candidate));
+        return alternatives.length === 1 ? alternatives[0] : word;
+      }).join(' ');
+      if (corrected !== rest) results = byFamily(brand + ' ' + corrected);
+    }
+    if (brand && !rest) {
+      results.sort((a, b) => priority(describe(a).familyKey ?? '') - priority(describe(b).familyKey ?? ''));
+    }
     if (modelFamilies?.size) {
       const seen = new Set(results);
-      for (const option of byFamily('')) {
-        const key = describe(option).familyKey;
-        if (key && modelFamilies.has(key) && !seen.has(option)) results.push(option);
-      }
+      const ranked = new Map([...modelFamilies].map((key, i) => [key, i]));
+      const rank = (option: T) => ranked.get(describe(option).familyKey ?? '') ?? Infinity;
+      const matches = byFamily('').filter(option => !seen.has(option) && rank(option) < Infinity);
+      results.push(...matches.sort((a, b) => rank(a) - rank(b)));
     }
     return results.map(option => ({
       option, label: titles.get(option) ?? describe(option).label,

@@ -2,8 +2,16 @@
 
 import { useEffect, useState } from 'react';
 
+import { brandResolver, type BasicIdentity } from '../../lib/basic-search-terms';
+
+type Identities = Record<string, BasicIdentity>;
+
+// The website dialog forwards clicks to the original option button. Only
+// associate the suggested identity for the lifetime of that click.
+export const basicSelection = new WeakMap<HTMLButtonElement, BasicIdentity>();
+
 const empty = new Set<string>();
-type Result = { key: string; families: Set<string>; failed: boolean };
+type Result = { key: string; families: Set<string>; identities?: Identities; failed: boolean };
 
 export function useBasicModelSearch(sector: string | undefined, input: string) {
   const [result, setResult] = useState<Result>();
@@ -18,8 +26,8 @@ export function useBasicModelSearch(sector: string | undefined, input: string) {
       try {
         const response = await fetch('/api/basic-model-search?' + key, { signal: controller.signal });
         if (!response.ok) throw new Error('Model lookup failed');
-        const data: { families: string[] } = await response.json();
-        if (!controller.signal.aborted) setResult({ key, families: new Set(data.families), failed: false });
+        const data: { families: string[]; identities?: Identities } = await response.json();
+        if (!controller.signal.aborted) setResult({ key, families: new Set(data.families), identities: data.identities, failed: false });
       } catch {
         if (!controller.signal.aborted) setResult({ key, families: empty, failed: true });
       }
@@ -31,6 +39,13 @@ export function useBasicModelSearch(sector: string | undefined, input: string) {
   }, [key]);
 
   return {
+    suggestion(family: string, brands: string[] = []): BasicIdentity | undefined {
+      if (!sector || !q) return;
+      const identity = result?.key === key ? result.identities?.[family] : undefined;
+      if (identity?.brand) return identity;
+      const { brand } = brandResolver(brands)(q);
+      return brand ? { brand, model: '' } : undefined;
+    },
     families: result?.key === key ? result.families : empty,
     message: key && result?.key !== key ? 'Searching models…'
       : result?.key === key && result.failed ? 'Model search unavailable. Try the brand or asset type.' : '',

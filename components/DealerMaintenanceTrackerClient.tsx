@@ -1447,8 +1447,8 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       <p className={styles.ownerName}>{asset.ownerName}</p>
                       {record && <p className={owner.ledgerMeta}>
                         <strong>{record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</strong>
-                        {isCompletedCard ? ' · Completed by ' + (record.completedBy || 'Not recorded') :
-                          record.assignedName ? ' · Assigned to ' + record.assignedName : ' · Unassigned'}
+                        {!isOpen && !historyAsset && (isCompletedCard ? (record.completedBy ? ' · Completed by ' + record.completedBy : ' · Technician not recorded') :
+                          record.assignedName ? ' · Assigned to ' + record.assignedName : ' · Unassigned')}
                       </p>}
                       <p className={owner.ledgerMeta}>{[String(asset.usageMetric) !== 'none' && 'Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
                       <div className={owner.ledgerBadges}>
@@ -1497,7 +1497,9 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         <div><dt>Work</dt><dd>{record?.title || asset.statusLabel}</dd></div>
                       </dl>
                       <dl className={owner.ledgerDetailGroup}>
-                        <div><dt>{isCompletedCard ? 'Completed by' : 'Assigned to'}</dt><dd>{isCompletedCard ? record?.completedBy || '—' : record?.assignedName || 'Unassigned'}</dd></div>
+                        {!(isCompletedCard && record?.completedBy && record.completedNotes?.split('\n').some(line =>
+                          line.trim().toLowerCase() === ('Mechanic: ' + record.completedBy).toLowerCase())) &&
+                          <div><dt>{isCompletedCard ? 'Completed by' : 'Assigned to'}</dt><dd>{isCompletedCard ? record?.completedBy || '—' : record?.assignedName || 'Unassigned'}</dd></div>}
                         <div><dt>Notes</dt><dd>{record?.completedNotes ? completionText(record.completedNotes) : record?.notes || '—'}</dd></div>
                       </dl>
                       <dl className={owner.ledgerDetailGroup}>

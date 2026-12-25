@@ -243,7 +243,7 @@ test('task links limit PIN access to one live assignment and isolate sample clic
  x.record.assetMeta='Year: 2022 • Usage: 1 450 hours • Condition: Good';
  await x.api.sendAssetEmailBatch();
  assert.match(x.sent[0].html,/View details/);
- assert.match(x.sent[0].html,/asset-cube.png/);
+ assert.match(x.sent[0].html,/maintenance[/]photo[.]png/);
  assert.ok(x.sent[0].html.includes(x.record.assetMeta));
  const key=x.sent[0].html.match(/maintenance-reminder\/(task-[0-9a-f-]+)/)[1];
  await x.pg.exec("CREATE TABLE account_profiles(user_id text,scan_pin_updated_at timestamptz,scan_pin_enabled boolean,scan_pin_hash text); INSERT INTO account_profiles VALUES('owner',now(),true,'hash-1256')");
@@ -316,12 +316,12 @@ test('task links limit PIN access to one live assignment and isolate sample clic
  assert.equal(writes,1);
 }));
 
-test('all five preview cards use the cube even if a sample photo is supplied',()=>{
+test('all five preview cards use the photo placeholder even if a sample photo is supplied',()=>{
  const {maintenanceMailCard}=load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')});
  const input={record:{assetTitle:'John Deere',assetMeta:'Year: 2022 • Usage: 5 275 hours • Condition: Good',usageMetric:'hours',completedUsage:5275},name:'Kuyler',actor:'Your dealer',origin:'https://example.test',url:'https://example.test/task',photo:'https://example.test/tractor.jpg'};
  for(const stage of ['assigned','soon','due','overdue','completed']){
   const {html}=maintenanceMailCard({...input,stage,preview:true});
-  assert.ok(html.includes('asset-cube.png')&&html.includes('mail-'+stage+'.png'));
+  assert.ok(html.includes('maintenance/photo.png')&&html.includes('mail-'+stage+'.png'));
   assert.ok(html.includes('Montserrat')&&html.includes(input.record.assetMeta));
   assert.ok(html.includes(['due','overdue'].includes(stage)?'Record service':'View details'));
   assert.doesNotMatch(html,/tractor.jpg/);
@@ -329,7 +329,7 @@ test('all five preview cards use the cube even if a sample photo is supplied',()
  const real=maintenanceMailCard({...input,stage:'completed'});
  assert.match(real.html,/tractor.jpg/);
  assert.match(real.text,/The service was completed by Your dealer/);
- assert.doesNotMatch(real.html,/asset-cube.png/);
+ assert.doesNotMatch(real.html,/maintenance[/]photo[.]png/);
 });
 
 test('job PIN only reaches the intended message body and preference controls are independent',()=>scenario(async x=>{
@@ -367,7 +367,7 @@ test('service and checkup actions, sharing and optional PIN follow the stage',()
      assert.equal(body.includes(word),stage!=='completed');
    }
    assert.ok(html.includes('/brand/atasset-wordmark.png'));
-   for(const icon of ['whatsapp','qr','copy','lock'])assert.equal(html.includes('mail-'+icon+'.png'),stage!=='completed');
+   for(const icon of ['mail-whatsapp','maintenance/qr','maintenance/copy','mail-lock'])assert.equal(html.includes(icon+'.png'),stage!=='completed');
    for(const mode of ['qr','copy'])assert.equal(html.includes('?share='+mode+'&amp;work='+maintenanceType),stage!=='completed');
    assert.doesNotMatch(maintenanceMailCard(input).html,/Temporary PIN/);
  }
@@ -480,3 +480,30 @@ for(const maintenanceType of ['service','checkup']){
   assert.match(x.sent[2].text,/120 (km|machine hours) overdue/);
  }));
 }
+
+for(const work of ['service','checkup'])test(work+' preference switches save together and reject stale changes',()=>scenario(async x=>{
+ Object.assign(x.record,{maintenanceType:work,assetTitle:'Tractor <A>'});
+ await x.api.sendAssetEmailBatch();
+ const token=x.sent[0].text.match(/maintenance-email-preferences\/([a-f0-9]{64})/)[1];
+ const route=load('app/maintenance-email-preferences/[token]/route.ts',{
+   'next/server':{NextResponse:Response},'../../../lib/maintenance-email-preferences':x.prefs,
+   '../../../lib/email-brand':load('lib/email-brand.ts'),'../../../lib/email':{getSiteOrigin:()=> 'https://example.test'}
+ });
+ const ctx={params:{token}};
+ const html=await (await route.GET({},ctx)).text();
+ assert.ok(html.includes('This '+work)&&html.includes('Tractor &lt;A&gt;'));
+ assert.equal(html.match(/role="switch"/g).length,3);
+ assert.equal(x.sent[0].html.match(/<a [^>]*white-space:nowrap/g).length,4);
+ const save=(original,selected)=>route.POST(new Request('https://example.test/preferences',{
+   method:'POST',headers:{origin:'https://example.test'},body:new URLSearchParams([['original',original],...selected.map(v=>['receive',v])])
+ }),ctx);
+ assert.equal((await save('111',['0'])).status,200);
+ const states=async()=> (await x.prefs.reminderSettings(token)).map(s=>s.enabled);
+ assert.deepEqual(await states(),[true,false,false]);
+ assert.equal((await save('111',['0','1','2'])).status,409);
+ assert.deepEqual(await states(),[true,false,false]);
+ assert.equal((await save('100',[])).status,200);
+ assert.deepEqual(await states(),[false,false,false]);
+ assert.equal((await save('000',['0','1','2'])).status,200);
+ assert.deepEqual(await states(),[true,true,true]);
+}));

@@ -29,7 +29,8 @@ export function maintenanceMailCard(input:{
  const meterGap=r.remainingUsage ?? (r.dueUsage!=null && r.currentUsage!=null ? Math.round((r.dueUsage-r.currentUsage)*100)/100 : null);
  const lateDate=r.daysUntilDue!=null && r.daysUntilDue<0;
  const stage=input.stage==='due' && r.computedStatus==='overdue'?'overdue':input.stage;
- const [defaultBadge,accent,tint,line]=palette[stage];
+ const [defaultBadge,accent,tint,badgeLine]=palette[stage];
+ const line='#d4dedb';
  const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date'||(stage==='overdue' && lateDate)||!!r.dateLeads;
  const badge=date&&stage==='due'&&(!r.calendarLimit||r.daysUntilDue===0)?'Due today':defaultBadge;
  const work=r.maintenanceType==='checkup'?'checkup':'service';
@@ -38,9 +39,9 @@ export function maintenanceMailCard(input:{
  const primary=input.url+(!done&&view?'?view=details':'');
  const shared=input.shareUrl||input.url;
  const actions=done?[]:[
-   ['Share via WhatsApp','https://wa.me/?text='+encodeURIComponent('Open this '+work+' in atASSET: '+shared),'#126246','#ecf8f1','mail-whatsapp'],
-   ['Show QR code',shared+'?share=qr&work='+work,'#14578b','#edf6ff','mail-qr'],
-   ['Copy link',shared+'?share=copy&work='+work,'#603597','#f5efff','mail-copy']
+   ['Share via WhatsApp','https://wa.me/?text='+encodeURIComponent('Open this '+work+' in atASSET: '+shared),'mail-whatsapp'],
+   ['Show QR code',shared+'?share=qr&work='+work,'maintenance/qr'],
+   ['Copy link',shared+'?share=copy&work='+work,'maintenance/copy']
  ];
  const pin=done?'':input.pinSlot;
  const notice=pin?'Share this PIN separately. It expires when the '+work+' is complete.':'Share only with the person doing the work. A PIN or login is required.';
@@ -64,7 +65,7 @@ export function maintenanceMailCard(input:{
    :stage==='overdue'?'is '+(gap?gap+' ':'')+'overdue.':gap?'is due in '+gap+'.':'is due soon.');
  const plan=(assigned||stage==='soon') && r.triggerType==='usage' && meterGap!=null && meterGap>0 ? input.estimate : undefined;
  const planning=plan?[
-   reading(meterGap)+' remaining',
+   ...(assigned||date?[reading(meterGap)+' remaining']:[]),
    plan.countdown+' · '+formatScheduleValue(plan.date),
    ...plan.seasons.map(({name,weekly,metric})=>name+(/\bseason$/i.test(name)?'':' season')+' · '+
      weekly.toLocaleString('en-GB',{maximumFractionDigits:4}).replace(/,/g,' ')+(metric==='km'?' km':weekly===1?' hour':' hours')+' per week'),
@@ -79,7 +80,7 @@ export function maintenanceMailCard(input:{
    try{
      const candidate=new URL(input.photo,origin);
      if(candidate.protocol==='https:')photo=candidate.href;
-   }catch{ /* Keep the standard cube. */ }
+   }catch{ /* Use the missing photo tile. */ }
  }
  const footer=input.preview?'Test email · Changes won’t affect your assets.':done?'This update is for your maintenance records.':assigned?'You received this email because this '+work+' was assigned to you.':'You received this reminder for a scheduled '+work+'.';
  const links=input.preferenceUrl?[['Manage email preferences',input.preferenceUrl]]:[];
@@ -90,8 +91,8 @@ export function maintenanceMailCard(input:{
  const icon=(file:string,size:number)=>
    `<img alt="" src="${escape(origin)}/brand/${file}.png" width="${size}" height="${size}" style="vertical-align:middle;border:0">`;
  const image=photo
-   ? `<img alt="Asset" width="96" src="${escape(photo)}" style="display:block;width:96px;border-radius:12px">`
-   : `<table role="presentation" width="88" cellspacing="0" cellpadding="0"><tr><td align="center" width="86" height="86" bgcolor="#e1f6ed" style="border:1px solid #408e71;border-radius:14px">${icon('asset-cube',50)}</td></tr></table>`;
+   ? `<img alt="Asset" width="96" src="${escape(photo)}" style="display:block;width:96px;height:96px;object-fit:cover;border-radius:12px">`
+   : `<table role="presentation" width="88" cellspacing="0" cellpadding="0"><tr><td align="center" width="86" height="86" bgcolor="#f0f2f3" style="border:1px solid #dee4e3;border-radius:14px">${icon('maintenance/photo',46)}</td></tr></table>`;
  const metric=([label,value]:string[],second=false)=>`
    <td class="metric" width="50%" valign="top" style="padding:${second?'0 0 0 18px;border-left:1px solid '+line:'0 12px 0 0'};font:500 15px/22px ${font};color:#41534d">
      ${escape(label)}<br><strong style="font-size:18px;line-height:28px;font-weight:800;color:${second?accent:'#103b30'}">${escape(value)}</strong>
@@ -99,23 +100,23 @@ export function maintenanceMailCard(input:{
  const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
  <style>
  @font-face{font-family:Montserrat;src:url('${escape(origin)}/fonts/montserrat-latin.woff') format('woff');font-weight:100 900;font-display:swap}
- @media only screen and (max-width:600px){
+ @media only screen and (max-width:680px){
    .edge{padding:8px!important}.pad{padding:18px 14px!important}.title{font-size:27px!important;line-height:33px!important}
    .stack,.metric{display:block!important;width:100%!important;box-sizing:border-box}
    .name{padding:12px 0 0!important;font-size:14px!important;letter-spacing:-.2px}.card{padding:12px!important}.name strong{font-size:21px!important}.metric{border-left:0!important;padding:6px 0!important}
    .logo{width:98px!important}.badge{padding:6px 9px!important;font-size:12px!important}
  }
  </style></head>
- <body style="margin:0;background:#edf5f2;font-family:${font};color:#103b30">
- <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf5f2"><tr><td align="center" class="edge" style="padding:26px 12px">
+ <body style="margin:0;background:#f3f6f6;font-family:${font};color:#103b30">
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f3f6f6"><tr><td align="center" class="edge" style="padding:26px 12px">
  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:696px;border:1px solid #d5dfda;border-radius:22px">
  <tr><td class="pad" style="padding:30px;font:500 17px/26px ${font};color:#192c25;overflow-wrap:anywhere">
  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
  <td><img class="logo" width="148" src="${escape(origin)}/brand/atasset-wordmark.png" alt="atASSET" style="display:block;border:0"></td>
- <td align="right"><span class="badge" style="display:inline-block;white-space:nowrap;padding:8px 14px;font:700 15px/22px ${font};border-radius:24px;background:${tint};color:${accent};border:1px solid ${line}">${icon('mail-'+stage,20)}&nbsp; ${badge}</span></td></tr></table>
+ <td align="right"><span class="badge" style="display:inline-block;white-space:nowrap;padding:8px 14px;font:700 15px/22px ${font};border-radius:24px;background:${tint};color:${accent};border:1px solid ${badgeLine}">${icon('mail-'+stage,20)}&nbsp; ${badge}</span></td></tr></table>
  <h1 class="title" style="color:#093b2e;font:800 38px/45px ${font};letter-spacing:-1px;margin:22px 0 12px">${title}</h1>
  <p style="margin:0 0 22px"><strong style="font-size:19px;font-weight:750">${escape(greeting)}</strong><br>${escape(intro)}<strong style="color:${accent};font-weight:800;display:inline-block">${escape(detail)}</strong></p>
- <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="${tint}" style="border:1px solid ${line};border-radius:16px">
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="border:1px solid ${line};border-radius:16px">
  <tr><td class="card" style="padding:18px">
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
  <td class="stack" width="${photo?96:88}" valign="middle">${image}</td>
@@ -126,19 +127,22 @@ export function maintenanceMailCard(input:{
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border-top:1px solid ${line}">
  <tr><td colspan="2" height="14"></td></tr><tr>${metric(fields[0])}${metric(fields[1],true)}</tr></table>
  </td></tr></table>
- ${planning.length?`<div style="margin-top:14px;padding:16px;background:#f1f8f5;border:1px solid #bad8ca;border-radius:12px;color:#173e32">
- ${planning.map((line,i)=>i===1?'<strong>'+escape(line)+'</strong>':escape(line)).join('<br>')}</div>`:''}
- <a href="${url}" style="display:block;text-decoration:none;background:#05623e;border-radius:12px;text-align:center;color:white;font:750 19px/28px ${font};padding:15px 0;margin-top:20px">${icon(view||work==='checkup'?'mail-view':'mail-service',24)} &nbsp;${action}&nbsp; ${icon('mail-arrow',22)}</a>
+ ${planning.length?`<table role="presentation" cellspacing="0" cellpadding="0" width="100%" style="margin-top:14px;background:#f1f8f5;border:1px solid #bad8ca;border-radius:12px;color:#173e32;font:500 16px/24px ${font}"><tr>
+ <td width="38" style="padding:12px">${icon('maintenance/calendar',34)}</td>
+ <td style="border-left:1px solid #cddfd7;padding:12px">
+ ${planning.map((line,i)=>i===(assigned||date?1:0)?'<strong>'+escape(line)+'</strong>':escape(line)).join('<br>')}</td></tr></table>`:''}
+ <a href="${url}" style="display:block;white-space:nowrap;text-decoration:none;background:#05623e;border-radius:12px;text-align:center;color:white;font:700 17px/28px ${font};padding:15px 0;margin-top:20px">${icon(view||work==='checkup'?'mail-view':'mail-service',24)} &nbsp;${action}&nbsp; ${icon('mail-arrow',22)}</a>
  ${done?'':`<p style="margin:22px 0 8px;text-align:center;font-weight:750">Share this ${work}</p>
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
- ${actions.map(([label,href,color,bg,file])=>`<td class="stack" width="33%" style="padding:4px"><a href="${escape(href)}" style="display:block;padding:12px 4px;text-decoration:none;text-align:center;font:700 15px/22px ${font};color:${color};background:${bg};border:1px solid ${color};border-radius:12px">${icon(file,22)}&nbsp; ${label}</a></td>`).join('')}
+ ${actions.map(([label,href,file],i)=>`<td class="stack" width="${[39,33,28][i]}%" style="padding:4px"><a href="${escape(href)}" style="display:block;white-space:nowrap;padding:12px 2px;text-decoration:none;text-align:center;font:650 14px/22px ${font};color:#103b30;background:#fff;border:1px solid #b8c7c2;border-radius:12px">${icon(file,20)}&nbsp; ${label}</a></td>`).join('')}
  </tr></table>
- <div style="margin:14px 0 0;padding:14px;background:#eff9f4;border:1px solid #bbdfcf;border-radius:14px;text-align:center;font-size:15px;line-height:23px;color:#294d40">
+ <div style="margin:14px 0 0;padding:14px;background:#f5f7f7;border:1px solid #e4e9e7;border-radius:14px;text-align:center;font-size:15px;line-height:23px;color:#294d40">
  ${icon('mail-lock',20)}&nbsp; ${pin?`<strong style="font-size:17px">Temporary PIN</strong><br><strong style="font-size:30px;line-height:46px;letter-spacing:6px;color:#103b30">${escape(pin)}</strong><br>`:''}${notice}</div>`}
  <p style="margin:14px 0 0;font-size:14px;line-height:21px;color:#42544d;text-align:center">${footer}</p>
  ${links.map(([k,v])=>`<p style="margin:6px 0 0;text-align:center;font:600 14px/21px ${font}"><a style="color:#126246" href="${escape(v)}">${k}</a></p>`).join('')}
  </td></tr></table>
  </td></tr></table></body></html>`;
- return {subject,html,text};
+ return {subject,html,text, preferenceContext:{
+   work, asset:r.assetTitle, detail:done?'Completed on '+actual:(date?'Due on ':'Due at ')+due
+ }};
 }
-

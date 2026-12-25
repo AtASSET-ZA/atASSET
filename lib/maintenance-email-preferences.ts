@@ -47,3 +47,41 @@ export async function reminderSettings(token:string){
    ORDER BY length(p.asset_scope) DESC`,[token]);
  return result.rows as {asset_scope:string;enabled:boolean;token:string}[];
 }
+
+// Only show details already sent to this recipient, never the live asset or PIN.
+export async function reminderContext(token:string) {
+ const result=await getDb().query(`SELECT d.payload->'preferenceContext' AS context,d.payload->>'subject' AS subject
+   FROM maintenance_email_preferences j JOIN asset_email_deliveries d ON d.recipient_id=j.owner_id
+   WHERE j.token=$1 AND j.category='maintenance' AND j.asset_scope LIKE 'job:%'
+     AND d.sent_at IS NOT NULL AND (
+       (d.payload->>'recordId'=split_part(j.asset_scope,':',3) AND d.payload->>'assetId'=split_part(j.asset_scope,':',2))
+       OR d.event_key='maintenance_completed:'||split_part(j.asset_scope,':',3))
+   ORDER BY d.sent_at DESC LIMIT 1`,[token]);
+ const row=result.rows[0];
+ if(row?.context) return row.context as {work:string;asset:string;detail:string};
+ // Emails sent before the new template only have the asset name in the subject.
+ const match=/^(Service|Checkup) .*? – (.+)$/.exec(row?.subject||'');
+ return match?{work:match[1].toLowerCase(),asset:match[2],detail:''}:null;
+}
+
+// Lock in a stable order and reject stale forms rather than undoing an opt-out
+// made in another tab. Only the job recipient's maintenance scopes can change.
+export async function saveReminderSettings(token:string,original:boolean[],enabled:boolean[]){
+ if(!/^[a-f0-9]{64}$/.test(token)||original.length!==3||enabled.length!==3)return false;
+ await ensureMaintenanceEmailPreferences();
+ const result=await getDb().query(`WITH scopes AS (
+   SELECT p.token,p.enabled,CASE WHEN p.asset_scope='' THEN 3 WHEN p.asset_scope=j.asset_scope THEN 1 ELSE 2 END AS idx
+   FROM maintenance_email_preferences j JOIN maintenance_email_preferences p
+     ON p.owner_id=j.owner_id AND p.category=j.category
+     AND p.asset_scope IN (j.asset_scope,split_part(j.asset_scope,':',2),'')
+   WHERE j.token=$1 AND j.category='maintenance' AND j.asset_scope LIKE 'job:%'
+   ORDER BY p.asset_scope FOR UPDATE OF p
+ ), valid AS (
+   SELECT array_agg(enabled ORDER BY idx)=$2::boolean[] AS ok FROM scopes
+ ), changes AS (
+   UPDATE maintenance_email_preferences p SET enabled=($3::boolean[])[s.idx],updated_at=now()
+   FROM scopes s WHERE p.token=s.token AND (SELECT ok FROM valid)
+     AND s.enabled IS DISTINCT FROM ($3::boolean[])[s.idx] RETURNING p.token
+ ) SELECT ok FROM valid`,[token,original,enabled]);
+ return result.rows[0]?.ok===true;
+}

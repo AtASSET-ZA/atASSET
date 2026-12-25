@@ -98,6 +98,8 @@ export async function saveUsageChoices(client:PoolClient,owner:string,id:string,
   const config=(await client.query('SELECT * FROM public.asset_tracking_usage WHERE asset_id=$1 FOR UPDATE',[id])).rows[0];
   const average=config?.mode==='average' && config.owner_id===owner && config.metric===metric;
   const base=confirmedAssetUsage(meter);
+  if(metric==='percentage' && input.expectedWear!==undefined && input.expectedWear!==base)
+    throw Error('The recorded percentage changed. Reopen Average usage to check the remaining life.');
   const manual=input.plan;
   let daily:number,days:number[];
   if(manual===null){

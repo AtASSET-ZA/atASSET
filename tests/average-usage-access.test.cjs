@@ -59,12 +59,15 @@ test('percentage review and annual entry use life remaining instead of working d
    '../../lib/usage-forecast':rules,'./AssetAverageUsage.module.css':{default:{}}
  });
  const metric='percentage';
- const render=plan=>renderToStaticMarkup(React.createElement(OwnerForecast,{metric,used:51,settings:{suggestions:[],plan}}));
+ const render=(plan,used=51)=>renderToStaticMarkup(React.createElement(OwnerForecast,{metric,used,settings:{suggestions:[],plan}}));
  const review=render({metric,daily:10/365,days:rules.allDays,until:''});
- for(const label of ['0.83%','10%','4 yrs 11 mo','49% remaining','Edit average'])assert.ok(review.includes(label),label);
+ for(const label of ['51%','10%','4 yrs 11 mo','49% remaining','Edit average'])assert.ok(review.includes(label),label);
  assert.equal((review.match(/role="switch"/g)||[]).length,2);
- const edit=render();
- assert.match(edit,/aria-pressed="true">Year/);
- assert.match(edit,/>Month</);
- assert.doesNotMatch(edit+review,/working day|Temporary adjustment|Per week/i);
+ const edit=render(undefined,70);
+ for(const label of ['70%','30%','How many more years','Annual usage','Estimated life remaining','Apply'])assert.ok(edit.includes(label),label);
+ assert.equal((edit.match(/type="number"/g)||[]).length,1);
+ assert.doesNotMatch(edit+review,/working day|Temporary adjustment|Per week|Per month|Enter usage by|percentage of useful life used per/i);
+ assert.match(render(undefined,null),/Enter the percentage used/);
+ assert.match(render(undefined,100),/reached 100%/);
+ assert.match(render(undefined,0),/type="number"/);
 });

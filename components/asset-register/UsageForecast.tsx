@@ -19,36 +19,45 @@ function lifeLeft(used:number|null|undefined,annual:number){
 }
 
 type EditorProps={used?:number|null;metric:string;initial?:Plan;dealer?:boolean;save:(plan:Plan,reason:string)=>void;cancel:()=>void;busy:boolean};
-function PercentageEditor({used,initial,busy,save,cancel,dealer}:EditorProps){
-  const [year,setYear]=useState(true);
-  const [reason,setReason]=useState('');
-  // Keep the full rate when switching units, even when the displayed conversion rounds.
-  const [input,setInput]=useState({text:initial?String(rounded(initial.daily*365)):'',annual:(initial?.daily??0)*365});
-  const {text,annual}=input;
-  const plan={metric:'percentage',daily:annual/365,days:allDays,until:''};
+function PercentageEditor({used,initial,busy,save,cancel}:EditorProps){
+  const [edited,setEdited]=useState<string>();
+  const remaining=used==null?null:100-used;
+  if(used==null || remaining==null || remaining<=0){
+    return <div className={styles.usageEditor}>
+      <p role="status">{remaining==null?'Enter the percentage used in the Asset Register first.':'This asset has reached 100% of its useful life. Check the recorded percentage before estimating more years.'}</p>
+      <div className={styles.reviewActions}><button className={styles.secondary} type="button" disabled={busy} onClick={cancel}>Back</button></div>
+    </div>;
+  }
+  // A rounded display value must never change a previously saved rate.
+  const original=initial?remaining/(initial.daily*365):undefined;
+  const years=edited===undefined?original:Number(edited);
+  const text=edited??(original==null?'':String(Number(original.toPrecision(6))));
+  const daily=edited===undefined && initial?initial.daily:years && years>0?remaining/years/365:0;
+  const plan={metric:'percentage',daily,days:allDays,until:''};
   const valid=validPlan(plan,plan.metric);
   return <div className={styles.usageEditor}>
-    <div className={styles.editorField}>Enter usage by
-      <div className={styles.period} role="group" aria-label="Enter usage by">
-        {[false,true].map(y=><button type="button" key={String(y)} disabled={busy} aria-pressed={y===year}
-          onClick={()=>{if(y!==year){setYear(y);setInput({annual,text:text?String(rounded(annual/(y?1:12))):''});}}}>
-          {y?'Year':'Month'}</button>)}
-      </div>
+    <div className={styles.wear}>
+      <div>Useful life used<strong>{percent(used)}</strong></div>
+      <div>Useful life remaining<strong>{percent(remaining)}</strong></div>
     </div>
-    <label className={styles.editorField}>Percentage of useful life used per {year?'year':'month'}
+    <label className={styles.editorField}>How many more years do you expect to use this asset?
       <span className={styles.rateField}>
-        <input type="number" inputMode="decimal" step="any" min="0" max={100/(year?1:12)} value={text} disabled={busy}
-          onChange={e=>setInput({text:e.target.value,annual:Number(e.target.value)*(year?1:12)})}/>
-        <span aria-hidden="true">%</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1"/>
+        </svg>
+        <input type="number" inputMode="decimal" step="any" min={remaining/100} value={text} disabled={busy}
+          aria-invalid={!!text&&!valid} onChange={e=>setEdited(e.target.value)}/>
+        <span aria-hidden="true">{years===1?'year':'years'}</span>
       </span>
     </label>
-    {valid?<p aria-live="polite">Equivalent to about {percent(year?annual/12:annual)} per {year?'month':'year'}.</p>
-      :text?<p role="alert">Enter a positive rate of up to 100% per year.</p>:null}
-    {used!=null&&<div className={styles.life} aria-live="polite">Estimated life remaining <strong>{valid?lifeLeft(used,annual):'—'}</strong></div>}
-    {dealer&&<label className={styles.editorField}>Why do you recommend this rate?<input disabled={busy} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+    {!!text&&!valid&&<p role="alert">Enter at least {Number((remaining/100).toPrecision(8))} years to keep annual usage within 100%.</p>}
+    <div className={styles.life} aria-live="polite">
+      <div>Annual usage<strong>{valid?percent(daily*365)+' per year':'—'}</strong></div>
+      <div>Estimated life remaining<strong>{valid&&years?Number(years.toPrecision(6))+(years===1?' year':' years'):'—'}</strong></div>
+    </div>
     <div className={styles.reviewActions}>
       <button className={styles.secondary} type="button" disabled={busy} onClick={cancel}>Cancel</button>
-      <button className={styles.primary} type="button" disabled={busy||!valid||(dealer&&!reason.trim())} onClick={()=>save(plan,reason)}>{dealer?'Send suggestion':'Apply'}</button>
+      <button className={styles.primary} type="button" disabled={busy||!valid} onClick={()=>save(plan,'')}>Apply</button>
     </div>
   </div>;
 }
@@ -162,7 +171,7 @@ export function OwnerForecast({used,metric,rate,settings,meter,busy,register=fal
     </div>);
   if(edit || (!plan&&!automatic))return <>
     {!edit&&<>
-      <p>{quality==='Stale'?'Your readings are out of date.':rate?.unstable?'Your readings vary too much for a reliable average.':"We don't have enough readings yet."} Enter your expected usage below.</p>
+      {!percentage&&<p>{quality==='Stale'?'Your readings are out of date.':rate?.unstable?'Your readings vary too much for a reliable average.':"We don't have enough readings yet."} Enter your expected usage below.</p>}
       {suggestions}
     </>}
     <Editor used={used} key={edit?.id??'manual'} metric={metric} initial={edit?.initial} busy={busy}
@@ -180,7 +189,7 @@ export function OwnerForecast({used,metric,rate,settings,meter,busy,register=fal
   return <div className={styles.averageReview}>
     <div className={styles.tiles}>
       {percentage?<>
-        <div><span>Per month</span><strong>≈ {percent(daily*365/12)}</strong></div>
+        <div><span>Useful life used</span><strong>{used==null?'—':percent(used)}</strong></div>
         <div><span>Per year</span><strong>{percent(daily*365)}</strong></div>
         <div><span>Est. life remaining</span><strong>{lifeLeft(used,daily*365)}</strong></div>
       </>:<>
@@ -211,7 +220,7 @@ export function OwnerForecast({used,metric,rate,settings,meter,busy,register=fal
     <p className={styles.priority}><span aria-hidden="true">ⓘ</span> Actual readings always take priority.</p>
       <button className={styles.secondary} type="button" disabled={busy} onClick={back}>Back</button>
       <button className={styles.primary} type="button" disabled={busy}
-        onClick={()=>save({action:'usageChoices',metric,register:update,maintenance,plan:plan??null,
+        onClick={()=>save({action:'usageChoices',metric,expectedWear:percentage?used:undefined,register:update,maintenance,plan:plan??null,
           accepted:plan?undefined:automatic?.daily,id:acceptedId})}>{busy?'Saving…':'Save'}</button>
     </div>
   </div>;

@@ -1,4 +1,4 @@
-.panel { container: average-settings / inline-size; min-width:0; display:grid; gap:.65rem; color:var(--app-text,#153d31); font:inherit; font-weight:650; }
+.panel { container: average-settings / inline-size; min-width:0; display:grid; gap:.65rem; color:var(--app-text,#153d31); font:inherit; font-weight:550; }
 .panel h4,.panel p { margin:0; line-height:1.5; }
 .panel h4 { font-size:1.2rem; font-weight:700; }
 .panel p,.panel small { color:var(--app-text,#153d31); }
@@ -202,14 +202,14 @@
 
 .averageReview {display:grid;gap:1.35rem;min-width:0;padding:.2rem 0;}
 .basis,.reviewActions {display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;}
-.basis {justify-content:space-between;font-size:1.05rem;font-weight:700;}
+.basis {justify-content:space-between;font-size:1rem;font-weight:600;}
 .confidence {padding:.45rem .85rem;border-radius:2rem;background:var(--app-surface-soft,#e5f7ed);font-weight:750;}
 .confidence[data-level="Medium"] {border:1px solid #bb9037;}
 .tiles {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;}
-.tiles > div {display:grid;align-content:center;gap:.45rem;text-align:center;padding:1.25rem .6rem;border-radius:1rem;background:var(--app-surface-soft,#eaf8ef);border:1px solid #70b69599;font-size:1.1rem;font-weight:700;}
-.tiles strong {font-size:clamp(1.25rem,3.8cqi,2.1rem);line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere;font-weight:800;}
+.tiles > div {display:grid;align-content:center;gap:.45rem;text-align:center;padding:1.25rem .6rem;border-radius:1rem;background:var(--app-surface-soft,#eaf8ef);border:1px solid #70b69599;font-size:1rem;font-weight:600;}
+.tiles strong {font-size:clamp(1.25rem,3.2cqi,1.75rem);line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere;font-weight:700;}
 .reviewActions {justify-content:flex-end;border-top:1px solid var(--app-border,#d5dfdc);padding-top:1.1rem;}
-.panel .primary,.panel .secondary {font:inherit;font-weight:750;min-width:min(100%,10rem);padding:.9rem 1.6rem;border-radius:1rem;cursor:pointer;line-height:1.25;}
+.panel .primary,.panel .secondary {font:inherit;font-weight:700;min-width:min(100%,10rem);padding:.9rem 1.6rem;border-radius:1rem;cursor:pointer;line-height:1.25;}
 .panel .secondary {color:var(--app-text,#163a30);background:var(--app-surface-soft,#e7f1fa);border:1px solid #89b3cf;}
 .panel .primary {color:white;background:linear-gradient(#195942,#104330);border:1px solid #124b38;}
 .panel :is(.primary,.secondary):hover:not(:disabled) {filter:brightness(.96);}
@@ -226,7 +226,7 @@
   gap:1rem;
   min-width:0;
   color:var(--app-text,#153d31);
-  font-weight:700;
+  font-weight:600;
   container:usage-editor / inline-size;
 }
 .editorField { display:grid; gap:.55rem; min-width:0; }
@@ -239,7 +239,7 @@
 .rateField:focus-within {outline:3px solid #319b74;outline-offset:2px;}
 .usageEditor .rateField input[type=number] {
   flex:1; width:0; min-width:0; padding:0; border:none; box-shadow:none;
-  background:transparent; color:inherit; font:inherit; font-size:1.25rem; outline:none;
+  background:transparent; color:inherit; font:inherit; font-size:1.125rem; outline:none;
 }
 .weekdays {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5rem;}
 .weekdays button,.editorActions button {
@@ -256,7 +256,7 @@
 }
 .totals span {flex:1; padding:.15rem .7rem;}
 .totals span + span {border-left:1px solid #82aa98;}
-.totals strong {font-size:1.25rem;font-weight:800;}
+.totals strong {font-size:1.125rem;font-weight:700;}
 .season {display:flex; align-items:center; justify-content:space-between; gap:.8rem; cursor:pointer;}
 .usageEditor .season input[type=checkbox] {
   appearance:none; flex:none; width:3rem; height:1.6rem; padding:.2rem;
@@ -296,7 +296,7 @@
   color:inherit; font:inherit; background:transparent; border:0; cursor:pointer;
 }
 .panel .choice+.choice {border-top:1px solid var(--app-border,#dbe5df);}
-.choice strong {display:block;font-size:1.1rem;font-weight:800;}
+.choice strong {display:block;font-size:1rem;font-weight:700;}
 .choice strong+span {display:block; margin-top:.25rem;line-height:1.35;}
 .choiceIcon {display:grid;place-items:center;background:var(--app-surface-soft,#def4e8);border-radius:.75rem;width:3rem;height:3rem;}
 .slider {width:3.1rem;padding:.2rem;box-sizing:border-box;display:flex;background:#798783;border-radius:2rem;}
@@ -319,7 +319,7 @@
 .panel .editRate {
   padding:.55rem 1.05rem; border:1px solid #71a8d5; border-radius:.85rem;
   background:var(--app-info-soft,#e3f1ff); color:var(--app-info-text,#103a36);
-  font-weight:800; text-decoration:none; min-height:2.6rem;
+  font-weight:700; text-decoration:none; min-height:2.6rem;
 }
 .panel .editRate:hover {box-shadow:inset 0 0 0 1px #578eb8;}
 .panel .choice {padding:var(--usage-gap) 0;}
@@ -328,16 +328,24 @@
 .panel .usageEditor {gap:var(--usage-gap);}
 .panel .rateField,.panel .editorField > input {padding-block:.45rem;}
 .panel .totals {padding-block:.35rem;}
-.period {display:grid;grid-template-columns:1fr 1fr;gap:.3rem;}
-.period button {
-  cursor:pointer; font:inherit; color:inherit; padding:.75rem; border:1px solid #8db8a6;
-  background:var(--app-surface-soft,#eaf8ef);border-radius:.8rem;
+.wear,.life {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  text-align:center;line-height:1.35;font-weight:550;overflow-wrap:anywhere;
 }
-.period button[aria-pressed=true] {background:#10543c;color:white;}
-.period button[aria-pressed=true]::before {content:'✓';margin-right:.5rem;}
-.life {display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap;
-  background:var(--app-surface-soft,#eaf8ef);padding:1rem;border-radius:.8rem;border:1px solid #70b69599;}
-.life strong {font-size:1.35rem;}
+.wear {gap:var(--usage-gap);}
+.wear > div,.life {
+  background:var(--app-surface-soft,#eaf8ef);border:1px solid #70b69580;
+  border-radius:.9rem;padding:.75rem .4rem;
+}
+.wear strong,.life strong {display:block;margin-top:.2rem;font-weight:700;font-size:1.3rem;}
+.wear strong {font-size:1.75rem;}
+.life > div {padding-inline:.45rem;}
+.life > div + div {border-left:1px solid #82aa98;}
+@container usage-editor (max-width:30rem) {
+  .wear,.life {font-size:.9rem;}
+  .wear strong {font-size:1.4rem;}
+  .life strong {font-size:1.05rem;}
+}
 @container average-settings (max-width:44rem) {
   .averageReview .priority {width:100%;}
   .panel .basis {font-size:.95rem;gap:.4rem;}

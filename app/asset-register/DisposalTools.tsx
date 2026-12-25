@@ -1,5 +1,6 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import LeadActionDialog from '../../components/leads/LeadActionDialog';
+import {useState} from 'react';
 import {emptyFilters,financialPeriod,matchesDisposal,type DisposalFilters,type DisposalRow,type LifetimeData} from '../../lib/disposal-report';
 import {outcomeLabel} from '../../lib/disposal-summary';
 import styles from './disposed.module.css';
@@ -10,14 +11,12 @@ export function DisposalTools({mode,rows,filters,onApply,onClose,legacy,request}
   onApply:(filters:DisposalFilters)=>void; onClose:()=>void; legacy?:()=>void;
   request:(url:string,init:RequestInit)=>Promise<Response>;
 }) {
-  const ref=useRef<HTMLDialogElement>(null);
   const [draft,set]=useState(filters);
   const [month,setMonth]=useState(2);
   const [year,setYear]=useState('');
   const [asset,setAsset]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  useEffect(()=>{const dialog=ref.current!;dialog.showModal();return ()=>dialog.close();},[]);
   const visible=rows.filter(r=>matchesDisposal(r,draft));
   const selected=visible.filter(r=>!asset || r.eventId===asset);
   const unique=(get:(r:DisposalRow)=>string)=>Array.from(new Set(rows.map(get))).sort();
@@ -46,10 +45,10 @@ export function DisposalTools({mode,rows,filters,onApply,onClose,legacy,request}
     } catch {setError('Could not prepare this download. Refresh the register and try again.');}
     finally {setBusy(false);}
   }
-  return <dialog ref={ref} id="asset-register-filter-modal" aria-labelledby="disposal-tools-title"
-    className={styles.tools} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
-    <header><h2 id="disposal-tools-title">{mode==='filter'?'Filter disposed assets':'Download disposed assets'}</h2>
-      <button type="button" data-modal-close="true" aria-label="Close" disabled={busy} onClick={onClose}>×</button></header>
+  return <LeadActionDialog title={mode==='filter'?'Filter disposed assets':'Download disposed assets'}
+    assetTitle={mode==='filter'?'Choose which records to show.':'Choose an Excel report.'}
+    busy={busy} onClose={onClose}>
+    <div className={styles.tools} id="asset-register-filter-modal">
     {mode==='filter'?<form onSubmit={e=>{e.preventDefault();onApply(draft);}}>
       <div className={styles.fields}>
         <label>Disposal method<select value={draft.method} onChange={e=>set({...draft,method:e.target.value})}>
@@ -79,5 +78,6 @@ export function DisposalTools({mode,rows,filters,onApply,onClose,legacy,request}
       {legacy && !asset && <button className={register.secondaryButton} disabled={busy} onClick={legacy}>Other reports for assets still held</button>}
       {busy && <p role="status">Preparing report…</p>}{error && <p role="alert">{error}</p>}
     </>}
-  </dialog>;
+    </div>
+  </LeadActionDialog>;
 }

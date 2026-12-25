@@ -1113,9 +1113,10 @@ function handleReplacementPriceInput(
   const position = input.selectionStart ?? input.value.length;
   const atEnd = position === input.value.length;
   const charactersBefore = input.value.slice(0, position).replace(/[^0-9.,]/g, '').length;
-  const raw = basic && (event.nativeEvent as InputEvent).inputType !== 'insertFromPaste'
+  const typing = basic && (event.nativeEvent as InputEvent).inputType !== 'insertFromPaste';
+  const raw = typing
     ? input.value.replace(/\s/g, '') : input.value;
-  const formatted = basic ? basicMoneyDraft(raw).display : formatReplacementPriceInput(raw);
+  const formatted = basic ? basicMoneyDraft(raw, typing).display : formatReplacementPriceInput(raw);
   setValue(formatted);
   let cursor = 0;
   let count = 0;
@@ -6675,15 +6676,21 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const guideSliderMin = catalogueGuide ? getVatDisplayValue(catalogueGuide.minExVat, editorVatMode)! : 0;
     const guideSliderMax = catalogueGuide ? getVatDisplayValue(catalogueGuide.maxExVat, editorVatMode)! : 5_000_000;
     const replacementSliderStep = catalogueGuide ? getVatDisplayValue(catalogueGuide.sliderStep, editorVatMode)! : 50_000;
-    const replacementSliderDefault = basicEstimateActive ? guideSliderMin : getVatDisplayValue(guide?.suggestedExVat ?? 0, editorVatMode) ?? 0;
+    const replacementSliderDefault = basicEstimateActive ? 0 : getVatDisplayValue(guide?.suggestedExVat ?? 0, editorVatMode) ?? 0;
     const rangeKey = `${editingResult}:${selectedFamily?.familyKey}:${catalogueGuide?.minExVat}:${catalogueGuide?.maxExVat}:${basicSpecLevel}`;
     const anchorExVat = replacementRangeAnchor?.key === rangeKey ? replacementRangeAnchor.amount : editorBaseExVat;
+    const priceLocked = basicEstimateActive && !(editorBaseExVat !== null && editorBaseExVat > 0);
+    const scalePrice = basicEstimateActive ? anchorExVat || editorBaseExVat : anchorExVat;
     const { min: replacementSliderMin, max: replacementSliderMax } = replacementSliderRange(
-      anchorExVat === null ? null : getVatDisplayValue(anchorExVat, editorVatMode), guideSliderMin, guideSliderMax, replacementSliderStep,
+      priceLocked || scalePrice === null ? null : getVatDisplayValue(scalePrice, editorVatMode),
+      basicEstimateActive ? 0 : guideSliderMin, basicEstimateActive ? 0 : guideSliderMax, replacementSliderStep,
     );
     const holdSliderRange = () => setReplacementRangeAnchor({key: rangeKey, amount: anchorExVat});
     const commitManualPrice = () => {
-      if (editorBaseExVat !== null && editorBaseExVat > 0) setReplacementRangeAnchor({key: rangeKey, amount: editorBaseExVat});
+      if (editorBaseExVat !== null && editorBaseExVat > 0) {
+        setReplacementRangeAnchor({key: rangeKey, amount: editorBaseExVat});
+        if (basicEstimateActive) setTypedReplacement(null);
+      }
     };
     const normalizedReplacementInput = basicEstimateActive ? basicNumberText(editorPrice, true) ?? '' : String(editorPrice).replace(/[^0-9.-]/g, '');
     const parsedReplacementInput = normalizedReplacementInput === '' ? null : Number(normalizedReplacementInput);
@@ -6795,7 +6802,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 <span aria-hidden="true">R</span>
                 <input type="text" inputMode="decimal" aria-label={`Enter the asset replacement price (${editorVatMode === 'incl' ? 'incl. VAT' : 'excl. VAT'})`}
                   {...requiredProps(!(editorBaseExVat && editorBaseExVat > 0))}
-                  value={basicEstimateActive ? basicMoneyDraft(editorPrice).display : formatReplacementPriceInput(editorPrice)}
+                  value={basicEstimateActive ? basicMoneyDraft(editorPrice, true).display : formatReplacementPriceInput(editorPrice)}
                   onFocus={() => setReplacementRangeAnchor({key: rangeKey, amount: anchorExVat})}
                   onBlur={commitManualPrice}
                   onChange={event => { handleReplacementPriceInput(event, setEditorPrice, basicEstimateActive); setMessage(''); if (!editingResult) resetResult(); }}
@@ -6812,31 +6819,35 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 style={sliderStyle}
                 type="range"
                 data-replacement-price-slider
+                disabled={priceLocked}
                 aria-label="Adjust asset price"
-                aria-valuetext={basicEstimateActive && !editorBaseExVat ? "Enter a replacement price" : money(sliderValue)}
+                aria-valuetext={priceLocked ? "Enter a replacement price" : money(sliderValue)}
                 min={replacementSliderMin}
                 max={replacementSliderMax}
                 step="any"
                 onFocus={holdSliderRange}
                 value={sliderValue}
                 onChange={(event) => {
+                  if (priceLocked) return;
                   setEditorPrice(catalogueGuide ? String(Math.round(Number(event.target.value))) : event.target.value);
                   setMessage('');
                   if (!editingResult) resetResult();
                 }}
               />
               <span className={styles.yearSliderMeta}>
-                <span>{money(replacementSliderMin)}</span>
-                <span>{money(replacementSliderMax)}</span>
+                <span>{priceLocked ? 'Enter price first' : money(replacementSliderMin)}</span>
+                <span>{priceLocked ? '' : money(replacementSliderMax)}</span>
               </span>
             </div>
             <div className={styles.yearFineTuneRow}>
               <button
                 type="button"
                 className={styles.yearFineTuneButton}
+                disabled={priceLocked}
                 onClick={() => {
                   holdSliderRange();
-                  setEditorPrice(String(Math.max(replacementSliderMin, sliderValue - replacementSliderStep)));
+                  const amount = Math.max(replacementSliderMin, sliderValue - replacementSliderStep);
+                  setEditorPrice(String(basicEstimateActive ? Number(amount.toFixed(2)) : amount));
                   setMessage('');
                   if (!editingResult) resetResult();
                 }}
@@ -6846,9 +6857,11 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               <button
                 type="button"
                 className={styles.yearFineTuneButton}
+                disabled={priceLocked}
                 onClick={() => {
                   holdSliderRange();
-                  setEditorPrice(String(Math.min(replacementSliderMax, sliderValue + replacementSliderStep)));
+                  const amount = Math.min(replacementSliderMax, sliderValue + replacementSliderStep);
+                  setEditorPrice(String(basicEstimateActive ? Number(amount.toFixed(2)) : amount));
                   setMessage('');
                   if (!editingResult) resetResult();
                 }}
@@ -9549,6 +9562,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         <SaleabilityModal
           estimateStyle
           open={saleabilityOpen}
+          vatIncluded={basicEstimateActive ? vatDisplayMode === 'incl' : undefined}
+          onVatChange={basicEstimateActive ? included => setVatDisplayMode(included ? 'incl' : 'excl') : undefined}
           onClose={() => {
             setSaleabilityOpen(false);
             if (pdfMarketReturn) { setPdfMarketReturn(false); setPdfOptionsOpen(true); }

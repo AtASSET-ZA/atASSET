@@ -296,7 +296,7 @@ test('replacement styling pairs price entry with the breakdown and uses the shar
   assert.doesNotMatch(estimateTypeCss, /\.estimateModeCard \.sectorBigCardContent/);
 });
 
-test('Basic catalogue sliders use researched bounds and retain the legacy fallback', () => {
+test('Basic sliders use owner prices and retain catalogue increments', () => {
   const replacementBlock = client.slice(client.indexOf('function renderBasicReplacementStep(editingResult = false)'), client.indexOf('function renderMotorSubtypeSelection'));
   assert.match(replacementBlock, /catalogueGuide.minExVat/);
   assert.match(replacementBlock, /catalogueGuide.maxExVat/);
@@ -304,7 +304,7 @@ test('Basic catalogue sliders use researched bounds and retain the legacy fallba
   assert.match(replacementBlock, /: 5_000_000/);
   assert.match(replacementBlock, /step="any"/);
   assert.match(replacementBlock, /− \{money\(replacementSliderStep\)\}/);
-  assert.match(replacementBlock, /value=\{basicEstimateActive \? basicMoneyDraft\(editorPrice\)\.display : formatReplacementPriceInput\(editorPrice\)\}/);
+  assert.match(replacementBlock, /value=\{basicEstimateActive \? basicMoneyDraft\(editorPrice, true\)\.display : formatReplacementPriceInput\(editorPrice\)\}/);
 });
 
 test('Basic replacement slider keeps zero stable and preserves manual values above the temporary slider ceiling', () => {
@@ -507,4 +507,11 @@ test('unmatched model fallback offers a single relevant make without guessing be
   assert.equal(basicFallbackBrand(['Ford', 'Toyota'], 'Ford Unknown'), 'Ford');
   assert.equal(basicFallbackBrand(['CAT', 'Toyota'], 'unknownxyz'), '');
   assert.equal(basicFallbackBrand(['Caterpillar', 'Catron'], 'CAT 320'), '');
+});
+
+test('Basic market estimate shares the result VAT display and keeps the quote exclusive', () => {
+  const modal = client.slice(client.indexOf('<SaleabilityModal'), client.indexOf('<SaleabilityModal') + 2000);
+  assert.ok(modal.includes("vatIncluded={basicEstimateActive ? vatDisplayMode === 'incl' : undefined}"));
+  assert.ok(modal.includes("onVatChange={basicEstimateActive ? included => setVatDisplayMode(included ? 'incl' : 'excl') : undefined}"));
+  assert.ok(modal.includes('marketPriceExVat: quote.priceExVat'));
 });

@@ -11,6 +11,8 @@ import modalStyles from './estimate-modal.module.css';
 import accountStyles from '../app/account/page.module.css';
 
 type SaleabilityModalProps = {
+  vatIncluded?: boolean;
+  onVatChange?: (included: boolean) => void;
   estimateStyle?: boolean; open: boolean; onClose: () => void;
   assetTitle: string; valuationExVat: number; input: GeneralSaleabilityInput;
   context?: SaleabilityContext; assetId?: string; basis?: string; previewEndpoint?: string;
@@ -114,7 +116,7 @@ function ChoiceQuestion<T extends string>({
 }
 
 export default function SaleabilityModal({
-  estimateStyle = false, open, onClose, assetTitle, valuationExVat,
+  vatIncluded: controlledVat, onVatChange, estimateStyle = false, open, onClose, assetTitle, valuationExVat,
   context, assetId, basis, previewEndpoint, storageKey, initialAnswers, onSave, onComplete,
 }: SaleabilityModalProps) {
   const [answers, setAnswers] = useState<Partial<SaleabilityRefinementAnswers>>(defaults);
@@ -125,7 +127,8 @@ export default function SaleabilityModal({
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [answersChanged, setAnswersChanged] = useState(false);
-  const [vatIncluded, setVatIncluded] = useState(false);
+  const [localVat, setLocalVat] = useState(false);
+  const vatIncluded = controlledVat ?? localVat;
   const bodyRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
@@ -229,7 +232,7 @@ export default function SaleabilityModal({
             <section className={styles.resultHero} aria-live="polite">
               <div className={styles.resultHeading}>
                 <span className={styles.resultLabel}><SaleIcon kind="route" value={answers.sellingRoute} />{plan.resultLabel}</span>
-                <PricingVatToggle large included={vatIncluded} onChange={setVatIncluded} />
+                <PricingVatToggle large included={vatIncluded} onChange={onVatChange ?? setLocalVat} />
               </div>
               <strong>{displayMoney(plan.priceExVat)}</strong>
               <p>{vatLabel} · Before selling fees</p>

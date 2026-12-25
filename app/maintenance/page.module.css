@@ -5491,7 +5491,7 @@
   width: 1.6rem;
   height: 1.6rem;
   flex-shrink: 0;
-  color: var(--app-warning, #a85a20);
+  color: var(--app-success, #146449);
 }
 .simpleScheduleDialog .scheduleQuestion .scheduleRepeat button:hover {
   border-color: var(--app-accent, #338461);
@@ -5648,13 +5648,37 @@
   background: var(--app-surface, #fff);
   border-color: var(--app-line, #aabbb5);
 }
-.schedulingDialog:has(.maintenanceChoiceGrid) .modalFooter .secondaryButton:first-child:not(:only-child) {
-  /* The global Back action reads its colours from the info palette. */
-  --app-info-soft: var(--app-success-soft, #e2f6e8);
-  --app-info-line: var(--app-success-line, #82b9a5);
-  background: var(--app-info-soft);
-  border-color: var(--app-info-line);
-  color: var(--app-success, #105a38);
+/* Keep the same meaning for choices throughout scheduling and completion.
+   Other features reuse the grid, including fuel capture. */
+.schedulingDialog:not([data-fuel-recording] *) {
+  --maintenance-cancel-fill: var(--app-surface, #fff);
+}
+.schedulingDialog:not([data-fuel-recording] *) .modalFooter button.secondaryButton:first-child:not(:only-child) {
+  background: var(--app-info-soft, #e6f0fa);
+  border-color: var(--app-info-line, #92b6d3);
+  color: var(--app-info, #18486a);
+}
+.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]) {
+  --choice-ink: var(--app-success, #146449);
+  --choice-line: color-mix(in srgb, var(--choice-ink) 34%, var(--choice-base));
+  --choice-background: var(--choice-base);
+}
+.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]):enabled:is(:hover,:focus-visible,[aria-pressed="true"]) {
+  --choice-background: color-mix(in srgb, var(--choice-ink) 8%, var(--choice-base));
+  border-color: var(--choice-ink);
+}
+.schedulingDialog .maintenanceOptions .maintenanceChoiceCard[data-tone][aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--choice-ink);
+}
+.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard:disabled {
+  opacity: 1;
+  border-style: dashed;
+  color: var(--app-text, #243e35);
+}
+.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard:disabled .maintenanceChoiceIcon {
+  color: var(--app-text, #243e35);
+  border-color: var(--app-line, #c9dcd2);
+  background: var(--app-surface-soft, #edf3ef);
 }
 @media (max-width: 720px) {
   :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog.schedulingDialog .maintenanceChoiceGrid { grid-template-columns: 1fr; }

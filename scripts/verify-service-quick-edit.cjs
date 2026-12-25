@@ -52,7 +52,12 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       }));
       assert.deepEqual(buttons.map(b=>b.label),['Cancel','Next']);
       assert.deepEqual(buttons.map(b=>[b.width,b.height]),[[140,48],[140,48]]);
-      assert.equal(buttons[0].fill,'rgb(229, 238, 247)');
+      assert.equal(buttons[0].fill,'rgb(255, 255, 255)','Cancel uses a neutral surface');
+      const back=await page.$$eval('[role=dialog] footer button',nodes=>{
+        const button=nodes.find(b=>b.textContent.trim()==='Back');
+        return button ? getComputedStyle(button).backgroundColor : null;
+      });
+      if(back)assert.equal(back,'rgb(229, 238, 247)','Back uses the info palette');
       assert.match(buttons[1].background,/rgb\(26, 90, 69\).*rgb\(18, 66, 51\)/);
     }
     const fill=async (selector,value)=>{await page.$eval(selector,(e,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);};

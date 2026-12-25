@@ -93,14 +93,14 @@ test('independent preferences, projection reset and actual readings for both uni
 
 test('automatic choices recalculate from confirmed history, excluding projected meter values',async()=>{
  await db.exec(`ALTER TABLE asset_register_items ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz;
- CREATE TABLE fuel_slips(asset_register_item_id uuid,document_date date,usage_reading numeric,usage_metric text,user_id text,target_type text,record_status text);`);
+ CREATE TABLE fuel_slips(asset_register_item_id uuid,document_date date,hour_meter_reading numeric,odometer_reading numeric,user_id text,target_type text,record_status text,review_required boolean default false);`);
  const measured=await import(trackingRuntimeModule('measured-usage'));
  const today=math.usageToday();
  for(const metric of ['km','hours']){
    const id=await fixture(metric);
    const read=async()=> (await measured.loadMeasuredUsage(adapter,'owner',[{id,usageMetric:metric}])).get(id);
    for(const n of [42,22,2]){
-     await db.query("insert into fuel_slips values($1,$2::date-$3::int,$4,$5,'owner','asset','active')",[id,today,n,90000-(n-2)*5,metric]);
+     await db.query("insert into fuel_slips values($1,$2::date-$3::int,$4,$5,'owner','asset','active',false)",[id,today,n,metric==="hours"?90000-(n-2)*5:null,metric==="km"?90000-(n-2)*5:null]);
    }
    await db.query("update asset_register_items set meter_confirmed_at=($1::date-2)::timestamp where id=$2",[today,id]);
    const choices={metric,register:true,maintenance:true,plan:null,accepted:5};
@@ -231,4 +231,31 @@ test('seasonal service and checkup labels use calendar days without changing due
  assert.equal(math.seasonalCountdown('checkup','2026-12-26',today),'Estimated checkup in 1 day');
  assert.equal(math.seasonalCountdown('checkup',today,today),'Estimated checkup today');
  assert.equal(math.seasonalCountdown('service','2026-12-24',today),'Estimate passed · Check the meter');
+});
+
+test('a broken optional ledger cannot abort saving both switches or hide fuel and register readings', async()=>{
+ const {loadMeasuredUsage}=await import(trackingRuntimeModule('measured-usage'));
+ const today=math.usageToday();
+ await db.exec('CREATE TABLE asset_invoices (id uuid)');
+ try {
+   for(const metric of ['hours','km']){
+     const id=await fixture(metric);
+     await db.query('UPDATE asset_register_items SET meter_confirmed_at=now() WHERE id=$1',[id]);
+     for(const n of [40,20]){
+       const reading=90000-n*5;
+       await db.query("INSERT INTO fuel_slips VALUES ($1,$2::date-$3::int,$4,$5,'owner','asset','active',false)",
+         [id,today,n,metric==='hours'?reading:null,metric==='km'?reading:null]);
+     }
+     await db.query(`INSERT INTO fuel_slips VALUES
+       ($1,$2::date-10,99999,99999,'owner','asset','voided',false),
+       ($1,$2::date-9,99999,99999,'owner','asset','active',true),
+       ($1,$2::date-8,99999,99999,'other','asset','active',false)`,[id,today]);
+     const rate=(await loadMeasuredUsage(adapter,'owner',[{id,usageMetric:metric}],true)).get(id);
+     assert.equal(rate.daily,5);
+     assert.equal(rate.count,3);
+     await tx(()=>api.saveUsageChoices(adapter,'owner',id,{metric,register:true,maintenance:true,accepted:5,plan:null}));
+     assert.equal((await status(id)).enabled,true);
+     assert.equal((await status(id)).reading,90000);
+   }
+ } finally {await db.exec('DROP TABLE asset_invoices');}
 });

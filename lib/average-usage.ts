@@ -74,7 +74,7 @@ export async function refreshAverageUsage(client: PoolClient, owner: string, id:
   const settings=(await readForecasts(client,owner,[id])).get(id);
   const shared=settings?.maintenance!==undefined;
   const base=Number(config.baseline_value);
-  const rate=shared ? (await loadMeasuredUsage(client,owner,[{id,usageMetric:metric}])).get(id) : undefined;
+  const rate=shared ? (await loadMeasuredUsage(client,owner,[{id,usageMetric:metric}],false,true)).get(id) : undefined;
   const value=shared ? registerProjection(base,start,today,metric,settings?.plan,rate)
     :estimatedAverageUsage(base,start,Number(config.daily_usage),config.working_days,today);
   if (!Number.isFinite(value) || value >= 1e12) throw Error('Estimated usage out of range.');
@@ -103,7 +103,7 @@ export async function saveUsageChoices(client:PoolClient,owner:string,id:string,
   const manual=input.plan;
   let daily:number,days:number[];
   if(manual===null){
-    const rate=(await loadMeasuredUsage(client,owner,[{id,usageMetric:metric}])).get(id);
+    const rate=(await loadMeasuredUsage(client,owner,[{id,usageMetric:metric}],false,true)).get(id);
     if(!rate || rate.value!==base || !['High','Medium'].includes(confidence(rate)) || rate.daily!==input.accepted)
       throw Error('Your readings have changed. Reopen Average usage to review them.');
     daily=rate.daily;

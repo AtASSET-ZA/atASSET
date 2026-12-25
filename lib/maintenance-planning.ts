@@ -8,11 +8,12 @@ import {getDb} from './db';
 // The reminder stage is decided from confirmed readings before planning data is loaded.
 export async function planningEstimate(r:AssetMaintenanceRecord) {
  if(r.status!=='upcoming'||r.triggerType!=='usage'||!['upcoming','due_soon'].includes(r.computedStatus)
-    ||(r.usageMetric!=='hours'&&r.usageMetric!=='km')||r.currentUsage==null||r.dueUsage==null||r.currentUsage>=r.dueUsage)return;
+    ||(r.usageMetric!=='hours'&&r.usageMetric!=='km'&&r.usageMetric!=='percentage')||r.currentUsage==null||r.dueUsage==null||r.currentUsage>=r.dueUsage)return;
  const settings=(await readForecasts(getDb(),r.userId,[r.assetId])).get(r.assetId);
  if(settings?.maintenance===false)return;
  const rates=await loadMeasuredUsage(getDb(),r.userId,[{id:r.assetId,usageMetric:r.usageMetric}],true);
- const rate=rates.get(r.assetId);
+ const rate=rates.get(r.assetId) ?? (r.usageMetric==='percentage' && settings?.plan?.metric==='percentage' && settings.plan.start
+   ? {metric:'percentage',date:settings.plan.start,value:r.currentUsage,days:0,count:1,daily:0,monthly:0,annual:0}:undefined);
  const prediction=rate?.metric===r.usageMetric ? forecast(rate,settings?.plan,r.currentUsage,r.dueUsage,r.calendarLimit?r.dueDate:null) : undefined;
  const date=r.estimatedDueDate || prediction?.date;
  if(!date || (r.calendarLimit && r.dueDate && date>=r.dueDate))return;

@@ -152,6 +152,7 @@ export default function DealerMaintenanceScheduleModal({
   const [step, setStep] = useState<ScheduleStep>('maintenance-type');
   const [staff,setStaff] = useState<DropdownOption[]>([]);
   const [recipient,setRecipient] = useState<DealerRecipient|null>(null);
+  const [instructions,setInstructions]=useState(initialRecord?.brief?.instructions||'');
   const [temporaryPin,setTemporaryPin]=useState('');
   const offerPin=allowJobPin && !initialRecord && recipient && asset?.ownerUserId===asset?.dealerUserId;
   const lastStep = offerPin ? (temporaryPin ? 7 : 6) : recipient ? 5 : 3;
@@ -285,7 +286,7 @@ export default function DealerMaintenanceScheduleModal({
     try {
       const schedulePayload = {
         ...(offerPin && temporaryPin ? {temporaryPin}:{}),
-        ...(recipient ? {dealerRecipient:recipient} : {}),
+        ...(recipient ? {dealerRecipient:recipient,instructions} : {}),
         accessId,
         leadId: leadId || null,
         maintenanceType: draft.maintenanceType,
@@ -420,8 +421,13 @@ export default function DealerMaintenanceScheduleModal({
               assigned={recipient ? (recipient.staffId ? staff.find(option=>option.value===recipient.staffId)?.label || 'Staff member' : 'My business account') : undefined}
               email={recipient ? (recipient.email==='custom' ? recipient.address : recipient.email==='dealer' ? 'My business email' : 'Off') : undefined}
               pinEnabled={offerPin ? !!temporaryPin : undefined}/>}
+            {scheduleStep===lastStep && recipient && <label className={styles.filterField}>
+              <span>Workshop instructions (optional)</span>
+              <textarea maxLength={1000} placeholder="Shared with the person doing this job" value={instructions} onChange={event=>setInstructions(event.target.value)}/>
+              {recipient.email==='custom' && !temporaryPin && <small>Email alone grants no job access.</small>}
+            </label>}
             {scheduleStep===5 && offerPin ? (
-              <TemporaryPinChoice maintenanceType={draft.maintenanceType} pin={temporaryPin} choose={pin=>{
+              <TemporaryPinChoice external={recipient?.email==='custom'} maintenanceType={draft.maintenanceType} pin={temporaryPin} choose={pin=>{
                 setTemporaryPin(pin);
                 setScheduleStep(scheduleStep + 1);
               }}/>

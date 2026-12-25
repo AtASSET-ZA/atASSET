@@ -34,6 +34,7 @@ export type DesktopServiceCompletion = {
 };
 
 export type DesktopServiceRecord = {
+  brief?: import('../lib/workshop-job').Brief;
   assetId?: string;
   id: string;
   assetTitle: string;
@@ -505,6 +506,7 @@ export default function DesktopServiceModal({
 
         <form noValidate onSubmit={(event) => void submit(event)}>
           <div className={styles.body} ref={stageRef} tabIndex={-1} aria-label={`Step ${stage} of ${stageCount}`}>
+            {stage===1 && record.brief?.instructions && <p style={{overflowWrap:'anywhere'}}><strong>Workshop instructions</strong> · {record.brief.instructions}</p>}
             {stage === 1 ? <section className={styles.section}>
               <div ref={backgroundRef} className={styles.workHeading}>
                 <h3>{mode === 'checked' ? 'What was checked?' : 'What work was done?'}</h3>

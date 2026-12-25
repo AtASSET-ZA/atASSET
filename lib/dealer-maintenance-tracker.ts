@@ -105,6 +105,7 @@ export type DealerMaintenanceScheduleProposal = {
 export type DealerMaintenanceScheduleProposalInput = {
   review?: unknown;
   calendarLimit?: unknown;
+  instructions?:unknown;
   temporaryPin?:unknown;
   dealerRecipient?: unknown;
   schedulerStaffId?: string;
@@ -136,6 +137,9 @@ export type DealerMaintenanceLeadAccess = {
 
 export type DealerMaintenanceRecordSummary = {
   calendarLimit?: CalendarLimit | null;
+  job?: import('./workshop-job').WorkshopJob;
+  brief?: import('./workshop-job').Brief;
+  seasonalBasis?: AssetMaintenanceRecord['seasonalBasis'];
   readingWarning?: string;
   scheduleReviews?: AssetMaintenanceRecord['scheduleReviews'];
   dateLeads?: boolean;
@@ -428,6 +432,7 @@ function statusPriority(status: DealerMaintenanceTrackerStatus): number {
 
 function recordSummary(record: AssetMaintenanceRecord): DealerMaintenanceRecordSummary {
   return {
+    job:record.job, brief:record.brief, seasonalBasis:record.seasonalBasis,
     reminderRevision: record.reminderRevision, scheduleReviews: record.scheduleReviews,
     calendarLimit: record.calendarLimit, readingWarning:record.readingWarning, dateLeads:record.dateLeads,
     id: record.id,
@@ -1337,6 +1342,10 @@ export async function createDealerMaintenanceSchedule(input: {
       await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[maintenanceRecordId,recipient.name]);
       await saveScheduleRouting(client,{id:maintenanceRecordId,userId:access.owner_user_id,assetId:access.asset_register_item_id},{...recipient.routing,schedulerStaffId:input.draft.schedulerStaffId,shareToken:sharedScope?.token},null,recipient.confirm);
     }
+    if(input.draft.instructions && input.draft.dealerRecipient!==undefined){
+      const {jobBrief}=await import('./workshop-job');
+      await client.query('UPDATE maintenance_schedule_routes SET job_brief=$2 WHERE record_id=$1',[maintenanceRecordId,jobBrief({instructions:input.draft.instructions})]);
+    }
     if(input.draft.temporaryPin) await (await import('./scoped-pins')).setJobPin(client,input.dealerUserId,maintenanceRecordId,input.draft.temporaryPin);
     await saveMaintenanceSource(client,{record_id:maintenanceRecordId,owner_id:access.owner_user_id,asset_id:access.asset_register_item_id,scheduler_id:input.dealerUserId,access_id:sharedScope?null:accessId,share_token:sharedScope?.token||null});
     if (input.proposalId) {
@@ -1645,6 +1654,24 @@ async function buildTrackedAsset(row: DealerMaintenanceAccessRow, shared = false
   const openRecords = records.filter(
     (record) => record.assetId === row.asset_register_item_id && record.status === 'upcoming',
   );
+  if(openRecords.length && (permissions.canViewMaintenanceReports || permissions.canCreateMaintenanceSchedules)){
+    const {planningEstimate}=await import('./maintenance-planning');
+    const routes=await getDb().query(`SELECT record_id, job_brief, workshop_job, job_version FROM maintenance_schedule_routes
+      WHERE owner_id=$1 AND asset_id=$2 AND routing->>'manager'='dealer' AND routing->>'dealerId'=$3
+      AND record_id=ANY($4::uuid[])`,[row.owner_user_id,asset.id,row.dealer_user_id,openRecords.map(r=>r.id)]);
+    await Promise.all(openRecords.map(async record=>{
+      const route=routes.rows.find(r=>r.record_id===record.id);
+      if(route){
+        record.job={status:'Scheduled',...route.workshop_job,version:route.job_version};
+        record.brief=route.job_brief??undefined;
+      }
+      const estimate=await planningEstimate(record).catch(()=>undefined);
+      if(estimate){
+        record.estimatedDueDate=estimate.date;
+        record.seasonalBasis=estimate.seasons;
+      }
+    }));
+  }
   const completedRecords = records.filter(
     (record) => record.assetId === row.asset_register_item_id && record.status === 'done',
   );
@@ -1942,6 +1969,11 @@ export async function updateDealerTrackedMaintenanceSchedule(input: {
           ? previous.schedulerStaffId : input.schedulerStaffId;
         await saveScheduleRouting(client,updated,{...recipient.routing,shareToken:previous.shareToken,schedulerStaffId},null,recipient.confirm);
         await client.query('UPDATE asset_maintenance_records SET assigned_name=$2 WHERE id=$1',[updated.id,recipient.name]);
+        if(input.draft.instructions!==undefined){
+          const {jobBrief}=await import('./workshop-job');
+          await client.query(`UPDATE maintenance_schedule_routes SET job_brief=coalesce(job_brief,'{}'::jsonb)||$2::jsonb WHERE record_id=$1`,
+            [updated.id,{instructions:jobBrief({instructions:input.draft.instructions}).instructions}]);
+        }
         updated.assignedName=recipient.name;
       }
     },
@@ -2107,8 +2139,12 @@ export async function syncDealerMaintenanceNotifications(dealerUserId: string, v
           )
           values ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, now())
           on conflict (access_id, maintenance_record_id, notification_status) do update
-          set id=excluded.id, body=excluded.body, title=excluded.title, read_at=null, created_at=excluded.created_at
+          set body=excluded.body, title=excluded.title,
+            id=case when prior.created_at < greatest($8::timestamptz,$9::timestamptz) then excluded.id else prior.id end,
+            read_at=case when prior.created_at < greatest($8::timestamptz,$9::timestamptz) then null else prior.read_at end,
+            created_at=greatest(prior.created_at,case when prior.created_at < greatest($8::timestamptz,$9::timestamptz) then excluded.created_at end)
           where prior.created_at < greatest($8::timestamptz,$9::timestamptz)
+            or prior.body is distinct from excluded.body or prior.title is distinct from excluded.title
         `,
         [
           dealerUserId,

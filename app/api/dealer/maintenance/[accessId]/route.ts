@@ -61,6 +61,12 @@ export async function POST(request: Request, { params }: { params: { accessId: s
     return NextResponse.json({ ok: false, error: 'Invalid maintenance completion payload.' }, { status: 400 });
   }
 
+  if(body?.action==='workshopReply'){
+    const {workshopReply}=await import('../../../../../lib/workshop-response');
+    const ok=await workshopReply(session.user.id,String(body.maintenanceId),body,{access:params.accessId,
+      staff:isDealerAppSession(session)?session.dealerApp.staffId:undefined});
+    return NextResponse.json({ok},{status:ok?200:409});
+  }
   if(body?.action==='suggestForecast'||body?.action==='reviewForecast'){
     const asset=await getDealerTrackedAsset(session.user.id,params.accessId);
     if(!asset?.permissions.canCreateMaintenanceSchedules || !asset.permissions.canUpdateUsage || asset.sharedLink ||

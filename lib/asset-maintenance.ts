@@ -70,6 +70,8 @@ export type AssetMaintenanceRecord = {
   scheduleReviews?: ScheduleReview[];
   calendarLimit?: CalendarLimit | null;
   dateLeads?: boolean;
+  brief?: import('./workshop-job').Brief;
+  job?: import('./workshop-job').WorkshopJob;
   readingWarning?: string;
 
   reminderRevision?: string;
@@ -167,6 +169,7 @@ export type AssetMaintenanceDraftInput = {
   calendarLimit?: unknown;
   temporaryPin?: unknown;
   dealerRecipient?: unknown;
+  brief?: unknown;
   routing?: unknown;
   assetId?: unknown;
   maintenanceType?: unknown;
@@ -931,7 +934,7 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
       notes,
       reminder_revision, calendar_limit, schedule_reviews,
       (select meter_confirmed_at from public.asset_register_items limit 1),
-      (select routing from maintenance_schedule_routes limit 1),
+      (select job_version from maintenance_schedule_routes limit 1),
       (select record_id from maintenance_assignment_emails limit 1),
       assigned_field_manager_id,
       assigned_name,
@@ -1033,6 +1036,10 @@ CREATE OR REPLACE TRIGGER maintenance_meter_confirmation BEFORE INSERT OR UPDATE
     owner_id text NOT NULL, asset_id uuid NOT NULL, routing jsonb NOT NULL,
     assigned_at timestamptz NOT NULL DEFAULT now(), member_id uuid
   )`);
+  await db.query(`ALTER TABLE maintenance_schedule_routes
+    ADD COLUMN IF NOT EXISTS job_brief jsonb,
+    ADD COLUMN IF NOT EXISTS workshop_job jsonb,
+    ADD COLUMN IF NOT EXISTS job_version uuid NOT NULL DEFAULT gen_random_uuid()`);
   await db.query(`CREATE TABLE IF NOT EXISTS maintenance_assignment_emails (
     record_id uuid PRIMARY KEY REFERENCES maintenance_schedule_routes(record_id) ON DELETE CASCADE,
     created_at timestamptz NOT NULL DEFAULT now(), next_attempt timestamptz NOT NULL DEFAULT now()
@@ -1530,7 +1537,7 @@ export async function listAssetMaintenanceData(
     const [plans,rates, result, schedulers] = await Promise.all([
       readForecasts(getDb(),userId,Array.from(needsEstimate)),
       loadMeasuredUsage(getDb(),userId,assets.filter(a=>needsEstimate.has(a.id)),true),
-      getDb().query('SELECT record_id AS id, member_id, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]),
+      getDb().query('SELECT record_id AS id, member_id, job_brief, workshop_job, job_version, routing AS schedule_routing FROM maintenance_schedule_routes WHERE owner_id=$1 AND record_id=ANY($2::uuid[])', [userId, persistedRecords.map(r => r.id)]),
       maintenanceSchedulers(getDb(), userId, persistedRecords.filter(r => r.status === 'upcoming').map(r => r.id)),
     ]);
     const routes = new Map(result.rows.map(row => [row.id, row]));
@@ -1559,6 +1566,8 @@ export async function listAssetMaintenanceData(
       const row=routes.get(record.id);
       if (!row) continue;
       const routing=row.schedule_routing as ScheduleRouting;
+      record.brief=row.job_brief??undefined;
+      if(routing.manager==='dealer')record.job={status:'Scheduled',...row.workshop_job,version:row.job_version};
       if(row.schedule_routing.dealerManaged){
         // Only the scheduling business can see its internal reminder address.
         Object.assign(record,{routing:{manager:'dealer',dealerId:routing.dealerId,email:'off',address:''}});
@@ -1983,6 +1992,7 @@ export async function saveScheduleRouting(db: import('pg').PoolClient, record: P
     FROM maintenance_schedule_routes WHERE record_id=$1 FOR UPDATE`,
     [record.id,record.assetId,memberId,routing])).rows[0];
   const reassigned = previous?.changed === true;
+  if (reassigned) await db.query('UPDATE maintenance_schedule_routes SET workshop_job=null,job_version=gen_random_uuid(),job_brief=null WHERE record_id=$1',[record.id]);
   if (reassigned) await db.query('DELETE FROM maintenance_assignment_emails WHERE record_id=$1',[record.id]);
   await db.query(`INSERT INTO maintenance_schedule_routes AS previous(record_id,owner_id,asset_id,routing,member_id)
     VALUES ($1,$2,$3,$4,$5)
@@ -2122,6 +2132,10 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
   if (guard.ownerRouting && routing && input.temporaryPin) {
     await (await import('./scoped-pins')).setJobPin(db,userId,created.id,input.temporaryPin);
   }
+  if(guard.ownerRouting && input.brief!==undefined){
+    const {jobBrief}=await import('./workshop-job');
+    await db.query('UPDATE maintenance_schedule_routes SET job_brief=$2 WHERE record_id=$1 AND owner_id=$3',[created.id,jobBrief(input.brief),userId]);
+  }
   await guard.after?.(db, created);
   await db.query('COMMIT');
   return created;
@@ -2256,6 +2270,10 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
   if (!updated) throw new Error('MAINTENANCE_NOT_FOUND');
   if (routing) await saveScheduleRouting(db, updated, routing, 'memberId' in assigned ? String(assigned.memberId) : assigned.id);
   else if (existing.assetId !== assetId) await db.query('DELETE FROM maintenance_schedule_routes WHERE record_id=$1',[maintenanceId]);
+  if(guard.ownerRouting && input.brief!==undefined){
+    const {jobBrief}=await import('./workshop-job');
+    await db.query('UPDATE maintenance_schedule_routes SET job_brief=$2 WHERE record_id=$1 AND owner_id=$3',[updated.id,jobBrief(input.brief),userId]);
+  }
   await guard.after?.(db, updated);
   await db.query('COMMIT');
   return updated;

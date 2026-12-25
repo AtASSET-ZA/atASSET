@@ -118,6 +118,7 @@ export default function MaintenanceReminderDialog({id,details=false}:{id:string;
              <dd>Every {r.recurringIntervalValue.toLocaleString('en-ZA')} {r.recurringIntervalUnit==='percentage'?'percentage points':maintenanceUnit(r.recurringIntervalUnit,r.recurringIntervalValue)}{r.calendarLimit?.months?' or '+r.calendarLimit.months+' months':''}</dd>
            </div>}
          </dl>
+         {r.brief?.instructions && <p className={local.forecast}>Workshop instructions · {r.brief.instructions}</p>}
          {forecastDate&&<p className={local.forecast}>{seasonalCountdown(r.maintenanceType,forecastDate)} · {maintenanceDate(forecastDate)}</p>}
          {!data?.canComplete&&<p>The owner has not enabled recording completed work for your account.</p>}
        </>:<>

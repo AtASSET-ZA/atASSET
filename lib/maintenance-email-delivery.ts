@@ -215,9 +215,31 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
   const preferenceUrl=jobId?await maintenancePreferenceLink(user.id,jobScope(e.asset_id,jobId),category):undefined;
   let shareKey:string|undefined,pinSlot:string|undefined;
   let message:Message;
+  // A retry must not send a previously rendered email after access narrows.
+  async function mailScope(){
+    if(user.id===e.owner_id)return 'owner';
+    if(!routing?.shareToken)return custom?'external':'tracker';
+    const {latestGrants,receivedGrants}=await import('./received-grants');
+    const identity=(await getDb().query('SELECT id,email FROM "user" WHERE id=$1',[routing.dealerId])).rows[0];
+    if(!identity)return 'none';
+    const grant=latestGrants(await receivedGrants(identity,e.owner_id,undefined,[e.asset_id])).get(e.asset_id);
+    if(!grant?.enabled || grant.source!==routing.shareToken)return 'none';
+    return JSON.stringify(grant.settings?.permissionSelection?.view??[]);
+  }
+  const isJob=e.kind==='reminder'||completed;
+  const visibility=isJob?await mailScope():'';
+  if(visibility==='none')continue;
   const task=e.kind==='reminder'?{taskKey:randomUUID(),recordId:e.record_id,ownerId:e.owner_id,assetId:e.asset_id,routing}:undefined;
   if(task||completed){
-   const r=record as AssetMaintenanceRecord;
+   const original=record as AssetMaintenanceRecord;
+   const view:string[]=visibility.startsWith('[')?JSON.parse(visibility):[];
+   const usage=!visibility.startsWith('[')||view.includes('usage');
+   const identity=visibility==='owner'||(!custom&&view.includes('identity'));
+   const photo=visibility==='owner'||(!custom&&view.includes('photos'));
+   const {scopedMaintenanceRecord}=await import('./shared-operational-fields');
+   const r=usage?original:scopedMaintenanceRecord(original,{view,update:[]});
+   const {readBrief}=await import('./workshop-brief');
+   const instructions=completed?undefined:(await readBrief(original))?.instructions;
    const source=await maintenanceSource(r.id);
    const scheduler=completed?null:(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||e.owner_id])).rows[0];
    const origin=getSiteOrigin();
@@ -239,13 +261,14 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
     WHERE user_id=$1 AND generated_from_maintenance_id=$2::uuid AND status='upcoming' ORDER BY created_at DESC LIMIT 1`,[e.owner_id,r.id])).rows[0]:null;
    const next=child?await getAssetMaintenanceRecordById(e.owner_id,child.id):null;
    message=maintenanceMailCard({
-     next:next&&next.assetId===r.assetId?maintenanceDueLabel(next).replace(/^Due (at )?/,''):undefined,
+     reminderOnly:custom&&!pinSlot,instructions,
+     next:usage&&next&&next.assetId===r.assetId?maintenanceDueLabel(next).replace(/^Due (at )?/,''):undefined,
      record:r,stage:completed?'completed':e.stage??'assigned',
      workshop:user.id!==e.owner_id, newlyAssigned:confirmation,
-     estimate:task ? await planningEstimate(r).catch(()=>{ console.warn('Maintenance email forecast unavailable'); return undefined; }) : undefined,
+     estimate:task && usage ? await planningEstimate(r).catch(()=>{ console.warn('Maintenance email forecast unavailable'); return undefined; }) : undefined,
      actor:completed?e.actor_name||r.completedBy||'An asset team member':scheduler?.name||'The owner',
      name:user.name,origin,
-     photo:asset.photos?.[0],identifier:custom?'':asset.licenseRegistrationNumber?'Registration · '+asset.licenseRegistrationNumber:asset.serialNumber?'Serial number · '+asset.serialNumber:'',
+     photo:photo?asset.photos?.[0]:undefined,identifier:!identity?'':asset.licenseRegistrationNumber?'Registration · '+asset.licenseRegistrationNumber:asset.serialNumber?'Serial number · '+asset.serialNumber:'',
      url:origin+reminderHref(task?'task-'+task.taskKey:r.id),preferenceUrl,pinSlot,shareUrl:shareKey?origin+reminderHref('job-'+shareKey):undefined
    });
   }else{
@@ -255,12 +278,13 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
    const photoUrl=photo?new URL(photo,getSiteOrigin()).toString():undefined;
    message=assetActivityEmail({kind:e.kind,assetTitle:asset.title,description,photoUrl,resolutionNote:'note' in record?record.resolutionNote:undefined,actor:e.actor_name||'An asset team member',when:new Date(e.created_at).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' SAST',url:getSiteOrigin()+(`/asset-problem/${encodeURIComponent(e.record_id)}`),preferences:{...preferences,all:await maintenancePreferenceLink(user.id,e.asset_id,'all')}});
   }
-  const claim=await getDb().query(CLAIM_ASSET_EMAIL_SQL,[e.event_key,user.id,JSON.stringify({email:user.email,...message,...task,shareKey,pinSlot})]);if(!claim.rows.length)continue;
+  const claim=await getDb().query(CLAIM_ASSET_EMAIL_SQL,[e.event_key,user.id,JSON.stringify({email:user.email,...message,...task,shareKey,pinSlot,visibility})]);if(!claim.rows.length)continue;
   try{
    if(!await eligible()||!await current())continue;
    const payload=claim.rows[0].payload;
    // Persisted content and recipient make provider retries identical, even after edits.
    if(payload.email!==user.email)continue;
+   if(isJob && user.id!==e.owner_id && (payload.visibility!==visibility || await mailScope()!==visibility))continue;
    if(!process.env.RESEND_API_KEY)throw Error('Email service is not configured.');
    let {text,html}=payload;
    if(task&&payload.shareKey){

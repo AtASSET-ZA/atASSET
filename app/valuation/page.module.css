@@ -14539,7 +14539,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: .75rem;
   text-align: center;
   padding: 1.7rem 1.25rem;
@@ -14751,7 +14751,6 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   color: #25648c;
   background: #e8f2fb;
 }
-.basicLevelCard[data-level='premium'] > strong,
 .basicLevelCard[data-level='premium'] .specificationLevelIcon {
   color: #69418a;
 }
@@ -15233,8 +15232,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   box-shadow: inset 0 0 0 1px #c7352b;
   animation: none;
 }
-.stepContent[data-required-feedback='true'] .specStepCardActive::after,
-.basicLevelGrid[data-required-invalid='true']::after {
+.stepContent[data-required-feedback='true'] .specStepCardActive::after {
   content: 'Required';
   color: #b42318;
   font-size: .85rem;
@@ -15939,13 +15937,13 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   border-radius: 1.35rem;
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .page[data-value-guidance] .basicLevelGrid:not(:has([aria-pressed='true'])) > .basicLevelCard:enabled,
   .page[data-value-guidance] :is(
     .welcomeStart,
     [data-valuation-entry='sector'] .sectorBigCardLive,
     .estimateModeGrid .sectorBigCardLive:not(.estimateModeAdvancedCard),
     .equipmentDropdownTrigger[data-selected='false'][aria-expanded='false'],
     .basicIdentityCard > .field:first-child input:placeholder-shown:not([aria-invalid='true']),
-    .basicLevelGrid:not(:has([aria-pressed='true'])),
     .stepContent:not([data-required-feedback]) .specFlowStack > .specStepCardActive:not(.specStepCardActive ~ .specStepCardActive),
     .conditionRouteGrid,
     .dealerAssessmentOptions:not(:has(.dealerAssessmentOptionActive)),
@@ -15957,6 +15955,10 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
     [data-keyboard-action].primaryButton
   ):not(:disabled, [aria-disabled='true'], [data-required-invalid='true'], :hover, :focus-within) {
     animation: valueGuide 5.4s ease-in-out infinite;
+  }
+  /* Restart together to keep the three borders in sync when the pointer leaves. */
+  .page[data-value-guidance] .basicLevelGrid:not(:has([aria-pressed='true'])):is(:hover, :focus-within) > .basicLevelCard:enabled {
+    animation: none;
   }
   .page[data-value-guidance] .specFlowStack > .specStepCardActive:is(:hover, :focus-visible) { animation: none; }
 }
@@ -15990,3 +15992,25 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 @media (prefers-reduced-motion: reduce) {
   .page[data-value-guidance] .sectorBigCardLive:is(:hover, :focus-visible) { transform: none; }
 }
+
+.levelExtrasHint {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  margin: 1rem 0 0;
+  color: var(--app-text, #28493c);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.levelExtrasHint svg { flex: none; margin-top: .12em; }
+.basicLevelGrid .basicLevelCard[aria-pressed='true'] {
+  border-color: var(--app-accent, #146342);
+  box-shadow: inset 0 0 0 2px var(--app-accent, #146342);
+}
+.basicLevelGrid .basicLevelCard[aria-pressed='true']::after {
+  background: #116044;
+  color: #fff;
+  font-weight: 800;
+}
+.levelNextArrow { margin-inline-start: .45rem; vertical-align: middle; }

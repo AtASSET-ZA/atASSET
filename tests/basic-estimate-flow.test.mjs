@@ -515,3 +515,22 @@ test('Basic market estimate shares the result VAT display and keeps the quote ex
   assert.ok(modal.includes("onVatChange={basicEstimateActive ? included => setVatDisplayMode(included ? 'incl' : 'excl') : undefined}"));
   assert.ok(modal.includes('marketPriceExVat: quote.priceExVat'));
 });
+
+import { basicSpecificationCopy } from '../lib/basic-specification-copy.ts';
+
+test('each Basic catalogue family offers three distinct factory specification examples', () => {
+  for (const [sector, key] of BASIC_USAGE_FAMILIES) {
+    const copy = basicSpecificationCopy(sector, key);
+    assert.ok(copy, key);
+    assert.deepEqual(Object.keys(copy), ['entry', 'standard', 'premium']);
+    assert.equal(new Set(Object.values(copy)).size, 3, key);
+    for (const line of Object.values(copy)) assert.ok(line.length > 10 && line.length <= 72, key);
+  }
+  assert.equal(basicSpecificationCopy('motor', 'custom_tractor'), null);
+  assert.match(basicSpecificationCopy('agricultural', 'potato_digger').standard, /digging depth/);
+  assert.match(basicSpecificationCopy('construction', 'excavator_bucket').premium, /wear parts/);
+  assert.match(basicSpecificationCopy('construction', 'tracked_excavator').standard, /hydraulic/);
+  assert.match(basicSpecificationCopy('industrial', 'diesel_counterbalance_forklift').standard, /tilt/);
+  assert.match(basicSpecificationCopy('motor', 'double_cab_bakkie').entry, /cabin/);
+  assert.match(basicSpecificationCopy('motor', 'motorcycle_trailer').entry, /chassis/);
+});

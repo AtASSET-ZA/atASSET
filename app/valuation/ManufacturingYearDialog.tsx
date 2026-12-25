@@ -7,6 +7,7 @@ import styles from './ValuationNumberDialog.module.css';
 const FIRST_YEAR = 1950;
 
 type Props = {
+  basic?: boolean;
   initialYear: string;
   currentYear: number;
   calendarIcon: ReactNode;
@@ -15,7 +16,7 @@ type Props = {
   onUnknown: () => void;
 };
 
-export default function ManufacturingYearDialog({ initialYear, currentYear, calendarIcon, onBack, onContinue, onUnknown }: Props) {
+export default function ManufacturingYearDialog({ basic, initialYear, currentYear, calendarIcon, onBack, onContinue, onUnknown }: Props) {
   const [draft, setDraft] = useState(initialYear);
   const [touched, setTouched] = useState(false);
   const year = Number(draft);
@@ -30,7 +31,7 @@ export default function ManufacturingYearDialog({ initialYear, currentYear, cale
             onClick={() => setDraft(String(sliderYear - 1))}>−</button>
           <label className={styles.field} data-value-input-surface>
             <input type="text" inputMode="numeric" enterKeyHint="go" aria-label="Manufacturing year"
-              value={draft} placeholder="YYYY" onChange={event => setDraft(event.target.value)}
+              value={draft} placeholder="YYYY" onChange={event => { setDraft(event.target.value); if (basic) setTouched(true); }}
               onBlur={() => setTouched(true)}
               aria-invalid={touched && !valid || undefined}
               aria-describedby={touched && !valid ? 'manufacturing-year-error' : undefined}

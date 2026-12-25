@@ -81,11 +81,11 @@ test('Basic replacement guides only use family-level replacement bands', () => {
   assert.equal(guide, null, 'brand/model pricing must not be aggregated into a made-up family range');
 });
 
-test('Basic, Standard and Quality position broad family pricing without changing valuation directly', () => {
+test('Basic, Standard and Premium position broad family pricing without changing valuation directly', () => {
   assert.deepEqual(BASIC_SPECIFICATION_LEVELS.map(({ key, label }) => [key, label]), [
     ['entry', 'Basic'],
     ['standard', 'Standard'],
-    ['premium', 'Quality'],
+    ['premium', 'Premium'],
   ]);
 
   const familyBands = [band()];
@@ -304,7 +304,7 @@ test('Basic catalogue sliders use researched bounds and retain the legacy fallba
   assert.match(replacementBlock, /: 5_000_000/);
   assert.match(replacementBlock, /step="any"/);
   assert.match(replacementBlock, /− \{money\(replacementSliderStep\)\}/);
-  assert.match(replacementBlock, /value=\{formatReplacementPriceInput\(editorPrice\)\}/);
+  assert.match(replacementBlock, /value=\{basicEstimateActive \? basicMoneyDraft\(editorPrice\)\.display : formatReplacementPriceInput\(editorPrice\)\}/);
 });
 
 test('Basic replacement slider keeps zero stable and preserves manual values above the temporary slider ceiling', () => {
@@ -358,14 +358,14 @@ test('replacement initialization leaves deliberately cleared and edited prices a
     const dependencies = {
       basicEstimateActive: true, step: 5,
       basicReplacementGuide: { suggestedExVat: 850000 },
-      basicReplacementPrice: price, selectedSector: 'agricultural', selectedFamily: {},
+      setTypedReplacement: () => {}, basicReplacementPrice: price, selectedSector: 'agricultural', selectedFamily: {},
       getDefaultVatDisplayMode: () => 'excl',
       getVatDisplayValue: (value) => value,
       setBasicReplacementVatMode: (value) => { vat = value; },
       setBasicReplacementPrice: (value) => { price = value; },
     };
     new Function(...Object.keys(dependencies), callback)(...Object.values(dependencies));
-    assert.equal(price, initial === null ? '850000' : initial);
+    assert.equal(price, initial === null ? '' : initial);
     assert.equal(vat, initial === null ? 'excl' : 'incl');
   }
 });
@@ -399,7 +399,7 @@ test('specification shortcut updates all three ranges and preserves the VAT basi
       const index = ['entry', 'standard', 'premium'].indexOf(level);
       assert.equal(guide.minExVat, 100000 + index * 300000);
       assert.equal(guide.maxExVat, 400000 + index * 300000);
-      assert.equal(price, String(Math.round(guide.suggestedExVat)));
+      assert.equal(price, '123456', 'changing tiers must retain the owner’s price');
       assert.equal(selected, level);
       assert.equal(resets, 1);
       assert.equal(closes, 1);
@@ -470,4 +470,41 @@ test('manual replacement scale expands without changing precise entered prices',
   assert.deepEqual(replacementSliderRange(12345.67,50000,200000,5000),{min:5000,max:20000});
   assert.deepEqual(replacementSliderRange(null,50000,200000,5000),{min:50000,max:200000});
   assert.deepEqual(replacementSliderRange(100000,50000,200000,5000),{min:50000,max:200000});
+});
+
+import { basicMoneyDraft, basicNumberText, basicReading, impossibleHours } from '../lib/basic-entry.ts';
+
+test('Basic meter and money fields distinguish grouping from cents and reject malformed values', () => {
+  assert.equal(basicReading('3,500'), 3500);
+  assert.equal(basicReading('125,000'), 125000);
+  assert.equal(basicReading('3 500,5'), 3500.5);
+  assert.equal(basicReading('0'), 0);
+  assert.equal(basicReading('-50'), null);
+  for (const price of ['R 250 000,00', '250000,00', 'R250,000.00', '250.000,00', '250\u00a0000.00']) {
+    assert.equal(Number(basicNumberText(price, true)), 250000);
+    assert.equal(Number(basicNumberText(basicMoneyDraft(price).display, true)), 250000);
+  }
+  assert.equal(basicMoneyDraft('150,000').display, '150 000');
+  assert.equal(basicMoneyDraft('150,50').display, '150,50');
+  for (const value of ['', '-350000','1.234','12,34,56','1e5','R-50','20.','1250,0000']) {
+    assert.equal(basicMoneyDraft(value).valid, false, value);
+  }
+});
+
+test('Basic hours respect the manufacturing year and the actual time available', () => {
+  const now = Date.parse('2026-12-25T08:00:00+02:00');
+  assert.equal(impossibleHours(999999,2018,'hours',now), true);
+  assert.equal(impossibleHours(24000,2018,'hours',now), false);
+  assert.equal(impossibleHours(24000,2026,'hours',now), true);
+  assert.equal(impossibleHours(125000,2026,'km',now), false);
+  assert.equal(impossibleHours(25000,null,'hours',now), false);
+});
+
+import { basicFallbackBrand } from '../lib/basic-type-search.ts';
+
+test('unmatched model fallback offers a single relevant make without guessing between brands', () => {
+  assert.equal(basicFallbackBrand(['Caterpillar', 'Caterpillar'], 'CAT 320'), 'Caterpillar');
+  assert.equal(basicFallbackBrand(['Ford', 'Toyota'], 'Ford Unknown'), 'Ford');
+  assert.equal(basicFallbackBrand(['CAT', 'Toyota'], 'unknownxyz'), '');
+  assert.equal(basicFallbackBrand(['Caterpillar', 'Catron'], 'CAT 320'), '');
 });

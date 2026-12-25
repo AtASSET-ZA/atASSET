@@ -43,8 +43,9 @@ const functions=client.slice(client.indexOf('  function getUsageLifetimeDefault(
 const cancel=client.slice(client.indexOf('  function cancelUsageEdit()'),client.indexOf('  function saveYearFromInput('));
 const save=client.slice(client.indexOf('  function saveUsageAnswer('),client.indexOf('  function renderYearModal()'));
 add('app/valuation/page.module.css');add('components/estimate-modal.module.css');add('lib/valuation/shared');
-add('app/valuation/ValuationNumberDialog');
+add('app/valuation/ValuationNumberDialog');add('lib/basic-entry');
 const fixture=`
+import {basicReading,impossibleHours} from 'lib/basic-entry';
 import React, {useState,useRef} from 'react';
 import ValuationNumberDialog, { DialogAlternative, NumberRange } from 'app/valuation/ValuationNumberDialog';
 import numberStyles from 'app/valuation/ValuationNumberDialog.module.css';
@@ -66,7 +67,7 @@ export default function Fixture({unit='hours',showHoursInput=true,savedAmount=''
  const selectedFamily={basicCatalogue:{usageProfile:{primaryMetric:unit,expectedLifetime:unit==='km'?300000:12000}},familyKey:'test'};
  const flowMode='generic_specs',selectedModel=null,enrichedSpecsJson={};
  const toNumberOrNull=v=>v.trim()===''?null:Number(v),toPercentOrNull=v=>v.trim()===''?null:Number(v);
- const usageNumber=toNumberOrNull(usageAmount),lifeWorkedPercentNumber=toPercentOrNull(lifeWorkedPercent);
+ const basicEstimateActive=true,yearNumber=2018,usageNumber=basicReading(usageAmount),hoursImpossible=impossibleHours(usageNumber,yearNumber,selectedUsageDisplayUnit),lifeWorkedPercentNumber=toPercentOrNull(lifeWorkedPercent);
  const requiredProps=()=>({}),requiredHint=()=>null,setRequiredFeedback=()=>{},resetResult=()=>{},scrollToDetailsCard=()=>{};
  const renderDetailIcon=()=>null,getAssetNounLabel=()=> 'equipment';
  ${save}
@@ -111,7 +112,9 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(meter.example, '3 500');
  assert.equal(meter.caret, meter.ink);
  assert.notEqual(meter.placeholder, meter.ink);
- await fill('#usage-meter-input','3500');await click('Continue');
+ await fill('#usage-meter-input','999999');
+ assert(await page.$eval('dialog footer button:last-child', b=>b.disabled));
+ await fill('#usage-meter-input','3,500');await click('Continue');
  await page.waitForSelector('#usage-lifetime-title');await checkControls();assert.equal(await page.$eval('input[type=text]',e=>e.value),'12 000');
  assert.equal(await page.$('[aria-label="Usage unit"]'), null);
  await click('Back');

@@ -197,6 +197,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
           <p>You can add past {work} records later.</p>
         </> : step==='method' ? <p>First due {reviewTarget(plan.fromDate,plan.fromUsage,plan.metric)} · {plan.count} {plan.count===1?'interval':'intervals'} to review</p>
         : step==='batch' ? <>
+          {work==='checkup' && <p>Quick completion skips individual check results. Choose Record checkup details to log problems.</p>}
           <p>Select only work you know was completed. Confirm each date{plan.metric?' and meter reading':''} before saving.</p>
           {plan.count>batchLimit && <p>Showing the first {batchLimit} intervals. You can continue after saving.</p>}
           <div className={styles.intervals}>

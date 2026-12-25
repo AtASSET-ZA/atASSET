@@ -2078,11 +2078,8 @@
 .trackerPage.trackerPage .trackerCardDone::before { background: #2b8a63 !important; }
 
 .trackerCardMuted {
-  opacity: 0.3;
-  filter: blur(1.7px);
+  opacity: .75;
   transform: scale(0.987);
-  pointer-events: none;
-  user-select: none;
 }
 
 @media (max-width: 640px) {
@@ -2103,11 +2100,6 @@
 
   :global(:where(html:not(:has([data-website-canvas])))) .dealerApp .summaryFilterButton [class*='heroSummaryFooter'] {
     display: none !important;
-  }
-
-  :global(:where(html:not(:has([data-website-canvas])))) .trackerCardMuted {
-    opacity: 0.22;
-    filter: blur(1.4px);
   }
 }
 

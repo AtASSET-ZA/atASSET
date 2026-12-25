@@ -37,6 +37,10 @@ function add(file){
 }
 
 
+add('lib/use-ledger-card-focus');
+add('components/MaintenanceDetailsCard');
+add('components/LedgerCardFocus.module.css');
+add('components/MaintenanceEmailStatus');
 add('components/MaintenanceScheduleFooter');
 add('app/maintenance/ScheduleFields');
 add('components/MaintenanceTriggerChoices');
@@ -65,6 +69,48 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
  await page.evaluate(()=>{if(!crypto.randomUUID)crypto.randomUUID=()=> '10000000-0000-4000-8000-000000000002';window.requests=[];window.fetch=async(url,opts)=>{window.requests.push({url,body:opts?.body});if(String(url).endsWith('/details'))return {ok:true,json:async()=>({asset:{id:'10000000-0000-4000-8000-000000000001',title:'John Deere 6155M',serialNumber:'OLD-123',replacementPriceExVat:900000,kind:'tractor'},permissions:{serialNumber:true,replacementPrice:true}})};return {ok:true,json:async()=>({correction:{id:'correction',status:'pending',serialNumberChanged:true,proposedSerialNumber:'NEW-456'}})}}});
  await page.addScriptTag({content:runtime+'window.fixtureRoot=ReactDOM.createRoot(document.getElementById("app"));'});
+ for(const width of [390,1280]){
+   await page.setViewport({width,height:810});
+   await page.evaluate(()=>{
+     const Card=require('components/MaintenanceDetailsCard').default;
+     const focus=require('components/LedgerCardFocus.module.css');
+     function Cards(){
+       const [open,setOpen]=require('lib/use-ledger-card-focus').useLedgerCardFocus('maintenance');
+       return ['one','two'].map(id=>React.createElement(Card,{
+         key:id,'data-ledger-card':'maintenance:'+id,expanded:open===id,
+         className:open&&open!==id?focus.muted:'',onToggle:()=>setOpen(id)
+       },React.createElement('button',{'aria-expanded':open===id,onClick:()=>setOpen(id)},'View details'),
+         open===id&&React.createElement('div',{style:{height:150}},'Details')));
+     }
+     fixtureRoot.render(React.createElement(Cards));
+   });
+   const card=id=>'[data-ledger-card="maintenance:'+id+'"] button';
+   await page.waitForSelector(card('one'));
+   for(const id of ['one','two','one']){
+     await page.click(card(id));
+     await page.waitForSelector(card(id)+'[aria-expanded=true]',{timeout:2500});
+   }
+   await page.keyboard.press('Escape');
+   await page.waitForSelector(card('one')+'[aria-expanded=false]');
+   for(const work of ['checkup','service']){
+     await page.evaluate(work=>fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
+       key:work,step:'completion',work,assetTitle:'Test asset',onQuick:()=>{},onDetails:()=>{},onClose:()=>{}
+     })),work);
+     await page.waitForFunction(work=>document.body.innerText.includes('Record '+work+' details'),{},work);
+     assert.equal(await page.evaluate(()=>document.body.innerText.includes('Skips individual check results.')),work==='checkup');
+   }
+ }
+ await page.setViewport({width:1440,height:1000});
+ await page.evaluate(()=>{
+   window.originalFetch=window.fetch;
+   window.fetch=async url=>String(url).includes('restricted')?{ok:false,status:403}:
+     {ok:true,json:async()=>({recipient:'Owner account',failed:false,pending:true,next:'Due now'})};
+   fixtureRoot.render(React.createElement('div',null,...['pending','restricted'].map(id=>
+     React.createElement(require('components/MaintenanceEmailStatus').default,{key:id,id,workshop:true}))));
+ });
+ await page.waitForFunction(()=>document.body.innerText.includes('Waiting to send') && document.body.innerText.includes('Ask the asset owner'));
+ await page.evaluate(()=>{window.fetch=window.originalFetch});
+ console.log('PASS single-click maintenance switching, pending and restricted reminders');
  const props={token:'a'.repeat(43),assetId:'10000000-0000-4000-8000-000000000001',assetIndex:0,assetTitle:'John Deere 6155M',serialNumber:'OLD-123',replacementPrice:900000,permissions:{serialNumber:true,replacementPrice:true,documents:true,reports:true},access:'active',reports:[{id:'report-1',label:'Asset valuation'}]};
  await page.addScriptTag({content:'window.SharedManageFixture=({props})=>{const [suspended,setSuspended]=React.useState(false);return React.createElement(require("components/leads/LeadManageDialog").default,{suspended,title:props.assetTitle,description:"Year Model: 2022 • Usage: 1 300 hours • Condition: Good",onClose:()=>{}},React.createElement(require("components/asset-register/ExternalLeadActions").default,{...props,onDialogChange:setSuspended,assetSubtitle:"Year Model: 2022 • Usage: 1 300 hours • Condition: Good"}));};window.renderFixture=(props)=>{window.fixtureRoot??=ReactDOM.createRoot(document.getElementById("app"));window.fixtureRoot.render(React.createElement(window.SharedManageFixture,{key:props.access+JSON.stringify(props.permissions),props}));};window.renderFixture('+JSON.stringify(props)+');'});
  async function click(text){await page.waitForFunction(text=>[...document.querySelectorAll('button')].some(node=>(text==='Details'?node.querySelector('strong')?.textContent==='Details':node.textContent.includes(text))),{},text);await page.evaluate(text=>{const button=[...document.querySelectorAll('button')].find(node=>(text==='Details'?node.querySelector('strong')?.textContent==='Details':node.textContent.includes(text)));if(!button)throw Error('Missing button '+text);button.click();},text);}

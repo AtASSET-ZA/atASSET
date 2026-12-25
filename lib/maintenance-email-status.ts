@@ -65,6 +65,8 @@ export async function emailStatus(r:AssetMaintenanceRecord,viewer:string,showUsa
     && Date.parse(r.updatedAtIso)>=Date.parse(rollout.since);
   const allowed=enabled && await maintenanceEmailsAllowed(id,r.assetId,'maintenance',r.id)
     && (!external||!account||await maintenanceEmailsAllowed(account.id,r.assetId,'maintenance',r.id));
-  return {recipient,last,failed,next:!allowed?'Paused or disabled':failed?'Check delivery before relying on this reminder':
+  const pending=allowed && !failed && !last && r.status==='upcoming' &&
+    (r.computedStatus==='due_soon'||r.computedStatus==='due'||r.computedStatus==='overdue');
+  return {recipient,last,failed,pending,next:!allowed?'Paused or disabled':failed?'Check delivery before relying on this reminder':
     nextReminder(r,sent.map(d=>d.event_key.split(':')[2]),showUsage)};
 }

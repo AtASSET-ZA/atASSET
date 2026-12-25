@@ -1566,7 +1566,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       <button type="button" aria-label="View maintenance history" className={owner.secondaryButtonSmall} onClick={() => void toggleMaintenance(asset)} disabled={isHistoryChecking}>History</button>
                       <button type="button" className={owner.secondaryButtonSmall} onClick={() => setDeleteTrackingTarget(asset)}>Stop tracking</button>
                     </div>
-                    {record && !isCompletedCard && <MaintenanceEmailStatus key={record.id} id={record.id}/>}
+                    {record && !isCompletedCard && <MaintenanceEmailStatus workshop key={record.id} id={record.id}/>}
                     {record && <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>}
                   </section>}
                   {footer}

@@ -6,6 +6,11 @@
   pointer-events: none;
   user-select: none;
 }
+.muted[data-ledger-card^="maintenance:"] {
+  pointer-events: auto;
+  filter: none;
+  opacity: .75;
+}
 @media (max-width: 760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .muted { opacity: .22; filter: blur(1.4px); }
 }

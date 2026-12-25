@@ -40,3 +40,27 @@ test('combined reminder respects hidden usage, delivery stages and completion',(
   assert.match(nextReminder(job,['overdue'],true),/No further/);
   assert.match(nextReminder({...job,status:'done'},[],true),/No further/);
 });
+test('waiting only appears for eligible unsent reminders, never failed, paused or completed work',async()=>{
+  let enabled=true, deliveries=[];
+  const db={query:async sql=>({rows:sql.includes('maintenance_schedule_routes')?
+    [{routing:{email:'owner',manager:'team'}}]:sql.includes('asset_email_deliveries')?deliveries:[{id:'owner'}]})};
+  const {emailStatus}=load('lib/maintenance-email-status.ts',{
+    './db':{getDb:()=>db},
+    './maintenance-email-delivery':{ensureAssetEmailDelivery:async()=>{},emailRollout:()=>({enabled,allowedOwners:[],since:'2026-01-01'})},
+    './maintenance-email-preferences':{maintenanceEmailsAllowed:async()=>true},'./maintenance-reminders':{}
+  });
+  const job={id:'job',userId:'owner',assetId:'asset',status:'upcoming',updatedAtIso:'2026-12-25',computedStatus:'due'};
+  const status=(overrides={})=>emailStatus({...job,...overrides},'owner',true);
+  for(const computedStatus of ['due','due_soon','overdue'])assert.equal((await status({computedStatus})).pending,true);
+  assert.equal((await status({computedStatus:'upcoming'})).pending,false);
+  assert.equal((await status({status:'done'})).pending,false);
+  enabled=false;
+  assert.equal((await status()).pending,false);
+  enabled=true;
+  deliveries=[{failed:true}];
+  assert.equal((await status()).pending,false);
+  deliveries=[{event_key:'reminder:job:due',sent_at:'2026-12-25'}];
+  assert.equal((await status()).pending,false);
+  const limited=await emailStatus(job,'dealer',false);
+  assert.deepEqual(limited,{recipient:'Managed by the owner',next:'Ask the owner for email status'});
+});

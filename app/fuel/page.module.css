@@ -8548,7 +8548,8 @@
 .slipDiscard {
   color: inherit;
   background: var(--app-surface, white);
-  width: min(92vw, 28rem);
+  box-sizing: border-box;
+  width: min(var(--website-dialog-reference-width, 100%), 28rem);
   border: 0;
   border-radius: 1.25rem;
   padding: 1.5rem;

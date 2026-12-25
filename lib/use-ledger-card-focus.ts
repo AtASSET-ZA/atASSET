@@ -21,6 +21,8 @@ export function useLedgerCardFocus(scope: string) {
       if (isViewportScrollbarInteraction(event)) return;
       const target = event.target;
       if (!(target instanceof Element) || card!.contains(target)) return;
+      // Keep the layout stable until the other card receives its click.
+      if (scope === 'maintenance' && target.closest('[data-ledger-card^="maintenance:"]')) return;
       const dialog = target.closest('[role="dialog"], [data-website-overlay]');
       if (dialog && !dialog.contains(card!)) return;
       setExpandedId(null);

@@ -1,5 +1,5 @@
 'use client';
-import {completionText} from '../../lib/maintenance-display';
+import {completionText,workKind} from '../../lib/maintenance-display';
 import WorkshopJobPanel from '../../components/WorkshopJobPanel';
 import type {WorkshopJob,Brief} from '../../lib/workshop-job';
 import dynamic from 'next/dynamic';
@@ -1388,7 +1388,7 @@ export default function MaintenanceClient({
                     : isDueSoon
                       ? styles.maintenanceStatusWarning
                       : record.status === 'cancelled' ? styles.maintenanceStatusNeutral : styles.maintenanceStatusWarning;
-                const statusText = isDone ? 'Completed' : record.status === 'cancelled' ? 'Cancelled' : record.computedStatusLabel || 'Upcoming';
+                const statusText = isDone ? 'Completed ' + workKind(record) : record.status === 'cancelled' ? 'Cancelled' : record.computedStatusLabel || 'Upcoming';
 
                 return (
                   <MaintenanceDetailsCard
@@ -1447,7 +1447,7 @@ export default function MaintenanceClient({
                             data-tooltip={reviewFirst ? "Use Review schedule to record this work." : canComplete ? `Record completed work for this scheduled ${typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
                             data-tooltip-style="description"
                             aria-pressed={isDone}
-                            aria-label={isDone ? `${record.assetTitle} maintenance completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Complete ${record.maintenanceType} for ${record.assetTitle}`}
+                            aria-label={isDone ? `${record.assetTitle} ${workKind(record)} completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Complete ${record.maintenanceType} for ${record.assetTitle}`}
                           >
                             <CheckIcon />
                             <span>{busyCompleteId === record.id ? 'Saving...' : isDone ? 'Completed' : !canComplete ? 'Cancelled' : record.maintenanceType === 'checkup' ? 'Complete checkup' : 'Complete service'}</span>
@@ -1785,7 +1785,7 @@ export default function MaintenanceClient({
       ) : null}
 
       {modalMode === 'quick-clear' && recordPendingQuickClear ? (
-        <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-quick-clear-title" aria-describedby="maintenance-quick-clear-description">
+        <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-quick-clear-title" aria-describedby={recordPendingQuickClear.maintenanceType === 'checkup' ? 'quick-checkup-warning maintenance-quick-clear-description' : 'maintenance-quick-clear-description'}>
           <section className={`${styles.deleteConfirmModal} ${styles.maintenanceQuickClearModal} ${styles.schedulingDialog}`}>
             <header className={styles.modalHeader}>
               <div>
@@ -1807,6 +1807,9 @@ export default function MaintenanceClient({
             </header>
             <div className={styles.modalDivider} />
             <div className={styles.deleteConfirmBody}>
+              {recordPendingQuickClear.maintenanceType === 'checkup' && (
+                <p id="quick-checkup-warning">Quick completion skips individual check results. Choose Record checkup details to log problems or photos.</p>
+              )}
               <dl id="maintenance-quick-clear-description" className={styles.completionReadings}>
                 <div>
                   <dt>{recordPendingQuickClear.readingWarning ? 'Last confirmed reading' : recordPendingQuickClear.triggerType === 'usage' ? 'Completed today at' : 'Completion date'}</dt>

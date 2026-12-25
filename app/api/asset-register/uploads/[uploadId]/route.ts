@@ -49,13 +49,28 @@ export async function GET(request: Request, context: RouteContext) {
     });
   }
 
-  const shareBytesRequested = (() => {
+  const url = new URL(request.url);
+  const size = url.searchParams.get('marketplace');
+  const shareBytesRequested = url.searchParams.get('share') === '1';
+  if (size && !shareBytesRequested) {
     try {
-      return new URL(request.url).searchParams.get('share') === '1';
+      const { marketplacePreview } = await import('../../../../../lib/marketplace-preview');
+      const preview = await marketplacePreview(uploadId, size, async () => {
+        const resolved = await resolveAssetRegisterUploadBytes(uploadId);
+        return resolved.status === 'ready' ? resolved.upload : null;
+      });
+      if (preview) return new NextResponse(preview.data, {
+        headers: {
+          'Content-Type': preview.mimeType,
+          'Content-Length': String(preview.data.length),
+          'Cache-Control': 'private, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
     } catch {
-      return false;
+      // A codec or storage error should not prevent the normal download path.
     }
-  })();
+  }
 
   if (shareBytesRequested) {
     const resolved = await resolveAssetRegisterUploadBytes(uploadId);

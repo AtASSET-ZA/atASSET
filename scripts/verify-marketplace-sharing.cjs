@@ -42,7 +42,7 @@ const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/packag
 const reactDOM=fs.readFileSync(path.join(path.dirname(require.resolve('react-dom/package.json')),'umd/react-dom.production.min.js'),'utf8');
 const appCode='const sources='+JSON.stringify(modules)+',cache={};'+
  'function require(name){if(name==="react")return React;if(name==="react-dom")return ReactDOM;if(name==="react/jsx-runtime")return {jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key}),Fragment:React.Fragment};if(cache[name])return cache[name].exports;const module={exports:{}};cache[name]=module;new Function("require","module","exports",sources[name])(require,module,module.exports);return module.exports;}'+
- 'const components=require('+JSON.stringify(entry)+');const listing={title:"Test tractor",askingPriceExVat:15000,sellerPhone:"082 328 1614",imageSrc:"https://sharing.test/photo.png",imageUrls:["https://sharing.test/photo2.png","https://sharing.test/photo3.png"],year:"2020",usage:"100 hours",condition:"Used",location:"Western Cape"};window.captionFor=overrides=>components.marketplaceShareCaption({...listing,...overrides});const root=ReactDOM.createRoot(document.getElementById("app"));window.mount=(whatsapp)=>root.render(React.createElement(whatsapp?components.WhatsAppAdvertActions:components.default,{key:String(whatsapp),listing,shareUrl:"https://www.aim4price.com/marketplace/browse?listing=test"},"Open sharing"));mount(false);';
+ 'const components=require('+JSON.stringify(entry)+');const listing={id:"asset-123",title:"Test tractor",askingPriceExVat:15000,sellerPhone:"082 328 1614",imageSrc:"https://sharing.test/photo.png",imageUrls:["https://sharing.test/photo2.png","https://sharing.test/photo3.png","https://sharing.test/photo4.png"],year:"2020",usage:"100 hours",condition:"Used",location:"Western Cape"};window.captionFor=overrides=>components.marketplaceShareCaption({...listing,...overrides});const root=ReactDOM.createRoot(document.getElementById("app"));window.mount=(whatsapp)=>root.render(React.createElement(whatsapp?components.WhatsAppAdvertActions:components.default,{key:String(whatsapp),listing,shareUrl:"https://www.aim4price.com/marketplace/browse?listing=test"},"Open sharing"));mount(false);';
 (async()=>{const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true,pipe:true});try{
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.setRequestInterception(true);page.on('request',r=>r.respond({contentType:r.url().endsWith('.png')?'image/png':'text/html',body:r.url().endsWith('.png')?Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1XkAAAAASUVORK5CYII=','base64'):'<html></html>'}));
@@ -50,14 +50,17 @@ const appCode='const sources='+JSON.stringify(modules)+',cache={};'+
  for(const width of [1440,1120,390,320]){
   await page.setViewport({width,height:width===320?640:width===1120?680:950});await page.goto('https://sharing.test/');await page.setContent('<style>body{font-family:Arial}'+sheets.join('\n')+'</style><div id="app" role="dialog"></div>');
   if(width===320)await page.evaluate(()=>document.documentElement.dataset.background='dark');await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:appCode});await page.waitForSelector('button');await click('Open sharing');await page.waitForSelector('dialog[open]');
-  assert((await page.$eval('textarea',e=>e.value)).includes('**082 328 1614**'));
+  assert((await page.$eval('textarea',e=>e.value)).includes('082 328 1614'));
   const cleaned=await page.evaluate(()=>captionFor({year:'N/A',location:'Western Cape, western cape'}));
   assert(!cleaned.includes('N/A'));assert.equal(cleaned.split('\n').filter(line=>line==='Western Cape').length,1);
   assert((await page.evaluate(()=>captionFor({location:'George, Western Cape'}))).includes('George, Western Cape'));
   assert(!/Step [12] of 2/.test(await page.$eval('dialog',e=>e.textContent)));
-  assert((await page.$eval('header',e=>e.textContent)).includes('Year Model: 2020'));
-  assert((await page.$eval('header',e=>e.textContent)).includes('Usage: 100 hours'));
-  assert((await page.$eval('header',e=>e.textContent)).includes('Condition: Used'));
+  assert.equal(await page.$eval('header h2',e=>e.textContent),'Share on Facebook');
+  assert(!(await page.$eval('header',e=>e.textContent)).includes('Year Model'));
+  assert(!cleaned.includes('**'));
+  assert(cleaned.includes('https://sharing.test/marketplace/browse?listing=asset-123'));
+  if(width>=1120)assert(await page.$$eval('section button',buttons=>buttons.length===2 && Math.abs(buttons[0].getBoundingClientRect().top-buttons[1].getBoundingClientRect().top)<1));
+  assert(await page.$$eval('section a',a=>a.length===4 && a[0].offsetTop===a[1].offsetTop && a[2].offsetTop>a[0].offsetTop && a[2].offsetLeft===a[0].offsetLeft),'Four photos form two rows');
   assert.equal(await page.$eval('#app',e=>e.style.visibility),'hidden');
   if(width>=1120)assert(await page.$eval('dialog > div',e=>e.scrollHeight<=e.clientHeight+1),'Desktop details fit without scrolling');
   assert.equal(await page.$('a[href="https://www.facebook.com/groups/"]'),null);
@@ -73,13 +76,13 @@ const appCode='const sources='+JSON.stringify(modules)+',cache={};'+
   assert((await page.$eval('dialog',e=>e.textContent)).includes('Send Marketplace Ad Details'));
   await page.screenshot({path:'/tmp/share-options-'+width+'.png'});const href=await page.$eval('dialog a',e=>e.href);assert(decodeURIComponent(href).includes('https://www.aim4price.com/marketplace/browse?listing=test'));
   await click('Send Marketplace Ad Details');await page.waitForFunction(()=>document.querySelector('dialog')?.textContent.includes('Open WhatsApp'));
-  assert((await page.$eval('textarea',e=>e.value)).includes('**082 328 1614**'));
+  assert((await page.$eval('textarea',e=>e.value)).includes('082 328 1614'));
   await page.evaluate(()=>{window.shared=null;Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.shared={files:data.files.map(f=>f.name),text:data.text};}})});
   await click('Back');await click('Send Marketplace Ad Details');await page.waitForFunction(()=>document.querySelector('dialog')?.textContent.includes('Share files'));await page.screenshot({path:'/tmp/share-files-'+width+'.png'});await click('Share files');
-  assert.deepEqual(await page.evaluate(()=>shared.files),['advert-photo-1.png','advert-photo-2.png','advert-photo-3.png']);assert((await page.evaluate(()=>shared.text)).includes('**082 328 1614**'));
+  assert.deepEqual(await page.evaluate(()=>shared.files),['advert-photo-1.png','advert-photo-2.png','advert-photo-3.png','advert-photo-4.png']);assert((await page.evaluate(()=>shared.text)).includes('082 328 1614'));
   await click('Back');await click('Send Ad');await page.waitForSelector('img[alt="atASSET ad preview"]');await click('Share files');
   assert.deepEqual(await page.evaluate(()=>shared.files),['ad.jpg']);assert.equal(await page.evaluate(()=>shared.text),undefined);
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('dialog'));assert.equal(await page.$eval('#app',e=>e.style.visibility),'');
  }
- assert.deepEqual(errors,[]);console.log('PASS sharing stages, caption persistence, phone markers, WhatsApp choices, link payload, file payloads and Escape at desktop/mobile sizes.');
+ assert.deepEqual(errors,[]);console.log('PASS sharing stages, caption persistence, plain phone numbers, WhatsApp choices, link payload, file payloads and Escape at desktop/mobile sizes.');
 }finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1});

@@ -4310,33 +4310,55 @@
 .listingModal .modalSection { border: none; margin: .7rem 0; padding: 0; }
 .listingModal .modalDetails { display: flex; flex-direction: column; }
 .modalDetails > * { flex-shrink: 0; }
-.sellerButtons {
+.modalOverlay, .shareOverlay, .createListingOverlay {
+  background: rgb(4 20 15 / 72%);
+}
+.guestFooter, .guestFooter span, .guestFooter a {
   display: flex;
+  align-items: center;
+  gap: .65rem;
   flex-wrap: wrap;
-  gap: .5rem;
+}
+.guestFooter { justify-content: space-between; font-weight: 600; }
+.guestFooter a { color: var(--app-accent, #14513f); font-weight: 750; }
+.guestFooter a svg, .sellerButtons a > svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sellerButtons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  gap: .65rem;
   margin-top: auto;
   padding-bottom: .85rem;
 }
 .sellerButtons > a {
   display: flex;
-  flex: 1 1 auto;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: .45rem;
-  padding: .65rem;
+  padding: .6rem .25rem;
   margin: 0;
-  width: auto;
-  min-height: 2.9rem;
+  min-height: clamp(4.75rem, calc(var(--website-visible-height, 100dvh) * .15), 7rem);
   text-decoration: none;
-  border-radius: .6rem;
-  font-size: .94rem;
-  font-weight: 700;
+  border-radius: .9rem;
+  font-size: 1rem;
+  font-weight: 750;
   box-shadow: none;
 }
-.sellerButtons a:not([target]) { color: var(--app-accent, #14513f); border: 1px solid currentColor; }
-.sellerButtons a > svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; }
+.sellerButtons a[href^="tel:"] { color: #103f71; background: #eaf5ff; border: 1px solid #619bcf; }
+.sellerButtons a[href^="mailto:"] { color: #754607; background: #fff7e4; border: 1px solid #d5a451; }
+.sellerButtons a > svg, .sellerButtons a > span { width: 2.15rem; height: 2.15rem; }
+.sellerButtons a > span { padding: 0; border: none; background: transparent; color: white; }
 .sellerButtons a > span svg { width: 100%; height: 100%; }
-.sellerButtons a > span { border: none; width: 1.45rem; height: 1.45rem; background: transparent; color: white; }
+.sellerButtons a:hover { filter: brightness(.96); }
+.modalDetails:has(.sellerButtons) .contactRow { padding-block: .48rem; }
 @media (max-width: 900px) {
   :global(html:not(:has([data-website-canvas]))) .modalTitleArea > .listingVatRow,
   :global(html:not(:has([data-website-canvas]))) .modalTitleArea .contactTitle { padding-right: 0; }

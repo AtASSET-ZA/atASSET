@@ -8900,3 +8900,10 @@
 .consumptionNotice li button { flex: none; }
 .consumptionHelp { margin-top: 1rem; border-top: 1px solid var(--app-line, #dce7e7); padding-top: .75rem; }
 .consumptionHelp summary { text-decoration: underline; text-underline-offset: .16em; }
+@container fuelWizard (max-width: 35.99rem) {
+  .slipReviewGrid > div { padding-block: .23rem; }
+  .slipReviewGrid dt { font-size: .9em; }
+  .slipPurchase { padding: .5rem .65rem; gap: .25rem .55rem; }
+  .slipPurchase > div:nth-child(2) { text-align: right; }
+  .slipPurchase > strong { font-size: 1.2em; }
+}

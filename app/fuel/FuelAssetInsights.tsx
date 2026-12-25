@@ -5,7 +5,7 @@ import styles from './page.module.css';
 type Insights = ReturnType<typeof fuelAssetInsights>;
 const number = (value: number) => value.toLocaleString('en-ZA', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
-type LinkedSlip = { id: string; assetId: string; slipNumber: string; recordStatus: string };
+type LinkedSlip = { id: string; assetId: string; slipNumber: string; recordStatus: string; documentDate: string; assetFuelPercentAfter: number | null };
 type Props<T extends LinkedSlip> = {
   assetId: string;
   title: string;
@@ -66,9 +66,20 @@ export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric,
           <p>{checks.length ? checks[0].reason.replace('kilometres or hours', 'the ' + meter + ' reading')
             : 'Record two full tanks (100%) with increasing ' + meter + ' readings. Include readings for partial fills too.'}</p>
         </div>
-        {checks.length > 0 && <details>
+        <details>
           <summary>Review missing information</summary>
-          <ul>{checks.map(check => {
+          {!checks.length && <>
+            <p>Only mark a tank as 100% if it was filled completely. If these levels are correct, record the next full fill.</p>
+            <ul>{Array.from(linked.values()).map(slip => (
+              <li key={slip.id}>
+                <div>{slip.documentDate}{slip.slipNumber && ' · ' + slip.slipNumber}
+                  <p>After filling · {slip.assetFuelPercentAfter == null ? 'Not recorded' : slip.assetFuelPercentAfter + '%'}</p>
+                </div>
+                <button type="button" className={styles.slipEditSection} onClick={() => onEdit(slip)}>Edit slip</button>
+              </li>
+            ))}</ul>
+          </>}
+          {checks.length > 0 && <ul>{checks.map(check => {
             const slip = check.slipId ? linked.get(check.slipId) : undefined;
             return <li key={check.id}>
               <div><strong>{check.source}{slip?.slipNumber && ' · ' + slip.slipNumber}</strong>
@@ -78,8 +89,8 @@ export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric,
               </div>
               {slip && <button type="button" className={styles.slipEditSection} onClick={() => onEdit(slip)}>Edit slip</button>}
             </li>;
-          })}</ul>
-        </details>}
+          })}</ul>}
+        </details>
       </div>}
       <details className={styles.consumptionHelp}>
         <summary>How is this calculated?</summary>

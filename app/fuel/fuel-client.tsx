@@ -1,6 +1,6 @@
 'use client';
 import { fuelPriceWarning } from '../../lib/fuel-price';
-import { FuelAssetInsights } from './FuelAssetInsights';
+import { FuelAssetInsights, StorageFillReview, type CorrectionField } from './FuelAssetInsights';
 import { fuelNext, useFuelGuidance, type FuelErrors, type FuelGuide } from '../../components/FuelGuidance';
 import TankScanPanel from '../../components/TankScanPanel';
 import scanPanel from '../../components/TankScanPanel.module.css';
@@ -1946,6 +1946,8 @@ export default function FuelClient({
   initialReturnTo?: string;
 }) {
   const searchParams = useSearchParams();
+  const storageFillId = searchParams.get('storageFill');
+  const fillAssetId = searchParams.get('fillAsset');
   const isSlipsPage = !scan && searchParams.get('view') === 'slips';
   const fuelPageRef = useRef<HTMLElement>(null);
 
@@ -2741,7 +2743,22 @@ export default function FuelClient({
     setModalMode('fuel-slip-manager');
   }
 
-  function openFuelSlipReview(slip: FuelSlipRecord) {
+  const correctionFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const key = correctionFocus.current;
+    if (!key || modalMode !== 'fuel-slip' || fuelSlipFlow !== 'review') return;
+    const frame = requestAnimationFrame(() => {
+      correctionFocus.current = null;
+      const body = document.querySelector<HTMLElement>('[data-fuel-slip-scroll-body="true"]');
+      const target = body?.querySelector<HTMLElement>(`[data-fuel-control$="${key}"]`);
+      const control = target?.matches(':disabled') ? target.parentElement?.querySelector<HTMLElement>('button[aria-pressed]') : target;
+      control?.focus({preventScroll:true});
+      control?.scrollIntoView({block:'nearest'});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [modalMode, fuelSlipFlow, fuelSlipFormPage]);
+
+  function openFuelSlipReview(slip: FuelSlipRecord, correction?: CorrectionField) {
     if (!desktop.allow('editFuel')) return;
     slipGuide.reset();
     setFuelSlipReturnToManager(true);
@@ -2753,6 +2770,18 @@ export default function FuelClient({
     setFuelSlipDraft(draft);
     setFuelSlipFlow('review');
     setFuelSlipFormPage(fuelSlipNeedsReview(slip) ? 'details' : 'confirm');
+    correctionFocus.current = null;
+    if (correction) {
+      const metric = assets.find(asset => asset.id === slip.assetId)?.usageMetric ?? slip.assetUsageMetric ?? null;
+      const hours = metric === 'hours' || (metric === 'both' && slip.hourMeterReading != null && slip.odometerReading == null);
+      const field = correction === 'reading' ? (hours ? 'hourMeterReading' : 'odometerReading')
+        : correction === 'review' ? getFuelSlipMissingFields(draft, 'asset', metric, !!metric)[0] ?? 'supplierName'
+        : correction;
+      correctionFocus.current = field;
+      setSectionStart(draft);
+      setPaymentExpanded(field === 'documentTime');
+      setFuelSlipFormPage(field === 'documentTime' ? 'payment' : getFuelSlipMissingFieldPage(field));
+    }
     setFuelSlipPickerSearch('');
     setFuelSlipUploadFile(null);
     setFuelSlipUploadFileName('');
@@ -4410,6 +4439,12 @@ export default function FuelClient({
             />
 
             {isSlipsPage ? <section className={styles.fuelSlipTrackingPage} aria-label="Fuel slip tracking">{fuelSlipResults}</section> : (<>
+            {storageFillId && fillAssetId && !scan && !assetScan && !desktop.workspace &&
+              <StorageFillReview key={storageFillId + fillAssetId} id={storageFillId} assetId={fillAssetId}
+                tanks={storages.map(tank => tank.id)} onManage={id => {
+                  const tank = storages.find(item => item.id === id);
+                  if (tank) openManageStorageChoice(tank);
+                }} />}
             {!isLoading && !storages.length ? (
               <div className={styles.emptyState}>
                 <strong>No fuel storage yet.</strong>

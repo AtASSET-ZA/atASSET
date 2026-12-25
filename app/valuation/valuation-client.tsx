@@ -10194,7 +10194,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                   </div>
                   {registerMarketValue === null &&
                     <button type="button" className={registerStyles.action} disabled={saveLoading}
-                      data-result-pulse={stagedSave || undefined} onClick={() => { setSaveMarketChoice('calculating'); setSaleabilityOpen(true); }}>{stagedSave ? 'Calculate' : 'Add market value'}</button>}
+                      data-result-pulse onClick={() => { setSaveMarketChoice('calculating'); setSaleabilityOpen(true); }}>Add market value</button>}
                 </div>
               </div>}
               </>}

@@ -157,7 +157,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$('label[for="usage-percent-input"]'),null);
  const pulses = () => page.$$eval('dialog [data-value-input-surface], dialog input[type=range]', nodes =>
    nodes.map(el=>getComputedStyle(el).animationName));
- assert.deepEqual(await pulses(),['valueGuide','valueGuide']);
+ assert.deepEqual(await pulses(),['valueGuide','sliderGuide']);
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
  assert.deepEqual(await pulses(),['none','none']);
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);

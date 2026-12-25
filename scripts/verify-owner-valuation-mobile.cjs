@@ -249,7 +249,7 @@ assert(await page.$eval('[aria-label="Market value report option"]', row => {
 assert(await page.$eval('[aria-labelledby="pdf-options-title"] footer button', button => button.getBoundingClientRect().width >= 90), 'PDF Back button must stay easy to tap');
 await click('Close PDF options');
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Save to My Assets')).click());
-await click('Continue');await click('Calculate');}else{await click('Calculate Realistic Market Value');}await shot('market-route');
+await click('Continue');await click('Add market value');}else{await click('Calculate Realistic Market Value');}await shot('market-route');
 const choice=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('[aria-labelledby="saleability-title"] button')].some(b=>b.innerText.includes(t)),{},text);await page.evaluate(t=>[...document.querySelectorAll('[aria-labelledby="saleability-title"] button')].find(b=>b.innerText.includes(t)).click(),text);};await choice('Sell directly');await shot('market-time');await choice('Within 30 days');await shot('market-location');await choice('South Africa');await shot('market-demand');await choice('Normal');await shot('market-supply');await choice('A few');await page.waitForFunction(()=>document.body.innerText.includes('260,000'));await shot('market-result');
 if(appMode==='owner') {
  await click('Done');await click('Close final save step');await page.click('[data-result-action="create-ad"]');await page.waitForSelector('#advert-title');

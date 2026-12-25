@@ -62,6 +62,7 @@ test('advert upload prepares every selected photo in order and rejects incomplet
 test('publishing stores server URLs but exports and retries with the exact local photos', async () => {
   const posted = [], downloads = [], receipts = [], errors = [];
   const publish = actualFunction('publishEstimateToMarketplace', {
+    basicEstimateActive: true, advertCopy: { title: 'Round baler', description: 'Service history available.' },
     setPublishedEstimatePhotos() {}, resultState: {}, marketplaceDraft: { askingPriceExVat: '1000', sellerName: 'Seller', sellerPhone: '0123', brandKitId: '' },
     getHeadlineValue: () => 900, selectedMethod: 'aim4price', replacementPriceBasis: 'new',
     parseMoneyInput: Number, isSignedIn: true, normalizedSignedInAccountType: 'owner',
@@ -76,6 +77,9 @@ test('publishing stores server URLs but exports and retries with the exact local
   await publish({ preventDefault() {} });
   assert.deepEqual(errors, ['']);
   assert.deepEqual(posted[0].photos, ['/saved/one', '/saved/two']);
+  assert.equal(posted[0].marketplaceTitle, "Round baler");
+  assert.equal(posted[0].marketplaceNotes, "Service history available.");
+  assert.equal(posted[0].replacePhotos, true);
   assert.deepEqual(downloads[0].imageUrls, ['data:one', 'data:two']);
   assert.equal(downloads[0].imageSrc, 'data:one');
   assert.deepEqual(receipts[0].listing, downloads[0]);

@@ -354,3 +354,15 @@
   .panel .tiles strong {font-size:1.25rem;}
   .panel .tiles {gap:.4rem;}
 }
+
+.seasonFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--usage-gap) 1rem;}
+.seasonFields input,.seasonFields .rateField {width:100%;min-height:2.8rem;}
+.seasonFields .rateField input[type=number] {min-height:0;}
+.seasonRow,.rateButtons {display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;}
+.seasonRow {padding:.85rem 0;border-bottom:1px solid var(--app-border,#d5dfdc);}
+.seasonRow > div {flex:1 1 18rem;overflow-wrap:anywhere;line-height:1.5;}
+.seasonRow strong {font-weight:700;}
+@container usage-editor (max-width:36rem){
+  .seasonFields {grid-template-columns:minmax(0,1fr);gap:.5rem;}
+  .seasonFields .editorField {gap:.25rem;}
+}

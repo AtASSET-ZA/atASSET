@@ -5713,6 +5713,7 @@ export default function AssetRegisterClient({
   const [usageTypeDialogOpen, setUsageTypeDialogOpen] = useState(false);
   const [usageTypeChangeConfirmed, setUsageTypeChangeConfirmed] = useState(false);
   const [locationStatusHost, setLocationStatusHost] = useState<HTMLSpanElement | null>(null);
+  const [seasonOpen,setSeasonOpen] = useState(false);
   const [assetSettingsView, setAssetSettingsView] = useState<AssetSettingsView>('menu');
   const [pendingUsageOverride, setPendingUsageOverride] = useState<AssetUsageOverrideRequest | null>(null);
   const isAssetSettingsLocationBusy = assetSettingsLocationState !== 'idle';
@@ -18562,7 +18563,7 @@ export default function AssetRegisterClient({
                 <span className={advancedStyles.headingIcon}><AssetDetailIcon kind={assetSettingsView === 'usage' ? 'usage' : 'workingLife'} /></span>
               )}
               <div className={styles.modalHeaderText}>
-                <h3 id="asset-settings-title">{assetSettingsView === 'tracking' ? 'Asset tracking' : isManageMapLocationFlow ? 'Location' : assetSettingsView === 'usage' ? assetSettingsUsageHeading(settingsUsageMode) : assetSettingsView === 'lifetime' ? 'Expected working life' : assetSettingsView === 'average' ? 'Average usage' : 'Advanced settings'}</h3>
+                <h3 id="asset-settings-title">{assetSettingsView === 'tracking' ? 'Asset tracking' : isManageMapLocationFlow ? 'Location' : assetSettingsView === 'usage' ? assetSettingsUsageHeading(settingsUsageMode) : assetSettingsView === 'lifetime' ? 'Expected working life' : assetSettingsView === 'average' ? (seasonOpen ? 'Seasonal usage' : 'Average usage') : 'Advanced settings'}</h3>
                 <p>{editingAsset.title}{['location','locationManual','locationMap'].includes(assetSettingsView) && <span ref={setLocationStatusHost}/>}</p>
               </div>
 
@@ -18660,7 +18661,7 @@ export default function AssetRegisterClient({
               ) : null}
 
               {assetSettingsView === 'average' && !desktopAccess && averageUsageMetric(editingAsset) ? (
-                <AssetAverageUsage key={editingAsset.id + assetSettingsView} assetId={editingAsset.id}
+                <AssetAverageUsage onSeason={setSeasonOpen} key={editingAsset.id + assetSettingsView} assetId={editingAsset.id}
                   onClose={closeAssetSettingsModal}
                   onBack={goBackFromAssetSettingsSubView}/>
               ) : null}

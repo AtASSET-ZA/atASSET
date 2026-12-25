@@ -380,3 +380,31 @@ test('price warnings compare only earlier completed purchases of the same grade 
     assert.equal(warn(current,[prior[0],prior[1],{...prior[2],...patch}]),null);
   }
 });
+
+test('review identifies the affected slip and storage fills without inventing missing prices for open intervals', () => {
+  const records = consumptionEvents([
+    { sourceType: 'fuel_slip', fuelSlipId: 's1', fuelSlipDocumentDate: '2026-08-02', fuelSlipDocumentTime: '' },
+    {}, {assetUsageReading: null}, {totalAmount: 200}, {totalAmount: 0},
+    {assetFuelPercentAfter: 50, totalAmount: null},
+  ]);
+  const {checks, metrics} = helpers.fuelAssetInsights(records);
+  assert.deepEqual(checks.map(c => c.id), ['fill-0','fill-1','fill-2','fill-4']);
+  assert.equal(checks[0].slipId, 's1');
+  assert.equal(checks[1].slipId, null);
+  assert.match(checks[0].reason, /same-day/);
+  assert.match(checks[2].reason, /kilometres or hours/);
+  assert.equal(metrics[0].usage, 100);
+  assert.equal(metrics[0].cost, null);
+});
+
+test('same full tanks use different consumption units for kilometres and hours', () => {
+  for (const metric of ['km','hours']) {
+    const events = consumptionEvents([{}, {litres: 500, totalAmount: 10000}])
+      .map(event => ({...event, assetUsageMetric: metric}));
+    const {metrics: [result], checks} = helpers.fuelAssetInsights(events);
+    assert.equal(result.average, metric === 'km' ? 500 : 5);
+    assert.equal(result.usage, 100);
+    assert.equal(result.cost, 100);
+    assert.deepEqual(checks, []);
+  }
+});

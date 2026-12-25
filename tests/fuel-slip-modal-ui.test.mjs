@@ -515,14 +515,15 @@ test('past issue cost estimates use only completed purchases for the same tank a
 
 test('purchase summary identifies the target once and keeps the private attachment link conditional', () => {
   assert.match(slipModal, /question=\{slipHeading\}/);
-  assert.match(slipModal, /actions=\{<>\s*\{renderFuelSlipReviewLink\(\)\}/);
+  assert.doesNotMatch(slipModal, /actions=\{<>\s*\{renderFuelSlipReviewLink\(\)\}/);
   const summary = sliceBetween(client, 'function renderFuelSlipConfirmation()', 'function renderFuelSlipReviewLink()');
   assert.doesNotMatch(summary, /Asset \/ storage|selectedFuelSlipTargetName|originalFilename|FuelSlipDetailIcon|StorageFieldIcon/);
-  assert.match(summary, /styles\.purchaseSummary[^]*draft\.supplierName[^]*formatFuelSlipDate\(draft\.documentDate\)[^]*rand\(total\)[^]*formatLitres[^]*formatFuelType[^]*rand\(price, 4\)\}\/L/);
-  assert.match(summary, /isAsset && <div><dt>Fuel levels.*% to /);
+  assert.match(summary, /styles\.slipPurchase[^]*draft\.supplierName[^]*formatFuelSlipDate\(draft\.documentDate\)[^]*formatLitres[^]*formatFuelType[^]*rand\(price, 4\)\}\/L[^]*rand\(total\)[^]*editSection\('details'\)/);
+  assert.match(summary, /styles\.slipReviewGrid[^]*isAsset && <div><dt>Fuel levels.*% → /);
   assert.match(summary, /isAsset && <div><dt>Activity/);
-  assert.match(summary, /draft\.workAreaText && <div><dt>Location/);
-  assert.match(summary, /draft\.note && <div><dt>Notes/);
+  assert.match(summary, /<dt>Location[^]*draft\.workAreaText/);
+  assert.match(summary, /draft\.note && <div[^>]*><dt>Notes/);
+  assert.match(summary, /<dt>Attachment[^]*<dd>\{renderFuelSlipReviewLink\(\)/);
   const link = sliceBetween(client, 'function renderFuelSlipReviewLink()', 'function renderFuelSlipCurrentPage()');
   assert.match(link, /fuelSlipFormPage !== 'confirm' \|\| !draft\.documentFileUrl\) return null/);
   assert.match(link, /<DocumentFileLink[^]*fuelSource=\{draft\.documentFileUrl\}[^]*kind="attachment" \/>View slip/);

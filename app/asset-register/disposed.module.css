@@ -110,3 +110,16 @@
 .detailsList dt { font-weight: 800; }
 .detailsList dd { margin: 0; white-space: pre-wrap; font-weight: 550; }
 .detailsList + .restoreActions { margin-top: .35rem; }
+
+.tools, .tools form, .fields { display:grid; gap:18px; min-width:0; }
+.tools footer { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.tools p { margin:0; }
+.fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.tools label { font-size:14px; font-weight:650; display:block; min-width:0; }
+.tools select,.tools input[type=date] { width:100%; min-width:0; box-sizing:border-box; margin-top:7px; font:inherit; color:var(--app-text,#143c31); background:var(--app-surface,#fff); padding:10px; border:1px solid #9fbcb1; border-radius:10px; }
+.tools input[type=checkbox] { margin:8px 5px; accent-color:#155540; }
+:global(html[data-app-theme=dark]) .tools { background:#16352c; color:white; color-scheme:dark; }
+.filterLine { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:12px 0; font-weight:600; }
+@media (max-width:540px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .fields { grid-template-columns:minmax(0,1fr); }
+}

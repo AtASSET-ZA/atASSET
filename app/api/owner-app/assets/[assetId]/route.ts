@@ -296,7 +296,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { asset
     }
     const aim4priceOutcomeInfluence = text(body.aim4priceOutcomeInfluence ?? body.aim4priceSaleInfluence).toLowerCase();
     const impactQuestionRequired = ['sold', 'traded_in', 'scrapped'].includes(reason);
-    if (impactQuestionRequired && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
+    if (impactQuestionRequired && aim4priceOutcomeInfluence && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
       return NextResponse.json({ ok: false, error: 'Tell us whether atASSET helped with this outcome.' }, { status: 400 });
     }
     const transferRequested = text(body.transferAction).toLowerCase() === 'claim_code';
@@ -310,7 +310,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { asset
       note: body.note,
       actorUserId: access.ownerAppUserId || access.ownerUserId,
       actorName: access.displayName,
-      aim4priceOutcomeInfluence: impactQuestionRequired
+      aim4priceOutcomeInfluence: impactQuestionRequired && aim4priceOutcomeInfluence
         ? aim4priceOutcomeInfluence as 'yes' | 'no' | 'unsure'
         : null,
       transferRequested,

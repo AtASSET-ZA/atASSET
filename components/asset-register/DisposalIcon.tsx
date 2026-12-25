@@ -1,8 +1,11 @@
-type DisposalIconName = 'check' | 'outcome' | 'details' | 'impact' | 'record' | 'sold' | 'traded_in' | 'scrapped' | 'written_off' | 'mistake_duplicate' | 'other';
+type DisposalIconName = 'check' | 'outcome' | 'details' | 'impact' | 'record' | 'sold' | 'traded_in' | 'scrapped' | 'written_off' | 'stolen' | 'donated' | 'transferred' | 'mistake_duplicate' | 'other';
 
 /** A single stroke style for the disposal steps and outcome choices. */
 export default function DisposalIcon({ name, className }: { name: DisposalIconName; className?: string }) {
   const paths: Record<DisposalIconName, string> = {
+    stolen: 'M12 3 2 21h20L12 3Zm0 6v5m0 3v.5',
+    donated: 'M12 21 3 12C-2 5 7 0 12 7c5-7 14-2 9 5Z',
+    transferred: 'M3 7h18l-5-5m5 15H3l5 5',
     check: 'm5 12 4 4L19 6',
     outcome: 'M5 21V4m0 0c5-4 9 4 14 0v10c-5 4-9-4-14 0',
     details: 'M8 4H5v17h14V4h-3M8 3h8v4H8zM8 12h8M8 16h5',

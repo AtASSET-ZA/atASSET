@@ -70,13 +70,13 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
         } else if (body.action==='edit') {
           if (body.version !== undefined && body.version !== event.version) throw new ValidationError('This disposal changed. Reopen its details before saving.');
           const reason=body.reason ?? event.reason;
-          if (reason!==event.reason && (!['sold','traded_in','scrapped','written_off','other'].includes(reason) || event.transfer_offer_id || ['pending','claimed'].includes(event.transfer_status))) {
+          if (reason!==event.reason && (!['sold','traded_in','scrapped','written_off','stolen','donated','transferred','other'].includes(reason) || event.transfer_offer_id || ['pending','claimed'].includes(event.transfer_status))) {
             throw new ValidationError('This outcome cannot be changed for this disposal.');
           }
           const previousInfluence=event.aim4price_outcome_influence ?? event.aim4price_sale_influence ?? null;
           const impactRequired=['sold','traded_in','scrapped'].includes(reason);
           const influence=impactRequired ? (body.influence===undefined ? previousInfluence : body.influence) : null;
-          if (impactRequired && !['yes','no','unsure'].includes(influence) && !(reason===event.reason && influence===null && previousInfluence===null)) {
+          if (impactRequired && influence !== null && !['yes','no','unsure'].includes(influence)) {
             throw new ValidationError('Choose whether atASSET helped with this outcome.');
           }
           const day=String(body.day ?? '');

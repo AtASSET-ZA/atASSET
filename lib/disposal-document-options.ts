@@ -16,6 +16,9 @@ const choices: Record<string, DisposalDocumentLabels> = {
     'ownership-certificate': 'Scrapping certificate', 'accounting-record': 'Scrap dealer receipt',
     'deregistration-certificate': 'Deregistration confirmation', other: 'Other scrapping document',
   },
+  stolen: { 'insurance-claim': 'Insurance claim', other: 'Police report or other evidence' },
+  donated: { 'ownership-certificate': 'Donation receipt', other: 'Donation agreement' },
+  transferred: { 'ownership-certificate': 'Handover confirmation', other: 'Business transfer agreement' },
   written_off: {
     'inspection-report': 'Assessor’s report', 'insurance-claim': 'Insurer settlement letter',
     'accounting-record': 'Internal write-off approval', other: 'Other write-off document',

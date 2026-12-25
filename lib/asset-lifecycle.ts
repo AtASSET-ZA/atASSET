@@ -1,3 +1,4 @@
+import {resolveAssetUsage} from './asset-usage';
 import { withdrawAssetAdverts } from './marketplace-withdrawal';
 import type {SaveDisposalDocuments} from './disposal-attachment-save';
 import { getAccountProfile } from './account-profile';
@@ -79,6 +80,8 @@ function assetSnapshot(asset: AssetRegisterItem): Record<string, unknown> {
     id: asset.id,
     title: asset.title,
     kind: asset.kind,
+    family: asset.equipmentFamilyLabel || asset.specsJson?.customAssetType || undefined,
+    meter: resolveAssetUsage(asset),
     registerId: asset.registerId,
     value: asset.value,
     idealValueExVat: asset.aim4priceValueExVat,
@@ -325,7 +328,7 @@ async function recordDisposal(input: DisposalInput, batch?: {
   const outcomeInfluence = input.aim4priceOutcomeInfluence ?? input.aim4priceSaleInfluence ?? null;
   const impactQuestionRequired = ['sold', 'traded_in', 'scrapped'].includes(input.reason);
   const allowedOutcomeInfluence = new Set<Aim4priceOutcomeInfluence>(['yes', 'no', 'unsure']);
-  if (impactQuestionRequired && !allowedOutcomeInfluence.has(outcomeInfluence as Aim4priceOutcomeInfluence)) {
+  if (impactQuestionRequired && outcomeInfluence != null && !allowedOutcomeInfluence.has(outcomeInfluence as Aim4priceOutcomeInfluence)) {
     throw new Error('AIM4PRICE_OUTCOME_INFLUENCE_REQUIRED');
   }
   if (input.transferRequested && !['sold', 'traded_in'].includes(input.reason)) {
@@ -348,7 +351,7 @@ async function recordDisposal(input: DisposalInput, batch?: {
       disposalDate: dateOnly(input.disposalDate),
       disposalAmountExVat: optionalAmount(input.disposalAmountExVat),
       note: text(input.note),
-      aim4priceSaleInfluence: outcomeInfluence as Aim4priceOutcomeInfluence,
+      aim4priceSaleInfluence: outcomeInfluence,
       transferReason: input.reason,
       actorUserId,
       actorName: actor.name,

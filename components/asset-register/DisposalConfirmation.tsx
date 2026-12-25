@@ -1,7 +1,13 @@
+import {disposalMoney} from '../../lib/disposal-summary';
 import styles from './AssetDisposal.module.css';
 
 type Props = {
   title: string;
+  method: string;
+  day: string;
+  amount: string;
+  included?: boolean;
+  documents?: number;
   photo?: string | null;
   recipient?: 'buyer' | 'dealer';
   sharing: boolean;
@@ -9,7 +15,7 @@ type Props = {
   disabled?: boolean;
 };
 
-export default function DisposalConfirmation({ title, photo, recipient, sharing, onShare, disabled }: Props) {
+export default function DisposalConfirmation({ title, method, day, amount, included, documents, photo, recipient, sharing, onShare, disabled }: Props) {
   return <section className={styles.destination} aria-label="Confirm disposal">
     <div className={styles.recordCard}>
       {photo && <img src={photo} className={styles.recordPhoto} alt="" />}
@@ -19,6 +25,13 @@ export default function DisposalConfirmation({ title, photo, recipient, sharing,
         <small>Your asset history and documents will be available there.</small>
       </div>
     </div>
+    <dl className={styles.confirmFacts}>
+      <div><dt>Method</dt><dd>{method}</dd></div>
+      <div><dt>Date</dt><dd>{new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'UTC'})}</dd></div>
+      <div><dt>Amount</dt><dd>{amount === '' ? 'Not recorded' : disposalMoney(Number(amount),Boolean(included)) + (included ? ' incl. VAT' : ' excl. VAT')}</dd></div>
+      {documents !== undefined && <div><dt>Documents</dt><dd>{documents}</dd></div>}
+      {recipient && <div><dt>Transfer code</dt><dd>{sharing ? 'Yes' : 'No'}</dd></div>}
+    </dl>
     {recipient && <button type="button" role="switch" aria-checked={sharing} disabled={disabled}
       aria-labelledby="disposal-share-label" aria-describedby="disposal-share-help"
       className={styles.shareRow} onClick={() => onShare(!sharing)}>

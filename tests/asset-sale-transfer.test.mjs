@@ -112,7 +112,7 @@ test('claim completion opens the exact asset in the desktop Asset Register', () 
 test('portable asset history moves while seller-private financial data is reset', () => {
   assert.match(transferSource, /asset_maintenance_records/);
   assert.match(transferSource, /asset_depreciation_snapshots/);
-  assert.match(transferSource, /update public\.asset_lifecycle_events[\s\S]*set owner_user_id/);
+  assert.doesNotMatch(transferSource, /update public\.asset_lifecycle_events\s+set owner_user_id/i);
   assert.match(transferSource, /asset_register_uploads/);
   assert.match(transferSource, /asset_register_bucket_uploads/);
   assert.match(transferSource, /is_financed = false/);

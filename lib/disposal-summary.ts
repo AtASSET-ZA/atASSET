@@ -3,6 +3,8 @@ import type { DisposalGroupDetails } from './disposal-groups';
 
 export type DisposalSummary = {
   eventId: string;
+  documentCount?: number;
+  snapshotType?: string;
   groupDetails?: DisposalGroupDetails | null;
   groupName?: string | null;
   version?: string;
@@ -18,6 +20,7 @@ export type DisposalSummary = {
 };
 
 export function outcomeLabel(reason: string) {
+  if (reason === 'transferred') return 'Transferred between businesses';
   const label = reason.replace(/_/g, ' ');
   return label[0]?.toUpperCase() + label.slice(1);
 }
@@ -26,6 +29,7 @@ const disposalAmountPrefixes: Record<string, string> = {
   sold: 'Sold for',
   traded_in: 'Traded In for',
   scrapped: 'Scrapped for',
+  stolen: 'Recovered',
   written_off: 'Recovered',
 };
 

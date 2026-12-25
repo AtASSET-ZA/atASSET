@@ -15926,7 +15926,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   .estimateModeGrid .estimateModeAdvancedCard:enabled:hover { border-color: #ffdb79; }
 }
 
-/* Highlight the next task, never a particular answer in a group of peers. */
+/* Each eligible control gets one turn in reading order. */
 @keyframes valueGuide {
   0%, 33%, 66%, 100% { box-shadow: 0 0 0 0 transparent; }
   16% { box-shadow: 0 0 0 3px #d34f43, 0 0 0 7px #d34f431c; }
@@ -15946,6 +15946,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
     border-radius: inherit;
     pointer-events: none;
     animation: valueGuide 5.4s ease-in-out infinite;
+    animation-play-state: var(--guide-state, running);
   }
   body:has(.page[data-value-guidance]) [data-valuation-family-modal-root] label:has(> input[type='search']:placeholder-shown):not(:hover, :focus-within),
   .page[data-value-guidance] [data-number-prompt] [data-value-input-surface]:has(> input:enabled:not([aria-invalid='true'])),
@@ -15964,6 +15965,9 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
     .stepContent:not([data-required-feedback]) .specFlowStack > .specStepCardActive,
     .conditionRouteGrid > .conditionRouteCard,
     .dealerAssessmentOptions:not(:has(.dealerAssessmentOptionActive)) > .dealerAssessmentOption,
+    [aria-label='Basic condition'] .dealerAssessmentOptions > .dealerAssessmentOption,
+    [aria-labelledby='saleability-title'] [data-options] > button,
+    .resultFinalActionsButtons > button,
     .basicExtrasGrid:not(:has(.choiceCardActive)) > .choiceCard,
     .assetPricePanel:not([data-price-edited]) .replacementAmountEntry:has(input:enabled:not([aria-invalid='true'])),
 
@@ -15973,10 +15977,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
     [data-keyboard-action].primaryButton
   ):not(:disabled, [aria-disabled='true'], [data-required-invalid='true'], :hover, :focus-within) {
     animation: valueGuide 5.4s ease-in-out infinite;
-  }
-  /* Restart together to keep the three borders in sync when the pointer leaves. */
-  .page[data-value-guidance] .basicLevelGrid:not(:has([aria-pressed='true'])):is(:hover, :focus-within) > .basicLevelCard:enabled {
-    animation: none;
+    animation-play-state: var(--guide-state, running);
   }
   .page[data-value-guidance] .specFlowStack > .specStepCardActive:is(:hover, :focus-visible) { animation: none; }
 }
@@ -16031,7 +16032,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   color: #fff;
   font-weight: 800;
 }
-.levelNextArrow { margin-inline-start: .45rem; vertical-align: middle; }
+.page[data-value-guidance] .replacementHeading .stepText { max-width: none; max-inline-size: none; }
 
 @keyframes sliderGuide {
   0%, 33%, 66%, 100% { color: #1d634b; }
@@ -16043,6 +16044,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   .page[data-value-guidance] :is([data-number-prompt], .assetPricePanel:not([data-price-edited])) input[type='range']:enabled {
     --guide-track: linear-gradient(90deg, currentColor 0 var(--range-progress, var(--year-progress)), #cfdfd6 var(--range-progress, var(--year-progress)) 100%);
     animation: sliderGuide 5.4s ease-in-out infinite;
+    animation-play-state: var(--guide-state, running);
   }
 
   .page[data-value-guidance] :is([data-number-prompt], .assetPricePanel:not([data-price-edited])) input[type='range']:enabled::-webkit-slider-runnable-track {
@@ -16064,4 +16066,20 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
     color: inherit;
     background: currentColor;
   }
+}
+
+/* Compact app shells normally scroll whole dialogs. Keep the standard chooser
+   header and search fixed while only the register list scrolls. */
+.page[data-value-guidance] [data-account-asset-modal]:has([aria-label="Available asset registers"]) {
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden !important;
+}
+.page[data-value-guidance] [data-account-asset-modal] > [role='dialog']:has([aria-label="Available asset registers"]) {
+  max-height: min(54rem, 100%, calc(var(--website-visible-height, 100dvh) - 3rem)) !important;
+  overflow: hidden !important;
+}
+.page[data-value-guidance] [data-account-asset-modal] [aria-label="Available asset registers"] {
+  min-height: 0;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
 }

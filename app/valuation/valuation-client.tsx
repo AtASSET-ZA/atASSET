@@ -28,6 +28,8 @@ import { BuyerDemandChoices, BuyerDemandDialog, demandQuestion, demandSummary } 
 import ManufacturingYearDialog from './ManufacturingYearDialog';
 import ValuationNumberDialog, { DialogAlternative, NumberRange } from './ValuationNumberDialog';
 import numberStyles from './ValuationNumberDialog.module.css';
+import { summaryValueInclVat } from '../../lib/register-vat';
+import { useValueGuidance } from './useValueGuidance';
 import AddAssetRegisterPicker from '../../components/asset-register/AddAssetRegisterPicker';
 import type { RegisterDetailsDraft } from '../../components/asset-register/CreateAssetRegisterModal';
 import modalStyles from '../../components/estimate-modal.module.css';
@@ -2164,6 +2166,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   );
   const selectedSector = selectedFamily?.sectorKey ?? browseSector;
   const basicEstimateActive = estimateExperience === 'basic';
+  const guidanceRoot = useValueGuidance(!estimateExperience || basicEstimateActive);
   const basicFamilyExtra = useMemo(
     () => getBasicFamilyExtra(selectedFamily?.familyKey, selectedFamily?.familyLabel),
     [selectedFamily?.familyKey, selectedFamily?.familyLabel],
@@ -9747,7 +9750,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const compactPathChoicePage = compactAppMode && step === 3 && !flowMode;
 
   return (
-    <main data-value-guidance={!estimateExperience || basicEstimateActive || undefined} className={`${styles.page} ${compactAppMode ? `${styles.appValuation} ${dealerStyles.dealerValuationSurface}` : ''}`}>
+    <main ref={guidanceRoot} data-value-guidance={!estimateExperience || basicEstimateActive || undefined} className={`${styles.page} ${compactAppMode ? `${styles.appValuation} ${dealerStyles.dealerValuationSurface}` : ''}`}>
       <EstimateReportPhotos />
       {dealerAppMode ? (
         <DealerNav
@@ -9855,11 +9858,6 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                     }
                   >
                     {preparingIdentity ? <span className={styles.identityProgress} role="status"><span className={styles.identitySpinner} aria-hidden="true" />Preparing next step…</span> : valuationLoading ? 'Calculating...' : basicEstimateActive ? step === 5 ? 'Get my estimate' : 'Continue' : step === 4 ? 'Get my estimate' : 'Continue'}
-                    {basicEstimateActive && step === 3 && basicSpecLevel && !preparingIdentity && !valuationLoading && (
-                      <svg className={styles.levelNextArrow} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M4 12h16m-7-7 7 7-7 7" />
-                      </svg>
-                    )}
                   </button>
                 )}
               </div>
@@ -10225,8 +10223,16 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           </section>
         </div>
       ) : null}
-      {finalSaveIntent && finalSaveRegisterOpen ? <AddAssetRegisterPicker valuationFlow
-        options={dealerAssetRegisters.map(register => ({ value: register.id, label: register.businessName, description: register.addressLine1 }))}
+      {finalSaveIntent && finalSaveRegisterOpen ? <AddAssetRegisterPicker valuationFlow={!stagedSave} advanceOnSelect={stagedSave}
+        options={dealerAssetRegisters.map(register => ({
+          value: register.id,
+          label: register.businessName,
+          searchText: register.addressLine1,
+          description: stagedSave
+            ? `${(register.assetCount ?? 0).toLocaleString('en-ZA')} ${register.assetCount === 1 ? 'asset' : 'assets'}`
+            : register.addressLine1,
+          currentValueInclVat: stagedSave && Number.isFinite(register.totalValue) ? summaryValueInclVat(register.totalValue) : undefined,
+        }))}
         initialSelectedId={requestedRegisterId}
         startCreating={!dealerAssetRegisters.length}
         busy={finalSaveRegisterBusy}
@@ -10312,7 +10318,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 <AssetOptionIcon value={advertScreen.icon} />
               </span>
               <h2 id="advert-title" tabIndex={-1} data-estimate-modal-title>{stagedAdvert ? 'Create advert' : advertScreen.title}</h2>
-              <p id="advert-help" data-valuation-subheader>{advertScreen.description}</p>
+              <p id="advert-help" data-valuation-subheader>{stagedAdvert && advertStep === 'photos'
+                ? 'Add up to 12 photos. Drag to reorder or choose a cover.'
+                : advertScreen.description}</p>
               <button type="button" className={modalStyles.close} onClick={closeMarketplacePublishModal}
                 aria-label="Close marketplace modal" disabled={isPublishingMarketplace} data-modal-close="true">×</button>
             </header>
@@ -10337,12 +10345,12 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               {previewRating && <strong>atASSET price rating · {previewRating.label}</strong>}
               <span>{advertTitle?.specs}</span>
               <p>{advertCopy.description}</p>
-            </ResultPreview> : advertTitle && (advertStep === 'details' || advertStep === 'review') && <div className={advertStyles.summary}>
+            </ResultPreview> : !stagedAdvert && advertTitle && (advertStep === 'details' || advertStep === 'review') && <div className={advertStyles.summary}>
               <div className={advertStyles.asset}>
                 {advertStep === 'review' && marketplacePhotoFiles[0] && <img className={advertStyles.cover} src={marketplacePhotoFiles[0].previewUrl} alt="Advert cover" />}
                 <div>
                   <small>Listing title</small>
-                  <strong>{stagedAdvert ? advertCopy.title : advertTitle.name}</strong>
+                  <strong>{advertTitle.name}</strong>
                   <span>{advertTitle.specs}</span>
                   {advertStep === 'review' && <span className={advertStyles.photoStatus}>
                     <AssetOptionIcon value="camera" /> {marketplacePhotoFiles.length} {marketplacePhotoFiles.length === 1 ? 'photo' : 'photos'} · Price rating {marketplaceDraft.showDealRating ? 'shown' : 'hidden'}
@@ -10413,10 +10421,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                   onDrop={handleMarketplacePhotoDrop}
                   aria-busy={isPublishingMarketplace}
                 >
-                  <div className={advertStyles.dropZone} data-active={marketplacePhotoDropActive}>
+                  {!stagedAdvert && <div className={advertStyles.dropZone} data-active={marketplacePhotoDropActive}>
                     <span><AssetOptionIcon value="upload" />Drop photos here</span>
-                    <button type="button" data-result-pulse={stagedAdvert || undefined} className={advertStyles.outline} onClick={() => marketplacePhotoInputRef.current?.click()} disabled={isPublishingMarketplace}>Choose photos</button>
-                  </div>
+                    <button type="button" className={advertStyles.outline} onClick={() => marketplacePhotoInputRef.current?.click()} disabled={isPublishingMarketplace}>Choose photos</button>
+                  </div>}
                   <input
                     ref={marketplacePhotoInputRef}
                     type="file"
@@ -10426,18 +10434,22 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                     disabled={isPublishingMarketplace}
                     onChange={handleMarketplacePhotoChange}
                   />
-                  <div className={advertStyles.photoInfo}>
+                  {stagedAdvert ? <div className={stepStyles.toolbar}>
+                    <strong aria-live="polite">Advert photos · {marketplacePhotoFiles.length} of {MAX_MARKETPLACE_PHOTOS}</strong>
+                    {!marketplacePhotoFiles.length && <button type="button" disabled={isPublishingMarketplace}
+                      onClick={() => { setMarketplacePublishError(''); setAdvertStep('review'); }}>Skip photos</button>}
+                  </div> : <div className={advertStyles.photoInfo}>
                     <strong aria-live="polite">{marketplacePhotoFiles.length} of {MAX_MARKETPLACE_PHOTOS} photos</strong>
                     {marketplacePhotoFiles.length > 1 && <span>Drag or use the arrows to reorder.</span>}
-                  </div>
-                  {marketplacePhotoFiles.length > 0 && (
-                    <div className={advertStyles.gallery}>
+                  </div>}
+                  {(stagedAdvert || marketplacePhotoFiles.length > 0) && (
+                    <div className={stagedAdvert ? stepStyles.gallery : advertStyles.gallery} data-photo-drop={stagedAdvert && marketplacePhotoDropActive || undefined}>
                       {marketplacePhotoFiles.slice(firstPhotoIndex, firstPhotoIndex + ADVERT_PHOTOS_PER_PAGE).map((photo, offset) => {
                         const index = firstPhotoIndex + offset;
                         return (
                           <div
                             key={photo.id}
-                            className={advertStyles.tile} data-cover={index === 0} data-dragging={draggedMarketplacePhotoId === photo.id}
+                            className={stagedAdvert ? undefined : advertStyles.tile} data-cover={index === 0} data-dragging={draggedMarketplacePhotoId === photo.id}
                             draggable={!isPublishingMarketplace}
                             onDragStart={(event) => {
                               if (isPublishingMarketplace) {
@@ -10462,16 +10474,16 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                               reorderMarketplacePhoto(draggedMarketplacePhotoId, photo.id);
                             }}
                           >
-                            <img src={photo.previewUrl} alt={photo.file.name} />
-                            {index === 0 ? <strong className={advertStyles.coverBadge}>Cover photo</strong> : null}
+                            <img src={photo.previewUrl} alt={photo.file.name} draggable={false} />
+                            {index === 0 && (stagedAdvert ? <button type="button" disabled>★ Cover photo</button> : <strong className={advertStyles.coverBadge}>Cover photo</strong>)}
                             {
-                              stagedAdvert && index > 0 && <button type="button" className={advertStyles.outline}
+                              stagedAdvert && index > 0 && <button type="button"
                                 disabled={isPublishingMarketplace} onClick={() => {
                                   reorderMarketplacePhoto(photo.id, marketplacePhotoFiles[0].id);
                                   setAdvertPhotoPage(0);
                                 }}>Set as cover</button>
                             }
-                            <div className={advertStyles.tileControls}>
+                            <div className={stagedAdvert ? stepStyles.tools : advertStyles.tileControls}>
                               <button type="button" onClick={() => moveMarketplacePhoto(photo.id, -1)} disabled={isPublishingMarketplace || index === 0} aria-label="Move photo earlier">←</button>
                               <button type="button" onClick={() => moveMarketplacePhoto(photo.id, 1)} disabled={isPublishingMarketplace || index === marketplacePhotoFiles.length - 1} aria-label="Move photo later">→</button>
                               <button type="button" onClick={() => removeMarketplacePhoto(photo.id)} disabled={isPublishingMarketplace} aria-label="Remove photo"><AssetOptionIcon value="trash" /></button>
@@ -10479,6 +10491,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                           </div>
                         );
                       })}
+                      {stagedAdvert && marketplacePhotoFiles.length < MAX_MARKETPLACE_PHOTOS &&
+                        <button type="button" data-result-pulse disabled={isPublishingMarketplace}
+                          onClick={() => marketplacePhotoInputRef.current?.click()}>＋ Add photos</button>}
                     </div>
                   )}
                   {advertPageCount > 1 && <nav className={advertStyles.pager} aria-label="Advert photo pages">

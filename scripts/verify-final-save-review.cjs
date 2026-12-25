@@ -43,16 +43,16 @@ function add(file){
 const client=fs.readFileSync(path.join(root,'app/valuation/valuation-client.tsx'),'utf8');
 const start=client.indexOf("      {finalSaveIntent && !conversionAssetId && !saveMarketChoice");
 const markup=client.slice(start,client.indexOf('      /> : null}',start)+'      /> : null}'.length);
-add('components/asset-register/AddAssetRegisterPicker');add('components/EstimateSavePhotos');add('components/asset-register/AssetDetailIcon');add('app/valuation/EstimatePriceInput');add('app/valuation/page.module.css');add('components/estimate-modal.module.css');
+add('lib/register-vat');add('components/asset-register/AddAssetRegisterPicker');add('components/EstimateSavePhotos');add('components/asset-register/AssetDetailIcon');add('app/valuation/EstimatePriceInput');add('app/valuation/page.module.css');add('components/estimate-modal.module.css');
 const breakdown=client.slice(client.indexOf('  function renderResultReplacementBreakdown()'),client.indexOf('  function getCurrentResultReplacementPriceExVat()'));
 add('components/PricingVatToggle');add('app/valuation/ResultSteps');
-const fixture=`import stepStyles from 'app/valuation/ResultSteps.module.css';import {RegisterPhotos, ResultSteps, ResultPreview, usePhotoPreviews} from 'app/valuation/ResultSteps';import PricingVatToggle from 'components/PricingVatToggle';import React,{useState} from 'react';import registerStyles from 'components/valuation-register-review.module.css';import AssetDetailIcon from 'components/asset-register/AssetDetailIcon';import AddAssetRegisterPicker from 'components/asset-register/AddAssetRegisterPicker';import EstimateSavePhotos from 'components/EstimateSavePhotos'; import EstimatePriceInput from 'app/valuation/EstimatePriceInput';import styles from 'app/valuation/page.module.css';import modalStyles from 'components/estimate-modal.module.css';
+const fixture=`import {summaryValueInclVat} from 'lib/register-vat';import stepStyles from 'app/valuation/ResultSteps.module.css';import {RegisterPhotos, ResultSteps, ResultPreview, usePhotoPreviews} from 'app/valuation/ResultSteps';import PricingVatToggle from 'components/PricingVatToggle';import React,{useState} from 'react';import registerStyles from 'components/valuation-register-review.module.css';import AssetDetailIcon from 'components/asset-register/AssetDetailIcon';import AddAssetRegisterPicker from 'components/asset-register/AddAssetRegisterPicker';import EstimateSavePhotos from 'components/EstimateSavePhotos'; import EstimatePriceInput from 'app/valuation/EstimatePriceInput';import styles from 'app/valuation/page.module.css';import modalStyles from 'components/estimate-modal.module.css';
 export default function Fixture(){
 const [finalSaveEditing,setFinalSaveEditing]=useState(false);
 const [savePhotoFiles,setSavePhotoFiles]=useState([]),[savePhotoMode,setSavePhotoMode]=useState('skip'),[requestedRegisterId,setRequestedRegisterId]=useState('farm'),[vatDisplayMode,setVatDisplayMode]=useState('excl');
 const completedMarketAssessment=null,publishedEstimatePhotos=null,ownerAppMode=false,registersLoading=false;
 const [registerLoadError,setRegisterLoadError]=useState(''),[finalSaveRegisterOpen,setFinalSaveRegisterOpen]=useState(false),[finalSaveRegisterBusy,setFinalSaveRegisterBusy]=useState(false);
-const [dealerAssetRegisters,setDealerAssetRegisters]=useState([{id:'farm',businessName:'My farm'},{id:'business',businessName:'My business'}]);
+const [dealerAssetRegisters,setDealerAssetRegisters]=useState([{id:'farm',businessName:'My farm',assetCount:1,totalValue:1000},{id:'business',businessName:'My business',assetCount:2,totalValue:2000}]);
 const [saveStage,setSaveStage]=useState(1),savePreviews=usePhotoPreviews(savePhotoFiles);
 const getListingCopy=()=>({title:'Test tractor'}),getAdvertTitleParts=()=>({specs:'4 000 hours'}),dealerSaveTargetRegisterName='',setFinalSaveError=()=>{};
 const [userReplacementPrice,setUserReplacementPrice]=useState('9330000');
@@ -141,7 +141,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.type('[aria-label="Search asset registers"]','business');
  assert.equal(await page.$$eval('[aria-label="Available asset registers"] button',els=>els.length),1);
  await page.click('[aria-label="Available asset registers"] button');
- await page.$$eval('button',els=>els.find(el=>el.textContent==='Continue').click());
+
  await page.waitForFunction(()=>document.querySelector('#final-save-register-name')?.textContent==='My business');
  await page.$$eval('button',els=>els.find(el=>el.textContent==='New user fixture').click());
  await page.click('#final-save-register-trigger');

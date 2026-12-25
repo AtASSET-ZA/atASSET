@@ -13,9 +13,9 @@ export function dateOnly(value: string | null | undefined): string {
   if (!value) return '-';
   const parsed = value.includes('T') ? new Date(value) : new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return '-';
-  return new Intl.DateTimeFormat('en-ZA', {
-    day: '2-digit',
-    month: 'short',
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
     year: 'numeric',
     timeZone: value.includes('T') ? 'Africa/Johannesburg' : 'UTC',
   }).format(parsed);

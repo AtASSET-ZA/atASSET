@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDb } from './db';
-import { accountingUsageAtImport, createMyInvoice, type AccountingUsage } from './my-invoices';
+import { ensureMyInvoiceTables, accountingUsageAtImport, createMyInvoice, type AccountingUsage } from './my-invoices';
 import { costCategory } from './cost-categories';
 
 export type AllocationDetails = {
@@ -13,7 +13,11 @@ export type AllocationDetails = {
   vat?: number | null;
 };
 
-export type Allocation = AllocationDetails & { id: string; provider: string; version: number; suggestedAsset: string | null; needsCategory: boolean };
+export type LedgerMatch = {
+  id: string; assetId: string; supplier: string; invoice: string; date: string;
+  total: number; description: string; source: string;
+};
+export type Allocation = AllocationDetails & { matches?: LedgerMatch[]; id: string; provider: string; version: number; suggestedAsset: string | null; needsCategory: boolean };
 export type ImportSource = { provider: string; company: string; bill: string; line: string };
 
 const fields = `id, provider, version, supplier, invoice, to_char(invoice_date,'YYYY-MM-DD') as date,
@@ -45,9 +49,26 @@ function values(d: AllocationDetails) {
     d.description.trim().slice(0,5000), d.category, d.total, d.vat ?? null];
 }
 
-export async function listAllocations(owner: string) {
+export async function countAllocations(owner: string) {
   await ensureTable();
-  return (await getDb().query<Allocation>(`select ${fields} from public.accounting_cost_imports
+  return (await getDb().query<{count:number}>(`select count(*)::int as count
+    from public.accounting_cost_imports where owner_id=$1 and state='pending'`, [owner])).rows[0].count;
+}
+
+// Return matches for all eligible assets so changing the selection updates the comparison.
+const matchCondition = `i.user_id = a.owner_id
+  and lower(trim(i.supplier_name)) = lower(trim(a.supplier))
+  and lower(trim(i.invoice_number)) = lower(trim(a.invoice))
+  and i.invoice_date = a.invoice_date and i.total_inc_vat = a.total`;
+
+export async function listAllocations(owner: string) {
+  await Promise.all([ensureTable(), ensureMyInvoiceTables()]);
+  return (await getDb().query<Allocation>(`select ${fields},
+    array(select json_build_object('id',i.id,'assetId',i.asset_register_item_id,
+      'supplier',i.supplier_name,'invoice',i.invoice_number,'date',to_char(i.invoice_date,'YYYY-MM-DD'),
+      'total',i.total_inc_vat,'description',i.notes,'source',coalesce(i.created_by_display_name,i.source))
+      from public.asset_invoices i where ${matchCondition} order by i.id) as matches
+    from public.accounting_cost_imports a
     where owner_id=$1 and state='pending' order by invoice_date desc,id`,[owner])).rows;
 }
 
@@ -70,7 +91,7 @@ function importDay() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' });
 }
 
-export async function postAllocation(owner: string, id: string, version: number, assetId: string, category?: string) {
+export async function postAllocation(owner: string, id: string, version: number, assetId: string, category?: string, reviewedIds: string[] = []) {
   await ensureTable();
   const item = (await getDb().query<Allocation & {snapshot: AccountingUsage | null; day: string | null}>(`select ${fields},
     usage_snapshot as snapshot, to_char(imported_day,'YYYY-MM-DD') as day from public.accounting_cost_imports
@@ -89,8 +110,15 @@ export async function postAllocation(owner: string, id: string, version: number,
       const locked = await client.query(`select id from public.accounting_cost_imports
         where id=$1 and owner_id=$2 and version=$3 and state='pending' for update`,[id,owner,version]);
       if (!locked.rowCount) throw new Error('This cost has changed. Reopen the allocation list.');
-      const asset = await client.query(`select id from public.asset_register_items where id=$1 and user_id=$2 for share`,[assetId,owner]);
+      const asset = await client.query(`select id from public.asset_register_items where id=$1 and user_id=$2 for update`,[assetId,owner]);
       if (!asset.rowCount) throw new Error('Choose an asset in your register.');
+      // Serialise approvals for this asset and check again after acquiring the lock.
+      const matches = await client.query<{id:string}>(`select i.id from public.accounting_cost_imports a
+        join public.asset_invoices i on ${matchCondition}
+        where a.id=$1 and a.owner_id=$2 and i.asset_register_item_id=$3 for share of i`,[id,owner,assetId]);
+      if (!Array.isArray(reviewedIds) || matches.rows.some(match => !reviewedIds.includes(match.id))) {
+        throw new Error('Review possible duplicates before approving.');
+      }
     },
     after: async client => {
       await client.query("update public.accounting_cost_imports set state='posted',version=version+1 where id=$1 and owner_id=$2",[id,owner]);

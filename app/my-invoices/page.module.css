@@ -193,7 +193,6 @@
   background: linear-gradient(var(--app-surface, #fff), var(--app-info-soft, #f0f7ff));
 }
 
-.costActionButton.costActionContribution[aria-pressed="true"],
 .costActionButton.costActionContribution:hover:not(:disabled) {
   color: var(--app-info, #164578);
   border-color: var(--app-info-line, #6daee8);
@@ -7599,4 +7598,17 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
   :is(.page, .sharedCostFlow)[data-cost-menu] > [data-website-overlay] :is(header, [data-cost-choice-modal] > div:first-child) h2 {
     font-size: 1.35rem !important;
   }
+}
+
+.costActionGrid .costActionButton.costActionContribution[aria-pressed="true"] {
+  background: linear-gradient(#174f89, #103969);
+  color: white;
+  border-color: #103969;
+}
+.approvalCount {
+  background: white;
+  color: #123d6d;
+  padding: .1rem .48rem;
+  border: 1px solid #b2cce5;
+  border-radius: 2rem;
 }

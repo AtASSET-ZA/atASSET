@@ -156,6 +156,22 @@ await pastePrice('R 250 000,00');
 assert.deepEqual(await readBreakdown(), [250000,25000,275000]);
 await pastePrice('-350000');
 assert.equal((await readBreakdown())[0],0);
+const priceField = 'input[inputmode="decimal"]';
+const adjustments = () => page.$$eval('button',buttons=>buttons.filter(b=>/^[+−]/.test(b.textContent.trim())).map(b=>b.disabled));
+for (const invalid of ['', '0', '-100', '2,500,00']) {
+  await pastePrice(invalid);
+  assert(await page.$eval('[data-replacement-price-slider]',el=>el.disabled && el.max==='0'));
+  assert.deepEqual(await adjustments(), [true,true]);
+}
+await pastePrice('');
+await page.type(priceField,'2,500,000');
+assert.deepEqual(await readBreakdown(), [2500000,25000,2525000]);
+await page.type(priceField,'.45');
+await page.keyboard.press('Tab');
+assert.equal(await page.$eval(priceField,el=>el.value),'2 500 000.45');
+assert.deepEqual(await adjustments(), [false,false]);
+await page.$$eval('button',bs=>bs.find(b=>b.textContent.trim().startsWith('+')).click());
+assert.equal(await page.$eval(priceField,el=>el.value),'2 505 000.45');
 await pastePrice('150,000');
 assert.deepEqual(await readBreakdown(), [150000,25000,175000]);
 await pastePrice('100000');

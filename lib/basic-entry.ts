@@ -22,12 +22,13 @@ export function basicReading(input: string): number | null {
   return text === null || text.endsWith('.') ? null : Number(text);
 }
 
-export function basicMoneyDraft(input: string) {
+export function basicMoneyDraft(input: string, editing = false) {
   const text = basicNumberText(input, true);
   if (text === null) return { display: input, valid: false };
   const [integer, cents] = text.split('.');
   const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  // Keep a typed comma until the third digit disambiguates e.g. 150,000.
+  // Retain complete groups so the next comma in 2,500,000 is still meaningful.
+  if (editing && /^[1-9]\d{0,2}(,\d{3})+$/.test(input)) return { display: input, valid: true };
   const separator = input.trim().lastIndexOf(',') > input.trim().lastIndexOf('.') ? ',' : '.';
   return { display: cents === undefined ? grouped : grouped + separator + cents, valid: cents !== '' };
 }

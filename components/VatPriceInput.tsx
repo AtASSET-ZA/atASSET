@@ -34,11 +34,14 @@ export default function VatPriceInput({ basicEntry, valueExVat, included, vatRat
   }, [valueExVat, included, vatRate]);
   return <span className={styles.moneyField} data-value-input-surface={children ? true : undefined}>
     <span className={styles.prefix} aria-hidden="true">R</span>
-    <input {...props} type="text" inputMode="decimal" value={draft} onChange={event => {
+    <input {...props} type="text" inputMode="decimal" value={draft} onBlur={event => {
+      if (basicEntry) setDraft(basicMoneyDraft(draft).display);
+      props.onBlur?.(event);
+    }} onChange={event => {
       const input = event.currentTarget;
       const count = input.value.slice(0, input.selectionStart ?? input.value.length).replace(/[^\d.,]/g, '').length;
       const raw = (event.nativeEvent as InputEvent).inputType === 'insertFromPaste' ? input.value : input.value.replace(/\s/g, '');
-      const parsed = basicEntry ? basicMoneyDraft(raw) : null;
+      const parsed = basicEntry ? basicMoneyDraft(raw, (event.nativeEvent as InputEvent).inputType !== 'insertFromPaste') : null;
       const next = parsed ? parsed.display : format(input.value);
       const number = parsed ? (parsed.valid ? Number(basicNumberText(raw, true)) : NaN) : Number(next.replace(/\s/g, ''));
       const canonical = next && Number.isFinite(number) ? String(number / (included ? 1 + vatRate : 1)) : '';

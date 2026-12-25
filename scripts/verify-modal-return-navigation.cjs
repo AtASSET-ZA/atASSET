@@ -69,18 +69,21 @@ async function main(){
     assert.match(await page.$eval('body',el=>el.textContent),/Dialog closed/);
     console.log('PASS report Close, Cancel, Escape and retained selection');
 
-    await visit('schedule');await clickText('Service or repair');await clickText('By date');
-    await page.waitForSelector('textarea');await page.type('textarea','Keep my service instructions');
+    await visit('schedule');await clickText('Service or repair');await clickText('By usage');
+    const dueUsage='input[aria-label="Due usage"]';
+    await page.waitForSelector(dueUsage);
+    await page.click(dueUsage,{clickCount:3});
+    await page.type(dueUsage,'150000');
     await clickText('Back');
     await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
-    await clickText('By date');
-    assert.equal(await page.$eval('textarea',el=>el.value),'Keep my service instructions','Schedule draft survives Back');
+    await clickText('By usage');
+    assert.equal(await page.$eval(dueUsage,el=>el.value),'150000','Schedule draft survives Back');
     await page.click('[aria-label="Close maintenance form"]');
     await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
     console.log('PASS maintenance Close and draft retained on Back');
 
-    await visit('leads');
-    await clickText('Open');
+    await visit('lead-detail');
+    await page.waitForSelector('[data-shared-register-card]');
     await clickText('Manage');
     await clickText('Reports');
     await page.waitForSelector('[aria-label="Close PDF reports"]');

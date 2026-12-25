@@ -42,7 +42,7 @@ export function BuyerDemandDialog({ savedRating, assumed, icon, onBack, onSave }
   const [useAverage, setUseAverage] = useState(assumed);
   return (
     <ValuationNumberDialog titleId="buyer-demand-title" title="Buyer demand" icon={icon}
-      hint="How popular is this make and model generally? Current selling conditions are assessed separately."
+      hint="How popular is this make and model in general, regardless of where or when you sell?"
       onBack={onBack} canContinue={Number.isInteger(draft) && draft >= 1 && draft <= ratings.length} onContinue={() => onSave(draft, useAverage)}>
       <BuyerDemandChoices value={useAverage ? 0 : draft} onChange={value => { setUseAverage(false); setDraft(value); }} />
       <DialogAlternative icon="unknown" onClick={() => { setUseAverage(true); setDraft(3); }}>

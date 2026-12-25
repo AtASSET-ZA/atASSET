@@ -39,5 +39,8 @@ export function marketplaceDealComparison(input: SellingBenchmark & { askingPric
   if (!comparison) return null;
   const rating = comparison.percent < -20 ? 'low' : comparison.percent < -5 ? 'great' : comparison.percent <= 5 ? 'fair' : 'high';
   const labels = { low: 'Low price', great: 'Good value', fair: 'Fair value', high: 'Above estimate' };
-  return { ...comparison, rating, label: labels[rating] } as const;
+  const difference = comparison.percent > 100
+    ? `More than double the ${comparison.basis} selling price`
+    : comparison.difference;
+  return { ...comparison, difference, rating, label: labels[rating] } as const;
 }

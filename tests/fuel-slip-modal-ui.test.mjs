@@ -665,9 +665,51 @@ test('entry steps have question headings and payment skips only on request', () 
   assert.match(client, /onClick=\{handleFuelSlipNextPage\}>\s*<StorageFieldIcon kind="location" \/>[^]*?No, skip this step/);
 });
 
+test('fuel slip references ignore separators without bypassing the other filters', () => {
+  const source = sliceBetween(client, 'function matchesFuelSlipManagerFilters(', 'function getFuelSlipYearOptions(');
+  const matches = vm.runInNewContext(ts.transpileModule(source + '\nmatchesFuelSlipManagerFilters;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText, {fuelSlipSearchText: () => 'hilux', fuelSlipYearKey: () => '2026'});
+  const filters = { targetKey: 'all', capture: 'all', month: 'all', year: 'all' };
+  const slip = { slipNumber: 'QA2012-B3', transactionNumber: 'ST / 123' };
+  for (const term of ['qa2012b3', 'qa2012 b3', 'st123', 'hilux']) assert.ok(matches(slip, filters, term));
+  for (const term of ['-', 'qa2012b4', 'b3st']) assert.equal(matches(slip, filters, term), false);
+  assert.equal(matches(slip, {...filters, year: '2025'}, 'qa2012b3'), false);
+});
+
+test('fuel slip date formats digits while keeping calendar validation', () => {
+  const date = read('components/DateInput.tsx');
+  const code = sliceBetween(date, 'function dateKey(', 'function CalendarSelect(').replace('export function', 'function') +
+    sliceBetween(date, '  function editDate(', '  const selected = isoValue');
+  let text, iso;
+  const edit = vm.runInNewContext(ts.transpileModule(code + '\neditDate;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText, {autoSlashes: true, input: {}, setText: v => text = v, emit: v => iso = v, validity: () => ''});
+  for (const digit of '25122026') edit((text || '') + digit);
+  assert.equal(text, '25/12/2026');
+  assert.equal(iso, '2026-12-25');
+  edit('31022026');
+  assert.equal(iso, '');
+  edit('29/02/2024');
+  assert.equal(iso, '2024-02-29');
+});
+
+test('review allows direct corrections without skipping save validation', () => {
+  assert.match(client, /setFuelSlipFormPage\(fuelSlipNeedsReview\(slip\) \? 'details' : 'confirm'\)/);
+  const summary = sliceBetween(client, 'function renderFuelSlipConfirmation()', 'function renderFuelSlipReviewLink()');
+  for (const page of ['details','levels','extra','activity','context','payment','attachment'])
+    assert.ok(summary.includes("editSection('" + page + "')"));
+  for (const key of ['slipNumber','transactionNumber','documentTime','paymentMethod','cardType','cardLast4'])
+    assert.ok(summary.includes('draft.' + key));
+  assert.match(client, /if \(!slipGuide.validate\(\)\) return;\s*if \(sectionStart\)[^]*?handleFuelSlipStepSelect\('confirm'\)/);
+  assert.match(client, /function handleFuelSlipSaveClick\(\)[^]*?getFuelSlipMissingFields\(/);
+});
+
 test('fuel exits dismiss the whole flow while Back keeps its own navigation', () => {
   const exit = sliceBetween(client, 'function exitFuelFlow()', 'function dismissModal()');
   assert.match(exit, /isSaving \|\| isExtractingFuelSlip \|\| isUploadingFuelEvidence/);
+  assert.match(exit, /if \(slipDirty\)[^]*?showModal\(\);\s*return;/);
+  assert.match(slipModal, /Keep editing[^]*?finishFuelExit\(\);[^]*?Discard/);
   assert.match(exit, /costLedgerEntry.onClose\(\)/);
   assert.match(exit, /closeModal\(\)/);
   assert.doesNotMatch(exit, /handleFuelSlipFormBack|setModalMode/);

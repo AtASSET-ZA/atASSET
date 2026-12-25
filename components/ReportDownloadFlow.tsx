@@ -132,6 +132,10 @@ export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'al
     ? selectedAsset.meta || allLabel
     : selectedAsset?.title || (budgetPeriods && lockedAssetId ? title : allLabel);
   const periodLabel = budgetPeriods ? 'Current budget periods' : selection.year === 'all' ? 'All dates' : `${selection.month === 'all' ? '' : new Date(2000, Number(selection.month)-1).toLocaleString('en-ZA',{month:'long'})+' '}${selection.year}`;
+  const formatDescription = scopeKind === 'fuelSlips'
+    ? [formatContext, periodLabel, fields.find(field => field.key === 'capture')?.options
+        .find(option => option.value === selection.fields.capture)?.label].filter(Boolean).join(' · ')
+    : formatContext;
   async function submit(format: 'pdf' | 'xlsx') {
     if (busy) return;
     setBusy(true); setError('');
@@ -171,7 +175,7 @@ export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'al
       if (event.shiftKey && (document.activeElement === first || document.activeElement === heading.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
-      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : maintenanceTimeline ? 'Maintenance report' : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : step === 'format' ? formatHeading : selectedAsset?.title || title}</h2><p>{step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' ? formatContext : maintenanceTimeline ? maintenanceContext : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep || step === 'format' ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
+      <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : maintenanceTimeline ? 'Maintenance report' : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : step === 'format' ? formatHeading : selectedAsset?.title || title}</h2><p>{step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' ? formatDescription : maintenanceTimeline ? maintenanceContext : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep || step === 'format' ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
       <div className={step === 'asset' ? picker.contents : styles.body} data-download-body={step !== 'asset' ? 'true' : undefined}>
         {step === 'scope' ? <WholeRowGrid className={busy ? undefined : nextClassName} data-download-grid="true">
           <ReportOption kind={scopeKind === 'fuelSlips' || scopeKind === 'maintenance' ? 'receipts' : 'all'} coloured={!!scopeKind} label={allLabel}

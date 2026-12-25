@@ -8534,6 +8534,32 @@
 .purchaseSummary > div:last-child strong { font-size: 1.88em; }
 .purchaseSummary span, .purchaseDetails dt { color: var(--app-muted, #51675f); font-weight: 600; }
 .purchaseSummary span { display: block; margin-top: .45rem; }
+.slipEditSection {
+  color: var(--app-accent, #006646);
+  font: inherit;
+  font-weight: 700;
+  background: transparent;
+  border: 0;
+  padding: .25rem .45rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+.slipDiscard {
+  color: inherit;
+  background: var(--app-surface, white);
+  box-sizing: border-box;
+  width: min(var(--website-dialog-reference-width, 100%), 28rem);
+  border: 0;
+  border-radius: 1.25rem;
+  padding: 1.5rem;
+}
+.slipDiscard::backdrop { background: rgb(13 32 29 / 45%); }
+.slipDiscard .modalHeader { padding: 0; }
+.slipDiscard h3 { margin: 0; }
+.slipDiscard .deleteConfirmActions { flex-wrap: wrap; }
+.slipDiscard .deleteConfirmActions button { flex: 1 1 auto; }
+.purchaseDetails dd { min-width: 0; overflow-wrap: anywhere; }
 .purchaseDetails { display: grid; gap: .7rem; padding-block: .4rem .75rem; }
 .purchaseDetails > div { display: flex; justify-content: space-between; gap: 1rem; }
 .purchaseDetails dt { flex: none; max-width: 45%; }

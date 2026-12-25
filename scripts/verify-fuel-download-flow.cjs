@@ -105,6 +105,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     await action('Next');await pick('9');
     await page.waitForSelector('[data-export-formats]');
     await checkLayout();
+    if (!storage) {
+      const description = await page.$eval('[data-download-header] p', el => el.textContent);
+      assert.ok(description.includes('September 2024') && description.includes(source), description);
+    }
     assert.equal(await page.$eval('h2',el=>el.textContent),storage?'Download fuel storage report':'Download fuel slip report');
     assert.deepEqual(await page.$$eval('[data-export-formats] button',bs=>bs.map(b=>[b.dataset.tone,b.getAttribute('aria-pressed')])),[['red',null],['green',null]]);
     await press('[data-export-formats] [data-tone="'+(specific?'green':'red')+'"]');

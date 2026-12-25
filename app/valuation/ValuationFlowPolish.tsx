@@ -8,7 +8,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { basicSelection, useBasicModelSearch } from './useBasicModelSearch';
-import { basicCardDescription, createBasicPickerSearch } from '../../lib/basic-type-search';
+import { brandResolver, basicCardDescription, createBasicPickerSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
   SALEABILITY_PDF_PLAN_SESSION_KEY,
@@ -253,6 +253,9 @@ export default function ValuationFlowPolish() {
   const modelSearch = useBasicModelSearch(
     familyModalOpen && basicTypeSearch ? familyOptions[0]?.sectorKey : undefined, familySearch,
   );
+  const fallbackBrand = useMemo(() => basicTypeSearch && familySearch.trim()
+    ? brandResolver(familyOptions.flatMap(option => option.brands?.split('|').filter(Boolean) ?? []))(familySearch).brand : '',
+    [basicTypeSearch, familyOptions, familySearch]);
   const searchMatchedOptions = useMemo(() => {
     if (basicTypeSearch) return basicTypeSearch(familySearch, modelSearch.families).map(({ option, label }) => ({ ...option, label }));
     const normalise = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_/]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -603,7 +606,10 @@ export default function ValuationFlowPolish() {
           ) : (
             <div className={styles.familyEmptyState} role="status">
               <strong>{modelSearch.message || `No matching ${familyTypeLabel}`}</strong>
-              {!modelSearch.message && <span>Try a shorter name or choose another category.</span>}
+              {!modelSearch.message && <span>{basicTypeSearch ? 'Choose an asset type and enter the model in the next step.' : 'Try a shorter name or choose another category.'}</span>}
+              {fallbackBrand && !searchMatchedOptions.length && modelSearch.message !== 'Searching models…' && (
+                <button type="button" onClick={() => { setFamilyGroup(''); setFamilySearch(fallbackBrand); }}>Show {fallbackBrand} asset types</button>
+              )}
               {familyGroup ? <button type="button" onClick={() => setFamilyGroup('')}>Search all categories</button> : null}
               {familySearch ? <button type="button" onClick={() => setFamilySearch('')}>Clear search</button> : null}
             </div>

@@ -206,7 +206,9 @@ test('the actual UI parser accepts zero only for Basic and keeps blank input mis
   assert.equal(toNumberOrNull('-1', true), null);
   assert.equal(toNumberOrNull('3 500', true), 3500);
   const client = readFileSync(resolve(root, 'app/valuation/valuation-client.tsx'), 'utf8');
-  assert.equal((client.match(/toNumberOrNull\(usageAmount, Boolean\(selectedFamily\?\.basicCatalogue\)\)/g) ?? []).length, 3);
+  assert.match(client, /const usageNumber = basicEstimateActive \? basicReading\(usageAmount\) : toNumberOrNull\(usageAmount, Boolean\(selectedFamily\?\.basicCatalogue\)\)/);
+  assert.match(client, /const hours = usageNumber;/);
+  assert.match(client, /const usage = usageNumber;/);
 });
 
 test('the API parser preserves Basic missing inputs and does not coerce booleans to readings', () => {

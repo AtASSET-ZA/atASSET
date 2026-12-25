@@ -15,13 +15,14 @@ type SettingsProps = {
   onApply: (settings: PrivateEstimateSettings | null) => Promise<boolean>;
 };
 
-export default function EstimateTools({ report, vatIncluded, busy, error, onApply }: Omit<SettingsProps, 'onApply'> & {
+export default function EstimateTools({ report, basic, vatIncluded, busy, error, onApply }: Omit<SettingsProps, 'onApply'> & {
+  basic?: boolean;
   vatIncluded: boolean;
   onApply?: SettingsProps['onApply'];
 }) {
   const money = (valueExVat: number) => `R ${rand.format(vatIncluded ? amountIncludingVat(valueExVat) : valueExVat)}`;
   // Signed tractor reports also include rand amounts in their plain-text extras notes (R 1234.56).
-  const displayNote = (note: string) => note.replace(/\bR (\d+\.\d{2})\b/g, (_, amount: string) => money(Number(amount)));
+  const displayNote = (note: string) => (basic ? note.replace(/\d+\.\d{3,}(?=%)/g, n => String(Number(Number(n).toFixed(2)))) : note).replace(/\bR (\d+\.\d{2})\b/g, (_, amount: string) => money(Number(amount)));
   return <section className={styles.tools} aria-label="Estimate calculation">
     {onApply && <EstimateSettings report={report} busy={busy} error={error} onApply={onApply} />}
     <details className={styles.breakdown} open>
@@ -32,8 +33,8 @@ export default function EstimateTools({ report, vatIncluded, busy, error, onAppl
           <thead><tr><th>Adjustment</th><th>% change</th><th>Rand change</th><th>Balance</th></tr></thead>
           <tbody>{report.rows.map((row, index) => <tr key={index}>
             <th scope="row">{row.label}</th>
-            <td>{row.percent === null ? 'N/A' : `${row.percent > 0 ? '+' : ''}${Number(row.percent.toFixed(4))}%`}</td>
-            <td>{index === 0 ? 'N/A' : `${row.change < 0 ? '−' : '+'}${money(Math.abs(row.change))}`}</td>
+            <td>{row.percent === null ? 'N/A' : `${row.percent > 0 ? '+' : ''}${Number(row.percent.toFixed(basic ? 2 : 4))}%`}</td>
+            <td>{index === 0 ? 'N/A' : basic && money(Math.abs(row.change)) === money(0) ? money(0) : `${row.change < 0 ? '−' : '+'}${money(Math.abs(row.change))}`}</td>
             <td>{money(row.value)}</td>
           </tr>)}</tbody>
           <tfoot><tr><th colSpan={3}>Final estimate ({vatIncluded ? 'incl.' : 'excl.'} VAT)</th><td>{money(report.total)}</td></tr></tfoot>

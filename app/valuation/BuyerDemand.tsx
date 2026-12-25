@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import ValuationNumberDialog from './ValuationNumberDialog';
+import ValuationNumberDialog, { DialogAlternative } from './ValuationNumberDialog';
 import styles from './BuyerDemand.module.css';
 
 const ratings = ['Very low', 'Low', 'Average', 'High', 'Very high'] as const;
@@ -35,15 +35,19 @@ export function BuyerDemandChoices({ value, onChange }: { value: number; onChang
   );
 }
 
-export function BuyerDemandDialog({ savedRating, icon, onBack, onSave }: {
-  savedRating: number; icon: ReactNode; onBack: () => void; onSave: (rating: number) => void;
+export function BuyerDemandDialog({ savedRating, assumed, icon, onBack, onSave }: {
+  savedRating: number; assumed: boolean; icon: ReactNode; onBack: () => void; onSave: (rating: number, assumed: boolean) => void;
 }) {
   const [draft, setDraft] = useState(savedRating);
+  const [useAverage, setUseAverage] = useState(assumed);
   return (
     <ValuationNumberDialog titleId="buyer-demand-title" title="Buyer demand" icon={icon}
-      hint={demandQuestion}
-      onBack={onBack} canContinue={Number.isInteger(draft) && draft >= 1 && draft <= ratings.length} onContinue={() => onSave(draft)}>
-      <BuyerDemandChoices value={draft} onChange={setDraft} />
+      hint="How popular is this make and model generally? Current selling conditions are assessed separately."
+      onBack={onBack} canContinue={Number.isInteger(draft) && draft >= 1 && draft <= ratings.length} onContinue={() => onSave(draft, useAverage)}>
+      <BuyerDemandChoices value={useAverage ? 0 : draft} onChange={value => { setUseAverage(false); setDraft(value); }} />
+      <DialogAlternative icon="unknown" onClick={() => { setUseAverage(true); setDraft(3); }}>
+        {useAverage ? 'Average demand assumed (3/5)' : 'I’m not sure — use average demand'}
+      </DialogAlternative>
     </ValuationNumberDialog>
   );
 }

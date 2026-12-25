@@ -49,7 +49,7 @@ export const BASIC_SPECIFICATION_LEVELS: Array<{
 }> = [
   { key: 'entry', label: 'Basic', description: 'Lower-cost / simpler specification.' },
   { key: 'standard', label: 'Standard', description: 'Typical mainstream specification.' },
-  { key: 'premium', label: 'Quality', description: 'Higher specification / quality asset.' },
+  { key: 'premium', label: 'Premium', description: 'Higher specification or factory features.' },
 ];
 
 export function roundBasicReplacementGuideValue(value: number): number {

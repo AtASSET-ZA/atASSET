@@ -1,4 +1,5 @@
 'use client';
+import { basicMoneyDraft, basicNumberText, basicReading, impossibleHours } from '../../lib/basic-entry';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { resolveAssetUsage, confirmedAssetUsage } from '../../lib/asset-usage';
@@ -34,7 +35,7 @@ import OwnerAppNav from '../owner-app/owner-app-nav';
 
 import type { BasicIdentity } from '../../lib/basic-type-search';
 import { basicSelection, useBasicModelSearch } from './useBasicModelSearch';
-import { basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
+import { brandResolver, basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
@@ -1106,20 +1107,24 @@ function formatReplacementPriceInput(value: unknown): string {
 function handleReplacementPriceInput(
   event: ChangeEvent<HTMLInputElement>,
   setValue: (value: string) => void,
+  basic = false,
 ) {
   const input = event.currentTarget;
   const position = input.selectionStart ?? input.value.length;
-  const charactersBefore = input.value.slice(0, position).replace(/[^0-9.]/g, '').length;
-  const formatted = formatReplacementPriceInput(input.value);
+  const atEnd = position === input.value.length;
+  const charactersBefore = input.value.slice(0, position).replace(/[^0-9.,]/g, '').length;
+  const raw = basic && (event.nativeEvent as InputEvent).inputType !== 'insertFromPaste'
+    ? input.value.replace(/\s/g, '') : input.value;
+  const formatted = basic ? basicMoneyDraft(raw).display : formatReplacementPriceInput(raw);
   setValue(formatted);
   let cursor = 0;
   let count = 0;
   while (cursor < formatted.length && count < charactersBefore) {
-    if (/[0-9.]/.test(formatted[cursor])) count += 1;
+    if (/[0-9.,]/.test(formatted[cursor])) count += 1;
     cursor += 1;
   }
   requestAnimationFrame(() => {
-    if (document.activeElement === input) input.setSelectionRange(cursor, cursor);
+    if (document.activeElement === input) input.setSelectionRange(atEnd ? formatted.length : cursor, atEnd ? formatted.length : cursor);
   });
 }
 
@@ -1996,6 +2001,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const [dealerServiceHistory, setDealerServiceHistory] = useState('');
   const [dealerRequiredWork, setDealerRequiredWork] = useState('');
   const [popularityStars, setPopularityStars] = useState(0);
+  const [averageAssumed, setAverageAssumed] = useState(false);
   const [detailedAssessmentError, setDetailedAssessmentError] = useState('');
   const [replacementNoticeOpen, setReplacementNoticeOpen] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
@@ -2279,6 +2285,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       ...option, basicType: { ...option.basicType, label, aliases: option.basicType?.aliases ?? [] },
     }));
   }, [basicEstimateActive, compactAppMode, families]);
+  const fallbackBrand = useMemo(() => compactAppMode && basicEstimateActive && familySearch.trim()
+    ? brandResolver(families.flatMap(family => family.basicType?.brands ?? []))(familySearch).brand : '',
+    [compactAppMode, basicEstimateActive, families, familySearch]);
   const filteredFamilies = useMemo(() => {
     if (basicTypeSearch) return basicTypeSearch(familySearch, modelSearch.families);
     const query = familySearch.trim().toLowerCase();
@@ -2414,7 +2423,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
 
   const yearNumber = Number(year);
   const calculationYear = yearModelUnknown || !Number.isInteger(yearNumber) ? CURRENT_YEAR : yearNumber;
-  const usageNumber = toNumberOrNull(usageAmount, Boolean(selectedFamily?.basicCatalogue));
+  const usageNumber = basicEstimateActive ? basicReading(usageAmount) : toNumberOrNull(usageAmount, Boolean(selectedFamily?.basicCatalogue));
+  const hoursImpossible = basicEstimateActive && !yearModelUnknown && impossibleHours(usageNumber, yearNumber, selectedUsageDisplayUnit);
   const lifeWorkedPercentNumber = toPercentOrNull(lifeWorkedPercent);
   const effectiveSpecQuestions = useMemo(
     () => mergeSpecQuestions(
@@ -3414,9 +3424,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     if (!basicEstimateActive || step !== 5 || !basicReplacementGuide || basicReplacementPrice !== null) return;
     const defaultMode = getDefaultVatDisplayMode(selectedSector, selectedFamily?.familyKey);
     setBasicReplacementVatMode(defaultMode);
-    if (!basicReplacementGuide) return;
-    const suggestedPrice = basicReplacementGuide.suggestedExVat;
-    if (suggestedPrice !== null) setBasicReplacementPrice(String(Math.round(suggestedPrice)));
+    setTypedReplacement(null);
+    setBasicReplacementPrice('');
   }, [basicEstimateActive, basicReplacementGuide, basicReplacementPrice, selectedFamily?.familyKey, selectedSector, step]);
 
   useEffect(() => {
@@ -3722,7 +3731,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     setDealerServiceHistory('');
     setDealerRequiredWork('');
     setDetailedAssessmentError('');
-    if (resetPopularity) setPopularityStars(0);
+    if (resetPopularity) { setPopularityStars(0); setAverageAssumed(false); }
   }
 
   function removeGenericModelPrefilledAnswers() {
@@ -3889,6 +3898,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       }
     }
 
+    if (hoursImpossible) return 'Check the manufacturing year and machine hours.';
     if (!basicUsageNotRequired && !usageStepComplete) {
       return showHoursInput ? `Enter the ${selectedUsageFieldLabel.toLowerCase()} or estimate how much it has worked.` : `Estimate how much the ${getAssetNounLabel(selectedSector)} has worked.`;
     }
@@ -4455,7 +4465,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       });
       return {
         name: [brandName, modelName].filter(Boolean).join(' • '),
-        specs: [yearModelUnknown ? null : String(yearNumber), usage, conditionLabel(condition)].filter(Boolean).join(' • '),
+        specs: [yearModelUnknown ? null : String(yearNumber), usage, displayCondition(condition)].filter(Boolean).join(' • '),
       };
     }
 
@@ -4470,7 +4480,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     });
     return {
       name: [getDisplayBrandName(result.brand, result.specsJson), result.typedModelName || 'Unknown model'].filter(Boolean).join(' • '),
-      specs: [result.yearModelUnknown || result.specsJson.year_model_unknown ? null : result.year, usage, conditionLabel(result.condition)].filter(Boolean).join(' • '),
+      specs: [result.yearModelUnknown || result.specsJson.year_model_unknown ? null : result.year, usage, displayCondition(result.condition)].filter(Boolean).join(' • '),
     };
   }
 
@@ -4601,8 +4611,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       { label: 'Cab', value: cabValue },
       { label: 'Year', value: yearSummary },
       { label: 'Usage', value: usageSummary },
-      { label: 'Condition', value: appliedDealerAssessment ? 'Detailed' : conditionLabel(resultCondition) },
-      { label: 'Buyer demand', value: demandSummary(appliedAdvancedAssumptions?.popularityStars ?? 3) },
+      { label: 'Condition', value: appliedDealerAssessment ? 'Detailed' : displayCondition(resultCondition) },
+      { label: 'Buyer demand', value: demandSummary(appliedAdvancedAssumptions?.popularityStars ?? 3) + (basicEstimateActive && averageAssumed ? ' (assumed)' : '') },
       { label: 'Replacement Price', value: moneyExVat(replacementPriceExVat) },
       { label: 'Estimate Path', value: valuationPath },
       ...(tractorResult?.frontPtoValueExVat
@@ -4680,7 +4690,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       confidenceNote,
       yearSummary,
       usageSummary,
-      conditionSummary: appliedDealerAssessment ? `${getDealerOptionLabel(DEALER_MECHANICAL_OPTIONS, appliedDealerAssessment.mechanicalCondition)} · Detailed assessment` : conditionLabel(resultCondition),
+      conditionSummary: appliedDealerAssessment ? `${getDealerOptionLabel(DEALER_MECHANICAL_OPTIONS, appliedDealerAssessment.mechanicalCondition)} · Detailed assessment` : displayCondition(resultCondition),
       replacementPriceExVat,
       replacementBasisText,
       notes: [
@@ -5662,7 +5672,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
 
       if (step === 3) {
         if (!basicSpecLevel) {
-          setMessage('Choose Entry, Standard or Quality.');
+          setMessage('Choose Basic, Standard or Premium.');
           return;
         }
         setStep(4);
@@ -6239,7 +6249,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           <div className={styles.sectorIntro}>
             <p className={styles.welcomeIntro}>Welcome to atASSET Value</p>
             <h1 id="valuation-welcome-title" className={styles.stepTitle}>Find out what <span>your asset is worth</span></h1>
-            <p className={styles.stepText}>atASSET uses a standard valuation method based on age, usage, condition and replacement price.</p>
+            <p className={styles.stepText}>You supply the asset details and today’s new replacement price. atASSET applies its own depreciation method to estimate your asset’s current value.</p>
           </div>
           <button
             type="button"
@@ -6487,7 +6497,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           {familiesLoading ? <p className={styles.fieldHint}>Loading {getAssetTypeLabel(selectedSector)}s...</p> : null}
 
           {!filteredFamilies.length && !familiesLoading && !modelSearch.message ? (
-            <p className={styles.message}>No matching {getAssetTypeLabel(selectedSector)} found. {basicEstimateActive ? 'Try a shorter name in English or Afrikaans.' : `Clear the search or import it into the ${getCatalogImportLabel(selectedSector)}.`}</p>
+            <div role="status">
+            {fallbackBrand && <button type="button" className={styles.secondaryButton} onClick={() => setFamilySearch(fallbackBrand)}>Show {fallbackBrand} asset types</button>}
+            <p className={styles.message}>No matching {getAssetTypeLabel(selectedSector)} found. {basicEstimateActive ? 'Search by asset type and enter the model in the next step.' : `Clear the search or import it into the ${getCatalogImportLabel(selectedSector)}.`}</p>
+            </div>
           ) : null}
         </div>
       </div>
@@ -6601,6 +6614,12 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     );
   }
 
+  function displayCondition(key: Parameters<typeof conditionLabel>[0]) {
+    if (basicEstimateActive && key === 'used') return 'Poor';
+    if (basicEstimateActive && conditionUnspecified && key === 'fair') return 'Fair (assumed)';
+    return conditionLabel(key);
+  }
+
   function renderBasicLevelStep() {
     return (
       <div className={`${styles.stepBlock} ${styles.basicFamilyContextStage}`}>
@@ -6609,12 +6628,11 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         </div>
         <div>
           <h2 className={styles.stepTitle}>Specification level</h2>
-          {!compactAppMode ? <p className={styles.stepText}>What would you say is the specification level of your asset?</p> : null}
+          {!compactAppMode ? <p className={styles.stepText}>Which specification level did the asset have when new?</p> : null}
         </div>
 
         {renderSpecificationChoices(basicSpecLevel, (level) => {
           setBasicSpecLevel(level);
-          if (!conversionSourceAsset || !readConversionReplacementPrice(conversionSourceAsset)) setBasicReplacementPrice(null);
           setMessage('');
           resetResult();
         })}
@@ -6624,12 +6642,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
 
   function applyReplacementSpecification(level: BasicSpecificationLevel) {
     if (level !== basicSpecLevel) {
-      const nextGuide = selectedFamily?.basicCatalogue
-        ? resolveCatalogueGuide(selectedFamily.basicCatalogue, level)
-        : resolveBasicReplacementGuide(basicReplacementBands, level);
-      const nextPrice = nextGuide?.suggestedExVat ?? null;
       setBasicSpecLevel(level);
-      setBasicReplacementPrice(nextPrice === null ? '' : String(Math.round(nextPrice)));
       setMessage('');
       resetResult();
     }
@@ -6647,8 +6660,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       typedReplacement.net === netPrice && typedReplacement.mode === editorVatMode
       ? typedReplacement.text : netPrice ? String(Number((Number(netPrice) * multiplier).toFixed(2))) : '';
     function setEditorPrice(text:string) {
-      const digits = text.replace(/\s/g,'');
-      const net = digits && Number.isFinite(Number(digits)) ? String(Number(digits) / multiplier) : '';
+      const digits = basicEstimateActive ? basicNumberText(text, true) ?? '' : text.replace(/\s/g,'');
+      const net = digits && (!basicEstimateActive || !digits.endsWith('.')) && Number.isFinite(Number(digits)) ? String(Number(digits) / multiplier) : '';
       setNetPrice(net);
       setTypedReplacement({editingResult,mode:editorVatMode,net,text});
     }
@@ -6662,7 +6675,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const guideSliderMin = catalogueGuide ? getVatDisplayValue(catalogueGuide.minExVat, editorVatMode)! : 0;
     const guideSliderMax = catalogueGuide ? getVatDisplayValue(catalogueGuide.maxExVat, editorVatMode)! : 5_000_000;
     const replacementSliderStep = catalogueGuide ? getVatDisplayValue(catalogueGuide.sliderStep, editorVatMode)! : 50_000;
-    const replacementSliderDefault = getVatDisplayValue(guide?.suggestedExVat ?? 0, editorVatMode) ?? 0;
+    const replacementSliderDefault = basicEstimateActive ? guideSliderMin : getVatDisplayValue(guide?.suggestedExVat ?? 0, editorVatMode) ?? 0;
     const rangeKey = `${editingResult}:${selectedFamily?.familyKey}:${catalogueGuide?.minExVat}:${catalogueGuide?.maxExVat}:${basicSpecLevel}`;
     const anchorExVat = replacementRangeAnchor?.key === rangeKey ? replacementRangeAnchor.amount : editorBaseExVat;
     const { min: replacementSliderMin, max: replacementSliderMax } = replacementSliderRange(
@@ -6672,7 +6685,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const commitManualPrice = () => {
       if (editorBaseExVat !== null && editorBaseExVat > 0) setReplacementRangeAnchor({key: rangeKey, amount: editorBaseExVat});
     };
-    const normalizedReplacementInput = String(editorPrice).replace(/[^0-9.-]/g, '');
+    const normalizedReplacementInput = basicEstimateActive ? basicNumberText(editorPrice, true) ?? '' : String(editorPrice).replace(/[^0-9.-]/g, '');
     const parsedReplacementInput = normalizedReplacementInput === '' ? null : Number(normalizedReplacementInput);
     const hasReplacementSliderInput = parsedReplacementInput !== null
       && Number.isFinite(parsedReplacementInput)
@@ -6694,7 +6707,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           <div className={styles.replacementHeading}>
             <div>
               <h2 className={styles.stepTitle}>Replacement price</h2>
-              <p className={styles.stepText}>What would a comparable new asset cost today?</p>
+              <p className={styles.stepText}>Enter today’s price for an equivalent new asset. Use a dealer quote or your own research.</p>
             </div>
             <button
               type="button"
@@ -6731,7 +6744,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           <div id="replacement-help-description" className={styles.replacementHelpCopy}>
             <div className={styles.replacementHelpStep}>
               <span className={styles.replacementHelpIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h8l10 10-7 7L3 10V4Z" /><circle cx="7.5" cy="7.5" r="1" /></svg></span>
-              <div><h4>Enter today’s new price</h4><p>What would a new asset with similar size and specifications cost today? Adjust the suggested price to suit your asset.</p></div>
+              <div><h4>Enter today’s new price</h4><p>What would a new asset with similar size and specifications cost today? Use a current dealer or supplier quote, or research the price yourself.</p></div>
             </div>
             <div className={styles.replacementHelpStep}>
               <span className={`${styles.replacementHelpIcon} ${styles.replacementHelpIconBlue}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4v16h16M7 7l5 5 3-2 5 6M16 16h4v-4" /></svg></span>
@@ -6761,10 +6774,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             <h3 data-estimate-modal-title id="replacement-specification-title">Change specification</h3>
             <button type="button" className={`${styles.saveModalClose} ${modalStyles.close}`} onClick={() => specificationDialogRef.current?.close()} aria-label="Close specification options" data-modal-close="true">×</button>
           </div>
-          <p className={`${styles.specificationModalHint} ${styles.stepText}`}>What would you say is the specification level of your asset?</p>
+          <p className={`${styles.specificationModalHint} ${styles.stepText}`}>Which specification level did the asset have when new?</p>
           {renderSpecificationChoices(specificationDraft, setSpecificationDraft)}
           <div className={styles.specificationModalFooter}>
-            <p>Changing the level resets the replacement price to its suggested value.</p>
+            <p>Changing the level adjusts the slider range. Your entered price stays the same.</p>
             <div className={`${styles.specificationModalActions} ${modalStyles.actions}`}>
               <button type="button" className={styles.secondaryButton} onClick={() => specificationDialogRef.current?.close()}>Cancel</button>
               <button type="button" className={styles.primaryButton} onClick={() => applyReplacementSpecification(specificationDraft)}>Apply specification</button>
@@ -6782,15 +6795,17 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 <span aria-hidden="true">R</span>
                 <input type="text" inputMode="decimal" aria-label={`Enter the asset replacement price (${editorVatMode === 'incl' ? 'incl. VAT' : 'excl. VAT'})`}
                   {...requiredProps(!(editorBaseExVat && editorBaseExVat > 0))}
-                  value={formatReplacementPriceInput(editorPrice)}
+                  value={basicEstimateActive ? basicMoneyDraft(editorPrice).display : formatReplacementPriceInput(editorPrice)}
                   onFocus={() => setReplacementRangeAnchor({key: rangeKey, amount: anchorExVat})}
                   onBlur={commitManualPrice}
-                  onChange={event => { handleReplacementPriceInput(event, setEditorPrice); setMessage(''); if (!editingResult) resetResult(); }}
+                  onChange={event => { handleReplacementPriceInput(event, setEditorPrice, basicEstimateActive); setMessage(''); if (!editingResult) resetResult(); }}
                   placeholder="Enter price" />
               </label>
               <PricingVatToggle label="Replacement price VAT basis" included={editorVatMode === 'incl'} onChange={included=>setEditorVatMode(included ? 'incl' : 'excl')}/>
             </div>
-            {requiredHint(!(editorBaseExVat && editorBaseExVat > 0))}
+            {basicEstimateActive && editorPrice && !(editorBaseExVat && editorBaseExVat > 0)
+              ? <p className={numberStyles.error} role="alert">Enter a positive price, e.g. 250 000,00.</p>
+              : requiredHint(!(editorBaseExVat && editorBaseExVat > 0))}
             <div className={styles.priceRange}>
               <input
                 className={styles.yearRangeInput}
@@ -6798,7 +6813,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 type="range"
                 data-replacement-price-slider
                 aria-label="Adjust asset price"
-                aria-valuetext={money(sliderValue)}
+                aria-valuetext={basicEstimateActive && !editorBaseExVat ? "Enter a replacement price" : money(sliderValue)}
                 min={replacementSliderMin}
                 max={replacementSliderMax}
                 step="any"
@@ -7714,7 +7729,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   function getUsageAnswerLabel(showHoursInput: boolean): string {
     if (basicUsageNotRequired) return 'Not required for this family';
     if (!usageStepComplete) return 'Not answered';
-    const usage = toNumberOrNull(usageAmount, Boolean(selectedFamily?.basicCatalogue));
+    const usage = usageNumber;
     if (showHoursInput && usage !== null) return `${usage.toLocaleString('en-ZA')} ${selectedUsageShortUnit}`;
     const workedPercent = toPercentOrNull(lifeWorkedPercent);
     if (workedPercent !== null) return `${workedPercent}% worked`;
@@ -7739,6 +7754,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   }
 
   function saveYearFromInput(selectedYear: number) {
+    if (basicEstimateActive && impossibleHours(usageNumber, selectedYear, selectedUsageDisplayUnit)) {
+      setUsageStepComplete(false);
+    }
     setYear(String(selectedYear));
     setYearModelUnknown(false);
     setYearStepComplete(true);
@@ -7770,7 +7788,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
 
   function saveUsageAnswer(showHoursInput: boolean, lifetimeConfirmed = false) {
     if ((usageModalMode === 'hours' || (lifetimeConfirmed && usageAmount !== '')) && showHoursInput) {
-      const hours = toNumberOrNull(usageAmount, Boolean(selectedFamily?.basicCatalogue));
+      const hours = usageNumber;
+      if (hoursImpossible) return;
       if (hours === null || (selectedFamily?.basicCatalogue && hours < 0)) {
         setMessage(`Enter the ${selectedUsageFieldLabel.toLowerCase()}, or choose that you do not know it.`);
         return;
@@ -7812,6 +7831,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   function renderYearModal() {
     return (
       <ManufacturingYearDialog
+        basic={basicEstimateActive}
         initialYear={yearModelUnknown ? '' : year}
         currentYear={CURRENT_YEAR}
         calendarIcon={renderDetailIcon('year')}
@@ -7878,7 +7898,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const maximum = unit === 'km' ? ADVANCED_LIFETIME_KM_MAX : ADVANCED_LIFETIME_HOURS_MAX;
     const increment = unit === 'km' ? 10_000 : 500;
     const draft = usageLifetimeDraft ?? String(defaultLifetime);
-    const parsed = Number(draft);
+    const parsed = basicEstimateActive ? basicReading(draft) ?? NaN : Number(draft);
     const valid = draft.trim() !== '' && Number.isInteger(parsed) && parsed >= minimum && parsed <= maximum;
     const sliderValue = valid ? parsed : defaultLifetime;
     // Keep the slider useful around this asset's default; exact entry supports the full range.
@@ -7950,8 +7970,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return (
       <ValuationNumberDialog wide={reading && canSwitchMeterUnit} key={reading ? selectedUsageDisplayUnit : 'percent'} titleId="usage-title"
         title={reading ? selectedUsageFieldLabel : 'Working life used'} icon={renderDetailIcon('usage')}
-        hint={reading ? meterHint : `How much of this ${subject}’s expected working life has it used?`}
-        onBack={cancelUsageEdit} onContinue={() => saveUsageAnswer(showHoursInput)} canContinue={reading ? usageNumber !== null && usageNumber >= 0 : validPercent}>
+        hint={reading ? meterHint : basicEstimateActive ? 'Estimate the share of its working life already used. 50% is a starting point.' : `How much of this ${subject}’s expected working life has it used?`}
+        onBack={cancelUsageEdit} onContinue={() => saveUsageAnswer(showHoursInput)} canContinue={reading ? usageNumber !== null && usageNumber >= 0 && !hoursImpossible : validPercent}>
         {reading ? <>
           <div className={`${numberStyles.panel} ${numberStyles.meterPanel}`}>
             <div className={numberStyles.panelHeading}>
@@ -7961,14 +7981,16 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             <label className={numberStyles.unitField} data-value-input-surface>
               <input id="usage-meter-input" type="text" inputMode="numeric" enterKeyHint="go" aria-label={meterLabel}
                 {...requiredProps(usageNumber === null || usageNumber < 0)}
-                value={usageInputFocused ? usageAmount : usageAmount.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}
+                value={usageInputFocused || (basicEstimateActive && !/^\d+$/.test(usageAmount)) ? usageAmount : usageAmount.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}
                 onFocus={() => setUsageInputFocused(true)}
                 onBlur={() => { setUsageInputFocused(false); setRequiredFeedback(true); }}
-                onChange={event => setUsageAmount(event.target.value.replace(/\s/g, ''))}
+                onChange={event => setUsageAmount(basicEstimateActive ? event.target.value : event.target.value.replace(/\s/g, ''))}
                 placeholder={kilometres ? '196 000' : '3 500'} />
               <span aria-hidden="true">{kilometres ? 'km' : 'hours'}</span>
             </label>
-            {requiredHint(usageNumber === null || usageNumber < 0)}
+            {hoursImpossible ? <p role="alert" className={numberStyles.error}>More hours than possible since {yearNumber}. Check the reading or year.</p>
+              : basicEstimateActive && usageAmount && usageNumber === null ? <p role="alert" className={numberStyles.error}>Enter a non-negative reading, for example 3 500.</p>
+              : requiredHint(usageNumber === null || usageNumber < 0)}
           </div>
           <DialogAlternative icon="unknown" onClick={() => {
             setUsageAmount('');
@@ -8323,8 +8345,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                             </svg>
                           </span>
                           <span className={styles.conditionChoiceCopy}>
-                            <strong>{option.label}</strong>
-                            <small>{option.key === 'excellent' ? 'Very little wear.' : option.key === 'good' ? 'Well maintained, with light wear.' : option.key === 'fair' ? 'Visible wear from regular use.' : option.key === 'used' ? 'Previously used equipment.' : option.key === 'unspecified' ? 'Uses Fair for valuation.' : 'Significant wear; needs inspection or repairs.'}</small>
+                            <strong>{basicEstimateActive && option.key === 'used' ? 'Poor' : option.label}</strong>
+                            <small>{option.key === 'excellent' ? 'Very little visible wear.' : option.key === 'good' ? 'Well maintained, with light wear.' : option.key === 'fair' ? 'Normal wear, fully operational.' : option.key === 'used' ? 'Considerable wear needing attention.' : option.key === 'unspecified' ? 'Uses Fair for valuation.' : 'Significant repairs or restoration needed.'}</small>
                           </span>
                           <span className={styles.estimateSelectionCheck} aria-hidden="true">{selected ? '✓' : ''}</span>
                         </button>
@@ -8377,8 +8399,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       return (
         <BuyerDemandDialog savedRating={popularityStars} icon={renderDetailIcon('popularity')}
           onBack={() => setActiveDetailsModal(null)}
-          onSave={rating => {
-            if (rating !== popularityStars) {
+          assumed={averageAssumed}
+          onSave={(rating, assumed) => {
+            setAverageAssumed(assumed);
+            if (rating !== popularityStars || assumed !== averageAssumed) {
               setPopularityStars(rating);
               resetResult();
             }
@@ -8511,7 +8535,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             {basicExtraChoice === 'family' && basicFamilyExtra ? (
               <label className={`${styles.field} ${styles.basicExtraPriceField}`}>
                 <span className={styles.fieldLabel}>{basicFamilyExtra.label} replacement price ({extrasVatIncluded ? 'incl.' : 'excl.'} VAT)</span>
-                <VatPriceInput
+                <VatPriceInput basicEntry
                   included={extrasVatIncluded} vatRate={VAT_RATE}
                   inputMode="decimal"
                   {...requiredProps(!primaryExtraReplacementPriceExVat)}
@@ -8546,7 +8570,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 </label>
                 <label className={styles.field}>
                   <span className={styles.fieldLabel}>Replacement price ({extrasVatIncluded ? 'incl.' : 'excl.'} VAT)</span>
-                  <VatPriceInput
+                  <VatPriceInput basicEntry
                     included={extrasVatIncluded} vatRate={VAT_RATE}
                     inputMode="decimal"
                     {...requiredProps(!parseMoneyInput(otherExtraReplacementPrice))}
@@ -8583,7 +8607,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                   {requiredHint(!normalizeText(extra.name))}
                 </label>
                 <label className={styles.field}><span className={styles.fieldLabel}>Replacement price ({extrasVatIncluded ? 'incl.' : 'excl.'} VAT)</span>
-                  <VatPriceInput included={extrasVatIncluded} vatRate={VAT_RATE} aria-label={`Extra ${index + 2} replacement price`} inputMode="decimal" valueExVat={extra.price} placeholder="e.g. 25 000" {...requiredProps(!(parseMoneyInput(extra.price)! > 0))} onValueChange={value => { setAdditionalBasicExtras(rows => rows.map(row => row.id === extra.id ? {...row, price: value} : row)); resetResult(); }} />
+                  <VatPriceInput basicEntry included={extrasVatIncluded} vatRate={VAT_RATE} aria-label={`Extra ${index + 2} replacement price`} inputMode="decimal" valueExVat={extra.price} placeholder="e.g. 25 000" {...requiredProps(!(parseMoneyInput(extra.price)! > 0))} onValueChange={value => { setAdditionalBasicExtras(rows => rows.map(row => row.id === extra.id ? {...row, price: value} : row)); resetResult(); }} />
                   {requiredHint(!(parseMoneyInput(extra.price)! > 0))}
                 </label>
                 <button type="button" className={styles.removeExtra} aria-label={`Remove extra ${index + 2}`} onClick={() => { setAdditionalBasicExtras(rows => rows.filter(row => row.id !== extra.id)); resetResult(); }} title="Remove extra"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7" /></svg></button>
@@ -8705,7 +8729,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               {renderDetailIcon('condition', conditionReady)}
               <span className={styles.specStepContent}>
                 <strong>Condition</strong>
-                <small>{conditionReady ? (detailedAssessmentOpen ? 'Advanced condition' : conditionUnspecified ? 'Not specified · Fair assumed' : conditionLabel(condition)) : 'Choose Basic or Advanced condition.'}</small>
+                <small>{conditionReady ? (detailedAssessmentOpen ? 'Advanced condition' : conditionUnspecified ? 'Not specified · Fair assumed' : displayCondition(condition)) : 'Choose Basic or Advanced condition.'}</small>
               </span>
               <span className={styles.specStepAction}>{conditionReady ? 'Edit' : 'Add condition'}</span>
             </button>
@@ -8721,7 +8745,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 </div>
                 {conditionStepComplete ? (
                   <span className={styles.selectedSummaryPill} data-selection-status="selected">
-                    {detailedAssessmentOpen ? 'Detailed condition' : conditionUnspecified ? 'Not specified · Fair assumed' : conditionLabel(condition)}
+                    {detailedAssessmentOpen ? 'Detailed condition' : conditionUnspecified ? 'Not specified · Fair assumed' : displayCondition(condition)}
                   </span>
                 ) : !compactAppMode ? (
                   <span className={styles.selectedSummaryPill} data-selection-status="pending">Choose one</span>
@@ -8852,7 +8876,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               {renderDetailIcon('popularity', popularityStepComplete)}
               <span className={styles.specStepContent}>
                 <strong>Buyer demand</strong>
-                <small>{popularityStepComplete ? demandSummary(popularityStars) : demandQuestion}</small>
+                <small>{popularityStepComplete ? demandSummary(popularityStars) + (averageAssumed ? ' (assumed)' : '') : demandQuestion}</small>
               </span>
               <span className={styles.specStepAction}>{popularityStepComplete ? 'Edit' : 'Add rating'}</span>
             </button>
@@ -9310,7 +9334,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               </div>
               <div className={styles.resultFactCard}>
                 {renderDetailIcon('condition')}<span>Condition</span>
-                <strong>{appliedDealerAssessment ? getDealerOptionLabel(DEALER_MECHANICAL_OPTIONS, appliedDealerAssessment.mechanicalCondition) : conditionLabel(resultCondition)}</strong>
+                <strong>{appliedDealerAssessment ? getDealerOptionLabel(DEALER_MECHANICAL_OPTIONS, appliedDealerAssessment.mechanicalCondition) : displayCondition(resultCondition)}</strong>
                 {appliedDealerAssessment ? <small className={styles.resultConditionNote}>Detailed assessment</small> : null}
               </div>
               <div className={styles.resultFactCard}>
@@ -9318,6 +9342,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 <strong className={styles.resultStars} aria-label={`${appliedAdvancedAssumptions?.popularityStars ?? 3} out of 5 stars`}>
                   {Array.from({ length: 5 }, (_, index) => <svg key={index} aria-hidden="true" viewBox="0 0 24 24" fill={index < (appliedAdvancedAssumptions?.popularityStars ?? 3) ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z" /></svg>)}
                 </strong>
+                {basicEstimateActive && averageAssumed && <small className={styles.resultConditionNote}>Average assumed</small>}
               </div>
             </div>
           </section>
@@ -9501,7 +9526,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               <div className={styles.resultLifetimeLabel}>{renderDetailIcon('usage')}<div><strong>Expected lifetime</strong><p>{formatPlainNumber(getResultMaxLifetimeUsage(resultState)!)} {getResultUsageMetricType(resultState) === 'km' ? 'km' : 'hours'}</p></div></div>
               <button type="button" className={modalStyles.adjustButton} aria-haspopup="dialog" onClick={openFinalLifetimeModal}>Adjust</button>
             </section> : null}
-          {activeBreakdown ? <EstimateTools report={activeBreakdown.report} vatIncluded={vatDisplayMode === 'incl'}
+          {activeBreakdown ? <EstimateTools report={activeBreakdown.report} basic={basicEstimateActive} vatIncluded={vatDisplayMode === 'incl'}
             busy={valuationLoading || replacementRecalculateLoading || advancedRecalculateLoading}
             error={advancedError} onApply={breakdownAccess ? applyPrivateEstimateSettings : undefined} /> : null}
         </div>
@@ -9747,7 +9772,12 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             <div id="replacement-notice-description" className={`${styles.replacementNoticeIntro} ${modalStyles.description}`}>
               <p>atASSET uses your replacement price and asset details.<br />Its depreciation logic calculates an estimated current value.</p>
               <p><strong>You are responsible for entering the correct replacement price and VAT basis.</strong><br />A price that is too high or too low will affect your final estimate.</p>
-              <p>Please check these before continuing.</p>
+              {basicEstimateActive ? (
+                <div aria-label="Check your replacement price" role="group">
+                  <div>Asset {money(getVatDisplayValue(basicBaseReplacementPriceExVat, basicReplacementVatMode))} + extras {money(getVatDisplayValue(basicExtraReplacementPriceExVat, basicReplacementVatMode))}</div>
+                  <strong>Total replacement price {money(getVatDisplayValue(basicTotalReplacementPriceExVat, basicReplacementVatMode))} · {basicReplacementVatMode === 'incl' ? 'Incl. VAT' : 'Excl. VAT'}</strong>
+                </div>
+              ) : <p>Please check these before continuing.</p>}
             </div>
             <small id="replacement-notice-disclaimer" className={styles.replacementNoticeDisclaimer}>
               Based on the details and replacement price you choose. A guide, not a confirmed selling price, certified valuation or inspection.

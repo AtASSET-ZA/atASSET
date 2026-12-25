@@ -48,11 +48,13 @@ const lifetime=client.slice(client.indexOf('  function renderLifetimeModal('),cl
 add('lib/replacement-slider');add('app/valuation/page.module.css');add('components/estimate-modal.module.css');
 add('app/valuation/ManufacturingYearDialog');
 const replacementDialog=client.slice(client.indexOf('              <dialog ref={replacementPriceDialogRef}'),client.indexOf('              </dialog>',client.indexOf('              <dialog ref={replacementPriceDialogRef}'))+'              </dialog>'.length);
+add('lib/basic-entry');
 const priceFormatter=client.slice(client.indexOf('function formatReplacementPriceInput('),client.indexOf('function normalizeAccountType('));
 add('app/valuation/ValuationNumberDialog');
 add('components/PricingVatToggle');
 const fixture=`import PricingVatToggle from 'components/PricingVatToggle';
 import React,{useState,useRef,useEffect} from 'react';
+import {basicReading,basicMoneyDraft,basicNumberText} from 'lib/basic-entry';
 import {replacementSliderRange} from 'lib/replacement-slider';
 import ManufacturingYearDialog from 'app/valuation/ManufacturingYearDialog';
 import ValuationNumberDialog, { DialogAlternative, NumberRange } from 'app/valuation/ValuationNumberDialog';

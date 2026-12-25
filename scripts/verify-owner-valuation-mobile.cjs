@@ -55,7 +55,7 @@ if(new URL(u).pathname==='/api/asset-register/uploads' && r.method()==='POST')
 if(new URL(u).pathname==='/api/marketplace' && r.method()==='POST'){
   const listing=JSON.parse(r.postData());listings.push(listing);
   data={ok:true,listing:{...listing,id:'listing-preview',title:'Fixture baler',imageUrls:[],usageUnit:'percent',publishedAtIso:'2026-01-01',location:'Test area'}};
-}if(u.includes('/api/asset-registers'))data={ok:true,registers:Array.from({length:12},(_,i)=>({id:'register-'+i,businessName:'Farm register '+i,isSelected:i===0}))};if(u.includes('/api/valuation-runs')){saves.push(JSON.parse(r.postData()));data=saves.length===1?{ok:false,error:'Save failed. Please try again.'}:{ok:true,assetId:'saved-test-asset'};}if(u.includes('/api/me'))data={ok:true,signedIn:true,user:{accountType:appMode==='owner'?'owner':'dealer'}};if(u.includes('/api/equipment-families'))data={ok:true,families:[{id:1,sectorId:1,sectorKey:'agricultural',sectorLabel:'Agricultural',familyKey:'round_baler',familyLabel:'Round Baler',isPropelled:false,usageMetricType:'percent',valuationMode:'percent_used',catalogMode:'generic_specs',sortOrder:1,isActive:true}]};if(extended&&u.includes('/api/equipment-families'))Object.assign(data.families[0],{familyKey:'small_field_tractor',familyLabel:'Small Field Tractor',isPropelled:true,usageMetricType:'hours',valuationMode:'hours'});if(u.includes('/api/equipment-families')){const base=data.families[0];data.families.push(...Array.from({length:18},(_,i)=>({...base,id:i+2,familyKey:'fixture_'+i,familyLabel:'Feed equipment type '+(i+1)})));}if(u.includes('/api/generic-valuations')){const input=JSON.parse(r.postData()||'{}');const calc={replacementPriceBasis:'user',replacementPriceExVat:485000,aim4priceValueExVat:293250,valuationMidExVat:293250,marketabilityFactor:1,lifeWorkedPercent:50,lifeRemainingPercent:50};data={ok:true,result:{...input,sector:{id:1,key:'agricultural',label:'Agricultural'},family:{id:1,key:'round_baler',label:'Round Baler',usageMetricType:'percent',valuationMode:'percent_used',isPropelled:false,catalogMode:'generic_specs'},brand:{id:1,slug:'krone',name:'Krone'},replacementPriceBasis:'user',userReplacementCalculation:calc,selectedCalculation:calc,aim4priceValueExVat:293250,marketSources:[],notes:[],confidenceLabel:'Medium',confidenceScore:60}};}
+}if(u.includes('/api/asset-registers'))data={ok:true,registers:Array.from({length:12},(_,i)=>({id:'register-'+i,businessName:'Farm register '+i,assetCount:i,totalValue:i*1000,isSelected:i===0}))};if(u.includes('/api/valuation-runs')){saves.push(JSON.parse(r.postData()));data=saves.length===1?{ok:false,error:'Save failed. Please try again.'}:{ok:true,assetId:'saved-test-asset'};}if(u.includes('/api/me'))data={ok:true,signedIn:true,user:{accountType:appMode==='owner'?'owner':'dealer'}};if(u.includes('/api/equipment-families'))data={ok:true,families:[{id:1,sectorId:1,sectorKey:'agricultural',sectorLabel:'Agricultural',familyKey:'round_baler',familyLabel:'Round Baler',isPropelled:false,usageMetricType:'percent',valuationMode:'percent_used',catalogMode:'generic_specs',sortOrder:1,isActive:true}]};if(extended&&u.includes('/api/equipment-families'))Object.assign(data.families[0],{familyKey:'small_field_tractor',familyLabel:'Small Field Tractor',isPropelled:true,usageMetricType:'hours',valuationMode:'hours'});if(u.includes('/api/equipment-families')){const base=data.families[0];data.families.push(...Array.from({length:18},(_,i)=>({...base,id:i+2,familyKey:'fixture_'+i,familyLabel:'Feed equipment type '+(i+1)})));}if(u.includes('/api/generic-valuations')){const input=JSON.parse(r.postData()||'{}');const calc={replacementPriceBasis:'user',replacementPriceExVat:485000,aim4priceValueExVat:293250,valuationMidExVat:293250,marketabilityFactor:1,lifeWorkedPercent:50,lifeRemainingPercent:50};data={ok:true,result:{...input,sector:{id:1,key:'agricultural',label:'Agricultural'},family:{id:1,key:'round_baler',label:'Round Baler',usageMetricType:'percent',valuationMode:'percent_used',isPropelled:false,catalogMode:'generic_specs'},brand:{id:1,slug:'krone',name:'Krone'},replacementPriceBasis:'user',userReplacementCalculation:calc,selectedCalculation:calc,aim4priceValueExVat:293250,marketSources:[],notes:[],confidenceLabel:'Medium',confidenceScore:60}};}
 if (u.includes('/api/generic-valuations')) {
   data.result.breakdowns = { user: { token: 'fixture-breakdown', report: {
     rows: [
@@ -112,7 +112,9 @@ assert.equal(await page.$eval('input[placeholder="Enter the manufacturer"]', inp
 [referenceSubheader] = await readSubheaders('[class*="basicIdentityIntro"]');
 assert(referenceSubheader && referenceSubheader[2] === '600', 'Use the step subtitle as the reference');
 await page.type('input[placeholder="Enter the manufacturer"]','Krone');await page.type('input[placeholder="Model name or number"]','Fortima 1250MC');await click('Continue');await page.waitForFunction(()=>document.body.innerText.includes('Specification level'));await shot('level');
-await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Standard')).click());await click('Continue');await shot('specs');
+await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Standard')).click());
+assert.equal(await page.$('[data-valuation-action="next"] svg'),null);
+await click('Continue');await shot('specs');
 await checkSubheaders('[class*="specStepContent"] small');
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Choose year')).click());await shot('year');await click('Continue');
 await page.click('#valuation-usage-step');await shot('usage');
@@ -120,7 +122,37 @@ if(extended)await page.type('#usage-meter-input','4000');
 await click('Continue');
 if(extended){await page.waitForSelector('#usage-lifetime-title');await shot('lifetime');await click('Continue');}
 await page.click('#valuation-condition-step');await checkSubheaders('[class*="conditionRouteCopy"] small');
+await page.mouse.move(0,0);
 await click('Use Basic condition');await shot('condition');
+// Restart guidance with the pointer clear of all choices and exercise live motion preferences.
+await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+await page.waitForFunction(()=>!document.getAnimations().some(a=>a.animationName==='valueGuide'));
+await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
+await page.waitForFunction(()=>document.getAnimations().some(a=>a.animationName==='valueGuide' && a.playState==='running'));
+const order=await page.evaluate(async()=>{
+ const choices=[...document.querySelectorAll('[aria-label="Basic condition"] button[aria-pressed]')];
+ const order=[];
+ for (let i=0;i<=choices.length;i++) {
+   const running=document.getAnimations().filter(a=>a.animationName==='valueGuide' && a.playState==='running');
+   if(running.length!==1) throw Error('Expected one active guide, found '+running.length);
+   const pulse=running[0];
+   order.push(choices.indexOf(pulse.effect.target));
+   if (i===choices.length) break;
+   const tick=new Promise((resolve,reject)=>{
+     const timeout=setTimeout(()=>reject(Error('No pulse handoff at '+i)),4000);
+     pulse.effect.target.addEventListener('animationiteration',()=>{clearTimeout(timeout);resolve();},{once:true});
+   });
+   pulse.currentTime=Number(pulse.effect.getTiming().duration)-150;
+   await tick;
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+ }
+ return order;
+});
+// A busy runner can join an already running cycle. Check every transition,
+// including the wrap from the last choice to the first, from that point.
+assert.equal(order.length,7);
+assert(order[0]>=0 && order[0]<6);
+assert.deepEqual(order,Array.from({length:7},(_,i)=>(order[0]+i)%6));
 await checkSubheaders('[class*="conditionChoiceCopy"] small');await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Good')).click());await click('Continue');
 if(extended){
  await page.click('#valuation-condition-step');await click('Use Advanced condition');
@@ -211,19 +243,22 @@ if (appMode === 'owner') {
 await page.$eval('[data-value-tour="replacement"] > button',button=>button.click());await shot('replacement-edit');await click('Cancel');
 assert(await page.$$eval('[class*=resultPriceParts] dd',els=>els.length===3&&els.every(e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().height<35)),'Replacement amounts stay on one line');
 if(appMode==='middleman') { assert(!(await page.evaluate(()=>document.body.innerText)).includes('Save to Asset Register'),'Middleman has no register action'); assert(await page.$eval('[data-result-action="create-ad"]',e=>!e.disabled),'Middleman can create an advert without a register'); }if(appMode==='owner'){await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Save to My Assets')).click());await page.waitForSelector('input[aria-label="Search asset registers"]');
-await click('Continue');await page.waitForSelector('#final-save-description',{visible:true});await shot('save-review');await checkSubheaders('#final-save-description');
+await page.waitForSelector('[aria-label="Available asset registers"] button');
+await page.click('[aria-label="Available asset registers"] button');await page.waitForSelector('#final-save-description',{visible:true});await shot('save-review');await checkSubheaders('#final-save-description');
 assert(await page.$eval('[data-save-review-body]',body=>body.scrollHeight<=body.clientHeight+2 && Boolean(body.firstElementChild.querySelector('#final-save-register-trigger'))),'Register comes first and the review body has no internal scrollbar');
 assert(await page.$eval('[aria-label="Market value option"]', row =>
   row.querySelector('svg').getBoundingClientRect().right <= row.querySelector('strong').getBoundingClientRect().left
 ), 'Market value icon fits beside its label in the register review');
 await shot('save-destination');
 await page.click('#final-save-register-trigger');await page.waitForSelector('input[aria-label="Search asset registers"]');await shot('register-picker');
-assert.equal(await page.$$eval('[aria-label="Available asset registers"] button',els=>els.length),4);
-assert(await page.$eval('[aria-label="Available asset registers"]',list=>list.scrollHeight<=list.clientHeight+2),'Register results fit on each page');
-await page.click('[aria-label="Register pages"] button:last-child');
-assert(await page.$eval('[aria-label="Register pages"]',el=>el.textContent.includes('Page 2 of 3')));
+assert.equal(await page.$$eval('[aria-label="Available asset registers"] button',els=>els.length),12);
+assert(await page.$eval('[aria-label="Available asset registers"]',list=>{
+ const dialog=list.closest('[role=dialog]'), rect=dialog.getBoundingClientRect();
+ return !dialog.querySelector('footer') && rect.top>=-1 && rect.bottom<=innerHeight+1;
+}), 'Standard register picker fits and advances without a footer');
 await page.type('input[aria-label="Search asset registers"]','Farm register 11');
-await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Farm register 11')).click());await click('Continue');
+assert.match(await page.$eval('[aria-label="Available asset registers"] button',b=>b.innerText.replace(/[\s,]/g,'')),/11assets.*includingVAT.*12650/);
+await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Farm register 11')).click());
 await page.waitForSelector('#final-save-register-name',{visible:true});
 assert.equal(await page.$eval('#final-save-register-name',e=>e.textContent),'Farm register 11');
 await page.click('[data-valuation-footer] button:last-child');
@@ -241,6 +276,8 @@ await page.waitForSelector('dialog[open][aria-labelledby="pdf-options-title"]');
 await page.waitForSelector('[data-estimate-report-photos] button');
 assert.deepEqual(await page.$$eval('[aria-labelledby="pdf-options-title"] button[data-result-pulse]',buttons=>buttons.map(b=>[b.innerText,getComputedStyle(b).animationName])),
   [['Calculate','valueGuide'],['Add photos','valueGuide'],['Download PDF','valueGuide']]);
+await page.waitForFunction(()=>document.querySelector('[aria-labelledby="pdf-options-title"]').getAnimations({subtree:true})
+ .filter(a=>a.animationName==='valueGuide' && a.playState==='running').length===1);
 await shot('pdf-options');await checkSubheaders('#pdf-options-description');
 assert(await page.$eval('[aria-label="Market value report option"]', row => {
   const icon = row.querySelector('svg').getBoundingClientRect();
@@ -249,7 +286,8 @@ assert(await page.$eval('[aria-label="Market value report option"]', row => {
 assert(await page.$eval('[aria-labelledby="pdf-options-title"] footer button', button => button.getBoundingClientRect().width >= 90), 'PDF Back button must stay easy to tap');
 await click('Close PDF options');
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Save to My Assets')).click());
-await click('Continue');await page.waitForSelector('#final-save-description',{visible:true});await click('Add market value');}else{await click('Calculate Realistic Market Value');}await shot('market-route');
+await page.waitForSelector('[aria-label="Available asset registers"] button');
+await page.click('[aria-label="Available asset registers"] button');await page.waitForSelector('#final-save-description',{visible:true});await click('Add market value');}else{await click('Calculate Realistic Market Value');}await shot('market-route');
 const choice=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('[aria-labelledby="saleability-title"] button')].some(b=>b.innerText.includes(t)),{},text);await page.evaluate(t=>[...document.querySelectorAll('[aria-labelledby="saleability-title"] button')].find(b=>b.innerText.includes(t)).click(),text);};await choice('Sell directly');await shot('market-time');await choice('Within 30 days');await shot('market-location');await choice('South Africa');await shot('market-demand');await choice('Normal');await shot('market-supply');await choice('A few');await page.waitForFunction(()=>document.body.innerText.includes('260,000'));await shot('market-result');
 if(appMode==='owner') {
  await click('Done');await click('Close final save step');await page.click('[data-result-action="create-ad"]');await page.waitForSelector('#advert-title');
@@ -257,6 +295,7 @@ if(appMode==='owner') {
  const next=()=>page.click(form+' button[type="submit"]');
  const count=saves.length;
  const price='#advert-asking-price';
+ assert.doesNotMatch(await page.$eval(form,e=>e.innerText),/Listing title|atASSET Ideal Value/);
  const basis=mode=>setVat(page,'Asking price VAT basis',mode==='incl',form);
  const readPrice=()=>page.$eval(price,e=>Number(e.value.replace(/\s/g,'')));
  await page.addStyleTag({content:fs.readFileSync(path.join(root,'public/app-theme.css'),'utf8')});
@@ -301,6 +340,8 @@ if(appMode==='owner') {
  await page.$eval(form+' [data-valuation-footer] button',b=>b.click());
  assert.equal(await readPrice(),115000);
  await next();await next();
+ assert.match(await page.$eval(form,e=>e.innerText),/Add photos/);
+ assert.doesNotMatch(await page.$eval(form,e=>e.innerText),/Drop photos here/);
  await page.$eval(form+' input[type=file]',async input=>{
    const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));

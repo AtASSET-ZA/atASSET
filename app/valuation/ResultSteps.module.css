@@ -59,3 +59,7 @@
   .steps { margin-top:.35rem; padding-block:2px; }
   .steps button { gap:.15rem; padding-block:.2rem; }
 }
+
+.gallery[data-photo-drop] { outline: 2px solid var(--app-accent,#28694f); outline-offset: 4px; }
+.gallery [data-dragging='true'] { opacity: .55; }
+.tools button svg { width: 1em; height: 1em; vertical-align: middle; }

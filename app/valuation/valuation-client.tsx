@@ -32,7 +32,7 @@ import { useDealerAppRoot } from '../../lib/use-dealer-app-root';
 import DealerNav from '../dealer/dealer-nav';
 import OwnerAppNav from '../owner-app/owner-app-nav';
 
-import type { BasicIdentity } from '../../lib/basic-search-terms';
+import type { BasicIdentity } from '../../lib/basic-type-search';
 import { basicSelection, useBasicModelSearch } from './useBasicModelSearch';
 import { basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';

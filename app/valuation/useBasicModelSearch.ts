@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { brandResolver, type BasicIdentity } from '../../lib/basic-search-terms';
+import { brandResolver, type BasicIdentity } from '../../lib/basic-type-search';
 
 type Identities = Record<string, BasicIdentity>;
 

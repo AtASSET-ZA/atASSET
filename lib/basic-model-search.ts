@@ -1,7 +1,7 @@
 import type { SectorKey } from './equipment-types';
 import { matchesBasicGroup } from './basic-brand-search.ts';
 import { BASIC_USAGE_FAMILIES } from './basic-usage-profiles.ts';
-import { brandResolver, cleanTerm, compactTerm, nearWord, type BasicIdentity } from './basic-search-terms.ts';
+import { brandResolver, cleanTerm, compactTerm, nearWord, type BasicIdentity } from './basic-type-search.ts';
 
 export type ModelSearchRow = {
   family: string;

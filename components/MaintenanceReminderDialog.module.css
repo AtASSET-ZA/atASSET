@@ -50,8 +50,8 @@
 .footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; width: 100%; gap: .75rem; }
 .footer button {
   min-height: 3rem;
-  min-width: 8rem;
-  padding: .7rem 1.4rem;
+  min-width: min(8rem, 34%);
+  padding: .7rem min(1.4rem, 4%);
   border: 1px solid var(--app-info-line,#9abbd0);
   border-radius: .95rem;
   background: var(--app-info-soft,#e6eff6);
@@ -64,6 +64,3 @@
 .footer .complete { border-color: transparent; background: linear-gradient(#185c46,#104232); color: white; }
 .footer button:hover { filter: brightness(.95); }
 .footer button:focus-visible { outline: 3px solid var(--app-accent,#187053); outline-offset: 3px; }
-@media (max-width: 460px) {
-  .footer button { flex: 1 1 auto; min-width: 0; padding-inline: .8rem; }
-}

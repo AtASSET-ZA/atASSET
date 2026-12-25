@@ -4,6 +4,7 @@ export type Plan = {seasons?:Season[];start?:string;metric:string; daily:number;
 export type Suggestion = Plan & {name:string; reason:string; id:string};
 export const allDays = [1,2,3,4,5,6,0];
 
+export type SeasonalBasis = {name:string; weekly:number; metric:string};
 export type Season={name:string;start:string;end:string;repeat:boolean;daily:number;days:number[]};
 const yearOf=(date:string)=>Number(date.slice(0,4));
 export const nextDay=(date:string)=>new Date(Date.parse(date)+86400000).toISOString().slice(0,10);
@@ -70,6 +71,7 @@ function seasonalUsage(plan:Plan,from:string,to:string,measured:number,target?:n
     }
     return rows;
   }).sort((a,b)=>a.start.localeCompare(b.start));
+  const included = new Set<Season>();
   let added=0,cursor=from;
   let date:string|null=null;
   function consume(end:string,daily:number,days:number[]){
@@ -86,11 +88,16 @@ function seasonalUsage(plan:Plan,from:string,to:string,measured:number,target?:n
   for(const range of ranges){
     normal(range.start);
     const end=nextDay(range.end);
+    if(date)break;
+    const before=added;
     consume(end<to?end:to,range.season.daily,range.season.days);
+    // Only describe seasons that supplied working days before the target.
+    if(target!==undefined && added>before)included.add(range.season);
     if(date)break;
   }
   normal(to);
-  return {added,date:date as string|null};
+  const seasons=Array.from(included,s=>({name:s.name.trim(),weekly:s.daily*s.days.length,metric:plan.metric}));
+  return {added,date:date as string|null,seasons};
 }
 
 export function validPlan(value:unknown,metric:string,today=usageToday()):value is Plan {
@@ -112,7 +119,7 @@ export function confidence(rate:MeasuredUsage,today=usageToday()) {
 
 // Count a temporary override through its last day. Beyond it, use the measured
 // rate only when the available readings support that extrapolation.
-export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,current:number|null,target:number|null,calendar:string|null,today=usageToday()){
+export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,current:number|null,target:number|null,calendar:string|null,today=usageToday()):{date?:string;note:string;seasons?:SeasonalBasis[]}|undefined {
   if(!rate || current===null || current!==rate.value || target===null || target<=current) return;
   const quality=confidence(rate,today);
   if(rate.metric==='percentage' && validPlan(plan,rate.metric)){
@@ -125,9 +132,9 @@ export function forecast(rate:MeasuredUsage|undefined,plan:Plan|undefined,curren
   if(!custom && quality==='Low') return {note:'Check recent readings or adjust average usage in the Asset Register.'};
   if(custom && plan.seasons?.length){
     const horizon=new Date(Date.parse(rate.date)+36525*86400000).toISOString().slice(0,10);
-    const {date}=seasonalUsage(plan,rate.date,horizon,quality==='Low'?0:rate.daily,target-current);
+    const {date,seasons}=seasonalUsage(plan,rate.date,horizon,quality==='Low'?0:rate.daily,target-current);
     if(!date || (calendar && calendar<=date))return;
-    return {date,note:'Includes seasonal usage · Last reading '+rate.date};
+    return {date,seasons,note:(seasons.length?'Includes seasonal usage':'Normal usage')+' · Last reading '+rate.date};
   }
   const daily=custom?plan.daily:rate.daily;
   const days=custom?plan.days:allDays;

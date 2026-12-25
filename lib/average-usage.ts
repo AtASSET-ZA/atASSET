@@ -56,7 +56,7 @@ async function writeReading(client: PoolClient, owner: string, id: string, value
     await client.query(`UPDATE public.asset_register_items SET specs_json=(coalesce(specs_json,'{}'::jsonb)-'trackingUsage') ||
       CASE WHEN $3::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('trackingUsage',$3::jsonb) END,updated_at=now()
       WHERE id=$1 AND user_id=$2`,[id,owner,metadata ? JSON.stringify(metadata) : null]);
-  } else await client.query(`UPDATE public.asset_register_items SET hours=$3,specs_json=(coalesce(specs_json,'{}'::jsonb)-'trackingUsage') ||
+  } else await client.query(`UPDATE public.asset_register_items SET hours=$3::numeric,specs_json=(coalesce(specs_json,'{}'::jsonb)-'trackingUsage') ||
     jsonb_build_object('hours',$3::numeric,'usageAmount',$3::numeric,'usage_amount',$3::numeric,'engine_hours',$3::numeric,'km',$3::numeric,'kilometres',$3::numeric,'kilometers',$3::numeric) ||
     CASE WHEN $4::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('trackingUsage',$4::jsonb) END,updated_at=now() WHERE id=$1 AND user_id=$2`,[id,owner,value,metadata ? JSON.stringify(metadata) : null]);
   await client.query("SELECT set_config('aim4price.tracking_usage_write','',true)");

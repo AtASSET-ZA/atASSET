@@ -258,6 +258,10 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   const target = draft.dueUsage === '' ? null : Number(draft.dueUsage);
   const reading = (value: number | null) => formatUsage(value, metric).replace(/,(?=\d{3}\b)/g, ' ');
   const due = byDate ? dateOnly(draft.dueDate) : reading(target);
+  const calendarDue = !byDate && draft.combined && draft.dueDate ? dateOnly(draft.dueDate) : '';
+  const today = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
+  const calendarStatus = !calendarDue ? '' : draft.dueDate === today ? 'Due today'
+    : draft.dueDate < today ? 'Calendar date overdue' : 'Due by ' + calendarDue;
   const preview = byDate || (metric === 'percentage' && target != null && target > 100) ? null : usagePreview(target, current, draft.alertBeforeValue);
   const remaining = preview?.remaining;
   const reminder = preview?.reminder;
@@ -304,7 +308,9 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
         <div className={styles.scheduleField}>
           <span>{step === 0 ? 'Current reading' : `${typeLabel(work)} due ${byDate ? 'on' : 'at'}`}</span>
           <strong>{step === 0 ? (current == null ? 'Not recorded' : reading(current)) : due}</strong>
+          {step === 1 && calendarDue && <strong>or {calendarDue}</strong>}
           {step === 1 && remainingText && <small>{remainingText}</small>}
+          {calendarDue && (step === 0 || draft.dueDate <= today) && <small>{calendarStatus}</small>}
         </div>
       )}
       {!editLimits && !byDate && draft.combined && (!repeat || draft.recurringEnabled) && (
@@ -344,7 +350,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
               {reminder < 0 ? 'Choose a shorter reminder interval.' : passed ? `Already passed · ${reading(reminder)}`
                 : reminder === current ? 'Reminder due now' : `Reminder at ${reading(reminder)}`}
             </>}
-            {repeat && <><CostDetailIcon kind={byDate ? "calendar" : "usage"} />First {work} {byDate ? 'on' : 'at'} {due}</>}
+            {repeat && <><CostDetailIcon kind={byDate ? "calendar" : "usage"} />First {work} {byDate ? 'on' : 'at'} {due}{calendarDue && ' or '+calendarDue}</>}
           </div>
         </div>
       )}

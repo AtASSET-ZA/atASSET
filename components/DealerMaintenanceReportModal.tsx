@@ -376,9 +376,6 @@ export default function DealerMaintenanceReportModal({
                   <button data-export-back type="button" className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`} onClick={onBack ?? onClose}>
                     Back
                   </button>
-                  <button type="button" className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`} onClick={dismiss}>
-                    Cancel
-                  </button>
                 </div>
               </>
             ) : (
@@ -437,14 +434,6 @@ export default function DealerMaintenanceReportModal({
                   disabled={Boolean(downloading)}
                 >
                   Back
-                </button>
-                <button
-                  type="button"
-                  className={`${assetStyles.secondaryButton} ${assetStyles.assetTimelineSecondaryButton}`}
-                  onClick={dismiss}
-                  disabled={Boolean(downloading)}
-                >
-                  Cancel
                 </button>
                 <button
                   type="button"

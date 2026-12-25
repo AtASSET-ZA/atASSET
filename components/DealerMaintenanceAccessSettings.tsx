@@ -277,11 +277,6 @@ export default function DealerMaintenanceAccessSettings({
           }}
           footer={
             <div data-access-actions className={`${registerStyles.formActions} ${registerStyles.exportActions} ${registerStyles.quoteTrackingSettingsActions}`}>
-              <button type="button" className={registerStyles.secondaryButton} disabled={Boolean(busyId)} onClick={() => {
-                setDrafts(current => ({ ...current, [selectedEntry.id]: copyPermissions(selectedEntry.permissions) }));
-                setSelectedEntryId('');
-                setNotice(null);
-              }}>Cancel</button>
               {canEdit ? <>
                 <button type="button" className={registerStyles.secondaryButton} onClick={() => void revoke(selectedEntry)} disabled={Boolean(busyId)}>{busyId && busyAction === 'revoke' ? 'Disabling…' : 'Disable tracking'}</button>
                 <button type="button" className={registerStyles.primaryButton} onClick={() => void save(selectedEntry)} disabled={Boolean(busyId) || !changedIds.has(selectedEntry.id)}>

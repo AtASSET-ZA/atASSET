@@ -17,6 +17,8 @@ import {
   servicedOptionsForProfile,
 } from '../lib/maintenance-service-guidelines';
 import styles from './DesktopServiceModal.module.css';
+import MaintenanceEntryChoice from './MaintenanceEntryChoice';
+import CostDetailIcon from './CostDetailIcon';
 import dialogStyles from './MaintenanceDialog.module.css';
 import { useAssetChecklistItems } from '../lib/use-asset-checklist-items';
 import { useMaintenanceChecklist } from '../lib/use-maintenance-checklist';
@@ -211,7 +213,7 @@ export default function DesktopServiceModal({
   const [error, setError] = useState('');
   const [attempt,setAttempt] = useState<{message:string; field:string} | null>(null);
   const [stage, setStage] = useState(1);
-  const rowLimit = useVisibleRows(workEditor ? 0 : 7);
+  const rowLimit = useVisibleRows(workEditor || (mode === 'checked' && selectedItems.length > 0) ? 0 : 7);
   const stageRef = useRef<HTMLDivElement>(null);
   const [clientEventId] = useState(() => globalThis.crypto.randomUUID());
   const [scheduleDecision, setScheduleDecision] = useState<
@@ -485,41 +487,20 @@ export default function DesktopServiceModal({
   }
 
   if (askScheduleLink && scheduleDecision === null) {
-    return (
-      <div className={`${styles.overlay} ${dealerAppMode ? styles.dealerChoiceOverlay : ''}`} data-website-overlay role="presentation">
-        <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={onClose} aria-label="Close service choice" disabled={busy} />
-        <section className={`${styles.modal} ${styles.saveChoiceModal} ${!dealerAppMode ? dialogStyles.dialog : ''}`} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="scheduled-service-choice-title">
-          <header className={styles.header}>
-            <div>
-              <h2 id="scheduled-service-choice-title">What work did you complete?</h2>
-              <p>{record.assetTitle}</p>
-            </div>
-            <button className={`${styles.closeButton} ${!dealerAppMode ? dialogStyles.close : ''}`} type="button" onClick={onClose} aria-label="Close service choice" disabled={busy} data-modal-close="true">
-              <CloseIcon />
-            </button>
-          </header>
-          <div className={`${styles.body} ${!dealerAppMode ? dialogStyles.body : ''}`}>
-            <div className={styles.saveChoices}>
-              <button type="button" onClick={() => chooseSchedule('scheduled')} disabled={busy}>
-                <span className={styles.choiceIcon} aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5" /></svg></span>
-                <span className={styles.choiceCopy}><strong>Scheduled {actionName}</strong><small>{scheduledDescription}</small></span>
-              </button>
-              <button type="button" onClick={() => chooseSchedule('separate')} disabled={busy}>
-                <span className={styles.choiceIcon} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-7.07 7.07a2.12 2.12 0 0 1-3-3l7.07-7.07a6 6 0 0 1 7.94-7.94z" /></svg></span>
-                <span className={styles.choiceCopy}><strong>Other work</strong><small>Keep the scheduled {actionName} open.</small></span>
-              </button>
-            </div>
-          </div>
-          <footer className={styles.footer}><button className={dialogStyles.cancelAction} type="button" onClick={onClose} disabled={busy}>Cancel</button></footer>
-        </section>
-      </div>
-    );
+    return <MaintenanceEntryChoice step="review" title="What work did you complete?"
+      assetTitle={record.assetTitle} assetDetails={assetDetails} busy={busy} onClose={onClose}
+      choices={[
+        {tone:'green',label:'Scheduled '+actionName,description:scheduledDescription,
+          icon:<CostDetailIcon kind="clipboardCheck"/>,onClick:()=>chooseSchedule('scheduled')},
+        {tone:'blue',label:'Other work',description:`Keep the scheduled ${actionName} open.`,
+          icon:<CostDetailIcon kind="maintenance"/>,onClick:()=>chooseSchedule('separate')},
+      ]}/>;
   }
 
   return (
     <div className={styles.overlay} data-website-overlay role="presentation">
       <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={onClose} aria-label="Close service form" disabled={busy} />
-      <section className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
+      <section className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} data-work-selection={stage===1 || undefined} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
         <header ref={backgroundRef} className={styles.header}>
           <div>
             <h2 id="desktop-service-title">{standalone || isSeparateCompletion ? `Record completed ${actionName}` : `Complete scheduled ${actionName}`}</h2>
@@ -648,7 +629,6 @@ export default function DesktopServiceModal({
 
           <footer ref={backgroundRef} className={styles.footer}>
             {stage > 1 || onBack || askScheduleLink ? <button className={styles.cancelButton} type="button" disabled={busy} onClick={previousStage}>Back</button> : null}
-            <button className={dialogStyles.cancelAction} type="button" onClick={onClose} disabled={busy}>Cancel</button>
             <button className={dialogStyles.primaryAction} type="submit" disabled={busy || (stage === 1 && (!!workEditor || (!selectedItems.length && !!ownItem.trim())))}>
               {stage < stageCount ? 'Next' : busy
                 ? `Saving…`

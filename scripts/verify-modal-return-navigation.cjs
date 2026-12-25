@@ -56,8 +56,8 @@ async function main(){
     await clickText('Specific asset');
     await clickText('Test asset');
     await clickText('Next');
-    await page.click('[aria-label="Close download"]');
-    assert.match(await page.$eval('h2',el=>el.textContent),/timeline/i,'Close returns from format to timeline');
+    await clickText("Back");
+    assert.match(await page.$eval('h2',el=>el.textContent),/timeline/i,'Back returns from format to timeline');
     await clickText('Cancel');
     assert.ok(await page.$('input[aria-label="Search saved assets"]'),'Cancel returns to asset selection');
     await page.type('input[aria-label="Search saved assets"]','Test');
@@ -71,15 +71,13 @@ async function main(){
 
     await visit('schedule');await clickText('Service or repair');await clickText('By date');
     await page.waitForSelector('textarea');await page.type('textarea','Keep my service instructions');
-    await page.click('[aria-label="Close maintenance form"]');
+    await clickText('Back');
     await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
     await clickText('By date');
-    assert.equal(await page.$eval('textarea',el=>el.value),'Keep my service instructions','Schedule draft survives Close');
-    await clickText('Cancel');
-    await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(el=>el.textContent==='Service or repair'));
-    console.log('PASS maintenance Close, Cancel, Escape and retained draft');
+    assert.equal(await page.$eval('textarea',el=>el.value),'Keep my service instructions','Schedule draft survives Back');
+    await page.click('[aria-label="Close maintenance form"]');
+    await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
+    console.log('PASS maintenance Close and draft retained on Back');
 
     await visit('leads');
     await clickText('Open');

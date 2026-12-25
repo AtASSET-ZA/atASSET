@@ -5,8 +5,9 @@ const load=require('./helpers/load-ts.cjs');
 test('only the current authorised link adds a tracker card and permits reminders',async()=>{
   const viewer={id:'dealer',email:'dealer@example.test',emailVerified:true};
   const grant={source:'link',asset_id:'asset',owner_id:'owner',enabled:true,settings:{permissions:{maintenanceSchedules:true}}};
+  let token='link';
   const db={query:async(sql,params)=>({rows:sql.includes('FROM "user"')?[viewer]:
-    params[1].includes('asset')?[]:[{asset_id:'asset',owner_id:'owner',share_token:'link'}]})};
+    params[1].includes('asset')?[{asset_id:'asset',owner_id:'owner',share_token:token}]:[]})};
   const mocks={
     './db':{getDb:()=>db},'./account-profile':{getAccountProfile:async()=>({accountStatus:'active',accountType:'dealer'})},
     './business-accounts':{},'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{}},
@@ -30,20 +31,30 @@ test('only the current authorised link adds a tracker card and permits reminders
   grant.source='newer';
   assert.deepEqual(await cards(),[]);
   assert.equal(await allowed(),false);
+  // Owner-created open jobs have no dealer scheduler token.
+  token=null;
+  assert.equal((await cards())[0].sharedLink.token,'newer');
+  grant.settings.permissionSelection={view:['fuel']};
+  assert.deepEqual(await cards(),[]);
+  grant.settings.permissionSelection={view:['maintenance']};
+  grant.enabled=false;
+  assert.deepEqual(await cards(),[]);
 });
 
-test('a short first page only fetches more when there are link schedules', async()=>{
+test('the first page includes live shared schedules and paginates overflow', async()=>{
   let links=[];
   const {listInitialDealerTrackedAssets}=load('lib/dealer-maintenance-initial-load.ts',{
     './dealer-maintenance-tracker':{ensureDealerMaintenanceTrackerTables:async()=>{}},
-    './maintenance-reminders':{ensureMaintenanceReminders:async()=>{}},
-    './db':{getDb:()=>({query:async(sql,params)=>{
-      assert.equal(params[0],'dealer');
-      return {rows:sql.includes('maintenance_reminder_sources')?links:[]};
-    }})}
+    './shared-maintenance-tracking':{includeSharedSchedules:async(viewer,tracked)=>{
+      assert.equal(viewer.email,'dealer@example.test');
+      return [...tracked,...links];
+    }},
+    './db':{getDb:()=>({query:async()=>({rows:[]})})}
   });
-  const first=()=>listInitialDealerTrackedAssets({dealerUserId:'dealer'});
-  assert.equal((await first()).hasMore,false);
-  links=[{id:'shared'}];
-  assert.equal((await first()).hasMore,true);
+  const first=()=>listInitialDealerTrackedAssets({dealerUserId:'dealer',dealerEmail:'dealer@example.test',limit:1});
+  assert.deepEqual(await first(),{assets:[],hasMore:false});
+  links=[{id:'shared',status:'due'}];
+  assert.deepEqual(await first(),{assets:links,hasMore:false});
+  links.push({id:'urgent',status:'overdue'});
+  assert.deepEqual(await first(),{assets:[links[1]],hasMore:true});
 });

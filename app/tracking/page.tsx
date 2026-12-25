@@ -23,6 +23,7 @@ export default async function TrackingPage({ searchParams }: { searchParams?: { 
     getAccountProfile(session.user,{businessToolsFor:session}),
     listInitialDealerTrackedAssets({
       dealerUserId: session.user.id,
+      dealerEmail: session.user.email,
       limit: INITIAL_MAINTENANCE_BATCH_SIZE,
       openAccessId: initialOpenAccessId,
     }),

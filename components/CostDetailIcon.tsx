@@ -1,9 +1,10 @@
 import styles from './CostDetailIcon.module.css';
 
-type Kind = 'asset' | 'clipboardCheck' | 'calendarPlus' | 'calendar' | 'money' | 'percent' | 'usage' | 'document' | 'person' | 'clock' | 'maintenance' | 'parts' | 'repair' | 'other';
+type Kind = 'mail' | 'asset' | 'clipboardCheck' | 'calendarPlus' | 'calendar' | 'money' | 'percent' | 'usage' | 'document' | 'person' | 'clock' | 'maintenance' | 'parts' | 'repair' | 'other';
 
 export default function CostDetailIcon({kind}: {kind: Kind}) {
   const paths = {
+    mail: <><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></>,
     asset: <><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M9 6V3h6v3M8 11h8M8 15h5"/></>,
     clipboardCheck: <><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M8 14l3 3 5-6"/></>,
     calendarPlus: <><path d="M10 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4M6 2v4m10-4v4M2 9h18M6 13h1m3 0h1M6 16h1"/><circle cx="18" cy="17" r="5"/><path d="M16 17h4m-2-2v4"/></>,

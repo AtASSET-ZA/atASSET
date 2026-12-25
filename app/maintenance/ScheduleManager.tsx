@@ -183,7 +183,7 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
       {busy ? 'Checking maintenance access…' : <>
         <span>Share this asset’s details and maintenance history with <b>{candidate.business_name}</b>? Access starts immediately and stays active if you cancel this schedule.</span>
         <div className={styles.choices}>
-          <button type="button" onClick={()=>{setCandidate(null);setError('');}}>Cancel</button>
+          <button type="button" onClick={()=>{setCandidate(null);setError('');}}>Choose another business</button>
           <button type="button" onClick={()=>void connect(candidate,true)}>Share and continue</button>
         </div>
       </>}

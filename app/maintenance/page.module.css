@@ -5993,3 +5993,22 @@
     text-align: left;
   }
 }
+
+/* Align the icon row even when one description wraps. */
+.schedulingDialog.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard {
+  justify-content: flex-start;
+}
+.schedulingDialog.schedulingDialog .maintenanceOptions .maintenanceChoiceCard > .maintenanceChoiceIcon {
+  flex-shrink: 0;
+}
+.schedulingDialog:has(.maintenanceChoiceGrid):not(:has(.modalFooter)) .maintenanceChoiceBody {
+  padding-bottom: 1.4rem;
+}
+.ledgerDetailGroup .emailReminder dd {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.emailLine { display: block; margin-top: .24rem; }
+.emailReminder strong, .emailReminder time { font-weight: 700; }
+.emailReminder time { margin-left: .4rem; }
+.emailReminder [role='alert'] { color: var(--app-danger, #a32228); }

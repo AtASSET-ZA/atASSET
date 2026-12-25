@@ -237,17 +237,17 @@ export default function ReportDownloadFlow({ downloadDisabled, initialYear = 'al
         </>}
         {busy ? <p role="status">Preparing report…</p> : null}{error ? <p role="alert" className={styles.error}>{error}</p> : null}
       </div>
-      <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
+      {(scopeKind !== 'maintenance' || step !== 'scope') && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
         {step !== 'scope' && !(lockedAssetId && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
           <button type="button" disabled={busy} data-export-back onClick={back}>Back</button>}
-        <button type="button" disabled={busy} onClick={costStep || step === 'format' ? onClose : back}>Cancel</button>
+        {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || step === 'format' ? onClose : back}>Cancel</button>}
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}
         {step === 'timeline' && <button type="button" className={nextClassName} disabled={busy} data-download-primary="true"
           onClick={() => costStep ? void submit(selection.format) : setStep('format')}>
           {busy ? 'Preparing…' : !costStep ? 'Next' : selection.format === 'pdf' ? 'Open PDF report' : 'Download Excel'}
         </button>}
-      </footer>
+      </footer>}
     </div>
   </div>;
 }

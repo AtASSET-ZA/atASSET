@@ -239,7 +239,7 @@ async function main(){
       await clickText('Back');await page.waitForSelector('button[aria-label="Assign to"]');
       assert.equal(await page.$eval('button[aria-label="Assign to"]',el=>el.textContent.trim()),'Test technician');
       await clickText('Back');assert.ok(await page.$('input[aria-label="Repeat interval"]'),'Back preserves repeat settings');
-      await clickText('Cancel');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
+      await page.click('[aria-label="Close maintenance form"]');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
       await visit('schedule');await clickText('Checkup');await clickText('By usage');
       await page.waitForSelector('input[aria-label="Due usage"]');
       await capture(`schedule-usage-${width}`,'[aria-label="Close maintenance form"]');

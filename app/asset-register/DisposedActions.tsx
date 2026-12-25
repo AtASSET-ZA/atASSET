@@ -22,14 +22,13 @@ export function DisposalTiles({onSelect,onCost}:{onCost:()=>void;onSelect:(actio
       <AssetActionIcon action="addCosts" className={register.buttonIcon}/>
       <span><strong>Lifetime cost</strong><small>Costs, proceeds and saved details.</small></span>
     </RegisterActionButton>
-    <div className={styles.finalActions}>
     <RegisterActionButton type="button" data-manage-action="restore" className={actionClass} onClick={()=>onSelect('restore')}>
       <AssetActionIcon action="history" className={register.buttonIcon}/><span><strong>Restore asset</strong><small>Restore to register.</small></span>
     </RegisterActionButton>
     <RegisterActionButton type="button" data-manage-action="delete" className={[register.optionActionButton,register.ownerCommandAction,register.ownerCommandDangerAction,register.optionDangerButton].join(' ')} onClick={()=>onSelect('delete')}>
       <svg className={register.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
       <span><strong>Permanently delete asset</strong><small>Delete this asset permanently.</small></span>
-    </RegisterActionButton></div></>;
+    </RegisterActionButton></>;
 }
 
 type DisposalAssetProps = {title: string; disposal: DisposalSummary};

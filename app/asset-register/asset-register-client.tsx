@@ -5574,13 +5574,6 @@ export default function AssetRegisterClient({
 
   const [receipts,setReceipts]=useState<TransferReceipt[]>([]);
   const [review,setReview]=useState<Review|null>(null);
-  function evidenceButton(assetId:string,title:string,disposal:DisposalSummary) {
-    const attached=Boolean(disposal.documentCount);
-    return <button type="button" className={disposedStyles.evidence} data-attached={attached || undefined}
-      onClick={()=>setReview({mode:'documents',assetId,title,disposal})}>
-      {attached?'Documents attached ('+disposal.documentCount+')':'No documents attached'}
-    </button>;
-  }
   const [receiptAction,setReceiptAction]=useState<{receipt:TransferReceipt;action:'share'}|null>(null);
   const [disposalAction,setDisposalAction] = useState<{action:Exclude<DisposalAction,'edit'>;asset:RegisterAsset & {disposal:DisposalSummary}}|null>(null);
   function selectDisposalAction(action:DisposalAction,asset:RegisterAsset) {
@@ -15825,7 +15818,6 @@ export default function AssetRegisterClient({
                   </div>
 
                   <div className={`${styles.heroSummaryFooter} ${styles.heroVatFooter}`}>
-                    {disposedMode && metrics.missing>0 && <small>{metrics.missing} missing {metrics.missing===1?'amount':'amounts'}</small>}
                     <PricingVatToggle label="VAT display for all asset values" included={registerValueVatMode === 'included'}
                       onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
                   </div>
@@ -16222,10 +16214,10 @@ export default function AssetRegisterClient({
                         </div>
                         <p>{disposalDate(receipt)} · Transferred to another account</p>
                         <div className={disposedStyles.facts}>
-                          {evidenceButton(receipt.assetId,receipt.title,receipt)}
                           <button type="button" className={styles.optionsButton} onClick={()=>setReview({mode:'cost',assetId:receipt.assetId,title:receipt.title,disposal:receipt})}>Lifetime cost</button>
                         </div>
                         <details><summary>View details</summary><p>{receipt.serial && 'Serial number · '+receipt.serial}</p><p>{receipt.note}</p>
+                          <button type="button" className={styles.optionsButton} onClick={()=>setReview({mode:'documents',assetId:receipt.assetId,title:receipt.title,disposal:receipt})}>Disposal documents</button>
                           <SavedDisposalValues record={receipt} included={included} />
                         </details>
                         <div className={styles.assetHeaderActions}>
@@ -16325,7 +16317,6 @@ export default function AssetRegisterClient({
                             <strong>{disposalDate(asset.disposal)}</strong>
                             {specialist && !valuesRestricted && <span>{disposalValue(asset.disposal,assetValueVatMode==='included')}{disposalShowsAmount(asset.disposal) && ' · '+assetValueVatLabel}</span>}
                             {!specialist && asset.disposal.amount==null && asset.disposal.reason!=='sold' && <span>Amount not recorded</span>}
-                            {evidenceButton(asset.id,asset.title,asset.disposal)}
                           </div> : (
                             <>
                               <span className={styles.assetValueMethodLabel}>
@@ -16930,6 +16921,11 @@ export default function AssetRegisterClient({
                                     {assetDocumentListId === asset.id ? (
                                       <AssetAccessSettingsDialog title="Documents" assetTitle={asset.title} documentsLayout onClose={() => setAssetDocumentListId(null)}
                                         footer={canUseOwnerOnlyAssetActions ? <div className={cardLayout.documentActions}>
+                                          {asset.disposal && <button type="button" className={cardLayout.documentVaultLink} onClick={() => {
+                                            if (!asset.disposal) return;
+                                            setAssetDocumentListId(null);
+                                            setReview({mode:'documents',assetId:asset.id,title:asset.title,disposal:asset.disposal});
+                                          }}>Disposal documents</button>}
                                           <Link href={`/documents?assetId=${encodeURIComponent(asset.id)}`} className={cardLayout.documentVaultLink}>Open Documents Vault</Link>
                                           <AddDocumentButton onAdd={() => { setAssetDocumentListId(null); openAssetDocumentUpload(asset); }}/>
                                         </div> : undefined}>
@@ -19603,7 +19599,7 @@ export default function AssetRegisterClient({
         <div className={`${styles.modalOverlay} ${styles.ownerCommandOverlay}`} data-website-overlay data-account-asset-modal>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionDialog} />
 
-          <div className={`${styles.optionsModal} ${styles.ownerCommandModal} ${styles.managementAccountModal} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" data-hide-scrollbars data-fit-desktop-menu={!disposedMode || undefined} aria-labelledby="asset-manage-title">
+          <div className={`${styles.optionsModal} ${styles.ownerCommandModal} ${styles.managementAccountModal} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" data-hide-scrollbars data-fit-desktop-menu data-fit-phone-menu={disposedMode || undefined} aria-labelledby="asset-manage-title">
             <div className={`${styles.modalHeader} ${styles.optionsModalHeader}`}>
               <div className={styles.modalHeaderText}>
                 <h3 id="asset-manage-title">{activeAsset.title}</h3>
@@ -19612,7 +19608,7 @@ export default function AssetRegisterClient({
 
               <button
                 type="button"
-                className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${disposedMode ? disposedStyles.manageClose : ''}`}
+                className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
                 onClick={closeActionDialog}
                 aria-label="Close asset management"
                 data-modal-close="true"

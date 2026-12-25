@@ -38,7 +38,7 @@ export function useWholeMenuRows(enabled = true) {
     const measure = () => {
       // Fit the full desktop menu in canvas coordinates. Measuring layout
       // dimensions avoids applying the workspace zoom a second time.
-      if (fitDesktop && overlay && !document.body.hasAttribute('data-website-phone')) {
+      if (fitDesktop && overlay && (dialog.hasAttribute('data-fit-phone-menu') || !document.body.hasAttribute('data-website-phone'))) {
         if (!dialog.classList.contains(styles.fitDesktop)) {
           reset();
           dialog.classList.add(styles.fitDesktop);

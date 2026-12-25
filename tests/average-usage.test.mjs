@@ -259,3 +259,22 @@ test('a broken optional ledger cannot abort saving both switches or hide fuel an
    }
  } finally {await db.exec('DROP TABLE asset_invoices');}
 });
+
+test('both switches save on production integer meters as well as numeric meters',async()=>{
+ await db.exec('ALTER TABLE asset_register_items ALTER COLUMN hours TYPE integer USING hours::integer');
+ try {
+   for(const metric of ['hours','km']){
+     const id=await fixture(metric);
+     await db.query('UPDATE asset_register_items SET meter_confirmed_at=now() WHERE id=$1',[id]);
+     const plan={metric,daily:6,days:[1,2,3,4,5],until:'',seasons:[
+       {name:'Harvest',start:math.usageToday(),end:math.usageToday(),days:[0,1,2,3,4,5,6],daily:12,repeat:false}
+     ]};
+     for(const register of [true,false]){
+       await tx(()=>api.saveUsageChoices(adapter,'owner',id,{metric,register,maintenance:true,plan}));
+       const snapshot=await status(id);
+       assert.equal(snapshot.enabled,register);
+       assert.equal(snapshot.reading,90000);
+     }
+   }
+ } finally {await db.exec('ALTER TABLE asset_register_items ALTER COLUMN hours TYPE numeric(14,2)');}
+});

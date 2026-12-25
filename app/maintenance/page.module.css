@@ -5663,7 +5663,11 @@
   --choice-line: color-mix(in srgb, var(--choice-ink) 34%, var(--choice-base));
   --choice-background: var(--choice-base);
 }
-.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]):enabled:is(:hover,:focus-visible,[aria-pressed="true"]) {
+.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]):enabled:is(:hover,:focus-visible) {
+  --choice-background: color-mix(in srgb, var(--choice-ink) 3%, var(--choice-base));
+  border-color: var(--choice-ink);
+}
+.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"])[aria-pressed="true"] {
   --choice-background: color-mix(in srgb, var(--choice-ink) 8%, var(--choice-base));
   border-color: var(--choice-ink);
 }
@@ -5765,12 +5769,6 @@
 .ownerSchedule .scheduleHint svg, .ownerSchedule .customFilterSelectButton > svg:first-child { color: inherit; }
 .ownerSchedule .scheduleQuestion .customFilterSelectButtonText { text-align: left; flex: 1; font-weight: 700; }
 .ownerSchedule .scheduleQuestion textarea { min-height: 6.25rem; }
-.ownerSchedule .modalFooter .secondaryButton {
-  --app-info-soft: var(--app-surface, #fff);
-  --app-info-line: var(--app-line, #b4cdc2);
-  background: var(--app-info-soft);
-  border-color: var(--app-info-line);
-}
 .ownerSchedule .scheduleQuestion .maintenanceInlineFields { grid-template-columns: minmax(0, 1fr) minmax(8rem, 1fr); }
 
 .ownerSchedule .scheduleAmount > b { grid-area: 1 / 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; font-size: 1.5rem; font-weight: 800; }

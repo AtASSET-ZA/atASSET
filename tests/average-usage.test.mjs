@@ -182,7 +182,9 @@ test('seasonal register and maintenance calculations agree across year-end and r
    assert.equal(activeSeason([season],'2029-01-02').name,'Harvest');
    assert.equal(activeSeason([season],'2029-01-03'),undefined);
    for(const [target,date] of [[106,'2027-12-30'],[130,'2028-01-01'],[154,'2028-01-03'],[155,'2028-01-04']]){
-     assert.equal(forecast(rate,plan,100,target,null,rate.date).date,date);
+     const result=forecast(rate,plan,100,target,null,rate.date);
+     assert.equal(result.date,date);
+     assert.deepEqual(result.seasons,target===106?[]:[{name:'Harvest',weekly:84,metric}]);
      assert.equal(forecast(rate,plan,100,target,date,rate.date),undefined);
    }
    const once={...season,repeat:false};
@@ -221,4 +223,12 @@ test('season settings persist, reject overlaps atomically, reset on readings and
    assert.deepEqual((await read()).plan.seasons,[]);
    assert.equal((await read()).plan.daily,4);
  }
+});
+
+test('seasonal service and checkup labels use calendar days without changing due status',()=>{
+ const today='2026-12-25';
+ assert.equal(math.seasonalCountdown('service','2027-01-15',today),'Estimated service in 21 days');
+ assert.equal(math.seasonalCountdown('checkup','2026-12-26',today),'Estimated checkup in 1 day');
+ assert.equal(math.seasonalCountdown('checkup',today,today),'Estimated checkup today');
+ assert.equal(math.seasonalCountdown('service','2026-12-24',today),'Estimate passed · Check the meter');
 });

@@ -102,6 +102,8 @@ export type AssetMaintenanceRecord = {
   currentUsage: number | null;
   estimatedUsage?: number | null;
   forecastNote?: string;
+  usageChanged?: boolean;
+  seasonalBasis?: import('./usage-forecast').SeasonalBasis[];
   measuredDueDate?: string | null;
   estimatedDueDate?: string | null;
   remainingUsage: number | null;
@@ -1545,10 +1547,13 @@ export async function listAssetMaintenanceData(
           rate.metric===record.usageMetric && (record.computedStatus==='upcoming'||record.computedStatus==='due_soon')) {
         const prediction=forecast(rate,plans.get(record.assetId)?.plan,record.currentUsage,record.dueUsage,record.calendarLimit ? record.dueDate : null);
         record.measuredDueDate=prediction?.date;
+        record.seasonalBasis=prediction?.seasons;
         const approved=plans.get(record.assetId)?.accepted;
         record.forecastNote=prediction?.note;
-        if(prediction?.date && approved?.metric===rate.metric && Math.abs(rate.daily-approved.daily)>approved.daily*.3)
+        if(prediction?.date && approved?.metric===rate.metric && Math.abs(rate.daily-approved.daily)>approved.daily*.3) {
+          record.usageChanged=true;
           record.forecastNote+=' · Usage changed by over 30%. Review average usage.';
+        }
       }
       record.scheduledByBusiness = schedulers.get(record.id);
       const row=routes.get(record.id);

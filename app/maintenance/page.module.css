@@ -5926,3 +5926,48 @@
 }
 .scheduleSummary dt { font-size: .92em; font-weight: 600; }
 .scheduleSummary dd { margin: .25rem 0 0; font-weight: 750; }
+
+.invoiceRow.ledgerCard[data-maintenance-status='upcoming']:has(.seasonalForecast) {
+  --status-edge: #9acdb6;
+  --status-wash: #e7faf0;
+  --status-ink: #12573f;
+  background: var(--app-surface, #fff);
+}
+.seasonalForecast {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem 1rem;
+  margin: 1rem -1.38rem -1.3rem;
+  padding: .85rem 1.38rem;
+  border-top: 1px solid #acd7c4;
+  border-radius: 0 0 1.52rem 1.52rem;
+  background: #e7faf0;
+  color: #154e3c;
+  font-size: .96rem;
+  font-weight: 600;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+.seasonalForecast svg { width: 2rem; height: 2rem; }
+.seasonalForecast > div { display: grid; gap: .12rem; }
+.seasonalForecast strong, .seasonalForecast time { font-size: 1.14rem; font-weight: 750; }
+.seasonalForecast > div:last-child { text-align: right; }
+:global(html[data-app-theme="dark"]) .seasonalForecast {
+  background: #12392f;
+  border-color: #36765c;
+  color: #d1f7e5;
+}
+@media (max-width: 760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .seasonalForecast {
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: 1rem -1.05rem -1.05rem;
+    padding: .85rem 1.05rem;
+    border-radius: 0 0 1.2rem 1.2rem;
+    column-gap: .6rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .seasonalForecast > div:last-child {
+    grid-column: 2;
+    text-align: left;
+  }
+}

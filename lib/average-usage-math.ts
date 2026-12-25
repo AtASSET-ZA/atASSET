@@ -81,6 +81,12 @@ export function measuredDueDate(rate:MeasuredUsage|undefined, target:number|null
   return date && (!calendar || date<calendar) ? date : null;
 }
 
+export function seasonalCountdown(work:string,date:string,today=usageToday()) {
+  const days=dayNumber(date)-dayNumber(today);
+  if(days<0)return 'Estimate passed · Check the meter';
+  return 'Estimated '+work+(days===0?' today':` in ${days} ${days===1?'day':'days'}`);
+}
+
 export function forecastCountdown(date:string,today=usageToday()) {
   const days=dayNumber(date)-dayNumber(today);
   return days<0 ? 'Estimate passed' : days===0 ? 'Estimated today' : days===1 ? 'About 1 day left' : `About ${days} days left`;

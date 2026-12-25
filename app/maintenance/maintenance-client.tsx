@@ -1,7 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
-import { forecastCountdown } from '../../lib/average-usage-math';
+import { forecastCountdown, seasonalCountdown } from '../../lib/average-usage-math';
 import type { PartsData } from '../../lib/asset-parts';
 import MaintenanceFeedback, {useMaintenanceFields} from '../../components/MaintenanceFeedback';
 
@@ -122,6 +122,8 @@ type MaintenanceRecord = {
   currentUsage: number | null;
   estimatedUsage?: number | null;
   forecastNote?: string;
+  usageChanged?: boolean;
+  seasonalBasis?: import('../../lib/usage-forecast').SeasonalBasis[];
   measuredDueDate?: string | null;
   estimatedDueDate?: string | null;
   remainingUsage: number | null;
@@ -1348,6 +1350,8 @@ export default function MaintenanceClient({
                 const isUpcomingRecurringFollowUp = isRecurringFollowUp && !isDone;
                 const needsAttention = !isDone && (record.computedStatus === 'due' || record.computedStatus === 'overdue');
                 const isDueSoon = !isDone && record.computedStatus === 'due_soon';
+                const basis = canComplete && !needsAttention && !reviewFirst && record.triggerType === 'usage'
+                  && record.measuredDueDate && record.seasonalBasis?.length ? record.seasonalBasis : null;
                 const cardStatusClass = isDone
                   ? styles.maintenanceCardDone
                   : needsAttention
@@ -1389,10 +1393,13 @@ export default function MaintenanceClient({
                           <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
                         </p> : null}
                         {record.forecastNote && !record.measuredDueDate && <p className={styles.scheduleRecordMeta}>{record.forecastNote}</p>}
-                        {record.measuredDueDate ? <p className={styles.scheduleRecordMeta}>
+                        {basis && (expanded || record.usageChanged) && <p className={styles.scheduleRecordMeta}>
+                          {record.forecastNote} Confirm the meter reading before booking.
+                        </p>}
+                        {!basis && (record.measuredDueDate ? <p className={styles.scheduleRecordMeta}>
                           <strong>{forecastCountdown(record.measuredDueDate)} · Estimated {record.maintenanceType} on {dateOnly(record.measuredDueDate)}</strong>
                           <span>{record.forecastNote}. Confirm the meter reading before booking.</span>
-                        </p> : record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)} · {forecastCountdown(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>}
+                        </p> : record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)} · {forecastCountdown(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>)}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>
                           {maintenanceTimingLabel(record) ? <span className={styles.timingLabel}>{maintenanceTimingLabel(record)}</span> : null}
@@ -1460,6 +1467,22 @@ export default function MaintenanceClient({
                       {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><p>{record.completedNotes}</p></div> : null}
                       <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
+                    {basis && record.measuredDueDate && <div className={styles.seasonalForecast}>
+                      <CostDetailIcon kind="calendar" />
+                      <div>
+                        <strong>{seasonalCountdown(record.maintenanceType, record.measuredDueDate)}</strong>
+                        {basis.length > 1 && !expanded ? <span>Includes {basis.length} seasonal schedules</span> :
+                          basis.map(({name, weekly, metric}, index) => <span key={index}>
+                            {name}{/\bseason$/i.test(name) ? '' : ' season'} • {weekly.toLocaleString('en-ZA', {maximumFractionDigits:4})} {metric === 'km' ? 'km' : weekly === 1 ? 'hour' : 'hours'} per week
+                          </span>)}
+                      </div>
+                      <div>
+                        <span>Estimated date</span>
+                        <time dateTime={record.measuredDueDate}>{
+                          new Date(record.measuredDueDate).toLocaleDateString('en-GB', {day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
+                        }</time>
+                      </div>
+                    </div>}
                     {canComplete && <MaintenanceScheduleFooter record={record} assetId={record.assetId} assetTitle={record.assetTitle}
                       onReading={!desktop.workspace ? ()=>loadData(activeFilters,{silent:true}) : undefined}
                       resume={resumeReview===record.id} onResumed={()=>setResumeReview(null)}

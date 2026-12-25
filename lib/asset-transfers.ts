@@ -1,3 +1,4 @@
+import {disposalHistory} from './disposal-history';
 import {resolveAssetUsage} from './asset-usage';
 import { withdrawAssetAdverts } from './marketplace-withdrawal';
 import type {SaveDisposalDocuments} from './disposal-attachment-save';
@@ -457,7 +458,8 @@ export async function createAssetTransferOffer(input: {
        returning id::text`,
       [input.sellerUserId, input.asset.registerId, input.asset.id, input.transferReason, input.disposalDate,
         input.disposalAmountExVat, input.note || null, input.actorUserId, input.actorName,
-        input.actorOrganisation, JSON.stringify(snapshotForTransfer(input.asset)),
+        input.actorOrganisation, JSON.stringify({...snapshotForTransfer(input.asset),
+          history:await disposalHistory(client,input.sellerUserId,input.asset,input.disposalDate)}),
         input.aim4priceSaleInfluence, offerId, input.documentId || null],
     );
 

@@ -6,6 +6,7 @@ import type { DisposalSummary } from './disposal-summary';
 
 const summaryColumns = `e.id AS "eventId", e.disposal_group_name AS "groupName", e.disposal_group_details AS "groupDetails", e.xmin::text AS version, coalesce(e.aim4price_outcome_influence,e.aim4price_sale_influence) AS influence,
   e.transfer_status AS "transferStatus", e.reason, e.effective_date::text AS day,
+  e.asset_snapshot_json->'value' AS "savedValue", e.asset_snapshot_json->'meter' AS "savedUsage",
   e.asset_snapshot_json->'idealValueExVat' AS "idealValueExVat",
   coalesce(e.asset_snapshot_json->>'family',e.asset_snapshot_json->>'kind') AS "snapshotType",
   e.amount_ex_vat::float8 AS amount, coalesce(e.note,'') AS note,

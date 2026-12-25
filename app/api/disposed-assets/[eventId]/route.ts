@@ -22,7 +22,7 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
   try { submission = await readDisposalSubmission(request); }
   catch (error) {return NextResponse.json({ok:false,error:error instanceof DisposalAttachmentError ? error.message : 'Invalid disposal submission.'},{status:400});}
   const body = submission.body;
-  if (submission.attachments && body.action !== 'edit') return new Response(null,{status:400});
+  if (submission.attachments && body.action !== 'edit' && body.action !== 'attach') return new Response(null,{status:400});
   if (!body || !uuid.test(params.eventId)) return new Response(null,{status:400});
   const owner = session.user.id;
   await ensureAssetLifecycleSchema();
@@ -67,6 +67,10 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
           await client.query("UPDATE asset_register_items SET lifecycle_state='active',marketplace_status='withdrawn',updated_at=now() WHERE user_id=$1 AND id=$2",[owner,event.asset_id]);
           await withdrawAssetAdverts(client, owner, event.asset_id);
           await client.query('DELETE FROM disposal_record_shares WHERE event_id=$1',[event.id]);
+        } else if (body.action==='attach') {
+          if (!saveDocuments || body.version !== event.version || body.reason !== event.reason) {
+            throw new ValidationError('This disposal changed. Reopen its documents and try again.');
+          }
         } else if (body.action==='edit') {
           if (body.version !== undefined && body.version !== event.version) throw new ValidationError('This disposal changed. Reopen its details before saving.');
           const reason=body.reason ?? event.reason;

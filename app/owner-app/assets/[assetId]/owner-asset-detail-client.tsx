@@ -130,7 +130,7 @@ const DISPOSAL_REASONS: Array<{ value: DisposalReason; label: string }> = [
   { value: 'scrapped', label: 'Scrapped' },
   { value: 'stolen', label: 'Stolen' },
   { value: 'donated', label: 'Donated' },
-  { value: 'transferred', label: 'Transferred between businesses' },
+  { value: 'transferred', label: 'Transferred' },
   { value: 'written_off', label: 'Written off' },
   { value: 'mistake_duplicate', label: 'Added by mistake' },
   { value: 'other', label: 'Other' },

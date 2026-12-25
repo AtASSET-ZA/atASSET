@@ -20,7 +20,14 @@ export async function lifetimeData(owner:string, ids:string[]) {
   await ensureMyInvoiceTables();
   // Never read the buyer's live asset, readings or invoices for a claimed receipt.
   const result = await getDb().query<LifetimeData>(`
-    SELECT e.id AS "eventId", a.amount_ex_vat::float8 AS purchase, a.effective_date::text AS acquired,
+    SELECT e.id AS "eventId",
+      jsonb_strip_nulls(jsonb_build_object(
+        'value',s->'value','replacement',s->'replacementPriceExVat','meter',s->'meter','financed',s->'isFinanced',
+        'condition',h->'condition','insured',h->'insured','insuredValue',h->'insuredValue','insurer',h->'insurer',
+        'outstanding',h->'outstanding','balanceDate',h->'balanceDate','recordedFor',h->'recordedFor',
+        'photos',jsonb_array_length(h->'photos'),'documents',jsonb_array_length(h->'documents'),
+        'maintenance',jsonb_array_length(h->'maintenance'),'expenses',jsonb_array_length(h->'expenses')
+      )) AS facts, a.amount_ex_vat::float8 AS purchase, a.effective_date::text AS acquired,
       CASE WHEN a.asset_snapshot_json#>>'{meter,metric}' = e.asset_snapshot_json#>>'{meter,metric}'
         AND e.asset_snapshot_json#>>'{meter,metric}' IN ('km','hours')
         AND coalesce(a.asset_snapshot_json#>>'{meter,estimated}','false')='false'
@@ -29,6 +36,7 @@ export async function lifetimeData(owner:string, ids:string[]) {
       a.asset_snapshot_json#>'{meter,value}' AS opening, e.asset_snapshot_json#>'{meter,value}' AS closing,
       coalesce(t.costs,'{}') AS costs, coalesce(t.undated,0)::int AS undated
     FROM asset_lifecycle_events e
+    CROSS JOIN LATERAL (SELECT e.asset_snapshot_json AS s,e.asset_snapshot_json->'history' AS h) snap
     LEFT JOIN LATERAL (
       SELECT * FROM asset_lifecycle_events x WHERE x.owner_user_id=$1
         AND x.asset_register_item_id=e.asset_register_item_id AND x.event_type IN ('acquired','existing_added')

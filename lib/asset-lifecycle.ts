@@ -1,3 +1,4 @@
+import {disposalHistory} from './disposal-history';
 import {resolveAssetUsage} from './asset-usage';
 import { withdrawAssetAdverts } from './marketplace-withdrawal';
 import type {SaveDisposalDocuments} from './disposal-attachment-save';
@@ -399,7 +400,8 @@ async function recordDisposal(input: DisposalInput, batch?: {
        values ($1, $2::uuid, $3::uuid, $4, $5, $6::date, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $1, $15, now()) returning id`,
       [input.ownerUserId, asset.registerId, asset.id, eventType, input.reason, dateOnly(input.disposalDate),
         optionalAmount(input.disposalAmountExVat), text(input.note) || null, actorUserId, actor.name, actor.organisation,
-        JSON.stringify(assetSnapshot(asset)), input.reason === 'sold' ? outcomeInfluence : null,
+        JSON.stringify({...assetSnapshot(asset), history:deleteRecord ? undefined :
+          await disposalHistory(client,input.ownerUserId,asset,dateOnly(input.disposalDate))}), input.reason === 'sold' ? outcomeInfluence : null,
         impactQuestionRequired ? outcomeInfluence : null, documentId || null],
     );
     if (!batch && asset.registerId) {

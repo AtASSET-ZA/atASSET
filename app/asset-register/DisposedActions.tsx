@@ -12,11 +12,15 @@ import styles from './disposed.module.css';
 import register from './page.module.css';
 
 export type DisposalAction = 'edit'|'restore'|'delete'|'share';
-export function DisposalTiles({onSelect}:{onSelect:(action:'edit'|'restore'|'delete')=>void}) {
+export function DisposalTiles({onSelect,onCost}:{onCost:()=>void;onSelect:(action:'edit'|'restore'|'delete')=>void}) {
   const actionClass = register.optionActionButton+' '+register.ownerCommandAction;
   return <>
     <RegisterActionButton type="button" data-manage-action="edit" className={actionClass+' '+styles.highlight} onClick={()=>onSelect('edit')}>
       <AssetActionIcon action="reports" className={register.buttonIcon}/><span><strong>Disposal details</strong><small>Review the outcome.</small></span>
+    </RegisterActionButton>
+    <RegisterActionButton type="button" data-manage-action="lifetime" className={actionClass} onClick={onCost}>
+      <AssetActionIcon action="addCosts" className={register.buttonIcon}/>
+      <span><strong>Lifetime cost</strong><small>Costs, proceeds and saved details.</small></span>
     </RegisterActionButton>
     <div className={styles.finalActions}>
     <RegisterActionButton type="button" data-manage-action="restore" className={actionClass} onClick={()=>onSelect('restore')}>

@@ -75,3 +75,60 @@ test('older seller receipts recover once, seller-only ledger and evidence surviv
     }
   }finally{await pg.close();}
 });
+
+test('saved disposal history stays private, while late historical expenses update lifetime cost',async()=>{
+  const pg=new PGlite();
+  const id=randomUUID(),event=randomUUID();
+  const {disposalHistory}=load('lib/disposal-history.ts',{
+    './asset-register-uploads':{listInternalAssetRegisterUploadIds:uploads=>uploads},
+  });
+  const {lifetimeData}=load('lib/disposal-report-db.ts',{'./db':{getDb:()=>pg},
+    './account-documents':{},'./my-invoices':{ensureMyInvoiceTables:async()=>{}}});
+  try {
+    await pg.exec(`
+      CREATE TABLE asset_paperwork_revisions(id serial,owner_id text,asset_id uuid,section text,answers jsonb,recorded_at timestamptz);
+      INSERT INTO asset_paperwork_revisions(owner_id,asset_id,section,answers,recorded_at) VALUES
+        ('owner','${id}','finance','{"financeCurrentOutstandingExVat":"61000"}','2026-02-01'),
+        ('owner','${id}','insurance','{"insuranceInsurerName":"Policy A","insuredValueExVat":210000}','2026-02-01'),
+        ('owner','${id}','finance','{"financeCurrentOutstandingExVat":"100"}','2026-04-01'),
+        ('buyer','${id}','insurance','{"insuranceInsurerName":"Policy B"}','2026-02-02');
+      CREATE TABLE asset_maintenance_records(id serial,user_id text,asset_register_item_id uuid,maintenance_type text,title text,
+        completed_at timestamptz,completed_usage numeric,usage_metric text,completed_notes text,maintenance_work jsonb);
+      INSERT INTO asset_maintenance_records(user_id,asset_register_item_id,completed_at) VALUES
+        ('owner','${id}','2026-02-28T21:59:59Z'),('owner','${id}','2026-02-28T22:00:00Z'),('buyer','${id}','2026-01-01');
+      CREATE TABLE asset_invoices(id serial,user_id text,asset_register_item_id uuid,invoice_date date,invoice_number text,supplier_name text,
+        source text,cost_category text,subtotal_ex_vat numeric,total_inc_vat numeric,vat_amount numeric,created_by_dealer_user_id text,owner_storage_status text);
+      CREATE TABLE account_documents(id uuid,user_id text,title text,file_name text,upload_id text,deleted_at date);
+      CREATE TABLE account_document_asset_links(asset_id text,document_id uuid);
+      INSERT INTO account_documents VALUES(gen_random_uuid(),'owner','Receipt','receipt.pdf','saved',null),(gen_random_uuid(),'buyer','Private','private.pdf','private',null);
+      INSERT INTO account_document_asset_links SELECT '${id}',id FROM account_documents;
+      CREATE TABLE asset_lifecycle_events(id uuid,owner_user_id text,asset_register_item_id uuid,event_type text,asset_snapshot_json jsonb,
+        amount_ex_vat numeric,created_at date,effective_date date);
+      INSERT INTO asset_lifecycle_events VALUES(gen_random_uuid(),'owner','${id}','acquired','{"meter":{"metric":"km","value":100}}',100000,'2026-01-01','2026-01-01');
+    `);
+    const asset={id,condition:'Good',isInsured:true,photos:['photo'],documents:[{url:'manual'}]};
+    const history=await disposalHistory(pg,'owner',asset,'2026-02-28');
+    assert.equal(history.maintenance.length,1);
+    assert.equal(history.insurer,'Policy A');
+    assert.equal(history.outstanding,'61000');
+    assert.deepEqual(history.uploadIds,['photo','manual']);
+    assert.deepEqual(history.vault.map(d=>d.title),['Receipt']);
+    await pg.query("INSERT INTO asset_lifecycle_events VALUES($1,'owner',$2,'disposed',$3,80000,'2026-02-28','2026-02-28')",
+      [event,id,{history,value:150000,replacementPriceExVat:250000,meter:{metric:'km',value:1100}}]);
+    await pg.exec(`DELETE FROM asset_paperwork_revisions;
+      UPDATE asset_maintenance_records SET user_id='buyer';
+      INSERT INTO asset_invoices(user_id,asset_register_item_id,invoice_date,cost_category,subtotal_ex_vat) VALUES
+        ('owner','${id}','2026-02-14','service',550),('buyer','${id}','2026-02-15','fuel',1000),('owner','${id}','2026-03-01','service',700);`);
+    const [row]=await lifetimeData('owner',[event]);
+    assert.equal(row.facts.value,150000);
+    assert.equal(row.facts.replacement,250000);
+    assert.equal(row.facts.insurer,'Policy A');
+    assert.equal(row.facts.condition,'Good');
+    assert.equal(row.facts.expenses,0);
+    assert.equal(row.facts.maintenance,1);
+    assert.equal(row.facts.photos,1);
+    assert.equal(row.facts.documents,1);
+    assert.equal(lifetimeTotals({amount:80000},row).rate,20.55);
+    assert.deepEqual(await lifetimeData('buyer',[event]),[]);
+  }finally{await pg.close();}
+});

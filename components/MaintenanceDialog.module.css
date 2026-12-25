@@ -134,6 +134,9 @@ button.primaryAction {
   box-shadow: 0 12px 24px var(--app-shadow-colour, rgba(18, 66, 51, 0.16));
 }
 
+button.cancelAction {
+  background: var(--maintenance-cancel-fill, var(--app-info-soft, rgba(62, 110, 213, 0.08)));
+}
 button.cancelAction, button.primaryAction {
   box-sizing: border-box;
   cursor: pointer;

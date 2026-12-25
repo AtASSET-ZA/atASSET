@@ -545,8 +545,12 @@
   accent-color: var(--app-success, #14734c);
 }
 .footer .cancelButton:first-child:not(:only-child) {
-  --app-info-soft: var(--app-success-soft, #e1f2e8);
-  --app-info-line: var(--app-success-line, #8cbaaa);
+  background: var(--app-info-soft, #e6f0fa);
+  border-color: var(--app-info-line, #92b6d3);
+  color: var(--app-info, #18486a);
+}
+.modal .footer {
+  --maintenance-cancel-fill: var(--app-surface, #fff);
 }
 
 /* One visual language for the schedule decision and completed-work form. */

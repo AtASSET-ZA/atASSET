@@ -408,3 +408,21 @@ test('same full tanks use different consumption units for kilometres and hours',
     assert.deepEqual(checks, []);
   }
 });
+
+test('review routes distinguish ambiguous times from missing readings for both meter types', () => {
+  for (const metric of ['hours', 'km']) {
+    const fills = consumptionEvents([
+      {sourceType:'fuel_slip', fuelSlipId:'a', fuelSlipDocumentDate:'2026-08-02', fuelSlipDocumentTime:''},
+      {}, {assetUsageReading:null}, {litres:0}, {fuelSlipReviewRequired:true},
+      {}, {totalAmount:0},
+    ]).map(fill => ({...fill, assetUsageMetric: metric}));
+    const {checks} = helpers.fuelAssetInsights(fills);
+    assert.deepEqual(checks.map(c => c.field), ['documentTime', 'documentTime', 'reading', 'litres', 'review', 'totalAmount']);
+    assert.ok(checks.every(c => c.metric === metric));
+    assert.equal(checks[0].recordedTime, '');
+    assert.equal(checks[1].recordedTime, '12:00');
+    assert.equal(checks[1].slipId, null);
+    fills[0].fuelSlipDocumentDate = '';
+    assert.equal(helpers.fuelAssetInsights(fills).checks[0].field, 'documentDate');
+  }
+});

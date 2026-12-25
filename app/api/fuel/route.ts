@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fuelAssetInsights } from '../../../lib/fuel-report';
-import { createFuelStorage, listFuelLedger, listAssetFuelHistory } from '../../../lib/fuel-ledger';
+import { getFuelSlipTransactionById, createFuelStorage, listFuelLedger, listAssetFuelHistory } from '../../../lib/fuel-ledger';
 import { filterFuelLedgerForWorkspace, resolveOwnerWorkspaceContext } from '../../../lib/owner-workspace-access';
 
 export const runtime = 'nodejs';
@@ -34,8 +34,29 @@ export async function GET(request: NextRequest) {
     if (assetId) {
       // A partial tank history would give a misleading consumption rate.
       if (resolved.context.team) return NextResponse.json({ok:false}, {status:403});
+      const slipId = request.nextUrl.searchParams.get('reviewSlip');
+      const privateResponse = { headers: { 'Cache-Control': 'private, no-store' } };
+      if (slipId) {
+        const slip = await getFuelSlipTransactionById(resolved.context.ownerUserId, slipId);
+        if (!slip || slip.targetType !== 'asset' || slip.assetId !== assetId)
+          return NextResponse.json({ok:false}, {status:404});
+        return NextResponse.json({slip}, privateResponse);
+      }
       const events = await listAssetFuelHistory(resolved.context.ownerUserId, assetId);
-      return NextResponse.json(fuelAssetInsights(events), {headers:{'Cache-Control':'private, no-store'}});
+      const fillId = request.nextUrl.searchParams.get('storageFill');
+      if (fillId) {
+        const fill = events.find(e => e.id === fillId && e.assetId === assetId &&
+          e.eventType === 'asset_issue' && e.sourceType !== 'fuel_slip');
+        if (!fill) return NextResponse.json({ok:false}, {status:404});
+        return NextResponse.json({
+          storageId: fill.storageId, tank: fill.storageName, asset: fill.assetTitle,
+          date: fill.isLateEntry ? fill.issueDate : fill.createdAtIso,
+          time: fill.isLateEntry ? (fill.issueTimeRecorded ? fill.issueTime : '') : null,
+          litres: fill.litres, operator: fill.operatorName, reading: fill.assetUsageReading,
+          metric: fill.assetUsageMetric, level: fill.assetFuelPercentAfter,
+        }, privateResponse);
+      }
+      return NextResponse.json(fuelAssetInsights(events), privateResponse);
     }
     const ledger = await filterFuelLedgerForWorkspace(
       resolved.context,

@@ -612,6 +612,9 @@ export type FuelConsumptionSummary = {
  */
 type FuelInterval = { metric: 'hours' | 'km'; litres: number; usage: number; cost: number | null; time: number };
 type FillCheck = {
+  field: 'documentTime' | 'documentDate' | 'review' | 'litres' | 'reading' | 'totalAmount';
+  metric: FuelLedgerEvent['assetUsageMetric'];
+  recordedTime: string;
   id: string;
   slipId: string | null;
   source: string;
@@ -633,11 +636,15 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
       : event.isLateEntry ? event.issueAtIso : event.createdAtIso;
     return { event, time: Date.parse(value), dateOnly };
   });
-  function flag(event: FuelLedgerEvent, time: number, reason: string) {
+  function flag(event: FuelLedgerEvent, time: number, field: FillCheck['field'], reason: string) {
     if (!trace) return;
     const slip = event.sourceType === 'fuel_slip';
     trace.issues.add(reason);
     trace.checks.push({
+      field, metric: event.assetUsageMetric,
+      recordedTime: slip ? event.fuelSlipDocumentTime
+        : event.isLateEntry ? (event.issueTimeRecorded ? event.issueTime : '')
+        : Number.isFinite(time) ? new Date(time + 2 * 3600000).toISOString().slice(11, 16) : '',
       id: event.id,
       slipId: slip ? event.fuelSlipId : null,
       source: slip ? event.fuelSlipSupplierName || 'Fuel slip' : event.storageName || 'Fuel storage',
@@ -647,7 +654,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
   }
   // Without a date we cannot know which interval contains the unplaced fuel.
   if (dated.some(item => !Number.isFinite(item.time))) {
-    for (const {event, time} of dated) if (!Number.isFinite(time)) flag(event, time, 'Add the missing fill date so the records can be ordered.');
+    for (const {event, time} of dated) if (!Number.isFinite(time)) flag(event, time, 'documentDate', 'Add the missing fill date so the records can be ordered.');
     return [];
   }
   dated.sort((a, b) => a.time - b.time);
@@ -678,11 +685,11 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
       && Number.isFinite(event.litres) && event.litres > 0
       && !event.fuelSlipReviewRequired && event.fuelSlipExtractionStatus !== 'needs_review';
     if (!valid) {
-      if (ambiguous.has(time)) flag(event, time, 'Check the times of same-day fills so they can be ordered.');
+      if (ambiguous.has(time)) flag(event, time, 'documentTime', 'Check the times of same-day fills so they can be ordered.');
       else if (event.fuelSlipReviewRequired || event.fuelSlipExtractionStatus === 'needs_review')
-        flag(event, time, 'Complete slips marked for review.');
-      else if (!(event.litres > 0)) flag(event, time, 'Check missing fuel quantities.');
-      else flag(event, time, 'Record kilometres or hours at each fill, including partial fills.');
+        flag(event, time, 'review', 'Complete slips marked for review.');
+      else if (!(event.litres > 0)) flag(event, time, 'litres', 'Check missing fuel quantities.');
+      else flag(event, time, 'reading', 'Record kilometres or hours at each fill, including partial fills.');
       anchor = null; previousReading = null; pendingLitres = 0;
       continue;
     }
@@ -690,7 +697,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
     const currentReading = reading as number;
     const currentMetric = metric as 'km' | 'hours';
     if (anchor && (anchor.metric !== currentMetric || (previousReading !== null && currentReading <= previousReading))) {
-      flag(event, time, anchor.metric !== currentMetric
+      flag(event, time, 'reading', anchor.metric !== currentMetric
         ? 'Use the same meter unit between full tanks.'
         : 'Check readings that did not increase between fills.');
       anchor = null; pendingLitres = 0;
@@ -706,7 +713,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
     if (event.assetFuelPercentAfter === 100) {
       if (anchor) {
         const usage = currentReading - anchor.reading;
-        for (const item of unpriced) flag(item.event, item.time, 'Fuel cost excludes intervals with missing or zero amounts.');
+        for (const item of unpriced) flag(item.event, item.time, 'totalAmount', 'Fuel cost excludes intervals with missing or zero amounts.');
         unpriced.length = 0;
         trace?.intervals.push({metric: currentMetric, usage, litres: pendingLitres, cost: pendingCost, time});
         const total = totals.get(currentMetric) || { metric: currentMetric, litres: 0, usage: 0, intervals: 0, average: 0 };

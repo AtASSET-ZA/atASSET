@@ -8890,14 +8890,42 @@
   margin-top: 1rem;
 }
 .consumptionNotice > div { flex: 1 1 22rem; border-left: 3px solid #d48a22; padding-left: .8rem; }
-.consumptionNotice details { max-width: 100%; }
-.consumptionNotice details[open] { flex-basis: 100%; }
 .fuelInsights summary { cursor: pointer; width: fit-content; font-size: .95rem; font-weight: 600; }
-.consumptionNotice summary { list-style: none; color: white; background: #105039; padding: .75rem 1rem; border-radius: .8rem; }
-.consumptionNotice details[open] summary::after { content: ' −'; }
-.consumptionNotice ul { padding: 0; margin: .5rem 0 0; max-height: 18rem; overflow: auto; }
-.consumptionNotice li { display: flex; align-items: center; justify-content: space-between; padding-block: .7rem; border-top: 1px solid var(--app-line, #dce7e7); }
-.consumptionNotice li button { flex: none; }
+.consumptionNotice > button {
+  margin-inline-start: auto;
+  color: white;
+  background: #105039;
+  padding: .75rem 1rem;
+  border: 0;
+  border-radius: .8rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.fillReview ul { padding: 0; margin: .5rem 0 0; }
+.fillReview li, .fillReview nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: .55rem;
+  border-top: 1px solid var(--app-line, #dce7e7);
+}
+.fillReview li > strong { flex-basis: 100%; padding-top: .35rem; }
+.fillReview li > div { flex: 1 1 16rem; }
+.fillReview nav { justify-content: center; gap: 1rem; }
+.fillReview nav button {
+  font: inherit;
+  font-weight: 600;
+  background: var(--app-surface, white);
+  color: inherit;
+  border: 1px solid var(--app-line, #cdded6);
+  border-radius: .65rem;
+  padding: .55rem .8rem;
+  cursor: pointer;
+}
+.fillReview button:disabled { opacity: .55; cursor: default; }
 .consumptionHelp { margin-top: 1rem; border-top: 1px solid var(--app-line, #dce7e7); padding-top: .75rem; }
 .consumptionHelp summary { text-decoration: underline; text-underline-offset: .16em; }
 @container fuelWizard (max-width: 35.99rem) {

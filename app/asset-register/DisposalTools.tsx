@@ -49,7 +49,7 @@ export function DisposalTools({mode,rows,filters,onApply,onClose,legacy,request}
   return <dialog ref={ref} id="asset-register-filter-modal" aria-labelledby="disposal-tools-title"
     className={styles.tools} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
     <header><h2 id="disposal-tools-title">{mode==='filter'?'Filter disposed assets':'Download disposed assets'}</h2>
-      <button type="button" aria-label="Close" disabled={busy} onClick={onClose}>×</button></header>
+      <button type="button" data-modal-close="true" aria-label="Close" disabled={busy} onClick={onClose}>×</button></header>
     {mode==='filter'?<form onSubmit={e=>{e.preventDefault();onApply(draft);}}>
       <div className={styles.fields}>
         <label>Disposal method<select value={draft.method} onChange={e=>set({...draft,method:e.target.value})}>

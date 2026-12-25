@@ -126,7 +126,7 @@ test('percentage projections preserve actual wear and meter data for all four se
    const id=await fixture(metric);
    await db.query("update asset_register_items set life_worked_percent=51,meter_confirmed_at='2026-01-01' where id=$1",[id]);
    const save=patch=>tx(()=>api.saveUsageChoices(adapter,'owner',id,{metric,register,maintenance,plan,...patch}));
-   await save({});
+   await save({expectedWear:51});
    assert.equal((await store.readForecasts(adapter,'owner',[id])).get(id).maintenance,maintenance);
    await tx(()=>api.refreshAverageUsage(adapter,'owner',id,'2027-01-01'));
    const s=await status(id);
@@ -140,7 +140,8 @@ test('percentage projections preserve actual wear and meter data for all four se
    assert.equal(Number(row.life_worked_percent),51);
    await db.query('update asset_register_items set life_worked_percent=55 where id=$1',[id]);
    assert.equal((await status(id)).reading,55);
-   await save({register:false});
+   await assert.rejects(save({expectedWear:51}),/recorded percentage changed/);
+   await save({register:false,expectedWear:55});
    assert.equal((await status(id)).reading,55);
    for(const daily of [0,-1,101/365])await assert.rejects(save({plan:{...plan,daily}}));
  }

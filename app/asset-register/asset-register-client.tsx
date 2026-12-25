@@ -6841,13 +6841,13 @@ export default function AssetRegisterClient({
       isPrimary: false,
       isSelected: false,
       assetCount: savedRegisters.reduce((sum, register) => sum + Math.max(0, Number(register.assetCount) || 0), 0),
-      totalValue: savedRegisters.reduce((sum, register) => sum + (register.includeInCombinedTotals === false ? 0 : Number(register.totalValue) || 0), 0),
+      totalValue: savedRegisters.reduce((sum, register) => sum + (!disposedMode && register.includeInCombinedTotals === false ? 0 : Number(register.totalValue) || 0), 0),
       totalReplacementPrice: savedRegisters.reduce((sum, register) => sum + (register.includeInCombinedTotals === false ? 0 : Number(register.totalReplacementPrice) || 0), 0),
       unnotedAlertCount: savedRegisters.reduce((sum, register) => sum + registerSummaryUnnotedAlertCount(register), 0),
       createdAtIso: savedRegisters[0]?.createdAtIso ?? newestUpdatedAt,
       updatedAtIso: newestUpdatedAt,
     };
-  }, [activeRegister, assetRegisters, dealerRegisterMode]);
+  }, [activeRegister, assetRegisters, dealerRegisterMode, disposedMode]);
   const registerSwitcherOptions = useMemo(() => {
     const registersById = new Map<string, AssetRegisterSummary>();
 
@@ -8773,10 +8773,10 @@ export default function AssetRegisterClient({
     search={(rows, term) => matchRegisterAssets(rows, registerQuery(normalizeRegisterSearchText(term)))}
     detail={buildAssetMeta} disabled={isExporting || isSendingQuoteLead} />;
   const receiptChoices = useMemo(() => {
-    if (!disposedMode || !isRegisterShareModalOpen || !receipts.length) return [];
+    if (!disposedMode || !receipts.length) return [];
     const matches = new Set(filteredAssets.map(asset=>asset.id));
     return receipts.filter(receipt=>matches.has(receipt.eventId));
-  }, [disposedMode, isRegisterShareModalOpen, receipts, filteredAssets]);
+  }, [disposedMode, receipts, filteredAssets]);
   const exportRows = externalShareReportScope === 'register' ? externalRows : selectedReportRows;
   const reportScopeLabel = isAttachingExternalReport ? 'Shared assets (' + exportRows.length + ')' : scopeLabel(registerSelection, exportRows.length);
   const reportMatchCount = filterAssetsByPdfReportKind(exportRows, pdfReportSelection && pdfReportSelection !== 'specific' ? pdfReportSelection : 'full').length;
@@ -14011,7 +14011,9 @@ export default function AssetRegisterClient({
   }
 
   function openRegisterShareModal() {
-    if (!reportRows.length || isLoading) {
+    if (!reportRows.length || isLoading) return;
+    if (receiptChoices.length === 1 && !shareMatches.length) {
+      setReceiptAction({receipt:receiptChoices[0],action:'share'});
       return;
     }
 
@@ -15638,7 +15640,7 @@ export default function AssetRegisterClient({
                 <div className={`${styles.modalHeader} ${styles.changeRegisterModalHeader}`}>
                   <div className={styles.modalHeaderText}>
                     <h3 id="asset-register-change-title">Change asset register</h3>
-                    <p>{desktopAccess ? 'Choose an asset register you have access to.' : dealerRegisterMode ? 'Choose your business register or a client register.' : 'Choose a saved asset register to open, or manage your registers.'}</p>
+                    <p>{disposedMode ? 'Choose a register with disposed assets.' : desktopAccess ? 'Choose an asset register you have access to.' : dealerRegisterMode ? 'Choose your business register or a client register.' : 'Choose a saved asset register to open, or manage your registers.'}</p>
                   </div>
 
                   <button
@@ -15691,7 +15693,9 @@ export default function AssetRegisterClient({
                           value: register.id,
                           label: register.businessName || 'Asset Register',
                           description: `${assetCountLabel}${isChangingThisRegister ? ' · Opening...' : isCurrentRegister ? ' · Current' : ''}`,
-                          currentValueInclVat: valuesRestricted ? undefined : summaryValueInclVat(Number(register.totalValue) || 0),
+                          currentValueInclVat: valuesRestricted || disposedMode ? undefined : summaryValueInclVat(Number(register.totalValue) || 0),
+                          detailLabel: 'Proceeds · excluding VAT',
+                          detailValue: disposedMode && !valuesRestricted ? money(register.totalValue) : undefined,
                         }}
                         selected={isCurrentRegister}
                         current={isCurrentRegister}
@@ -17331,7 +17335,8 @@ export default function AssetRegisterClient({
               </select>
             </label>}
           </>}
-          assetDetails={isAssetGroupShare ? undefined : scopeLabel(registerSelection, activeShareAssets.length)}
+          assetDetails={isAssetGroupShare ? undefined : receiptChoices.length && !activeShareAssets.length
+            ? `${receiptChoices.length} transferred receipts` : scopeLabel(registerSelection, activeShareAssets.length)}
           disabled={isExporting || isSendingQuoteLead}
           onClose={backFromShareModal}
           onSendLink={() => setAssetShareDestination('link')}
@@ -20816,7 +20821,7 @@ export default function AssetRegisterClient({
                 {exportStep === 'format' ? (
                   <>
                     {isAttachingExternalReport ? <strong>{reportScopeLabel}</strong> : scopeControls}
-                    {exportAudience === 'Accountant' && registerSelection.kind !== 'selected' &&
+                    {!disposedMode && exportAudience === 'Accountant' && registerSelection.kind !== 'selected' &&
                       <small>Asset counts exclude qualifying disposals added for the reporting date.</small>}
                     <label className={accountStyles.modalField}>
                       <span>Asset register / report name</span>
@@ -20878,9 +20883,9 @@ export default function AssetRegisterClient({
                               <p>{pdfReportSelection === 'specific'
                                 ? 'Select the individual assets to include next.'
                                 : !pdfReportSelection || pdfReportSelection === 'full'
-                                  ? reportScopeLabel + (desktopAccess && valuesRestricted ? ' · Values excluded' : '') + (exportAudience === 'Accountant' && registerSelection.kind !== 'selected' ? ' plus qualifying disposals' : '')
+                                  ? reportScopeLabel + (desktopAccess && valuesRestricted ? ' · Values excluded' : '') + (!disposedMode && exportAudience === 'Accountant' && registerSelection.kind !== 'selected' ? ' plus qualifying disposals' : '')
                                 : desktopAccess ? `Only assets you can access. ${valuesRestricted ? 'Values are excluded.' : 'Values are included.'}`
-                                : getPdfReportOption(pdfReportSelection || 'full').description + ' · ' + reportMatchCount + ' matching assets' + (exportAudience === 'Accountant' && registerSelection.kind !== 'selected' ? ' plus qualifying disposals' : '')}</p>
+                                : getPdfReportOption(pdfReportSelection || 'full').description + ' · ' + reportMatchCount + ' matching assets' + (!disposedMode && exportAudience === 'Accountant' && registerSelection.kind !== 'selected' ? ' plus qualifying disposals' : '')}</p>
                             </div>
                           </div>
                         </div>

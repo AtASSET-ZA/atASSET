@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import modalStyles from '../../components/estimate-modal.module.css';
 import valuationStyles from './page.module.css';
 import styles from './ValuationNumberDialog.module.css';
@@ -26,6 +26,9 @@ export default function ValuationNumberDialog({
   onContinue, canContinue, wide = false, busy = false, backLabel = 'Back', continueLabel = 'Continue',
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  // The dialog focuses its input on open. Only actual interaction ends guidance.
+  const [edited, setEdited] = useState(false);
+  const stopGuidance = () => setEdited(true);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -52,10 +55,18 @@ export default function ValuationNumberDialog({
         <p id={`${titleId}-hint`} className={valuationStyles.subheader}>{hint}</p>
         <button type="button" data-modal-close="true" aria-label={`Close ${title.toLowerCase()}`} disabled={busy} onClick={onClose}>×</button>
       </header>
-      <form onSubmit={event => {
-        event.preventDefault();
-        if (canContinue && !busy) onContinue();
-      }}>
+      <form data-number-prompt={!edited && !busy || undefined}
+        onPointerDownCapture={event => {
+          if ((event.target as Element).closest('input, label, button')) stopGuidance();
+        }}
+        onInputCapture={stopGuidance}
+        onClickCapture={event => {
+          if ((event.target as Element).closest('button')) stopGuidance();
+        }}
+        onSubmit={event => {
+          event.preventDefault();
+          if (canContinue && !busy) onContinue();
+        }}>
         {children}
         <footer className={styles.actions}>
           <button type="button" onClick={onBack} disabled={busy}>

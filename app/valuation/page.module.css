@@ -15933,22 +15933,40 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   49% { box-shadow: 0 0 0 3px #ed932b, 0 0 0 7px #ed932b24; }
   83% { box-shadow: 0 0 0 3px #238457, 0 0 0 7px #23845724; }
 }
-.page[data-value-guidance] :is(.basicLevelGrid, .conditionRouteGrid, .basicExtrasGrid, .dealerAssessmentOptions) {
-  border-radius: 1.35rem;
-}
+/* The global danger theme owns the button shadow. Draw its pulse separately. */
+.page[data-value-guidance] .replacementNoticeActions .primaryButton { position: relative; }
+.page[data-value-guidance] .extrasEditorBody { padding-inline-start: 8px; }
+.page[data-value-guidance] .replacementAmountEntry { border-radius: .5rem; }
+.page[data-value-guidance] :is(dialog, .assetPricePanel) input[type='range'] { border-radius: 1.5rem; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .page[data-value-guidance] .replacementNoticeActions .primaryButton:enabled:not(:hover, :focus, :active)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: valueGuide 5.4s ease-in-out infinite;
+  }
+  body:has(.page[data-value-guidance]) [data-valuation-family-modal-root] label:has(> input[type='search']:placeholder-shown):not(:hover, :focus-within),
+  .page[data-value-guidance] [data-number-prompt] [data-value-input-surface]:has(> input:enabled:not([aria-invalid='true'])),
+  .page[data-value-guidance] [data-number-prompt] input[type='range']:enabled,
+  .page[data-value-guidance] [data-number-prompt] [role='radiogroup']:not(:has(:checked)) label:not(:hover, :focus-within) > span,
   .page[data-value-guidance] .basicLevelGrid:not(:has([aria-pressed='true'])) > .basicLevelCard:enabled,
   .page[data-value-guidance] :is(
     .welcomeStart,
     [data-valuation-entry='sector'] .sectorBigCardLive,
     .estimateModeGrid .sectorBigCardLive:not(.estimateModeAdvancedCard),
     .equipmentDropdownTrigger[data-selected='false'][aria-expanded='false'],
-    .basicIdentityCard > .field:first-child input:placeholder-shown:not([aria-invalid='true']),
-    .stepContent:not([data-required-feedback]) .specFlowStack > .specStepCardActive:not(.specStepCardActive ~ .specStepCardActive),
-    .conditionRouteGrid,
-    .dealerAssessmentOptions:not(:has(.dealerAssessmentOptionActive)),
-    .basicExtrasGrid:not(:has(.choiceCardActive)),
-    .replacementAmountEntry:has(input:placeholder-shown:not([aria-invalid='true'])),
+    .equipmentPickerCard .searchInput:placeholder-shown,
+    .basicIdentityCard input:placeholder-shown:not([aria-invalid='true']),
+    .extrasEditorBody .field > input:placeholder-shown:not([aria-invalid='true']),
+    .extrasEditorBody .field > span:has(> input:enabled:placeholder-shown:not([aria-invalid='true'])),
+    .stepContent:not([data-required-feedback]) .specFlowStack > .specStepCardActive,
+    .conditionRouteGrid > .conditionRouteCard,
+    .dealerAssessmentOptions:not(:has(.dealerAssessmentOptionActive)) > .dealerAssessmentOption,
+    .basicExtrasGrid:not(:has(.choiceCardActive)) > .choiceCard,
+    .assetPricePanel:not([data-price-edited]) .replacementAmountEntry:has(input:enabled:not([aria-invalid='true'])),
+    .assetPricePanel:not([data-price-edited]) [data-replacement-price-slider]:enabled,
     .primaryButton[data-valuation-action='next'],
     .detailsModalActions .primaryButton,
     dialog[open] footer button[type='submit'],

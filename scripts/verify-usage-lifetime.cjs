@@ -91,7 +91,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.setViewport({width:1366,height:768});
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial;color:#17364a}'+sheets.join('\n')+'</style><main id="app"></main>');
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
- await page.addScriptTag({content:runtime+"window.root=ReactDOM.createRoot(document.getElementById('app'));window.mount=(unit='hours',showHoursInput=true,savedAmount='')=>ReactDOM.flushSync(()=>root.render(React.createElement(require('fixture').default,{unit,showHoursInput,savedAmount,key:Math.random()})));mount();"});
+ await page.addScriptTag({content:runtime+"document.getElementById('app').classList.add(require('app/valuation/page.module.css').page);document.getElementById('app').setAttribute('data-value-guidance','true');window.root=ReactDOM.createRoot(document.getElementById('app'));window.mount=(unit='hours',showHoursInput=true,savedAmount='')=>ReactDOM.flushSync(()=>root.render(React.createElement(require('fixture').default,{unit,showHoursInput,savedAmount,key:Math.random()})));mount();"});
  const click=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===t),{},text);for (const button of await page.$$('button')) { if (await button.evaluate(b=>b.textContent.trim())===text) {await button.click();break;} }};
  const fill=async(selector,value)=>{await page.click(selector,{clickCount:3});await page.keyboard.press('Backspace');await page.type(selector,value);};
  const checkControls = async () => {
@@ -154,6 +154,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.evaluate(()=>mount());await page.waitForSelector('input[type=text]');await click('I don’t know the hours');await checkControls();
  await page.waitForSelector('#usage-percent-input');
  assert.equal(await page.$eval('#usage-percent-input',e=>e.value),'50');
+ assert.equal(await page.$('label[for="usage-percent-input"]'),null);
+ const pulses = () => page.$$eval('dialog [data-value-input-surface], dialog input[type=range]', nodes =>
+   nodes.map(el=>getComputedStyle(el).animationName));
+ assert.deepEqual(await pulses(),['valueGuide','valueGuide']);
+ await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+ assert.deepEqual(await pulses(),['none','none']);
+ await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
+ await page.focus('dialog input[type=range]');
+ await page.keyboard.press('ArrowRight');
+ assert.deepEqual(await pulses(),['none','none']);
  await fill('#usage-percent-input','101');assert(await page.$eval('dialog footer button:last-child',b=>b.disabled));
  await page.focus('input[type=range]');await page.keyboard.press('Home');assert.equal(await page.$eval('#usage-percent-input',e=>e.value),'0');
  await page.keyboard.press('End');assert.equal(await page.$eval('#usage-percent-input',e=>e.value),'100');

@@ -6821,7 +6821,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         </dialog>
 
         <div className={styles.replacementColumns}>
-          <section className={styles.assetPricePanel} aria-label="Asset price">
+          <section className={styles.assetPricePanel} aria-label="Asset price"
+            onInputCapture={basicEstimateActive ? event => { event.currentTarget.dataset.priceEdited = 'true'; } : undefined}
+            onPointerDownCapture={basicEstimateActive ? event => {
+              if ((event.target as Element).closest('[data-value-input-surface], input[type="range"]:enabled, button:not([role="switch"])')) {
+                event.currentTarget.dataset.priceEdited = 'true';
+              }
+            } : undefined}>
             <div className={styles.assetPriceHeading}>
               <h3>Asset price</h3>
             </div>
@@ -8011,7 +8017,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return (
       <ValuationNumberDialog wide={reading && canSwitchMeterUnit} key={reading ? selectedUsageDisplayUnit : 'percent'} titleId="usage-title"
         title={reading ? selectedUsageFieldLabel : 'Working life used'} icon={renderDetailIcon('usage')}
-        hint={reading ? meterHint : basicEstimateActive ? 'Estimate the share of its working life already used. 50% is a starting point.' : `How much of this ${subject}’s expected working life has it used?`}
+        hint={reading ? meterHint : basicEstimateActive ? 'How much of your asset’s working life has already been used?' : `How much of this ${subject}’s expected working life has it used?`}
         onBack={cancelUsageEdit} onContinue={() => saveUsageAnswer(showHoursInput)} canContinue={reading ? usageNumber !== null && usageNumber >= 0 && !hoursImpossible : validPercent}>
         {reading ? <>
           <div className={`${numberStyles.panel} ${numberStyles.meterPanel}`}>
@@ -8040,9 +8046,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           }}>{kilometres ? 'I don’t know the kilometres' : 'I don’t know the hours'}</DialogAlternative>
         </> : <>
           <div className={numberStyles.panel}>
-            <label className={numberStyles.fieldHeading} htmlFor="usage-percent-input">Estimated use</label>
+            {!basicEstimateActive && <label className={numberStyles.fieldHeading} htmlFor="usage-percent-input">Estimated use</label>}
             <label className={`${numberStyles.unitField} ${numberStyles.percentField}`} data-value-input-surface>
-              <input id="usage-percent-input" type="text" inputMode="decimal" enterKeyHint="go" aria-label="Estimated use in percent"
+              <input id="usage-percent-input" type="text" inputMode="decimal" enterKeyHint="go" aria-label={basicEstimateActive ? 'Working life used in percent' : 'Estimated use in percent'}
                 value={lifeWorkedPercent} onChange={event => setLifeWorkedPercent(event.target.value)}
                 aria-invalid={!validPercent || undefined} aria-describedby={validPercent ? undefined : 'usage-percent-error'} />
               <span aria-hidden="true">%</span>
@@ -8644,7 +8650,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
 
               {additionalBasicExtras.map((extra, index) => <div key={extra.id} className={styles.extraEntry}>
                 <label className={styles.field}><span className={styles.fieldLabel}>Extra {index + 2} name</span>
-                  <input aria-label={`Extra ${index + 2} name`} value={extra.name} maxLength={100} {...requiredProps(!normalizeText(extra.name))} onChange={event => { setAdditionalBasicExtras(rows => rows.map(row => row.id === extra.id ? {...row, name: event.target.value} : row)); resetResult(); }} />
+                  <input aria-label={`Extra ${index + 2} name`} value={extra.name} placeholder="Extra name" maxLength={100} {...requiredProps(!normalizeText(extra.name))} onChange={event => { setAdditionalBasicExtras(rows => rows.map(row => row.id === extra.id ? {...row, name: event.target.value} : row)); resetResult(); }} />
                   {requiredHint(!normalizeText(extra.name))}
                 </label>
                 <label className={styles.field}><span className={styles.fieldLabel}>Replacement price ({extrasVatIncluded ? 'incl.' : 'excl.'} VAT)</span>
@@ -8653,7 +8659,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 </label>
                 <button type="button" className={styles.removeExtra} aria-label={`Remove extra ${index + 2}`} onClick={() => { setAdditionalBasicExtras(rows => rows.filter(row => row.id !== extra.id)); resetResult(); }} title="Remove extra"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7" /></svg></button>
               </div>)}
-              <button type="button" className={styles.secondaryButton} disabled={!basicExtrasValid} onClick={() => { setAdditionalBasicExtras(rows => [...rows, {id: crypto.randomUUID(), name: '', price: ''}]); resetResult(); }}>+ Add another extra</button>
+              <button type="button" className={styles.secondaryButton} disabled={!basicExtrasValid} onClick={() => { setRequiredFeedback(false); setAdditionalBasicExtras(rows => [...rows, {id: crypto.randomUUID(), name: '', price: ''}]); resetResult(); }}>+ Add another extra</button>
             </div> : null}
 
             {message ? <p className={styles.modalMessage}>{message}</p> : null}

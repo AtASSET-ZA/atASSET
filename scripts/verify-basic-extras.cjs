@@ -54,10 +54,12 @@ const [basicExtraChoice,setBasicExtraChoice]=useState('');const [basicFamilyExtr
 const [otherExtraName,setOtherExtraName]=useState('');const [otherExtraReplacementPrice,setOtherExtraReplacementPrice]=useState('');
 const [additionalBasicExtras,setAdditionalBasicExtras]=useState([]);const [extrasModalView,setExtrasModalView]=useState('choose');
 const [activeDetailsModal,setActiveDetailsModal]=useState('extras');const [message,setMessage]=useState('');
-const setOtherExtraEnabled=()=>{},setRequiredFeedback=()=>{},resetResult=()=>{},compactAppMode=false,dealerStyles={};
+const setOtherExtraEnabled=()=>{},resetResult=()=>{},compactAppMode=false,dealerStyles={};
 const basicFamilyExtra={label:'Loader'};const normalizeText=v=>v.trim();const parseMoneyInput=v=>Number(v.replace(/\\s/g,''))||null;
 const primaryExtraReplacementPriceExVat=parseMoneyInput(basicExtraChoice==='family'?basicFamilyExtraReplacementPrice:otherExtraReplacementPrice);
-const basicBaseReplacementPriceExVat=500000;const moneyExVat=v=>'R '+v+' excl. VAT';const requiredProps=bad=>({'aria-invalid':bad});const requiredHint=bad=>bad?<small>Required</small>:null;const renderDetailIcon=()=> <span className={styles.detailIcon}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M18 14v8M14 18h8"/></svg></span>;
+const basicBaseReplacementPriceExVat=500000;const moneyExVat=v=>'R '+v+' excl. VAT';
+${client.slice(client.indexOf('  const [requiredFeedback,'),client.indexOf('  const [yearStepComplete,'))}
+const renderDetailIcon=()=> <span className={styles.detailIcon}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M18 14v8M14 18h8"/></svg></span>;
 ${sums}
 ${render}
 return activeDetailsModal?renderBasicExtrasModal():<><output>{JSON.stringify({basicExtras,basicExtraReplacementPriceExVat,basicTotalReplacementPriceExVat})}</output><button onClick={()=>{setActiveDetailsModal('extras');setExtrasModalView('choose')}}>Edit</button></>;
@@ -72,10 +74,27 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
 
 
 
-(async()=>{const browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await chromium.executablePath(),args:['--no-sandbox'],headless:true});try{const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewport({width:1366,height:900});await page.setContent('<style>*{box-sizing:border-box}body{font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:runtime+"if(!crypto.randomUUID)crypto.randomUUID=()=>String(Math.random());ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(require('fixture').default));"});
+(async()=>{const browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await chromium.executablePath(),args:['--no-sandbox'],headless:true});try{const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewport({width:1366,height:900});await page.setContent('<style>*{box-sizing:border-box}body{font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:runtime+"document.getElementById('app').classList.add(require('app/valuation/page.module.css').page);document.getElementById('app').setAttribute('data-value-guidance','true');if(!crypto.randomUUID)crypto.randomUUID=()=>String(Math.random());ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(require('fixture').default));"});
 const click=async text=>{for(const b of await page.$$('button'))if(await b.evaluate(e=>e.textContent.trim())===text){await b.click();return;}throw Error('Missing '+text)};
-await page.waitForSelector('[aria-label="Choose fitted extras"]');await page.click('[aria-label="Choose fitted extras"]');await click('Other extraEnter a name and price');await page.type('input[maxlength="100"]','Weights');await page.type('input[inputmode="decimal"]','10000');assert.equal(await page.$eval('input[inputmode="decimal"]',e=>e.value),'10 000');await setVat(page,'Extras price VAT basis',true);await page.waitForFunction(()=>document.querySelector('input[inputmode="decimal"]').value==='11 500');await setVat(page,'Extras price VAT basis',false);await page.waitForFunction(()=>document.querySelector('input[inputmode="decimal"]').value==='10 000');await click('+ Add another extra');
-assert(await page.$$eval('button',bs=>bs.find(b=>b.textContent.trim()==='Continue').disabled));await page.type('[aria-label="Extra 2 name"]','GPS');const extraPrice = '[aria-label="Extra 2 replacement price"]';
+await page.waitForSelector('[aria-label="Choose fitted extras"]');
+const cardPulses = selector=>page.$$eval(selector,buttons=>buttons.map(button=>[
+  getComputedStyle(button).animationName,getComputedStyle(button.parentElement).animationName
+]));
+assert.deepEqual(await cardPulses('[aria-label="No fitted extras"], [aria-label="Choose fitted extras"]'),
+  [['valueGuide','none'],['valueGuide','none']]);
+await page.click('[aria-label="Choose fitted extras"]');
+await page.mouse.move(1,1);
+assert.deepEqual(await cardPulses('button[aria-pressed][class*="choiceCard"]'),[['valueGuide','none'],['valueGuide','none']]);
+await click('Other extraEnter a name and price');
+await page.mouse.move(1,1);
+assert.deepEqual(await page.$$eval('input[maxlength="100"],input[inputmode="decimal"]', inputs =>
+  inputs.map(el=>getComputedStyle(el.inputMode==='decimal'?el.parentElement:el).animationName)),['valueGuide','valueGuide']);
+assert.deepEqual(await cardPulses('button[aria-pressed][class*="choiceCard"]'),[['none','none'],['none','none']]);
+await page.type('input[maxlength="100"]','Weights');await page.type('input[inputmode="decimal"]','10000');assert.equal(await page.$eval('input[inputmode="decimal"]',e=>e.value),'10 000');await setVat(page,'Extras price VAT basis',true);await page.waitForFunction(()=>document.querySelector('input[inputmode="decimal"]').value==='11 500');await setVat(page,'Extras price VAT basis',false);await page.waitForFunction(()=>document.querySelector('input[inputmode="decimal"]').value==='10 000');await click('+ Add another extra');
+assert(await page.$$eval('button',bs=>bs.find(b=>b.textContent.trim()==='Continue').disabled));await page.mouse.move(1,1);
+assert.deepEqual(await page.$$eval('[aria-label="Extra 2 name"],[aria-label="Extra 2 replacement price"]',inputs =>
+  inputs.map(el=>getComputedStyle(el.inputMode==='decimal'?el.parentElement:el).animationName)),['valueGuide','valueGuide']);
+await page.type('[aria-label="Extra 2 name"]','GPS');const extraPrice = '[aria-label="Extra 2 replacement price"]';
 await page.type(extraPrice,'2,500,000');
 await page.keyboard.press('Tab');
 assert.equal(await page.$eval(extraPrice,e=>e.value),'2 500 000');

@@ -52,6 +52,8 @@ add('lib/basic-entry');
 const priceFormatter=client.slice(client.indexOf('function formatReplacementPriceInput('),client.indexOf('function normalizeAccountType('));
 add('app/valuation/ValuationNumberDialog');
 add('components/PricingVatToggle');
+const actionsStart=client.lastIndexOf('<div className=',client.indexOf('I understand, get my estimate'));
+const noticeActions=client.slice(actionsStart,client.indexOf('</div>',actionsStart)+6);
 const fixture=`import PricingVatToggle from 'components/PricingVatToggle';
 import React,{useState,useRef,useEffect} from 'react';
 import {basicReading,basicMoneyDraft,basicNumberText} from 'lib/basic-entry';
@@ -96,7 +98,10 @@ ${breakdown}
 ${replacement}
 ${lifetime}
 ${yearModal}
-return <><button onClick={()=>{setUnit('km');setUsageLifetimeDraft('350000');setFinalLifetimeOpen(true);}}>Kilometres</button>
+const replacementNoticeGoBackRef=useRef(null),closeReplacementPriceNotice=()=>{},calculateValuation=()=>{};
+return <>{mode==='notice'?${noticeActions}:null}
+<button onClick={()=>setMode('notice')}>Notice</button>
+<button onClick={()=>{setUnit('km');setUsageLifetimeDraft('350000');setFinalLifetimeOpen(true);}}>Kilometres</button>
 <button onClick={()=>setMode('replacement')}>Replacement</button>
 <button onClick={()=>setMode('year')}>Year</button>
 {mode==='year'?renderYearModal():null}
@@ -119,7 +124,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
 const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
 await page.setViewport({width:1366,height:900});
 await page.setContent('<style>*{box-sizing:border-box}body{font-family:Arial}'+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')+sheets.join('\n')+'</style><div id="app"></div>');
-await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:runtime+"ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(require('fixture').default));"});
+await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:runtime+"document.getElementById('app').classList.add(require('app/valuation/page.module.css').page);document.getElementById('app').setAttribute('data-value-guidance','true');ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(require('fixture').default));"});
 const keyboard=ts.transpileModule(fs.readFileSync(path.join(root,'public/app-offline/keyboard-navigation.mjs'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 await page.addScriptTag({content:'{const exports={};'+keyboard+';exports.installKeyboardNavigation(document);}'});
 const click=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===t),{},text);await page.$$eval('button',(buttons,t)=>buttons.find(b=>b.textContent.trim()===t).click(),text);};
@@ -143,6 +148,16 @@ assert.equal(await page.$('#lifetime-validation'),null);
 await page.screenshot({path:'/tmp/shared-lifetime.png'});
 await click('Use atASSET default');await click('Recalculate estimate');
 applied=JSON.parse(await page.$eval('#applied',el=>el.textContent));assert.equal(applied.lifetimeUsage,350000);
+await click('Notice');
+await page.waitForSelector('.appRedAction');
+const noticePulse=()=>page.$eval('.appRedAction',button=>[
+  getComputedStyle(button,'::before').animationName,
+  getComputedStyle(button.previousElementSibling,'::before').animationName,
+  getComputedStyle(button.parentElement).animationName,
+]);
+assert.deepEqual(await noticePulse(),['valueGuide','none','none']);
+await page.focus('.appRedAction');
+assert.deepEqual(await noticePulse(),['none','none','none']);
 await click('Replacement');await page.waitForSelector('[aria-label="Replacement price VAT basis"]');
 const summary = '[aria-label="Replacement price breakdown"]';
 const readBreakdown = () => page.$$eval(summary + ' :is(dd, strong)', nodes =>
@@ -228,6 +243,10 @@ for (const [width, height] of [[1440, 656], [390, 844], [360, 420]]) {
 await page.setViewport({width:390,height:844});
 await click('Year');
 await page.waitForSelector('input[aria-label="Manufacturing year"]');
+const yearPulses=()=>page.$$eval('dialog[open] [data-value-input-surface], dialog[open] input[type=range]',nodes=>nodes.map(el=>getComputedStyle(el).animationName));
+assert.deepEqual(await yearPulses(),['valueGuide','valueGuide']);
+await page.click('input[aria-label="Manufacturing year"]');
+assert.deepEqual(await yearPulses(),['none','none']);
 assert.equal(await page.$$eval('input[type="text"]',els=>els.length),1);
 await page.click('input[aria-label="Manufacturing year"]',{clickCount:3});await page.keyboard.press('Backspace');await page.type('input[aria-label="Manufacturing year"]','2004');
 assert.equal(await page.$eval('input[type="range"]',el=>el.value),'2004');

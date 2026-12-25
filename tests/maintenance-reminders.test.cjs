@@ -13,6 +13,7 @@ test('maintenance action endpoint blocks other users and revoked access before c
  const record={id,userId:'owner',assetId,status:'upcoming',assetValue:100000};const source={scheduler_id:'scheduler'};
  let permissionSelection,payload={},meterGrant=false;
  const api=load('app/api/maintenance-reminders/[id]/route.ts',{
+ '../../../../lib/maintenance-planning':{reminderForecastDate:async()=> '2027-01-26'},
  '../../../../lib/asset-permissions':load('lib/asset-permissions.ts'),
  '../../../../lib/shared-operational-fields':load('lib/shared-operational-fields.ts'),
  '../../../../lib/maintenance-email-access':{trackingEmailPermission:async(o,a,u,k,write)=>tracked&&u==='tracking-dealer'&&(!write||writeAllowed)},
@@ -38,15 +39,17 @@ test('maintenance action endpoint blocks other users and revoked access before c
  writeAllowed=true;record.status='done';assert.equal((await api.POST(post,{params:{id}})).status,409);
  record.status='upcoming';assert.equal((await api.POST(post,{params:{id}})).status,200);assert.equal(completed,1);assert.equal(beforeChecked,true);
  source.share_token='limited';
- Object.assign(record,{assetMeta:'2500 hours',currentUsage:2500,completedNotes:'Filter — Parts: Secret123',sourceLocationText:'Restricted farm',sourcePhotoUrls:['private.jpg']});
+ Object.assign(record,{dueUsage:2750,assetMeta:'2500 hours',currentUsage:2500,completedNotes:'Filter — Parts: Secret123',sourceLocationText:'Restricted farm',sourcePhotoUrls:['private.jpg']});
  permissionSelection={view:['maintenance'],update:['maintenance']};
  const limited=(await api.GET(get,{params:{id}})).body;
+ assert.equal(limited.forecastDate,undefined);
  assert.equal(limited.canComplete,true);assert.equal(limited.canUpdateUsage,false);
  assert.doesNotMatch(JSON.stringify(limited.record),/2500|Restricted farm|private.jpg|Secret123/);
  payload={completedUsage:2750};
  assert.equal((await api.POST(post,{params:{id}})).status,403);assert.equal(completed,1);
  permissionSelection={view:['maintenance','usage'],update:['maintenance']};
  const readOnly=(await api.GET(get,{params:{id}})).body;
+ assert.equal(readOnly.forecastDate,'2027-01-26');
  assert.equal(readOnly.record.currentUsage,2500);assert.equal(readOnly.canUpdateUsage,false);
  assert.equal((await api.POST(post,{params:{id}})).status,403);
  permissionSelection.update.push('usage');

@@ -1,3 +1,4 @@
+import {reminderForecastDate} from '../../../../lib/maintenance-planning';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import type {NextRequest} from 'next/server';
 import type {PoolClient} from 'pg';
@@ -115,7 +116,8 @@ async function handle(request:NextRequest,{params:{id}}:{params:{id:string}}){
   if(!post){
    const {assetTitle,assetMeta,assetKind,assetCategoryLabel,maintenanceType,triggerType,usageMetric,assetUsageMetric,
     currentUsage,dueUsage,dueDate,calendarLimit,readingWarning,status,title,computedStatusLabel}=record;
-   return businessJson({canComplete:true,canUpdateUsage:true,record:{id,assetId:id,assetTitle,assetMeta,assetKind,
+   return businessJson({canComplete:true,canUpdateUsage:true,forecastDate:await reminderForecastDate(record),
+    record:{id,assetId:id,assetTitle,assetMeta,assetKind,computedStatus:record.computedStatus,dateLeads:record.dateLeads,
     assetCategoryLabel,maintenanceType,triggerType,usageMetric,assetUsageMetric,currentUsage,dueUsage,dueDate,calendarLimit,readingWarning,status,title,computedStatusLabel}});
   }
   const {completedAt,completedUsage,completedNotes,completedBy,maintenanceWork}=await businessBody(request);

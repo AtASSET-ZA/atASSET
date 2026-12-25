@@ -1,3 +1,4 @@
+import {reminderForecastDate} from '../../../../lib/maintenance-planning';
 import {trackingEmailPermission} from '../../../../lib/maintenance-email-access';
 import {maintenanceAssetAvailable} from '../../../../lib/maintenance-asset-lifecycle';
 import {ensureSharingFoundation,recordSharingUsage} from '../../../../lib/sharing-foundation';
@@ -58,7 +59,8 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
     visible.completedNotes='';
     visible.maintenanceWork=undefined;
   }
-  return businessJson({record:visible,canComplete,canUpdateUsage,canManageSchedule:canComplete && !!record.recurringEnabled && await canManageSchedule(),scheduledBy:scheduler?.name||scheduler?.email||'The owner'});
+  const forecastDate=visible.dueUsage!=null ? await reminderForecastDate(record) : undefined;
+  return businessJson({record:visible,forecastDate,canComplete,canUpdateUsage,canManageSchedule:canComplete && !!record.recurringEnabled && await canManageSchedule(),scheduledBy:scheduler?.name||scheduler?.email||'The owner'});
  }
  if(!canComplete)return businessJson({error:'The owner has not enabled recording completed maintenance.'},403);
  if(record.status!=='upcoming')return businessJson({error:record.status==='done'?'Already completed.':'This maintenance was cancelled.'},409);
@@ -74,5 +76,3 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
  return businessJson({ok:true,status:result.completed.status});
  }catch(e){console.error('Maintenance reminder action failed',e);return businessJson({error:'Unable to complete maintenance. Check the required maintenance details and refresh to see its latest status.'},400);}}
 export const GET=handle;export const POST=handle;
-
-

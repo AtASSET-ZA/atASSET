@@ -1231,7 +1231,7 @@ export async function DELETE(request: NextRequest) {
   }
   const aim4priceOutcomeInfluence = String(body.aim4priceOutcomeInfluence ?? body.aim4priceSaleInfluence ?? '').trim().toLowerCase();
   const impactQuestionRequired = ['sold', 'traded_in', 'scrapped'].includes(reason);
-  if (impactQuestionRequired && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
+  if (impactQuestionRequired && aim4priceOutcomeInfluence && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
     return NextResponse.json({ ok: false, error: 'Tell us whether atASSET helped with this outcome.' }, { status: 400 });
   }
   const transferRequested = String(body.transferAction ?? '').trim().toLowerCase() === 'claim_code';
@@ -1247,7 +1247,7 @@ export async function DELETE(request: NextRequest) {
         documentId: body.documentId,
         disposalAmountExVat: body.disposalAmountExVat,
         note: body.note,
-        aim4priceOutcomeInfluence: impactQuestionRequired
+        aim4priceOutcomeInfluence: impactQuestionRequired && aim4priceOutcomeInfluence
           ? aim4priceOutcomeInfluence as 'yes' | 'no' | 'unsure'
           : null,
         transferRequested,

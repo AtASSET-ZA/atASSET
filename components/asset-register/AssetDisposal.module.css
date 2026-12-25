@@ -244,3 +244,7 @@
 .outcomeButton {
   composes: appRedActionStrong from global;
 }
+
+.confirmFacts { margin: 0; display: grid; gap: 6px; font-size: 14px; }
+.confirmFacts > div { display: flex; justify-content: space-between; gap: 12px; }
+.confirmFacts dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }

@@ -1,3 +1,4 @@
+import {countEvidence} from '../../../lib/disposal-report-db';
 import { attachOpenAssetAlerts } from '../../../lib/asset-register-alerts';
 import { disposalGroups } from '../../../lib/disposal-groups';
 import { writeDisposalGroup } from '../../../lib/disposal-group-store';
@@ -27,6 +28,7 @@ export async function GET(request:NextRequest) {
   if (registerId && !register) return new Response(null,{status:404});
   const items = await attachOpenAssetAlerts(session.user.id, await listDisposedRegister(session.user.id,registerId));
   const transferred = await transferredDisposals(session.user.id, registerId);
+  await countEvidence(session.user.id,[...items.map(item=>item.disposal),...transferred]);
   const groups = disposalGroups(session.user.id, [
     ...items.map(item => ({ id: item.id, disposal: item.disposal })),
     ...transferred.map(disposal => ({ id: disposal.eventId, disposal })),

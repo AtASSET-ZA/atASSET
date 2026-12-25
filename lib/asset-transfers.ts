@@ -1,3 +1,4 @@
+import {resolveAssetUsage} from './asset-usage';
 import { withdrawAssetAdverts } from './marketplace-withdrawal';
 import type {SaveDisposalDocuments} from './disposal-attachment-save';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -248,6 +249,8 @@ function snapshotForTransfer(asset: AssetRegisterItem): Record<string, unknown> 
     id: asset.id,
     title: asset.title,
     kind: asset.kind,
+    family: asset.equipmentFamilyLabel || asset.specsJson?.customAssetType || undefined,
+    meter: resolveAssetUsage(asset),
     registerId: asset.registerId,
     value: asset.value,
     idealValueExVat: asset.aim4priceValueExVat,
@@ -400,7 +403,7 @@ export async function createAssetTransferOffer(input: {
   disposalDate: string;
   disposalAmountExVat: number | null;
   note: string;
-  aim4priceSaleInfluence: Aim4priceSaleInfluence;
+  aim4priceSaleInfluence: Aim4priceSaleInfluence | null;
   transferReason: AssetTransferReason;
   actorUserId: string;
   actorName: string;
@@ -607,15 +610,8 @@ async function transferPortableHistory(input: {
   if (uploadIds.length && await tableExists(client, 'asset_register_bucket_uploads')) {
     await client.query(`update public.asset_register_bucket_uploads set user_id = $1 where user_id = $2 and id = any($3::text[])`, [buyerUserId, sellerUserId, uploadIds]);
   }
-  await client.query(
-    `update public.asset_lifecycle_events
-     set owner_user_id = $1,
-         register_id = $2::uuid,
-         asset_snapshot_json = (coalesce(asset_snapshot_json, '{}'::jsonb) - 'documents' - 'isFinanced' - 'isInsured')
-           || jsonb_build_object('documents', '[]'::jsonb, 'isFinanced', false, 'isInsured', false)
-     where owner_user_id = $3 and asset_register_item_id = $4::uuid`,
-    [buyerUserId, buyerRegisterId, sellerUserId, assetId],
-  );
+  // Acquisition costs and the disposal receipt belong to the seller.
+  // The buyer starts a separate financial history for this asset.
 }
 
 async function clearSellerOnlyRelationships(client: PoolClient, sellerUserId: string, assetId: string) {

@@ -117,10 +117,10 @@ function Fixture({reason,editing}){
  ]};
  const assetVaultDocumentDownloadUrl=()=>'/api/documents/receipt/download';
  const [showIntro,setShowIntro]=React.useState(!reason || editing);
- const [disposalWizardStep,setDisposalWizardStep]=React.useState(reason && !editing ? (reason==='mistake_duplicate' ? 2 : 5) : 1);
+ const [disposalWizardStep,setDisposalWizardStep]=React.useState(reason && !editing ? (reason==='mistake_duplicate' ? 2 : disposalImpactRequired(reason) ? 5 : 4) : 1);
  const [disposalInformationView,setDisposalInformationView]=React.useState('summary');
  const [disposalDraft,setDisposalDraft]=React.useState(()=>reason ? {...createDisposalDraft(),reason,disposalAmountExVat:'5000',aim4priceOutcomeInfluence:'yes'} : createDisposalDraft());
- const disposalSteps=disposalDraft.reason==='mistake_duplicate' ? DISPOSAL_WIZARD_STEPS.filter(s=>s.id==='outcome'||s.id==='information') : DISPOSAL_WIZARD_STEPS;
+ const disposalSteps=disposalDraft.reason==='mistake_duplicate' ? DISPOSAL_WIZARD_STEPS.filter(s=>s.id==='outcome'||s.id==='information') : DISPOSAL_WIZARD_STEPS.filter(step=>!disposalDraft.reason||step.id!=='impact'||disposalImpactRequired(disposalDraft.reason));
  const disposalStepId=disposalSteps[disposalWizardStep-1].id;
  window.disposalDraft=disposalDraft;
  const disposalBodyRef=React.useRef(null),disposalCandidateAsset={id:'fixture',title:'2022 John Deere 6135B',photo:'data:image/png;base64,${fs.readFileSync(path.join(root,'public/brand/Tractor.png')).toString('base64')}'},busyDeleteId=null;
@@ -226,6 +226,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    await click('Next');await checkProgress(4);
    const answers='[aria-label^="Did atASSET help"] button';
    assert.equal(await page.$$eval(answers+'[aria-pressed="true"]',bs=>bs.length),0);
+   await click('Next');await checkProgress(5);await click('Back');
    await click('No');
    await checkChoiceColors(answers);
    await click('Next');
@@ -239,9 +240,10 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.evaluate(()=>{document.documentElement.dataset.appTheme='light';});
  for(const width of [1440,390]){
  await page.setViewport({width,height:900});
- for(const reason of ['sold','traded_in','scrapped','written_off','other']){
+ for(const reason of ['sold','traded_in','scrapped','written_off','other','donated','stolen','transferred']){
+ const impact = ['sold','traded_in','scrapped'].includes(reason);
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-disposal-information-title');
- await click('Back');await click('Back');await click('Back');await page.waitForSelector('#asset-disposal-amount');
+ await click('Back');if(impact)await click('Back');await click('Back');await page.waitForSelector('#asset-disposal-amount');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 000');
  await setVat(page,'Amount VAT basis',true);assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 750');
  await page.focus('#asset-disposal-amount');await page.keyboard.down('Control');await page.keyboard.press('A');await page.keyboard.up('Control');await page.keyboard.type('115.23');
@@ -252,9 +254,9 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'VAT controls must fit mobile');
  assert.equal(await page.$eval('[aria-label="Amount VAT basis"] span',track=>getComputedStyle(track).backgroundColor),'rgb(25, 94, 71)');
  await page.screenshot({path:'/tmp/disposal-vat-'+reason+'-'+width+'.png'});
- await click('Next');await click('Next');await click('Next');
+ await click('Next');if(impact)await click('Next');await click('Next');
  assert.match(await page.$$eval('dl > div',rows=>rows.find(row=>row.querySelector('dt')?.textContent==='Amount (excl. VAT)').querySelector('dd').textContent),/^R 100[.,]20$/,'Review must show a rounded amount and explicit VAT basis');
- await click('Back');await click('Back');await click('Back');
+ await click('Back');if(impact)await click('Back');await click('Back');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'115.23','Back navigation preserves amount and VAT basis');
  await page.focus('#asset-disposal-amount');await page.keyboard.down('Control');await page.keyboard.press('A');await page.keyboard.up('Control');await page.keyboard.press('Backspace');
  await setVat(page,'Amount VAT basis',false);assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'');assert.equal(await page.evaluate(()=>window.disposalDraft.disposalAmountExVat),'');

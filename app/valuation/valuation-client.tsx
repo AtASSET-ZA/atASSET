@@ -89,6 +89,7 @@ import {
   type BasicReplacementBandInput,
   type BasicSpecificationLevel,
 } from '../../lib/basic-estimate';
+import { basicSpecificationCopy } from '../../lib/basic-specification-copy';
 import {
   ADVANCED_CONDITION_FACTOR_MAX_PERCENT,
   ADVANCED_CONDITION_FACTOR_MIN_PERCENT,
@@ -6602,8 +6603,14 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   }
 
   function renderSpecificationChoices(selectedLevel: BasicSpecificationLevel | '', onSelect: (level: BasicSpecificationLevel) => void) {
+    const copy = basicEstimateActive && selectedFamily
+      ? basicSpecificationCopy(selectedFamily.sectorKey, selectedFamily.familyKey)
+      : null;
+    const invalid = requiredFeedback && !selectedLevel;
     return (
-        <div data-required-invalid={requiredFeedback && !selectedLevel || undefined} className={`${styles.choiceGrid} ${styles.basicLevelGrid}`}>
+      <>
+        <div role="group" aria-label="Specification level" aria-invalid={invalid || undefined}
+          className={`${styles.choiceGrid} ${styles.basicLevelGrid}`}>
           {BASIC_SPECIFICATION_LEVELS.map((option) => {
             const selected = selectedLevel === option.key;
             return (
@@ -6617,11 +6624,21 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               >
                 <span className={styles.specificationLevelIcon}>{renderEstimateChoiceIcon(option.key)}</span>
                 <strong>{option.label}</strong>
-                <span className={`${styles.choiceCardNote} ${styles.stepText}`}>{option.description}</span>
+                <span className={`${styles.choiceCardNote} ${styles.stepText}`}>{copy?.[option.key] ?? option.description}</span>
               </button>
             );
           })}
         </div>
+        {invalid && <small className={styles.requiredHint} role="alert">Choose a specification level.</small>}
+        {basicEstimateActive && (
+          <p className={styles.levelExtrasHint}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" /><path d="M12 11v6m0-10v.2" />
+            </svg>
+            Consider factory features only. {step === 3 ? 'You can add fitted extras later.' : 'Fitted extras are counted separately.'}
+          </p>
+        )}
+      </>
     );
   }
 
@@ -6632,14 +6649,15 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   }
 
   function renderBasicLevelStep() {
+    const asset = selectedFamily?.familyLabel || 'asset';
     return (
       <div className={`${styles.stepBlock} ${styles.basicFamilyContextStage}`}>
         <div className={`${styles.equipmentStageTop} ${styles.equipmentStageTopSolo}`}>
-          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.basicType?.label ?? selectedFamily.familyLabel}</span> : null}
+          {selectedFamily ? <span className={styles.selectedSummaryPill}>{selectedFamily.familyLabel}</span> : null}
         </div>
         <div>
           <h2 className={styles.stepTitle}>Specification level</h2>
-          {!compactAppMode ? <p className={styles.stepText}>Which specification level did the asset have when new?</p> : null}
+          <p className={styles.stepText}>Which features came with your {asset.replace(/\b[A-Z][a-z]+/g, word => word.toLowerCase())} when it was new?</p>
         </div>
 
         {renderSpecificationChoices(basicSpecLevel, (level) => {
@@ -6791,10 +6809,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             <h3 data-estimate-modal-title id="replacement-specification-title">Change specification</h3>
             <button type="button" className={`${styles.saveModalClose} ${modalStyles.close}`} onClick={() => specificationDialogRef.current?.close()} aria-label="Close specification options" data-modal-close="true">×</button>
           </div>
-          <p className={`${styles.specificationModalHint} ${styles.stepText}`}>Which specification level did the asset have when new?</p>
+          <p className={`${styles.specificationModalHint} ${styles.stepText}`}>Which features came with the asset when it was new?</p>
           {renderSpecificationChoices(specificationDraft, setSpecificationDraft)}
           <div className={styles.specificationModalFooter}>
-            <p>Changing the level adjusts the slider range. Your entered price stays the same.</p>
+            <p>Your entered replacement price stays the same.</p>
             <div className={`${styles.specificationModalActions} ${modalStyles.actions}`}>
               <button type="button" className={styles.secondaryButton} onClick={() => specificationDialogRef.current?.close()}>Cancel</button>
               <button type="button" className={styles.primaryButton} onClick={() => applyReplacementSpecification(specificationDraft)}>Apply specification</button>
@@ -9769,6 +9787,11 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                     }
                   >
                     {preparingIdentity ? <span className={styles.identityProgress} role="status"><span className={styles.identitySpinner} aria-hidden="true" />Preparing next step…</span> : valuationLoading ? 'Calculating...' : basicEstimateActive ? step === 5 ? 'Get my estimate' : 'Continue' : step === 4 ? 'Get my estimate' : 'Continue'}
+                    {basicEstimateActive && step === 3 && basicSpecLevel && !preparingIdentity && !valuationLoading && (
+                      <svg className={styles.levelNextArrow} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M4 12h16m-7-7 7 7-7 7" />
+                      </svg>
+                    )}
                   </button>
                 )}
               </div>

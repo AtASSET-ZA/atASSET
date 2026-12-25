@@ -761,6 +761,6 @@
 .modal[data-work-selection] :is(.header,.footer) { flex-shrink: 0; }
 .modal[data-work-selection] .checkResult { scroll-margin-block: 1rem; }
 @media (max-height: 740px) {
-  .modal[data-work-selection] .header,
-  .modal[data-work-selection] .footer { padding-block: .75rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .modal[data-work-selection] .header,
+  :global(:where(html:not(:has([data-website-canvas])))) .modal[data-work-selection] .footer { padding-block: .75rem; }
 }

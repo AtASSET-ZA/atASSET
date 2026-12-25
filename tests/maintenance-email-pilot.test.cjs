@@ -14,18 +14,22 @@ async function setup(){
  const access=load('lib/maintenance-email-access.ts',{'./db':{getDb:()=>db},'./account-profile':{getAccountProfile:async u=>({accountType:u.id==='owner'?'owner':'dealer',accountStatus:'active'})},'./business-accounts':{canBusinessRead:async()=>true},'./dealer-maintenance-tracker':{ensureDealerMaintenanceTrackerTables:async()=>{}}});
  const sent=[];let available=true,fail=false,checks=0,removeAt=Infinity;
  const math=load('lib/average-usage-math.ts');
- const api=load('lib/maintenance-email-delivery.ts',{
+ const planning=load('lib/maintenance-planning.ts',{
+ './db':{getDb:()=>db},
  './average-usage-math':math,
  './usage-forecast':load('lib/usage-forecast.ts',{'./average-usage-math':math}),
  './measured-usage':{loadMeasuredUsage:async()=>new Map([[asset,record.rate]])},
  './usage-forecast-store':{readForecasts:async()=>new Map([[asset,record.settings]])},
+ });
+ const api=load('lib/maintenance-email-delivery.ts',{
+ './maintenance-planning':planning,
  './scoped-pins':pins,'node:crypto':require('node:crypto'),'./maintenance-mail-card':load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')}),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceDueLabel:()=>"Due at 1500 hours",maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
  Object.assign(process.env,{MAINTENANCE_REMINDER_TEST_MODE:'true',MAINTENANCE_REMINDER_TEST_SINCE:'2026-01-01',RESEND_API_KEY:'test',MAINTENANCE_REMINDER_OWNER_IDS:''});delete process.env.MAINTENANCE_REMINDER_ENABLED;delete process.env.MAINTENANCE_REMINDER_ROLLOUT_SINCE;
  await api.ensureAssetEmailDelivery();await prefs.ensureMaintenanceEmailPreferences();
  await pg.query("INSERT INTO maintenance_schedule_routes VALUES($1,'owner',$2,$3)",[id,asset,{manager:'team',email:'owner'}]);
  const wide=()=>Object.assign(process.env,{MAINTENANCE_REMINDER_TEST_MODE:'false',MAINTENANCE_REMINDER_ENABLED:'true',MAINTENANCE_REMINDER_ROLLOUT_SINCE:'2026-01-01'});
  const event=async(kind,actor='dealer')=>{const logged=kind==='problem_logged',completed=kind==='maintenance_completed';await pg.query(`INSERT INTO asset_history_events(owner_id,asset_id,record_id,record_table,operation,before_data,after_data,actor_id,actor_name) VALUES('owner',$1,$2,$3,$4,$5,$6,$7,'Dealer')`,[asset,completed?id:pid,completed?'asset_maintenance_records':'asset_scan_events',logged?'INSERT':'UPDATE',JSON.stringify(completed?{status:'upcoming'}:{}),JSON.stringify(completed?{status:'done'}:{note:'Notes/Problems: Oil leak',...(logged?{}:{issue_noted_at:new Date().toISOString()})}),actor]);};
- return {pg,api,pins,prefs,access,record,problem,sent,wide,event,available:v=>available=v,removeAt:v=>removeAt=v,fail:v=>fail=v};
+ return {pg,api,planning,pins,prefs,access,record,problem,sent,wide,event,available:v=>available=v,removeAt:v=>removeAt=v,fail:v=>fail=v};
 }
 async function scenario(fn){const x=await setup();try{await fn(x);}finally{await x.pg.close();}}
 test('pilot: concurrent polls send once per stage to the exact mailbox',()=>scenario(async x=>{const r=await Promise.all([x.api.sendAssetEmailBatch(),x.api.sendAssetEmailBatch()]);assert.equal(r.reduce((n,r)=>n+r.sent,0),1);assert.deepEqual(x.sent.map(x=>x.to),['kallageldenhuys@gmail.com']);x.record.computedStatus='due';x.record.title='Changed';assert.equal((await x.api.sendAssetEmailBatch()).sent,1);x.record.computedStatus='overdue';assert.equal((await x.api.sendAssetEmailBatch()).sent,0);}));
@@ -256,6 +260,7 @@ test('task links limit PIN access to one live assignment and isolate sample clic
   'auth-session':{getServerSession:async()=>login},
   'business-network-api':{requireBusinessOrigin(){},businessBody:async r=>r.body,businessJson:(body,status=200)=>({body,status,cookies:{set:(name,value)=>{cookie=value;}}})},
   'db':{getDb:()=>x.pg},'maintenance-email-access':x.access,'maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>true},
+  'maintenance-planning':x.planning,
   'maintenance-reminders':{reminderRecord:async rid=>rid===id?x.record:null},
   'scoped-pins':pins,
   'scan-assets':{getScanAssetAccessContextByAssetId:async()=>({scanPinEnabled:true,scanPinHash:'hash-1256',assetPinHash:'hash-8686'})},
@@ -472,7 +477,10 @@ for(const maintenanceType of ['service','checkup']){
   assert.ok(x.sent[0].text.includes('Estimated '+maintenanceType+' in 9 days'));
   assert.match(x.sent[0].html,/Harvest &amp; hay season/);
   assert.ok(x.sent[0].text.includes(metric==='km'?'1 400 km per week':'84 hours per week'));
+  const date=await x.planning.reminderForecastDate(x.record);
+  assert.equal(date,new Date(Date.parse(today)+9*86400000).toISOString().slice(0,10));
   x.record.settings.maintenance=false;x.record.reminderRevision='next';
+  assert.equal(await x.planning.reminderForecastDate(x.record),undefined);
   await x.api.sendAssetEmailBatch();
   assert.doesNotMatch(x.sent[1].text,/Estimated|Harvest/);
   Object.assign(x.record,{computedStatus:'overdue',currentUsage:x.record.dueUsage+120,remainingUsage:-120});

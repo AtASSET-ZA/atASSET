@@ -1,7 +1,4 @@
-import {loadMeasuredUsage} from './measured-usage';
-import {readForecasts} from './usage-forecast-store';
-import {forecast} from './usage-forecast';
-import {seasonalCountdown} from './average-usage-math';
+import {planningEstimate} from './maintenance-planning';
 import {maintenanceMailCard} from './maintenance-mail-card';
 import {randomUUID} from 'node:crypto';
 import type {AssetMaintenanceRecord} from './asset-maintenance';
@@ -139,20 +136,6 @@ async function emailStage(record:AssetMaintenanceRecord):Promise<EmailStage|null
  ) dates LIMIT 1`,[record.id,threshold]);
  const days=result.rows[0]?.days;
  return days==null?null:days>=7?'overdue':'due';
-}
-
-// The reminder stage is decided from confirmed readings before planning data is loaded.
-async function planningEstimate(r:AssetMaintenanceRecord) {
- if(r.status!=='upcoming'||r.triggerType!=='usage'||!['upcoming','due_soon'].includes(r.computedStatus)
-    ||(r.usageMetric!=='hours'&&r.usageMetric!=='km')||r.currentUsage==null||r.dueUsage==null||r.currentUsage>=r.dueUsage)return;
- const settings=(await readForecasts(getDb(),r.userId,[r.assetId])).get(r.assetId);
- if(settings?.maintenance===false)return;
- const rates=await loadMeasuredUsage(getDb(),r.userId,[{id:r.assetId,usageMetric:r.usageMetric}],true);
- const rate=rates.get(r.assetId);
- const prediction=rate?.metric===r.usageMetric ? forecast(rate,settings?.plan,r.currentUsage,r.dueUsage,r.calendarLimit?r.dueDate:null) : undefined;
- const date=r.estimatedDueDate || prediction?.date;
- if(!date || (r.calendarLimit && r.dueDate && date>=r.dueDate))return;
- return {date,countdown:seasonalCountdown(r.maintenanceType,date),seasons:r.estimatedDueDate?[]:prediction?.seasons??[]};
 }
 
 function completionRecipient(e:Event,route:ScheduleRouting|null){
@@ -354,5 +337,3 @@ export async function sendAssetEmailBatch(after='',includeReminders=true){
  }
  return {sent,failed,next:includeReminders&&owners.length===20?owners.at(-1).user_id:null};
 }
-
-

@@ -7,7 +7,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useBasicModelSearch } from './useBasicModelSearch';
+import { basicSelection, useBasicModelSearch } from './useBasicModelSearch';
 import { basicCardDescription, createBasicPickerSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
@@ -507,8 +507,16 @@ export default function ValuationFlowPolish() {
     picker.trigger.click();
   };
 
-  const selectFamilyOption = (optionId: string) => {
-    optionButtonsRef.current.get(optionId)?.click();
+  const selectFamilyOption = (option: FamilyOption) => {
+    const button = optionButtonsRef.current.get(option.id);
+    if (!button) return;
+    const identity = modelSearch.suggestion(option.familyKey ?? '', option.brands?.split('|'));
+    if (identity) basicSelection.set(button, identity);
+    try {
+      button.click();
+    } finally {
+      basicSelection.delete(button);
+    }
   };
 
   if (!familyModalOpen || !overlayHost) return null;
@@ -583,7 +591,7 @@ export default function ValuationFlowPolish() {
                   aria-label={option.description ? option.label : undefined}
                   aria-describedby={option.description ? `basic-picker-description-${index}` : undefined}
                   aria-pressed={option.selected}
-                  onClick={() => selectFamilyOption(option.id)}
+                  onClick={() => selectFamilyOption(option)}
                 >
                   <span className={styles.familyOptionCopy}>
                     <strong>{option.label}</strong>

@@ -57,7 +57,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  for(const [label,group] of choices){const button=document.createElement('button');button.dataset.familyLabel=label;button.dataset.familyGroup=group;button.innerHTML='<span>'+label+'</span>';button.onclick=()=>{window.selectedFamily=label;document.getElementById('trigger').setAttribute('aria-expanded','false')};document.getElementById('choices').append(button)}
  document.getElementById('trigger').onclick=function(){this.setAttribute('aria-expanded',this.getAttribute('aria-expanded')==='true'?'false':'true')};
  });
- await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:runtime+"ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(require('app/valuation/ValuationFlowPolish').default));"});
+ await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});await page.addScriptTag({content:runtime+"window.selectionHints=require('app/valuation/useBasicModelSearch').basicSelection;ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(require('app/valuation/ValuationFlowPolish').default));"});
  await page.click('#trigger');await page.waitForSelector('[role=dialog]');
  const click=async text=>{await page.$$eval('[role=dialog] button, [role=listbox] button',(els,text)=>{const el=els.find(e=>e.textContent===text || e.getAttribute('aria-label')===text || (e.getAttribute('role')==='option' && e.querySelector('span')?.textContent===text));if(!el)throw Error(text);el.click()},text)};
  await page.waitForFunction(()=>document.querySelector('[role=dialog]').textContent.includes('Automatic Calf Feeder'));
@@ -131,7 +131,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    window.fetch=async url=>{
      const params=new URL(url,'https://example.test').searchParams;
      const hit=params.get('sectorKey')==='agricultural' && params.get('q')==='john deere 5090gn';
-     return {ok:true,json:async()=>({families:hit?['orchard_vineyard_tractor']:[]})};
+     return {ok:true,json:async()=>({families:hit?['orchard_vineyard_tractor']:[],identities:hit?{orchard_vineyard_tractor:{brand:'John Deere',model:'5090GN'}}:{}})};
    };
    for(const [key,label,aliases,group,familyDescription] of [
      ['rotary_tiller','Tiller - Rotary','rotavator','Soil Preparation','Rotary Tiller'],
@@ -147,7 +147,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      Object.assign(b.dataset,{familyKey:key,familySectorKey:'agricultural',familyLabel:label,familyAliases:aliases,familyDisplayAliases:cards[key],familyGroup:group,familyDescription});
      b.append(document.createElement('span'));
      b.firstChild.textContent=label;
-     b.onclick=()=>{window.selectedFamily=key;document.getElementById('trigger').setAttribute('aria-expanded','false')};
+     b.onclick=()=>{window.hint=window.selectionHints.get(b);window.selectedFamily=key;document.getElementById('trigger').setAttribute('aria-expanded','false')};
      choices.append(b);
    }
  });
@@ -173,6 +173,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.click('[role=dialog] button strong + small');
    await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
    assert.equal(await page.evaluate(()=>window.selectedFamily),expected);
+   const hint=await page.evaluate(()=>window.hint);
+   if(term==='john deere 5090gn') assert.deepEqual(hint,{brand:'John Deere',model:'5090GN'});
+   else if(term==='john deere baler') assert.deepEqual(hint,{brand:'John Deere',model:''});
+   else assert.equal(hint,undefined,'Do not reuse a previous model');
  }
  assert.deepEqual(errors,[]);console.log('PASS bilingual aliases, alphabetical browsing, categories, empty recovery, styled category keyboard controls, normalised search, original selection, mobile fit and Escape');
  }finally{await browser.close();}

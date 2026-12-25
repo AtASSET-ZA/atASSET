@@ -2,7 +2,7 @@
 .dialog { --share-ink: #153e32; --share-muted: #65776f; --share-line: #d9e5df; --share-surface: #fff; --share-soft: #f5f9f7; box-sizing: border-box; width: min(1120px, calc(var(--website-visible-width, 100vw) - 32px)); max-height: calc(var(--website-visible-height, 100dvh) - 32px); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--share-line); border-radius: 26px; background: var(--share-surface); color: var(--share-ink); box-shadow: 0 30px 90px #102b2945; font-family: Montserrat, Arial, sans-serif; }
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog *, .dialog *::before, .dialog *::after { box-sizing: border-box; }
-.dialog::backdrop { background: #152e3270; backdrop-filter: blur(8px); }
+.dialog::backdrop { background: rgb(4 20 15 / 76%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 20px 28px 16px; border-bottom: 1px solid var(--share-line); flex-shrink: 0; }
 .header h2 { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
 .header p { margin: 10px 0 0; font-size: 16px; line-height: 1.5; color: var(--share-muted); }
@@ -18,16 +18,19 @@
 .sectionHeading, .captionHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 18px; font-weight: 700; }
 .photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: 272px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8baa9a transparent; }
 .photos a { border: 1px solid var(--share-line); border-radius: 12px; overflow: hidden; background: var(--share-soft); height: 132px; }
-.photos img { width: 100%; height: 100%; object-fit: contain; }
+.photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .photos a:first-child { grid-column: auto; }
 .body textarea { width: 100%; min-height: 170px; flex: 1; padding: 18px; border: 1px solid var(--share-line); border-radius: 16px; background: var(--share-soft); color: inherit; font: inherit; font-size: 16px; font-weight: 500; line-height: 1.65; resize: none; scrollbar-width: thin; scrollbar-color: #8baa9a transparent; }
 .destinations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.destinations a { justify-content: flex-start; padding: 24px; min-height: 112px; border-color: #c9dbea; }
+.destinations a { flex-direction: column; padding: 24px; min-height: 180px; text-align: center;
+  --tone: #347bc4;
+  border-color: color-mix(in srgb, var(--tone) 60%, var(--share-surface));
+  background: linear-gradient(135deg, var(--share-surface), color-mix(in srgb, var(--tone) 12%, var(--share-surface))); }
 .options { display: grid; gap: 10px; }
 .options :is(a, button) { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 18px; padding: 14px 18px; min-height: 82px; border: 1px solid var(--share-line); border-radius: 18px; background: linear-gradient(150deg, var(--share-surface), var(--share-soft)); color: inherit; text-decoration: none; text-align: left; }
 .optionIcon { display: grid; place-items: center; width: 56px; height: 56px; flex-shrink: 0; border: 1px solid #c6dfd0; border-radius: 16px; background: #edf8f1; color: #287653; }
 .options > :nth-child(2) .optionIcon { background: #fff5e5; color: #a96c26; border-color: #f1d4aa; }
-.options > :nth-child(3) .optionIcon, .destinations .optionIcon { background: #edf4ff; color: #3268a6; border-color: #c9dcf5; }
+.options > :nth-child(3) .optionIcon { background: #edf4ff; color: #3268a6; border-color: #c9dcf5; }
 .optionCopy { display: grid; gap: 7px; min-width: 0; }
 .optionCopy strong { font-size: 19px; font-weight: 750; line-height: 1.3; }
 .dialog small { font-size: 14px; font-weight: 500; line-height: 1.5; color: var(--share-muted); }
@@ -79,4 +82,35 @@
 .dialog .download { background: #edf4ff; border-color: #c8dbf2; color: #2c6097; }
 :global(html[data-background='dark']) .dialog .download { background: #243b4d; border-color: #46637c; color: #c7e1ff; }
 
-.footer > .primary:only-child { margin-left: auto; }
+.dialog[data-channel='facebook'] .footer .primary { width: 100%; }
+.destinations a:first-child { --tone: #178361; }
+.destinations .optionIcon svg { width: 32px; height: 32px; }
+.destinations + small { text-align: center; }
+.destinations small, .destinations + small { font-size: 1rem; font-weight: 600; }
+.dialog[data-channel='facebook'] .header p { font-weight: 600; }
+.dialog[data-channel='facebook'] :is(.sectionHeading, .captionHeader) { min-height: 32px; }
+.dialog[data-channel='facebook'] textarea {
+  line-height: 1.45;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--share-surface) 92%, #178361);
+}
+.photos[data-count='4'], .photos[data-count='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.photos[data-count='1'] { grid-template-columns: 1fr; }
+.photos:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) {
+  flex: 1 0 272px;
+  min-height: 0;
+  max-height: 330px;
+  grid-auto-rows: minmax(0, 1fr);
+  height: 272px;
+  contain: size;
+}
+.photos:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) a { height: auto; min-height: 0; }
+
+.photoPanel > button, .captionPanel > button { margin-top: auto; }
+.dialog[data-channel='facebook'] .detailsGrid { min-height: 390px; }
+.photos[data-count='3'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.photos[data-count='3'] a:first-child { grid-row: span 2; }
+@media (max-width: 700px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog[data-channel='facebook'] textarea { min-height: 260px; }
+  :global(:where(html:not(:has([data-website-canvas])))) .destinations a { min-height: 132px; }
+}

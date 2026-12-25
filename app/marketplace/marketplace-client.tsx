@@ -3,6 +3,7 @@ import { browseListings, listingOrders, type ListingOrder } from '../../lib/mark
 import type { TypeAliases } from '../../lib/discovery-query';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
+import { marketplacePhoto } from '../../lib/marketplace-photo';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { marketplaceListingFacts } from '../../lib/marketplace-listing-facts';
 import StudioIcon from '../../components/StudioIcon';
@@ -234,6 +235,10 @@ const PROVINCE_CENTRES: Record<string, { lat: number; lon: number }> = {
   'western cape': { lat: -33.2278, lon: 21.8569 },
 };
 
+function CallIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H4a2 2 0 0 0-2 2 19 19 0 0 0 17 17 2 2 0 0 0 2-2v-3l-5-2-2 2a16 16 0 0 1-7-7l2-2-2-5ZM14 3a8 8 0 0 1 7 7m-7-3a4 4 0 0 1 3 3"/></svg>;
+}
+
 function IconSearch() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -441,20 +446,28 @@ function ListingImage({
   className,
   variant,
   alt,
+  priority = false,
+  original = false,
 }: {
   src?: string;
   listing: MarketplaceListing;
   className: string;
   variant: 'card' | 'modal' | 'share';
   alt: string;
+  priority?: boolean;
+  original?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
 
-  if (!src || failed || isFallbackMarketplaceImage(src)) {
+  if (!src || failed === src || isFallbackMarketplaceImage(src)) {
     return <ListingPlaceholder listing={listing} variant={variant} />;
   }
 
-  return <img src={src} alt={alt} className={className} onError={() => setFailed(true)} />;
+  const photo = original ? src : marketplacePhoto(src, variant === 'modal' ? 'gallery' : 'card');
+  return <img src={photo} alt={alt} className={className} decoding="async"
+    loading={priority || variant !== 'card' ? 'eager' : 'lazy'}
+    fetchPriority={priority || variant === 'modal' ? 'high' : 'auto'}
+    onError={() => setFailed(src)} />;
 }
 
 function PriceWithVat({
@@ -2460,6 +2473,22 @@ export default function MarketplaceClient({
     [activeListing],
   );
 
+  useEffect(() => {
+    if (activeImages.length < 2 || photoViewerOpen) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    const timer = window.setTimeout(() => {
+      const count = activeImages.length;
+      const neighbours = new Set([activeImages[(activeImageIndex + 1) % count], activeImages[(activeImageIndex + count - 1) % count]]);
+      for (const src of neighbours) {
+        const image = new Image();
+        image.fetchPriority = 'low';
+        image.src = marketplacePhoto(src, 'gallery');
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [activeImages, activeImageIndex, photoViewerOpen]);
+
   const shareUrl = useMemo(
     () => (shareListing ? buildListingShareUrl(shareListing) : ''),
     [shareListing],
@@ -3395,7 +3424,7 @@ export default function MarketplaceClient({
 
           {visibleListings.length > 0 ? (
             <div className={styles.listingGrid}>
-              {visibleListings.map((listing) => {
+              {visibleListings.map((listing, index) => {
                 const images = getListingImages(listing);
                 const facts = marketplaceListingFacts(listing);
 
@@ -3415,6 +3444,7 @@ export default function MarketplaceClient({
                         alt={listingDisplayTitle(listing)}
                         className={styles.cardImage}
                         variant="card"
+                        priority={index < 3}
                       />
                       {images.length > 1 ? <span className={styles.photoPill}>{images.length} photos</span> : null}
                       {listing.canManage && listing.sourceAssetId ? (
@@ -3523,28 +3553,26 @@ export default function MarketplaceClient({
             {!isSignedIn ? (
               <>
                 <div className={styles.createListingHeader}>
-                  <h2 id="create-listing-title">Create marketplace advert</h2>
-                  <p>
-                    Marketplace listings must be tied to a seller profile. You can browse listings as a guest, but you need
-                    an account before you can create or publish a listing.
-                  </p>
+                  <h2 id="create-listing-title">Create a listing</h2>
+                  <p>Sign in or create an account to list your asset.</p>
                 </div>
-
-                <div className={styles.createListingGuestPanel}>
-                  <strong>Seller information stays protected until account creation.</strong>
-                  <span>
-                    Create an account to publish from an atASSET valuation, or contact{' '}
-                    <span className={styles.marketplaceContactNoWrap}>{DEFAULT_MARKETPLACE_CONTACT_DISPLAY}</span>.
-                  </span>
-                </div>
-
-                <div className={styles.createListingActionRow}>
-                  <a href="/auth#signup" className={`${styles.createListingPrimaryAction} ${accountStyles.primaryButton}`}>
-                    Create account
+                <WholeRowGrid className={styles.createListingChoiceGrid}>
+                  <a href="/auth#signup" className={styles.createListingChoiceCard} data-tone="green">
+                    <span className={styles.createListingChoiceIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2zM19 8v6m-3-3h6"/></svg>
+                    </span>
+                    <span className={styles.createListingChoiceCopy}><strong>Create account</strong><small>New to atASSET?</small></span>
                   </a>
-                  <a href={`tel:${DEFAULT_MARKETPLACE_CONTACT_TEL}`} className={`${styles.createListingSecondaryAction} ${accountStyles.ghostButton}`}>
-                    Contact Kuyler
+                  <a href="/auth#login" className={styles.createListingChoiceCard} data-tone="blue">
+                    <span className={styles.createListingChoiceIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M11 6V3h10v18H11v-3M2 12h13m-5-5 5 5-5 5"/></svg>
+                    </span>
+                    <span className={styles.createListingChoiceCopy}><strong>Sign in</strong><small>Already have an account?</small></span>
                   </a>
+                </WholeRowGrid>
+                <div className={`${styles.createListingFooter} ${styles.guestFooter}`}>
+                  <button type="button" className={accountStyles.ghostButton} onClick={() => setCreateListingModalOpen(false)}>Keep browsing</button>
+                  <span>Need help? <a href={`tel:${DEFAULT_MARKETPLACE_CONTACT_TEL}`}><CallIcon />Contact Kuyler</a></span>
                 </div>
               </>
             ) : (
@@ -3630,7 +3658,7 @@ export default function MarketplaceClient({
                       onClick={() => setActiveImageIndex(index)}
                       aria-label={`Show photo ${index + 1}`}
                     >
-                      <img src={imageSrc} alt="" />
+                      <img src={marketplacePhoto(imageSrc, 'thumb')} loading="lazy" decoding="async" alt="" />
                     </button>
                   ))}
                 </div>
@@ -3665,9 +3693,9 @@ export default function MarketplaceClient({
                         <div className={styles.sellerButtons}>
                           {activeSellerWhatsAppHref && <MarketplaceWhatsAppAction compact href={activeSellerWhatsAppHref} sellerName={activeListing.sellerName} />}
                           {activeListing.sellerPhone && <a href={`tel:${activeListing.sellerPhone}`}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c0 10 8 18 18 18v-5l-5-2-2 2-6-6 2-2-2-5Z"/></svg>Call</a>}
+                            <CallIcon />Call</a>}
                           {activeListing.sellerEmail && <a href={`mailto:${activeListing.sellerEmail}`}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 5l10 8 10-8"/></svg>Email</a>}
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg>Email</a>}
                         </div>
                       ) : null}
                     </>
@@ -3777,6 +3805,7 @@ export default function MarketplaceClient({
               src={activeImages[activeImageIndex]}
               listing={activeListing}
               alt={`${listingDisplayTitle(activeListing)} enlarged photo ${activeImageIndex + 1}`}
+              original
               className={styles.marketplacePhotoViewerImage}
               variant="modal"
             />

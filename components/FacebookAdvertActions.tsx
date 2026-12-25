@@ -1,5 +1,7 @@
 'use client';
 
+import { marketplacePhoto } from '../lib/marketplace-photo';
+import { publicSiteUrl } from '../lib/public-site-url';
 import { assetDisplayFacts } from '../lib/asset-display-details';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,13 +14,21 @@ export function marketplaceShareCaption(listing: MarketplaceListing) {
   const price = new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 }).format(content.brand.vatLabel === 'vat-included' ? content.askingPriceExVat * 1.15 : content.askingPriceExVat);
   const vat = content.brand.vatLabel === 'vat-included' ? 'VAT included' : content.brand.vatLabel === 'no-vat' ? 'No VAT' : '+ VAT';
   const phone = content.sellerPhone?.trim();
-  const details = [content.year, content.usage, content.condition]
+  const year = content.year && !content.title.includes(content.year) ? content.year : '';
+  const details = [year, content.usage, content.condition]
     .filter(value => value && value.trim().toUpperCase() !== 'N/A');
   const locations = (content.location || '').split(',').map(value => value.trim()).filter(Boolean);
   const location = locations.filter((value, index) => locations.findIndex(other => other.toLowerCase() === value.toLowerCase()) === index).join(', ');
-  return [content.title, `${price} ${vat}`, details.join(' · '), location,
-    phone && !/^\+27\s*00\s*000\s*0000$/.test(phone) ? `Contact for more information: **${phone}**` : content.brand.email ? `Contact for more information: ${content.brand.email}` : null,
-  ].filter(Boolean).join('\n');
+  const contact = phone && !/^\+27\s*00\s*000\s*0000$/.test(phone)
+    ? `Call or WhatsApp${content.sellerName ? ' ' + content.sellerName : ''} on ${phone}`
+    : content.brand.email;
+  const link = listing.id && publicSiteUrl('/marketplace/browse?listing=' + encodeURIComponent(listing.id));
+  return [
+    `${content.title}\n${price} ${vat}`,
+    [details.join(' · '), location].filter(Boolean).join('\n'),
+    contact,
+    link && `View listing on atASSET\n${link}`,
+  ].filter(Boolean).join('\n\n');
 }
 
 function Icon({ kind }: { kind: 'download' | 'copy' | 'marketplace' | 'groups' | 'link' | 'photo' | 'details' | 'share' | 'chat' }) {
@@ -58,7 +68,7 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
 
   async function copyCaption() {
     try { await navigator.clipboard.writeText(caption); onAdvertUsed?.(); setFeedback('Caption copied. Paste it into your post.'); }
-    catch { ref.current?.querySelector('textarea')?.select(); setFeedback('Select and copy the caption below.'); }
+    catch { ref.current?.querySelector('textarea')?.select(); setFeedback('Select and copy the caption manually.'); }
   }
   async function downloadPhotos() {
     setBusy(true);
@@ -113,8 +123,8 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
   }
   const details = assetDisplayFacts({yearModel: asset.year, usage: asset.usage, condition: asset.condition});
   const canShareFiles = files.length > 0 && typeof navigator.canShare === 'function' && navigator.canShare({ files });
-  return createPortal(<dialog ref={ref} className={styles.dialog} aria-labelledby="facebook-share-title" onCancel={onClose} onKeyDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-    <header className={styles.header}><div><h2 id="facebook-share-title">{isWhatsApp ? 'Share on WhatsApp' : 'Share on Facebook'}</h2><div className={styles.assetHeading}><strong>{asset.title}</strong>{details.length > 0 && <p>{details.map(fact => <span key={fact.key}>{fact.label}: {fact.value}</span>)}</p>}</div></div><button type="button" className={styles.close} data-modal-close="true" aria-label="Close sharing" onClick={onClose}>×</button></header>
+  return createPortal(<dialog ref={ref} className={styles.dialog} data-channel={isWhatsApp ? 'whatsapp' : 'facebook'} aria-labelledby="facebook-share-title" onCancel={onClose} onKeyDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+    <header className={styles.header}><div><h2 id="facebook-share-title">{isWhatsApp ? 'Share on WhatsApp' : 'Share on Facebook'}</h2>{isWhatsApp ? <div className={styles.assetHeading}><strong>{asset.title}</strong>{details.length > 0 && <p>{details.map(fact => <span key={fact.key}>{fact.label}: {fact.value}</span>)}</p>}</div> : step === 2 && <p>Where would you like to post?</p>}</div><button type="button" className={styles.close} data-modal-close="true" aria-label="Close sharing" onClick={onClose}>×</button></header>
     <div className={styles.body}>
       {isWhatsApp && mode && <div className={styles.stageLabel}><Icon kind={mode === 'ad' ? 'photo' : 'details'} /><span>{mode === 'ad' ? 'Send Ad' : 'Send Marketplace Ad Details'}</span></div>}
       {isWhatsApp && !mode ? <div className={styles.options}>
@@ -123,15 +133,16 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
         <button type="button" onClick={() => void prepareFiles('details')}><span className={styles.optionIcon}><Icon kind="details" /></span><span className={styles.optionCopy}><strong>Send Marketplace Ad Details</strong><small>Share the photos and Facebook caption.</small></span></button>
       </div> : null}
       {((!isWhatsApp && step === 1) || mode === 'details') && <div className={styles.detailsGrid}>
-      <section className={styles.photoPanel} aria-label="Advert photos"><div className={styles.sectionHeading}><span><Icon kind="photo" />Photos</span> <small>{photos.length} available</small></div><div className={styles.photos}>{photos.map((src, index) => <a key={src} href={src} target="_blank" rel="noopener noreferrer" aria-label={`Open photo ${index + 1} to save`}><img src={src} alt={`Advert photo ${index + 1}`} /></a>)}</div>
+      <section className={styles.photoPanel} aria-label="Advert photos"><div className={styles.sectionHeading}><span><Icon kind="photo" />Photos</span> <small>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</small></div><div className={styles.photos} data-count={photos.length}>{photos.map((src, index) => <a key={src} href={src} target="_blank" rel="noopener noreferrer" aria-label={`Open photo ${index + 1} to save`}><img src={marketplacePhoto(src, 'card')} decoding="async" loading="lazy" alt={`Advert photo ${index + 1}`} /></a>)}</div>
       {!isWhatsApp && <button type="button" className={styles.download} disabled={busy || !photos.length} onClick={() => void downloadPhotos()}><Icon kind="download" />{busy ? 'Downloading…' : photos.length ? 'Download photos' : 'No photos available'}</button>}
-      </section><section className={styles.captionPanel}><div className={styles.captionHeader}><label htmlFor="facebook-advert-caption"><Icon kind="details" />Caption</label><button type="button" onClick={() => void copyCaption()}><Icon kind="copy" />Copy caption</button></div>
+      </section><section className={styles.captionPanel}><div className={styles.captionHeader}><label htmlFor="facebook-advert-caption"><Icon kind="details" />Caption</label></div>
       <textarea id="facebook-advert-caption" value={caption} onChange={event => setCaption(event.target.value)} rows={5} />
+      <button className={styles.download} type="button" onClick={() => void copyCaption()}><Icon kind="copy" />Copy caption</button>
       </section></div>}
 
       {!isWhatsApp && step === 2 && <>
-        <div className={styles.destinations}><a href="https://www.facebook.com/marketplace/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="marketplace" /></span><span className={styles.optionCopy}><strong>Marketplace</strong><small>Create a listing</small></span></a><a href="https://www.facebook.com/groups/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="groups" /></span><span className={styles.optionCopy}><strong>Groups</strong><small>Post to your groups</small></span></a></div>
-        <small>Upload your photos and paste your caption on Facebook.</small>
+        <div className={styles.destinations}><a href="https://www.facebook.com/marketplace/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="marketplace" /></span><span className={styles.optionCopy}><strong>Facebook Marketplace</strong><small>Create a listing</small></span></a><a href="https://www.facebook.com/groups/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="groups" /></span><span className={styles.optionCopy}><strong>Facebook Groups</strong><small>Post in a group</small></span></a></div>
+        <small>On Facebook, upload your photos and paste your caption.</small>
 
       </>}
       {isWhatsApp && mode && <>
@@ -149,7 +160,7 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
     </div>
     {(!isWhatsApp || mode) && <footer className={styles.footer}>
       {(!isWhatsApp && step === 2) || mode ? <button type="button" disabled={busy} onClick={() => { if (isWhatsApp) { setMode(null); setFiles([]); } else setStep(1); setFeedback(''); }}>Back</button> : null}
-      {!isWhatsApp && step === 1 && <button type="button" className={styles.primary} onClick={() => { setStep(2); setFeedback(''); }}>Choose destination</button>}
+      {!isWhatsApp && step === 1 && <button type="button" disabled={busy} className={styles.primary} onClick={() => { setStep(2); setFeedback(''); }}>Choose destination</button>}
     </footer>}
   </dialog>, document.body);
 }

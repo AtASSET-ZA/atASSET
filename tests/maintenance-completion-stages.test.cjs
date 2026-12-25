@@ -57,7 +57,10 @@ test('only selected problems need a description', () => {
   const findings = new Map([['Oil', {result:'problem',problem:'  '}]]);
   const draft = {mode:'checked', selectedItems:['Oil'], findings};
   assert.match(check(1,draft), /Describe each problem/);
+  assert.match(check(1,{...draft,selectedItems:['Lights']}), /Choose All good or Problem found/);
+  findings.set('Lights',{result:'good'});
   assert.equal(check(1,{...draft,selectedItems:['Lights']}),'');
+  assert.match(check(1,{...draft,selectedItems:['Lights'],ownItem:'Hose'}), /extra check/);
   findings.set('Oil',{result:'problem',problem:'Oil leaking'});
   assert.equal(check(1,draft),'');
   findings.set('Oil',{result:'good'});

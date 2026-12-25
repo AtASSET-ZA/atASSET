@@ -1893,8 +1893,11 @@ export async function recordDealerStandaloneMaintenance(input: {
       completedBy: input.completion.completedBy,
     },
     { before: async client => {
-      const access = await client.query(`SELECT id,can_update_usage FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
+      const access = await client.query(`SELECT id,can_update_usage,can_add_photos FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
       if (!access.rows.length) throw new Error('MAINTENANCE_ADD_PERMISSION_REQUIRED');
+      if(!access.rows[0].can_add_photos && Array.isArray(input.completion.maintenanceWork) &&
+        (await import('./maintenance-evidence')).includesEvidence(input.completion.maintenanceWork))
+        throw new Error('Photo permission required.');
       if (input.completion.completedUsage!=null && asset.ownerUserId!==input.dealerUserId && !access.rows[0].can_update_usage)
         throw Error('MAINTENANCE_USAGE_PERMISSION_REQUIRED');
       await setAssetHistoryActor(client,input.dealerUserId,typeof input.completion.completedBy === 'string' ? input.completion.completedBy : 'Dealer or Supplier','Dealer or Supplier maintenance');
@@ -2013,8 +2016,11 @@ export async function completeDealerTrackedMaintenance(input: {
         if (input.catchUp !== undefined) await (await import('./business-credits')).spendBusinessCredit(client,input.dealerUserId,'Completed maintenance','maintenance:'+done.id);
       },
       before: async client => {
-      const access = await client.query(`SELECT id,can_create_maintenance_schedules,can_update_usage FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
+      const access = await client.query(`SELECT id,can_create_maintenance_schedules,can_update_usage,can_add_photos FROM dealer_maintenance_access WHERE id=$1::uuid AND dealer_user_id=$2 AND owner_user_id=$3 AND asset_register_item_id=$4::uuid AND is_active=true AND can_add_maintenance=true FOR SHARE`, [input.accessId, input.dealerUserId, asset.ownerUserId, asset.assetId]);
       if (!access.rows.length) throw new Error('MAINTENANCE_ADD_PERMISSION_REQUIRED');
+      if(!access.rows[0].can_add_photos && Array.isArray(input.completion.maintenanceWork) &&
+        (await import('./maintenance-evidence')).includesEvidence(input.completion.maintenanceWork))
+        throw new Error('Photo permission required.');
       if ((input.completion.completedUsage!=null || (input.catchUp!==undefined && openRecord.triggerType==='usage')) && asset.ownerUserId!==input.dealerUserId && !access.rows[0].can_update_usage)
         throw Error('MAINTENANCE_USAGE_PERMISSION_REQUIRED');
       if ((input.completion.continueSchedule === false || input.catchUp!==undefined) && !access.rows[0].can_create_maintenance_schedules)

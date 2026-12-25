@@ -46,6 +46,10 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
                 throw e;
         }
         const extras: Record<string, Awaited<ReturnType<typeof contributionScope>> | null> = {};
+        if(action==='maintenance' && maintenance){
+            try { extras.addPhotos=await contributionScope(target,'addPhotos'); }
+            catch(e){if(!(e instanceof ExternalLeadAccessError))throw e;}
+        }
         if(action==='details'||action==='history') for(const permission of ['serialNumber','replacementPrice','addPhotos','suggestValue','addCosts','loggedProblems',...(action==='history' ? ['maintenanceReports','costOfOwnership'] as const : [])] as const) {
             try { extras[permission]=await contributionScope(target,permission); } catch(e) { if(!(e instanceof ExternalLeadAccessError)) throw e; }
         }
@@ -92,6 +96,10 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
             if (action==='maintenance' && selection && !selection.update.includes('usage')) shared.usageMetric='none';
             return businessJson({ asset:shared, permissions: {...Object.fromEntries(fields.map((f, i) => [f, Boolean(scopes[i])])), updateDetails: Boolean(detailsScope), addPhotos: Boolean(extras.addPhotos), serialNumber:Boolean(extras.serialNumber), replacementPrice:Boolean(extras.replacementPrice), addDocuments:canAddDocuments, suggestValue:Boolean(extras.suggestValue), owner:scope.user.id===scope.ownerId} });
         }
+        if(action==='maintenance' && request.nextUrl?.searchParams.get('evidence')==='1'){
+            if(!extras.addPhotos)throw new ExternalLeadAccessError('Photo permission required.',403);
+            return await (await import('./maintenance-evidence')).findingPhotos(request,scope.user.id,scope.ownerId);
+        }
         await limitBusinessAction(`shared-work:${scope.user.id}`, 30);
         const body = await businessBody(request), id = String(body.requestId || body.clientEventId || '');
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
@@ -110,6 +118,8 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
             if (body.completedUsage != null && scope.permissionSelection && !scope.permissionSelection.update.includes('usage'))
                 throw new ExternalLeadAccessError('Usage update permission required.',403);
             const completion = { completedAt: date, completedUsage: body.completedUsage, completedNotes: body.completedNotes, completedBy: body.completedBy, maintenanceWork: body.maintenanceWork };
+            const photos=Array.isArray(body.maintenanceWork) && (await import('./maintenance-evidence')).includesEvidence(body.maintenanceWork);
+            if(photos&&!extras.addPhotos)throw new ExternalLeadAccessError('Photo permission required.',403);
             const scheduledId=String(body.maintenanceId || '');
             const scheduleView=await (async()=>{
                 if(!scheduledId || !('token' in target))return null;
@@ -125,6 +135,7 @@ export async function sharedAssetWork(request: NextRequest, target: Contribution
             })();
             const guard: import('./asset-maintenance').AssetMaintenanceCompletionGuard = { before: async (client) => {
                     await scope.lock(client);
+                    if(photos)await extras.addPhotos!.lock(client);
                     if (scheduledId) {
                         if (scheduleView) {
                             await (await import('./live-shared-asset-access')).lockLiveSharedAsset(client,scheduleView);

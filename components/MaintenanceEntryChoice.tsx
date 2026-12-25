@@ -45,6 +45,12 @@ type Props = {
   onUpcoming?: () => void;
 } | {
   step: 'type';
+  existing?: (type:'service'|'checkup') => {
+    summary: string;
+    edit?: () => void;
+    complete?: () => void;
+    review?: () => void;
+  } | undefined;
   scheduledTypes?: readonly ('service' | 'checkup')[];
   timing: 'done' | 'upcoming';
   onType: (type: 'service' | 'checkup') => void;
@@ -52,6 +58,7 @@ type Props = {
 
 /** One entry chooser for owner maintenance, leads and shared links. */
 export default function MaintenanceEntryChoice(props: Props) {
+  const [viewing,setViewing] = useState<'service'|'checkup'>();
   const titleId = useId();
   const [transitioning, setTransitioning] = useState(false);
   const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,6 +93,17 @@ export default function MaintenanceEntryChoice(props: Props) {
   const scheduled = props.step === 'type' && props.timing === 'upcoming' ? props.scheduledTypes : undefined;
   const serviceOpen = scheduled?.includes('service');
   const checkupOpen = scheduled?.includes('checkup');
+  const existing = props.step==='type' ? props.existing : undefined;
+  const current = viewing && existing?.(viewing);
+  if (current) return <MaintenanceEntryChoice step="review" busy={false} title={'Scheduled '+viewing}
+    assetTitle={props.assetTitle} assetDetails={props.assetDetails} onClose={close}
+    footer={<><button type="button" className={styles.secondaryButton} onClick={()=>{setTransitioning(false);setViewing(undefined)}}>Back</button>
+      <button type="button" className={maintenanceStyles.cancelAction} onClick={close}>Cancel</button></>}
+    choices={[
+      ...(current.review ? [{tone:'blue' as const,label:'Review schedule',description:'Review missed intervals before recording work.',icon:<CostDetailIcon kind="calendarPlus"/>,onClick:current.review}] : []),
+      ...(current.complete ? [{tone:'green' as const,label:'Record completed work',description:'Complete this scheduled '+viewing+'.',icon:<CostDetailIcon kind="clipboardCheck"/>,onClick:current.complete}] : []),
+      ...(current.edit ? [{tone:'blue' as const,label:'Edit schedule',description:'Review dates, reminders and assignment.',icon:<CostDetailIcon kind="calendarPlus"/>,onClick:current.edit}] : [])
+    ]}><p style={{textAlign:'center',fontWeight:600}}>{current.summary}</p></MaintenanceEntryChoice>;
   const choices = props.step === 'review' ? props.choices : props.step === 'source' ? [
     { tone: 'green', label: 'My own assets', description: 'Choose from my asset register.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 21V7l10-5 10 5v14h-4V10H6v11H2Zm6-8h8m-8 4h8m-8 4h8"/></svg>, onClick: () => props.onSource('own') },
     { tone: 'blue', label: 'Shared assets', description: 'Assets shared individually.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5M8 13l8 5"/></svg>, onClick: () => props.onSource('shared') },
@@ -97,8 +115,8 @@ export default function MaintenanceEntryChoice(props: Props) {
     { tone: 'green', label: 'Record completed work', description: 'Log a past service, repair or check.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDone },
     { tone: 'blue', label: 'Schedule maintenance', description: props.onUpcoming ? 'Plan upcoming work and set reminders.' : 'Scheduling access has not been shared.', icon: <CostDetailIcon kind="calendarPlus" />, onClick: props.onUpcoming },
   ] : [
-    { tone: 'amber', label: 'Service or repair', description: serviceOpen ? 'Already scheduled. Edit or complete the open service.' : 'Service the asset or fix a fault.', icon: <CostDetailIcon kind="maintenance" />, onClick: serviceOpen ? undefined : () => props.onType('service') },
-    { tone: 'purple', label: 'Checkup', description: checkupOpen ? 'Already scheduled. Edit or complete the open checkup.' : 'Inspect the asset and assess its condition.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: checkupOpen ? undefined : () => props.onType('checkup') },
+    { tone: 'amber', label: 'Service or repair', description: serviceOpen ? existing?.('service') ? 'View existing schedule' : 'Already scheduled. Open the service in Maintenance.' : 'Service the asset or fix a fault.', icon: <CostDetailIcon kind="maintenance" />, onClick: serviceOpen ? existing?.('service') ? () => setViewing('service') : undefined : () => props.onType('service') },
+    { tone: 'purple', label: 'Checkup', description: checkupOpen ? existing?.('checkup') ? 'View existing schedule' : 'Already scheduled. Open the checkup in Maintenance.' : 'Inspect the asset and assess its condition.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: checkupOpen ? existing?.('checkup') ? () => setViewing('checkup') : undefined : () => props.onType('checkup') },
   ];
   return <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={{ zIndex: 26000 }} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
     <section data-maintenance-sources={props.step === 'source' || undefined} className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>

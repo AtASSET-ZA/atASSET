@@ -16,3 +16,37 @@ export function availableLimits(
     days: days ? values.days : '', hours: hours ? values.hours : '', km: km ? values.km : '',
   }};
 }
+
+type JobDetails={
+  maintenanceType:string; title:string; status:string; assignedName:string;
+  completedBy:string; completedNotes:string;
+};
+export function workKind(job:JobDetails){
+  if(job.maintenanceType==='checkup')return 'checkup';
+  if(job.status!=='done')return 'service';
+  const marker=(job.completedNotes||'').trim().split(/\r?\n/)[0];
+  if(/^serviced$/i.test(marker))return 'service';
+  return /^repaired$/i.test(marker)||/^repair details:/im.test(job.completedNotes)||/\brepair(ed)?\b/i.test(job.title)
+    ? 'repair' : 'service';
+}
+export function technician(job:JobDetails){
+  const name=job.status==='done' ? job.completedNotes?.match(/^Mechanic:[ \t]*(.+)$/im)?.[1] || job.completedBy : job.assignedName;
+  return name?.split(' · Dealer or Supplier entry by ')[0].trim() || '';
+}
+export function completionFields(notes:string){
+  const labels:Record<string,string>={
+    'checked items':'Checks performed','work done':'Work completed','company':'Workshop',
+    'mechanic':'Technician','repair details':'Repair details','notes/problems':'Notes and problems'
+  };
+  const rows:{label:string;value:string}[]=[];
+  for(const line of completionText(notes).split(/\r?\n/).map(v=>v.trim()).filter(Boolean)){
+    const match=line.match(/^([^:]+):\s*(.+)$/);
+    const key=match?.[1].toLowerCase();
+    if(key && match && Object.hasOwn(labels,key)) {
+      const issue=match[2].startsWith('Problem found — ');
+      rows.push({label:issue?'Problem identified':labels[key],value:issue?match[2].slice(16):match[2]});
+    } else if(line.startsWith('Problem found — '))rows.push({label:'Problem identified',value:line.slice(16)});
+    else if(!/^(Serviced|Checked|Repaired)$/i.test(line))rows.push({label:'Notes',value:line});
+  }
+  return rows.length?rows:notes.trim()?[{label:'Work',value:notes}]:[];
+}

@@ -38,9 +38,14 @@ export function scopedOperationalFields<T extends object>(source:T, selection?:P
 export function scopedMaintenanceRecord<T extends object>(record:T,selection?:PermissionSelection):T {
   const shared=scopedOperationalFields(record,selection);
   if (!selection) return shared;
+  const service=record as {maintenanceWork?:MaintenanceWorkSnapshot[]; completedNotes?:string;note?:string};
+  if (!selection.view.includes('photos') && Array.isArray(service.maintenanceWork)){
+    Object.assign(shared,{maintenanceWork:service.maintenanceWork.map(group=>({
+      ...group,items:group.items.map(item=>({...item,photos:undefined})),
+    }))});
+  }
   if (!selection.view.includes('parts')) {
-    const service=record as {maintenanceWork?:MaintenanceWorkSnapshot[]; completedNotes?:string;note?:string};
-    const work=service.maintenanceWork;
+    const work=(shared as typeof service).maintenanceWork;
     if (Array.isArray(work)) {
       Object.assign(shared,{maintenanceWork:work.map(group=>({
         ...group,items:group.items.map(item=>({...item,parts:undefined})),

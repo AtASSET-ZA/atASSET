@@ -54,6 +54,14 @@ export async function POST(request: Request, { params }: { params: { accessId: s
     return NextResponse.json({ ok: false, error: 'Dealer or Supplier maintenance access is not available.' }, { status: 403 });
   }
 
+  if(new URL(request.url).searchParams.get('evidence')==='1'){
+    const asset=await getDealerTrackedAsset(session.user.id,params.accessId);
+    if(!asset?.permissions.canAddMaintenance || !asset.permissions.canAddPhotos)
+      return NextResponse.json({error:'Maintenance and photo permissions are required.'},{status:403});
+    try{
+      return await (await import('../../../../../lib/maintenance-evidence')).findingPhotos(request,session.user.id,asset.ownerUserId);
+    }catch{return NextResponse.json({error:'Unable to attach photos. Choose up to three JPG, PNG or WEBP images under 5 MB each.'},{status:400});}
+  }
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;

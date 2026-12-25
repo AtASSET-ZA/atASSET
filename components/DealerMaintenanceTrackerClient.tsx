@@ -1,4 +1,7 @@
 'use client';
+import WorkshopJobPanel from './WorkshopJobPanel';
+import {plannedDay,weekRange} from '../lib/workshop-job';
+import {seasonalCountdown} from '../lib/average-usage-math';
 import {DealerForecast} from './asset-register/UsageForecast';
 import AssetPhotoNotice from './asset-register/AssetPhotoNotice';
 import SingleAssetPicker from './SingleAssetPicker';
@@ -273,11 +276,12 @@ function remainingLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: 
   if (record.triggerType === 'date' || record.dateLeads) {
     if (!record.dueDate) return 'Not set';
     const days = record.daysUntilDue ?? Math.ceil((new Date(`${record.dueDate}T00:00:00`).getTime() - Date.now()) / 86_400_000);
-    if (days < 0) return `${Math.abs(days)} days overdue`;
+    if (days < 0) return days===-1?'1 day overdue':`${Math.abs(days)} days overdue`;
     if (days === 0) return 'Due today';
     return `${days} ${days===1?'day':'days'} remaining`;
   }
   if (record.remainingUsage === null) return record.dueUsage == null ? 'Usage not shared' : 'Usage needed';
+  if (record.remainingUsage === 0) return 'Due now';
   if (record.remainingUsage < 0) return `${formatUsage(Math.abs(record.remainingUsage), record.usageMetric || fallbackMetric)} overdue`;
   return formatUsage(record.remainingUsage, record.usageMetric || fallbackMetric) + ' remaining';
 }
@@ -320,8 +324,9 @@ function assetMatchesProximityFilters(
   if (dayLimit === null && hourLimit === null && kilometreLimit === null) return true;
 
   return asset.openMaintenanceRecords.some((record) => {
-    if (record.dueDate && dayLimit !== null) {
-      const remainingDays = daysUntilMaintenance(record.dueDate);
+    const date=plannedDay(record);
+    if (date && dayLimit !== null) {
+      const remainingDays = daysUntilMaintenance(date);
       if (remainingDays !== null && remainingDays <= dayLimit) return true;
     }
     if (record.triggerType === 'date') return false;
@@ -819,6 +824,10 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       .sort((left, right) => {
         const priority = trackerCardPriority(left) - trackerCardPriority(right);
         if (priority) return priority;
+        if(left.status!=='done'){
+          const day=(plannedDay(left.nextMaintenance)||'9999-12-31').localeCompare(plannedDay(right.nextMaintenance)||'9999-12-31');
+          if(day)return day;
+        }
         const assetTitle = left.assetTitle.localeCompare(right.assetTitle);
         if (assetTitle) return assetTitle;
         return trackerCardTime(right) - trackerCardTime(left);
@@ -843,7 +852,13 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     ));
   }, [maintenanceCards]);
 
+  const [week,setWeek]=useState<number|null>(null);
+  const [start,end]=weekRange(week??0);
   const filteredCards = useMemo(() => maintenanceCards.filter((asset) => {
+    if(week!==null){
+      const date=plannedDay(asset.nextMaintenance);
+      if(!date || date<start || date>end || asset.status==='done')return false;
+    }
     if (!matchesSearch(asset, search)) return false;
     if (ownerFilter !== 'all' && asset.ownerUserId !== ownerFilter) return false;
     if (statusFilter === 'attention' && !needsAttention(asset.status)) return false;
@@ -852,7 +867,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     if (statusFilter === 'done' && asset.status !== 'done') return false;
     if (!assetMatchesProximityFilters(asset, proximityFilters)) return false;
     return true;
-  }), [maintenanceCards, ownerFilter, proximityFilters, search, statusFilter]);
+  }), [maintenanceCards, ownerFilter, proximityFilters, search, statusFilter,week,start,end]);
 
   const attentionCount = maintenanceCards.filter((asset) => needsAttention(asset.status)).length;
   const doneCount = maintenanceCards.filter((asset) => asset.status === 'done').length;
@@ -1330,6 +1345,14 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
             </button>
           </section>
 
+          <div className={owner.rowActions} style={{flexWrap:'wrap',marginBlock:'0.75rem'}}>
+            <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week===null?0:null)}>{week===null?'Weekly workload':'All dates'}</button>
+            {week!==null && <>
+              <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week-1)}>Previous week</button>
+              <strong aria-live="polite">{formatDate(start)} – {formatDate(end)} · {filteredCards.length} booked or due</strong>
+              <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week+1)}>Next week</button>
+            </>}
+          </div>
           {!filteredCards.length ? <div className={`${assetStyles.emptyState} ${workspaceStyles.emptyState}`}>{assets.length ? 'No maintenance cards match this search or filter.' : 'No tracked assets yet. Assets appear here after an owner or Manager enables dealer or supplier maintenance tracking.'}</div> : null}
 
           <div className={leadStyles.leadStack}>
@@ -1417,6 +1440,14 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       </div>
                     </div>
                   </div>
+                  {record && !isCompletedCard && <>
+                    {record.estimatedDueDate && <p className={owner.ledgerMeta}>{seasonalCountdown(record.maintenanceType,record.estimatedDueDate)} · {formatDate(record.estimatedDueDate)}
+                      {record.seasonalBasis?.map(s=>' · '+s.name+' season').join('')}</p>}
+                    {record.readingWarning && <p className={owner.ledgerMeta}>{record.readingWarning}</p>}
+                    {record.job && <strong>{record.job.status}{record.job.date?' · '+formatDate(record.job.date):''}{record.job.problem?' · '+(record.job.decision||'Approval pending'):''}</strong>}
+                    {isOpen && record.job && <WorkshopJobPanel key={record.job.version} job={record.job} id={record.id} access={asset.accessId} refresh={refreshSharedWork}/>}
+                    {isOpen && record.brief?.instructions && <p className={owner.ledgerMeta}>Workshop instructions · {record.brief.instructions}</p>}
+                  </>}
                   {isOpen && <section className={owner.ledgerDetails} aria-label="Maintenance details">
                     <h3>Maintenance details</h3>
                     <div className={owner.ledgerDetailsGrid}>

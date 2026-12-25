@@ -50,10 +50,13 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
  };
  const canUpdateUsage=canComplete && await meterPermission(writeAccess?.permissionSelection);
  if(request.method==='GET'){
-  if(request.nextUrl.searchParams.get('checklist')==='1'){if(!canComplete)return businessJson({error:'Completion permission is required.'},403);return businessJson({items:await listAssetChecklistItems(record.userId,record.assetId)});}
+  const {approvedChecklist,readBrief}=await import('../../../../lib/workshop-brief');
+  if(request.nextUrl.searchParams.get('checklist')==='1'){if(!canComplete)return businessJson({error:'Completion permission is required.'},403);return businessJson({items:owner?await listAssetChecklistItems(record.userId,record.assetId):await approvedChecklist(record)});}
   const scheduler=(await getDb().query('SELECT name,email FROM "user" WHERE id=$1',[source?.scheduler_id||record.userId])).rows[0];
   // Only maintenance fields required by the shared completion UI leave this endpoint.
   const {assetValue, ...visible}=scopedMaintenanceRecord(record,readAccess.permissionSelection);
+  visible.brief=await readBrief(record);
+  if(!owner)visible.notes='';
   // Previous work can include part numbers in both free text and snapshots.
   if(readAccess.permissionSelection){
     visible.completedNotes='';

@@ -61,6 +61,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ ok: false, error: 'Invalid maintenance payload.' }, { status: 400 });
   }
 
+  if(body && 'action' in body && body.action==='workshopReply'){
+    const {isTrustedRequestOrigin}=await import('../../../../lib/trusted-request-origin');
+    if(!isTrustedRequestOrigin(request.headers.get('origin'),new URL(request.url).origin))return NextResponse.json({ok:false},{status:403});
+    const {workshopReply}=await import('../../../../lib/workshop-response');
+    const ok=await workshopReply(userId,maintenanceId,{...body});
+    return NextResponse.json({ok},{status:ok?200:409});
+  }
   try {
     const record = await updateAssetMaintenanceRecord(userId, maintenanceId, body, { ...maintenanceEntryDebit(userId,true), ownerRouting: true });
     const data = await listAssetMaintenanceData(userId, {}, { ownerRouting: true });

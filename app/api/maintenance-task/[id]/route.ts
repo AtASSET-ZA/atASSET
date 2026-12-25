@@ -112,12 +112,13 @@ async function handle(request:NextRequest,{params:{id}}:{params:{id:string}}){
    }
    return businessJson({pin:enabled,error:enabled?'Use a valid PIN or log in.':'Log in to continue.'},401);
   }
-  if(checklist)return businessJson({items:[]});
+  const {approvedChecklist,readBrief}=await import('../../../../lib/workshop-brief');
+  if(checklist)return businessJson({items:await approvedChecklist(record)});
   if(!post){
    const {assetTitle,assetMeta,assetKind,assetCategoryLabel,maintenanceType,triggerType,usageMetric,assetUsageMetric,
     currentUsage,dueUsage,dueDate,calendarLimit,readingWarning,status,title,computedStatusLabel}=record;
    return businessJson({canComplete:true,canUpdateUsage:true,forecastDate:await reminderForecastDate(record),
-    record:{id,assetId:id,assetTitle,assetMeta,assetKind,computedStatus:record.computedStatus,dateLeads:record.dateLeads,
+    record:{id,assetId:id,brief:await readBrief(record),assetTitle,assetMeta,assetKind,computedStatus:record.computedStatus,dateLeads:record.dateLeads,
     assetCategoryLabel,maintenanceType,triggerType,usageMetric,assetUsageMetric,currentUsage,dueUsage,dueDate,calendarLimit,readingWarning,status,title,computedStatusLabel}});
   }
   const {completedAt,completedUsage,completedNotes,completedBy,maintenanceWork}=await businessBody(request);

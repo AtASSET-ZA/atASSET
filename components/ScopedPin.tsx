@@ -34,22 +34,23 @@ export function PinIcon() {
 }
 
 export function TemporaryPinChoice({
-  maintenanceType, pin, choose,
+  maintenanceType, pin, choose, external,
 }: {
   maintenanceType: "service" | "checkup";
+  external?:boolean;
   pin?: string;
   choose: (value: string) => void;
 }) {
   return (
     <div className={manager.manager}>
-      <strong id="schedule-choice-question">Add a temporary PIN?</strong>
+      <strong id="schedule-choice-question">{external?'What can the workshop do?':'Add a temporary PIN?'}</strong>
       <small>Give someone access to this {maintenanceType} without sharing your general or asset PIN.</small>
       <WholeRowGrid className={`${maintenance.maintenanceChoiceGrid} ${maintenance.maintenanceOptions}`}
         role="group" aria-labelledby="schedule-choice-question">
         <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
           data-tone="blue" onClick={() => choose(pin || generatePin())}>
           <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`}><PinIcon /></span>
-          <strong>Yes, add a PIN</strong>
+          <strong>{external?'Allow completion':'Yes, add a PIN'}</strong>
           <small>Create a PIN for this {maintenanceType} only.</small>
         </button>
         <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
@@ -59,7 +60,7 @@ export function TemporaryPinChoice({
               <path d="M4 12h16m-7-7 7 7-7 7"/>
             </svg>
           </span>
-          <strong>No, continue</strong>
+          <strong>{external?'Reminder only':'No, continue'}</strong>
           <small>Keep existing access unchanged.</small>
         </button>
       </WholeRowGrid>

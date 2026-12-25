@@ -897,10 +897,32 @@ async function listFuelNotifications(userId: string): Promise<HeaderNotification
   }
 }
 
+async function workshopNotifications(ownerId:string):Promise<HeaderNotificationItem[]>{
+  try{
+    const {ensureAssetMaintenanceTables}=await import('./asset-maintenance');
+    await ensureAssetMaintenanceTables();
+    const {rows}=await getDb().query(`SELECT r.record_id,r.asset_id,r.workshop_job AS job,m.title,m.assigned_name,m.maintenance_type
+      FROM maintenance_schedule_routes r JOIN asset_maintenance_records m ON m.id=r.record_id AND m.user_id=r.owner_id
+      JOIN asset_register_items a ON a.id=r.asset_id AND a.user_id=r.owner_id
+      WHERE r.owner_id=$1 AND r.workshop_job IS NOT NULL AND m.status='upcoming'
+      AND coalesce(to_jsonb(a)->>'lifecycle_state','active')='active'
+      ORDER BY r.workshop_job->>'changed' DESC LIMIT 50`,[ownerId]);
+    return rows.map(({record_id,asset_id,job,title,assigned_name,maintenance_type})=>{
+      const pending=job.problem&&!job.decision;
+      const date=job.date?new Date(job.date).toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'UTC'}):'';
+      return {id:'workshop:'+record_id+':'+job.version,category:'maintenance',tone:pending||job.status==='Declined'?'warning':'info',
+        title:pending?'Workshop needs your approval':(maintenance_type==='checkup'?'Checkup':'Service')+' '+job.status.toLowerCase()+(date?' for '+date:''),
+        body:[assigned_name,title,pending?job.problem:''].filter(Boolean).join(' · '),href:'/maintenance?assetId='+asset_id+'&maintenanceId='+record_id,
+        assetId:asset_id,createdAtIso:job.changed};
+    });
+  }catch(error){console.error('Failed to load workshop responses',error);return [];}
+}
+
 export async function listComputedHeaderNotifications(input: ListHeaderNotificationsInput): Promise<HeaderNotificationItem[]> {
   const accountType = normalizeAccountType(input.accountType);
   const notificationGroups = accountType === 'owner'
     ? await Promise.all([
+        workshopNotifications(input.userId),
         listOwnerDealerAssetCorrectionNotifications(input.userId),
         listOwnerDealerMaintenanceScheduleNotifications(input.userId),
         listOwnerDealerCostNotifications(input.userId),

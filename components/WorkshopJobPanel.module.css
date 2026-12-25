@@ -1,0 +1,8 @@
+.panel {padding: .9rem 1rem; background: #f2f8f5; color: #173c32; border:1px solid #cddfd7; border-radius:1rem; margin-block:.75rem;overflow-wrap:anywhere}
+.panel div {display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.panel p {margin:.5rem 0}
+.panel button,.panel input,.panel textarea {font:inherit;color:#153d32;border:1px solid #9cbab0;border-radius:.75rem;background:white;padding:.65rem 1rem;margin-top:.5rem;max-width:100%}
+.panel textarea{flex:1 1 18rem}
+.panel button {cursor:pointer;font-weight:600;white-space:nowrap}
+.panel button:first-of-type{background:#14573f;color:white}
+.panel button:disabled {opacity:.65;cursor:default}

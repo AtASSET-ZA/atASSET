@@ -161,7 +161,8 @@ async function main(){
       await checkChoices('How should we notify the dealer or supplier when the service is due?');
       await capture('owner-contact-'+width,'[aria-label="Close maintenance form"]');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
-      await page.type('input[type=email]','service@example.test');await clickText('Next');await checkChoices('Add a temporary PIN?');await clickText('No, continue');await page.waitForSelector('textarea[aria-label="Notes"]');
+      await page.type('input[type=email]','service@example.test');await clickText('Next');await checkChoices('What can the workshop do?');await clickText('Reminder only');await page.waitForSelector('textarea[aria-label="Notes"]');
+      assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminder only. This email grants no access.')));
       await clickText('Back');await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
       await clickText('Select');await clickText('Continue');
       await page.waitForSelector('button[aria-label="Email reminder"]');
@@ -193,10 +194,11 @@ async function main(){
       await checkChoices('How should we notify the dealer or supplier when the checkup is due?');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
       await page.type('input[type=email]','checkup@example.test');await clickText('Next');
-      await checkChoices('Add a temporary PIN?');await clickText('Yes, add a PIN');
+      await checkChoices('What can the workshop do?');await clickText('Allow completion');
       await page.waitForSelector(pinSelector);
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('only for this checkup')));
       await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
+      assert.ok(await page.evaluate(()=>document.body.textContent.includes('The workshop can complete this job using the temporary PIN.')));
       console.log('PASS owner maintenance slides at '+width);
       await visit('cost');await page.waitForFunction(()=>document.body.textContent.includes('Example maintenance supplier'));
       await capture(`cost-${width}`,'[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');

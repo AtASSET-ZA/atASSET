@@ -1,4 +1,6 @@
 'use client';
+import WorkshopJobPanel from '../../components/WorkshopJobPanel';
+import type {WorkshopJob,Brief} from '../../lib/workshop-job';
 import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import { forecastCountdown, seasonalCountdown } from '../../lib/average-usage-math';
@@ -89,6 +91,8 @@ type FieldManagerOption = {
 
 type MaintenanceRecord = {
   scheduledByBusiness?: string;
+  job?: WorkshopJob;
+  brief?: Brief;
   routing?: ScheduleRouting;
   id: string;
   userId: string;
@@ -184,6 +188,7 @@ type MaintenanceClientProps = {
 };
 
 type MaintenanceDraft = ScheduleDraft & {
+  brief?: Brief;
   emailOwner?: boolean;
   temporaryPin?:string;
   routing?: ScheduleRouting;
@@ -504,6 +509,7 @@ function draftFromRecord(record: MaintenanceRecord): MaintenanceDraft {
     calendarDays: String(record.calendarLimit?.alertDays ?? 7),
     calendarMonths: String(record.calendarLimit?.months ?? 12),
     title: record.title || '',
+    brief: record.brief,
     notes: record.notes || '',
     routing: record.routing ?? {manager:'team',dealerId:'',email:'off',address:''},
     assignedFieldManagerId: record.assignedFieldManagerId || 'unassigned',
@@ -535,6 +541,7 @@ function draftPayload(draft: MaintenanceDraft) {
     maintenanceType: draft.maintenanceType,
     triggerType: draft.triggerType,
     title: draft.title,
+    brief:draft.brief,
     notes: draft.notes,
     assignedFieldManagerId: draft.assignedFieldManagerId === 'unassigned' ? null : draft.assignedFieldManagerId,
     assignedName: draft.assignedName,
@@ -1392,6 +1399,7 @@ export default function MaintenanceClient({
                           <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? repeatInterval(record) : 'Once-off'}</span>
                           <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
                         </p> : null}
+                        {record.job && !isDone && !desktop.workspace && <WorkshopJobPanel key={record.job.version} id={record.id} job={record.job} refresh={()=>loadData()}/>}
                         {record.forecastNote && !record.measuredDueDate && <p className={styles.scheduleRecordMeta}>{record.forecastNote}</p>}
                         {basis && (expanded || record.usageChanged) && <p className={styles.scheduleRecordMeta}>
                           {record.forecastNote} Confirm the meter reading before booking.
@@ -1680,7 +1688,7 @@ export default function MaintenanceClient({
                 {slide==='Notes' && <OwnerScheduleSummary draft={draft} member={fieldManagers.find(m=>m.id===draft.assignedFieldManagerId)?.displayName}
                   workspace={!!desktop.workspace} editing={!!editingRecordId} />}
                 {slide==='Temporary PIN' ? (
-                  <TemporaryPinChoice maintenanceType={draft.maintenanceType} pin={draft.temporaryPin} choose={temporaryPin=>{
+                  <TemporaryPinChoice external={draft.routing?.email==='custom'} maintenanceType={draft.maintenanceType} pin={draft.temporaryPin} choose={temporaryPin=>{
                     updateDraft({temporaryPin});
                     setScheduleStep(scheduleStep + 1);
                   }}/>
@@ -1703,6 +1711,17 @@ export default function MaintenanceClient({
                   </>
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
+                {slide==='Notes' && !desktop.workspace && <>
+                  <label className={styles.scheduleField}>
+                    <span>Workshop instructions (optional)</span>
+                    <textarea value={draft.brief?.instructions||''} maxLength={1000} placeholder="Shared with the person doing this job"
+                      onChange={e=>updateDraft({brief:{instructions:e.target.value,checklist:!!draft.brief?.checklist}})}/>
+                  </label>
+                  <label className={styles.repeatChoice}>Share this asset’s saved checklist for this job
+                    <input type="checkbox" checked={!!draft.brief?.checklist} onChange={e=>updateDraft({brief:{instructions:draft.brief?.instructions||'',checklist:e.target.checked}})}/>
+                  </label>
+                  {draft.routing?.email==='custom' && !editingRecordId && <p>{draft.temporaryPin?'The workshop can complete this job using the temporary PIN.':'Reminder only. This email grants no access.'}</p>}
+                </>}
                 {slide==='Notes' && !desktop.workspace && selectedDraftAsset && <SavedParts key={selectedDraftAsset.id} assetId={selectedDraftAsset.id}/>}
               </div>
               {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback selector={slide === 'Dealer' && !draft.routing?.dealerId ? '[data-dealer-choice]' : undefined}>{notice.text}</MaintenanceFeedback> : null)}

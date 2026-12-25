@@ -8554,7 +8554,10 @@
   padding: 1.5rem;
 }
 .slipDiscard::backdrop { background: rgb(13 32 29 / 45%); }
+.slipDiscard .modalHeader { padding: 0; }
 .slipDiscard h3 { margin: 0; }
+.slipDiscard .deleteConfirmActions { flex-wrap: wrap; }
+.slipDiscard .deleteConfirmActions button { flex: 1 1 auto; }
 .purchaseDetails dd { min-width: 0; overflow-wrap: anywhere; }
 .purchaseDetails { display: grid; gap: .7rem; padding-block: .4rem .75rem; }
 .purchaseDetails > div { display: flex; justify-content: space-between; gap: 1rem; }

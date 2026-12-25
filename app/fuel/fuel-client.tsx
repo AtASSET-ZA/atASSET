@@ -5190,7 +5190,11 @@ export default function FuelClient({
           ) : null}
           {renderFuelSlipCurrentPage()}
           <dialog ref={discardDialog} className={styles.slipDiscard} aria-labelledby="discard-slip-title">
-            <h3 id="discard-slip-title">Discard unsaved changes?</h3>
+            <div className={styles.modalHeader}>
+              <h3 id="discard-slip-title">Discard unsaved changes?</h3>
+              <button type="button" data-modal-close="true" aria-label="Close discard confirmation"
+                onClick={() => discardDialog.current?.close()}><span aria-hidden="true">×</span></button>
+            </div>
             <p>Your changes to this fuel slip haven’t been saved.</p>
             <div className={styles.deleteConfirmActions}>
               <button type="button" className={styles.secondaryButton} onClick={() => discardDialog.current?.close()}>Keep editing</button>

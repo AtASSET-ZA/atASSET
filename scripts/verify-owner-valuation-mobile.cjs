@@ -268,6 +268,7 @@ await click('Save asset');await page.waitForFunction(()=>document.body.innerText
 assert.equal(saves[0].registerId,'register-11');await shot('save-error');
 await click('Save asset');await page.waitForFunction(()=>window.__lastNavigation==='/owner-app/assets/saved-test-asset');assert.equal(saves[1].registerId,'register-11');
 await click('Close final save step');
+await setVat(page, 'VAT display mode', true);
 const downloadPdf = '[data-result-action="download-pdf"]';
 // Bring the action below the fixed phone navigation after dismissing the save dialog.
 await page.$eval(downloadPdf, button => button.scrollIntoView({block: 'center', behavior: 'instant'}));
@@ -278,6 +279,10 @@ assert.deepEqual(await page.$$eval('[aria-labelledby="pdf-options-title"] button
   [['Calculate','valueGuide'],['Add photos','valueGuide'],['Download PDF','valueGuide']]);
 await page.waitForFunction(()=>document.querySelector('[aria-labelledby="pdf-options-title"]').getAnimations({subtree:true})
  .filter(a=>a.animationName==='valueGuide' && a.playState==='running').length===1);
+const pdfValues = () => page.$$eval('[aria-labelledby="pdf-options-title"] dd', cells => cells.map(cell => cell.textContent.replace(/[^0-9]/g,'')));
+assert.deepEqual(await pdfValues(), ['337238','557750']);
+await setVat(page, 'PDF VAT basis', false);
+assert.deepEqual(await pdfValues(), ['293250','485000']);
 await shot('pdf-options');await checkSubheaders('#pdf-options-description');
 assert(await page.$eval('[aria-label="Market value report option"]', row => {
   const icon = row.querySelector('svg').getBoundingClientRect();
@@ -285,6 +290,8 @@ assert(await page.$eval('[aria-label="Market value report option"]', row => {
 }), 'Market value icon must fit beside its label');
 assert(await page.$eval('[aria-labelledby="pdf-options-title"] footer button', button => button.getBoundingClientRect().width >= 90), 'PDF Back button must stay easy to tap');
 await click('Close PDF options');
+assert.equal(await page.$eval('[aria-label="VAT display mode"]', b => b.getAttribute('aria-checked')), 'true');
+await setVat(page, 'VAT display mode', false);
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Save to My Assets')).click());
 await page.waitForSelector('[aria-label="Available asset registers"] button');
 await page.click('[aria-label="Available asset registers"] button');await page.waitForSelector('#final-save-description',{visible:true});await click('Add market value');}else{await click('Calculate Realistic Market Value');}await shot('market-route');
@@ -332,6 +339,9 @@ if(appMode==='owner') {
  const title=form+' input[maxlength="160"]', description=form+' textarea';
  await page.waitForSelector(title);
  assert(await page.$eval(title,el=>el.value.length>0));
+ const generated = await page.$eval(description, el => el.value);
+ assert(!generated.includes(await page.$eval(title, el => el.value)));
+ assert.match(generated, /working life|Recorded usage/);
  await page.click(title,{clickCount:3});await page.keyboard.press('Backspace');await page.type(title,'Custom test tractor');
  await page.type(description,' Service history available.');
  await next();await page.waitForSelector(form+' input[type=file]');

@@ -4,6 +4,7 @@ import { publicValuationThrottle } from '../../../../lib/public-valuation-thrott
 import { getAnyServerSession } from '../../../../lib/auth-session';
 import { canUseEstimateBreakdown } from '../../../../lib/estimate-breakdown-access';
 import { verifyEstimateBreakdown } from '../../../../lib/estimate-breakdown-token';
+import { amountIncludingVat } from '../../../../lib/pricing-vat';
 import { appendEstimateBreakdownHtml } from '../../../../lib/estimate-breakdown-report';
 import { privateEstimateSettingsNotes } from '../../../../lib/private-estimate-settings';
 import type { EstimateBreakdown } from '../../../../lib/estimate-breakdown';
@@ -48,6 +49,7 @@ type ValuationReportPayload = {
 };
 
 type NormalizedValuationReport = {
+  vatIncluded: boolean;
   generatedAt: Date;
   generatedLabel: string;
   fileName: string;
@@ -250,6 +252,8 @@ function normalizePayload(value: unknown, logoUrl: string): NormalizedValuationR
     throw new Error('Invalid estimate report payload.');
   }
 
+  const vatIncluded = value.vatIncluded === true;
+  const displayMoney = (amount: number) => formatReportMoney(vatIncluded ? amountIncludingVat(amount) : amount);
   const selectedValueExVat = readNumber(value.selectedValueExVat);
   if (selectedValueExVat === null) {
     throw new Error('A selected estimate amount is required before the PDF report can be created.');
@@ -276,7 +280,7 @@ function normalizePayload(value: unknown, logoUrl: string): NormalizedValuationR
   pushRow(fallbackAssetRows, 'Usage', usageSummary);
   pushRow(fallbackAssetRows, 'Condition', conditionSummary);
   if (replacementPriceExVat !== null) {
-    pushRow(fallbackAssetRows, 'Replacement price', `${formatReportMoney(replacementPriceExVat)} excl. VAT`);
+    pushRow(fallbackAssetRows, 'Replacement price', `${displayMoney(replacementPriceExVat)} ${vatIncluded ? 'incl.' : 'excl.'} VAT`);
   }
   pushRow(fallbackAssetRows, 'Estimate Path', valuationPath);
 
@@ -307,7 +311,8 @@ function normalizePayload(value: unknown, logoUrl: string): NormalizedValuationR
     heroTitle: machineTitle,
     heroMeta: `Model year: ${yearSummary} • Usage: ${usageSummary} • Condition: ${conditionSummary}`,
     selectedMethodLabel,
-    selectedValue: formatReportMoney(selectedValueExVat),
+    vatIncluded,
+    selectedValue: displayMoney(selectedValueExVat),
     assetDetailRows: assetDetailRows.length ? assetDetailRows : fallbackAssetRows,
     clientRows: clientRows.length ? clientRows : fallbackClientRows,
     recordRows: recordRows.length ? recordRows : fallbackRecordRows,
@@ -975,7 +980,7 @@ function renderValuationReportHtml(payload: NormalizedValuationReport): string {
           <aside class="assetReportValuationCard">
             <h2>Ideal Price</h2>
             <strong class="assetReportValue">${escapeHtml(payload.selectedValue)}</strong>
-            <span class="assetReportVat">VAT excluded</span>
+            <span class="assetReportVat">${payload.vatIncluded ? 'VAT included' : 'VAT excluded'}</span>
             <div class="assetReportValueMeta">
               <div><span>Generated</span><strong>${escapeHtml(payload.generatedLabel)}</strong></div>
             </div>
@@ -1097,7 +1102,7 @@ export async function POST(request: NextRequest) {
       }
     }
     const baseHtml = renderValuationReportHtml(payload);
-    const html = breakdown ? appendEstimateBreakdownHtml(baseHtml, breakdown, isPlainRecord(rawPayload) && rawPayload.includeBreakdown !== false) : baseHtml;
+    const html = breakdown ? appendEstimateBreakdownHtml(baseHtml, breakdown, isPlainRecord(rawPayload) && rawPayload.includeBreakdown !== false, payload.vatIncluded) : baseHtml;
 
     return meteredReport(new NextResponse(html, {
       status: 200,

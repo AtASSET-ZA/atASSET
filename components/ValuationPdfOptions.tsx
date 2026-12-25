@@ -8,6 +8,8 @@ import styles from './valuation-pdf-options.module.css';
 const preferenceKey = 'aim4price:pdf:include-market-value';
 
 type PdfOptionsProps = {
+  vatControl?: React.ReactNode;
+  vatLabel?: string;
   idealValue: string;
   replacementValue: string;
   marketValue: string | null;
@@ -45,7 +47,7 @@ function ReportSwitch({ label, checked, disabled, onChange }: {
 }
 
 export default function ValuationPdfOptions({
-  idealValue, replacementValue, marketValue, stale, includeBreakdown, breakdownBusy, busy, error,
+  vatControl, vatLabel = 'VAT excluded', idealValue, replacementValue, marketValue, stale, includeBreakdown, breakdownBusy, busy, error,
   onBreakdownChange, onClose, onCalculate, onDownload,
 }: PdfOptionsProps) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -78,7 +80,7 @@ export default function ValuationPdfOptions({
         <section className={styles.summary} aria-labelledby="pdf-included">
           <div className={styles.summaryHeading}>
             <strong id="pdf-included">Included in every report</strong>
-            <span>VAT excluded</span>
+            {vatControl ?? <span>{vatLabel}</span>}
           </div>
           <dl className={styles.values}>
             <div><dt>atASSET Ideal Value</dt><dd>{idealValue}</dd></div>
@@ -101,7 +103,7 @@ export default function ValuationPdfOptions({
             <span className={styles.rowIcon}><AssetDetailIcon kind="usage" /></span>
             <div className={styles.optionCopy}>
               <strong>Realistic Market Value</strong>
-              <span>{marketValue ? `${marketValue} · VAT excluded` : stale ? 'Update the assessment to include it.' : 'Optional · Not calculated yet'}</span>
+              <span>{marketValue ? `${marketValue} · ${vatLabel}` : stale ? 'Update the assessment to include it.' : 'Optional · Not calculated yet'}</span>
             </div>
             {marketValue
               ? <ReportSwitch label="Include Realistic Market Value" checked={includeMarket} disabled={busy} onChange={changeMarketPreference} />

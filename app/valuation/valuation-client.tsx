@@ -536,6 +536,7 @@ type ValuationPdfKeyValue = {
 };
 
 type ValuationPdfPayload = {
+  vatIncluded: boolean;
   generatedAt: string;
   machineTitle: string;
   sectorLabel: string;
@@ -2017,6 +2018,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const [detailedAssessmentError, setDetailedAssessmentError] = useState('');
   const [replacementNoticeOpen, setReplacementNoticeOpen] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [pdfVatMode, setPdfVatMode] = useState<VatDisplayMode>('excl');
   const [pdfOptionsOpen, setPdfOptionsOpen] = useState(false);
   const [pdfMarketReturn, setPdfMarketReturn] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -4476,7 +4478,14 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const year = /^\d{4}$/.test(parts[0]) ? parts.shift() : '';
     const identity = name.split(' • ').filter(part => part !== 'Unknown model' && part !== UNKNOWN_BRAND_NAME);
     const title = [year, ...identity, family].filter(Boolean).join(' ').slice(0, 160);
-    return { title, description: [title, ...parts].join(' · ') };
+    const conditionText = parts.pop();
+    const usage = parts[0];
+    const usageText = usage?.endsWith('% worked')
+      ? `An estimated ${usage.replace(' worked', '')} of its working life has been used.`
+      : usage ? `Recorded usage is ${usage}.` : '';
+    const description = [usageText, conditionText && !conditionUnspecified ? `Condition is ${conditionText.toLowerCase()}.` : '']
+      .filter(Boolean).join(' ');
+    return { title, description };
   }
 
   function getAdvertTitleParts() {
@@ -4533,8 +4542,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     const confidenceNote = getConfidenceNote(resultState, confidenceContext);
     const genericModelNameForResult = genericResult?.typedModelName || getGenericModelSubmitName(selectedGenericModel) || normalizeText(typedModelName);
     const genericBrandNameForPdf = getDisplayBrandName(genericResult?.brand ?? selectedBrand, genericResult?.specsJson, unlistedBrandName);
+    const pdfModel = genericModelNameForResult || (basicEstimateActive ? genericResult?.family.label : 'Unknown model');
     const machineTitle = isGeneric
-      ? `${genericBrandNameForPdf} ${genericModelNameForResult || 'Unknown model'}`.trim()
+      ? [genericBrandNameForPdf, pdfModel].filter(Boolean).join(' ').trim()
       : `${exactModel?.brandName ?? selectedBrand?.name ?? ''} ${exactModel?.modelName ?? ''}`.trim();
     const resultCondition: ConditionKey = isGeneric ? genericResult?.condition ?? condition : condition;
     const resultYear = isGeneric ? genericResult?.year ?? calculationYear : calculationYear;
@@ -4550,12 +4560,14 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       fallbackUnit: resultUsageShortUnit,
       allowZero: Boolean(genericResult?.specsJson.basic_catalogue_release),
     });
+    const pdfMoney = (amount: number | null) => money(getVatDisplayValue(amount, pdfVatMode));
+    const pdfPrice = (amount: number | null) => amount === null ? '' : pdfMoney(amount) + (pdfVatMode === 'incl' ? ' incl. VAT' : ' excl. VAT');
     const tractorReplacementBasisText = tractorResult?.totalReplacementPriceUsedExVat
-      ? `Asset and selected-extra replacement prices total ${moneyExVat(tractorResult.totalReplacementPriceUsedExVat)}`
-      : `Asset replacement price: ${moneyExVat(tractorResult?.replacementPriceUsedExVat ?? exactModel?.aim4priceReplacementExVat ?? null)}`;
+      ? `Asset and selected-extra replacement prices total ${pdfPrice(tractorResult.totalReplacementPriceUsedExVat)}`
+      : `Asset replacement price: ${pdfPrice(tractorResult?.replacementPriceUsedExVat ?? exactModel?.aim4priceReplacementExVat ?? null)}`;
     const genericReplacementBasisText = genericResult?.userReplacementCalculation && replacementPriceBasis === 'user'
-      ? `Current basis: your replacement price of ${money(genericResult.userReplacementCalculation.replacementPriceExVat)}`
-      : `Current basis: saved replacement estimate of ${money(genericResult?.aim4priceReplacementCalculation?.replacementPriceExVat ?? null)}`;
+      ? `Current basis: your replacement price of ${pdfMoney(genericResult.userReplacementCalculation.replacementPriceExVat)}`
+      : `Current basis: saved replacement estimate of ${pdfMoney(genericResult?.aim4priceReplacementCalculation?.replacementPriceExVat ?? null)}`;
     const replacementBasisText = isGeneric ? genericReplacementBasisText : tractorReplacementBasisText;
     const sectorLabel = isGeneric
       ? genericResult?.sector.label ?? (selectedSector ? SECTOR_LABELS[selectedSector] : 'N/A')
@@ -4639,31 +4651,31 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       { label: 'Usage', value: usageSummary },
       { label: 'Condition', value: appliedDealerAssessment ? 'Detailed' : displayCondition(resultCondition) },
       { label: 'Buyer demand', value: demandSummary(appliedAdvancedAssumptions?.popularityStars ?? 3) + (basicEstimateActive && averageAssumed ? ' (assumed)' : '') },
-      { label: 'Replacement Price', value: moneyExVat(replacementPriceExVat) },
+      { label: 'Replacement Price', value: pdfPrice(replacementPriceExVat) },
       { label: 'Estimate Path', value: valuationPath },
       ...(tractorResult?.frontPtoValueExVat
         ? [
-            { label: 'Front PTO replacement price', value: moneyExVat(tractorResult.frontPtoReplacementPriceExVat) },
-            { label: 'Front PTO value added', value: moneyExVat(tractorResult.frontPtoValueExVat) },
+            { label: 'Front PTO replacement price', value: pdfPrice(tractorResult.frontPtoReplacementPriceExVat) },
+            { label: 'Front PTO value added', value: pdfPrice(tractorResult.frontPtoValueExVat) },
           ]
         : []),
       ...(tractorResult?.frontLoaderValueExVat
         ? [
-            { label: 'Front Loader replacement price', value: moneyExVat(tractorResult.frontLoaderReplacementPriceExVat) },
+            { label: 'Front Loader replacement price', value: pdfPrice(tractorResult.frontLoaderReplacementPriceExVat) },
             { label: 'Front Loader year added', value: normalizeText(frontLoaderYear) || 'Same as tractor' },
-            { label: 'Front Loader value added', value: moneyExVat(tractorResult.frontLoaderValueExVat) },
+            { label: 'Front Loader value added', value: pdfPrice(tractorResult.frontLoaderValueExVat) },
           ]
         : []),
       ...(tractorResult?.gpsValueExVat
         ? [
-            { label: 'GPS replacement price', value: moneyExVat(tractorResult.gpsReplacementPriceExVat) },
-            { label: 'GPS value added', value: moneyExVat(tractorResult.gpsValueExVat) },
+            { label: 'GPS replacement price', value: pdfPrice(tractorResult.gpsReplacementPriceExVat) },
+            { label: 'GPS value added', value: pdfPrice(tractorResult.gpsValueExVat) },
           ]
         : []),
       ...(tractorResult?.otherExtraName && tractorResult.otherExtraValueExVat > 0
         ? [
-            { label: `${tractorResult.otherExtraName} replacement price`, value: moneyExVat(tractorResult.otherExtraReplacementPriceExVat) },
-            { label: `${tractorResult.otherExtraName} value added`, value: moneyExVat(tractorResult.otherExtraValueExVat) },
+            { label: `${tractorResult.otherExtraName} replacement price`, value: pdfPrice(tractorResult.otherExtraReplacementPriceExVat) },
+            { label: `${tractorResult.otherExtraName} value added`, value: pdfPrice(tractorResult.otherExtraValueExVat) },
           ]
         : []),
     ]);
@@ -4703,6 +4715,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     ];
 
     return {
+      vatIncluded: pdfVatMode === 'incl',
       generatedAt: generatedAt.toISOString(),
       machineTitle: machineTitle || 'atASSET estimate',
       sectorLabel,
@@ -4729,7 +4742,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       recordRows,
       includeMarketValue,
       saleabilityRows: includeMarketValue && completedMarketAssessment?.result === resultState && completedMarketAssessment.value === headlineValue ? [
-        { label: 'Realistic Market Value', value: money(completedMarketAssessment.marketPriceExVat) },
+        { label: 'Realistic Market Value', value: pdfMoney(completedMarketAssessment.marketPriceExVat) },
       ] : [],
     };
   }
@@ -6478,7 +6491,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             <div>
               <span className={styles.fieldLabel}>Search {getAssetTypeLabel(selectedSector)}</span>
             </div>
-            <span className={styles.equipmentCountPill}>{familiesLoading ? 'Loading' : `${filteredFamilies.length} found`}</span>
+            <span className={styles.equipmentCountPill}>{familiesLoading ? 'Loading' : modelSearch.pending ? modelSearch.message : `${filteredFamilies.length} found`}</span>
           </div>
 
           <label className={`${styles.field} ${styles.searchPanel}`}>
@@ -8972,7 +8985,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               {renderDetailIcon('popularity', popularityStepComplete)}
               <span className={styles.specStepContent}>
                 <strong>Buyer demand</strong>
-                <small>{popularityStepComplete ? demandSummary(popularityStars) + (averageAssumed ? ' (assumed)' : '') : demandQuestion}</small>
+                <small>{popularityStepComplete ? demandSummary(popularityStars) + (averageAssumed ? ' (assumed)' : '') : 'How popular is this make and model in general?'}</small>
               </span>
               <span className={styles.specStepAction}>{popularityStepComplete ? 'Edit' : 'Add rating'}</span>
             </button>
@@ -9517,7 +9530,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                     type="button"
                     className={styles.resultPdfActionButton}
                     data-result-action="download-pdf"
-                    onClick={() => { setPdfError(''); setPdfOptionsOpen(true); }}
+                    onClick={() => { setPdfError(''); setPdfVatMode(basicEstimateActive ? vatDisplayMode : 'excl'); setPdfOptionsOpen(true); }}
                     disabled={pdfLoading || advancedRecalculateLoading || replacementRecalculateLoading || !resultState || headlineValue === null}
                   >
                     {renderResultActionIcon('pdf')}<span className={styles.resultActionCopy}><strong>{pdfLoading ? 'Preparing PDF...' : 'Download PDF'}</strong><small>Choose values and photos for your report</small></span>
@@ -9631,8 +9644,12 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
 
         {finalLifetimeOpen ? renderLifetimeModal(true, true) : null}
         {pdfOptionsOpen ? <ValuationPdfOptions
-          idealValue={money(headlineValue)} replacementValue={money(getCurrentResultReplacementPriceExVat())}
-          marketValue={currentMarketPrice !== null ? money(currentMarketPrice) : null}
+          vatControl={basicEstimateActive ? <PricingVatToggle label="PDF VAT basis" disabled={pdfLoading}
+            included={pdfVatMode === 'incl'} onChange={included => setPdfVatMode(included ? 'incl' : 'excl')} /> : undefined}
+          vatLabel={getVatDisplayLabel(pdfVatMode)}
+          idealValue={money(getVatDisplayValue(headlineValue, pdfVatMode))}
+          replacementValue={money(getVatDisplayValue(getCurrentResultReplacementPriceExVat(), pdfVatMode))}
+          marketValue={currentMarketPrice !== null ? money(getVatDisplayValue(currentMarketPrice, pdfVatMode)) : null}
           stale={Boolean(completedMarketAssessment) && currentMarketPrice === null}
           busy={pdfLoading} error={pdfError}
           includeBreakdown={activeBreakdown ? includeBreakdown : null}
@@ -10343,7 +10360,6 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
             {stagedAdvert && advertStep === 'review' ? <ResultPreview title={advertCopy.title} photos={marketplacePhotoFiles.map(photo => photo.previewUrl)}>
               <div><strong data-preview-price className={stepStyles.price}>{money(getVatDisplayValue(previewPrice, marketplaceDraft.vatMode))}</strong> {advertVatLabel}</div>
               {previewRating && <strong>atASSET price rating · {previewRating.label}</strong>}
-              <span>{advertTitle?.specs}</span>
               <p>{advertCopy.description}</p>
             </ResultPreview> : !stagedAdvert && advertTitle && (advertStep === 'details' || advertStep === 'review') && <div className={advertStyles.summary}>
               <div className={advertStyles.asset}>

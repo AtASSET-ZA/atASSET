@@ -1,13 +1,18 @@
+import { amountIncludingVat } from './pricing-vat';
 import type { EstimateBreakdown } from './estimate-breakdown';
 
 const escape = (value: unknown) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const money = (value: number) => `R ${value.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const formatMoney = (value: number) => `R ${value.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The caller supplies only a server-verified snapshot, never posted report rows. */
-export function appendEstimateBreakdownHtml(html: string, report: EstimateBreakdown, include: boolean): string {
+export function appendEstimateBreakdownHtml(html: string, report: EstimateBreakdown, include: boolean, vatIncluded = false): string {
   if (report.settings) html = html.replace(/<h2>(?:Ideal Price|Estimated Value)<\/h2>/, '<h2>Manually adjusted estimate</h2>');
   if (!include) return html;
+  const money = (amount: number) => formatMoney(vatIncluded ? amountIncludingVat(amount) : amount);
+  const displayNote = (note: string) => vatIncluded
+    ? note.replace(/\bR (\d+\.\d{2})\b/g, (_, amount: string) => money(Number(amount)))
+    : note;
   const pages: { rows: EstimateBreakdown['rows']; notes: string[] }[] = [];
   for (let i = 0; i < report.rows.length; i += 8) pages.push({ rows: report.rows.slice(i, i + 8), notes: [] });
   if (!pages.length) pages.push({ rows: [], notes: [] });
@@ -21,13 +26,13 @@ export function appendEstimateBreakdownHtml(html: string, report: EstimateBreakd
       <div class="assetReportInner">
         <header class="estimateBreakdownHeader"><strong>atASSET</strong><span>Estimate breakdown${index ? ' - continued' : ''}</span></header>
         <h1>${escape(report.title.slice(0, 180))}</h1>
-        <p>${report.settings ? 'Manually adjusted estimate. ' : ''}All amounts exclude VAT. Percentages apply to the preceding balance.</p>
+        <p>${report.settings ? 'Manually adjusted estimate. ' : ''}All amounts ${vatIncluded ? 'include' : 'exclude'} VAT. Percentages apply to the preceding balance.</p>
         ${rows.length ? `<table><thead><tr><th>Adjustment</th><th>% change</th><th>Rand change</th><th>Balance</th></tr></thead><tbody>${rows.map((row) => `
           <tr><th>${escape(row.label)}</th><td>${row.percent === null ? '-' : `${row.percent > 0 ? '+' : ''}${Number(row.percent.toFixed(4))}%`}</td>
           <td>${row.change < 0 ? '-' : '+'}${escape(money(Math.abs(row.change)))}</td><td>${escape(money(row.value))}</td></tr>`).join('')}
         </tbody></table>` : ''}
         ${index === pages.length - 1 ? `<h2>Final estimate: ${escape(money(report.total))}</h2>` : ''}
-        <ul>${notes.map((note) => `<li>${escape(note)}</li>`).join('')}</ul>
+        <ul>${notes.map((note) => `<li>${escape(displayNote(note))}</li>`).join('')}</ul>
         <footer class="assetReportFooter"><div><p class="assetReportPowered">Powered by atASSET</p>
           <div class="assetReportDisclaimer">Calculations retain precision until final rounding. Indicative estimate, not a certified appraisal.</div></div>
           <div class="assetReportPageNumber">Page ${index + 2} of ${count}</div></footer>

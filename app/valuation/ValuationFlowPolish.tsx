@@ -581,7 +581,7 @@ export default function ValuationFlowPolish() {
         </div>
         <div className={styles.familyListHeading}>
           <strong>{familyGroup || 'All asset types'}</strong>
-          <span className={styles.familyResultCount} aria-live="polite">{visibleFamilyOptions.length} matching {basicTypeSearch && !familySearch.trim() ? 'name' : 'asset type'}{visibleFamilyOptions.length === 1 ? '' : 's'}{suggestCategory ? ' · Narrow by category' : ''}</span>
+          <span className={styles.familyResultCount} aria-live="polite">{modelSearch.pending ? modelSearch.message : <>{visibleFamilyOptions.length} matching {basicTypeSearch && !familySearch.trim() ? 'name' : 'asset type'}{visibleFamilyOptions.length === 1 ? '' : 's'}{suggestCategory ? ' · Narrow by category' : ''}</>}</span>
         </div>
         <div ref={optionsViewportRef} className={styles.familyOptionsViewport}>
           {visibleFamilyOptions.length ? (
@@ -605,9 +605,9 @@ export default function ValuationFlowPolish() {
             </div>
           ) : (
             <div className={styles.familyEmptyState} role="status">
-              <strong>{modelSearch.message || `No matching ${familyTypeLabel}`}</strong>
+              {!modelSearch.pending && <strong>{modelSearch.message || `No matching ${familyTypeLabel}`}</strong>}
               {!modelSearch.message && <span>{basicTypeSearch ? 'Choose an asset type and enter the model in the next step.' : 'Try a shorter name or choose another category.'}</span>}
-              {fallbackBrand && !searchMatchedOptions.length && modelSearch.message !== 'Searching models…' && (
+              {fallbackBrand && !searchMatchedOptions.length && !modelSearch.pending && (
                 <button type="button" onClick={() => { setFamilyGroup(''); setFamilySearch(fallbackBrand); }}>Show {fallbackBrand} asset types</button>
               )}
               {familyGroup ? <button type="button" onClick={() => setFamilyGroup('')}>Search all categories</button> : null}

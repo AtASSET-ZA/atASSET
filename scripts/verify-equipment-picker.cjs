@@ -131,6 +131,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    window.fetch=async url=>{
      const params=new URL(url,'https://example.test').searchParams;
      const hit=params.get('sectorKey')==='agricultural' && params.get('q')==='john deere 5090gn';
+     if (hit) await new Promise(resolve => { window.finishLookup = resolve; });
      return {ok:true,json:async()=>({families:hit?['orchard_vineyard_tractor']:[],identities:hit?{orchard_vineyard_tractor:{brand:'John Deere',model:'5090GN'}}:{}})};
    };
    for(const [key,label,aliases,group,familyDescription] of [
@@ -167,6 +168,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForFunction(()=>document.activeElement?.matches('[role=dialog] input[type=search]'));
    await page.keyboard.type(term);
    assert.equal(await page.$eval('[role=dialog] input[type=search]',el=>el.value),term);
+   if (term === 'john deere 5090gn') {
+     await page.waitForFunction(() => Boolean(window.finishLookup));
+     const pending = await page.$eval('[role=dialog]', dialog => dialog.innerText);
+     assert.match(pending, /Searching models…/);
+     assert.doesNotMatch(pending, /0 matching|No matching/);
+     await page.evaluate(() => window.finishLookup());
+   }
    await page.waitForFunction(name=>document.querySelector('[role=dialog] button strong')?.textContent===name,{},title);
    assert.equal((await page.$$('[role=dialog] button strong')).length,1);
    assert.equal(await page.$eval('[role=dialog] button strong + small', el => el.textContent),description);

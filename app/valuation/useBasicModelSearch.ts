@@ -38,7 +38,9 @@ export function useBasicModelSearch(sector: string | undefined, input: string) {
     };
   }, [key]);
 
+  const pending = Boolean(key && result?.key !== key);
   return {
+    pending,
     suggestion(family: string, brands: string[] = []): BasicIdentity | undefined {
       if (!sector || !q) return;
       const identity = result?.key === key ? result.identities?.[family] : undefined;
@@ -47,7 +49,7 @@ export function useBasicModelSearch(sector: string | undefined, input: string) {
       return brand ? { brand, model: '' } : undefined;
     },
     families: result?.key === key ? result.families : empty,
-    message: key && result?.key !== key ? 'Searching models…'
+    message: pending ? 'Searching models…'
       : result?.key === key && result.failed ? 'Model search unavailable. Try the brand or asset type.' : '',
   };
 }

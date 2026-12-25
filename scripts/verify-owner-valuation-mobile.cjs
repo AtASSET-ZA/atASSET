@@ -132,11 +132,12 @@ await page.waitForFunction(()=>document.getAnimations().some(a=>a.animationName=
 const order=await page.evaluate(async()=>{
  const choices=[...document.querySelectorAll('[aria-label="Basic condition"] button[aria-pressed]')];
  const order=[];
- for (let i=0;i<choices.length;i++) {
+ for (let i=0;i<=choices.length;i++) {
    const running=document.getAnimations().filter(a=>a.animationName==='valueGuide' && a.playState==='running');
    if(running.length!==1) throw Error('Expected one active guide, found '+running.length);
    const pulse=running[0];
    order.push(choices.indexOf(pulse.effect.target));
+   if (i===choices.length) break;
    const tick=new Promise((resolve,reject)=>{
      const timeout=setTimeout(()=>reject(Error('No pulse handoff at '+i)),4000);
      pulse.effect.target.addEventListener('animationiteration',()=>{clearTimeout(timeout);resolve();},{once:true});
@@ -147,7 +148,11 @@ const order=await page.evaluate(async()=>{
  }
  return order;
 });
-assert.deepEqual(order,[0,1,2,3,4,5]);
+// A busy runner can join an already running cycle. Check every transition,
+// including the wrap from the last choice to the first, from that point.
+assert.equal(order.length,7);
+assert(order[0]>=0 && order[0]<6);
+assert.deepEqual(order,Array.from({length:7},(_,i)=>(order[0]+i)%6));
 await checkSubheaders('[class*="conditionChoiceCopy"] small');await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Good')).click());await click('Continue');
 if(extended){
  await page.click('#valuation-condition-step');await click('Use Advanced condition');

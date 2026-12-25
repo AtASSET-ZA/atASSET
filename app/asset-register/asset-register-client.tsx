@@ -246,8 +246,8 @@ import {
   type AssetGroupSaveInput,
 } from '../../lib/asset-groups-shared';
 import styles from './page.module.css';
-import { DisposalTools } from './DisposalTools';
-import { emptyFilters, matchesDisposal, disposalMetrics, type DisposalRow } from '../../lib/disposal-report';
+import { receiptReportItem, type SellerReceipt } from '../../lib/disposed-receipt';
+import { disposalMetrics, type DisposalRow } from '../../lib/disposal-report';
 import disposedStyles from './disposed.module.css';
 import DisposedHeader from './DisposedHeader';
 import { DisposalDetailsDialog, DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
@@ -974,7 +974,7 @@ type AssetRegisterSummary = {
   updatedAtIso: string;
 };
 
-type TransferReceipt = DisposalSummary & {assetId:string;title:string;serial:string};
+type TransferReceipt = SellerReceipt;
 type AssetRegisterApiResponse = {
   combined?: boolean;
   page?: RegisterPage;
@@ -5588,6 +5588,11 @@ export default function AssetRegisterClient({
       if (!response.ok || !batch.ok) throw new Error(batch.error || 'Failed to load asset register.');
       return batch;
     }, current);
+    if (disposedMode) {
+      if ('emptyRegister' in data && data.emptyRegister) window.location.replace('/disposed-assets');
+      const names=new Map(data.registers?.map(r=>[r.id,r.businessName]));
+      return {...data,items:data.items?.map(item=>({...item,registerName:names.get(item.registerId || '')}))};
+    }
     if (!data.combined || !data.registers?.length || !data.items) return data;
 
     // Restore register ordering and group-aware totals only after the last page.
@@ -5946,8 +5951,6 @@ export default function AssetRegisterClient({
   const [searchTerm, setSearchTerm] = useState('');
   const [assetFilters, setAssetFilters] = useState<AssetFilterKey[]>([]);
   const [assetSort, setAssetSort] = useState<AssetFilterKey>('all');
-  const [disposalFilters,setDisposalFilters] = useState(emptyFilters);
-  const [disposalDownload,setDisposalDownload] = useState(false);
   const [isAssetFilterOpen, setIsAssetFilterOpen] = useState(false);
   const assetFilterWrapRef = useRef<HTMLDivElement | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -6366,7 +6369,7 @@ export default function AssetRegisterClient({
 
     const group = allAssetGroupMemberships.get(asset.id)?.group ?? null;
     if (group && group.registerId === null && !inGroupCombinedScope) {
-      window.location.assign(disposedMode ? '/disposed-assets?editUmbrella=' + encodeURIComponent(group.id) : '/asset-register');
+      window.location.assign(disposedMode ? '/disposed-assets?'+(inGroupCombinedScope?'scope=combined':'registerId='+encodeURIComponent(activeRegisterId))+'&editUmbrella=' + encodeURIComponent(group.id) : '/asset-register');
       return;
     }
     setAssetGroupModalInitialView('menu');
@@ -6697,7 +6700,7 @@ export default function AssetRegisterClient({
   function openAssetGroupEditor(group: AssetGroup, anchor: AssetGroupModalAsset | null) {
     if (!canManageAssetGroups) return;
     if (group.registerId === null && !inGroupCombinedScope) {
-      window.location.assign(`${disposedMode ? '/disposed-assets' : '/asset-register'}?editUmbrella=${encodeURIComponent(group.id)}`);
+      window.location.assign(disposedMode ? '/disposed-assets?'+(inGroupCombinedScope?'scope=combined':'registerId='+encodeURIComponent(activeRegisterId))+'&editUmbrella='+encodeURIComponent(group.id) : '/asset-register?editUmbrella='+encodeURIComponent(group.id));
       return;
     }
     setAssetGroupModalInitialView('members');
@@ -7087,7 +7090,13 @@ export default function AssetRegisterClient({
     );
   }, [assetGroupShareTarget, assets]);
   const [registerSelection, setRegisterSelection] = useState<RegisterSelection>({kind:'all'});
+  // Only seller-owned records can be sent to the normal share endpoints.
+  const reportRows = useMemo<RegisterAsset[]>(()=>!disposedMode || !receipts.length ? assets : [
+    ...assets, ...receipts.map(receipt=>({...receiptReportItem(receipt,''),
+      registerName:assetRegisters.find(r=>r.id===receipt.registerId)?.businessName})),
+  ],[assets,receipts,assetRegisters,disposedMode]);
   const scopedRows = useMemo(() => selectedRows(assets, registerSelection), [assets, registerSelection]);
+  const selectedReportRows = useMemo(()=>selectedRows(reportRows,registerSelection),[reportRows,registerSelection]);
   const activeShareAssets = assetGroupShareTarget ? assetGroupShareAssets : scopedRows;
   const activeShareGroups = useMemo(
     () => projectAssetGroupsToAssets(assetGroups, activeShareAssets),
@@ -7497,6 +7506,10 @@ export default function AssetRegisterClient({
       closeChangeRegisterModal();
       return;
     }
+    if (disposedMode) {
+      window.location.assign(nextRegisterId === COMBINED_REGISTER_ID ? '/disposed-assets?scope=combined' : '/disposed-assets?registerId='+encodeURIComponent(nextRegisterId));
+      return;
+    }
     setChangingRegisterId(nextRegisterId);
 
     if (dealerRegisterMode) {
@@ -7893,7 +7906,7 @@ export default function AssetRegisterClient({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, assetFilters, assetSort, disposalFilters]);
+  }, [searchTerm, assetFilters, assetSort]);
 
   useEffect(() => {
     if (!openAssetReportSelect) return undefined;
@@ -8684,10 +8697,10 @@ export default function AssetRegisterClient({
   const usageTypeOptions = USAGE_TYPE_OPTIONS;
 
   const registerFilterGroups = useMemo(() => {
-    const property = registerTypeGroup(assets, true);
+    const property = registerTypeGroup(reportRows, true);
     if (desktopAccess) return [property];
-    return [registerTypeGroup(assets, false), property, ...ASSET_FILTER_GROUPS.filter(group => !valuesRestricted || group.label !== 'Valuation')];
-  }, [assets, desktopAccess, valuesRestricted]);
+    return [registerTypeGroup(reportRows, false), property, ...ASSET_FILTER_GROUPS.filter(group => !valuesRestricted || group.label !== 'Valuation')];
+  }, [reportRows, desktopAccess, valuesRestricted]);
   const registerFilterOptions = useMemo(() => [
     ...registerFilterGroups.flatMap(group => group.options), ...ASSET_SORT_OPTIONS,
   ], [registerFilterGroups]);
@@ -8722,14 +8735,14 @@ export default function AssetRegisterClient({
   }, [assets]);
   const searchMatchedAssets = useMemo(() => {
     const query = registerQuery(normalizeRegisterSearchText(searchTerm));
-    if (!searchTerm.trim()) return assets;
+    if (!searchTerm.trim()) return reportRows;
     const groups = new Map<string, string>();
     if (!individualView) for (const group of assetGroups) {
       const name = normalizeRegisterSearchText(group.name);
       for (const member of group.members) groups.set(member.assetId, (groups.get(member.assetId) ?? '') + ' ' + name);
     }
-    return matchRegisterAssets(assets, query, groups);
-  }, [assetGroups, assets, individualView, searchTerm]);
+    return matchRegisterAssets(reportRows, query, groups);
+  }, [assetGroups, reportRows, individualView, searchTerm]);
   const filteredAssets = useMemo(
     () => sortAssetsByRegisterPriority(assetFilters.reduce((matches, filter) => filterAssetsByRegisterFilter(matches, filter), searchMatchedAssets), assetSort),
     [assetFilters, assetSort, searchMatchedAssets],
@@ -8748,7 +8761,8 @@ export default function AssetRegisterClient({
   function startRegisterSelection() {
     setRegisterSelection(hasResultsFilter ? {kind:'filtered', ids:filteredAssets.map(asset=>asset.id)} : {kind:'all'});
   }
-  const scopeControls = <RegisterScope rows={assets} filtered={hasResultsFilter ? filteredAssets : undefined}
+  const shareMatches=filteredAssets.filter(asset=>asset.disposal?.transferStatus!=='claimed');
+  const scopeControls = <RegisterScope rows={isRegisterShareModalOpen ? assets : reportRows} filtered={hasResultsFilter ? (isRegisterShareModalOpen ? shareMatches : filteredAssets) : undefined}
     scope={registerSelection} change={next => {
       setRegisterSelection(next);
       setSelectedPdfAssetIds([]);
@@ -8758,7 +8772,12 @@ export default function AssetRegisterClient({
     }}
     search={(rows, term) => matchRegisterAssets(rows, registerQuery(normalizeRegisterSearchText(term)))}
     detail={buildAssetMeta} disabled={isExporting || isSendingQuoteLead} />;
-  const exportRows = externalShareReportScope === 'register' ? externalRows : scopedRows;
+  const receiptChoices = useMemo(() => {
+    if (!disposedMode || !isRegisterShareModalOpen || !receipts.length) return [];
+    const matches = new Set(filteredAssets.map(asset=>asset.id));
+    return receipts.filter(receipt=>matches.has(receipt.eventId));
+  }, [disposedMode, isRegisterShareModalOpen, receipts, filteredAssets]);
+  const exportRows = externalShareReportScope === 'register' ? externalRows : selectedReportRows;
   const reportScopeLabel = isAttachingExternalReport ? 'Shared assets (' + exportRows.length + ')' : scopeLabel(registerSelection, exportRows.length);
   const reportMatchCount = filterAssetsByPdfReportKind(exportRows, pdfReportSelection && pdfReportSelection !== 'specific' ? pdfReportSelection : 'full').length;
   const pdfPickerAssets = exportAudience !== 'Owner' ? recipientPdfAssets : exportRows;
@@ -8787,22 +8806,15 @@ export default function AssetRegisterClient({
     }
     return index;
   },[disposedMode,registerRows,disposalRecords,assetGroupMemberships]);
-  const searchedRows = useMemo<RegisterRow[]>(() => {
+  const filteredRegisterRows = useMemo<RegisterRow[]>(()=>{
     if (!disposedMode) return filteredAssets;
-    const search = normalizeRegisterSearchText(searchTerm);
-    return [...filteredAssets, ...receiptRows.filter(({ receipt }) => !search || normalizeRegisterSearchText([
-      receipt.title, receipt.serial, receipt.note, receipt.snapshotType, individualView ? '' : receipt.groupName,
-    ].filter(Boolean).join(' ')).includes(search))].sort((a,b)=>
-      (disposalIndex.get(b.id)?.day || '').localeCompare(disposalIndex.get(a.id)?.day || ''));
-  }, [disposedMode, filteredAssets, receiptRows, searchTerm, individualView,disposalIndex]);
-  const disposalRows = useMemo(()=>disposedMode ? searchedRows.flatMap(({id})=>disposalIndex.get(id) ?? []) : [],
-    [disposedMode,searchedRows,disposalIndex]);
-  const filteredRegisterRows = useMemo(()=>disposedMode ? searchedRows.filter(({id})=>{
-    const record=disposalIndex.get(id);
-    return record && matchesDisposal(record,disposalFilters);
-  }) : searchedRows,[disposedMode,searchedRows,disposalIndex,disposalFilters]);
-  const matchingDisposals = useMemo(()=>new Map(disposalRows.filter(row=>matchesDisposal(row,disposalFilters))
-    .map(row=>[row.eventId,row])),[disposalRows,disposalFilters]);
+    const byId = new Map(receiptRows.map(row=>[row.id,row]));
+    return filteredAssets.map(asset=>byId.get(asset.id) ?? asset);
+  },[disposedMode,filteredAssets,receiptRows]);
+  const matchingDisposals = useMemo(()=>new Map(filteredRegisterRows.flatMap(row=>{
+    const record=disposalIndex.get(row.id);
+    return record ? [[record.eventId,record] as const] : [];
+  })),[filteredRegisterRows,disposalIndex]);
   const metrics = useMemo(()=>disposalMetrics(Array.from(matchingDisposals.values())),[matchingDisposals]);
   const filterAccountingDisposals=useCallback((records:RegisterAsset[])=>{
     const matches = matchRegisterAssets(records, registerQuery(normalizeRegisterSearchText(searchTerm)));
@@ -8878,13 +8890,13 @@ export default function AssetRegisterClient({
   const visiblePaginationEntries = paginationPages[safeCurrentPage - 1] ?? [];
   const visibleStandaloneEntryCount = visiblePaginationEntries.filter((entry) => entry.kind === 'asset').length;
   const pageEnd = pageStart + visibleStandaloneEntryCount;
-  const hasOwnerViews = !desktopAccess && !dealerRegisterMode && !disposedMode && accountProfile?.accountType === 'owner';
+  const hasOwnerViews = !desktopAccess && !dealerRegisterMode && accountProfile?.accountType === 'owner';
   const registerView = hasOwnerViews ? selectedOwnerView : 'asset';
   const specialist = registerView !== 'asset';
   const viewAssetIds = specialist ? visiblePaginationEntries.flatMap(entry =>
-    entry.kind === 'group' && !expandedAssetGroupIds.has(entry.group.id) ? [] : entry.assets.map(asset => asset.id)
+    entry.kind === 'group' && !expandedAssetGroupIds.has(entry.group.id) ? [] : entry.assets.flatMap(asset => 'receipt' in asset ? [] : [asset.id])
   ) : [];
-  const viewPage = useOwnerViewRows(registerView, viewAssetIds, assets);
+  const viewPage = useOwnerViewRows(registerView, viewAssetIds, assets, disposedMode);
 
   const visibleAssets = useMemo(
     () => visiblePaginationEntries.flatMap((entry) => entry.assets),
@@ -10117,7 +10129,7 @@ export default function AssetRegisterClient({
   }
 
   function inlineEditor(asset: RegisterAsset, field: OwnerInlineField, value: string) {
-    if (!hasOwnerViews) return;
+    if (!hasOwnerViews || disposedMode) return;
     return {
       value,
       maxLength: ownerInlineLengths[field],
@@ -13999,7 +14011,7 @@ export default function AssetRegisterClient({
   }
 
   function openRegisterShareModal() {
-    if (!assets.length || isLoading) {
+    if (!reportRows.length || isLoading) {
       return;
     }
 
@@ -14367,7 +14379,7 @@ export default function AssetRegisterClient({
 
   function openExportModal(audience: Audience = 'Owner') {
     if (desktopAccess && !desktopAccess.data.permissions.exportAssets) return;
-    if (!assets.length) {
+    if (!reportRows.length) {
       return;
     }
 
@@ -14527,7 +14539,7 @@ export default function AssetRegisterClient({
     const sellingTotal = sellingAssessments.reduce((sum,item)=>sum+(item?.priceExVat ?? 0),0);
     let licenceDetails;
     try {
-      licenceDetails = await loadOwnerLicenceFacts(externalShareReportScope ? [] : orderedReportAssets.map(asset=>asset.id), ownerFetch);
+      licenceDetails = await loadOwnerLicenceFacts(externalShareReportScope ? [] : orderedReportAssets.filter(asset=>asset.disposal?.transferStatus!=='claimed').map(asset=>asset.id), ownerFetch);
     } catch (error) {
       reportWindow?.close();
       throw error;
@@ -14585,7 +14597,7 @@ export default function AssetRegisterClient({
             ? `${asset.registerName || 'Asset Register'} · ${assetKindLabel(asset)}`
             : assetKindLabel(asset),
           method: methodLabel(asset.selectedMethod),
-          detail: [groupDetail, buildExportDetail(asset)].filter(Boolean).join(' · '),
+          detail: [asset.disposal && disposalDate(asset.disposal)+' · '+disposalValue(asset.disposal),groupDetail, buildExportDetail(asset)].filter(Boolean).join(' · '),
           value: money(asset.value),
           realisticSellingPrice: (()=>{const assessment=reportSellingAssessment(asset,savedSaleability[asset.id]);return assessment ? `${money(assessment.priceExVat)}${assessment.needsReview ? ' · Update needed' : ''}` : 'N/A';})(),
           replacementPrice: readAssetReplacementPriceExVat(asset) !== null ? money(readAssetReplacementPriceExVat(asset) ?? 0) : 'Not set',
@@ -14636,7 +14648,7 @@ export default function AssetRegisterClient({
   }
 
   async function getRecipientExportAssets(): Promise<RegisterAsset[]> {
-    if (exportAudience !== 'Accountant' || registerSelection.kind === 'selected') return exportRows;
+    if (disposedMode || exportAudience !== 'Accountant' || registerSelection.kind === 'selected') return exportRows;
     const registerIds = reportRegisterScope.map(register => register.id);
     const response = await ownerFetch('/api/asset-register/audience-report', {
       method: 'POST',
@@ -14671,7 +14683,7 @@ export default function AssetRegisterClient({
       const response = await ownerFetch('/api/asset-register/audience-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: records.map(asset => asset.id), audience: exportAudience, date: exportDate, reportName, format }),
+        body: JSON.stringify({ ids: records.map(asset => asset.id), audience: exportAudience, date: exportDate, reportName, format, disposed:disposedMode }),
       });
       if (!response.ok) throw new Error('Could not download this report. Please try again.');
       const blob = await response.blob();
@@ -14697,7 +14709,7 @@ export default function AssetRegisterClient({
 
   async function handleExportPdfReport(reportKind: PdfReportKind) {
     if (exportAudience !== 'Owner') return downloadRecipientRegister('pdf', reportKind);
-    if (!assets.length || isExporting) {
+    if (!reportRows.length || isExporting) {
       return;
     }
 
@@ -14728,7 +14740,7 @@ export default function AssetRegisterClient({
 
   async function handleExportSelectedPdfReport() {
     if (exportAudience !== 'Owner') return downloadRecipientRegister('pdf', 'full', selectedPdfAssets);
-    if (!assets.length || !selectedPdfAssetCount || isExporting) {
+    if (!reportRows.length || !selectedPdfAssetCount || isExporting) {
       return;
     }
 
@@ -14757,14 +14769,14 @@ export default function AssetRegisterClient({
 
   async function handleExportXlsx(options: { entityName?: string; groupId?: string } = {}) {
     if (!exportRows.length) throw Error('No assets match these filters.');
-    const scopedExport = registerSelection.kind !== 'all' || exportRows.length !== assets.length;
+    const scopedExport = registerSelection.kind !== 'all' || exportRows.length !== reportRows.length;
     if (scopedExport && exportRows.length > 200) throw Error('Select up to 200 assets for Excel or choose All assets.');
     const reportUrl = buildAssetRegisterExportUrl(
-      activeRegister?.id || (disposedMode ? COMBINED_REGISTER_ID : activeRegisterId),
+      activeRegister?.id || (disposedMode ? (assetRegisters.length === 1 ? assetRegisters[0].id : COMBINED_REGISTER_ID) : activeRegisterId),
       options.entityName ?? exportEntityName,
       assetRegisters.map((register) => register.id),
       options.groupId, 'xlsx', scopedExport ? exportRows.map(asset=>asset.id) : [],
-    ) + (disposedMode ? '&disposed=1' : '');
+    ) + (disposedMode ? '&disposed=1' : '') + (disposedMode && !externalShareReportScope ? '&ownership=1' : '');
 
     if (externalShareReportScope === 'register') {
       const reportName = options.entityName?.trim() || exportEntityName.trim() || activeRegister?.businessName || 'Asset Register';
@@ -14805,7 +14817,7 @@ export default function AssetRegisterClient({
   function assetsForGroup(group: AssetGroup): RegisterAsset[] {
     const memberAssetIds = new Set(group.members.map((member) => member.assetId));
     return orderAssetsByGroups(
-      assets.filter((asset) => memberAssetIds.has(asset.id)),
+      reportRows.filter((asset) => memberAssetIds.has(asset.id)),
       [group],
     );
   }
@@ -14866,7 +14878,7 @@ export default function AssetRegisterClient({
       group.id,
       'xlsx',
       groupAssets.map((asset) => asset.id),
-    );
+    ) + (disposedMode ? '&disposed=1' : '') + (disposedMode && !externalShareReportScope ? '&ownership=1' : '');
     const fileName = `${shareFileSlug(group.name, 'asset-group')}.xlsx`;
 
     if (externalShareReportScope === 'group') {
@@ -15009,7 +15021,7 @@ export default function AssetRegisterClient({
   }
 
   async function handleQuickExportXlsx() {
-    if (!assets.length || isExporting) {
+    if (!reportRows.length || isExporting) {
       return;
     }
 
@@ -15030,7 +15042,7 @@ export default function AssetRegisterClient({
   }
 
   async function handleConfirmExport(format: ExportFormat) {
-    if (isExporting || reportPending.current || !assets.length) return;
+    if (isExporting || reportPending.current || !reportRows.length) return;
 
     if (format === 'pdf') {
       setExportError('');
@@ -15246,11 +15258,7 @@ export default function AssetRegisterClient({
     setExpandedAssetId(null);
   }
 
-  const disposalLabels = [disposalFilters.method && outcomeLabel(disposalFilters.method), disposalFilters.type,
-    disposalFilters.from && 'From '+disposalFilters.from,disposalFilters.to && 'To '+disposalFilters.to,
-    disposalFilters.status && 'Transfer '+outcomeLabel(disposalFilters.status),disposalFilters.amount && 'Missing amount',
-    disposalFilters.documents && 'Missing documents'].filter(Boolean);
-  const activeAssetFilterCount = disposedMode ? disposalLabels.length : assetFilters.length;
+  const activeAssetFilterCount = assetFilters.length;
   const hasActiveAssetFilter = activeAssetFilterCount > 0;
   const hasGroupedPaginationEntries = registerPaginationEntries.some((entry) => entry.kind === 'group');
   const registerRangeItems = filteredRegisterRows.length
@@ -15260,11 +15268,11 @@ export default function AssetRegisterClient({
         standalonePaginationEntryCount
           ? `Standalone assets ${pageStart + 1}–${pageEnd} of ${standalonePaginationEntryCount}`
           : 'No standalone assets',
-        ...(hasActiveAssetFilter && !disposedMode ? [activeAssetFilterLabel] : []),
+        ...(hasActiveAssetFilter ? [activeAssetFilterLabel] : []),
       ]
       : [
         `Showing ${pageStart + 1}–${pageEnd} of ${filteredRegisterRows.length} ${filteredRegisterRows.length === 1 ? 'asset' : 'assets'}`,
-        ...(hasActiveAssetFilter && !disposedMode ? [activeAssetFilterLabel] : []),
+        ...(hasActiveAssetFilter ? [activeAssetFilterLabel] : []),
       ]
     : searchTerm.trim() || hasActiveAssetFilter
       ? ['No assets match the current search or filter.']
@@ -15526,8 +15534,8 @@ export default function AssetRegisterClient({
           <div className={styles.registerHeader}>
             <div className={`${styles.registerTitleBlock} ${styles.businessRegisterTitleBlock}`}>
               <div className={styles.businessRegisterTitleCard}>
-                <PageHelpHeading topic="register"><h1>{disposedMode ? [activeRegister?.businessName || accountProfile?.businessName, 'Disposed assets'].filter(Boolean).join(' - ') : desktopAccess ? (activeRegister?.businessName || desktopAccess.data.name) : registerPageTitle}</h1></PageHelpHeading>
-                {!disposedMode && canOpenRegisterSwitcher ? (
+                <PageHelpHeading topic="register"><h1>{disposedMode ? [isCombinedRegisterView ? 'Combined Asset Registers' : activeRegister?.businessName || accountProfile?.businessName, 'Disposed assets'].filter(Boolean).join(' - ') : desktopAccess ? (activeRegister?.businessName || desktopAccess.data.name) : registerPageTitle}</h1></PageHelpHeading>
+                {canOpenRegisterSwitcher ? (
                   <button
                     type="button"
                     className={`${styles.registerChangeButton} ${styles.controlTooltip}`}
@@ -15558,7 +15566,7 @@ export default function AssetRegisterClient({
                   onClick={openRegisterShareModal}
                   data-tooltip="Share multiple assets at once."
                   data-tooltip-style="description"
-                  disabled={!assets.length || isLoading || isExporting}
+                  disabled={!reportRows.length || isLoading || isExporting}
                 >
                   <ShareIcon className={styles.buttonIcon} />
                   <span>Share</span>
@@ -15582,25 +15590,15 @@ export default function AssetRegisterClient({
               <RegisterHeaderButton
                 action="download"
                 ref={downloadTriggerRef}
-                onClick={() => { if (disposedMode) return setDisposalDownload(true); startRegisterSelection(); return desktopAccess ? openExportModal() : setAudiencePickerOpen(true); }}
+                onClick={() => { startRegisterSelection(); return desktopAccess ? openExportModal() : setAudiencePickerOpen(true); }}
                 aria-haspopup="dialog"
                 aria-expanded={isExportModalOpen || audiencePickerOpen}
                 data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined}
-                disabled={(disposedMode ? !matchingDisposals.size : !assets.length) || isLoading || isExporting || Boolean(desktopAccess && !desktopAccess.data.permissions.exportAssets)}
+                disabled={!reportRows.length || isLoading || isExporting || Boolean(desktopAccess && !desktopAccess.data.permissions.exportAssets)}
               />
             </div>
           </div>
 
-          {disposedMode && disposalLabels.length>0 && <div className={disposedStyles.filterLine}>
-            {disposalLabels.join(' · ')}<button type="button" className={styles.secondaryButton} onClick={()=>setDisposalFilters(emptyFilters)}>Clear filters</button>
-          </div>}
-          {disposedMode && (isAssetFilterOpen || disposalDownload) && <DisposalTools
-            mode={isAssetFilterOpen ? 'filter' : 'download'} rows={disposalRows} filters={disposalFilters} request={ownerFetch}
-            onApply={next=>{setDisposalFilters(next);setIsAssetFilterOpen(false);}}
-            onClose={()=>{setIsAssetFilterOpen(false);setDisposalDownload(false);}}
-            legacy={assets.length && !disposalLabels.length ? ()=>{
-              setDisposalDownload(false);startRegisterSelection();setAudiencePickerOpen(true);
-            }:undefined}/>}
           <ActiveAssetFilters
             selected={assetFilters}
             sort={assetSort}
@@ -15611,7 +15609,7 @@ export default function AssetRegisterClient({
             onClear={clearAssetFilter}
           />
 
-          {isAssetFilterOpen && !disposedMode ? (
+          {isAssetFilterOpen ? (
             <AssetFilterDialog
               groups={registerFilterGroups}
               options={registerFilterOptions}
@@ -15674,7 +15672,7 @@ export default function AssetRegisterClient({
                     onClick={closeChangeRegisterModal}
                   >
                     <ManageIcon className={styles.buttonIcon} />
-                    <span>Manage</span>
+                    <span>{disposedMode ? 'Registers' : 'Manage'}</span>
                   </Link>}
                 </div>
 
@@ -15763,10 +15761,6 @@ export default function AssetRegisterClient({
 
           {isCreatingRegisterFromMove && assetRegisterMoveAsset ? <CreateAssetRegisterModal draft={moveRegisterDraft} onChange={setMoveRegisterDraft} onSubmit={createRegisterFromMove} onClose={() => { if (!isSavingMoveRegister) setIsCreatingRegisterFromMove(false); }} busy={isSavingMoveRegister} error={moveRegisterCreateError} /> : null}
 
-          {disposedMode && metrics.missing>0 && <div role="status" className={disposedStyles.filterLine}>
-            {metrics.missing} {metrics.missing===1?'asset has':'assets have'} no recorded amount. Proceeds include recorded amounts only.
-            <button type="button" className={styles.secondaryButton} onClick={()=>setDisposalFilters({...disposalFilters,amount:true})}>Review missing amounts</button>
-          </div>}
           <section className={styles.assetSummaryCarousel} aria-label="Asset register summary">
             <button
               type="button"
@@ -15794,25 +15788,18 @@ export default function AssetRegisterClient({
 
                   <div className={styles.heroSummaryValueRow}>
                     <strong className={`${styles.heroSummaryValue} ${styles.heroRegisterValue}`}>
-                      {valuesRestricted ? hiddenValue : disposedMode ? disposalMoney(totalValue, registerValueVatMode === 'included') : money(displayedRegisterValue)}
+                      {valuesRestricted ? hiddenValue : disposedMode ? (metrics.missing && metrics.missing===filteredRegisterRows.length ? 'Not recorded' : disposalMoney(totalValue, registerValueVatMode === 'included')) : money(displayedRegisterValue)}
                       {registerValueVatMode === 'excluded' ? <span className={styles.heroRegisterVatSuffix}> + VAT</span> : null}
                     </strong>
                   </div>
 
                   <div className={`${styles.heroSummaryFooter} ${styles.heroVatFooter}`}>
+                    {disposedMode && metrics.missing>0 && <small>{metrics.missing} missing {metrics.missing===1?'amount':'amounts'}</small>}
                     <PricingVatToggle label="VAT display for all asset values" included={registerValueVatMode === 'included'}
                       onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
                   </div>
                 </div>
 
-                {disposedMode ? Object.entries({...metrics.counts,
-                  'Total recovered':disposalMoney(metrics.recovered,registerValueVatMode==='included'),
-                  'Missing amounts':metrics.missing}).map(([label,value])=>
-                  <div key={label} className={`${styles.summaryTile} ${styles.metricSummaryTile} ${styles.heroSummaryTile}`}>
-                    <div className={styles.heroSummaryHead}><span className={styles.heroSummaryTitle}>{label}</span></div>
-                    <div className={styles.heroSummaryValueRow}><strong className={styles.heroSummaryValue}>{value}</strong></div>
-                    {label==='Total recovered' && <small>Stolen and written off · {registerValueVatMode==='included'?'Incl.':'Excl.'} VAT</small>}
-                  </div>) : <>
                 <div className={`${styles.summaryTile} ${styles.metricSummaryTile} ${styles.heroSummaryTile}`}>
                   <div className={styles.heroSummaryHead}>
                     <span className={styles.heroSummaryTitle}>atASSET valued equipment</span>
@@ -15967,7 +15954,6 @@ export default function AssetRegisterClient({
                       onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
                   </div>
                 </div>
-                </>}
               </div>
             </div>
 
@@ -16140,7 +16126,7 @@ export default function AssetRegisterClient({
                             ) : undefined}
                             flagStatus={group.isFlagged ? <span className={styles.umbrellaFlagStatus}><FlagIcon className={styles.buttonIcon} />Asset group flagged</span> : undefined}
                             actions={<>
-                                {!disposedMode && (canShareActiveRegister || desktopAccess) && !dealerRegisterMode ? (
+                                {(canShareActiveRegister || desktopAccess) && !dealerRegisterMode && (!disposedMode || group.members.every(member=>assetsById.has(member.assetId))) ? (
                                   <button
                                     data-access-restricted={desktopAccess ? "true" : undefined}
                                     type="button"
@@ -16276,7 +16262,7 @@ export default function AssetRegisterClient({
                     const assetValueVatLabel = assetValueVatMode === 'included' ? 'Incl. VAT' : 'Excl. VAT';
                     const assetValueVatToggleLabel = 'Include VAT in asset value';
                     const viewRow = viewPage.items?.[asset.id];
-                    const showVatArrow = asset.disposal ? disposalShowsAmount(asset.disposal) : !specialist && !disposedMode && !importPending(asset);
+                    const showVatArrow = asset.disposal ? !specialist && disposalShowsAmount(asset.disposal) : !specialist && !disposedMode && !importPending(asset);
                     const valueCaption = specialist ? viewRow?.caption ?? ownerViews[registerView] :
                       [hasOwnerViews && showVatArrow && !showPreviousValue && 'Current value', showVatArrow && assetValueVatLabel,
                         !disposedMode && showPreviousValue && 'Previous value'].filter(Boolean).join(' · ');
@@ -16294,7 +16280,7 @@ export default function AssetRegisterClient({
                       : false;
 
                     // Owner details open below the existing summary without moving its actions.
-                    const ownerSummary = canUseOwnerOnlyAssetActions && !disposedMode;
+                    const ownerSummary = canUseOwnerOnlyAssetActions;
                     const summaryLayout = ownerSummary || (!isExpanded && !disposedMode);
                     const showManualInfo = !specialist && !disposedMode && isManualValueAsset && !importPending(asset);
                     const updateInfo = (
@@ -16701,7 +16687,7 @@ export default function AssetRegisterClient({
                                   </AssetPhotoPanel>
 
                                   <div className={`${styles.assetDetailsPanel} ${cardLayout.details}`}>
-                                    <OwnerCardDetails key={registerView} enabled={hasOwnerViews} registerView={registerView}
+                                    <OwnerCardDetails disposed={disposedMode} key={registerView} enabled={hasOwnerViews} registerView={registerView}
                                       assetId={asset.id} page={viewPage} revision={assets} assetTitle={asset.title}
                                       canLicense={assetKindSupportsLicensing(asset.kind)}
                                       onPaperwork={(destination, trigger) => openQuickAssetStatusEditor(asset, destination.section, trigger, destination)}
@@ -17227,7 +17213,6 @@ export default function AssetRegisterClient({
                     className={styles.secondaryButton}
                     onClick={() => {
                       setSearchTerm('');
-                      setDisposalFilters(emptyFilters);
                       clearAssetFilter();
                     }}
                   >
@@ -17327,11 +17312,25 @@ export default function AssetRegisterClient({
       {isRegisterShareModalOpen && assetShareDestination === 'choice' ? (
         <ShareDestinationDialog
           assetIds={activeShareAssets.map(asset => asset.id)}
-          umbrellaId={isAssetGroupShare ? assetGroupShareTarget?.id : undefined}
+          umbrellaId={isAssetGroupShare && !disposedMode ? assetGroupShareTarget?.id : undefined}
           kind={isAssetGroupShare ? 'umbrella' : 'register'}
           titleId="asset-register-share-title"
           subject={activeShareName}
-          scopeControls={isAssetGroupShare ? undefined : scopeControls}
+          scopeControls={isAssetGroupShare ? undefined : <>
+            {assets.length > 0 && scopeControls}
+            {receiptChoices.length > 0 && <label className={disposedStyles.receiptChoice}>
+              Share a transferred asset’s receipt separately
+              <select defaultValue="" onChange={event=>{
+                const receipt = receiptChoices.find(row=>row.eventId === event.target.value);
+                if (!receipt) return;
+                closeRegisterShareModal();
+                setReceiptAction({receipt,action:'share'});
+              }}>
+                <option value="">Choose receipt</option>
+                {receiptChoices.map(row=><option key={row.eventId} value={row.eventId}>{row.title} · {row.serial} · {row.day}</option>)}
+              </select>
+            </label>}
+          </>}
           assetDetails={isAssetGroupShare ? undefined : scopeLabel(registerSelection, activeShareAssets.length)}
           disabled={isExporting || isSendingQuoteLead}
           onClose={backFromShareModal}
@@ -17347,7 +17346,7 @@ export default function AssetRegisterClient({
         <BusinessListingInvite sendLink onDismiss={backFromShareModal}
           registerName={isAssetGroupShare ? undefined : activeRegisterShareName}
           assetIds={directoryInvitationAssetIds}
-          umbrellaId={isAssetGroupShare ? assetGroupShareTarget?.id : undefined}
+          umbrellaId={isAssetGroupShare && !disposedMode ? assetGroupShareTarget?.id : undefined}
           reportAssets={assets.filter(asset => directoryInvitationAssetIds.includes(asset.id)).map(asset => ({id: asset.id, title: asset.title}))}
           reportUmbrellaName={directoryReportGroup?.name} onChooseReport={openDirectoryReport}
         />
@@ -18953,7 +18952,7 @@ export default function AssetRegisterClient({
       {isQuoteModalOpen && !selectedQuoteOption && assetShareDestination === 'choice' ? (
         <ShareDestinationDialog
           assetIds={directoryInvitationAssetIds}
-          umbrellaId={isAssetGroupShare ? assetGroupShareTarget?.id : undefined}
+          umbrellaId={isAssetGroupShare && !disposedMode ? assetGroupShareTarget?.id : undefined}
           kind="asset"
           titleId="asset-quote-title"
           subject={quoteAsset?.title || 'Asset'}
@@ -18972,7 +18971,7 @@ export default function AssetRegisterClient({
       ) : isQuoteModalOpen && !selectedQuoteOption && assetShareDestination === 'link'  ? (
         <BusinessListingInvite sendLink onDismiss={backFromShareModal}
           assetIds={directoryInvitationAssetIds}
-          umbrellaId={isAssetGroupShare ? assetGroupShareTarget?.id : undefined}
+          umbrellaId={isAssetGroupShare && !disposedMode ? assetGroupShareTarget?.id : undefined}
           reportAssets={assets.filter(asset => directoryInvitationAssetIds.includes(asset.id)).map(asset => ({id: asset.id, title: asset.title}))}
           reportUmbrellaName={directoryReportGroup?.name} onChooseReport={openDirectoryReport}
         />
@@ -19176,7 +19175,7 @@ export default function AssetRegisterClient({
                   </div>
                   <div className={directoryStyles.invitation}>
                         <BusinessDirectoryTools
-                          umbrellaId={isAssetGroupShare ? assetGroupShareTarget?.id : undefined}
+                          umbrellaId={isAssetGroupShare && !disposedMode ? assetGroupShareTarget?.id : undefined}
                           senderName={activeRegister?.businessName || accountProfile?.businessName || ''}
                           assetIds={directoryInvitationAssetIds}
                           reportAssets={assets.filter(asset=>directoryInvitationAssetIds.includes(asset.id)).map(asset=>({id:asset.id,title:asset.title}))}

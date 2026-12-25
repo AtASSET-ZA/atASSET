@@ -100,3 +100,9 @@ test('foreign or stale assets fail the entire batch and database errors remain p
   assert.equal(failed.status, 503);
   assert.doesNotMatch(await failed.text(), /Private database error/);
 });
+
+test('disposed views request only the signed-in owner’s historical assets', async () => {
+  const response = await route()({ view:'insurance', disposed:true, assetIds:[tractor], ownerId:'other' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(reads.at(-1), {activeOnly:'disposed', refs:[{userId:'owner',assetId:tractor}]});
+});

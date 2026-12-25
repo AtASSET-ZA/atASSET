@@ -7,8 +7,8 @@ import { ensureAssetLifecycleSchema } from '../../../lib/asset-lifecycle';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from '../../../lib/auth-session';
 import { getAssetRegisterAccountAccess } from '../../../lib/asset-register-account-access';
-import { disposedRegisterOptions, listDisposedRegister, transferredDisposals } from '../../../lib/disposed-register';
-import { getOrCreatePrimaryAssetRegister, listAssetRegisters } from '../../../lib/asset-registers';
+import { disposalRegisterSummaries, disposedRegisterOptions, listDisposedRegister, transferredDisposals } from '../../../lib/disposed-register';
+import { getOrCreatePrimaryAssetRegister } from '../../../lib/asset-registers';
 
 export const dynamic = 'force-dynamic';
 export async function GET(request:NextRequest) {
@@ -18,14 +18,18 @@ export async function GET(request:NextRequest) {
   if (request.nextUrl.searchParams.get('view') === 'registers') {
     if (access.accountType !== 'dealer') return new Response(null,{status:403});
     await getOrCreatePrimaryAssetRegister(session.user.id);
-    return NextResponse.json({registers:await disposedRegisterOptions(session.user.id)}, {
+    return NextResponse.json({registers:(await disposedRegisterOptions(session.user.id)).filter(row=>row.count>0)}, {
       headers:{'Cache-Control':'private, no-store'},
     });
   }
-  const registers = await listAssetRegisters(session.user.id);
+  const registers = await disposalRegisterSummaries(session.user.id);
   const registerId = request.nextUrl.searchParams.get('registerId');
   const register = registerId ? registers.find(r=>r.id===registerId) : null;
-  if (registerId && !register) return new Response(null,{status:404});
+  if (registerId && !register) {
+    const owned = (await disposedRegisterOptions(session.user.id)).some(r=>r.id===registerId);
+    if (!owned) return new Response(null,{status:404});
+    return NextResponse.json({ok:true,items:[],transferred:[],groups:[],registers,register:null,emptyRegister:true});
+  }
   const items = await attachOpenAssetAlerts(session.user.id, await listDisposedRegister(session.user.id,registerId));
   const transferred = await transferredDisposals(session.user.id, registerId);
   await countEvidence(session.user.id,[...items.map(item=>item.disposal),...transferred]);

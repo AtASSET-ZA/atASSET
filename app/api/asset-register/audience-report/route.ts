@@ -27,7 +27,7 @@ export async function POST(request:NextRequest) {
     const {classifiedAssets}=await import('../../../../lib/owner-accounting-status');
     return NextResponse.json({classified:await classifiedAssets(session.user.id,ids)},{headers:{'Cache-Control':'private, no-store'}});
   }
-  const report = await buildAudienceReport(session.user.id,ids,body.audience,body.date);
+  const report = await buildAudienceReport(session.user.id,ids,body.audience,body.date,undefined,false,undefined,body.disposed === true);
   if(body.format && body.summary && JSON.stringify(report.summary)!==JSON.stringify(body.expectedSummary))return NextResponse.json({error:'The summary changed. Refresh it before downloading.'},{status:409});
   if (body.format==='pdf' || body.format==='xlsx') return audienceExport({...report, businessName:report.businessName || account.profile.businessName || account.profile.name},body.format,body.summary===true,typeof body.reportName === 'string' ? body.reportName.trim().slice(0,200) : '',undefined,body.statusOnly===true);
   // Resolve against the same validated order used to construct the report, even

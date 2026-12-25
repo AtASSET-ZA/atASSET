@@ -18,7 +18,7 @@ type Result = {key: string; items: Items; failed: boolean};
 
 // Only load the visible page, or a single asset when the open panel has its own view.
 // The register replaces its asset array on edits and refreshes, including paperwork saves.
-export function useOwnerViewRows(view: OwnerView, ids: string[], revision: readonly unknown[]) {
+export function useOwnerViewRows(view: OwnerView, ids: string[], revision: readonly unknown[], disposed = false) {
   const key = view === 'asset' || !ids.length ? '' : JSON.stringify([view, ids]);
   const [result, setResult] = useState<Result>();
   const [attempt, setAttempt] = useState(0);
@@ -40,7 +40,7 @@ export function useOwnerViewRows(view: OwnerView, ids: string[], revision: reado
         try {
           const response = await fetch('/api/asset-register/views', {
             method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
-            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({view, assetIds}),
+            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({view, assetIds, disposed}),
           });
           if (!response.ok) throw Error();
           const data = await response.json();
@@ -56,7 +56,7 @@ export function useOwnerViewRows(view: OwnerView, ids: string[], revision: reado
     }
     void load();
     return () => controller.abort();
-  }, [key, view, revision, attempt]);
+  }, [key, view, revision, attempt, disposed]);
 
   const current = result?.key === key ? result : undefined;
   return {items: current?.items, failed: current?.failed, retry: () => setAttempt(n => n + 1)};
@@ -183,7 +183,8 @@ export function ViewLoadError({view, retry}: {view: OwnerView; retry: () => void
 // Mounted only while this card is open. The key in the register resets local choices
 // when the register view changes, without resetting the gallery or document actions.
 export function OwnerCardDetails({enabled, assetId, registerView, page, revision, children, assetTitle,
-  onPaperwork, onSerial, canLicense, inlineEditor}: {
+  onPaperwork, onSerial, canLicense, inlineEditor, disposed=false}: {
+  disposed?:boolean;
   assetTitle: string;
   onPaperwork: (destination: OwnerViewDestination, trigger: HTMLButtonElement) => void;
   onSerial?: (trigger: HTMLButtonElement) => void;
@@ -194,7 +195,7 @@ export function OwnerCardDetails({enabled, assetId, registerView, page, revision
 }) {
   const [view, setView] = useState(registerView);
   const usePage = view === registerView;
-  const override = useOwnerViewRows(!enabled || usePage ? 'asset' : view, [assetId], revision);
+  const override = useOwnerViewRows(!enabled || usePage ? 'asset' : view, [assetId], revision, disposed);
   if (!enabled) return children;
   const source = usePage ? page : override;
   const row = source.items?.[assetId];
@@ -212,7 +213,7 @@ export function OwnerCardDetails({enabled, assetId, registerView, page, revision
           const open = destination && (destination.section !== 'license' || canLicense)
             ? (trigger: HTMLButtonElement) => onPaperwork(destination, trigger)
             : view === 'licence' && field === 'serial' ? onSerial : undefined;
-          if (!open) return (
+          if (!open || disposed) return (
             <div key={key} className={register.assetDetailRow}>
               <span className={card.detailLabel}><AssetDetailIcon kind={icon}/>{label}</span>
               <strong>{value}</strong>

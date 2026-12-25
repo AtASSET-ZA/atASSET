@@ -3703,3 +3703,67 @@ export default function AssetRegistersClient({
     </>
   );
 }
+
+/** Same card grid and contact details as Manage Asset Registers. No active-register mutations. */
+export function DisposedRegisters({registers}:{registers:(AssetRegisterSummary & {missingAmounts:number})[]}) {
+  const [search,setSearch]=useState('');
+  const query=search.trim().toLowerCase();
+  const combined = {
+    ...registers[0],id:'combined',businessName:'Combined Asset Registers',
+    assetCount:registers.reduce((sum,row)=>sum+row.assetCount,0),
+    totalValue:registers.reduce((sum,row)=>sum+Math.round(row.totalValue*100),0)/100,
+    missingAmounts:registers.reduce((sum,row)=>sum+row.missingAmounts,0),
+  };
+  const visible=registers.filter(row=>[row.businessName,row.email,row.addressLine1,row.phone].some(field=>field?.toLowerCase().includes(query)));
+  const cards=registers.length && !query ? [combined,...visible] : visible;
+  return <main className={styles.page}>
+    <AppHeader active="disposed-assets"/>
+    <section className={styles.shell}><section className={styles.managementPanel}>
+      <div className={styles.panelHeader}>
+        <div className={styles.pageTitleBlock}>
+          <PageHelpHeading inset topic="registers"><h1>Disposed asset registers</h1></PageHelpHeading>
+          <p className={styles.vatNote}>Proceeds exclude VAT.</p>
+        </div>
+        <div className={styles.toolbar}>
+          <label className={styles.searchWrap}>
+            <SearchIcon className={styles.searchIcon}/>
+            <input className={styles.searchInput} value={search} onChange={event=>setSearch(event.target.value)}
+              placeholder="Search by register, email, phone or address" aria-label="Search disposed asset registers"/>
+            {search && <button type="button" className={styles.clearSearchButton} onClick={()=>setSearch('')} aria-label="Clear search">×</button>}
+          </label>
+        </div>
+      </div>
+      <div className={styles.registerList}>
+        {cards.map(row=>{
+          const all=row===combined;
+          const logo=visibleLogoUrls(row)[0];
+          return <article key={row.id} className={styles.registerCard+' '+(all?styles.combinedRegisterCard:'')}>
+            {all || !logo ? <div className={styles.combinedRegisterGraphic} aria-hidden="true"><RegisterListIcon/></div> :
+              <div className={styles.registerLogoPanel}><div className={styles.registerLogoGrid+' '+styles.registerLogoGridSingle}>
+                <div className={styles.registerLogoTile}><img src={logo} alt=""/></div>
+              </div></div>}
+            <div className={styles.registerInfo}>
+              <div className={styles.registerTitleBlock}><h2>{row.businessName}</h2>
+                <div className={styles.registerDetails}>{all ? 'Disposed assets across all registers.' : <RegisterContactDetails register={row}/>}</div>
+              </div>
+              <div className={styles.statGrid}>
+                <div><span>Disposed assets</span><strong>{row.assetCount}</strong></div>
+                <div><span>Proceeds excl. VAT</span><strong>{row.missingAmounts===row.assetCount?'Not recorded':'R '+Math.round(row.totalValue).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ')}</strong></div>
+                {row.missingAmounts>0 && <div><span>Missing amounts</span><strong>{row.missingAmounts}</strong></div>}
+              </div>
+            </div>
+            <div className={styles.registerAside}>
+              <div className={styles.badgeStack}>{all?<span className={styles.combinedBadge}>All registers</span>:row.isPrimary?<span className={styles.primaryBadge}>Primary</span>:null}</div>
+              <div className={styles.unitActions}>
+                <a className={styles.unitButton+' '+styles.openRegisterButton} href={all?'/disposed-assets?scope=combined':'/disposed-assets?registerId='+encodeURIComponent(row.id)}>
+                  <OpenIcon className={styles.buttonIcon}/><span>Open</span>
+                </a>
+              </div>
+            </div>
+          </article>;
+        })}
+        {!cards.length && <div className={styles.emptyState}>{query?'No registers match your search.':'Registers will appear here when you dispose of an asset.'}</div>}
+      </div>
+    </section></section>
+  </main>;
+}

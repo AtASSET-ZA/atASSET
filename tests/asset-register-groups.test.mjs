@@ -281,7 +281,7 @@ test('the Asset Register exposes create, manage, collapse, search, and clear umb
   assert.match(groupCard, /data-asset-group-id=\{group\.id\}/);
   assert.match(client, /data-asset-group-id=\{assetGroup\?\.id\}/);
   assert.ok(client.includes('groups.set(member.assetId,'));
-  assert.ok(client.includes('matchRegisterAssets(assets, query, groups)'));
+  assert.ok(client.includes('matchRegisterAssets(reportRows, query, groups)'));
   assert.match(groupCard, /valueLabel='Combined value'/);
   assert.match(modal, /No primary asset/);
   assert.match(modal, /Choose a primary asset/);

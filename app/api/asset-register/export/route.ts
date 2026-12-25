@@ -3070,7 +3070,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({error:'Disposed register exports require account access.'},{status:403});
     }
     const exportItems = disposedExport
-      ? (await import('../../../../lib/disposed-register')).listDisposedRegister : listAssetRegisterItems;
+      ? async (owner:string,id:string|null) => {
+        const {listDisposedRegister,transferredDisposals}=await import('../../../../lib/disposed-register');
+        const {receiptReportItem}=await import('../../../../lib/disposed-receipt');
+        const [items,receipts]=await Promise.all([listDisposedRegister(owner,id),transferredDisposals(owner,id)]);
+        return [...items,...receipts.map(r=>receiptReportItem(r,owner))];
+      } : listAssetRegisterItems;
     const countReport = async () => {
       if (request.method === 'HEAD') return;
       if (profile.accountType !== 'business' && !sharedScope?.business) return;
@@ -3125,13 +3130,21 @@ export async function GET(request: NextRequest) {
       const generatedAt = new Date();
       const filenameDate = generatedAt.toISOString().slice(0, 10);
       const exportProfile = buildScopedExportProfile(profile, scope, selectedRegisters, entityName);
-      const [rawBundles, allGroups] = await Promise.all([
+      const [rawBundles, activeGroups] = await Promise.all([
         Promise.all(selectedRegisters.map(async (register) => ({
           register,
           items: (await exportItems(ownerUserId, register.id)).map(item => ({ ...item, registerIncludedInCombinedTotals: scope === 'single' || register.includeInCombinedTotals !== false })),
         }))),
-        listAssetGroups(ownerUserId),
+        disposedExport ? [] : listAssetGroups(ownerUserId),
       ]);
+      function disposalRecord(item: AssetRegisterItem) {
+        const disposal = (item as AssetRegisterItem & {disposal?:import('../../../../lib/disposal-summary').DisposalSummary}).disposal;
+        if (!disposal) throw Error('A disposal has changed. Refresh the register and try again.');
+        return {id:item.id, disposal};
+      }
+      const allGroups = disposedExport
+        ? (await import('../../../../lib/disposal-groups')).disposalGroups(ownerUserId,rawBundles.flatMap(bundle=>bundle.items.map(disposalRecord)))
+        : activeGroups;
       const requestedGroup = requestedGroupId
         ? allGroups.find((group) => group.id === requestedGroupId) ?? null
         : null;
@@ -3255,6 +3268,25 @@ export async function GET(request: NextRequest) {
           ? buildWorkbookSheets(dedupeAssetItems(bundles[0]?.items ?? []), exportProfile, generatedAt)
           : buildRegisterCollectionWorkbookSheets(bundles, exportProfile, scope, entityName, generatedAt);
       if (licenceRows?.size) workbookSheets.push(audienceSheet('Licensing','Licence paperwork',generatedAt.toISOString().slice(0,10),[...licenceRows.values()]));
+      if (disposedExport && reportKind !== 'summary' && params.get('ownership') === '1') {
+        const {countEvidence,lifetimeData} = await import('../../../../lib/disposal-report-db');
+        const {disposalTable} = await import('../../../../lib/disposal-workbook');
+        const rows = combinedAssets.map(item=>{
+          const {disposal} = disposalRecord(item);
+          return {...disposal, title:item.title, serial:item.serialNumber, assetType:item.equipmentFamilyLabel || item.kind,
+            counted:disposal.groupDetails?.counted !== false};
+        });
+        const [history] = await Promise.all([lifetimeData(ownerUserId, rows.map(row=>row.eventId)), countEvidence(ownerUserId, rows)]);
+        const {labels,records} = disposalTable(rows,history);
+        workbookSheets.push({
+          name:'Lifetime ownership', freezeRow:1, tabColor:'155540',
+          columns:labels.map(label=>Math.max(22,label.length+6)),
+          autoFilter:{fromRow:1,fromColumn:1,toRow:records.length+1,toColumn:labels.length},
+          rows:[labels.map(value=>({value,style:'tableHeader' as const})),
+            ...records.map(row=>row.map((value,i)=>({value,style:typeof value==='number'
+              ? (labels[i].includes('(R') ? 'currency' as const : 'decimal' as const) : 'text' as const})))],
+        });
+      }
       const workbook = createXlsxWorkbook(workbookSheets);
       const fileName = reportKind === 'summary'
         ? `atASSET-register-summary-${ownerSlug}-${filenameDate}.xlsx`

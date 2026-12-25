@@ -60,11 +60,20 @@ export async function accountingDisposals(owner:string,registerIds:string[],date
   return getAssetRegisterItemsByRefs(result.rows.map(row=>({userId:owner,assetId:row.id})),'disposed');
 }
 
-export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{linkedDocuments?:boolean;permissionSelection?:PermissionSelection;includeInsuranceAssetValue?:boolean;disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false, extras?:Map<string,ReportRow>) {
+export async function buildAudienceReport(owner:string,ids:string[],audience:Audience,date:string,scope?:{linkedDocuments?:boolean;permissionSelection?:PermissionSelection;includeInsuranceAssetValue?:boolean;disposed?:boolean;includeCardDetails?:boolean;permissions?:ExternalSharePermissions;includeGroupFigures?:boolean;includeFinanceFigures?:boolean;financeSharingVersion?:number;roleActions?:string[];documentIds?:string[];token:string;actorId?:string;sharedValues?:ReadonlyArray<{assetId?:string;valueExVat?:number|null;replacementPriceExVat?:number|null;sharesReplacementPrice?:boolean;photoUrls?:string[]}>}, ownerCards = false, extras?:Map<string,ReportRow>, disposedOwner = false) {
   // Owner cards reuse the live specialist projections, never a recipient's permission scope.
   if (ownerCards && (scope || !specialistSection[audience])) throw Error('Invalid owner card view.');
   const db = getDb();
-  const assets = await getAssetRegisterItemsByRefs(ids.map(assetId => ({userId:owner,assetId})),scope ? (scope.disposed ? 'disposed' : true) : ownerCards ? true : 'available');
+  const assets = await getAssetRegisterItemsByRefs(ids.map(assetId => ({userId:owner,assetId})),scope ? (scope.disposed ? 'disposed' : true) : disposedOwner ? 'disposed' : ownerCards ? true : 'available');
+  if (disposedOwner && !scope && !ownerCards && assets.length < ids.length) {
+    const {transferredDisposals}=await import('./disposed-register');
+    const {receiptReportItem}=await import('./disposed-receipt');
+    const missing=new Set(ids);
+    for (const item of assets) missing.delete(item.id);
+    for (const receipt of await transferredDisposals(owner,null)) {
+      if(missing.has(receipt.eventId)) assets.push(receiptReportItem(receipt,owner));
+    }
+  }
   if (assets.length !== ids.length) throw Error('Asset selection changed.');
   const registerIds=[...new Set(assets.flatMap(a=>a.registerId ? [a.registerId] : []))];
   const registers = new Map<string,{name:string;start:string;end:string}>();
@@ -144,6 +153,14 @@ export async function buildAudienceReport(owner:string,ids:string[],audience:Aud
       FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=ANY($2::uuid[]) AND event_type='disposed' AND effective_date <= $3::date
       AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg')
       ORDER BY asset_register_item_id,effective_date DESC,created_at DESC`,[owner,ids,date]);
+    if (disposedOwner) {
+      for (const asset of assets) {
+        const receipt = (asset as {disposal?:import('./disposal-summary').DisposalSummary}).disposal;
+        if (!receipt || receipt.transferStatus !== 'claimed' || receipt.day > date) continue;
+        byAsset.set(asset.id, {...byAsset.get(asset.id), disposition:'Disposed', disposalDate:receipt.day,
+          proceeds:String(receipt.amount ?? ''), proceedsVat:receipt.amount == null ? '' : 'Excluding VAT'});
+      }
+    }
     for(const row of disposals.rows) {
       if(row.reason==='written_off')writeOffs.add(row.asset_register_item_id);
       const answers=byAsset.get(row.asset_register_item_id) ?? {};

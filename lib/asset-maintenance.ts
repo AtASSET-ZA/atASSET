@@ -169,6 +169,7 @@ export type AssetMaintenanceDraftInput = {
   calendarLimit?: unknown;
   temporaryPin?: unknown;
   dealerRecipient?: unknown;
+  instructions?: unknown;
   brief?: unknown;
   routing?: unknown;
   assetId?: unknown;

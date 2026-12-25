@@ -25,6 +25,7 @@ test('maintenance action endpoint blocks other users and revoked access before c
  '../../../../lib/business-network-api':{businessJson:(body,status=200)=>({body,status}),businessBody:async()=>payload,requireBusinessOrigin:()=>{}},
  '../../../../lib/maintenance-reminders':{reminderRecord:async()=>record,maintenanceSource:async()=>source,schedulerGrant:async(s,u,write)=>u.id===s.scheduler_id&&allowed&&(!write||writeAllowed)?{permissionSelection}:null},
  '../../../../lib/asset-maintenance':{completeAssetMaintenanceRecord:async(owner,r,body,guard)=>{await guard.before({query:async()=>({rows:[]})});beforeChecked=true;completed++;return {completed:{status:'done'}};}},
+ '../../../../lib/workshop-brief':{readBrief:async()=>undefined,approvedChecklist:async()=>[]},
  '../../../../lib/asset-checklist-db':{listAssetChecklistItems:async()=>[]},
  '../../../../lib/db':{getDb:()=>({query:async sql=>({rows:sql.includes('can_update_usage')&&!meterGrant?[]:[{name:'Workshop'}]})})},
  '../../../../lib/asset-history-schema':{setAssetHistoryActor:async()=>{}},

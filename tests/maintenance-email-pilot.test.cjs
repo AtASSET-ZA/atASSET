@@ -3,7 +3,7 @@ const {PGlite}=require('@electric-sql/pglite');
 function load(file,mocks={}){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>{if(n in mocks)return mocks[n];throw Error('Missing mock '+n);},m,m.exports);return m.exports;}
 const asset='20000000-0000-4000-8000-000000000001',id='10000000-0000-4000-8000-000000000001',pid='30000000-0000-4000-8000-000000000001';
 async function setup(){
- const pg=new PGlite();await pg.exec(`CREATE TABLE "user"(id text,email text,name text,"emailVerified" boolean);INSERT INTO "user" VALUES('owner','kallageldenhuys@gmail.com','Owner',true),('dealer','dealer@example.test','Dealer',true),('stranger','stranger@example.test','Stranger',true);CREATE TABLE asset_maintenance_records(id uuid,user_id text,status text);CREATE TABLE maintenance_schedule_routes(record_id uuid PRIMARY KEY,owner_id text,asset_id uuid,routing jsonb,member_id uuid);CREATE TABLE maintenance_assignment_emails(record_id uuid PRIMARY KEY,created_at timestamptz DEFAULT now(),next_attempt timestamptz DEFAULT now());INSERT INTO asset_maintenance_records VALUES('${id}','owner','upcoming');CREATE TABLE dealer_maintenance_access(id uuid,owner_user_id text,asset_register_item_id uuid,dealer_user_id text,is_active boolean,can_create_maintenance_schedules boolean,can_view_maintenance_reports boolean,can_view_logged_problems boolean,can_add_maintenance boolean);INSERT INTO dealer_maintenance_access VALUES('${id}','owner','${asset}','dealer',true,true,true,true,false);CREATE TABLE asset_scan_events(id uuid,asset_id uuid,photo_urls jsonb);CREATE TABLE asset_history_events(id uuid DEFAULT gen_random_uuid(),owner_id text,asset_id uuid,record_id text,record_table text,operation text,before_data jsonb DEFAULT '{}',after_data jsonb,actor_id text,actor_name text,source text DEFAULT 'Owner',created_at timestamptz DEFAULT now());CREATE TABLE maintenance_reminder_deliveries(record_id uuid,recipient_id text,sent_at timestamptz,attempts int);`);
+ const pg=new PGlite();await pg.exec(`CREATE TABLE "user"(id text,email text,name text,"emailVerified" boolean);INSERT INTO "user" VALUES('owner','kallageldenhuys@gmail.com','Owner',true),('dealer','dealer@example.test','Dealer',true),('stranger','stranger@example.test','Stranger',true);CREATE TABLE asset_maintenance_records(id uuid,user_id text,status text);CREATE TABLE maintenance_schedule_routes(record_id uuid PRIMARY KEY,owner_id text,asset_id uuid,routing jsonb,member_id uuid,job_brief jsonb);CREATE TABLE maintenance_assignment_emails(record_id uuid PRIMARY KEY,created_at timestamptz DEFAULT now(),next_attempt timestamptz DEFAULT now());INSERT INTO asset_maintenance_records VALUES('${id}','owner','upcoming');CREATE TABLE dealer_maintenance_access(id uuid,owner_user_id text,asset_register_item_id uuid,dealer_user_id text,is_active boolean,can_create_maintenance_schedules boolean,can_view_maintenance_reports boolean,can_view_logged_problems boolean,can_add_maintenance boolean);INSERT INTO dealer_maintenance_access VALUES('${id}','owner','${asset}','dealer',true,true,true,true,false);CREATE TABLE asset_scan_events(id uuid,asset_id uuid,photo_urls jsonb);CREATE TABLE asset_history_events(id uuid DEFAULT gen_random_uuid(),owner_id text,asset_id uuid,record_id text,record_table text,operation text,before_data jsonb DEFAULT '{}',after_data jsonb,actor_id text,actor_name text,source text DEFAULT 'Owner',created_at timestamptz DEFAULT now());CREATE TABLE maintenance_reminder_deliveries(record_id uuid,recipient_id text,sent_at timestamptz,attempts int);`);
  const db={query:(sql,p)=>p?pg.query(sql,p):pg.exec(sql).then(r=>r.at(-1))};
  await pg.exec(`ALTER TABLE asset_maintenance_records ADD COLUMN asset_register_item_id uuid DEFAULT '${asset}',ADD COLUMN maintenance_type text DEFAULT 'checkup';`);
  process.env.SCAN_COOKIE_SECRET='isolated-test';
@@ -23,6 +23,8 @@ async function setup(){
  });
  const api=load('lib/maintenance-email-delivery.ts',{
  './maintenance-planning':planning,
+ './workshop-brief':load('lib/workshop-brief.ts',{'./db':{getDb:()=>db},'./asset-checklist-db':{}}),
+ './shared-operational-fields':load('lib/shared-operational-fields.ts'),
  './scoped-pins':pins,'node:crypto':require('node:crypto'),'./maintenance-mail-card':load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')}),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceDueLabel:()=>"Due at 1500 hours",maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
  Object.assign(process.env,{MAINTENANCE_REMINDER_TEST_MODE:'true',MAINTENANCE_REMINDER_TEST_SINCE:'2026-01-01',RESEND_API_KEY:'test',MAINTENANCE_REMINDER_OWNER_IDS:''});delete process.env.MAINTENANCE_REMINDER_ENABLED;delete process.env.MAINTENANCE_REMINDER_ROLLOUT_SINCE;
  await api.ensureAssetEmailDelivery();await prefs.ensureMaintenanceEmailPreferences();
@@ -261,6 +263,7 @@ test('task links limit PIN access to one live assignment and isolate sample clic
   'business-network-api':{requireBusinessOrigin(){},businessBody:async r=>r.body,businessJson:(body,status=200)=>({body,status,cookies:{set:(name,value)=>{cookie=value;}}})},
   'db':{getDb:()=>x.pg},'maintenance-email-access':x.access,'maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>true},
   'maintenance-planning':x.planning,
+  'workshop-brief':load('lib/workshop-brief.ts',{'./db':{getDb:()=>x.pg},'./asset-checklist-db':{}}),
   'maintenance-reminders':{reminderRecord:async rid=>rid===id?x.record:null},
   'scoped-pins':pins,
   'scan-assets':{getScanAssetAccessContextByAssetId:async()=>({scanPinEnabled:true,scanPinHash:'hash-1256',assetPinHash:'hash-8686'})},
@@ -452,10 +455,14 @@ for(const maintenanceType of ['service','checkup']){
   assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
   assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
  }));
- test(maintenanceType+' assignment and overdue reminder share one claim',()=>scenario(async x=>{
+ for(const pin of [false,true])test(maintenanceType+' assignment and overdue reminder share one claim '+(pin?'with job PIN':'without access'),()=>scenario(async x=>{
   x.wide();
   Object.assign(x.record,{maintenanceType,computedStatus:'overdue',currentUsage:1620,remainingUsage:-120});
   await x.pg.query('UPDATE maintenance_schedule_routes SET routing=$1',[{manager:'workshop',email:'custom',address:'shop@example.test'}]);
+  if(pin){
+    await x.pins.ensureJobPins();
+    await x.pins.setJobPin(x.pg,'owner',id,'031792');
+  }
   await x.pg.query('INSERT INTO maintenance_assignment_emails(record_id) VALUES($1)',[id]);
   await x.api.sendAssetEmailBatch();
   await x.api.sendAssetEmailBatch();
@@ -463,7 +470,11 @@ for(const maintenanceType of ['service','checkup']){
   assert.match(x.sent[0].text,/assigned you a/);
   assert.match(x.sent[0].text,/120 machine hours overdue/);
   assert.match(x.sent[0].subject,/overdue/);
-  assert.ok(x.sent[0].html.includes('Record '+maintenanceType));
+  if(pin)assert.ok(x.sent[0].html.includes('Record '+maintenanceType));
+  else {
+    assert.match(x.sent[0].html,/Reminder only/);
+    assert.doesNotMatch(x.sent[0].html,/Record service|Record checkup|maintenance-reminder\//);
+  }
  }));
  for(const metric of ['hours','km'])test(maintenanceType+' '+metric+' seasonal forecast is advisory and respects the switch',()=>scenario(async x=>{
   x.wide();

@@ -9,7 +9,7 @@ import { sameAssetPart, type PartsData } from '../lib/asset-parts';
 import DateInput from './DateInput';
 import ServiceWorkItem, { type ServiceWorkDetail } from './ServiceWorkItem';
 
-import { useEffect, useRef, useMemo, useState, type KeyboardEvent, type FormEvent } from 'react';
+import { useId, useEffect, useRef, useMemo, useState, type KeyboardEvent, type FormEvent } from 'react';
 import {
   buildMaintenanceCompletionNote,
   checkedOptionsForProfile,
@@ -63,6 +63,8 @@ export type DesktopServiceRecord = {
 type Props = {
   uploadFindingPhotos?: (files: File[]) => Promise<string[]>;
   allowFindingPhotos?: boolean;
+  workshopDefaults?: boolean;
+  findingEndpoint?: string;
   initialOperatorName?: string;
   canUpdateUsage?: boolean;
   checklistEndpoint?: string;
@@ -107,6 +109,7 @@ function serviceAssetDetails(record: DesktopServiceRecord): string {
 
 export default function DesktopServiceModal({
   uploadFindingPhotos,
+  workshopDefaults=false, findingEndpoint,
   allowFindingPhotos = false,
   initialOperatorName,
   record,
@@ -186,8 +189,22 @@ export default function DesktopServiceModal({
   const today = todayInputValue();
   const [completedAt, setCompletedAt] = useState(pastIntervals ? '' : today);
   const [completedUsage, setCompletedUsage] = useState(pastIntervals || standalone || record.readingWarning || record.currentUsage === null ? '' : String(record.currentUsage));
+  const technicianList=useId();
+  const [technicians,setTechnicians]=useState<string[]>([]);
   const [company, setCompany] = useState('');
-  const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' ? record.assignedName?.trim() || '' : ''));
+  const companyTouched=useRef(false);
+  useEffect(()=>{
+    if(!workshopDefaults)return;
+    const controller=new AbortController();
+    fetch('/api/dealer/maintenance/workshop-profile',{cache:'no-store',signal:controller.signal})
+      .then(async response=>response.ok ? response.json() : null).then(data=>{
+        if(!data || controller.signal.aborted)return;
+        if(!companyTouched.current && data.company)setCompany(data.company);
+        setTechnicians(data.names || []);
+      }).catch(()=>{ /* Manual entry is always available. */ });
+    return ()=>controller.abort();
+  },[workshopDefaults]);
+  const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' && !workshopDefaults && record.assignedName!=='External workshop' ? record.assignedName?.trim() || '' : ''));
   const [ownItem, setOwnItem] = useState('');
   const [customItems, setCustomItems] = useState<string[]>([]);
   const [inHouse, setInHouse] = useState(false);
@@ -303,7 +320,7 @@ export default function DesktopServiceModal({
       const body = new FormData();
       body.set('uploadType','photo');
       files.forEach(file=>body.append('files',file));
-      const response = await fetch('/api/asset-register/uploads',{method:'POST',body});
+      const response = await fetch(findingEndpoint || '/api/asset-register/uploads',{method:'POST',body});
       const data = await response.json();
       if (!response.ok || data.uploads?.length !== files.length) throw Error(data.error || 'Unable to attach photos.');
       updateFinding(label,{...finding, photos:[...photos,...data.uploads.map((photo:{url:string})=>photo.url)]});
@@ -334,6 +351,11 @@ export default function DesktopServiceModal({
     if (current === 1 && workEditor) return 'Save or close the item editor before continuing.';
     if (current === 1 && !selectedItems.length) {
       return 'Select at least one completed item.';
+    }
+    if(current===1 && mode==='checked'){
+      if(ownItem.trim())return 'Add the extra check or clear it before continuing.';
+      if(selectedItems.some(label=>!findings.get(label)?.result))
+        return 'Choose All good or Problem found for each selected check.';
     }
     if (current === 1 && selectedItems.some(label => {
       const finding = findings.get(label);
@@ -377,6 +399,11 @@ export default function DesktopServiceModal({
   function showMissingField(current:number, message:string) {
     let field = '';
     if (current===1 && !workEditor) field='[data-work-list]';
+    if(current===1 && message.startsWith('Choose All good')){
+      setWorkSearch('');
+      field='[data-unanswered] button';
+    }
+    if(current===1 && message.startsWith('Add the extra')) field='[data-extra-check]';
     if (current===1 && message.startsWith('Describe')) {
       setWorkSearch('');
       field='textarea[data-finding]:placeholder-shown';
@@ -440,7 +467,7 @@ export default function DesktopServiceModal({
           note: problems.join('\n'),
         });
       // Part numbers alone must never create a QR problem report.
-      const completedNotes = [summary, ...partNotes].join('\n');
+      const completedNotes = [summary, ...(mode==='checked' && workshopDefaults && company.trim() ? ['Company: '+company.trim()] : []), ...partNotes].join('\n');
       if (completedNotes.length > 5000) { setStage(1); setError('This record is too long. Shorten the work notes or split it into separate records.'); return; }
       await onSubmit({
         completedAt,
@@ -544,14 +571,14 @@ export default function DesktopServiceModal({
                   >
                     {mode === 'checked' && <CheckResult label={workDetails[option.label]?.label || option.label}
                       value={findings.get(option.label)} disabled={busy} change={value=>updateFinding(option.label,value)}
-                      upload={allowFindingPhotos || uploadFindingPhotos ? files=>void attachPhotos(option.label,files) : undefined} />}
+                      upload={findingEndpoint || allowFindingPhotos || uploadFindingPhotos ? files=>void attachPhotos(option.label,files) : undefined} />}
                   </ServiceWorkItem>;
                 })}
               </div>
               <div ref={backgroundRef} className={styles.customWork}>
                 <label className={styles.field}>
                   <span>{mode === 'checked' ? 'Add another check' : 'Add other work'}</span>
-                  <input type="text" maxLength={160} value={ownItem} onChange={(event) => setOwnItem(event.target.value)} placeholder={mode === 'checked' ? 'e.g. Checked trailer brake lights' : 'e.g. Replaced hydraulic hose'} onKeyDown={(event) => {
+                  <input type="text" data-extra-check maxLength={160} value={ownItem} onChange={(event) => setOwnItem(event.target.value)} placeholder={mode === 'checked' ? 'e.g. Checked trailer brake lights' : 'e.g. Replaced hydraulic hose'} onKeyDown={(event) => {
                     if (event.key === 'Enter') { event.preventDefault(); addWorkItem(); }
                   }} />
                 </label>
@@ -592,15 +619,16 @@ export default function DesktopServiceModal({
                 </div>
               )}
               <div className={styles.fieldGrid}>
-                {mode === 'serviced' && !inHouse ? (
+                {(mode === 'serviced' || workshopDefaults) && !inHouse ? (
                   <label className={styles.field}>
                     <span>Company or workshop</span>
-                    <input type="text" data-company value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Enter business name" required />
+                    <input type="text" data-company value={company} onChange={(event) => {companyTouched.current=true;setCompany(event.target.value)}} placeholder="Enter business name" required={mode==='serviced'} />
                   </label>
                 ) : null}
                 <label className={`${styles.field} ${mode === 'checked' || inHouse ? styles.fieldWide : ''}`}>
                   <span>{mode === 'checked' ? 'Checked by' : inHouse ? 'Completed by' : 'Technician name'}</span>
-                  <input type="text" data-mechanic value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
+                  <input type="text" data-mechanic list={technicians.length ? technicianList : undefined} value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
+                  {technicians.length>0 && <datalist id={technicianList}>{technicians.map(name=><option key={name} value={name}/>)}</datalist>}
                 </label>
 
               </div>

@@ -23,11 +23,12 @@ export default function SharedAssetWorkDialog(props:Props){
 function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,endpoint,action,assetTitle,assetSubtitle,onClose,onSaved,onSchedule,completedOnly=false}:Props){
  const router=useRouter();
  const [asset,setAsset]=useState<(Omit<AssetOption,'usageMetric'>&{usageMetric:AssetOption['usageMetric']|'none';maintenanceIdentity?:MaintenanceIdentity})|null>(null);
+ const [photos,setPhotos]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);
  const [serviceOpen,setServiceOpen]=useState(!!scheduled);
  const [type,setType]=useState<'service'|'checkup'|null>(scheduled?.maintenanceType ?? null),[entryStep,setEntryStep]=useState<'timing'|'type'>('timing');
  const [requestId]=useState(()=>crypto.randomUUID());
- useEffect(()=>{const controller=new AbortController();fetch(`${endpoint}/${action}`,{cache:'no-store',signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);setAsset(d.asset||null);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[endpoint,action]);
+ useEffect(()=>{const controller=new AbortController();fetch(`${endpoint}/${action}`,{cache:'no-store',signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);setPhotos(!!d.permissions?.addPhotos);setAsset(d.asset||null);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[endpoint,action]);
  async function save(body:Record<string,unknown>){
   setBusy(true);setError('');
   try{const r=await fetch(`${endpoint}/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,requestId})}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not save.');setSaved(true);router.refresh();onSaved?.();}
@@ -37,7 +38,7 @@ function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,
   {!serviceOpen && (!completedOnly && entryStep==='timing'
     ?<MaintenanceEntryChoice step="timing" assetTitle={asset.title} onClose={onClose} onDone={()=>setEntryStep('type')} onUpcoming={onSchedule}/>
     :<MaintenanceEntryChoice step="type" timing="done" assetTitle={asset.title} onClose={completedOnly ? onClose : ()=>setEntryStep('timing')} onBack={completedOnly ? onClose : ()=>setEntryStep('timing')} onType={next=>{setType(next);setServiceOpen(true);}}/>)}
-  {type&&<div hidden={!serviceOpen}><DesktopServiceModal key={type} canManageSchedule={canManageSchedule} checklistEndpoint={`${endpoint}/checklist`}
+  {type&&<div hidden={!serviceOpen}><DesktopServiceModal workshopDefaults findingEndpoint={photos ? endpoint+'/maintenance?evidence=1' : undefined} key={type} canManageSchedule={canManageSchedule} checklistEndpoint={`${endpoint}/checklist`}
     canUpdateUsage={canUpdate(permissionSelection,'usage') && asset.usageMetric!=='none'}
     partsEndpoint={canView(permissionSelection,'parts') ? `${endpoint}/parts` : undefined} standalone={!scheduled}
     record={{...scheduled,id:scheduled?.id ?? asset.id,assetId:asset.id,assetTitle:asset.title,assetKind:asset.kind,assetCategoryLabel:asset.categoryLabel,

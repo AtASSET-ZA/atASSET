@@ -17,6 +17,8 @@ import AssetChooseIcon from '../../components/AssetChooseIcon';
 import AssetPickerDetail from '../../components/AssetPickerDetail';
 
 import CostDetailIcon from '../../components/CostDetailIcon';
+import MaintenanceEmailStatus from '../../components/MaintenanceEmailStatus';
+import MaintenanceCompletionFields from '../../components/MaintenanceCompletionFields';
 import MaintenanceDetailsCard from '../../components/MaintenanceDetailsCard';
 import { maintenanceLabel } from '../../lib/maintenance-presentation';
 import MaintenanceTriggerChoices from '../../components/MaintenanceTriggerChoices';
@@ -722,6 +724,18 @@ export default function MaintenanceClient({
   }, [managedRecord]);
 
   const assetById = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets]);
+  const [otherSchedules,setOtherSchedules]=useState<MaintenanceRecord[]>([]);
+  const draftAssetId=draft?.assetId;
+  useEffect(()=>{
+    setOtherSchedules([]);
+    if(!draftAssetId||modalMode!=='maintenance-type'||entryTiming!=='upcoming'||!activeFilterCount(activeFilters))return;
+    const controller=new AbortController();
+    desktop.request(buildListUrl({...EMPTY_FILTERS,assetId:draftAssetId,status:'upcoming'}),{cache:'no-store',signal:controller.signal})
+      .then(async response=>response.ok ? response.json() : null).then(payload=>{
+        if(!controller.signal.aborted && Array.isArray(payload?.records))setOtherSchedules(payload.records);
+      }).catch(()=>{ /* Keep duplicate creation blocked if schedules cannot be read. */ });
+    return ()=>controller.abort();
+  },[draftAssetId,modalMode,entryTiming,activeFilters]);
   const selectedDraftAsset = draft ? assetById.get(draft.assetId) : undefined;
   const selectedDraftRecord = editingRecordId ? records.find((record) => record.id === editingRecordId) : undefined;
   const quickLaunchReturnTo = (initialOpenAdd || initialOpenChecklists) && initialAssetId ? initialReturnTo : '';
@@ -1457,7 +1471,7 @@ export default function MaintenanceClient({
                         <dl className={styles.ledgerDetailGroup}>
                           <div><dt><CostDetailIcon kind="maintenance" />Work</dt><dd>{maintenanceDisplayTitle(record)}</dd></div>
                           <div><dt><CostDetailIcon kind="document" />Type</dt><dd>{typeLabel(record.maintenanceType)}</dd></div>
-                          {isDone && record.completedBy ? <div><dt><CostDetailIcon kind="person" />Completed by</dt><dd>{record.completedBy}</dd></div> : canComplete ? <div><dt><CostDetailIcon kind="person" />Assigned to</dt><dd>{record.assignedName || 'Unassigned'}</dd></div> : null}
+                          {isDone && record.completedBy && !record.completedNotes ? <div><dt><CostDetailIcon kind="person" />Completed by</dt><dd>{record.completedBy}</dd></div> : canComplete ? <div><dt><CostDetailIcon kind="person" />Assigned to</dt><dd>{record.assignedName || 'Unassigned'}</dd></div> : null}
                         </dl>
                         <dl className={styles.ledgerDetailGroup}>
                           {isDone ? <>
@@ -1473,7 +1487,8 @@ export default function MaintenanceClient({
                         </dl>
                       </div>
                       {record.notes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Notes</h4><p>{record.notes}</p></div> : null}
-                      {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><p>{completionText(record.completedNotes)}</p></div> : null}
+                      {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><MaintenanceCompletionFields notes={record.completedNotes} completedBy={record.completedBy}/></div> : null}
+                      {expanded && canComplete && !desktop.workspace && <MaintenanceEmailStatus key={record.id} id={record.id}/>}
                       <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
                     {basis && record.measuredDueDate && <div className={styles.seasonalForecast}>
@@ -1638,7 +1653,24 @@ export default function MaintenanceClient({
       ) : null}
 
       {modalMode === 'maintenance-type' && draft ? (
-        <MaintenanceEntryChoice step="type" scheduledTypes={selectedDraftAsset?.scheduledTypes ??
+        <MaintenanceEntryChoice step="type" existing={type=>{
+          const item=[...records,...otherSchedules].find(r=>r.assetId===draft.assetId && r.status==='upcoming' && r.maintenanceType===type);
+          if(!item)return;
+          const complete=desktop.can('completeMaintenance');
+          const manage=desktop.can('scheduleMaintenance');
+          const missed=complete && manage && !!cardScheduleReview(item);
+          return {
+            summary:[maintenanceDueValue(item),item.computedStatusLabel,item.assignedName].filter(Boolean).join(' · '),
+            edit:manage && !missed ? ()=>openEdit(item) : undefined,
+            complete:complete && !missed ? ()=>openComplete(item) : undefined,
+            review:missed ? ()=>{
+              setQuickLaunchActive(false);setModalMode(null);setDraft(null);setSearch('');setScheduleView('all');
+              setActiveFilters({...EMPTY_FILTERS,assetId:item.assetId,status:'upcoming'});
+              if(!records.some(r=>r.id===item.id))setRecords(otherSchedules);
+              setResumeReview(item.id);
+            } : undefined
+          };
+        }} scheduledTypes={selectedDraftAsset?.scheduledTypes ??
           records.filter(record => record.assetId === draft.assetId && record.status === 'upcoming').map(record => record.maintenanceType)} historicalRecord={draft.assetId === initialAssetId && quickLaunchReturnTo.startsWith('/disposed-assets')} timing={entryTiming} assetTitle={selectedDraftAsset?.title || ''} assetDetails={selectedDraftAsset?.meta}
           onClose={closeModal} onBack={() => setModalMode('timing')} onType={chooseMaintenanceType} />
       ) : null}

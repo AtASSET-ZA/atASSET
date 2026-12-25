@@ -199,12 +199,12 @@ async function main() {
     await page.waitForFunction(()=>document.body.textContent.includes('Record completed checkup'));
     assert.ok(!await page.evaluate(()=>[...document.querySelectorAll('h2')].some(e=>e.textContent==='Select maintenance type')));
     await page.screenshot({path:path.join(output,'dealer-unscheduled-checkup.png')});
-    await clickText('Checked for visible damage and loose parts');await clickText('Next');
+    await clickText('Checked for visible damage and loose parts');await clickText('All good');await clickText('Next');
     await page.waitForSelector('input[aria-label="Completion date"]');await clickText('Next');
     await page.type('input[placeholder="Name of person who checked the asset"]','Test mechanic');await clickText('Save to history');
     await page.waitForFunction(()=>document.body.textContent.includes('saved successfully'));
     assert.equal(savedDealerWork.maintenanceId,'');assert.equal(savedDealerWork.linkToScheduledMaintenance,false);assert.equal(savedDealerWork.maintenanceType,'checkup');
-    assert.ok(savedDealerWork.maintenanceWork[0].items.length);
+    assert.equal(savedDealerWork.maintenanceWork[0].items[0].result,'good');
     console.log('PASS Dealer has Checklists, Parts and saves unscheduled maintenance');
     await openPhoneView('admin');
     const findFamily = 'input[aria-label="Find a family"]';

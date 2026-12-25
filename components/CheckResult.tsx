@@ -8,7 +8,7 @@ export default function CheckResult({ label, value, disabled, change, upload }: 
   label: string; value?: Finding; disabled: boolean; change: (value: Finding) => void;
   upload?: (files: File[]) => void;
 }) {
-  return <div className={styles.checkResult} role="group" aria-label={'Result for ' + label}>
+  return <div className={styles.checkResult} data-unanswered={!value || undefined} role="group" aria-label={'Result for ' + label}>
     <button type="button" disabled={disabled} aria-pressed={value?.result === 'good'}
       onClick={() => change({ result: 'good', problem: '' })}>All good</button>
     <button type="button" disabled={disabled} aria-pressed={value?.result === 'problem'}

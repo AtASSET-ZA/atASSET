@@ -1,4 +1,6 @@
 'use client';
+import {reminderDeadline} from '../lib/maintenance-units';
+import {cardScheduleReview} from './MaintenanceScheduleFooter';
 import MaintenanceFeedback, {useMaintenanceFields} from './MaintenanceFeedback';
 import {TemporaryPinChoice,TemporaryPinStep} from './ScopedPin';
 import type {DealerRecipient} from '../lib/dealer-schedule-recipients';
@@ -18,6 +20,9 @@ import styles from '../app/maintenance/page.module.css';
 import accountStyles from '../app/account/page.module.css';
 
 type Props = {
+  onExistingEdit?: (record:DealerMaintenanceRecordSummary)=>void;
+  onExistingWork?: (asset:DealerMaintenanceTrackedAsset,record:DealerMaintenanceRecordSummary)=>void;
+  onExistingReview?: (asset:DealerMaintenanceTrackedAsset,record:DealerMaintenanceRecordSummary)=>void;
   allowJobPin?:boolean;
   externalShare?: { token: string; assetId: string };
   accessId: string;
@@ -137,6 +142,7 @@ function selectedAssetLabel(asset: DealerMaintenanceTrackedAsset): string {
 }
 
 export default function DealerMaintenanceScheduleModal({
+  onExistingEdit,onExistingWork,onExistingReview,
   accessId,
   allowJobPin=false,
   externalShare,
@@ -362,7 +368,18 @@ export default function DealerMaintenanceScheduleModal({
   }
 
   if (step === 'maintenance-type') {
-    return <MaintenanceEntryChoice step="type" timing="upcoming" scheduledTypes={asset.openMaintenanceRecords.map(record => record.maintenanceType)} assetTitle={asset.assetTitle} assetDetails={selectedAssetLabel(asset)}
+    return <MaintenanceEntryChoice step="type" timing="upcoming" existing={type=>{
+      const job=asset.openMaintenanceRecords.find(item=>item.maintenanceType===type);
+      if (!job) return;
+      const missed=!!cardScheduleReview(job);
+      const due=reminderDeadline(job);
+      return {
+        summary:[due,job.computedStatusLabel,job.assignedName].filter(Boolean).join(' · '),
+        review:missed && onExistingReview ? ()=>onExistingReview(asset,job) : undefined,
+        complete:!missed && asset.permissions.canAddMaintenance && onExistingWork ? ()=>onExistingWork(asset,job) : undefined,
+        edit:!missed && onExistingEdit ? ()=>onExistingEdit(job) : undefined
+      };
+    }} scheduledTypes={asset.openMaintenanceRecords.map(record => record.maintenanceType)} assetTitle={asset.assetTitle} assetDetails={selectedAssetLabel(asset)}
       onClose={dismiss} onType={maintenanceType => { updateDraft({ maintenanceType }); setStep('trigger-type'); }} />;
 
   }

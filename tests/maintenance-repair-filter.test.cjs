@@ -31,7 +31,7 @@ test('repair list retains account, asset, status and assignment SQL filters and 
     './database-schema-readiness': { isDatabaseSchemaReady: async () => true },
     './db': { getDb: () => ({ query: async (sql, values) => { query = { sql, values }; return { rows: [{ ...base, id: 'repair', title: 'Repair' }, { ...base, id: 'service', title: 'Service' }] }; } }) },
     './maintenance-catalogue': { maintenanceIdentity: () => ({}) },
-    './asset-usage': { resolveAssetUsage: () => ({ metric: 'hours', value: 0 }) },
+    './asset-usage': require('./helpers/load-ts.cjs')('lib/asset-usage.ts'),
   });
   const rows = await api.listAssetMaintenanceRecords('owner', { assetId: 'asset', type: 'repair', status: 'done', assignedTo: 'manager' });
   assert.deepEqual(rows.map(r => r.id), ['repair']);
@@ -68,7 +68,7 @@ test('Dealer service rows separate completed work from active service targets', 
     service({completedAtIso:'2026-11-02T10:00:00Z',completedUsage:2600}),
     service({completedAtIso:'2026-01-02T10:00:00Z',completedUsage:2350}),
   ]).get('tractor');
-  assert.match(facts['Last completed service'],/^02 Nov 2026 · 2\s600 machine hours$/);
+  assert.match(facts['Last completed service'],/^2 November 2026 · 2\s600 machine hours$/);
   assert.match(facts['Next service'],/^2\s850 machine hours$/);
   assert.equal(facts['Service reminder'],'Next service in 48 machine hours');
   for(const [fields,expected] of [

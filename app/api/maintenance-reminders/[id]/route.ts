@@ -30,6 +30,10 @@ async function handle(request:NextRequest,{params}:{params:{id:string}}){try{
  if(owner){if(!await getAssetRegisterAccountAccess(session))return businessJson({error:'Asset access is required.'},403);if(isOwnerAppSession(session)){const a=await getOwnerAppAccess();if(!a||!ownerAppCan(a,'manage_assets')||!ownerAppCanAccessAsset(a,record.assetId))return businessJson({error:'Asset access is required.'},403);}}
  const readAccess=!owner && (isOwnerAppSession(session)||isDealerAppSession(session)) ? null : await grant();
  if(!readAccess)return businessJson({error:'This maintenance is no longer shared with you.'},403);
+ if(request.method==='GET' && request.nextUrl.searchParams.get('delivery')==='1'){
+   const {emailStatus}=await import('../../../../lib/maintenance-email-status');
+   return businessJson(await emailStatus(record,session.user.id,!readAccess.permissionSelection || readAccess.permissionSelection.view.includes('usage')));
+ }
  const writeAccess=await grant(true);
  const canComplete=!!writeAccess;
  const canManageSchedule=async(client:Parameters<typeof trackingEmailPermission>[5]=getDb())=>{

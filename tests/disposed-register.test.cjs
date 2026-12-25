@@ -25,7 +25,7 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
     await pg.exec('CREATE TABLE asset_registers(id uuid PRIMARY KEY,user_id text,business_name text,is_primary boolean,register_kind text)');
     await pg.query("INSERT INTO asset_registers VALUES ($1,'seller','Main',true,null), ($2,'seller','Client',false,null), (gen_random_uuid(),'buyer','Private',true,null), (gen_random_uuid(),'seller','Branch',false,'business')",[register,client]);
     const cases = [
-      [{idealValueExVat:42000}, false, 42000], [{}, false, 65000],
+      [{idealValueExVat:42000,value:43000,meter:{metric:'hours',value:2200}}, false, 42000], [{}, false, 65000],
       [{idealValueExVat:0}, false, 0], [{idealValueExVat:null}, false, null],
       [{idealValueExVat:28000}, true, 28000], [{value:99000}, true, null],
     ];
@@ -43,6 +43,8 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
     const held = await listDisposedRegister('seller', register);
     const receipts = await transferredDisposals('seller', register);
     assert.equal(held.length, 4);
+    const frozen=held.find(item=>item.disposal.savedValue===43000);
+    assert.deepEqual(frozen.disposal.savedUsage,{metric:'hours',value:2200});
     assert.equal(receipts.length, 2);
     for (const disposal of [...held.map(item => item.disposal), ...receipts]) {
       assert.equal(disposal.idealValueExVat, expected.get(disposal.assetId));
@@ -65,7 +67,8 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
 });
 
 test('disposed card headings identify the outcome and only show VAT beside a displayed amount', () => {
-  const { disposalValue, disposalShowsAmount } = load('lib/disposal-summary.ts');
+  const { disposalValue, disposalShowsAmount, outcomeLabel } = load('lib/disposal-summary.ts');
+  assert.equal(outcomeLabel('transferred'),'Transferred');
   for (const [reason, amount, label, showsAmount] of [
     ['sold', 45000, 'Sold for R 45 000', true],
     ['traded_in', 45000, 'Traded In for R 45 000', true],
@@ -126,6 +129,22 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     await pg.exec(readFileSync('database/migrations/183-disposal-register.sql','utf8'));
     await query("INSERT INTO asset_register_items VALUES($1,'owner','disposed',now())",[id]);
     await query("INSERT INTO asset_lifecycle_events(id,owner_user_id,asset_register_item_id,event_type,reason,effective_date,amount_ex_vat,transfer_status,transfer_offer_id,asset_snapshot_json) VALUES($1,'owner',$2,'disposed','sold','2026-11-18',185000,'pending',$3,$4)",[event,id,offer,{title:'2018 Massey Ferguson 4708'}]);
+    const attachmentVersion=(await query("SELECT xmin::text AS version FROM asset_lifecycle_events WHERE id=$1",[event])).rows[0].version;
+    const saved=[];
+    const upload=load('app/api/disposed-assets/[eventId]/route.ts',{...overrides,
+      '../../../../lib/disposal-attachment-save':{
+        readDisposalSubmission:async req=>({body:await req.json(),attachments:[{}]}),
+        withDisposalDocuments:async (_input,_owner,_target,_metered,perform)=>perform(async (_client,eventId,assetId)=>saved.push([eventId,assetId])),
+        DisposalAttachmentError:class extends Error {},
+      }}).POST;
+    const attach=(version,reason)=>upload({headers:new Headers({origin:'https://www.atasset.co.za'}),nextUrl:new URL('https://www.atasset.co.za'),
+      json:async()=>({action:'attach',version,reason})},{params:{eventId:event}});
+    assert.equal((await attach('stale','sold')).status,409);
+    assert.equal((await attach(attachmentVersion,'other')).status,409);
+    assert.equal((await attach(attachmentVersion,'sold')).status,200);
+    assert.deepEqual(saved,[[event,id]]);
+    assert.equal(Number((await query("SELECT amount_ex_vat FROM asset_lifecycle_events WHERE id=$1",[event])).rows[0].amount_ex_vat),185000);
+
     await query("INSERT INTO asset_transfer_offers VALUES($1,'owner','pending',NULL,now())",[offer]);
     actor.id='other';
     assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,409);

@@ -331,3 +331,6 @@
 @container (min-width: 31rem) and (max-width: 43rem) {
   .grid[data-months="true"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.filterCheckbox { display:flex; align-items:center; gap:.7rem; font-weight:750; cursor:pointer; color:var(--app-text,#12352d); }
+.filterCheckbox input { width:1.25rem; height:1.25rem; accent-color:var(--app-success,#19654c); }

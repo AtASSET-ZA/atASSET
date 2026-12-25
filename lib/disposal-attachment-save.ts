@@ -32,7 +32,7 @@ export async function readDisposalSubmission(request: Request): Promise<Submissi
   if (!body || typeof body !== 'object' || !uuid.test(requestId) || !Array.isArray(entries) ||
       !files.length || entries.length !== files.length || files.length > 20 ||
       ['mistake_duplicate','created_in_error','import_error','test_record'].includes(body.reason) ||
-      typeof body.reason !== 'string' || (body.action !== undefined && (body.action !== 'edit' || typeof body.version !== 'string'))) {
+      typeof body.reason !== 'string' || (body.action !== undefined && ((body.action !== 'edit' && body.action !== 'attach') || typeof body.version !== 'string'))) {
     throw new DisposalAttachmentError('Check the selected disposal documents.');
   }
   const labels = disposalDocumentLabels(body.reason);
@@ -95,7 +95,9 @@ export async function withDisposalDocuments(submission: Submission, owner: strin
           await spendBusinessCredit(client, owner, 'Uploaded a document', 'vault-upload:' + id);
         }
       }
-      if (invoiceId) await client.query('UPDATE asset_lifecycle_events SET source_document_reference=$1 WHERE id=$2 AND owner_user_id=$3', [invoiceId, eventId, owner]);
+      if (invoiceId) await client.query(`UPDATE asset_lifecycle_events SET source_document_reference=$1
+        WHERE id=$2 AND owner_user_id=$3 AND (NOT $4::boolean OR nullif(source_document_reference,'') IS NULL)`,
+        [invoiceId, eventId, owner, submission.body.action==='attach']);
     });
   } catch (error) {
     for (const input of inputs) {

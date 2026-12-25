@@ -4,6 +4,8 @@ import type { DisposalGroupDetails } from './disposal-groups';
 export type DisposalSummary = {
   eventId: string;
   documentCount?: number;
+  savedValue?:number|null;
+  savedUsage?:import('./asset-usage').ResolvedAssetUsage|null;
   snapshotType?: string;
   groupDetails?: DisposalGroupDetails | null;
   groupName?: string | null;
@@ -20,7 +22,7 @@ export type DisposalSummary = {
 };
 
 export function outcomeLabel(reason: string) {
-  if (reason === 'transferred') return 'Transferred between businesses';
+  if (reason === 'transferred') return 'Transferred';
   const label = reason.replace(/_/g, ' ');
   return label[0]?.toUpperCase() + label.slice(1);
 }

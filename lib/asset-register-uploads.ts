@@ -1061,9 +1061,14 @@ export async function deleteUnreferencedAssetRegisterUploads(input: {
 
   const legacyUploadIds = uploadIds.filter((uploadId) => !BUCKET_ONLY_UPLOAD_ID_PATTERN.test(uploadId));
   const bucketOnlyUploadIds = uploadIds.filter((uploadId) => BUCKET_ONLY_UPLOAD_ID_PATTERN.test(uploadId));
-  const captureCatalog = await getDb().query<{ has_capture_files: boolean }>(`
-    select to_regclass('public.document_capture_files') is not null as has_capture_files
+  const captureCatalog = await getDb().query<{ has_capture_files: boolean; has_events:boolean }>(`
+    select to_regclass('public.document_capture_files') is not null as has_capture_files,
+      to_regclass('public.asset_lifecycle_events') is not null as has_events
   `);
+  const historyGuard = captureCatalog.rows[0]?.has_events ? `and not exists (
+    select 1 from public.asset_lifecycle_events e where e.event_type='disposed'
+      and (e.asset_snapshot_json#>'{history,uploadIds}') ? upload.id::text
+  )` : '';
   const captureReferenceGuard = captureCatalog.rows[0]?.has_capture_files
     ? `and not exists (
         select 1
@@ -1125,6 +1130,7 @@ export async function deleteUnreferencedAssetRegisterUploads(input: {
               )
           )
           ${captureReferenceGuard}
+          ${historyGuard}
       `,
       [
         input.userId,
@@ -1160,6 +1166,7 @@ export async function deleteUnreferencedAssetRegisterUploads(input: {
               )
           )
           ${captureReferenceGuard}
+          ${historyGuard}
       `,
       [input.userId, bucketOnlyUploadIds, input.excludeAssetId ?? null, ASSET_REGISTER_UPLOAD_ROUTE_PREFIX],
     );

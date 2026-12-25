@@ -38,11 +38,19 @@ export function disposalMetrics(rows: DisposalRow[]) {
   };
 }
 
+export type DisposalFacts = {
+  value?: number|null; replacement?: number|null; condition?:string;
+  meter?:{metric:string;value:number|null;estimated?:boolean};
+  insured?:boolean; insuredValue?:number|string|null; insurer?:string; financed?:boolean;
+  outstanding?:number|string|null; balanceDate?:string; recordedFor?:string;
+  photos?:number; documents?:number; maintenance?:number; expenses?:number;
+};
 export type LifetimeData = {
+  facts?:DisposalFacts;
   eventId:string; purchase:number|null; acquired:string|null; costs: Record<string,number>;
   opening:number|null; closing:number|null; unit:string|null; undated:number;
 };
-export function lifetimeTotals(row: DisposalRow, data: LifetimeData) {
+export function lifetimeTotals(row: Pick<DisposalRow, 'amount'>, data: LifetimeData) {
   const ledger = Object.values(data.costs).reduce((sum,n)=>sum+Math.round(n*100),0);
   const net = data.purchase == null || row.amount == null || data.undated > 0 ? null :
     (Math.round(data.purchase*100)+ledger-Math.round(row.amount*100))/100;

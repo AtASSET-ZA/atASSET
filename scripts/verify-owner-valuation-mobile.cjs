@@ -122,20 +122,32 @@ if(extended)await page.type('#usage-meter-input','4000');
 await click('Continue');
 if(extended){await page.waitForSelector('#usage-lifetime-title');await shot('lifetime');await click('Continue');}
 await page.click('#valuation-condition-step');await checkSubheaders('[class*="conditionRouteCopy"] small');
-await click('Use Basic condition');await shot('condition');
 await page.mouse.move(0,0);
-// Step through a complete cycle without waiting for six real-time pulses.
-for (let index=0;index<6;index++) {
- await page.waitForFunction(i=>{
+await click('Use Basic condition');await shot('condition');
+// Restart guidance with the pointer clear of all choices and exercise live motion preferences.
+await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+await page.waitForFunction(()=>!document.getAnimations().some(a=>a.animationName==='valueGuide'));
+await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
+await page.waitForFunction(()=>document.getAnimations().some(a=>a.animationName==='valueGuide' && a.playState==='running'));
+const order=await page.evaluate(async()=>{
+ const choices=[...document.querySelectorAll('[aria-label="Basic condition"] button[aria-pressed]')];
+ const order=[];
+ for (let i=0;i<choices.length;i++) {
    const running=document.getAnimations().filter(a=>a.animationName==='valueGuide' && a.playState==='running');
-   const choices=document.querySelectorAll('[aria-label="Basic condition"] button[aria-pressed]');
-   return choices.length===6 && running.length===1 && running[0].effect.target===choices[i];
- },{timeout:5000},index);
- await page.evaluate(()=>{
-   const pulse=document.getAnimations().find(a=>a.animationName==='valueGuide' && a.playState==='running');
-   pulse.currentTime=Number(pulse.effect.getTiming().duration)-100;
- });
-}
+   if(running.length!==1) throw Error('Expected one active guide, found '+running.length);
+   const pulse=running[0];
+   order.push(choices.indexOf(pulse.effect.target));
+   const tick=new Promise((resolve,reject)=>{
+     const timeout=setTimeout(()=>reject(Error('No pulse handoff at '+i)),4000);
+     pulse.effect.target.addEventListener('animationiteration',()=>{clearTimeout(timeout);resolve();},{once:true});
+   });
+   pulse.currentTime=Number(pulse.effect.getTiming().duration)-150;
+   await tick;
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+ }
+ return order;
+});
+assert.deepEqual(order,[0,1,2,3,4,5]);
 await checkSubheaders('[class*="conditionChoiceCopy"] small');await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Good')).click());await click('Continue');
 if(extended){
  await page.click('#valuation-condition-step');await click('Use Advanced condition');

@@ -8,11 +8,11 @@ export function useValueGuidance(enabled: boolean) {
     if (!page || !enabled) return;
     let active: CSSAnimation | undefined;
     let frame = 0;
+    const target = (animation: CSSAnimation) => (animation.effect as KeyframeEffect).target as HTMLElement;
     const stop = () => {
-      if (active && active.playState !== 'idle') {
-        active.pause();
-        active.currentTime = 0;
-      }
+      if (!active) return;
+      target(active).style.removeProperty('--guide-state');
+      if (active.playState !== 'idle') active.currentTime = 0;
       active = undefined;
     };
     const sync = (advance = false) => {
@@ -25,8 +25,9 @@ export function useValueGuidance(enabled: boolean) {
       stop();
       active = queue[index + 1] ?? queue[0];
       if (active) {
+        // Keep playback CSS-controlled so hover and reduced motion can cancel it.
+        target(active).style.setProperty('--guide-state', 'running');
         active.playbackRate = queue.length > 1 ? 2.5 : 1;
-        active.play();
       }
     };
     const refresh = () => {
@@ -34,7 +35,7 @@ export function useValueGuidance(enabled: boolean) {
     };
     const next = (event: AnimationEvent) => {
       if (active && event.animationName === active.animationName &&
-          (active.effect as KeyframeEffect).target === event.target) sync(true);
+          target(active) === event.target) sync(true);
     };
     page.style.setProperty('--guide-state', 'paused');
     const observer = new MutationObserver(refresh);

@@ -10227,7 +10227,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         options={dealerAssetRegisters.map(register => ({
           value: register.id,
           label: register.businessName,
-          searchText: register.addressLine1,
+          searchText: stagedSave ? register.addressLine1 : undefined,
           description: stagedSave
             ? `${(register.assetCount ?? 0).toLocaleString('en-ZA')} ${register.assetCount === 1 ? 'asset' : 'assets'}`
             : register.addressLine1,
@@ -10474,7 +10474,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                               reorderMarketplacePhoto(draggedMarketplacePhotoId, photo.id);
                             }}
                           >
-                            <img src={photo.previewUrl} alt={photo.file.name} draggable={false} />
+                            <img src={photo.previewUrl} alt={photo.file.name} draggable={stagedAdvert ? false : undefined} />
                             {index === 0 && (stagedAdvert ? <button type="button" disabled>★ Cover photo</button> : <strong className={advertStyles.coverBadge}>Cover photo</strong>)}
                             {
                               stagedAdvert && index > 0 && <button type="button"

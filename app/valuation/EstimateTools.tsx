@@ -22,7 +22,12 @@ export default function EstimateTools({ report, basic, vatIncluded, busy, error,
 }) {
   const money = (valueExVat: number) => `R ${rand.format(vatIncluded ? amountIncludingVat(valueExVat) : valueExVat)}`;
   // Signed tractor reports also include rand amounts in their plain-text extras notes (R 1234.56).
-  const displayNote = (note: string) => (basic ? note.replace(/\d+\.\d{3,}(?=%)/g, n => String(Number(Number(n).toFixed(2)))) : note).replace(/\bR (\d+\.\d{2})\b/g, (_, amount: string) => money(Number(amount)));
+  const displayNote = (note: string) => {
+    const display = basic && /^(Age|Applied) depreciation:/.test(note)
+      ? note.replace(/\d+\.\d{3,}(?=%)/g, n => String(Math.round(Number(n) * 100) / 100))
+      : note;
+    return display.replace(/\bR (\d+\.\d{2})\b/g, (_, amount: string) => money(Number(amount)));
+  };
   return <section className={styles.tools} aria-label="Estimate calculation">
     {onApply && <EstimateSettings report={report} busy={busy} error={error} onApply={onApply} />}
     <details className={styles.breakdown} open>

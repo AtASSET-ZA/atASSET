@@ -208,3 +208,14 @@ export function createBasicPickerSearch<T>(
     }));
   };
 }
+
+// Offer a separate brand search only. A partial make must never turn into
+// an exact model match or silently select an asset for the user.
+export function basicFallbackBrand(names: string[], query: string): string {
+  const { brand, rest } = brandResolver(names)(query);
+  if (brand) return rest ? brand : '';
+  const [prefix, ...remaining] = cleanTerm(query).split(' ');
+  if (!remaining.length || !/^[a-z]{3,}$/.test(prefix)) return '';
+  const matches = new Set(names.filter(name => compactTerm(name).startsWith(prefix)));
+  return matches.size === 1 ? [...matches][0] : '';
+}

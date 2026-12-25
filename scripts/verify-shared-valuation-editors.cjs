@@ -148,6 +148,17 @@ const summary = '[aria-label="Replacement price breakdown"]';
 const readBreakdown = () => page.$$eval(summary + ' :is(dd, strong)', nodes =>
   nodes.map(node => Number(node.textContent.replace(/[^0-9]/g, ''))));
 assert.deepEqual(await readBreakdown(), [100000, 25000, 125000]);
+const pastePrice = async text=>page.$eval('input[inputmode="decimal"]',(el,value)=>{
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);
+ el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}));
+},text);
+await pastePrice('R 250 000,00');
+assert.deepEqual(await readBreakdown(), [250000,25000,275000]);
+await pastePrice('-350000');
+assert.equal((await readBreakdown())[0],0);
+await pastePrice('150,000');
+assert.deepEqual(await readBreakdown(), [150000,25000,175000]);
+await pastePrice('100000');
 await setVat(page,'Replacement price VAT basis',true);
 assert.deepEqual(await readBreakdown(), [115000, 28750, 143750]);
 await page.$eval('input[inputmode="decimal"]',el=>{const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(el,'230000');el.dispatchEvent(new Event('input',{bubbles:true}));});

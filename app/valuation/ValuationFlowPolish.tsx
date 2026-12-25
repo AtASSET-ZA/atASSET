@@ -8,7 +8,7 @@ import { submitCanonicalReportForm } from '../../lib/report-open';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { basicSelection, useBasicModelSearch } from './useBasicModelSearch';
-import { brandResolver, basicCardDescription, createBasicPickerSearch } from '../../lib/basic-type-search';
+import { basicFallbackBrand, basicCardDescription, createBasicPickerSearch } from '../../lib/basic-type-search';
 import { BASIC_REPLACEMENT_SLIDER_STEP } from '../../lib/basic-estimate';
 import {
   SALEABILITY_PDF_PLAN_SESSION_KEY,
@@ -254,7 +254,7 @@ export default function ValuationFlowPolish() {
     familyModalOpen && basicTypeSearch ? familyOptions[0]?.sectorKey : undefined, familySearch,
   );
   const fallbackBrand = useMemo(() => basicTypeSearch && familySearch.trim()
-    ? brandResolver(familyOptions.flatMap(option => option.brands?.split('|').filter(Boolean) ?? []))(familySearch).brand : '',
+    ? basicFallbackBrand(familyOptions.flatMap(option => option.brands?.split('|').filter(Boolean) ?? []), familySearch) : '',
     [basicTypeSearch, familyOptions, familySearch]);
   const searchMatchedOptions = useMemo(() => {
     if (basicTypeSearch) return basicTypeSearch(familySearch, modelSearch.families).map(({ option, label }) => ({ ...option, label }));

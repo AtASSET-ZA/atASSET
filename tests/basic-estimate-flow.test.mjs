@@ -499,3 +499,12 @@ test('Basic hours respect the manufacturing year and the actual time available',
   assert.equal(impossibleHours(125000,2026,'km',now), false);
   assert.equal(impossibleHours(25000,null,'hours',now), false);
 });
+
+import { basicFallbackBrand } from '../lib/basic-type-search.ts';
+
+test('unmatched model fallback offers a single relevant make without guessing between brands', () => {
+  assert.equal(basicFallbackBrand(['Caterpillar', 'Caterpillar'], 'CAT 320'), 'Caterpillar');
+  assert.equal(basicFallbackBrand(['Ford', 'Toyota'], 'Ford Unknown'), 'Ford');
+  assert.equal(basicFallbackBrand(['CAT', 'Toyota'], 'unknownxyz'), '');
+  assert.equal(basicFallbackBrand(['Caterpillar', 'Catron'], 'CAT 320'), '');
+});

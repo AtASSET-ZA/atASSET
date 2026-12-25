@@ -35,7 +35,7 @@ import OwnerAppNav from '../owner-app/owner-app-nav';
 
 import type { BasicIdentity } from '../../lib/basic-type-search';
 import { basicSelection, useBasicModelSearch } from './useBasicModelSearch';
-import { brandResolver, basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
+import { basicFallbackBrand, basicCardDescription, createBasicPickerSearch, createBasicTypeSearch, type BasicType } from '../../lib/basic-type-search';
 import { resolveCatalogueGuide, type BasicCatalogueIdentity } from '../../lib/basic-catalogue-guide';
 import { useWebsiteStyles } from '../../components/useWebsiteStyles';
 import website_dealerStyles from '../../components/website-styles/DealerControls.module.css';
@@ -2286,7 +2286,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     }));
   }, [basicEstimateActive, compactAppMode, families]);
   const fallbackBrand = useMemo(() => compactAppMode && basicEstimateActive && familySearch.trim()
-    ? brandResolver(families.flatMap(family => family.basicType?.brands ?? []))(familySearch).brand : '',
+    ? basicFallbackBrand(families.flatMap(family => family.basicType?.brands ?? []), familySearch) : '',
     [compactAppMode, basicEstimateActive, families, familySearch]);
   const filteredFamilies = useMemo(() => {
     if (basicTypeSearch) return basicTypeSearch(familySearch, modelSearch.families);

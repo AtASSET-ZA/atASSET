@@ -9948,9 +9948,9 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 
 .welcomeStep {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   align-items: center;
-  gap: clamp(2.5rem, 6%, 5rem);
+  gap: clamp(2rem, 4.5%, 4rem);
   padding: clamp(2rem, 5%, 4rem);
 }
 
@@ -9967,7 +9967,9 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 }
 .welcomeStep .stepTitle span { display: block; }
 .welcomeStep .sectorIntro .stepText {
-  max-width: 32rem;
+  max-width: 33rem;
+  color: var(--app-text, #244536);
+  font-weight: 600;
   margin: 1.05rem 0 0;
   font-size: 1.08rem;
   line-height: 1.55;
@@ -9995,12 +9997,12 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   position: absolute;
   inset: 0 0 0 auto;
   height: 100%;
-  max-width: 64%;
-  aspect-ratio: 1;
+  width: 64%;
+  filter: brightness(1.1) saturate(1.1);
   background:
-    linear-gradient(to top, rgb(7 34 27 / 65%), transparent 60%),
+    linear-gradient(to top, rgb(4 33 25 / 74%), transparent 32%),
     url('/valuation/sector-collage.webp') center / cover;
-  mask-image: linear-gradient(to right, transparent, #000 38%);
+  mask-image: linear-gradient(to right, transparent, #000 29%);
 }
 
 .welcomeStart .estimateChoiceIcon {
@@ -15866,4 +15868,125 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 .lifetimeReset,
 .removeExtra {
   composes: appRedAction from global;
+}
+
+/* Value Asset entry cards share the same contour finish as the sector grid. */
+.welcomeStart [data-contour-surface] {
+  --contour-origin: -12% -35%;
+  background: linear-gradient(125deg, #15634a, #07392e 68%);
+  overflow: hidden;
+}
+.welcomeStart [data-contour-surface]::before { mask-image: linear-gradient(105deg, #000, transparent 65%); }
+.welcomeStart .welcomeCardBody { width: 100%; aspect-ratio: 1.72; padding: clamp(1.2rem, 6%, 2rem); }
+.welcomeStart .welcomeCardBody .sectorLabel { font-size: clamp(1.65rem, calc(var(--website-design-vw, 1vw) * 3), 2.5rem); }
+.welcomeStart .welcomeArrow { flex-shrink: 0; }
+.welcomeCardLabel { text-shadow: 0 2px 8px #082c22; }
+.welcomeArrow { background: rgb(4 35 27 / 45%); border-color: #fff; }
+
+.estimateModeGrid .sectorBigCard.estimateModeAdvancedCard {
+  border-color: #c9ac64;
+  background: #0c3d31;
+  opacity: 1;
+  overflow: hidden;
+}
+.estimateModeAdvancedCard [data-contour-surface] {
+  --contour-origin: 105% 128%;
+  background: linear-gradient(120deg, #105443, #072f27);
+}
+.estimateModeGrid .estimateModeAdvancedCard .sectorLabel { color: #fff; }
+.estimateModeGrid .estimateModeAdvancedCard .estimateModeDescription { --valuation-subheader-ink: #f2faf6; color: #f2faf6; }
+.estimateModeGrid .estimateModeAdvancedCard .estimateChoiceIcon {
+  color: #f8d982;
+  border: 1px solid #d7be72;
+  background: rgb(255 255 255 / 10%);
+}
+.estimateModeAdvancedCard .estimateModeBadge .exclusiveBadge {
+  padding-inline: 0;
+  letter-spacing: .12em;
+  background: transparent;
+  border: none;
+}
+.lockedHint { grid-column: 2; font-size: .94rem; line-height: 1.4; }
+.lockedStatus { display: none; align-items: center; gap: .4rem; font-weight: 700; font-size: .9rem; }
+@media (hover: hover) and (pointer: fine) {
+  .estimateModeCardLocked .lockedHint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .estimateModeGrid .estimateModeCardLocked:hover {
+    cursor: not-allowed;
+    filter: grayscale(1);
+    border-color: #69726e;
+    transform: none;
+  }
+  .estimateModeCardLocked:hover [data-contour-surface] { background: #424746; }
+  .estimateModeCardLocked:hover .exclusiveBadge { display: none; }
+  .estimateModeCardLocked:hover .lockedStatus { display: flex; }
+  .estimateModeGrid .estimateModeAdvancedCard:enabled:hover { border-color: #ffdb79; }
+}
+
+/* Highlight the next task, never a particular answer in a group of peers. */
+@keyframes valueGuide {
+  0%, 33%, 66%, 100% { box-shadow: 0 0 0 0 transparent; }
+  16% { box-shadow: 0 0 0 3px #d34f43, 0 0 0 7px #d34f431c; }
+  49% { box-shadow: 0 0 0 3px #ed932b, 0 0 0 7px #ed932b24; }
+  83% { box-shadow: 0 0 0 3px #238457, 0 0 0 7px #23845724; }
+}
+.page[data-value-guidance] :is(.basicLevelGrid, .conditionRouteGrid, .basicExtrasGrid, .dealerAssessmentOptions) {
+  border-radius: 1.35rem;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .page[data-value-guidance] :is(
+    .welcomeStart,
+    [data-valuation-entry='sector'] .sectorBigCardLive,
+    .estimateModeGrid .sectorBigCardLive:not(.estimateModeAdvancedCard),
+    .equipmentDropdownTrigger[data-selected='false'][aria-expanded='false'],
+    .basicIdentityCard > .field:first-child input:placeholder-shown:not([aria-invalid='true']),
+    .basicLevelGrid:not(:has([aria-pressed='true'])),
+    .stepContent:not([data-required-feedback]) .specFlowStack > .specStepCardActive:not(.specStepCardActive ~ .specStepCardActive),
+    .conditionRouteGrid,
+    .dealerAssessmentOptions:not(:has(.dealerAssessmentOptionActive)),
+    .basicExtrasGrid:not(:has(.choiceCardActive)),
+    .replacementAmountEntry:has(input:placeholder-shown:not([aria-invalid='true'])),
+    .primaryButton[data-valuation-action='next'],
+    .detailsModalActions .primaryButton,
+    dialog[open] footer button[type='submit'],
+    [data-keyboard-action].primaryButton
+  ):not(:disabled, [aria-disabled='true'], [data-required-invalid='true'], :hover, :focus-within) {
+    animation: valueGuide 5.4s ease-in-out infinite;
+  }
+  .page[data-value-guidance] .specFlowStack > .specStepCardActive:is(:hover, :focus-visible) { animation: none; }
+}
+.page[data-value-guidance] :is(.sectorBigCardLive, .choiceCard, .specStepCard, .dealerAssessmentOption,
+  .conditionRouteCard, .equipmentDropdownTrigger, .primaryButton, .resultAlternateActionButton,
+  .resultPdfActionButton, .saleabilitySummary, dialog footer button) {
+  --page-button-tilt: 0deg;
+  --action-hover-outline: #218056;
+  --action-hover-shadow: 0 8px 18px rgb(11 69 47 / 17%);
+}
+.page[data-value-guidance] .estimateModeGrid .estimateModeAdvancedCard {
+  --action-hover-outline: #d8b968;
+  --action-hover-shadow: 0 7px 22px rgb(168 129 32 / 24%);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body:has(.page[data-value-guidance]) [data-valuation-family-modal-root] button[aria-pressed],
+  .page[data-value-guidance] button:enabled:not([aria-disabled='true'], [data-modal-close], .detailsModalBackdrop),
+  .page[data-value-guidance] .welcomeArrow {
+    transition: translate 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+  }
+  body:has(.page[data-value-guidance]) [data-valuation-family-modal-root] button[aria-pressed]:enabled:hover,
+  .page[data-value-guidance] button:enabled:hover:not(:active, [aria-disabled='true'], [data-modal-close],
+    .detailsModalBackdrop, .sectorBigCardSoon, [aria-expanded='true'], [aria-busy='true']) {
+    --page-button-tilt: 0deg;
+    translate: 0 -2px;
+  }
+  .page[data-value-guidance] button.sectorBigCardLive:enabled:hover:not(:active) { transform: none; translate: 0 -4px; }
+  .page[data-value-guidance] .welcomeStart:hover .welcomeArrow { translate: 4px 0; }
+  .page[data-value-guidance] .estimateModeCardLocked { transition: filter 180ms ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page[data-value-guidance] .sectorBigCardLive:is(:hover, :focus-visible) { transform: none; }
 }

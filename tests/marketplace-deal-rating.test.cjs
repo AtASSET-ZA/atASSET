@@ -87,3 +87,14 @@ test('visible badges and filter ratings agree; hidden ratings stay unclassified'
   assert.doesNotMatch(render(guest), /%/);
   assert.match(render({ askingPriceExVat: 100000 }), /No rating/);
 });
+
+test('extreme asking prices use concise copy while retaining the actual percentage', () => {
+  const benchmark = { aim4priceValueExVat: 100000 };
+  const compare = askingPriceExVat => marketplaceDealComparison({ ...benchmark, askingPriceExVat });
+  assert.equal(compare(200000).difference, '100% above ideal selling price');
+  assert.equal(compare(200001).difference, 'More than double the ideal selling price');
+  const extreme = marketplaceDealComparison({ askingPriceExVat: 82956000, realisticSellingPriceExVat: 100000 });
+  assert.equal(extreme.rating, 'high');
+  assert.equal(extreme.percent, 82856);
+  assert.equal(extreme.difference, 'More than double the realistic selling price');
+});

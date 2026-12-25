@@ -103,7 +103,6 @@ type DealRatingFilterValue = 'any' | MarketplaceDealRating;
 type SectorOption = {
   key: SectorKey;
   label: string;
-  shortLabel: string;
 };
 
 type FamilyOption = {
@@ -145,11 +144,15 @@ const ANONYMOUS_MARKETPLACE_VIEWER_KEY = 'aim4price.marketplace.viewer.v1';
 const MARKETPLACE_VIEW_UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function listingCount(count: number) {
+  return `${count} ${count === 1 ? 'listing' : 'listings'}`;
+}
+
 const SECTOR_OPTIONS: SectorOption[] = [
-  { key: 'agricultural', label: 'Agriculture', shortLabel: 'Agri' },
-  { key: 'construction', label: 'Construction', shortLabel: 'Build' },
-  { key: 'industrial', label: 'Industrial', shortLabel: 'Industry' },
-  { key: 'motor', label: 'Motor', shortLabel: 'Motor' },
+  { key: 'agricultural', label: 'Agriculture' },
+  { key: 'construction', label: 'Construction' },
+  { key: 'industrial', label: 'Industrial' },
+  { key: 'motor', label: 'Motor' },
 ];
 
 const FALLBACK_FAMILIES: FamilyOption[] = [
@@ -3258,10 +3261,14 @@ export default function MarketplaceClient({
                 className={`${styles.categoryButton} ${!sectorFilter ? styles.categoryButtonActive : ''}`}
                 onClick={() => selectSector('')}
               >
-                <span className={styles.categoryIcon}>A</span>
+                <span className={styles.categoryIcon} aria-hidden="true">
+                  <svg width="1.2em" height="1.2em" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z" />
+                  </svg>
+                </span>
                 <span className={styles.categoryText}>
                   <strong>All categories</strong>
-                  <small>{items.length} listings</small>
+                  <small>{listingCount(items.length)}</small>
                 </span>
               </button>
 
@@ -3272,10 +3279,10 @@ export default function MarketplaceClient({
                   className={`${styles.categoryButton} ${sectorFilter === sector.key ? styles.categoryButtonActive : ''}`}
                   onClick={() => selectSector(sector.key)}
                 >
-                  <span className={styles.categoryIcon}>{sector.shortLabel.charAt(0)}</span>
+                  <span className={styles.categoryIcon} aria-hidden="true">{sector.label.charAt(0)}</span>
                   <span className={styles.categoryText}>
                     <strong>{sector.label}</strong>
-                    <small>{listingCountsBySector[sector.key]} listings</small>
+                    <small>{listingCount(listingCountsBySector[sector.key])}</small>
                   </span>
                 </button>
               ))}
@@ -3526,7 +3533,7 @@ export default function MarketplaceClient({
 
           {visible.length > 0 ? (
             <ListPagination label="Marketplace listing pages" page={normalizedCurrentPage} pageCount={totalPages}
-              onPageChange={goToPage} summary={<>Showing {firstVisibleListingNumber}–{lastVisibleListingNumber} of {visible.length} listings</>} />
+              onPageChange={goToPage} summary={<>Showing {firstVisibleListingNumber}–{lastVisibleListingNumber} of {listingCount(visible.length)}</>} />
           ) : null}
         </section>
       </div>
@@ -3742,6 +3749,7 @@ export default function MarketplaceClient({
                   </div>
                   <section className={styles.modalSection}><p className={styles.descriptionText}>{description}</p></section>
                   <div className={styles.listingActions}>
+                    <button type="button" onClick={() => setListingStep('asset')}>Back to asset</button>
                     <button type="button" onClick={() => setListingStep('contact')}>Contact seller</button>
                   </div>
                 </>

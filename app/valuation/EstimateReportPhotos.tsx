@@ -202,6 +202,7 @@ export default function EstimateReportPhotos() {
         <button
           type="button"
           className={options.rowButton}
+          data-result-pulse={!atLimit || undefined}
           onClick={atLimit ? clearPhotos : () => inputRef.current?.click()}
           disabled={preparing}
         >

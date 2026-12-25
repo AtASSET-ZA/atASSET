@@ -64,6 +64,7 @@ const money=String,getVatDisplayValue=v=>v,vatDisplayMode='excl';
 const [resultState,setResultState]=useState({id:1}),headlineValue=459000;
 const [finalSaveEditing,setFinalSaveEditing]=useState(false);
 const [pdfMarketReturn,setPdfMarketReturn]=useState(false),[pdfOptionsOpen,setPdfOptionsOpen]=useState(false);
+const basicEstimateActive=true, [,setSaveStage]=useState(1);
 const [savePhotoFiles,setSavePhotoFiles]=useState([]),[savePhotoMode,setSavePhotoMode]=useState('skip');
 const [finalSaveIntent,setFinalSaveIntent]=useState(null),[saveMarketChoice,setSaveMarketChoice]=useState(null);
 const [saleabilityOpen,setSaleabilityOpen]=useState(false),[completedMarketAssessment,setCompletedMarketAssessment]=useState(null);

@@ -244,7 +244,7 @@ await page.setViewport({width:390,height:844});
 await click('Year');
 await page.waitForSelector('input[aria-label="Manufacturing year"]');
 const yearPulses=()=>page.$$eval('dialog[open] [data-value-input-surface], dialog[open] input[type=range]',nodes=>nodes.map(el=>getComputedStyle(el).animationName));
-assert.deepEqual(await yearPulses(),['valueGuide','valueGuide']);
+assert.deepEqual(await yearPulses(),['valueGuide','sliderGuide']);
 await page.click('input[aria-label="Manufacturing year"]');
 assert.deepEqual(await yearPulses(),['none','none']);
 assert.equal(await page.$$eval('input[type="text"]',els=>els.length),1);

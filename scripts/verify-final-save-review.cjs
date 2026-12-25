@@ -45,14 +45,16 @@ const start=client.indexOf("      {finalSaveIntent && !conversionAssetId && !sav
 const markup=client.slice(start,client.indexOf('      /> : null}',start)+'      /> : null}'.length);
 add('components/asset-register/AddAssetRegisterPicker');add('components/EstimateSavePhotos');add('components/asset-register/AssetDetailIcon');add('app/valuation/EstimatePriceInput');add('app/valuation/page.module.css');add('components/estimate-modal.module.css');
 const breakdown=client.slice(client.indexOf('  function renderResultReplacementBreakdown()'),client.indexOf('  function getCurrentResultReplacementPriceExVat()'));
-add('components/PricingVatToggle');
-const fixture=`import PricingVatToggle from 'components/PricingVatToggle';import React,{useState} from 'react';import registerStyles from 'components/valuation-register-review.module.css';import AssetDetailIcon from 'components/asset-register/AssetDetailIcon';import AddAssetRegisterPicker from 'components/asset-register/AddAssetRegisterPicker';import EstimateSavePhotos from 'components/EstimateSavePhotos'; import EstimatePriceInput from 'app/valuation/EstimatePriceInput';import styles from 'app/valuation/page.module.css';import modalStyles from 'components/estimate-modal.module.css';
+add('components/PricingVatToggle');add('app/valuation/ResultSteps');
+const fixture=`import stepStyles from 'app/valuation/ResultSteps.module.css';import {RegisterPhotos, ResultSteps, ResultPreview, usePhotoPreviews} from 'app/valuation/ResultSteps';import PricingVatToggle from 'components/PricingVatToggle';import React,{useState} from 'react';import registerStyles from 'components/valuation-register-review.module.css';import AssetDetailIcon from 'components/asset-register/AssetDetailIcon';import AddAssetRegisterPicker from 'components/asset-register/AddAssetRegisterPicker';import EstimateSavePhotos from 'components/EstimateSavePhotos'; import EstimatePriceInput from 'app/valuation/EstimatePriceInput';import styles from 'app/valuation/page.module.css';import modalStyles from 'components/estimate-modal.module.css';
 export default function Fixture(){
 const [finalSaveEditing,setFinalSaveEditing]=useState(false);
 const [savePhotoFiles,setSavePhotoFiles]=useState([]),[savePhotoMode,setSavePhotoMode]=useState('skip'),[requestedRegisterId,setRequestedRegisterId]=useState('farm'),[vatDisplayMode,setVatDisplayMode]=useState('excl');
 const completedMarketAssessment=null,publishedEstimatePhotos=null,ownerAppMode=false,registersLoading=false;
 const [registerLoadError,setRegisterLoadError]=useState(''),[finalSaveRegisterOpen,setFinalSaveRegisterOpen]=useState(false),[finalSaveRegisterBusy,setFinalSaveRegisterBusy]=useState(false);
 const [dealerAssetRegisters,setDealerAssetRegisters]=useState([{id:'farm',businessName:'My farm'},{id:'business',businessName:'My business'}]);
+const [saveStage,setSaveStage]=useState(1),savePreviews=usePhotoPreviews(savePhotoFiles);
+const getListingCopy=()=>({title:'Test tractor'}),getAdvertTitleParts=()=>({specs:'4 000 hours'}),dealerSaveTargetRegisterName='',setFinalSaveError=()=>{};
 const [userReplacementPrice,setUserReplacementPrice]=useState('9330000');
 const [finalSaveIntent,setFinalSaveIntent]=useState('asset-register');
 const savingToRegister=finalSaveIntent==='asset-register',registerMarketValue=null;
@@ -61,6 +63,7 @@ const conversionAssetId=null,saveMarketChoice=null,isDealerAccount=false,saveLoa
 const closeFinalSaveModal=()=>{},recalculateFinalReplacementPrice=()=>{},confirmFinalSaveAction=()=>{},getVatDisplayLabel=mode=>mode==='incl'?'VAT included':'VAT excluded',getVatDisplayValue=(v,mode)=>mode==='incl'?v*1.15:v,money=v=>'R '+String(Math.round(v)).replace(/\\B(?=(\\d{3})+(?!\\d))/g,' ');
 const resultState={kind:'generic',result:{specsJson:{basic_extra_replacement_price_ex_vat:0}}},getCurrentResultReplacementPriceExVat=()=>9330000;
 ${client.slice(client.indexOf('  async function createFinalSaveRegister('),client.indexOf('  function openFinalSaveModal('))}
+${client.slice(client.indexOf('  const stagedSave ='),client.indexOf('  const registerMarketValue ='))}
 ${breakdown}
 return <><button onClick={()=>{setDealerAssetRegisters([]);setRequestedRegisterId('');}}>New user fixture</button><button onClick={()=>setFinalSaveIntent('marketplace')}>Advert fixture</button>${markup}</>;
 }`;
@@ -110,6 +113,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert(await page.$eval('[aria-labelledby="final-save-title"]',el=>el.scrollHeight<=el.clientHeight+2),'Compact review fits at enlarged website zoom');
  await page.screenshot({path:'/tmp/save-polish-zoom.png'});
  await page.evaluate(()=>{document.getElementById('app').style.zoom='1';document.getElementById('app').style.removeProperty('--website-visible-height');document.getElementById('app').style.removeProperty('--website-visible-width');});
+ const goNext = () => page.click('[data-valuation-footer] button:last-child');
+ await goNext();
  // Expanded content must never move the header or primary actions out of view.
  await page.evaluate(()=>{document.getElementById('app').style.zoom='1.25';document.getElementById('app').style.setProperty('--website-visible-height',innerHeight/1.25+'px');document.getElementById('app').style.setProperty('--website-visible-width',innerWidth/1.25+'px');});
  await page.$eval('input[aria-label="Upload asset photos"]',input=>{const transfer=new DataTransfer();for(let i=0;i<4;i++)transfer.items.add(new File(['photo fixture'],'photo-'+i+'.png',{type:'image/png'}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));});
@@ -127,6 +132,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.screenshot({path:'/tmp/save-expanded-mobile.png'});
  await page.setViewport({width:1366,height:900});
  for(let count=4;count>0;count--){await page.$eval('[aria-label="Remove photo 1"]',el=>el.click());await page.waitForFunction(n=>document.querySelectorAll('[aria-label^="Remove photo "]').length===n,{},count-1);}
+ await page.click('[data-valuation-footer] button:first-child');
  // Use the real shared picker and creation form; mock only the HTTP boundary.
  await page.evaluate(()=>{window.registerRequests=[];window.failRegister=false;window.fetch=async(url,options)=>{window.registerRequests.push(JSON.parse(options.body));return {ok:!window.failRegister,json:async()=>window.failRegister?{ok:false,error:'Please try again.'}:{ok:true,register:{id:'new',businessName:'New farm'},registers:[{id:'new',businessName:'New farm'}]}};};});
  await page.click('#final-save-register-trigger');
@@ -160,6 +166,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await setVat(page, 'Save values VAT basis', true);
  assert(await page.$eval('[aria-labelledby="final-save-title"]',el=>el.textContent.includes('R 10 729 500')));
  await setVat(page, 'Save values VAT basis', false);
+ await goNext();
  await page.$eval('input[type=file]',el=>{
    const transfer=new DataTransfer();transfer.items.add(new File(['fixture'],'asset.png',{type:'image/png'}));el.files=transfer.files;el.dispatchEvent(new Event('change',{bubbles:true}));
  });
@@ -186,6 +193,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.screenshot({path:'/tmp/save-expanded-mobile.png'});
  await page.setViewport({width:1366,height:900});
  await page.$eval('[data-save-review-body]',el=>el.closest('[role=dialog]').parentElement.scrollTop=0);
+ await page.click('[aria-label="Move photo later"]:enabled');
+ await goNext();
+ await page.waitForSelector('[aria-label="Next photo"]');
+ await page.click('[aria-label="Next photo"]');
+ assert(await page.$eval('[data-save-review-body]', el=>el.textContent.includes('2 / 4') && el.textContent.includes('New farm')));
  await page.screenshot({path:'/tmp/save-review.png'});
  await page.$$eval('button',els=>els.find(e=>e.textContent==='Advert fixture').click());
  await page.waitForFunction(()=>document.querySelector('#final-save-title').textContent==='Create advert');

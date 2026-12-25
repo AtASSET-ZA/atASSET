@@ -210,7 +210,8 @@ if (appMode === 'owner') {
 }
 await page.$eval('[data-value-tour="replacement"] > button',button=>button.click());await shot('replacement-edit');await click('Cancel');
 assert(await page.$$eval('[class*=resultPriceParts] dd',els=>els.length===3&&els.every(e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().height<35)),'Replacement amounts stay on one line');
-if(appMode==='middleman') { assert(!(await page.evaluate(()=>document.body.innerText)).includes('Save to Asset Register'),'Middleman has no register action'); assert(await page.$eval('[data-result-action="create-ad"]',e=>!e.disabled),'Middleman can create an advert without a register'); }if(appMode==='owner'){await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Save to My Assets')).click());await shot('save-review');await checkSubheaders('#final-save-description');
+if(appMode==='middleman') { assert(!(await page.evaluate(()=>document.body.innerText)).includes('Save to Asset Register'),'Middleman has no register action'); assert(await page.$eval('[data-result-action="create-ad"]',e=>!e.disabled),'Middleman can create an advert without a register'); }if(appMode==='owner'){await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Save to My Assets')).click());await page.waitForSelector('input[aria-label="Search asset registers"]');
+await click('Continue');await page.waitForSelector('#final-save-description',{visible:true});await shot('save-review');await checkSubheaders('#final-save-description');
 assert(await page.$eval('[data-save-review-body]',body=>body.scrollHeight<=body.clientHeight+2 && Boolean(body.firstElementChild.querySelector('#final-save-register-trigger'))),'Register comes first and the review body has no internal scrollbar');
 assert(await page.$eval('[aria-label="Market value option"]', row =>
   row.querySelector('svg').getBoundingClientRect().right <= row.querySelector('strong').getBoundingClientRect().left
@@ -225,6 +226,9 @@ await page.type('input[aria-label="Search asset registers"]','Farm register 11')
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Farm register 11')).click());await click('Continue');
 await page.waitForSelector('#final-save-register-name',{visible:true});
 assert.equal(await page.$eval('#final-save-register-name',e=>e.textContent),'Farm register 11');
+await page.click('[data-valuation-footer] button:last-child');
+await click('Skip photos');
+assert.equal(saves.length,0,'Review does not write a register asset');
 await click('Save asset');await page.waitForFunction(()=>document.body.innerText.includes('Save failed. Please try again.'));
 assert.equal(saves[0].registerId,'register-11');await shot('save-error');
 await click('Save asset');await page.waitForFunction(()=>window.__lastNavigation==='/owner-app/assets/saved-test-asset');assert.equal(saves[1].registerId,'register-11');
@@ -235,6 +239,8 @@ await page.$eval(downloadPdf, button => button.scrollIntoView({block: 'center', 
 await page.click(downloadPdf);
 await page.waitForSelector('dialog[open][aria-labelledby="pdf-options-title"]');
 await page.waitForSelector('[data-estimate-report-photos] button');
+assert.deepEqual(await page.$$eval('[aria-labelledby="pdf-options-title"] button[data-result-pulse]',buttons=>buttons.map(b=>[b.innerText,getComputedStyle(b).animationName])),
+  [['Calculate','valueGuide'],['Add photos','valueGuide'],['Download PDF','valueGuide']]);
 await shot('pdf-options');await checkSubheaders('#pdf-options-description');
 assert(await page.$eval('[aria-label="Market value report option"]', row => {
   const icon = row.querySelector('svg').getBoundingClientRect();
@@ -243,7 +249,7 @@ assert(await page.$eval('[aria-label="Market value report option"]', row => {
 assert(await page.$eval('[aria-labelledby="pdf-options-title"] footer button', button => button.getBoundingClientRect().width >= 90), 'PDF Back button must stay easy to tap');
 await click('Close PDF options');
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Save to My Assets')).click());
-await click('Add market value');}else{await click('Calculate Realistic Market Value');}await shot('market-route');
+await click('Continue');await page.waitForSelector('#final-save-description',{visible:true});await click('Add market value');}else{await click('Calculate Realistic Market Value');}await shot('market-route');
 const choice=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('[aria-labelledby="saleability-title"] button')].some(b=>b.innerText.includes(t)),{},text);await page.evaluate(t=>[...document.querySelectorAll('[aria-labelledby="saleability-title"] button')].find(b=>b.innerText.includes(t)).click(),text);};await choice('Sell directly');await shot('market-time');await choice('Within 30 days');await shot('market-location');await choice('South Africa');await shot('market-demand');await choice('Normal');await shot('market-supply');await choice('A few');await page.waitForFunction(()=>document.body.innerText.includes('260,000'));await shot('market-result');
 if(appMode==='owner') {
  await click('Done');await click('Close final save step');await page.click('[data-result-action="create-ad"]');await page.waitForSelector('#advert-title');
@@ -283,10 +289,18 @@ if(appMode==='owner') {
  await basis('incl');assert.equal(await readPrice(),115000);
  assert.equal(await page.$(form+' [role=alert]'),null);
  await page.click(form+' input[type=checkbox][role=switch]');await shot('advert-details');
- await next();await page.waitForFunction(()=>document.querySelector('#advert-title').textContent==='Advert photos');
+ await next();
+ const title=form+' input[maxlength="160"]', description=form+' textarea';
+ await page.waitForSelector(title);
+ assert(await page.$eval(title,el=>el.value.length>0));
+ await page.click(title,{clickCount:3});await page.keyboard.press('Backspace');await page.type(title,'Custom test tractor');
+ await page.type(description,' Service history available.');
+ await next();await page.waitForSelector(form+' input[type=file]');
+ await page.$eval(form+' [data-valuation-footer] button',b=>b.click());
+ assert.equal(await page.$eval(title,el=>el.value),'Custom test tractor');
  await page.$eval(form+' [data-valuation-footer] button',b=>b.click());
  assert.equal(await readPrice(),115000);
- await next();
+ await next();await next();
  await page.$eval(form+' input[type=file]',async input=>{
    const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
@@ -301,9 +315,12 @@ if(appMode==='owner') {
  await click('Next photos');
  await page.click(form+' [aria-label="Remove photo"]');assert.equal(await coverFile(),'asset-2.png');
  await shot('advert-photos');
- await next();await page.waitForFunction(()=>document.querySelector('#advert-title').textContent==='Review and publish');
+ await next();await page.waitForSelector(form+' [aria-label="Next photo"]');
  const review=await page.$eval(form,e=>e.innerText.replace(/[\s,]+/g,' '));
- assert.match(review,/4 photos · Price rating hidden/);
+ assert.match(review,/1 \/ 4/);
+ assert.doesNotMatch(review,/atASSET price rating/);
+ assert.match(review,/Custom test tractor/);
+ assert.match(review,/Service history available/);
  assert.match(review.replace(/ /g,''),/115000Incl\.VAT/);
  assert.equal(saves.length,count,'Reviewing the advert does not create an asset');
  await click('Edit seller details');await page.waitForSelector('input[name=sellerName]');
@@ -311,15 +328,16 @@ if(appMode==='owner') {
  await page.$eval(form+' [data-valuation-footer] button',b=>b.click());
  assert(await page.$eval(form,e=>e.scrollHeight<=e.clientHeight+2),'The advert form has no internal scroll area');
  await shot('advert-review');await checkSubheaders('#advert-help');
- assert(await page.$eval(form+' [class$="_value"] strong', amount => {
+ assert(await page.$eval(form+' [data-preview-price]', amount => {
    return amount.getBoundingClientRect().height <= parseFloat(getComputedStyle(amount).lineHeight) + 1;
  }), 'The asking price fits on one line in the review');
  await click('Edit seller details');
  await page.type('input[name=sellerName]','Fixture seller');await page.type('input[name=sellerPhone]','0123456789');
- await next();await page.waitForFunction(()=>document.querySelector('#advert-title').textContent==='Review and publish');
+ await next();await page.waitForSelector(form+' [aria-label="Next photo"]');
  await next();await page.waitForSelector('#advert-download-title');
  assert.equal(listings[0].askingPriceExVat,100000);assert.equal(listings[0].showDealRating,false);assert.equal(listings[0].photos.length,4);
- assert.equal(Object.hasOwn(listings[0], 'marketplaceNotes'), false);
+ assert.match(listings[0].marketplaceNotes,/Service history available/);
+ assert.equal(listings[0].marketplaceTitle,'Custom test tractor');
  assert.equal(listings.length,1);assert.equal(listings[0].assetId,'saved-test-asset');
  assert.equal(await page.$eval('a[href*="listing-preview"]',a=>a.textContent.trim()),'View listing');
  await click('Download JPEG');assert.equal(await page.evaluate(()=>window.fixtureDownloads),2);

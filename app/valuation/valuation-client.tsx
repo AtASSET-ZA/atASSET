@@ -18,6 +18,9 @@ import advertStyles from '../../components/valuation-advert.module.css';
 import AssetOptionIcon from '../../components/asset-register/AssetOptionIcon';
 import registerStyles from '../../components/valuation-register-review.module.css';
 import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
+import { RegisterPhotos, ResultPreview, ResultSteps, usePhotoPreviews } from './ResultSteps';
+import stepStyles from './ResultSteps.module.css';
+import { marketplaceDealComparison } from '../../lib/selling-price';
 import EstimateSavePhotos from '../../components/EstimateSavePhotos';
 import { splitReplacementTotal } from '../../lib/estimate-replacement';
 import EstimatePriceInput from './EstimatePriceInput';
@@ -563,7 +566,12 @@ const TYPED_BRAND_NAME_SPEC_KEY = 'typed_brand_name';
 const UNKNOWN_BRAND_OPTION: BrandRow = { name: UNKNOWN_BRAND_NAME, slug: UNKNOWN_BRAND_SLUG };
 const MAX_MARKETPLACE_PHOTOS = 12;
 const ADVERT_PHOTOS_PER_PAGE = 4;
+const advertStages = ['details', 'copy', 'photos', 'review'] as const;
 const advertScreens = {
+  copy: {
+    title: 'Title & description', icon: 'advert', next: 'Continue to photos',
+    description: 'We’ve filled in your valuation details. Edit them before publishing.',
+  },
   details: {
     title: 'Advert details', icon: 'advert', next: 'Continue to photos',
     description: 'Set the asking price buyers will see on Marketplace.',
@@ -2019,6 +2027,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const [finalSaveError, setFinalSaveError] = useState('');
   const [finalSaveEditing, setFinalSaveEditing] = useState(false);
   const [savePhotoFiles, setSavePhotoFiles] = useState<File[]>([]);
+  const [saveStage, setSaveStage] = useState(1);
+  const savePreviews = usePhotoPreviews(savePhotoFiles);
   const [savePhotoMode, setSavePhotoMode] = useState<'files' | 'marketplace' | 'skip'>('skip');
   const [publishedEstimatePhotos, setPublishedEstimatePhotos] = useState<{result: typeof resultState; urls: string[]} | null>(null);
   const [finalSaveRegisterOpen, setFinalSaveRegisterOpen] = useState(false);
@@ -2076,6 +2086,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const [dealerClientRegisterSearch, setDealerClientRegisterSearch] = useState('');
   const [adBrandKits, setAdBrandKits] = useState<AdBrandKit[]>([]);
   const [advertPhotoPage, setAdvertPhotoPage] = useState(0);
+  const [advertCopy, setAdvertCopy] = useState({title: '', description: ''});
   const [advertStep, setAdvertStep] = useState<keyof typeof advertScreens>('details');
   const advertDialog = useRef<HTMLDialogElement>(null);
   const [marketplaceDraft, setMarketplaceDraft] = useState<MarketplacePublishDraft | null>(null);
@@ -4455,6 +4466,16 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return false;
   }
 
+  function getListingCopy() {
+    const { name, specs } = getAdvertTitleParts();
+    const family = resultState?.kind === 'generic' ? resultState.result.family.label : 'Tractor';
+    const parts = specs.split(' • ');
+    const year = /^\d{4}$/.test(parts[0]) ? parts.shift() : '';
+    const identity = name.split(' • ').filter(part => part !== 'Unknown model' && part !== UNKNOWN_BRAND_NAME);
+    const title = [year, ...identity, family].filter(Boolean).join(' ').slice(0, 160);
+    return { title, description: [title, ...parts].join(' · ') };
+  }
+
   function getAdvertTitleParts() {
     if (!resultState) return { name: 'atASSET marketplace listing', specs: '' };
     if (resultState.kind === 'tractor') {
@@ -4914,6 +4935,16 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     return () => cancelAnimationFrame(frame);
   }, [finalSaveError]);
 
+  useEffect(() => {
+    if (finalSaveIntent !== 'asset-register' || saveStage !== 0 || registersLoading || finalSaveRegisterOpen) return;
+    if (!registerLoadError && dealerAssetRegisters.length !== 1) {
+      setFinalSaveRegisterOpen(true);
+      return;
+    }
+    if (!registerLoadError) setRequestedRegisterId(dealerAssetRegisters[0].id);
+    setSaveStage(1);
+  }, [finalSaveIntent, saveStage, registersLoading, finalSaveRegisterOpen, registerLoadError, dealerAssetRegisters]);
+
   const finalSaveRegisterWasOpen = useRef(false);
   useEffect(() => {
     if (finalSaveRegisterOpen) { finalSaveRegisterWasOpen.current = true; return; }
@@ -4938,6 +4969,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       }
       setDealerAssetRegisters(data.registers);
       setRequestedRegisterId(data.register.id);
+      setSaveStage(1);
       setRegisterLoadError('');
       setFinalSaveRegisterOpen(false);
     } finally {
@@ -4990,6 +5022,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
       startAdvertDraft();
       return;
     }
+    const chooseRegister = basicEstimateActive && intent === 'asset-register' && !isDealerAccount;
+    setSaveStage(chooseRegister ? 0 : 1);
     setSavePhotoFiles(getEstimatePhotoFiles().slice(0, 4));
     setSavePhotoMode(getEstimatePhotoFiles().length ? 'files' : 'skip');
     setFinalSaveEditing(false);
@@ -5003,6 +5037,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   function closeFinalSaveModal() {
     if (saveLoading || replacementRecalculateLoading) return;
     setSaveMarketChoice(null);
+    setSavePhotoFiles([]);
     setFinalSaveIntent(null);
     setFinalSaveError('');
   }
@@ -5163,6 +5198,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     setMarketplacePhotoFiles(getEstimatePhotoFiles().slice(0, MAX_MARKETPLACE_PHOTOS).map(file => ({
       id: createMarketplacePhotoId(), file, previewUrl: URL.createObjectURL(file),
     })));
+    if (basicEstimateActive) setAdvertCopy(getListingCopy());
     setAdvertStep('details');
     setAdvertPhotoPage(0);
     setMarketplaceDraft(buildDefaultMarketplaceDraft());
@@ -5204,7 +5240,9 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   function backFromAdvertStep() {
     setMarketplacePublishError('');
     if (advertStep === 'details') closeMarketplacePublishModal();
-    else setAdvertStep(advertStep === 'seller' ? 'review' : advertStep === 'review' ? 'photos' : 'details');
+    else if (advertStep === 'seller') setAdvertStep('review');
+    else if (advertStep === 'photos' && !basicEstimateActive) setAdvertStep('details');
+    else setAdvertStep(advertStages[advertStages.indexOf(advertStep) - 1]);
   }
 
   function continueAdvert(event: FormEvent<HTMLFormElement>) {
@@ -5216,6 +5254,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         setMarketplacePublishError('Enter an asking price greater than zero.');
         return;
       }
+      setAdvertStep(basicEstimateActive ? 'copy' : 'photos');
+    } else if (advertStep === 'copy') {
+      if (!advertCopy.title.trim()) {
+        setMarketplacePublishError('Enter an advert title.');
+        return;
+      }
+      setAdvertCopy({title: advertCopy.title.trim().replace(/\s+/g, ' '), description: advertCopy.description.trim()});
       setAdvertStep('photos');
     } else if (advertStep === 'review') {
       if (!marketplaceDraft.sellerName.trim() || !marketplaceDraft.sellerPhone.trim() ||
@@ -5500,6 +5545,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         body: JSON.stringify({
           assetId,
           askingPriceExVat,
+          ...(basicEstimateActive && { marketplaceTitle: advertCopy.title, marketplaceNotes: advertCopy.description, replacePhotos: true }),
           sellerPhone: marketplaceDraft.sellerPhone,
           sellerName: marketplaceDraft.sellerName,
           sellerCompany: marketplaceDraft.sellerCompany,
@@ -9648,6 +9694,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   }
 
   const advertScreen = advertScreens[advertStep];
+  const stagedAdvert = basicEstimateActive && advertStep !== 'seller';
+  const previewPrice = Math.round(parseMoneyInput(marketplaceDraft?.askingPriceExVat ?? '') ?? 0);
+  const previewRating = marketplaceDraft?.showDealRating && stagedAdvert && advertStep === 'review'
+    ? marketplaceDealComparison({ askingPriceExVat: previewPrice, aim4priceValueExVat: headlineValue }) : null;
   const advertTitle = marketplaceDraft ? getAdvertTitleParts() : null;
   const advertVatLabel = marketplaceDraft?.vatMode === 'incl' ? 'Incl. VAT' : 'Excl. VAT';
   const advertPageCount = Math.ceil(marketplacePhotoFiles.length / ADVERT_PHOTOS_PER_PAGE);
@@ -9661,6 +9711,18 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const finalSaveCanConfirm = finalSavePriceReady &&
     (finalSaveIntent === 'marketplace' || isDealerAccount || (!registersLoading && !registerLoadError && dealerAssetRegisters.some(register => register.id === requestedRegisterId)));
   const savingToRegister = finalSaveIntent === 'asset-register';
+  const stagedSave = savingToRegister && basicEstimateActive;
+  const saveIdentity = stagedSave ? getListingCopy() : null;
+  const saveDestination = isDealerAccount ? (ownerAppMode ? 'My Assets' : dealerSaveTargetRegisterName)
+    : dealerAssetRegisters.find(register => register.id === requestedRegisterId)?.businessName;
+  const marketPhotos = publishedEstimatePhotos?.result === resultState ? publishedEstimatePhotos.urls : [];
+  function changeSaveStage(next: number) {
+    setFinalSaveError('');
+    if (next === 0) {
+      if (isDealerAccount || registersLoading || registerLoadError || dealerAssetRegisters.length === 1) closeFinalSaveModal();
+      else setFinalSaveRegisterOpen(true);
+    } else setSaveStage(next);
+  }
   const registerMarketValue = completedMarketAssessment && completedMarketAssessment.result === resultState && completedMarketAssessment.value === headlineValue
     ? money(getVatDisplayValue(completedMarketAssessment.marketPriceExVat, vatDisplayMode))
     : null;
@@ -9999,7 +10061,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           </section>
         </div>
       ) : null}
-      {finalSaveIntent && !conversionAssetId && !saveMarketChoice && !finalSaveRegisterOpen ? (
+      {finalSaveIntent && !conversionAssetId && !saveMarketChoice && !finalSaveRegisterOpen && (!stagedSave || saveStage !== 0 || registersLoading) ? (
         <div className={`${styles.finalSaveOverlay} ${styles.finalSaveReviewOverlay}`} data-website-overlay data-page-scroll-lock={savingToRegister || undefined} onClick={closeFinalSaveModal}>
           <section
             className={`${savingToRegister ? registerStyles.panel : styles.finalSaveModal} ${styles.finalSaveReview} ${modalStyles.surface}`}
@@ -10015,14 +10077,41 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                   <path d="M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M7 3v6h9V3M7 21v-8h10v8"/>
                 </svg>
               </span>}
-              <h2 data-estimate-modal-title id="final-save-title">{finalSaveTitle}</h2>
-              <p id="final-save-description" data-valuation-subheader>{finalSaveDescription}</p>
+              <h2 data-estimate-modal-title id="final-save-title" tabIndex={-1}>{finalSaveTitle}</h2>
+              <p id="final-save-description" data-valuation-subheader>{stagedSave ? [
+                'Loading registers…', 'Confirm your values and VAT basis.', 'Add up to 4 photos. Drag to reorder or choose a cover.', 'Check the details before saving.',
+              ][saveStage] : finalSaveDescription}</p>
               <button type="button" className={savingToRegister ? modalStyles.close : `${styles.finalSaveClose} ${modalStyles.close}`}
                 onClick={closeFinalSaveModal} aria-label="Close final save step" data-modal-close="true"
                 disabled={saveLoading || replacementRecalculateLoading || advancedRecalculateLoading}>×</button>
             </header>
 
+            {stagedSave && <ResultSteps labels={isDealerAccount ? ['Values', 'Photos', 'Review & save'] : ['Register', 'Values', 'Photos', 'Review & save']}
+              current={isDealerAccount ? saveStage - 1 : saveStage} busy={saveLoading || replacementRecalculateLoading}
+              onBack={index => index === 0 && !isDealerAccount ? setFinalSaveRegisterOpen(true) : changeSaveStage(isDealerAccount ? index + 1 : index)} />}
             <div className={savingToRegister ? registerStyles.body : styles.finalSaveScrollBody} data-save-review-body data-final-save-scroll-body="true">
+              {stagedSave && saveStage === 0 ? null : stagedSave && saveStage === 3 && saveIdentity ? (
+                <ResultPreview title={saveIdentity.title} photos={savePhotoMode === 'files' ? savePreviews : savePhotoMode === 'marketplace' ? marketPhotos : []}>
+                  <span>{getAdvertTitleParts().specs}</span>
+                  <strong>Saving to {saveDestination}</strong>
+                  <div className={registerStyles.summary}>
+                    <div className={registerStyles.toolbar}>atASSET Ideal Value <strong>{money(getVatDisplayValue(headlineValue, vatDisplayMode))}</strong></div>
+                    <div className={registerStyles.toolbar}>Replacement price <strong>{money(getVatDisplayValue(finalSaveReplacementPrice, vatDisplayMode))}</strong></div>
+                    {registerMarketValue && <div className={registerStyles.toolbar}>Realistic Market Value <strong>{registerMarketValue}</strong></div>}
+                    <small>{getVatDisplayLabel(vatDisplayMode)}</small>
+                  </div>
+                </ResultPreview>
+              ) : stagedSave && saveStage === 2 ? <>
+                <RegisterPhotos files={savePhotoFiles} previews={savePreviews}
+                  change={files => { setSavePhotoFiles(files); setSavePhotoMode(files.length ? 'files' : 'skip'); }}
+                  skip={() => { setSavePhotoMode('skip'); changeSaveStage(3); }} />
+                {marketPhotos.length > 0 && <button type="button" className={registerStyles.action}
+                  aria-pressed={savePhotoMode === 'marketplace'} onClick={() => setSavePhotoMode('marketplace')}>
+                  {savePhotoMode === 'marketplace' ? 'Using Marketplace photos' : 'Use Marketplace photos'}
+                </button>}
+                {savePhotoMode !== 'files' && savePhotoFiles.length > 0 && <button type="button" className={registerStyles.action}
+                  onClick={() => setSavePhotoMode('files')}>Use uploaded photos</button>}
+              </> : <>
               {savingToRegister && (
                 <div>
                   <div className={registerStyles.destination}>
@@ -10090,13 +10179,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 {renderResultReplacementBreakdown()}
               </div> : null}
               {savingToRegister && <div className={registerStyles.options}>
-                <fieldset className={registerStyles.photos} aria-label="Asset photos" disabled={saveLoading}>
+                {!stagedSave && <fieldset className={registerStyles.photos} aria-label="Asset photos" disabled={saveLoading}>
                   <EstimateSavePhotos files={savePhotoFiles} onChange={setSavePhotoFiles} usePhotos={savePhotoMode === 'files'}
                     onUsePhotos={use => setSavePhotoMode(use ? 'files' : 'skip')}
                     marketplacePhotos={publishedEstimatePhotos?.result === resultState ? publishedEstimatePhotos.urls : []}
                     marketplaceSelected={savePhotoMode === 'marketplace'} onMarketplace={() => setSavePhotoMode('marketplace')} />
                   {savePhotoMode === 'marketplace' ? <p>Photos from this asset’s Marketplace advert will be included.</p> : null}
-                </fieldset>
+                </fieldset>}
                 <div className={registerStyles.optionRow} aria-label="Market value option" role="group">
                   <AssetDetailIcon kind="usage" />
                   <div className={registerStyles.copy}>
@@ -10105,9 +10194,10 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                   </div>
                   {registerMarketValue === null &&
                     <button type="button" className={registerStyles.action} disabled={saveLoading}
-                      onClick={() => { setSaveMarketChoice('calculating'); setSaleabilityOpen(true); }}>Add market value</button>}
+                      data-result-pulse onClick={() => { setSaveMarketChoice('calculating'); setSaleabilityOpen(true); }}>Add market value</button>}
                 </div>
               </div>}
+              </>}
               {finalSaveError ? <p id="final-save-error" className={styles.finalSaveError} role="alert">{finalSaveError}</p> : null}
 
             </div>
@@ -10116,7 +10206,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               <button
                 type="button"
                 className={styles.secondaryButton}
-                onClick={closeFinalSaveModal}
+                onClick={stagedSave ? () => changeSaveStage(Math.max(0, saveStage - 1)) : closeFinalSaveModal}
                 disabled={saveLoading || replacementRecalculateLoading || advancedRecalculateLoading}
               >
                 Back
@@ -10124,11 +10214,12 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               <button
                 type="button"
                 className={styles.primaryButton}
-                onClick={confirmFinalSaveAction}
+                data-result-pulse={stagedSave || undefined}
+                onClick={stagedSave && saveStage < 3 ? () => changeSaveStage(saveStage + 1) : confirmFinalSaveAction}
                 disabled={saveLoading || replacementRecalculateLoading || advancedRecalculateLoading || !finalSaveCanConfirm}
               >
-                {!saveLoading ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg> : null}
-                {saveLoading ? 'Saving...' : finalSaveCta}
+                {!saveLoading && (!stagedSave || saveStage === 3) ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg> : null}
+                {saveLoading ? 'Saving...' : stagedSave && saveStage === 1 ? <span><span className={stepStyles.long}>Continue to photos</span><span className={stepStyles.short}>Photos →</span></span> : stagedSave && saveStage === 2 ? 'Review asset' : finalSaveCta}
               </button>
             </div>
           </section>
@@ -10139,8 +10230,11 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         initialSelectedId={requestedRegisterId}
         startCreating={!dealerAssetRegisters.length}
         busy={finalSaveRegisterBusy}
-        onClose={() => setFinalSaveRegisterOpen(false)}
-        onSelect={id => { setRequestedRegisterId(id); setFinalSaveRegisterOpen(false); }}
+        onClose={() => {
+          setFinalSaveRegisterOpen(false);
+          if (saveStage === 0) closeFinalSaveModal();
+        }}
+        onSelect={id => { setRequestedRegisterId(id); setSaveStage(1); setFinalSaveRegisterOpen(false); }}
         onCreate={createFinalSaveRegister}
       /> : null}
 
@@ -10217,18 +10311,38 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               <span className={advertStyles.headerIcon} data-kind="advert" aria-hidden="true">
                 <AssetOptionIcon value={advertScreen.icon} />
               </span>
-              <h2 id="advert-title" tabIndex={-1} data-estimate-modal-title>{advertScreen.title}</h2>
+              <h2 id="advert-title" tabIndex={-1} data-estimate-modal-title>{stagedAdvert ? 'Create advert' : advertScreen.title}</h2>
               <p id="advert-help" data-valuation-subheader>{advertScreen.description}</p>
               <button type="button" className={modalStyles.close} onClick={closeMarketplacePublishModal}
                 aria-label="Close marketplace modal" disabled={isPublishingMarketplace} data-modal-close="true">×</button>
             </header>
 
-            {advertTitle && (advertStep === 'details' || advertStep === 'review') && <div className={advertStyles.summary}>
+            {
+              stagedAdvert && <ResultSteps labels={['Price', 'Title & description', 'Photos', 'Review']}
+                current={advertStages.indexOf(advertStep)}
+                busy={isPublishingMarketplace} onBack={index => {
+                  setMarketplacePublishError('');
+                  setAdvertStep(advertStages[index]);
+                }} />
+            }
+            {advertStep === 'copy' && <section className={stepStyles.fields}>
+              <label>Advert title<input name="marketplaceTitle" value={advertCopy.title} maxLength={160} required
+                onChange={event => setAdvertCopy({...advertCopy, title: event.target.value})} /></label>
+              <label>Description<textarea name="marketplaceNotes" rows={4} value={advertCopy.description}
+                onChange={event => setAdvertCopy({...advertCopy, description: event.target.value})} /></label>
+              <span>You can add service history, recent repairs or included extras.</span>
+            </section>}
+            {stagedAdvert && advertStep === 'review' ? <ResultPreview title={advertCopy.title} photos={marketplacePhotoFiles.map(photo => photo.previewUrl)}>
+              <div><strong data-preview-price className={stepStyles.price}>{money(getVatDisplayValue(previewPrice, marketplaceDraft.vatMode))}</strong> {advertVatLabel}</div>
+              {previewRating && <strong>atASSET price rating · {previewRating.label}</strong>}
+              <span>{advertTitle?.specs}</span>
+              <p>{advertCopy.description}</p>
+            </ResultPreview> : advertTitle && (advertStep === 'details' || advertStep === 'review') && <div className={advertStyles.summary}>
               <div className={advertStyles.asset}>
                 {advertStep === 'review' && marketplacePhotoFiles[0] && <img className={advertStyles.cover} src={marketplacePhotoFiles[0].previewUrl} alt="Advert cover" />}
                 <div>
                   <small>Listing title</small>
-                  <strong>{advertTitle.name}</strong>
+                  <strong>{stagedAdvert ? advertCopy.title : advertTitle.name}</strong>
                   <span>{advertTitle.specs}</span>
                   {advertStep === 'review' && <span className={advertStyles.photoStatus}>
                     <AssetOptionIcon value="camera" /> {marketplacePhotoFiles.length} {marketplacePhotoFiles.length === 1 ? 'photo' : 'photos'} · Price rating {marketplaceDraft.showDealRating ? 'shown' : 'hidden'}
@@ -10301,7 +10415,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 >
                   <div className={advertStyles.dropZone} data-active={marketplacePhotoDropActive}>
                     <span><AssetOptionIcon value="upload" />Drop photos here</span>
-                    <button type="button" className={advertStyles.outline} onClick={() => marketplacePhotoInputRef.current?.click()} disabled={isPublishingMarketplace}>Choose photos</button>
+                    <button type="button" data-result-pulse={stagedAdvert || undefined} className={advertStyles.outline} onClick={() => marketplacePhotoInputRef.current?.click()} disabled={isPublishingMarketplace}>Choose photos</button>
                   </div>
                   <input
                     ref={marketplacePhotoInputRef}
@@ -10350,6 +10464,13 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                           >
                             <img src={photo.previewUrl} alt={photo.file.name} />
                             {index === 0 ? <strong className={advertStyles.coverBadge}>Cover photo</strong> : null}
+                            {
+                              stagedAdvert && index > 0 && <button type="button" className={advertStyles.outline}
+                                disabled={isPublishingMarketplace} onClick={() => {
+                                  reorderMarketplacePhoto(photo.id, marketplacePhotoFiles[0].id);
+                                  setAdvertPhotoPage(0);
+                                }}>Set as cover</button>
+                            }
                             <div className={advertStyles.tileControls}>
                               <button type="button" onClick={() => moveMarketplacePhoto(photo.id, -1)} disabled={isPublishingMarketplace || index === 0} aria-label="Move photo earlier">←</button>
                               <button type="button" onClick={() => moveMarketplacePhoto(photo.id, 1)} disabled={isPublishingMarketplace || index === marketplacePhotoFiles.length - 1} aria-label="Move photo later">→</button>
@@ -10371,7 +10492,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               {advertStep === 'review' ? <section className={advertStyles.seller}>
                 <AssetOptionIcon value="seller" />
                 <div><strong>Seller details</strong><p>{[marketplaceDraft.sellerCompany, marketplaceDraft.sellerName, marketplaceDraft.sellerPhone].filter(Boolean).join(' · ') || 'Add a contact name and phone number.'}</p></div>
-                <button type="button" className={advertStyles.outline} onClick={() => setAdvertStep('seller')}>Edit seller details</button>
+                <button type="button" data-result-pulse={stagedAdvert && (!marketplaceDraft.sellerName.trim() || !marketplaceDraft.sellerPhone.trim()) || undefined} className={advertStyles.outline} onClick={() => setAdvertStep('seller')}>Edit seller details</button>
               </section> : null}
               {advertStep === 'seller' ? <section className={styles.marketplacePublishPanel}>
                 <div className={styles.marketplaceSellerGrid}>
@@ -10417,8 +10538,8 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               <button type="button" className={styles.secondaryButton} onClick={backFromAdvertStep} disabled={isPublishingMarketplace}>
                 Back
               </button>
-              <button type="submit" className={styles.primaryButton} disabled={isPublishingMarketplace}>
-                {isPublishingMarketplace ? 'Publishing…' : advertScreen.next}
+              <button type="submit" data-result-pulse={basicEstimateActive || undefined} className={styles.primaryButton} disabled={isPublishingMarketplace}>
+                {isPublishingMarketplace ? 'Publishing…' : stagedAdvert && advertStep === 'details' ? 'Continue to title' : advertScreen.next}
               </button>
             </div>
           </form>

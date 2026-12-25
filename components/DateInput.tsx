@@ -83,13 +83,14 @@ function CalendarSelect({ label, value, options, onChange }: {
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'defaultValue' | 'onChange' | 'min' | 'max'> & {
   value?: string;
   defaultValue?: string;
+  autoSlashes?: boolean;
   onValueChange?: (value: string) => void;
   min?: string;
   max?: string;
 };
 
 /** Editable DD/MM/YYYY field; all callers and form submissions receive ISO dates. */
-export default function DateInput({ value, defaultValue = '', onValueChange, min, max, name, disabled, readOnly, required, className, ...props }: Props) {
+export default function DateInput({ autoSlashes = false, value, defaultValue = '', onValueChange, min, max, name, disabled, readOnly, required, className, ...props }: Props) {
   const paperwork = useContext(PaperworkCardContext);
   const [localValue, setLocalValue] = useState(defaultValue);
   const isoValue = value ?? localValue;
@@ -133,6 +134,13 @@ export default function DateInput({ value, defaultValue = '', onValueChange, min
     dialog.current?.close();
   }
   function editDate(next: string) {
+    if (autoSlashes && /^\d{1,2}\/?\d{0,2}\/?\d{0,4}$/.test(next)) {
+      const digits = next.replace(/\D/g, '');
+      // Insert separators on the following digit so backspace can remove them.
+      if (!next.endsWith('/') && digits.length > 2) {
+        next = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('/');
+      }
+    }
     setText(next);
     input.current?.setCustomValidity(validity(next));
     emit(validity(next) ? '' : parseDate(next));

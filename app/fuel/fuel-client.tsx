@@ -1510,7 +1510,12 @@ function matchesFuelSlipManagerFilters(slip: FuelSlipRecord, filters: FuelSlipMa
   if (filters.capture !== 'all' && fuelSlipCaptureKey(slip) !== filters.capture) return false;
   if (filters.year !== 'all' && fuelSlipYearKey(slip) !== filters.year) return false;
   if (filters.month !== 'all' && fuelSlipMonthKey(slip) !== filters.month) return false;
-  if (searchTerm && !fuelSlipSearchText(slip).includes(searchTerm)) return false;
+  if (searchTerm && !fuelSlipSearchText(slip).includes(searchTerm)) {
+    const compact = (value?: string) => (value || '').toLowerCase().replace(/[\s./_-]+/g, '');
+    const reference = compact(searchTerm);
+    return Boolean(reference) && [slip.slipNumber, slip.transactionNumber]
+      .some(value => compact(value).includes(reference));
+  }
   return true;
 }
 
@@ -2001,6 +2006,9 @@ export default function FuelClient({
   const [isStorageFuelSelectOpen, setIsStorageFuelSelectOpen] = useState(false);
   const [copiedScanLinkStorageId, setCopiedScanLinkStorageId] = useState<string | null>(null);
   const [fuelSlipDraft, setFuelSlipDraft] = useState<FuelSlipDraft>(emptyFuelSlipDraft);
+  const savedSlipDraft = useRef<FuelSlipDraft | null>(null);
+  const [sectionStart, setSectionStart] = useState<FuelSlipDraft | null>(null);
+  const discardDialog = useRef<HTMLDialogElement>(null);
   const [fuelSlipFlow, setFuelSlipFlow] = useState<FuelSlipFlowStep>(null);
   const [paymentExpanded, setPaymentExpanded] = useState(false);
   const [fuelSlipFormPage, setFuelSlipFormPage] = useState<FuelSlipFormPage>('details');
@@ -2738,9 +2746,10 @@ export default function FuelClient({
     if (costLedgerEntry?.assetId && costLedgerEntry.assetId !== slip.assetId) {
       draft.targetKey = `asset:${costLedgerEntry.assetId}`;
     }
+    savedSlipDraft.current = draft;
     setFuelSlipDraft(draft);
     setFuelSlipFlow('review');
-    setFuelSlipFormPage('details');
+    setFuelSlipFormPage(fuelSlipNeedsReview(slip) ? 'details' : 'confirm');
     setFuelSlipPickerSearch('');
     setFuelSlipUploadFile(null);
     setFuelSlipUploadFileName('');
@@ -2928,7 +2937,29 @@ export default function FuelClient({
     }
   }
 
+  const slipFormOpen = (fuelSlipFlow === 'manual-form' || fuelSlipFlow === 'review') && modalMode === 'fuel-slip';
+  const originalSlip = fuelSlipDraft.id ? savedSlipDraft.current : { ...emptyFuelSlipDraft, targetKey: fuelSlipDraft.targetKey };
+  const slipDirty = slipFormOpen && JSON.stringify(fuelSlipDraft) !== JSON.stringify(originalSlip);
+  useEffect(() => {
+    if (!slipFormOpen) setSectionStart(null);
+    if (!slipDirty || isSaving) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [slipDirty, slipFormOpen, isSaving]);
+
   function exitFuelFlow() {
+    if (slipDirty) {
+      discardDialog.current?.showModal();
+      return;
+    }
+    finishFuelExit();
+  }
+
+  function finishFuelExit() {
     if (isSaving || isExtractingFuelSlip || isUploadingFuelEvidence || busyFuelSlipDeleteId) return;
     if (costLedgerEntry) { costLedgerEntry.onClose(); return; }
     closeModal();
@@ -3678,6 +3709,12 @@ export default function FuelClient({
   function handleFuelSlipFormBack() {
     if (isUploadingFuelEvidence) return;
     slipGuide.reset();
+    if (sectionStart) {
+      setFuelSlipDraft(sectionStart);
+      setSectionStart(null);
+      handleFuelSlipStepSelect('confirm');
+      return;
+    }
     if (fuelSlipFormPage === 'payment' && paymentExpanded && !hasPaymentDetails) {
       setPaymentExpanded(false);
       focusFuelSlipFirstEditableField();
@@ -3690,6 +3727,7 @@ export default function FuelClient({
       return;
     }
 
+    if (slipDirty) { exitFuelFlow(); return; }
     if (fuelSlipFlow === 'manual-form') {
       if (manualScanSlip && assetScan) { assetScan.back(); return; }
       setFuelSlipFlow(quickLaunchAssetId ? 'source-choice' : 'target-manual');
@@ -3736,6 +3774,11 @@ export default function FuelClient({
   function handleFuelSlipNextPage() {
     if (isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)) return;
     if (!slipGuide.validate()) return;
+    if (sectionStart) {
+      setSectionStart(null);
+      handleFuelSlipStepSelect('confirm');
+      return;
+    }
     const pages = slipPages;
     handleFuelSlipStepSelect(pages[Math.min(pages.indexOf(fuelSlipFormPage) + 1, pages.length - 1)]);
   }
@@ -3753,7 +3796,7 @@ export default function FuelClient({
           </label>
           <label>
             <span className={styles.fuelEntryLabel}>Slip date</span>
-            <DateInput value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
+            <DateInput autoSlashes value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
             {slipGuide.hint('documentDate')}
           </label>
           <div className={styles.slipTypeField}>
@@ -3801,7 +3844,7 @@ export default function FuelClient({
           </button>
           <button type="button" disabled={isSaving || isUploadingFuelEvidence} onClick={handleFuelSlipNextPage}>
             <StorageFieldIcon kind="location" />
-            <span><strong>No, skip this step</strong>Continue to location and notes</span>
+            <span><strong>No, skip this step</strong>{sectionStart ? 'Return to review' : 'Continue to location and notes'}</span>
           </button>
         </div>
       );
@@ -3956,6 +3999,17 @@ export default function FuelClient({
     ].filter(Boolean).join(' · ');
     const operator = draft.operatorNotApplicable ? '' : draft.operatorName;
     const usage = [reading, operator].filter(Boolean).join(' · ') || 'N/A';
+    const payment = [draft.paymentMethod, draft.cardType, formatCardEnding(draft.cardLast4)].filter(Boolean).join(' · ');
+    function editSection(page: FuelSlipFormPage) {
+      return <button type="button" className={styles.slipEditSection}
+        aria-label={'Edit ' + FUEL_SLIP_PAGE_COPY[page].title} disabled={isSaving}
+        onClick={() => {
+          setSectionStart(draft);
+          slipGuide.reset();
+          handleFuelSlipStepSelect(page);
+          if (page === 'payment') setPaymentExpanded(true);
+        }}>Edit</button>;
+    }
     return <>
       <div className={styles.purchaseSummary}>
         <div>
@@ -3968,11 +4022,19 @@ export default function FuelClient({
         </div>
       </div>
       <dl className={styles.purchaseDetails}>
-        {isAsset && <div><dt>Fuel levels</dt><dd>{draft.assetFuelPercentBefore}% to {draft.assetFuelPercentAfter}%</dd></div>}
-        <div><dt>Usage / operator</dt><dd>{usage}</dd></div>
-        {isAsset && <div><dt>Activity</dt><dd>{draft.activityText}</dd></div>}
-        {draft.workAreaText && <div><dt>Location</dt><dd>{draft.workAreaText}</dd></div>}
+        <div><dt>Fuel purchase</dt><dd>{editSection('details')}</dd></div>
+        {isAsset && <div><dt>Fuel levels {editSection('levels')}</dt><dd>{draft.assetFuelPercentBefore}% to {draft.assetFuelPercentAfter}%</dd></div>}
+        <div><dt>Usage / operator {editSection('extra')}</dt><dd>{usage}</dd></div>
+        {isAsset && <div><dt>Activity {editSection('activity')}</dt><dd>{draft.activityText}</dd></div>}
+        {draft.workAreaText && <div><dt>Location {editSection('context')}</dt><dd>{draft.workAreaText}</dd></div>}
+        {!draft.workAreaText && <div><dt>Location and notes</dt><dd>{editSection('context')}</dd></div>}
         {draft.note && <div><dt>Notes</dt><dd>{draft.note}</dd></div>}
+        <div><dt>Payment {editSection('payment')}</dt><dd>{payment || 'Not recorded'}</dd></div>
+        {draft.slipNumber && <div><dt>Reference number</dt><dd>{draft.slipNumber}</dd></div>}
+        {draft.transactionNumber && <div><dt>Transaction number</dt><dd>{draft.transactionNumber}</dd></div>}
+        {draft.documentTime && <div><dt>Slip time</dt><dd>{draft.documentTime}</dd></div>}
+        {slipPages.includes('attachment') && <div><dt>Attachment {editSection('attachment')}</dt>
+          <dd>{draft.documentFileUrl ? 'Attached' : 'None'}</dd></div>}
       </dl>
     </>;
   }
@@ -5107,11 +5169,11 @@ export default function FuelClient({
           onSubmit={preventFuelSlipImplicitSubmit}
           actions={<>
             {renderFuelSlipReviewLink()}
-            <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>Back</button>
+            <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>{sectionStart ? 'Cancel edit' : 'Back'}</button>
             {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage}
                 disabled={isSaving || isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)}>
-                {optionalPageEmpty ? 'Skip' : 'Next'}
+                {sectionStart ? 'Return to review' : optionalPageEmpty ? 'Skip' : 'Next'}
               </button>
             ) : (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipSaveClick} disabled={isSaving || isUploadingFuelEvidence}>
@@ -5127,6 +5189,17 @@ export default function FuelClient({
             </div>
           ) : null}
           {renderFuelSlipCurrentPage()}
+          <dialog ref={discardDialog} className={styles.slipDiscard} aria-labelledby="discard-slip-title">
+            <h3 id="discard-slip-title">Discard unsaved changes?</h3>
+            <p>Your changes to this fuel slip haven’t been saved.</p>
+            <div className={styles.deleteConfirmActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => discardDialog.current?.close()}>Keep editing</button>
+              <button type="button" className={`${styles.primaryButton} ${styles.deleteConfirmButton}`} onClick={() => {
+                discardDialog.current?.close();
+                finishFuelExit();
+              }}>Discard</button>
+            </div>
+          </dialog>
         </RecordingWizard>
       ) : null}
 

@@ -11,7 +11,8 @@ type Usage={
   mode:string;enabled:boolean;metric:string;dailyUsage:number|null;workingDays:number[];
 };
 
-export default function AssetAverageUsage({assetId,onClose,onBack}:{assetId:string;onClose:()=>void;onBack:()=>void}){
+export default function AssetAverageUsage({assetId,onClose,onBack,onSeason}:{onSeason?:(open:boolean)=>void;assetId:string;onClose:()=>void;onBack:()=>void}){
+  useEffect(()=>()=>onSeason?.(false),[onSeason]);
   const [usage,setUsage]=useState<Usage|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -47,7 +48,7 @@ export default function AssetAverageUsage({assetId,onClose,onBack}:{assetId:stri
   if(!['hours','km','percentage'].includes(usage.metric))return null;
   const register=usage.mode==='average'&&usage.enabled;
   return <section className={styles.panel} aria-label="Average usage">
-    <OwnerForecast used={usage.estimated?usage.baselineValue:usage.reading} metric={usage.metric} busy={busy} settings={usage.forecast} rate={usage.measured}
+    <OwnerForecast onSeason={onSeason} used={usage.estimated?usage.baselineValue:usage.reading} metric={usage.metric} busy={busy} settings={usage.forecast} rate={usage.measured}
       register={register} back={onBack} save={save}
       meter={register && usage.dailyUsage && usage.forecast?.maintenance===undefined
         ? {metric:usage.metric,daily:usage.dailyUsage,days:usage.workingDays,until:''} : undefined}/>

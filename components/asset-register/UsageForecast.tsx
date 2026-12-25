@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {usageToday,type MeasuredUsage} from '../../lib/average-usage-math';
-import {allDays,confidence,validPlan,type Plan,type Suggestion} from '../../lib/usage-forecast';
+import {type Season,activeSeason,nextDay,seasonError,allDays,confidence,validPlan,type Plan,type Suggestion} from '../../lib/usage-forecast';
 import styles from './AssetAverageUsage.module.css';
 
 const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -67,11 +67,9 @@ function Editor(props:EditorProps){
 function MeterEditor({metric,initial,dealer,save,cancel,busy}:EditorProps){
   const [daily,setDaily]=useState(initial?String(initial.daily):'');
   const [days,setDays]=useState(initial?.days??[1,2,3,4,5]);
-  const [until,setUntil]=useState(initial?.until??'');
-  const [temporary,setTemporary]=useState(!!initial?.until);
   const [reason,setReason]=useState('');
-  const plan={metric,daily:Number(daily),days,until};
-  const valid=(!temporary||!!until)&&validPlan(plan,metric)&&(!dealer||!!reason.trim());
+  const plan={metric,daily:Number(daily),days,until:''};
+  const valid=validPlan(plan,metric)&&(!dealer||!!reason.trim());
   const hours=metric==='hours';
   const unit=hours?'hours':'km';
   const limit=hours?24:10000;
@@ -106,13 +104,6 @@ function MeterEditor({metric,initial,dealer,save,cancel,busy}:EditorProps){
         <span>About <strong>{amount(monthly>=10?Math.round(monthly):monthly)}</strong> {unit} per month</span>
       </> : <span>{days.length?'Enter daily usage to see your weekly and monthly totals.':'Select at least one working day.'}</span>}
     </div>
-    <label className={styles.season}>
-      Temporary adjustment
-      <input type="checkbox" role="switch" disabled={busy} checked={temporary} onChange={e=>{setTemporary(e.target.checked);if(!e.target.checked)setUntil('');}}/>
-    </label>
-    {temporary&&<label className={styles.editorField}>Last day of adjustment
-      <input type="date" disabled={busy} min={usageToday()} value={until} onChange={e=>setUntil(e.target.value)}/>
-    </label>}
     {dealer && <label className={styles.editorField}>Why do you recommend this rate?<input disabled={busy} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     {showTotals&&initial&&Math.abs(initial.daily*initial.days.length-weekly)>initial.daily*initial.days.length*.3&&<p>Weekly usage changes by more than 30%. Check your working days and daily amount.</p>}
     <div className={styles.editorActions}>
@@ -122,7 +113,87 @@ function MeterEditor({metric,initial,dealer,save,cancel,busy}:EditorProps){
   </div>;
 }
 
+const dateLabel=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+function SeasonalUsage({normal,busy,cancel,save,automatic}:{
+  normal:Plan;busy:boolean;cancel:()=>void;save:(seasons:Season[])=>void;automatic:boolean;
+}){
+  const seasons=normal.seasons??[];
+  const [index,setIndex]=useState<number|null>(seasons.length?null:0);
+  const [remove,setRemove]=useState<number>();
+  const [draft,setDraft]=useState<Season>({name:'',start:'',end:'',repeat:false,daily:0,days:normal.days});
+  const [amount,setAmount]=useState('');
+  const unit=normal.metric==='hours'?'hours':'km';
+  const weekly=(item:Season|Plan)=>Number((item.daily*item.days.length).toFixed(4)).toLocaleString('en-ZA')+' '+unit+' per week';
+  if(index===null)return <div className={styles.usageEditor}>
+    {seasons.map((s,i)=><div key={i} className={styles.seasonRow}>
+      <div><strong>{s.name}</strong><div>{dateLabel(s.start)} – {dateLabel(s.end)}{s.repeat?' · Every year':''} · {weekly(s)}</div></div>
+      {remove===i?<>
+        <button className={styles.secondary} disabled={busy} type="button" onClick={()=>setRemove(undefined)}>Cancel</button>
+        <button className={styles.primary} disabled={busy} type="button" onClick={()=>save(seasons.filter((_,j)=>j!==i))}>Confirm removal</button>
+      </>:<>
+        <button className={styles.editRate} type="button" disabled={busy} onClick={()=>{setDraft(s);setAmount(String(s.daily));setIndex(i);setRemove(undefined);}}>Edit</button>
+        <button className={styles.editRate} type="button" disabled={busy} onClick={()=>setRemove(i)}>Remove</button>
+      </>}
+    </div>)}
+    <div className={styles.reviewActions}>
+      <button className={styles.secondary} disabled={busy} type="button" onClick={cancel}>Back</button>
+      <button className={styles.primary} disabled={busy||seasons.length>=32} type="button" onClick={()=>{
+        setDraft({name:'',start:'',end:'',repeat:false,daily:0,days:normal.days});setAmount('');setIndex(seasons.length);setRemove(undefined);
+      }}>Add season</button>
+    </div>
+  </div>;
+  const next=seasons.slice();
+  next[index]=draft;
+  const error=seasonError(next,normal.metric);
+  const after=!error?nextDay(draft.end):'';
+  const following=after&&activeSeason(next,after);
+  return <div className={styles.usageEditor}>
+    <div className={styles.seasonFields}>
+      <label className={styles.editorField}>Season name
+        <input type="text" disabled={busy} maxLength={60} placeholder="Harvest" value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/>
+      </label>
+      <label className={styles.editorField}>{unit==='hours'?'Hours':'Kilometres'} per working day
+        <span className={styles.rateField}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            {unit==='hours'?<><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></>:<path d="M3 18a10 10 0 1 1 18 0H3ZM12 14l5-6"/>}
+          </svg>
+          <input type="number" inputMode="decimal" step="any" min=".0001" max={unit==='hours'?24:10000} disabled={busy} value={amount}
+            onChange={e=>{setAmount(e.target.value);setDraft({...draft,daily:Number(e.target.value)});}}/>
+          <span aria-hidden="true">{unit}</span>
+        </span>
+      </label>
+      <label className={styles.editorField}>Start date
+        <input type="date" disabled={busy} value={draft.start} onChange={e=>setDraft({...draft,start:e.target.value})}/>
+      </label>
+      <label className={styles.editorField}>End date
+        <input type="date" disabled={busy} min={draft.start} value={draft.end} onChange={e=>setDraft({...draft,end:e.target.value})}/>
+      </label>
+    </div>
+    <div className={styles.editorField}>Working days
+      <div className={styles.weekdays} role="group" aria-label="Working days">
+        {allDays.map(d=><button key={d} type="button" disabled={busy} aria-pressed={draft.days.includes(d)}
+          onClick={()=>setDraft({...draft,days:allDays.filter(v=>v===d?!draft.days.includes(v):draft.days.includes(v))})}>{day[d]}</button>)}
+      </div>
+    </div>
+    <div className={styles.life} aria-live="polite">
+      <div>Normal usage<strong>{weekly(normal)}</strong></div>
+      <div>{draft.name.trim()||'Seasonal usage'}<strong>{draft.daily>0&&draft.days.length?weekly(draft):'—'}</strong></div>
+    </div>
+    {automatic&&<p>Your current average will be saved as normal usage outside the season.</p>}
+    <label className={styles.season}><span>↻ &nbsp; Repeat every year</span>
+      <input type="checkbox" role="switch" checked={draft.repeat} disabled={busy} onChange={e=>setDraft({...draft,repeat:e.target.checked})}/>
+    </label>
+    <div className={styles.reviewActions}>
+      {after?<p className={styles.priority}>ⓘ {following?following.name+' starts':'Normal usage resumes'} on {dateLabel(after)}.</p>:
+        draft.start&&draft.end&&amount?<p className={styles.priority} role="alert">{error}</p>:null}
+      <button type="button" className={styles.secondary} disabled={busy} onClick={()=>seasons.length?setIndex(null):cancel()}>Cancel</button>
+      <button type="button" className={styles.primary} disabled={busy||!!error} onClick={()=>save(next)}>{busy?'Saving…':'Save season'}</button>
+    </div>
+  </div>;
+}
+
 type OwnerProps={
+  onSeason?:(open:boolean)=>void;
   used?:number|null;
   metric:string;
   rate?:MeasuredUsage;
@@ -147,7 +218,9 @@ function UsageSwitch({title,description,value,toggle,busy,path}:{
   </button>;
 }
 
-export function OwnerForecast({used,metric,rate,settings,meter,busy,register=false,back,save}:OwnerProps){
+export function OwnerForecast({onSeason,used,metric,rate,settings,meter,busy,register=false,back,save}:OwnerProps){
+  const [seasonOpen,setSeasonOpen]=useState(false);
+  function showSeason(open:boolean){setSeasonOpen(open);onSeason?.(open);}
   const [update,setUpdate]=useState(register);
   const [maintenance,setMaintenance]=useState(settings?.maintenance??true);
   const [plan,setPlan]=useState<Plan|undefined>(meter??(validPlan(settings?.plan,metric)?settings.plan:undefined));
@@ -176,12 +249,21 @@ export function OwnerForecast({used,metric,rate,settings,meter,busy,register=fal
     </>}
     <Editor used={used} key={edit?.id??'manual'} metric={metric} initial={edit?.initial} busy={busy}
       cancel={edit?()=>setEdit(undefined):back}
-      save={p=>{setPlan(p);setAcceptedId(edit?.id??acceptedId);setEdit(undefined);}}/>
-    {plan && automatic && !edit?.id && <button className={styles.secondary} type="button" disabled={busy}
+      save={p=>{setPlan(plan?.seasons?.length?{...p,seasons:plan.seasons}:p);setAcceptedId(edit?.id??acceptedId);setEdit(undefined);}}/>
+    {plan && !plan.seasons?.length && automatic && !edit?.id && <button className={styles.secondary} type="button" disabled={busy}
       onClick={()=>{setPlan(undefined);setEdit(undefined);setAcceptedId(undefined);}}>Use calculated average · {percentage?percent(automatic.daily*365)+' per year':format(automatic.daily)+' '+unit+' per day'}</button>}
   </>;
 
   const daily=plan?.daily??automatic!.daily;
+  const seasons=plan?.seasons??[];
+  const active=activeSeason(seasons);
+  const persist=(value:Plan|null)=>save({action:'usageChoices',metric,expectedWear:percentage?used:undefined,
+    register:update,maintenance,plan:value,accepted:value?undefined:automatic?.daily,id:acceptedId});
+  if(seasonOpen){
+    const normal=plan??{metric,daily,days:allDays,until:''};
+    return <SeasonalUsage normal={normal} automatic={!plan} busy={busy} cancel={()=>showSeason(false)}
+      save={next=>persist({...normal,until:'',seasons:next})}/>;
+  }
   const weekly=daily*(plan?.days.length??7);
   const monthly=weekly*365/84;
   const schedule=plan?.days.join(',')==='1,2,3,4,5'?'Monday to Friday':
@@ -201,11 +283,17 @@ export function OwnerForecast({used,metric,rate,settings,meter,busy,register=fal
     <div className={styles.basis}>
       {percentage?<span>{used==null?'No percentage recorded':percent(100-used)+' remaining'}{!plan&&' · '+automatic?.count+' readings'}</span>:plan?<span>{schedule}{plan.until?' through '+plan.until:''}</span>
         :<span>{quality} confidence · {automatic?.count} readings over {automatic?.days} days</span>}
+      <div className={styles.rateButtons}>
+      {!percentage&&!plan?.until&&<button className={styles.editRate} type="button" disabled={busy} onClick={()=>showSeason(true)}>
+        Seasonal usage{seasons.length?' ('+seasons.length+')':''}
+      </button>}
       <button type="button" className={styles.editRate} disabled={busy} onClick={()=>setEdit({initial:plan??initial})}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>
         Edit average
       </button>
+      </div>
     </div>
+    {active&&<p role="status">{active.name} is active · {format(active.daily*active.days.length)} {unit} per week. Normal usage is shown above.</p>}
     {!plan&&changed&&<p role="status">Your average has changed by over 30%. Check the figures before saving.</p>}
     {suggestions}
     <div className={styles.switches}>
@@ -220,8 +308,7 @@ export function OwnerForecast({used,metric,rate,settings,meter,busy,register=fal
     <p className={styles.priority}><span aria-hidden="true">ⓘ</span> Actual readings always take priority.</p>
       <button className={styles.secondary} type="button" disabled={busy} onClick={back}>Back</button>
       <button className={styles.primary} type="button" disabled={busy}
-        onClick={()=>save({action:'usageChoices',metric,expectedWear:percentage?used:undefined,register:update,maintenance,plan:plan??null,
-          accepted:plan?undefined:automatic?.daily,id:acceptedId})}>{busy?'Saving…':'Save'}</button>
+        onClick={()=>persist(plan??null)}>{busy?'Saving…':'Save'}</button>
     </div>
   </div>;
 }

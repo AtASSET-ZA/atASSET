@@ -54,12 +54,13 @@ export async function saveForecast(db:Db,owner:string,id:string,metric:string,in
   }
   if(!validPlan(input.plan,metric)) throw Error('Check the daily usage, working days and end date.');
   const {daily,days,until}=input.plan;
+  const seasons=input.plan.seasons?.map(({name,start,end,daily,days,repeat})=>({name:name.trim(),start,end,daily,days,repeat}));
   await db.query(`INSERT INTO public.asset_usage_forecasts(owner_id,asset_id,actor,payload) VALUES($1,$2,'',$3)
     ON CONFLICT(owner_id,asset_id,actor) DO UPDATE SET payload=CASE
-      WHEN (asset_usage_forecasts.payload - 'start' - 'maintenance')=(excluded.payload - 'start' - 'maintenance')
-      THEN asset_usage_forecasts.payload || (excluded.payload - 'start')
+      WHEN (asset_usage_forecasts.payload - 'start' - 'maintenance' - 'seasons')=(excluded.payload - 'start' - 'maintenance' - 'seasons')
+      THEN (asset_usage_forecasts.payload - 'seasons') || (excluded.payload - 'start')
       ELSE excluded.payload END,updated_at=now()`,
-    [owner,id,{daily,days,until,metric,start:usageToday(),maintenance:input.maintenance}]);
+    [owner,id,{daily,days,until,metric,seasons,start:usageToday(),maintenance:input.maintenance}]);
   if(typeof input.id==='string') await db.query("DELETE FROM public.asset_usage_forecasts WHERE owner_id=$1 AND asset_id=$2 AND actor<>'' AND payload->>'id'=$3",[owner,id,input.id]);
 }
 

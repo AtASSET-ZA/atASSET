@@ -166,3 +166,59 @@ test('percentage history calculates annual wear and forecasts from a confirmed p
  assert.equal(result.date,new Date(Date.parse(today)+40*86400000).toISOString().slice(0,10));
  assert.match(result.note,/% per year/);
 });
+
+test('seasonal register and maintenance calculations agree across year-end and return to normal',async()=>{
+ const {allDays,forecast,activeSeason,registerProjection,seasonError}=await import(trackingRuntimeModule('usage-forecast'));
+ const season={name:'Harvest',start:'2027-12-30',end:'2028-01-02',daily:12,days:allDays,repeat:true};
+ for(const metric of ['hours','km']){
+   const plan={metric,daily:6,days:[1,2,3,4,5],until:'',seasons:[season]};
+   const rate={metric,date:'2027-12-29',value:100,count:1,days:0,daily:0};
+   const project=(date,from=rate.date)=>registerProjection(100,from,date,metric,plan,rate);
+   assert.equal(project('2027-12-30'),106);
+   assert.equal(project('2028-01-03'),154);
+   assert.equal(project('2028-01-04'),160);
+   assert.equal(project('2029-01-03','2028-12-30'),148);
+   assert.equal(activeSeason([season],'2027-01-01'),undefined);
+   assert.equal(activeSeason([season],'2029-01-02').name,'Harvest');
+   assert.equal(activeSeason([season],'2029-01-03'),undefined);
+   for(const [target,date] of [[106,'2027-12-30'],[130,'2028-01-01'],[154,'2028-01-03'],[155,'2028-01-04']]){
+     assert.equal(forecast(rate,plan,100,target,null,rate.date).date,date);
+     assert.equal(forecast(rate,plan,100,target,date,rate.date),undefined);
+   }
+   const once={...season,repeat:false};
+   assert.equal(activeSeason([once],'2029-01-02'),undefined);
+   assert.equal(seasonError([season,{...once,start:'2029-01-03',end:'2029-01-10'}],metric),'');
+   assert.match(seasonError([season,{...once,start:'2029-01-02',end:'2029-01-10'}],metric),/overlap/);
+   assert.match(seasonError([season,{...season,start:'2032-01-01',end:'2032-02-01'}],metric),/overlap/);
+ }
+ const leap={...season,start:'2028-02-29',end:'2028-03-02'};
+ assert.equal(activeSeason([leap],'2029-02-28').name,'Harvest');
+ for(const patch of [{name:' '},{days:[]},{days:[7]},{start:'2027-02-29'},{end:'2027-12-29'},{daily:25},{daily:0},{repeat:'yes'}])
+   assert.ok(seasonError([{...season,...patch}],'hours'));
+});
+
+test('season settings persist, reject overlaps atomically, reset on readings and can be removed',async()=>{
+ const store=await import(trackingRuntimeModule('usage-forecast-store'));
+ const today=math.usageToday();
+ const ago=n=>new Date(Date.parse(today)-86400000*n).toISOString().slice(0,10);
+ for(const metric of ['hours','km']){
+   const id=await fixture(metric);
+   const days=[1,2,3,4,5,6,0];
+   const harvest={name:'Harvest',start:ago(5),end:ago(2),days,daily:12,repeat:true};
+   const save=seasons=>tx(()=>api.saveUsageChoices(adapter,'owner',id,{metric,register:true,maintenance:false,
+     plan:{metric,daily:4,days,until:'',seasons}}));
+   const read=async()=> (await store.readForecasts(adapter,'owner',[id])).get(id);
+   await db.query('UPDATE asset_register_items SET meter_confirmed_at=$1 WHERE id=$2',[ago(7)+'T12:00:00Z',id]);
+   await save([harvest]);
+   assert.equal((await status(id)).reading,90060);
+   assert.equal((await read()).maintenance,false);
+   await assert.rejects(save([harvest,harvest]));
+   assert.deepEqual((await read()).plan.seasons,[harvest]);
+   await db.query('UPDATE asset_register_items SET hours=90040,meter_confirmed_at=now() WHERE id=$1',[id]);
+   await tx(()=>api.refreshAverageUsage(adapter,'owner',id));
+   assert.equal((await status(id)).reading,90040);
+   await save([]);
+   assert.deepEqual((await read()).plan.seasons,[]);
+   assert.equal((await read()).plan.daily,4);
+ }
+});

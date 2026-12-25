@@ -42,7 +42,8 @@ test('average review is independent of meter estimates and maintenance for both 
    assert.doesNotMatch(empty,/Record meter reading|Enter expected usage|How would you like/);
    assert.match(empty,new RegExp((metric==='hours'?'Hours':'Kilometres')+' per working day'));
    assert.equal((empty.match(/aria-pressed="true"/g)||[]).length,5);
-   assert.match(empty,/role="switch"/);
+   assert.doesNotMatch(empty,/Temporary adjustment|Last day of adjustment/);
+   assert.match(html,/Seasonal usage/);
    assert.match(empty,/>Continue</);
    assert.match(render({rate:{...rate,date:'2000-01-01'}}),/Working days/);
    assert.match(render({rate:{...rate,unstable:true}}),/Working days/);
@@ -66,7 +67,7 @@ test('percentage review and annual entry use life remaining instead of working d
  const edit=render(undefined,70);
  for(const label of ['70%','30%','How many more years','Annual usage','Estimated life remaining','Apply'])assert.ok(edit.includes(label),label);
  assert.equal((edit.match(/type="number"/g)||[]).length,1);
- assert.doesNotMatch(edit+review,/working day|Temporary adjustment|Per week|Per month|Enter usage by|percentage of useful life used per/i);
+ assert.doesNotMatch(edit+review,/Seasonal usage|working day|Temporary adjustment|Per week|Per month|Enter usage by|percentage of useful life used per/i);
  assert.match(render(undefined,null),/Enter the percentage used/);
  assert.match(render(undefined,100),/reached 100%/);
  assert.match(render(undefined,0),/type="number"/);

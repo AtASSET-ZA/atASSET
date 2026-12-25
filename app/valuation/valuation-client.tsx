@@ -6250,7 +6250,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
           <div className={styles.sectorIntro}>
             <p className={styles.welcomeIntro}>Welcome to atASSET Value</p>
             <h1 id="valuation-welcome-title" className={styles.stepTitle}>Find out what <span>your asset is worth</span></h1>
-            <p className={styles.stepText}>You supply the asset details and today’s new replacement price. atASSET applies its own depreciation method to estimate your asset’s current value.</p>
+            <p className={styles.stepText}>You enter your asset details and today’s new replacement price. atASSET applies its own depreciation model to estimate what your asset is worth today.</p>
           </div>
           <button
             type="button"
@@ -6378,7 +6378,17 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               disabled={!breakdownAccess}
               aria-disabled={!breakdownAccess}
             >
+              <ContourCardSurface />
               <span className={styles.estimateModeBadge}>
+                {!breakdownAccess && (
+                  <span className={styles.lockedStatus}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <rect x="5" y="10" width="14" height="11" rx="2" />
+                      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                    </svg>
+                    Currently unavailable
+                  </span>
+                )}
                 <span className={styles.exclusiveBadge} title="atASSET Exclusive">
                   <svg className={styles.exclusiveBadgeIcon} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path fill="currentColor" d="M3 6.75 7.5 11 12 4l4.5 7L21 6.75 19.4 18H4.6L3 6.75Zm2.2 12.75h13.6V21H5.2v-1.5Z" />
@@ -6391,7 +6401,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                   <span className={styles.estimateChoiceIcon}>{renderEstimateChoiceIcon('advanced')}</span>
                   <strong className={styles.sectorLabel}>Advanced</strong>
                   <span className={styles.estimateModeDescription}>Exact models and exact replacement prices.</span>
-                  {!breakdownAccess ? <span className={styles.estimateModeDescription}>Not available for this account. Choose Basic to continue.</span> : null}
+                  {!breakdownAccess ? <span className={styles.lockedHint}>Not available for this account. Choose Basic to continue.</span> : null}
                 </span>
               </span>
             </button>
@@ -9651,7 +9661,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
   const compactPathChoicePage = compactAppMode && step === 3 && !flowMode;
 
   return (
-    <main className={`${styles.page} ${compactAppMode ? `${styles.appValuation} ${dealerStyles.dealerValuationSurface}` : ''}`}>
+    <main data-value-guidance={!estimateExperience || basicEstimateActive || undefined} className={`${styles.page} ${compactAppMode ? `${styles.appValuation} ${dealerStyles.dealerValuationSurface}` : ''}`}>
       <EstimateReportPhotos />
       {dealerAppMode ? (
         <DealerNav

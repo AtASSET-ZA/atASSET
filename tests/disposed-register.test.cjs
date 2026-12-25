@@ -8,7 +8,8 @@ const load = require('./helpers/load-ts.cjs');
 test('disposed ideal values use the saved snapshot, with an owner-scoped fallback for older disposals', async () => {
   const pg = new PGlite();
   const register = randomUUID();
-  const {disposedRegisterOptions, listDisposedRegister, transferredDisposals, countDisposedRegisterEntries} = load('lib/disposed-register.ts', {
+  const {disposalRegisterSummaries, disposedRegisterOptions, listDisposedRegister, transferredDisposals, countDisposedRegisterEntries} = load('lib/disposed-register.ts', {
+    './asset-registers': {listAssetRegisters:async owner=>(await pg.query('SELECT id FROM asset_registers WHERE user_id=$1 ORDER BY is_primary DESC',[owner])).rows},
     './db': {getDb: () => pg}, './asset-lifecycle': {ensureAssetLifecycleSchema: async () => {}},
     './asset-register-db': {getAssetRegisterItemsByRefs: async refs => refs.map(({userId, assetId}) => {
       assert.equal(userId, 'seller');
@@ -52,9 +53,13 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
     await pg.query("UPDATE asset_register_items SET lifecycle_state='transfer_pending', register_id=$2 WHERE id=$1", [first, client]);
     assert.deepEqual((await disposedRegisterOptions('seller')).map(r=>[r.name,r.kind,r.count]),
       [['Main','business',5],['Branch','business',0],['Client','client',1]]);
+    const summaries = await disposalRegisterSummaries('seller');
+    assert.deepEqual(summaries.map(r=>[r.id,r.assetCount,r.totalValue]), [[register,5,8500],[client,1,0]]);
+    assert.deepEqual(await disposalRegisterSummaries('buyer'), []);
     assert.equal(await countDisposedRegisterEntries('seller'), held.length + receipts.length);
     await pg.query("UPDATE asset_register_items SET lifecycle_state='active' WHERE id=$1", [first]);
     assert.equal(await countDisposedRegisterEntries('seller'), held.length + receipts.length - 1);
+    assert.deepEqual((await disposalRegisterSummaries('seller')).map(r=>r.id), [register]);
     assert.equal(await countDisposedRegisterEntries('buyer'), 0);
   } finally { await pg.close(); }
 });

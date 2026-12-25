@@ -1,3 +1,4 @@
+import type {SellerReceipt} from './disposed-receipt';
 import { getDb } from './db';
 import { ensureAssetLifecycleSchema } from './asset-lifecycle';
 import { getAssetRegisterItemsByRefs } from './asset-register-db';
@@ -12,7 +13,7 @@ const summaryColumns = `e.id AS "eventId", e.disposal_group_name AS "groupName",
 
 const heldDisposalsFrom = `FROM asset_register_items a
   JOIN asset_lifecycle_events e ON e.asset_register_item_id=a.id AND e.owner_user_id=a.user_id
-  WHERE a.user_id=$1 AND a.lifecycle_state IN ('disposed','transfer_pending') AND e.event_type='disposed'`;
+  WHERE a.user_id=$1 AND a.lifecycle_state IN ('disposed','transfer_pending') AND e.event_type='disposed' AND e.transfer_status IS DISTINCT FROM 'claimed'`;
 
 const claimedDisposalsFrom = `FROM asset_lifecycle_events e
   WHERE e.owner_user_id=$1 AND e.event_type='disposed' AND e.transfer_status='claimed'`;
@@ -64,9 +65,40 @@ export async function listDisposedRegister(owner: string, registerId: string | n
 
 /** After a claim the buyer owns the live row. Only read the seller's retained facts. */
 export async function transferredDisposals(owner:string, registerId:string|null) {
-  const result=await getDb().query<DisposalSummary & {assetId:string;title:string;serial:string}>(`SELECT ${summaryColumns},
+  const result=await getDb().query<SellerReceipt>(`SELECT ${summaryColumns},
+    e.register_id AS "registerId",e.asset_snapshot_json->>'kind' AS kind,
+    e.asset_snapshot_json->'value' AS "originalValue", e.asset_snapshot_json->>'brandName' AS brand,
+    e.asset_snapshot_json->>'modelName' AS model,e.asset_snapshot_json->'yearModel' AS year,
     e.asset_register_item_id AS "assetId",e.asset_snapshot_json->>'title' AS title,e.asset_snapshot_json->>'serialNumber' AS serial
     ${claimedDisposalsFrom}
     AND ($2::uuid IS NULL OR e.register_id=$2::uuid) ORDER BY e.effective_date DESC,e.created_at DESC`,[owner,registerId]);
   return result.rows;
+}
+
+/** Match the register switcher without loading active valuations or the buyer's current assets. */
+export async function disposalRegisterSummaries(owner:string) {
+  const {listAssetRegisters} = await import('./asset-registers');
+  await ensureAssetLifecycleSchema();
+  const [registers, totals] = await Promise.all([
+    listAssetRegisters(owner),
+    getDb().query<{id:string; count:number; proceeds:number; missing:number}>(`
+      WITH entries AS (
+        SELECT DISTINCT ON (a.id) a.id, a.register_id, e.amount_ex_vat, e.disposal_group_details
+        ${heldDisposalsFrom}
+        ORDER BY a.id, e.created_at DESC, e.id DESC
+      ), history AS (
+        SELECT * FROM entries UNION ALL
+        SELECT e.id, e.register_id, e.amount_ex_vat, e.disposal_group_details ${claimedDisposalsFrom}
+      )
+      SELECT register_id AS id, count(*)::int AS count,
+        count(*) FILTER (WHERE amount_ex_vat IS NULL)::int AS missing,
+        coalesce(sum(amount_ex_vat) FILTER (WHERE disposal_group_details->>'counted' IS DISTINCT FROM 'false'),0)::float8 AS proceeds
+      FROM history GROUP BY register_id`, [owner]),
+  ]);
+  const byId = new Map(totals.rows.map(row=>[row.id,row]));
+  return registers.flatMap(register=>{
+    const row=byId.get(register.id);
+    return row ? [{...register, assetCount:row.count, totalValue:row.proceeds, missingAmounts:row.missing,
+      totalReplacementPrice:0, unnotedAlertCount:0, isSelected:false}] : [];
+  });
 }

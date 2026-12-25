@@ -52,9 +52,9 @@ export async function POST(request: NextRequest) {
   const ids = [...new Set<string>(body.assetIds.map((id: string) => id.toLowerCase()))];
   const today = localDay();
   try {
-    // The owner-card report verifies every active asset and orders rows by requested ID.
+    // The owner-card report verifies the owner and requested lifecycle and orders rows by requested ID.
     const report: AudienceReport = await retryDatabaseRead(() =>
-      buildAudienceReport(session.user.id, ids, audience, today, undefined, true));
+      buildAudienceReport(session.user.id, ids, audience, today, undefined, true, undefined, body.disposed === true));
     const items: Record<string, OwnerViewSummary> = {};
     ids.forEach((id, index) => {
       items[id] = format(report.rows[index], today, report.facilitiesByAsset?.[id]);

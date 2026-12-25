@@ -1,4 +1,6 @@
 'use client';
+import { fuelPriceWarning } from '../../lib/fuel-price';
+import { FuelAssetInsights } from './FuelAssetInsights';
 import { fuelNext, useFuelGuidance, type FuelErrors, type FuelGuide } from '../../components/FuelGuidance';
 import TankScanPanel from '../../components/TankScanPanel';
 import scanPanel from '../../components/TankScanPanel.module.css';
@@ -2008,6 +2010,7 @@ export default function FuelClient({
   const [fuelSlipDraft, setFuelSlipDraft] = useState<FuelSlipDraft>(emptyFuelSlipDraft);
   const savedSlipDraft = useRef<FuelSlipDraft | null>(null);
   const [sectionStart, setSectionStart] = useState<FuelSlipDraft | null>(null);
+  const duplicateDialog = useRef<HTMLDialogElement>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const [fuelSlipFlow, setFuelSlipFlow] = useState<FuelSlipFlowStep>(null);
   const [paymentExpanded, setPaymentExpanded] = useState(false);
@@ -3386,18 +3389,30 @@ export default function FuelClient({
         extractionWarnings: fuelSlipDraft.extractionWarnings,
       };
 
-      const response = entryUrl ? await fetch(entryUrl + '&action=save', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-      }) : await desktop.request(
+      const send = (confirmDuplicate: boolean) => entryUrl ? fetch(entryUrl + '&action=save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({...payload,confirmDuplicate}),
+      }) : desktop.request(
         scopedApiUrl(reviewingExistingSlip ? `/api/fuel/slips/${encodeURIComponent(fuelSlipDraft.id)}` : '/api/fuel/slips'),
         {
           method: reviewingExistingSlip ? 'PATCH' : 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({...payload,historicalDisposalEntry: historicalEntryAssets.some(asset => asset.id === payload.assetId && asset.disposed)}),
+          body: JSON.stringify({...payload,confirmDuplicate,historicalDisposalEntry: historicalEntryAssets.some(asset => asset.id === payload.assetId && asset.disposed)}),
         },
       );
 
+      let response = await send(false);
+      if (response.status === 409 && (await response.clone().json().catch(() => null))?.duplicate) {
+        const dialog = duplicateDialog.current;
+        if (!dialog) return;
+        const proceed = await new Promise<boolean>(resolve => {
+          dialog.returnValue = '';
+          dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+          dialog.showModal();
+        });
+        if (!proceed) return;
+        response = await send(true);
+      }
       const data = await applyLedgerResponse(response);
 
       if (data.pendingReview) {
@@ -3999,6 +4014,10 @@ export default function FuelClient({
     ].filter(Boolean).join(' · ');
     const operator = draft.operatorNotApplicable ? '' : draft.operatorName;
     const usage = [reading, operator].filter(Boolean).join(' · ') || 'N/A';
+    const priceWarning = !desktop.workspace && !entryUrl && !scan && fuelPriceWarning({
+      id: draft.id, fuelType: draft.fuelType, documentDate: draft.documentDate, documentTime: draft.documentTime,
+      litres: numberInputToValue(draft.litres, 3), totalAmount: total, pricePerLitre: price,
+    }, recentFuelSlips);
     const payment = [draft.paymentMethod, draft.cardType, formatCardEnding(draft.cardLast4)].filter(Boolean).join(' · ');
     function editSection(page: FuelSlipFormPage) {
       return <button type="button" className={styles.slipEditSection}
@@ -4021,6 +4040,7 @@ export default function FuelClient({
           <span>{formatLitres(numberInputToValue(draft.litres, 3))} {formatFuelType(draft.fuelType)}{price !== null && ` at ${rand(price, 4)}/L`}</span>
         </div>
       </div>
+      {priceWarning && <p className={styles.fuelWatch}>{priceWarning}</p>}
       <dl className={styles.purchaseDetails}>
         <div><dt>Fuel purchase</dt><dd>{editSection('details')}</dd></div>
         {isAsset && <div><dt>Fuel levels {editSection('levels')}</dt><dd>{draft.assetFuelPercentBefore}% to {draft.assetFuelPercentAfter}%</dd></div>}
@@ -4149,6 +4169,8 @@ export default function FuelClient({
                     const needsReview = fuelSlipNeedsReview(slip);
                     const deletingThisSlip = busyFuelSlipDeleteId === slip.id;
                     const isExpanded = expandedFuelSlipId === slip.id;
+                    const ownerInsights = !desktop.workspace && !entryUrl && !scan;
+                    const priceWarning = ownerInsights && fuelPriceWarning(slip, recentFuelSlips);
                     const detailsId = `fuel-slip-manager-details-${slip.id}`;
 
                     return (
@@ -4165,6 +4187,7 @@ export default function FuelClient({
                             <h3>{slip.supplierName || 'Unknown supplier'}</h3>
                             <p className={styles.slipLedgerMeta}>{slip.slipNumber ? `Slip ${slip.slipNumber} · ` : ''}{formatFuelSlipDate(slip.documentDate)}</p>
                             <p className={styles.slipLedgerFuel}>{slip.fuelType || 'Fuel not recorded'} · {formatLitres(slip.litres)}{slip.pricePerLitre !== null ? ` · ${formatCurrency(slip.pricePerLitre)}/L` : ''}</p>
+                            {priceWarning && <p className={styles.fuelWatch}>{priceWarning}</p>}
                             <div className={styles.slipLedgerPills}>
                               <span className={styles.slipLedgerAsset}><AssetPillIcon /><span>{fuelSlipTargetLabel(slip)}</span></span>
                           {needsReview ? (
@@ -4242,7 +4265,8 @@ export default function FuelClient({
                               </span>
                               </div>
                             </div>
-
+                            {ownerInsights && slip.assetId && <FuelAssetInsights
+                              key={slip.id + slip.updatedAtIso} assetId={slip.assetId} title={slip.assetTitle} />}
                           </div>
                         ) : null}
                       </LedgerDetailsCard>
@@ -5189,6 +5213,19 @@ export default function FuelClient({
             </div>
           ) : null}
           {renderFuelSlipCurrentPage()}
+          <dialog ref={duplicateDialog} className={styles.slipDiscard} aria-labelledby="duplicate-slip-title">
+            <div className={styles.modalHeader}>
+              <h3 id="duplicate-slip-title">Possible duplicate fuel slip</h3>
+              <button type="button" data-modal-close="true" aria-label="Close duplicate warning"
+                onClick={() => duplicateDialog.current?.close()}><span aria-hidden="true">×</span></button>
+            </div>
+            <p>A saved slip matches this supplier reference or the same asset, date, litres and total.</p>
+            <p>Save only if this is a separate purchase.</p>
+            <div className={styles.deleteConfirmActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => duplicateDialog.current?.close()}>Check slip</button>
+              <button type="button" className={styles.primaryButton} onClick={() => duplicateDialog.current?.close('confirm')}>Save anyway</button>
+            </div>
+          </dialog>
           <dialog ref={discardDialog} className={styles.slipDiscard} aria-labelledby="discard-slip-title">
             <div className={styles.modalHeader}>
               <h3 id="discard-slip-title">Discard unsaved changes?</h3>

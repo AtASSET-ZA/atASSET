@@ -923,17 +923,21 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
     setBusyAction(action);
     setNotice(null);
     try {
-      const response = await fetch(`/api/admin/capture-requests/${encodeURIComponent(selectedId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          draft,
-          note: requestNote,
-          requestVersion: detail?.version,
-        }),
-      });
-      const data = (await response.json()) as DetailResponse;
+      const submission = { action, draft, note: requestNote, requestVersion: detail?.version };
+      const submit = async (confirmedVersion?: number) => {
+        const response = await fetch(`/api/admin/capture-requests/${encodeURIComponent(selectedId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(confirmedVersion === undefined ? submission :
+            { ...submission, requestVersion: confirmedVersion, confirmDuplicate: true }),
+        });
+        return { response, data: (await response.json()) as DetailResponse };
+      };
+      let { response, data } = await submit();
+      if (data.errorCode === "CAPTURE_FUEL_DUPLICATE" && data.request &&
+        window.confirm(data.error + " Save anyway only if this is a separate purchase.")) {
+        ({ response, data } = await submit(data.request.version));
+      }
       if (!response.ok || !data.ok) {
         if (data.request && data.request.version !== submittedVersion) {
           applyDetailResponse(data);

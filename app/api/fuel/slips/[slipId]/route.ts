@@ -1,7 +1,7 @@
 import { teamWriteGuard } from '../../../../../lib/team-write-guard';
 import { assertTeamFuelTarget } from '../../../../../lib/owner-workspace-access';
 import { NextResponse } from 'next/server';
-import { getFuelSlipTransactionById, FuelFieldError, listFuelLedger, saveFuelSlipTransaction, voidFuelSlipTransaction } from '../../../../../lib/fuel-ledger';
+import { getFuelSlipTransactionById, FuelDuplicateError, FuelFieldError, listFuelLedger, saveFuelSlipTransaction, voidFuelSlipTransaction } from '../../../../../lib/fuel-ledger';
 import {
   assertWorkspaceAssetAccess,
   filterFuelLedgerForWorkspace,
@@ -71,6 +71,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       assets: ledger.assets,
     });
   } catch (error) {
+    if (error instanceof FuelDuplicateError) return NextResponse.json({ ok: false, duplicate: true, error: error.message }, { status: 409 });
     console.error('atASSET fuel slip update failed.', error);
     return NextResponse.json(
       { ok: false, field: error instanceof FuelFieldError ? error.field : undefined, error: error instanceof Error ? error.message : 'The fuel slip could not be updated.' },

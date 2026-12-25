@@ -45,6 +45,7 @@ type UploadResponse = {
     error?: string;
 };
 type SaveResponse = {
+    duplicate?: boolean;
     ok?: boolean;
     field?: string;
     pendingReview?: boolean;
@@ -368,8 +369,15 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
                     extractionWarnings: [],
                 }),
             };
-            const response = await fetch('/api/fuel/slips', saveOptions);
-            const payload = (await response.json().catch(() => null)) as SaveResponse | null;
+            let response = await fetch('/api/fuel/slips', saveOptions);
+            let payload = (await response.json().catch(() => null)) as SaveResponse | null;
+            if (payload?.duplicate && window.confirm(payload.error + ' Save anyway only for a separate purchase.')) {
+                response = await fetch('/api/fuel/slips', {
+                    ...saveOptions,
+                    body: JSON.stringify({ ...JSON.parse(String(saveOptions.body)), confirmDuplicate: true }),
+                });
+                payload = await response.json().catch(() => null) as SaveResponse | null;
+            }
             if (!response.ok || !payload?.ok || payload.pendingReview) {
                 if (payload?.error && (payload.field === 'supplierName' || payload.field === 'workAreaText')) {
                     setStep('activity');

@@ -44,7 +44,7 @@ test('audited direct completion records an explicit owner-approval override', as
   assert.match(finalization, /request\.status === 'awaiting_owner' && !verifiedDealerUpload && !ownerApprovalOverrideReason/);
   assert.match(finalization, /request\.status === 'awaiting_owner' && ownerApprovalOverrideReason/);
   assert.match(finalization, /&& !ownerApprovalOverrideReason[\s\S]*?transitionCaptureRequest\(request\.id, 'awaiting_owner'/);
-  assert.match(finalization, /completeCanonicalOutput\(request, actor, \{ ownerApprovalOverrideReason \}\)/);
+  assert.match(finalization, /completeCanonicalOutput\(request, actor, \{ ownerApprovalOverrideReason, confirmDuplicate: options.confirmDuplicate \}\)/);
   assert.match(completion, /const overrideReason = cleanMultilineText\(input\.ownerApprovalOverrideReason, 1_000\)/);
   assert.match(completion, /status === 'awaiting_owner' && \(existing\.submission_channel === 'dealer_upload' \|\| Boolean\(overrideReason\)\)/);
   assert.match(completion, /and status = \$4/);
@@ -193,7 +193,7 @@ test('owner decision API is owner-scoped and approval creates the ledger record'
   assert.match(decisionRoute, /profile\.accountType !== 'owner'/);
   assert.match(decisionRoute, /request\.ownerUserId !== ownerUserId/);
   assert.match(decisionRoute, /decision !== 'approve' && decision !== 'decline'/);
-  assert.match(decisionRoute, /approveCaptureRequestForOwner\(requestId, actor\)/);
+  assert.match(decisionRoute, /approveCaptureRequestForOwner\(requestId, actor,\s*body\?\.confirmDuplicate === true \? Number\(body.version\) : undefined\)/);
   assert.match(decisionRoute, /declineCaptureRequestForOwner/);
   assert.doesNotMatch(decisionRoute, /storageKey|promotedUploadId|uploadUrl/);
   assert.match(finalizer, /event\.eventType === 'owner_approved'/);

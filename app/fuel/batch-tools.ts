@@ -119,9 +119,12 @@ export function slipWarnings(entries:SlipIdentity[], prior:SlipIdentity[], files
     const supplier=normal(s.supplierName);
     if(supplier) {
       for(const k of ['slipNumber','transactionNumber'] as const)
-        if(normal(s[k]))keys.push(JSON.stringify([supplier,k,normal(s[k])]));
+      {
+        const ref = normal(s[k])?.replace(/[\s./_-]+/g, '');
+        if (ref) keys.push(JSON.stringify([supplier,k,ref]));
+      }
       if(s.assetId && s.documentDate && s.litres && s.totalAmount)
-        keys.push(JSON.stringify([supplier,s.assetId,s.documentDate,s.documentTime?.slice(0,5)||'',s.litres,Math.round(s.totalAmount*100)]));
+        keys.push(JSON.stringify([s.assetId,s.documentDate,s.litres,Math.round(s.totalAmount*100)]));
     }
     if(file)keys.push(JSON.stringify(['file',file.name,file.size,file.lastModified]));
     let match='';

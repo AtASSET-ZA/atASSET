@@ -21,6 +21,7 @@ import {
 } from './capture-requests';
 import { getDb } from './db';
 import {
+  possibleFuelDuplicate,
   listFuelAssetsForUser,
   saveFuelSlipTransaction,
 } from './fuel-ledger';
@@ -605,6 +606,7 @@ async function createFuelOutput(
   request: CaptureRequestDetail,
   promotedFiles: CaptureRequestFile[],
   actor: CaptureAdminActor,
+  confirmDuplicate = false,
 ): Promise<string> {
   if (!request.ownerUserId || !request.assetId || request.fuelStorageId) {
     throw new Error('CAPTURE_TARGET_REQUIRED');
@@ -616,6 +618,7 @@ async function createFuelOutput(
   const result = await saveFuelSlipTransaction(request.ownerUserId, {
     captureRequestId: request.id,
     mode: 'automatic',
+    confirmDuplicate,
     targetType: 'asset',
     targetId: request.assetId,
     assetId: request.assetId,
@@ -626,6 +629,7 @@ async function createFuelOutput(
     byteSize: primaryFile.byteSize,
     supplierName: captured.supplierName,
     slipNumber: captured.slipNumber,
+    transactionNumber: text(request.capturedPayload.transactionNumber, 120),
     documentDate: captured.documentDate,
     fuelType: captured.fuelType,
     litres: captured.litres,
@@ -692,7 +696,7 @@ function assertExpectedCaptureTarget(
 async function completeCanonicalOutput(
   request: CaptureRequestDetail,
   actor: CaptureAdminActor,
-  options: { ownerApprovalOverrideReason?: string } = {},
+  options: { ownerApprovalOverrideReason?: string; confirmDuplicate?: boolean } = {},
 ): Promise<CaptureFinalizationOutcome> {
   let outputId = await existingCanonicalOutput(request);
   if (!outputId) {
@@ -703,7 +707,7 @@ async function completeCanonicalOutput(
           promotedFiles,
           Boolean(options.ownerApprovalOverrideReason),
         )
-      : await createFuelOutput(request, promotedFiles, actor);
+      : await createFuelOutput(request, promotedFiles, actor, options.confirmDuplicate);
   }
   const completed = await completeCaptureRequest(request.id, {
     outputType: request.requestType,
@@ -718,6 +722,7 @@ export async function finalizeCaptureRequestForAdmin(
   actor: CaptureAdminActor,
   options: {
     ownerApprovalOverrideReason?: string | null;
+    confirmDuplicate?: boolean;
     expectedVersion?: number | null;
     expectedTarget?: ExpectedCaptureTarget;
   } = {},
@@ -768,13 +773,14 @@ export async function finalizeCaptureRequestForAdmin(
       });
       return { request: awaiting, outcome: 'awaiting_owner' };
     }
-    return completeCanonicalOutput(request, actor, { ownerApprovalOverrideReason });
+    return completeCanonicalOutput(request, actor, { ownerApprovalOverrideReason, confirmDuplicate: options.confirmDuplicate });
   });
 }
 
 export async function approveCaptureRequestForOwner(
   requestId: string,
   ownerActor: CaptureEventActor & { actorType: 'owner'; userId: string },
+  confirmedVersion?: number,
 ): Promise<CaptureFinalizationOutcome> {
   return withFinalizationLock(requestId, async () => {
     let request = await getCaptureRequestDetail(requestId);
@@ -784,6 +790,15 @@ export async function approveCaptureRequestForOwner(
     if (request.status === 'completed') {
       const outputId = request.finalInvoiceId ?? request.finalFuelSlipId ?? undefined;
       return { request, outcome: 'completed', outputId };
+    }
+    const confirmDuplicate = confirmedVersion !== undefined && confirmedVersion === request.version;
+    if (confirmedVersion !== undefined && !confirmDuplicate) throw new Error('CAPTURE_REQUEST_CHANGED');
+    // Warn before recording an owner's approval. The save also checks under the ledger lock.
+    if (request.status === 'awaiting_owner' && request.requestType !== 'invoice' && request.assetId && !confirmDuplicate) {
+      const captured = normalizeFuelCapturePayload(request.capturedPayload, request.candidatePayload);
+      if (await possibleFuelDuplicate(ownerActor.userId, {
+        ...captured, assetId: request.assetId, transactionNumber: text(request.capturedPayload.transactionNumber, 120),
+      })) throw new Error('CAPTURE_FUEL_DUPLICATE');
     }
     if (request.status === 'awaiting_owner') {
       await transitionCaptureRequest(request.id, 'in_progress', {
@@ -808,7 +823,7 @@ export async function approveCaptureRequestForOwner(
       actorType: 'admin',
       userId: request.assignedAdminUserId,
       displayName: request.assignedAdminDisplayName,
-    });
+    }, { confirmDuplicate });
   });
 }
 

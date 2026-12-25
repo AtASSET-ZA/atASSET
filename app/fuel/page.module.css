@@ -8802,3 +8802,22 @@
   .accountFuelBackdrop[data-fuel-recording] .accountFuelModal :is(.modalHeader, .modalFooter, .fuelModalFooter) { flex-shrink: 0; }
   .accountFuelBackdrop[data-fuel-recording] .tankEditor .storageEditorGrid > * { grid-column: 1 !important; }
 }
+
+.fuelInsights {
+  margin-top: 1rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--app-line, #dce7e7);
+  border-radius: 1rem;
+  background: var(--app-surface-soft, #f6faf8);
+  color: var(--app-text, #12352d);
+  overflow-wrap: anywhere;
+}
+.fuelInsights h4 { margin: 0; font-size: 1.05rem; }
+.fuelInsights p, .fuelWatch { font-size: .95rem; line-height: 1.45; margin: .5rem 0 0; }
+.fuelWatch {
+  border-left: .25rem solid #d48a22;
+  padding: .45rem .75rem;
+  color: var(--app-text, #50340b);
+  background: var(--app-surface, #fff6e5);
+  border-radius: .35rem;
+}

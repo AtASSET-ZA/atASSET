@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createFuelStorage, listFuelLedger } from '../../../lib/fuel-ledger';
+import { fuelAssetInsights } from '../../../lib/fuel-report';
+import { createFuelStorage, listFuelLedger, listAssetFuelHistory } from '../../../lib/fuel-ledger';
 import { filterFuelLedgerForWorkspace, resolveOwnerWorkspaceContext } from '../../../lib/owner-workspace-access';
 
 export const runtime = 'nodejs';
@@ -29,6 +30,13 @@ export async function GET(request: NextRequest) {
   if (!resolved.ok) return resolved.response;
 
   try {
+    const assetId = request.nextUrl.searchParams.get('insightsAsset')?.trim();
+    if (assetId) {
+      // A partial tank history would give a misleading consumption rate.
+      if (resolved.context.team) return NextResponse.json({ok:false}, {status:403});
+      const events = await listAssetFuelHistory(resolved.context.ownerUserId, assetId);
+      return NextResponse.json(fuelAssetInsights(events), {headers:{'Cache-Control':'private, no-store'}});
+    }
     const ledger = await filterFuelLedgerForWorkspace(
       resolved.context,
       await listFuelLedger(resolved.context.ownerUserId, { includeDisposed: !resolved.context.team, disposedAssetId: resolved.context.team ? undefined : request.nextUrl.searchParams.get('disposedAssetId') || undefined, assetInvoiceId: request.nextUrl.searchParams.get('invoiceId')?.trim() || undefined }),

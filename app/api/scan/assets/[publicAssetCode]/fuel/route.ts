@@ -6,7 +6,7 @@ import { teamWriteGuard } from '../../../../../../lib/team-write-guard';
 import { limitBusinessAction } from '../../../../../../lib/business-network';
 import { getFuelWorkChoices } from '../../../../../../lib/fuel-work-choices';
 import {
-  FuelFieldError, listFuelAssetsForUser, listScanFuelTanks,
+  FuelDuplicateError, FuelFieldError, listFuelAssetsForUser, listScanFuelTanks,
   recordMissingFuelAssetIssue, saveFuelSlipTransaction,
 } from '../../../../../../lib/fuel-ledger';
 
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest, { params }: { params: { publicA
         cardNumberMasked, merchantNumber, terminalNumber, siteNumber, usageNotApplicable, odometerReading,
         hourMeterReading, operatorNotApplicable } = body;
       await saveFuelSlipTransaction(ownerUserId, { ...entry, mode: 'manual', targetType: 'asset',
-        targetId: asset.id, auditActorName: actor, supplierName, supplierVatNumber, slipNumber, transactionNumber,
+        confirmDuplicate: body.confirmDuplicate === true, targetId: asset.id, auditActorName: actor, supplierName, supplierVatNumber, slipNumber, transactionNumber,
         documentDate, documentTime, fuelType, pricePerLitre, totalAmount, vatAmount, vatIncluded, vatRate, paymentMethod,
         cardType, cardLast4, cardNumberMasked, merchantNumber, terminalNumber, siteNumber, usageNotApplicable,
         odometerReading, hourMeterReading, operatorNotApplicable,
@@ -83,6 +83,7 @@ export async function POST(request: NextRequest, { params }: { params: { publicA
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
+    if (error instanceof FuelDuplicateError) return NextResponse.json({ ok: false, duplicate: true, error: error.message }, { status: 409 });
     if (error instanceof FuelFieldError) return NextResponse.json({ ok: false, field: error.field, error: error.message }, { status: 400 });
     const message = error instanceof Error ? error.message : '';
     if (message.startsWith('Too many')) return fail('Too many entries. Please try again later.', 429);

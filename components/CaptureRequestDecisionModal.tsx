@@ -40,6 +40,7 @@ type CaptureReviewRequest = {
 };
 
 type CaptureDecisionResponse = {
+  duplicate?: boolean;
   ok?: boolean;
   status?: string;
   request?: CaptureReviewRequest | null;
@@ -196,16 +197,24 @@ export default function CaptureRequestDecisionModal({
     setSavingDecision(decision);
     setError('');
     try {
-      const response = await fetch(
-        `/api/capture-requests/${encodeURIComponent(capture.id)}/decision`,
-        {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ decision, reason: correction, version: capture.version }),
-        },
-      );
-      const payload = await response.json().catch(() => null) as CaptureDecisionResponse | null;
+      const {id, version} = capture;
+      const submit = async (confirmDuplicate = false) => {
+        const response = await fetch(
+          `/api/capture-requests/${encodeURIComponent(id)}/decision`,
+          {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ decision, reason: correction, version, confirmDuplicate }),
+          },
+        );
+        return { response, payload: await response.json().catch(() => null) as CaptureDecisionResponse | null };
+      };
+      let { response, payload } = await submit();
+      if (payload?.duplicate && decision === 'approve' &&
+          window.confirm(payload.error + ' Approve only if this is a separate purchase.')) {
+        ({ response, payload } = await submit(true));
+      }
       if (!response.ok || !payload?.ok) {
         throw new Error(payload?.error || 'Your decision could not be saved.');
       }

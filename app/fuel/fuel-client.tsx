@@ -4018,7 +4018,9 @@ export default function FuelClient({
       id: draft.id, fuelType: draft.fuelType, documentDate: draft.documentDate, documentTime: draft.documentTime,
       litres: numberInputToValue(draft.litres, 3), totalAmount: total, pricePerLitre: price,
     }, recentFuelSlips);
-    const payment = [draft.paymentMethod, draft.cardType, formatCardEnding(draft.cardLast4)].filter(Boolean).join(' · ');
+    const ending = formatCardEnding(draft.cardLast4);
+    const card = draft.cardType && ending ? ending.replace(/^Card/, draft.cardType) : draft.cardType || ending;
+    const payment = [card && /^card$/i.test(draft.paymentMethod) ? '' : draft.paymentMethod, card].filter(Boolean).join(' · ');
     function editSection(page: FuelSlipFormPage) {
       return <button type="button" className={styles.slipEditSection}
         aria-label={'Edit ' + FUEL_SLIP_PAGE_COPY[page].title} disabled={isSaving}
@@ -4030,31 +4032,32 @@ export default function FuelClient({
         }}>Edit</button>;
     }
     return <>
-      <div className={styles.purchaseSummary}>
+      <div className={styles.slipPurchase}>
         <div>
           <strong>{draft.supplierName || 'Supplier not provided'}</strong>
           <span>{formatFuelSlipDate(draft.documentDate)}</span>
         </div>
         <div>
-          <strong>{total === null ? '—' : rand(total)}</strong>
-          <span>{formatLitres(numberInputToValue(draft.litres, 3))} {formatFuelType(draft.fuelType)}{price !== null && ` at ${rand(price, 4)}/L`}</span>
+          <strong>{formatLitres(numberInputToValue(draft.litres, 3))} {formatFuelType(draft.fuelType)}</strong>
+          {price !== null && <span>{rand(price, 4)}/L</span>}
         </div>
+        <strong>{total === null ? '—' : rand(total)}</strong>
+        {editSection('details')}
       </div>
       {priceWarning && <p className={styles.fuelWatch}>{priceWarning}</p>}
-      <dl className={styles.purchaseDetails}>
-        <div><dt>Fuel purchase</dt><dd>{editSection('details')}</dd></div>
-        {isAsset && <div><dt>Fuel levels {editSection('levels')}</dt><dd>{draft.assetFuelPercentBefore}% to {draft.assetFuelPercentAfter}%</dd></div>}
+      <dl className={styles.slipReviewGrid}>
+        {isAsset && <div><dt>Fuel levels {editSection('levels')}</dt><dd>{draft.assetFuelPercentBefore}% → {draft.assetFuelPercentAfter}%</dd></div>}
+        <div><dt>Location {editSection('context')}</dt><dd>{draft.workAreaText || 'Not recorded'}</dd></div>
         <div><dt>Usage / operator {editSection('extra')}</dt><dd>{usage}</dd></div>
-        {isAsset && <div><dt>Activity {editSection('activity')}</dt><dd>{draft.activityText}</dd></div>}
-        {draft.workAreaText && <div><dt>Location {editSection('context')}</dt><dd>{draft.workAreaText}</dd></div>}
-        {!draft.workAreaText && <div><dt>Location and notes</dt><dd>{editSection('context')}</dd></div>}
-        {draft.note && <div><dt>Notes</dt><dd>{draft.note}</dd></div>}
-        <div><dt>Payment {editSection('payment')}</dt><dd>{payment || 'Not recorded'}</dd></div>
-        {draft.slipNumber && <div><dt>Reference number</dt><dd>{draft.slipNumber}</dd></div>}
-        {draft.transactionNumber && <div><dt>Transaction number</dt><dd>{draft.transactionNumber}</dd></div>}
-        {draft.documentTime && <div><dt>Slip time</dt><dd>{draft.documentTime}</dd></div>}
-        {slipPages.includes('attachment') && <div><dt>Attachment {editSection('attachment')}</dt>
-          <dd>{draft.documentFileUrl ? 'Attached' : 'None'}</dd></div>}
+        <div><dt>Payment {editSection('payment')}</dt><dd>{payment || 'Not recorded'}
+          {draft.documentTime && <small>Slip time · {draft.documentTime}</small>}
+          {draft.slipNumber && <small>Reference number · {draft.slipNumber}</small>}
+          {draft.transactionNumber && <small>Transaction number · {draft.transactionNumber}</small>}
+        </dd></div>
+        {isAsset && <div><dt>Activity {editSection('activity')}</dt><dd>{draft.activityText || 'Not recorded'}</dd></div>}
+        {(slipPages.includes('attachment') || draft.documentFileUrl) && <div><dt>Attachment {slipPages.includes('attachment') && editSection('attachment')}</dt>
+          <dd>{renderFuelSlipReviewLink() || 'None'}</dd></div>}
+        {draft.note && <div className={styles.slipNotes}><dt>Notes {editSection('context')}</dt><dd>{draft.note}</dd></div>}
       </dl>
     </>;
   }
@@ -4063,7 +4066,7 @@ export default function FuelClient({
     const draft = fuelSlipDraft;
     if (fuelSlipFormPage !== 'confirm' || !draft.documentFileUrl) return null;
     return (
-      <div className={styles.reviewFile}>
+      <div className={styles.slipEvidence}>
         <DocumentFileLink className={styles.reviewLink} href={desktop.url(draft.documentFileUrl)}
           fuelDocument={useSavedFuelDocument} fuelSource={draft.documentFileUrl} target="_blank" rel="noreferrer">
           <FuelSlipDetailIcon kind="attachment" />View slip
@@ -4266,7 +4269,9 @@ export default function FuelClient({
                               </div>
                             </div>
                             {ownerInsights && slip.assetId && <FuelAssetInsights
-                              key={slip.id + slip.updatedAtIso} assetId={slip.assetId} title={slip.assetTitle} />}
+                              key={slip.id + slip.updatedAtIso} assetId={slip.assetId} title={slip.assetTitle}
+                              metric={slip.assetUsageMetric || (slip.hourMeterReading != null ? 'hours' : slip.odometerReading != null ? 'km' : '')}
+                              slips={recentFuelSlips} onEdit={openFuelSlipReview} />}
                           </div>
                         ) : null}
                       </LedgerDetailsCard>
@@ -5192,7 +5197,6 @@ export default function FuelClient({
           onClose={exitFuelFlow}
           onSubmit={preventFuelSlipImplicitSubmit}
           actions={<>
-            {renderFuelSlipReviewLink()}
             <button type="button" className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`} onClick={handleFuelSlipFormBack} disabled={isSaving || isUploadingFuelEvidence}>{sectionStart ? 'Cancel edit' : 'Back'}</button>
             {showPaymentChoice ? null : fuelSlipFormPage !== 'confirm' ? (
               <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${slipAction}`} onClick={handleFuelSlipNextPage}

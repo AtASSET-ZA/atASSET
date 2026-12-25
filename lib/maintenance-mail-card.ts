@@ -19,26 +19,32 @@ function formatScheduleValue(value:string){
 }
 export function maintenanceMailCard(input:{
  record:AssetMaintenanceRecord; stage:Stage; name:string; actor:string; origin:string; url:string;
+ workshop?:boolean; newlyAssigned?:boolean;
+ estimate?:{date:string;countdown:string;seasons:NonNullable<AssetMaintenanceRecord['seasonalBasis']>};
  next?:string; photo?:string; identifier?:string; preview?:boolean;
  preferenceUrl?:string; shareUrl?:string; pinSlot?:string;
 }){
- const {record:r,stage,origin}=input;
+ const {record:r,origin}=input;
+ // Delivery keys keep the seven-day follow-up independent of the visible status.
+ const meterGap=r.dueUsage!=null && r.currentUsage!=null ? Math.round((r.dueUsage-r.currentUsage)*100)/100 : null;
+ const lateDate=r.daysUntilDue!=null && r.daysUntilDue<0;
+ const stage=input.stage==='due' && (lateDate || (r.triggerType==='usage' && meterGap!=null && meterGap<0))?'overdue':input.stage;
  const [defaultBadge,accent,tint,line]=palette[stage];
- const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date'||r.dateLeads;
+ const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date'||(stage==='overdue' && lateDate)||!!r.dateLeads;
  const badge=date&&stage==='due'&&(!r.calendarLimit||r.daysUntilDue===0)?'Due today':defaultBadge;
  const work=r.maintenanceType==='checkup'?'checkup':'service';
  const view=done||assigned||stage==='soon';
- const action=view?'View maintenance':'Do '+work;
+ const action=view?'View details':'Record '+work;
  const primary=input.url+(!done&&view?'?view=details':'');
  const shared=input.shareUrl||input.url;
  const actions=done?[]:[
-   ['WhatsApp','https://wa.me/?text='+encodeURIComponent('Open this '+work+' in atASSET: '+shared),'#126246','#ecf8f1','mail-whatsapp'],
+   ['Share via WhatsApp','https://wa.me/?text='+encodeURIComponent('Open this '+work+' in atASSET: '+shared),'#126246','#ecf8f1','mail-whatsapp'],
    ['Show QR code',shared+'?share=qr&work='+work,'#14578b','#edf6ff','mail-qr'],
    ['Copy link',shared+'?share=copy&work='+work,'#603597','#f5efff','mail-copy']
  ];
  const pin=done?'':input.pinSlot;
  const notice=pin?'Share this PIN separately. It expires when the '+work+' is complete.':'Share only with the person doing the work. A PIN or login is required.';
- const heading=(work==='service'?'Service':'Checkup')+' '+(assigned?'assigned to you':stage==='soon'?'due soon':stage);
+ const heading=(work==='service'?'Service':'Checkup')+' '+(assigned?'assigned to you':stage==='soon'?'due soon':badge==='Due today'?'due today':stage);
  const clean=(s:string)=>s.replace(/[\r\n]+/g,' ').trim();
  const subject=heading+' – '+clean(r.assetTitle);
  const unit=r.usageMetric??r.assetUsageMetric;
@@ -48,14 +54,25 @@ export function maintenanceMailCard(input:{
  const estimate=!done&&!date&&r.estimatedUsage!=null;
  const current=r.estimatedUsage??r.currentUsage;
  const due=r.calendarLimit?reading(r.dueUsage)+' or '+formatScheduleValue(r.dueDate||'—'):date?formatScheduleValue(r.dueDate||'—'):reading(r.dueUsage);
- const actual=r.completedAtIso?new Date(r.completedAtIso).toLocaleDateString('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:date?'long':'short',year:'numeric'}):'—';
- const distance=date?r.daysUntilDue:current!=null&&r.dueUsage!=null?r.dueUsage-current:null;
+ const actual=r.completedAtIso?new Date(r.completedAtIso).toLocaleDateString('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'long',year:'numeric'}):'—';
+ const distance=date?r.daysUntilDue:meterGap;
  const gap=distance==null?'':date?Math.abs(distance)+(Math.abs(distance)===1?' day':' days'):reading(Math.abs(distance));
- const intro=assigned?input.actor+' scheduled a '+work+' for you.':done?input.actor+' completed the '+work+(r.completedUsage!=null?' at ':'.'):
-   (estimate?'Based on estimated usage, this ':'This ')+work+' is ';
- const detail=done&&r.completedUsage!=null?reading(r.completedUsage)+'.':assigned||done?'':stage==='due'?badge.toLowerCase()+'.':stage==='overdue'?(gap?gap+' ':'')+'overdue.':gap?'due in '+gap+'.':'due soon.';
+ const recipient=input.workshop?'The '+work+' assigned to you':'Your next '+work;
+ const intro=done?'The '+work+' was completed by '+input.actor+(actual==='—'?'':' on '+actual)+'.':
+   assigned||input.newlyAssigned?input.actor+' has assigned you a '+work+'. ':recipient+' ';
+ const detail=assigned||done?'':(input.newlyAssigned?'It ':'')+(stage==='due'
+   ?date?'is due today.':'is due. The asset has reached its scheduled '+work+' interval.'
+   :stage==='overdue'?'is '+(gap?gap+' ':'')+'overdue.':gap?'is due in '+gap+'.':'is due soon.');
+ const plan=(assigned||stage==='soon') && r.triggerType==='usage' && meterGap!=null && meterGap>0 ? input.estimate : undefined;
+ const planning=plan?[
+   reading(meterGap)+' remaining',
+   plan.countdown+' · '+formatScheduleValue(plan.date),
+   ...plan.seasons.map(({name,weekly,metric})=>name+(/\bseason$/i.test(name)?'':' season')+' · '+
+     weekly.toLocaleString('en-GB',{maximumFractionDigits:4}).replace(/,/g,' ')+(metric==='km'?' km':weekly===1?' hour':' hours')+' per week'),
+   'For planning only. Confirm the meter reading before booking.'
+ ]:[];
  const greeting=input.name?'Hi '+input.name.trim().split(/\s+/)[0]+',':'Hello,';
- const fields=done?[[r.completedUsage!=null?'Completed at':'Completed on',r.completedUsage!=null?reading(r.completedUsage):actual],input.next?['Next '+work,formatScheduleValue(input.next)]:['Completed by',input.actor]]:
+ const fields=done?[[r.completedUsage!=null?'Completed at':'Completed on',r.completedUsage!=null?reading(r.completedUsage):actual],input.next?['Next '+work,formatScheduleValue(input.next)]:r.completedUsage!=null?['Completed on',actual]:['Completed by',input.actor]]:
    [assigned||date?[work==='checkup'?'Checkup interval':'Service interval',interval]:[estimate?'Estimated usage':'Current usage',reading(current)],[r.calendarLimit?'Whichever comes first':date?'Due on':'Due at',due]];
  const subtitle=[r.assetMeta,!done&&r.readingWarning].filter(Boolean).join(' · ');
  let photo='';
@@ -65,9 +82,9 @@ export function maintenanceMailCard(input:{
      if(candidate.protocol==='https:')photo=candidate.href;
    }catch{ /* Keep the standard cube. */ }
  }
- const footer=input.preview?'Test email · Changes won’t affect your assets.':done?'This update is for your maintenance records.':'You received this reminder for a scheduled '+work+'.';
+ const footer=input.preview?'Test email · Changes won’t affect your assets.':done?'This update is for your maintenance records.':assigned?'You received this email because this '+work+' was assigned to you.':'You received this reminder for a scheduled '+work+'.';
  const links=input.preferenceUrl?[['Manage email preferences',input.preferenceUrl]]:[];
- const text=[heading,greeting,intro+detail,r.assetTitle,subtitle,input.identifier,...fields.map(([k,v])=>k+' — '+v),action+' '+primary,
+ const text=[heading,greeting,intro+detail,r.assetTitle,subtitle,input.identifier,...fields.map(([k,v])=>k+' — '+v),...planning,action+' '+primary,
    ...actions.map(([label,href])=>label+' '+href),pin&&'Temporary PIN '+pin,!done&&notice,footer,...links.map(([k,v])=>k+' '+v)].filter(Boolean).join('\n\n');
  const title=escape(heading),assetTitle=escape(r.assetTitle),url=escape(primary);
  const font="Montserrat,Arial,Helvetica,sans-serif";
@@ -110,6 +127,8 @@ export function maintenanceMailCard(input:{
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border-top:1px solid ${line}">
  <tr><td colspan="2" height="14"></td></tr><tr>${metric(fields[0])}${metric(fields[1],true)}</tr></table>
  </td></tr></table>
+ ${planning.length?`<div style="margin-top:14px;padding:16px;background:#f1f8f5;border:1px solid #bad8ca;border-radius:12px;color:#173e32">
+ ${planning.map((line,i)=>i===1?'<strong>'+escape(line)+'</strong>':escape(line)).join('<br>')}</div>`:''}
  <a href="${url}" style="display:block;text-decoration:none;background:#05623e;border-radius:12px;text-align:center;color:white;font:750 19px/28px ${font};padding:15px 0;margin-top:20px">${icon(view||work==='checkup'?'mail-view':'mail-service',24)} &nbsp;${action}&nbsp; ${icon('mail-arrow',22)}</a>
  ${done?'':`<p style="margin:22px 0 8px;text-align:center;font-weight:750">Share this ${work}</p>
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
@@ -123,3 +142,4 @@ export function maintenanceMailCard(input:{
  </td></tr></table></body></html>`;
  return {subject,html,text};
 }
+

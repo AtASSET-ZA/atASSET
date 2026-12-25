@@ -1,3 +1,7 @@
+import {loadMeasuredUsage} from './measured-usage';
+import {readForecasts} from './usage-forecast-store';
+import {forecast} from './usage-forecast';
+import {seasonalCountdown} from './average-usage-math';
 import {maintenanceMailCard} from './maintenance-mail-card';
 import {randomUUID} from 'node:crypto';
 import type {AssetMaintenanceRecord} from './asset-maintenance';
@@ -117,7 +121,7 @@ async function emailStage(record:AssetMaintenanceRecord):Promise<EmailStage|null
  if(record.calendarLimit && record.daysUntilDue!=null && record.daysUntilDue<=-7)return 'overdue';
  if(record.triggerType==='date'||(record.dateLeads && (record.remainingUsage==null||record.remainingUsage>0))){
    if(record.computedStatus==='due')return 'due';
-   return record.daysUntilDue!=null && record.daysUntilDue<=-7?'overdue':null;
+   return record.daysUntilDue!=null && record.daysUntilDue<=-7?'overdue':'due';
  }
  // A meter can jump past the threshold between readings. Anchor to the first
  // observation, even when no exact reading at the target was ever submitted.
@@ -135,6 +139,20 @@ async function emailStage(record:AssetMaintenanceRecord):Promise<EmailStage|null
  ) dates LIMIT 1`,[record.id,threshold]);
  const days=result.rows[0]?.days;
  return days==null?null:days>=7?'overdue':'due';
+}
+
+// The reminder stage is decided from confirmed readings before planning data is loaded.
+async function planningEstimate(r:AssetMaintenanceRecord) {
+ if(r.status!=='upcoming'||r.triggerType!=='usage'||!['upcoming','due_soon'].includes(r.computedStatus)
+    ||(r.usageMetric!=='hours'&&r.usageMetric!=='km')||r.currentUsage==null||r.dueUsage==null||r.currentUsage>=r.dueUsage)return;
+ const settings=(await readForecasts(getDb(),r.userId,[r.assetId])).get(r.assetId);
+ if(settings?.maintenance===false)return;
+ const rates=await loadMeasuredUsage(getDb(),r.userId,[{id:r.assetId,usageMetric:r.usageMetric}],true);
+ const rate=rates.get(r.assetId);
+ const prediction=rate?.metric===r.usageMetric ? forecast(rate,settings?.plan,r.currentUsage,r.dueUsage,r.calendarLimit?r.dueDate:null) : undefined;
+ const date=r.estimatedDueDate || prediction?.date;
+ if(!date || (r.calendarLimit && r.dueDate && date>=r.dueDate))return;
+ return {date,countdown:seasonalCountdown(r.maintenanceType,date),seasons:r.estimatedDueDate?[]:prediction?.seasons??[]};
 }
 
 function completionRecipient(e:Event,route:ScheduleRouting|null){
@@ -192,7 +210,7 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
    if(e.kind==='reminder'||e.kind==='maintenance_completed'){
     const r=await getAssetMaintenanceRecordById(e.owner_id,e.record_id);
     if(e.stage && r?.reminderRevision!==e.revision)return null;
-    return r&&r.assetId===e.asset_id&&(e.kind==='reminder'?(confirmation?r.status==='upcoming':await emailStage(r)===e.stage)&&Date.parse(r.updatedAtIso)>=Date.parse(since):r.status==='done')?r:null;
+    return r&&r.assetId===e.asset_id&&(e.kind==='reminder'?(e.stage?await emailStage(r)===e.stage:r.status==='upcoming')&&Date.parse(r.updatedAtIso)>=Date.parse(since):r.status==='done')?r:null;
    }
    const p=(await listIssueNotesForAssets([e.asset_id],{includeNoted:true})).find(p=>p.id===e.record_id);
    return p&&(e.kind==='problem_logged'?!p.notedAtIso:!!p.notedAtIso)?p:null;
@@ -206,6 +224,10 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
     WHERE event_key='reminder:'||$1::text AND recipient_id=$2
       AND ($3='soon' OR ($3='due' AND coalesce(payload->>'subject','') NOT ILIKE '%almost due%'))
     LIMIT 1`,[e.record_id,user.id,e.stage])).rows.length)continue;
+  // Skip expensive forecast and rendering work on every subsequent worker tick.
+  if(e.kind==='reminder' && (await getDb().query(`SELECT 1 FROM asset_email_deliveries
+    WHERE event_key=$1 AND recipient_id=$2 AND (sent_at IS NOT NULL OR attempted_at>=now()-interval '15 minutes'
+      OR first_attempt_at<=now()-interval '23 hours' OR attempts>=10)`,[e.event_key,user.id])).rows.length)continue;
   const preferences={asset:await maintenancePreferenceLink(user.id,e.asset_id,category),account:await maintenancePreferenceLink(user.id,'',category)};
   const preferenceUrl=jobId?await maintenancePreferenceLink(user.id,jobScope(e.asset_id,jobId),category):undefined;
   let shareKey:string|undefined,pinSlot:string|undefined;
@@ -235,7 +257,9 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
    const next=child?await getAssetMaintenanceRecordById(e.owner_id,child.id):null;
    message=maintenanceMailCard({
      next:next&&next.assetId===r.assetId?maintenanceDueLabel(next).replace(/^Due (at )?/,''):undefined,
-     record:r,stage:completed?'completed':confirmation?'assigned':e.stage??'soon',
+     record:r,stage:completed?'completed':e.stage??'assigned',
+     workshop:user.id!==e.owner_id, newlyAssigned:confirmation,
+     estimate:task ? await planningEstimate(r).catch(()=>{ console.warn('Maintenance email forecast unavailable'); return undefined; }) : undefined,
      actor:completed?e.actor_name||r.completedBy||'An asset team member':scheduler?.name||'The owner',
      name:user.name,origin,
      photo:asset.photos?.[0],identifier:custom?'':asset.licenseRegistrationNumber?'Registration · '+asset.licenseRegistrationNumber:asset.serialNumber?'Serial number · '+asset.serialNumber:'',
@@ -276,6 +300,10 @@ async function sendEvent(e:Event,test:boolean,since:string,confirmation=false){
  }
  return {sent,failed};
 }
+function reminderKey(id:string,stage:EmailStage,revision?:string){
+ return `reminder:${id}:${stage}${revision?':'+revision:''}`;
+}
+
 export async function sendAssetEmailBatch(after='',includeReminders=true){
  const rollout=emailRollout();if(!rollout.enabled)return {sent:0,failed:0,next:null,disabled:true};
  await ensureAssetMaintenanceTables();await ensureMaintenanceReminders();await ensureAssetEmailDelivery();
@@ -292,7 +320,12 @@ export async function sendAssetEmailBatch(after='',includeReminders=true){
    RETURNING q.record_id,q.created_at,q.created_at::text AS queued_at,extract(epoch from q.created_at) AS queued_epoch,s.owner_id,s.asset_id`,[rollout.since,allowedOwners]);
  for(const job of pending.rows){
    try {
-     const result=await sendEvent({...job,assignmentTime:job.queued_at,event_key:'assignment:'+job.record_id+':'+job.queued_epoch,kind:'reminder',actor_id:job.owner_id,actor_name:null},rollout.test,rollout.since,true);
+     // Claim the same stage as the scheduled poll, even if assignment happens before 07:00.
+     const record=await getAssetMaintenanceRecordById(job.owner_id,job.record_id);
+     const stage=record ? await emailStage(record) : null;
+     const revision=record?.reminderRevision;
+     const event_key=stage?reminderKey(job.record_id,stage,revision):'assignment:'+job.record_id+':'+job.queued_epoch;
+     const result=await sendEvent({...job,assignmentTime:job.queued_at,stage:stage??undefined,revision,event_key,kind:'reminder',actor_id:job.owner_id,actor_name:null},rollout.test,rollout.since,true);
      sent+=result.sent;failed+=result.failed;
      if(!result.failed)await getDb().query('DELETE FROM maintenance_assignment_emails WHERE record_id=$1 AND created_at=$2::timestamptz',[job.record_id,job.queued_at]);
    }catch{failed++;console.error('Maintenance assignment email could not be processed.');}
@@ -304,7 +337,7 @@ export async function sendAssetEmailBatch(after='',includeReminders=true){
   const stage=await emailStage(r);
   if(!stage)continue;
   const revision=r.reminderRevision;
-  const result=await sendEvent({stage,revision,event_key:`reminder:${r.id}:${stage}${revision?':'+revision:''}`,owner_id:owner.user_id,asset_id:r.assetId,record_id:r.id,kind:'reminder',actor_id:null,actor_name:null,created_at:r.updatedAtIso},rollout.test,rollout.since);
+  const result=await sendEvent({stage,revision,event_key:reminderKey(r.id,stage,revision),owner_id:owner.user_id,asset_id:r.assetId,record_id:r.id,kind:'reminder',actor_id:null,actor_name:null,created_at:r.updatedAtIso},rollout.test,rollout.since);
   sent+=result.sent;failed+=result.failed;
   } catch(error) { failed++;console.error('Maintenance reminder processing failed',{recordId:r.id,error}); }
  }
@@ -321,4 +354,5 @@ export async function sendAssetEmailBatch(after='',includeReminders=true){
  }
  return {sent,failed,next:includeReminders&&owners.length===20?owners.at(-1).user_id:null};
 }
+
 

@@ -13,7 +13,13 @@ async function setup(){
  const prefs=load('lib/maintenance-email-preferences.ts',{'node:crypto':require('node:crypto'),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test'}});
  const access=load('lib/maintenance-email-access.ts',{'./db':{getDb:()=>db},'./account-profile':{getAccountProfile:async u=>({accountType:u.id==='owner'?'owner':'dealer',accountStatus:'active'})},'./business-accounts':{canBusinessRead:async()=>true},'./dealer-maintenance-tracker':{ensureDealerMaintenanceTrackerTables:async()=>{}}});
  const sent=[];let available=true,fail=false,checks=0,removeAt=Infinity;
- const api=load('lib/maintenance-email-delivery.ts',{'./scoped-pins':pins,'node:crypto':require('node:crypto'),'./maintenance-mail-card':load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')}),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceDueLabel:()=>"Due at 1500 hours",maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
+ const math=load('lib/average-usage-math.ts');
+ const api=load('lib/maintenance-email-delivery.ts',{
+ './average-usage-math':math,
+ './usage-forecast':load('lib/usage-forecast.ts',{'./average-usage-math':math}),
+ './measured-usage':{loadMeasuredUsage:async()=>new Map([[asset,record.rate]])},
+ './usage-forecast-store':{readForecasts:async()=>new Map([[asset,record.settings]])},
+ './scoped-pins':pins,'node:crypto':require('node:crypto'),'./maintenance-mail-card':load('lib/maintenance-mail-card.ts',{'./maintenance-units':load('lib/maintenance-units.ts')}),'./db':{getDb:()=>db},'./email':{getSiteOrigin:()=> 'https://example.test',sendAim4priceEmail:async m=>{if(fail)throw Error('Provider failed');sent.push(m);}},'./email-brand':load('lib/email-brand.ts'),'./asset-maintenance':{ensureAssetMaintenanceTables:async()=>{},listAssetMaintenanceRecords:async()=>[record],getAssetMaintenanceRecordById:async()=>record},'./asset-register-db':{getAssetRegisterItemById:async()=>({title:'QA tractor',serialNumber:'VIN'})},'./asset-issue-notes':{listIssueNotesForAssets:async()=>[problem]},'./maintenance-asset-lifecycle':{maintenanceAssetAvailable:async()=>available&&++checks<removeAt},'./maintenance-email-preferences':prefs,'./maintenance-email-access':access,'./maintenance-reminders':{ensureMaintenanceReminders:async()=>{},maintenanceDueLabel:()=>"Due at 1500 hours",maintenanceReminderEmail:(r,s,n,url,p)=>({subject:r.title,text:JSON.stringify(p),html:'<p>'+r.title+'</p>'}),maintenanceSource:async()=>null,reminderStage:r=>r.status==='upcoming'&&['due_soon','due','overdue'].includes(r.computedStatus)?'eligible':null,reminderHref:r=>'/maintenance-reminder/'+r,MAINTENANCE_TEST_EMAIL:'kallageldenhuys@gmail.com'}});
  Object.assign(process.env,{MAINTENANCE_REMINDER_TEST_MODE:'true',MAINTENANCE_REMINDER_TEST_SINCE:'2026-01-01',RESEND_API_KEY:'test',MAINTENANCE_REMINDER_OWNER_IDS:''});delete process.env.MAINTENANCE_REMINDER_ENABLED;delete process.env.MAINTENANCE_REMINDER_ROLLOUT_SINCE;
  await api.ensureAssetEmailDelivery();await prefs.ensureMaintenanceEmailPreferences();
  await pg.query("INSERT INTO maintenance_schedule_routes VALUES($1,'owner',$2,$3)",[id,asset,{manager:'team',email:'owner'}]);
@@ -126,7 +132,7 @@ test('new external assignment confirms once before 07:00 and still reminds when 
  await x.pg.query('INSERT INTO maintenance_assignment_emails(record_id) VALUES($1)',[id]);
  await x.api.sendAssetEmailBatch('',false);await x.api.sendAssetEmailBatch('',false);
  assert.deepEqual(x.sent.map(m=>m.to),['shop@example.test']);
- assert.match(x.sent[0].text,/Owner scheduled a service for you/);
+ assert.match(x.sent[0].text,/Owner has assigned you a service/);
  x.record.computedStatus='due_soon';
  await x.api.sendAssetEmailBatch();
  assert.equal(x.sent.length,2);
@@ -236,7 +242,7 @@ test('task links limit PIN access to one live assignment and isolate sample clic
  x.record.maintenanceType='checkup';
  x.record.assetMeta='Year: 2022 • Usage: 1 450 hours • Condition: Good';
  await x.api.sendAssetEmailBatch();
- assert.match(x.sent[0].html,/View maintenance/);
+ assert.match(x.sent[0].html,/View details/);
  assert.match(x.sent[0].html,/asset-cube.png/);
  assert.ok(x.sent[0].html.includes(x.record.assetMeta));
  const key=x.sent[0].html.match(/maintenance-reminder\/(task-[0-9a-f-]+)/)[1];
@@ -317,12 +323,12 @@ test('all five preview cards use the cube even if a sample photo is supplied',()
   const {html}=maintenanceMailCard({...input,stage,preview:true});
   assert.ok(html.includes('asset-cube.png')&&html.includes('mail-'+stage+'.png'));
   assert.ok(html.includes('Montserrat')&&html.includes(input.record.assetMeta));
-  assert.ok(html.includes(['due','overdue'].includes(stage)?'Do service':'View maintenance'));
+  assert.ok(html.includes(['due','overdue'].includes(stage)?'Record service':'View details'));
   assert.doesNotMatch(html,/tractor.jpg/);
  }
  const real=maintenanceMailCard({...input,stage:'completed'});
  assert.match(real.html,/tractor.jpg/);
- assert.match(real.text,/Your dealer completed the service at 5 275 machine hours/);
+ assert.match(real.text,/The service was completed by Your dealer/);
  assert.doesNotMatch(real.html,/asset-cube.png/);
 });
 
@@ -355,7 +361,7 @@ test('service and checkup actions, sharing and optional PIN follow the stage',()
  for(const maintenanceType of ['service','checkup'])for(const stage of ['assigned','soon','due','overdue','completed']){
    const input={record:{assetTitle:'Tractor',maintenanceType},stage,origin:'https://example.test',url:'https://example.test/job',name:'QA',actor:'Dealer'};
    const {html,text}=maintenanceMailCard({...input,pinSlot:'098731'});
-   assert.ok(html.includes(['due','overdue'].includes(stage)?'Do '+maintenanceType:'View maintenance'));
+   assert.ok(html.includes(['due','overdue'].includes(stage)?'Record '+maintenanceType:'View details'));
    assert.equal(html.includes('?view=details'),['assigned','soon'].includes(stage));
    for(const body of [html,text])for(const word of ['098731','wa.me','Show QR code','Copy link']){
      assert.equal(body.includes(word),stage!=='completed');
@@ -386,7 +392,7 @@ test('calendar service and checkup emails use full dates and reserve Due today f
   assert.match(completed.html,/2 January 2027/);
   const usage=maintenanceMailCard({...input,record:{...record,triggerType:'usage',usageMetric:'hours',dueUsage:500,currentUsage:500},stage:'due'});
   assert.match(usage.html,/Due now/);
-  assert.match(usage.text,/due now\./);
+  assert.match(usage.text,/reached its scheduled/);
  }
 });
 
@@ -429,3 +435,48 @@ test('one due email when both limits are reached, then one overdue reminder',()=
  assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
  assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
 }));
+
+for(const maintenanceType of ['service','checkup']){
+ test(maintenanceType+' catches a missed date once and keeps the day-seven follow-up',()=>scenario(async x=>{
+  x.wide();
+  Object.assign(x.record,{maintenanceType,triggerType:'date',computedStatus:'overdue',daysUntilDue:-2,dueDate:'2026-12-22'});
+  await x.api.sendAssetEmailBatch();
+  assert.match(x.sent[0].text,/2 days overdue/);
+  assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+  x.record.daysUntilDue=-7;
+  assert.equal((await x.api.sendAssetEmailBatch()).sent,1);
+  assert.equal((await x.api.sendAssetEmailBatch()).sent,0);
+ }));
+ test(maintenanceType+' assignment and overdue reminder share one claim',()=>scenario(async x=>{
+  x.wide();
+  Object.assign(x.record,{maintenanceType,computedStatus:'overdue',currentUsage:1620,remainingUsage:-120});
+  await x.pg.query('UPDATE maintenance_schedule_routes SET routing=$1',[{manager:'workshop',email:'custom',address:'shop@example.test'}]);
+  await x.pg.query('INSERT INTO maintenance_assignment_emails(record_id) VALUES($1)',[id]);
+  await x.api.sendAssetEmailBatch();
+  await x.api.sendAssetEmailBatch();
+  assert.equal(x.sent.length,1);
+  assert.match(x.sent[0].text,/assigned you a/);
+  assert.match(x.sent[0].text,/120 machine hours overdue/);
+  assert.match(x.sent[0].subject,/overdue/);
+  assert.ok(x.sent[0].html.includes('Record '+maintenanceType));
+ }));
+ for(const metric of ['hours','km'])test(maintenanceType+' '+metric+' seasonal forecast is advisory and respects the switch',()=>scenario(async x=>{
+  x.wide();
+  const days=[0,1,2,3,4,5,6],daily=metric==='km'?200:12;
+  const today=load('lib/average-usage-math.ts').usageToday();
+  const end=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
+  const plan={metric,daily:5,days,until:'',seasons:[{name:'Harvest & hay',start:today,end,repeat:false,daily,days}]};
+  Object.assign(x.record,{maintenanceType,usageMetric:metric,currentUsage:1000,dueUsage:1000+9*daily,
+    rate:{metric,value:1000,date:today,daily:5,count:4,days:40},settings:{maintenance:true,plan}});
+  await x.api.sendAssetEmailBatch();
+  assert.ok(x.sent[0].text.includes('Estimated '+maintenanceType+' in 9 days'));
+  assert.match(x.sent[0].html,/Harvest &amp; hay season/);
+  assert.ok(x.sent[0].text.includes(metric==='km'?'1 400 km per week':'84 hours per week'));
+  x.record.settings.maintenance=false;x.record.reminderRevision='next';
+  await x.api.sendAssetEmailBatch();
+  assert.doesNotMatch(x.sent[1].text,/Estimated|Harvest/);
+  Object.assign(x.record,{computedStatus:'overdue',currentUsage:x.record.dueUsage+120,remainingUsage:-120});
+  await x.api.sendAssetEmailBatch();
+  assert.match(x.sent[2].text,/120 (km|machine hours) overdue/);
+ }));
+}

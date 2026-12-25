@@ -25,7 +25,6 @@ import reviewStyles from '../../components/BudgetReview.module.css';
 import BudgetWarningInput from '../../components/BudgetWarningInput';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
 import AllocationCards from './allocations/AllocationCards';
-import { loadAllocations } from './allocations/actions';
 import type { Allocation } from '../../lib/accounting-allocations';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
 import CaptureAllowanceModal from '../../components/CaptureAllowanceModal';
@@ -1088,6 +1087,9 @@ export default function MyInvoicesClient({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [captureRequests, setCaptureRequests] = useState<CaptureRequestStatusItem[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [approvalCount, setApprovalCount] = useState(0);
+  const [approvalRevision, setApprovalRevision] = useState(0);
+  const [approvalRestricted, setApprovalRestricted] = useState(false);
   const [pendingApprovals, setPendingApprovals] = useState<Allocation[]>([]);
   const [allocationStatus, setAllocationStatus] = useState('Loading costs…');
   const [captureReviewRequestId, setCaptureReviewRequestId] = useState<string | null>(null);
@@ -1347,15 +1349,42 @@ export default function MyInvoicesClient({
   }, [budgetsPage, captureApiRoot]);
 
   useEffect(() => {
-    if (budgetsPage || !canReviewCaptureRequests || !approvalsOpen) return;
+    if (budgetsPage || !canReviewCaptureRequests) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     setAllocationStatus('Loading imported costs…');
-    let active = true;
-    loadAllocations().then(rows => {
-      if (!Array.isArray(rows)) throw new Error('Missing allocation list');
-      if (active) { setPendingApprovals(rows); setAllocationStatus(''); }
-    }).catch(() => { if (active) setAllocationStatus('Could not load imported costs.'); });
-    return () => { active = false; };
-  }, [budgetsPage, canReviewCaptureRequests, approvalsOpen]);
+    setPendingApprovals([]);
+    setApprovalRestricted(false);
+    async function loadQueue() {
+      const response = await fetch('/api/my-invoices/approvals' + (approvalsOpen ? '' : '?count=1'), {
+        cache: 'no-store', signal,
+      });
+      if (signal.aborted) return;
+      if (response.status === 403) {
+        setApprovalRestricted(true);
+        setApprovalCount(0);
+        setAllocationStatus('Only the account owner can review imported costs. Sign in directly as the owner.');
+        return;
+      }
+      if (!response.ok) throw new Error('Approval request failed');
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (approvalsOpen) {
+        if (!Array.isArray(data.rows)) throw new Error('Missing allocation list');
+        setPendingApprovals(data.rows);
+        setApprovalCount(data.rows.length);
+        setAllocationStatus('');
+      } else {
+        setApprovalCount(data.count);
+      }
+    }
+    void loadQueue().catch(() => {
+      if (signal.aborted) return;
+      setApprovalCount(0);
+      setAllocationStatus('Could not load imported costs.');
+    });
+    return () => controller.abort();
+  }, [budgetsPage, canReviewCaptureRequests, approvalsOpen, approvalRevision]);
 
   useEffect(() => {
     if (!canReviewCaptureRequests) return;
@@ -3459,7 +3488,7 @@ export default function MyInvoicesClient({
                 data-tooltip-style="description"
               >
                 <ReportFileIcon />
-                <span>Needs approval{approvalsOpen && pendingApprovals.length > 0 ? ` (${pendingApprovals.length})` : ''}</span>
+                <span>Needs approval</span>{approvalCount > 0 && <span className={styles.approvalCount}>{approvalCount}</span>}
               </button>
             ) : null}
 
@@ -3476,13 +3505,19 @@ export default function MyInvoicesClient({
 
         {approvalsOpen && canReviewCaptureRequests ? (
           <AllocationCards rows={pendingApprovals} assets={assets} status={allocationStatus} money={formatMoneyWithCents} dateLabel={formatDateTime}
+            onBack={() => setApprovalsOpen(false)}
+            retry={approvalRestricted ? undefined : () => setApprovalRevision(value => value + 1)}
             onChanged={async message => {
               setNotice({tone:'success', message});
-              const [rows, data] = await Promise.all([loadAllocations(), fetchInvoiceData(activeFilters)]);
-              if (Array.isArray(rows)) setPendingApprovals(rows);
-              else setAllocationStatus('Could not load imported costs.');
-              applyInvoiceData(data);
+              setPendingApprovals([]);
+              setAllocationStatus('Loading imported costs…');
+              setApprovalRevision(value => value + 1);
               if (canManageBudgets) dispatchCostLedgerUpdated();
+              try {
+                applyInvoiceData(await fetchInvoiceData(activeFilters));
+              } catch {
+                setNotice({tone:'error', message: message + ' Refresh the ledger to see the latest costs.'});
+              }
             }}
           />
         ) : <>

@@ -10,6 +10,9 @@ test('matched lines post once and unassigned lines stay outside totals until all
     await pg.exec(`create table "user"(id text primary key); insert into "user" values ('owner'),('other');
       create table asset_register_items(id uuid primary key,user_id text);
       insert into asset_register_items values('10000000-0000-4000-8000-000000000001','owner');
+      create table asset_invoices(id uuid primary key,user_id text,asset_register_item_id uuid,
+        supplier_name text, invoice_number text, invoice_date date, total_inc_vat numeric, notes text,
+        created_by_display_name text, source text);
       create table ledger(id uuid primary key,total numeric,asset_id uuid);`);
     const db={query:async(sql,args)=>{const r=await pg.query(sql,args);return {...r,rowCount:r.affectedRows||r.rows.length};}};
     let fail=false, reading=750, captured;
@@ -26,7 +29,7 @@ test('matched lines post once and unassigned lines stay outside totals until all
         await pg.exec('commit');
       } catch(e) {await pg.exec('rollback');throw e;}
     };
-    const mocks={'./db':{getDb:()=>db},'./cost-categories':{costCategory:k=>k==='repair'},'./my-invoices':{createMyInvoice,accountingUsageAtImport}};
+    const mocks={'./db':{getDb:()=>db},'./cost-categories':{costCategory:k=>k==='repair'},'./my-invoices':{createMyInvoice,accountingUsageAtImport,ensureMyInvoiceTables:async()=>{}}};
     const service={};
     const code=ts.transpileModule(fs.readFileSync('lib/accounting-allocations.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     new Function('require','exports',code)(n=>mocks[n]??require(n),service);
@@ -82,5 +85,24 @@ test('matched lines post once and unassigned lines stay outside totals until all
     await pg.exec("update accounting_cost_imports set imported_day=null where state='pending'");
     await service.postAllocation('owner',legacy.id,1,asset);
     assert.equal(captured,null,'legacy rows have no import-day reading');
+    await add('compare',null);
+    assert.equal(await service.countAllocations('owner'),1);
+    assert.equal(await service.countAllocations('other'),0);
+    const match='40000000-0000-4000-8000-000000000001';
+    await pg.exec(`insert into asset_invoices values
+      ('${match}','owner','${asset}',' Workshop ','a','2026-11-27',120,'First line',null,'manual'),
+      (gen_random_uuid(),'other','${asset}','Workshop','A','2026-11-27',120,'Private',null,'manual'),
+      (gen_random_uuid(),'owner','${asset}','Workshop','A','2026-11-27',123,'Different',null,'manual')`);
+    const [comparison]=await pending();
+    assert.deepEqual(comparison.matches.map(m=>m.id),[match]);
+    await assert.rejects(service.postAllocation('owner',comparison.id,1,asset),/duplicates/);
+    assert.equal(await service.countAllocations('owner'),1);
+    const newer='40000000-0000-4000-8000-000000000002';
+    await pg.exec(`insert into asset_invoices values
+      ('${newer}','owner','${asset}','Workshop','A','2026-11-27',120,'Second line',null,'manual')`);
+    await assert.rejects(service.postAllocation('owner',comparison.id,1,asset,'repair',[match]),/duplicates/);
+    await service.postAllocation('owner',comparison.id,1,asset,'repair',[match,newer]);
+    assert.equal(await service.countAllocations('owner'),0);
+    await assert.rejects(service.postAllocation('owner',comparison.id,1,asset,'repair',[match,newer]),/changed/);
   }finally{await pg.close();}
 });

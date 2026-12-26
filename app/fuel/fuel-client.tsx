@@ -3177,7 +3177,8 @@ export default function FuelClient({
 
     setQuickLaunchAssetId(null);
     setFuelSlipReturnToManager(false);
-    setModalMode(historyPage ? null : 'fuel-slip-manager');
+    if (historyPage) setModalMode(null);
+    else setModalMode('fuel-slip-manager');
   }
 
   function clearSearch() {
@@ -3581,7 +3582,8 @@ export default function FuelClient({
       }
       setQuickLaunchAssetId(null);
       setFuelSlipReturnToManager(false);
-      setModalMode(historyPage ? null : 'fuel-slip-manager');
+      if (historyPage) setModalMode(null);
+      else setModalMode('fuel-slip-manager');
     } catch (error) {
       if (error instanceof Error && 'field' in error && error.field === 'usageReading') {
         const field = showFuelSlipHours && (!showFuelSlipOdometer || fuelSlipDraft.hourMeterReading.trim()) ? 'hourMeterReading' : 'odometerReading';
@@ -3877,7 +3879,8 @@ export default function FuelClient({
       if (costLedgerEntry) { costLedgerEntry.onClose(); return; }
       setFuelSlipFlow(null);
       setFuelSlipReturnToManager(false);
-      setModalMode(historyPage ? null : 'fuel-slip-manager');
+      if (historyPage) setModalMode(null);
+      else setModalMode('fuel-slip-manager');
       return;
     }
 

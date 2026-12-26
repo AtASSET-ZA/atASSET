@@ -61,7 +61,8 @@ test('the displayed previous reading uses the same dated neighbours as the warni
     assert.equal(checks.meterNeighbours(rows, asset.id, '2026-09-29', metric).before, undefined);
     rows.push({...prior, usageReading:44});
     assert.equal(checks.meterNeighbours(rows, asset.id, '2026-10-02', metric).before.value, 44);
-    assert.match(warning(43, rows, '2026-10-02', metric), /earlier reading of 44/);
+    assert.match(warning(43, rows, '2026-10-02', metric), /earlier reading of 44 .* on 1 October 2026\./);
+    assert.match(warning(111, rows, '2026-10-02', metric), /later reading of 110 .* on 3 October 2026\./);
   }
   assert.equal(checks.meterNeighbours([earlier],asset.id,'','hours').before,undefined);
   assert.equal(checks.meterNeighbours([{...earlier,usageMetric:'percentage'}],asset.id,'2026-10-02','percentage').before,undefined);

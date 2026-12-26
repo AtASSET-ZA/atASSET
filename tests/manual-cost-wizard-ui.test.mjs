@@ -20,7 +20,7 @@ test('manual costs use progress based on the available steps', () => {
   assert.doesNotMatch(costFormModal, /styles\.invoiceDropWizardProgress/);
   assert.match(costFormModal, /<RecordingWizard\s+id="cost-entry"/);
   assert.match(client, /flow === 'review' \? 'edit' : manualCostWizardStep/);
-  assert.match(costFormModal, /<RecordingProgress index=\{reviewEdit \? manualSteps.length - 1 : manualIndex\} count=\{manualSteps.length\}/);
+  assert.match(costFormModal, /<RecordingProgress index=\{manualIndex\} count=\{manualSteps.length\}/);
   assert.match(wizard, /styles\.fuelSlipWizardPanel/);
   assert.match(costFormModal, /Add the invoice details/);
   assert.match(costFormModal, /Describe the work/);
@@ -128,14 +128,14 @@ test('manual costs use the responsive fuel field layout and a scrollable review 
 });
 
 
-test('review links edit the draft directly without starting a new entry or submitting the form', () => {
+test('review keeps Back and Change asset without section edit shortcuts', () => {
   const review = costFormModal.slice(costFormModal.indexOf('className={costReviewStyles.stack}'));
   assert.doesNotMatch(review, /LinkedAssetIcon|assetIcon/);
   assert.match(review, /canChangeReviewAsset &&[\s\S]*?type="button"[^>]*onClick=\{chooseReviewAsset\}/);
-  for (const label of ['Edit invoice details', 'Edit cost summary', 'Edit usage', 'Edit work details', 'Edit attachment']) {
-    assert.ok(review.includes(label));
-  }
+  assert.doesNotMatch(review, /reviewEditButton|>\s*Edit\s*<|Edit (invoice|cost|usage|work|attachment)/);
+  assert.match(costFormModal, /goBackManualCostWizard\(\)[\s\S]*?>Back<\/button>/);
+  assert.match(review, /formatCostDate\(draft.invoiceDate\)/);
+  assert.match(review, /<summary>Work details<\/summary>/);
   assert.match(review, /discrepancy !== null &&[\s\S]*?role="status"[\s\S]*?formatReviewMoney\(discrepancy\)/);
-  assert.match(client, /if \(reviewEdit\) \{\s*if \(costGuide\.validate\(\)\) returnToReview\(false\);\s*return;/);
   assert.match(client, /onCancel=\{changingReviewAsset \? returnToCostForm/);
 });

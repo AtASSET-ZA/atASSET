@@ -1,6 +1,6 @@
 'use client';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
-import { duplicateCost, ledgerTotal, meterNeighbours, readingConflict } from './ledger-checks';
+import { duplicateCost, formatCostDate, ledgerTotal, meterNeighbours, readingConflict } from './ledger-checks';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { BudgetChoiceIcon, IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
@@ -323,15 +323,6 @@ type InvoiceDraft = {
   notes: string;
   source: InvoiceSource;
   invoiceDocumentId: string | null;
-};
-
-type ReviewSection = 'usage' | 'invoice' | 'amounts' | 'work' | 'attachment';
-type ReviewEdit = {
-  section: ReviewSection;
-  draft: InvoiceDraft;
-  category: string;
-  attachment: File | null;
-  document: InvoiceDocument | null;
 };
 
 type InvoiceFilterState = {
@@ -844,12 +835,6 @@ function formatDate(value: string | null | undefined): string {
   }).format(parsed);
 }
 
-function formatMeterDate(day: string) {
-  const date = new Date(day);
-  const month = date.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
-  return `${date.getUTCDate()} ${month} ${date.getUTCFullYear()}`;
-}
-
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return '';
   const parsed = new Date(value);
@@ -1183,7 +1168,7 @@ export default function MyInvoicesClient({
   const [dealerDefaults, setDealerDefaults] = useState<DealerDefaults>(initialDealerDefaults);
   const [draft, setDraft] = useState<InvoiceDraft>(buildEmptyDraft('manual', initialDealerDefaults.supplierName));
   const [manualCostWizardStep, setManualCostWizardStep] = useState<ManualCostWizardStep>('details');
-  const [reviewEdit, setReviewEdit] = useState<ReviewEdit | null>(null);
+
   const [reviewAssetId, setReviewAssetId] = useState('');
   const [manualCostWizardError, setManualCostWizardError] = useState('');
   const [recurringBudget, setRecurringBudget] = useState<TrackedBudget | null>(null);
@@ -1818,7 +1803,7 @@ export default function MyInvoicesClient({
   const costWarnings = <>
     {duplicate && <div className={costReviewStyles.warning} role="status">
       Possible duplicate. The same supplier, invoice number and total already appear on {duplicate.assetTitle}
-      {duplicate.invoiceDate ? ' (' + formatDate(duplicate.invoiceDate) + ')' : ''}.
+      {duplicate.invoiceDate ? ' (' + formatCostDate(duplicate.invoiceDate) + ')' : ''}.
     </div>}
     {(!manualCostWizardOpen || manualCostReviewOpen) && usageWarning && <div className={costReviewStyles.warning} role="status">{usageWarning}</div>}
   </>;
@@ -1828,14 +1813,12 @@ export default function MyInvoicesClient({
   const canChangeReviewAsset = !sharedFlow && !quickLaunchActive && !hasPendingUpload
     && (!assetLockedForFlow || dealerMode) && (!dealerMode || Boolean(pickerBusiness));
   const pastExpense = quickLaunchActive && quickLaunchReturnTo.startsWith('/disposed-assets') && selectedAssetId === initialAssetId;
-  const formTitle = reviewEdit ? {
-    usage: usageTitle + ' (Optional)', invoice: 'Edit invoice details', amounts: 'Edit cost summary', work: 'Edit work details', attachment: 'Edit attachment',
-  }[reviewEdit.section] : manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
+  const formTitle = manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
     : pastExpense ? 'Add past expense' : 'Enter cost manually';
   const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 'details');
-  const identityVisible = invoiceFieldsVisible && reviewEdit?.section !== 'amounts';
-  const amountsVisible = invoiceFieldsVisible && reviewEdit?.section !== 'invoice';
-  const categoryVisible = flow === 'review' || (manualCostWizardOpen && (manualCostWizardStep === 'work' || reviewEdit?.section === 'invoice'));
+  const identityVisible = invoiceFieldsVisible;
+  const amountsVisible = invoiceFieldsVisible;
+  const categoryVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 'work');
   const invoiceDateError = identityVisible && !draft.invoiceDate
     ? invoiceDateTyped ? 'Enter a valid invoice date as DD/MM/YYYY.' : 'Enter the invoice date.' : '';
   const costGuide = useFuelGuidance({
@@ -2695,7 +2678,6 @@ export default function MyInvoicesClient({
     setConfirmDiscard(false);
     setOriginalInvoice(null);
     setInitialRecurring(null);
-    setReviewEdit(null);
     setReviewAssetId('');
     sourceDraftsRef.current = {};
     recurringDraftStartedRef.current = false;
@@ -2980,26 +2962,6 @@ export default function MyInvoicesClient({
     }
   }
 
-  function beginReviewEdit(section: ReviewSection) {
-    if (isSaving || !manualCostReviewOpen || (manualOnly && section === 'attachment')) return;
-    setManualCostWizardError('');
-    setReviewEdit({ section, draft, category: selectedCategory, attachment: manualAttachment, document: uploadedDocument });
-    setManualCostWizardStep(section === 'invoice' || section === 'amounts' ? 'details' : section);
-  }
-
-  function returnToReview(cancel: boolean) {
-    if (!reviewEdit) return;
-    if (cancel) {
-      setDraft(reviewEdit.draft);
-      setSelectedCategory(reviewEdit.category);
-      setManualAttachment(reviewEdit.attachment);
-      setUploadedDocument(reviewEdit.document);
-    }
-    setManualCostWizardError('');
-    setReviewEdit(null);
-    setManualCostWizardStep('confirm');
-  }
-
   function chooseReviewAsset() {
     if (isSaving || !manualCostReviewOpen || !canChangeReviewAsset) return;
     setPickerSearch('');
@@ -3033,10 +2995,6 @@ export default function MyInvoicesClient({
 
   function continueManualCostWizard() {
     setManualCostWizardError('');
-    if (reviewEdit) {
-      if (costGuide.validate()) returnToReview(false);
-      return;
-    }
     if (!costGuide.validate()) return;
     const next = manualSteps[manualIndex + 1];
     if (next) setManualCostWizardStep(next);
@@ -3518,15 +3476,6 @@ export default function MyInvoicesClient({
       {costGuide.hint('category')}
     </>
   );
-
-  function reviewEditButton(section: ReviewSection, label: string) {
-    return (
-      <button type="button" className={costReviewStyles.edit} aria-label={label} disabled={isSaving}
-        onClick={() => beginReviewEdit(section)}>
-        <EditIcon /> Edit
-      </button>
-    );
-  }
 
   return (
     <main className={sharedFlow ? styles.sharedCostFlow : `${styles.page} ${dealerMode ? styles.dealerCostsPage : ''}`}
@@ -5053,9 +5002,9 @@ export default function MyInvoicesClient({
           subtitle={manualCostReviewOpen ? 'Check the details before saving.' : `${selectedAsset?.title ?? 'Selected asset'} · ${categorySummary([selectedCategory])}`}
           step={costStep}
           progress={manualCostWizardOpen
-            ? <RecordingProgress index={reviewEdit ? manualSteps.length - 1 : manualIndex} count={manualSteps.length} />
+            ? <RecordingProgress index={manualIndex} count={manualSteps.length} />
             : <small className={`${fuelStyles.recordingProgress} ${costReviewStyles.source}`}>{captureMethodLabel(draft.source)}</small>}
-          question={reviewEdit ? undefined : !manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 'details' ? 'Add the invoice details'
+          question={!manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 'details' ? 'Add the invoice details'
             : usageStep ? <>{usageTitle} <span className={costReviewStyles.optional}>(Optional)</span></> : manualCostWizardStep === 'work' ? 'Describe the work' : manualCostWizardStep === 'attachment' ? 'Invoice or receipt · Optional' : undefined}
           busy={isSaving}
           onClose={finishModal}
@@ -5063,14 +5012,13 @@ export default function MyInvoicesClient({
           actions={<>
             <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
               onClick={() => {
-                if (reviewEdit) returnToReview(true);
-                else if (!manualCostWizardOpen) finishModal();
+                if (!manualCostWizardOpen) finishModal();
                 else if (manualCostWizardStep === 'details') leaveManualCostWizard();
                 else goBackManualCostWizard();
-              }} disabled={isSaving}>{reviewEdit ? 'Cancel' : 'Back'}</button>
+              }} disabled={isSaving}>Back</button>
             {manualCostWizardOpen && manualCostWizardStep !== 'confirm' ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
-                {reviewEdit ? 'Done' : (usageStep && !draft.usageReading.trim()) ||
+                {(usageStep && !draft.usageReading.trim()) ||
                   (manualCostWizardStep === 'attachment' && !manualAttachment && !draft.invoiceDocumentId) ? 'Skip for now' : 'Next'}
               </button>
             ) : manualCostWizardOpen ? (
@@ -5176,7 +5124,6 @@ export default function MyInvoicesClient({
                   )}
                 </div>
               )}
-              {reviewEdit?.section === 'invoice' && <div className={costReviewStyles.editCategory}>{costCategoryControl}</div>}
             </section>
           ) : null}
 
@@ -5208,7 +5155,7 @@ export default function MyInvoicesClient({
                     <span>Previous reading</span>
                     {previousMeter ? <>
                       <strong>{ledgerNumber(previousMeter.value)} {assetMetric}</strong>
-                      <time dateTime={previousMeter.date}>{formatMeterDate(previousMeter.date)}</time>
+                      <time dateTime={previousMeter.date}>{formatCostDate(previousMeter.date)}</time>
                     </> : <span>{needsHistory && !history ? 'Reading unavailable' : 'No earlier ledger reading'}</span>}
                   </div>
                 )}
@@ -5278,19 +5225,16 @@ export default function MyInvoicesClient({
                 <section className={costReviewStyles.group} aria-labelledby="cost-review-invoice-title">
                   <div className={costReviewStyles.heading}>
                     <h3 id="cost-review-invoice-title">Invoice details</h3>
-                    {reviewEditButton('invoice', 'Edit invoice details')}
                   </div>
                   <dl className={costReviewStyles.rows}>
                     {draft.supplierName.trim() && <div><dt>Supplier</dt><dd>{draft.supplierName.trim()}</dd></div>}
                     {draft.invoiceNumber.trim() && <div><dt>Invoice number</dt><dd>{draft.invoiceNumber.trim()}</dd></div>}
-                    <div><dt>Invoice date</dt><dd>{formatDate(draft.invoiceDate)}</dd></div>
+                    <div><dt>Invoice date</dt><dd>{formatCostDate(draft.invoiceDate)}</dd></div>
                     <div><dt>Cost category</dt><dd>{categorySummary([selectedCategory])}</dd></div>
                     {hasUsage && (
                       <div>
                         <dt>{usageTitle}</dt>
-                        <dd>{draft.usageReading.trim() ? usageLabels[draft.usageMetric] + ' · ' + draft.usageReading : 'Not entered'}
-                          {reviewEditButton('usage', 'Edit usage')}
-                        </dd>
+                        <dd>{draft.usageReading.trim() ? usageLabels[draft.usageMetric] + ' · ' + draft.usageReading : 'Not entered'}</dd>
                       </div>
                     )}
                   </dl>
@@ -5298,7 +5242,6 @@ export default function MyInvoicesClient({
                 <section className={costReviewStyles.summary} aria-labelledby="cost-review-amounts-title">
                   <div className={costReviewStyles.heading}>
                     <h3 id="cost-review-amounts-title">Cost summary</h3>
-                    {reviewEditButton('amounts', 'Edit cost summary')}
                   </div>
                   <dl className={costReviewStyles.rows}>
                     <div>
@@ -5323,42 +5266,36 @@ export default function MyInvoicesClient({
                       <span>Subtotal and VAT add up to {formatReviewMoney(discrepancy)}. Check the total.</span>
                     </div>
                   )}
+                  {!manualOnly && (manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId)) ? (
+                    <dl className={costReviewStyles.rows}>
+                      <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>
+                    </dl>
+                  ) : null}
+                  {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (
+                    <details className={costReviewStyles.workDetails}>
+                      <summary>Work details</summary>
+                      <dl className={costReviewStyles.grid}>
+                        {draft.maintenanceWorkDone.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Maintenance work</dt>
+                            <dd>{draft.maintenanceWorkDone}</dd>
+                          </div> : null}
+                        {draft.partsSupplied.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Parts supplied</dt>
+                            <dd>{draft.partsSupplied}</dd>
+                          </div> : null}
+                        {draft.repairWorkDone.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Repair work</dt>
+                            <dd>{draft.repairWorkDone}</dd>
+                          </div> : null}
+                        {draft.notes.trim() ? <div className={costReviewStyles.work}>
+                            <dt>Notes</dt>
+                            <dd>{draft.notes}</dd>
+                          </div> : null}
+                      </dl>
+                    </details>
+                  ) : null}
                 </section>
               </div>
-              {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (
-                <section className={costReviewStyles.group} aria-labelledby="cost-review-work-title">
-                  <div className={costReviewStyles.heading}>
-                    <h3 id="cost-review-work-title">Work details</h3>
-                    {reviewEditButton('work', 'Edit work details')}
-                  </div>
-                  <dl className={costReviewStyles.grid}>
-                    {draft.maintenanceWorkDone.trim() ? <div className={costReviewStyles.work}>
-                        <dt>Maintenance work</dt>
-                        <dd>{draft.maintenanceWorkDone}</dd>
-                      </div> : null}
-                    {draft.partsSupplied.trim() ? <div className={costReviewStyles.work}>
-                        <dt>Parts supplied</dt>
-                        <dd>{draft.partsSupplied}</dd>
-                      </div> : null}
-                    {draft.repairWorkDone.trim() ? <div className={costReviewStyles.work}>
-                        <dt>Repair work</dt>
-                        <dd>{draft.repairWorkDone}</dd>
-                      </div> : null}
-                    {draft.notes.trim() ? <div className={costReviewStyles.work}>
-                        <dt>Notes</dt>
-                        <dd>{draft.notes}</dd>
-                      </div> : null}
-                  </dl>
-                </section>
-              ) : null}
-              {!manualOnly && (manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId)) ? (
-                <section className={costReviewStyles.attachment} aria-label="Attachment">
-                  <dl className={`${costReviewStyles.grid} ${costReviewStyles.rows}`}>
-                    <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>
-                  </dl>
-                  {reviewEditButton('attachment', 'Edit attachment')}
-                </section>
-              ) : null}
             </div>
           ) : null}
 

@@ -2,17 +2,17 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 1rem;
+  gap: .625rem;
   color: var(--app-text, #123f32);
 }
-.asset, .heading, .attachment {
+.asset, .heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: .25rem 1rem;
 }
 .asset {
-  padding: .5rem 1.125rem;
+  padding: .25rem 1.125rem;
   border-radius: .875rem;
   background: var(--app-surface-soft, #eaf6ef);
 }
@@ -37,11 +37,11 @@
 .edit svg { width: 1.2rem; height: 1.2rem; }
 .edit:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .edit:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.editCategory { display: grid; }
+
 .columns { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 1.25rem; }
-.group, .summary, .attachment {
+.group, .summary {
   min-width: 0;
-  padding: .625rem 1.125rem 1rem;
+  padding: .75rem 1.125rem;
   border: 1px solid var(--app-line, #d8e6de);
   border-radius: 1.125rem;
   background: var(--app-surface, #fff);
@@ -59,12 +59,11 @@
   justify-content: space-between;
   align-items: baseline;
   gap: .75rem;
-  padding-block: .625rem;
+  padding-block: .375rem;
 }
 .rows dt { flex-shrink: 0; max-width: 50%; }
 .rows dd { text-align: right; }
 .group .rows > div + div { border-top: 1px solid var(--app-line, #d8e6de); }
-.summary .rows > div { padding-block: .375rem; }
 .summary dd { font-variant-numeric: tabular-nums; }
 .summary .rows .total { margin-top: .5rem; padding: .625rem 0 0; border-top: 1px solid var(--app-line, #ccded5); }
 .total dt { color: inherit; font-weight: 800; }
@@ -84,9 +83,8 @@
   overflow-wrap: anywhere;
 }
 .warning svg { flex: none; width: 1.5rem; height: 1.5rem; }
+.workDetails summary { padding-block: .5rem; cursor: pointer; font-weight: 750; }
 .work dd { margin-top: .25rem; font-weight: 500; white-space: pre-wrap; }
-.attachment { padding-block: .5rem; }
-.attachment dl { flex: 1; }
 
 .visuallyHidden {
   position: absolute;
@@ -109,13 +107,10 @@
 }
 @container fuelWizard (max-width: 47.5rem) {
   .columns { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .asset, .attachment { flex-wrap: wrap; padding: .75rem 1rem; }
+  .asset { flex-wrap: wrap; padding: .75rem 1rem; }
   .asset .edit { margin-left: auto; }
   .group, .summary { padding: .5rem 1rem .875rem; }
   .edit { min-height: 2.75rem; }
-  .attachment .rows > div { flex-direction: column; gap: .125rem; }
-  .attachment dt { max-width: none; }
-  .attachment dd { text-align: left; }
 }
 .usageField > :only-child {
   grid-column: 1 / -1;

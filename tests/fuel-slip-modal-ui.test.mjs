@@ -233,6 +233,16 @@ test('typed and pasted fuel rates insert a decimal after two digits', () => {
   assert.equal(numberExports.parseFuelSlipDecimal(format('3660'), 4), 36.6);
 });
 
+test('purchase date and time have separate columns and the amounts keep their own row', () => {
+  const fields = sliceBetween(client, 'function renderFuelSlipDetailsFields()', 'function renderFuelSlipPaymentFields()');
+  const purchase = sliceBetween(fields, 'styles.purchaseFields', 'styles.purchaseHint');
+  assert.doesNotMatch(purchase, /purchaseWhen/);
+  assert.match(purchase, /Supplier \/ garage[^]*<\/label>\s*<label>\s*<span[^>]*>Slip date[^]*<\/label>\s*<FuelTimePicker[^]*<FuelSlipTypeSelect/);
+  assert.match(fields, /styles.purchaseHint[^]*styles\.formGrid[^]*Litres[^]*Price per litre[^]*Total amount/);
+  assert.match(styles, /\.purchaseFields \{\s*grid-template-columns:[^;]*30fr[^;]*24fr[^;]*20fr[^;]*26fr/);
+  assert.match(styles, /@container slipPurchase[^]*repeat\(2, minmax\(0, 1fr\)\)[^]*@container slipPurchase[^]*grid-template-columns: minmax\(0, 1fr\)/);
+});
+
 test('purchase, payment and context are short pages without expanding accordions', () => {
   const fields = sliceBetween(client, 'function renderFuelSlipDetailsFields()', 'function renderFuelSlipPaymentFields()');
   assert.equal((fields.match(/className=\{styles\.fuelEntryLabel\}/g) ?? []).length, 6);

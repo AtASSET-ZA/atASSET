@@ -5053,6 +5053,7 @@ type FuelSlipSaveResult = {
 };
 
 type FuelSlipAssetRow = FuelAssetRow & {
+  meter_day: string | null;
   valuation_run_id: string | number | null;
   selected_method: string | null;
 };
@@ -5443,6 +5444,49 @@ export async function recordFuelSlipBatch(
   });
 }
 
+// A slip has a date but no time. Only strictly earlier/later days establish bounds.
+// On a neighbouring day with several fills, use the highest prior or lowest next reading.
+async function validateSlipMeter(
+  client: PoolClient, userId: string, assetId: string, slipId: string, date: string,
+  metric: 'km' | 'hours', reading: number, showDetails: boolean,
+) {
+  const result = await client.query<{day: string; reading: string; earlier: boolean}>(`
+    with readings(day, reading) as (
+      select document_date, case when $4 = 'km' then odometer_reading else hour_meter_reading end
+      from public.fuel_slips
+      where user_id = $1 and asset_register_item_id = $2::uuid and id::text <> $5
+        and record_status = 'active' and review_required is not true
+        and usage_not_applicable is not true and extraction_status is distinct from 'needs_review'
+      union all
+      select coalesce(issue_date, (coalesce(issue_at, created_at) at time zone 'Africa/Johannesburg')::date),
+        asset_usage_reading
+      from public.fuel_storage_events
+      where user_id = $1 and asset_register_item_id = $2::text and event_type = 'asset_issue'
+        and asset_usage_metric = $4 and fuel_slip_id is null
+      union all
+      select invoice_date, usage_reading from public.asset_invoices i
+      where user_id = $1 and asset_register_item_id = $2::uuid and usage_metric = $4
+        and source <> 'fuel_slip' and coalesce(to_jsonb(i)->>'owner_storage_status','owner') in ('owner','approved')
+    )
+    (select day::text, reading, true as earlier from readings
+      where day < $3::date and reading >= 0 order by readings.day desc, reading desc limit 1)
+    union all
+    (select day::text, reading, false as earlier from readings
+      where day > $3::date and reading >= 0 order by readings.day, reading limit 1)
+  `, [userId, assetId, date, metric, slipId]);
+  for (const bound of result.rows) {
+    const value = Number(bound.reading);
+    if (bound.earlier ? reading < value : reading > value) {
+      if (!showDetails) throw new FuelFieldError('usageReading', 'Check the meter reading and slip date against the asset history.');
+      const limit = value.toLocaleString('en-ZA') + ' ' + metric;
+      const day = bound.day.split('-').reverse().join('/');
+      throw new FuelFieldError('usageReading',
+        `Enter a reading ${bound.earlier ? 'at least' : 'no higher than'} ${limit}, recorded on ${day}.`);
+    }
+  }
+  return result.rows.some(bound => !bound.earlier);
+}
+
 export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSlipInput, guard: WorkspaceWriteGuard = {}, actorType: 'owner_session' | 'scan_pin' = 'owner_session', transaction?: PoolClient, bulkRowId?: string): Promise<FuelSlipSaveResult> {
   if (input.targetType !== 'asset' || input.storageId || /^(storage_tank|storage|tank):/i.test(String(input.targetId ?? '').trim()) ||
       ['tank','tankCode','fuelStorageId','publicFuelStorageCode'].some(key=>Reflect.get(input,key))) {
@@ -5613,6 +5657,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     let usageMetric: 'km' | 'hours' | 'none' = 'none';
     let usageReading: number | null = null;
     let usageAdvanced = false;
+    let preserveCurrentState = false;
     let assetHasSavedValuation = false;
     const postingMissingReasons: string[] = [];
 
@@ -5634,6 +5679,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
             coalesce(nullif(lower(to_jsonb(a)->>'qr_status'), ''), 'active') as qr_status,
             to_jsonb(a)->>'lifecycle_state' as lifecycle_state,
             a.hours,
+            ((to_jsonb(a)->>'meter_confirmed_at')::timestamptz at time zone 'Africa/Johannesburg')::date::text as meter_day,
             coalesce(to_jsonb(a)->>'life_worked_percent', to_jsonb(a)->'specs_json'->>'life_worked_percent', to_jsonb(a)->'specs_json'->>'lifeWorkedPercent') as life_worked_percent,
             to_jsonb(a)->>'fuel_percent' as fuel_percent,
             coalesce(to_jsonb(a)->>'year_model', to_jsonb(a)->>'yearModel', to_jsonb(a)->>'year') as year_model,
@@ -5714,9 +5760,26 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       if (!workAreaText) postingMissingReasons.push('Location / route / work area');
 
       const currentUsageReading = normalizeUsageReading(asRecord(asRecord(assetRow.specs_json).trackingUsage).estimated ? asRecord(asRecord(assetRow.specs_json).trackingUsage).baselineValue : assetRow.hours);
-      if (updateAssetUsage && usageReading !== null && currentUsageReading !== null && usageReading < currentUsageReading) {
-        throw new Error('The usage reading cannot be lower than the reading already saved on this asset.');
+      const today = johannesburgDateParts().date;
+      const specs = asRecord(assetRow.specs_json);
+      const lastSlipDay = asText(specs.lastFuelSlipDate ?? specs.last_fuel_slip_date);
+      preserveCurrentState = !!documentDate && (documentDate < lastSlipDay ||
+        (!!assetRow.meter_day && documentDate < assetRow.meter_day));
+      if (documentDate && usageReading !== null && usageMetric !== 'none') {
+        const later = await validateSlipMeter(client, userId, assetId, existingFuelSlipId, documentDate, usageMetric, usageReading, actorType === 'owner_session' && !guard.before);
+        preserveCurrentState ||= later;
+        if (currentUsageReading !== null && assetRow.meter_day && documentDate < assetRow.meter_day &&
+            usageReading > currentUsageReading) {
+          throw new FuelFieldError('usageReading', 'The slip reading exceeds a later confirmed reading. Check the meter reading and slip date.');
+        }
       }
+      if (updateAssetUsage && usageReading !== null && currentUsageReading !== null && usageReading < currentUsageReading) {
+        if (!documentDate || documentDate >= today || (assetRow.meter_day && documentDate > assetRow.meter_day)) {
+          throw new FuelFieldError('usageReading', 'The usage reading cannot be lower than the reading already saved on this asset.');
+        }
+        preserveCurrentState = true;
+      }
+      if (preserveCurrentState) updateAssetUsage = false;
       usageAdvanced = updateAssetUsage
         && usageReading !== null
         && (currentUsageReading === null || usageReading > currentUsageReading);
@@ -6070,7 +6133,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         : fuelSlipSpecs;
 
       if (updateAssetUsage && usageReading !== null) await client.query("SELECT set_config('aim4price.confirm_usage','on',true)");
-      if (!input.historicalDisposalEntry && !asset.disposed) await client.query(
+      if (!preserveCurrentState && !input.historicalDisposalEntry && !asset.disposed) await client.query(
         `
           update public.asset_register_items
           set

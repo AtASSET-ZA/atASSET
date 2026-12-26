@@ -299,7 +299,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
 
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
-      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={onReport ? undefined : true}>
+      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={onReport && !onHistory ? undefined : true}>
         <div className={choice.modalHeader}>
           <div>
             <h2 id="manage-storage-choice-title">{storage.name}</h2>

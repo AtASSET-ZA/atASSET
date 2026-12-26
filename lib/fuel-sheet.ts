@@ -251,7 +251,6 @@ function parseFill(row: FuelRow, slip: boolean, report: Report) {
   const day = new Date(issueDate + 'T00:00:00Z');
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== issueDate)
     report('date', field('date') ? 'Use DD/MM/YYYY for the date.' : 'Enter a date.');
-  const issueTime = '';
   if (issueDate > new Date(Date.now()+7200000).toISOString().slice(0,10))
     report('date','Choose today or an earlier date.');
   const volume = field('litres').replace(',', '.');
@@ -260,8 +259,8 @@ function parseFill(row: FuelRow, slip: boolean, report: Report) {
   const common = {
     serial,
     issueDate,
-    issueTime: issueTime || null,
-    issueTimeRecorded: !!issueTime,
+    issueTime: null,
+    issueTimeRecorded: false,
     litres: Number(volume),
     choice,
     field,

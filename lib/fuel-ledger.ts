@@ -6572,7 +6572,7 @@ export async function changeStorageMovement(userId:string, tankId:string, input:
     const note = asText(input.note).slice(0,2000);
     const supplier = asText(input.supplier).slice(0,160);
     const total = input.total == null || input.total === '' ? null : normalizeMoneyValue(input.total);
-    if (delivery && !remove && input.total != null && input.total !== '' && (!total || total <= 0)) throw Error('Enter a positive total or leave it blank.');
+    if ((delivery || issue) && !remove && input.total != null && input.total !== '' && (!total || total <= 0)) throw Error('Enter a positive total or leave it blank.');
     const litres = remove ? 0 : measured ? normalizeMeasuredCurrentLitres(input.litres) : normalizePositiveLitres(input.litres);
     if (!remove && !measured && litres <= 0) throw Error('Enter at least 0.001 litres.');
     let id = params[2];
@@ -6655,12 +6655,18 @@ export async function changeStorageMovement(userId:string, tankId:string, input:
             asset_fuel_percent_after=$5,asset_usage_reading=$6,asset_usage_metric=$7,asset_fuel_percent_before=$8 where id=$1`,fields.slice(0,8));
           await client.query(`update asset_scan_events set operator_name=$2,activity_text=$3,work_area_text=$4,location_text=$4,
             fuel_percent=$5,asset_usage_reading=$6::numeric,asset_usage_metric=$7,hours=case when $7 in ('km','hours') then $6::numeric else null end,
-            fuel_litres=$8,note=$9,created_at=$11,issue_date=$10,issue_time=null,issue_time_recorded=false,client_captured_at=$11
+            fuel_litres=$8,note=$9,created_at=case when issue_date=$10 then created_at else $11 end,issue_date=$10,
+            issue_time=case when issue_date=$10 then issue_time end,issue_time_recorded=case when issue_date=$10 then issue_time_recorded else false end,
+            client_captured_at=case when issue_date=$10 then client_captured_at else $11 end
             where fuel_storage_event_id=$1`,[...fields.slice(0,7),...fields.slice(8)]);
         }
-        await client.query(`update fuel_storage_events set litres=$2, note=$3, issue_date=$4,issue_at=$5,created_at=$5,
-          issue_time=null,issue_time_recorded=false,operator_name=case when $6 then $7 else operator_name end,
-          total_amount=case when $6 then $8 else total_amount end where id=$1`,
+        await client.query(`update fuel_storage_events set litres=$2, note=$3, issue_date=$4,
+          issue_at=case when issue_date=$4 then issue_at else $5 end,
+          created_at=case when issue_date=$4 then created_at else $5 end,
+          issue_time=case when issue_date=$4 then issue_time end,
+          issue_time_recorded=case when issue_date=$4 then issue_time_recorded else false end,
+          operator_name=case when $6 then $7 else operator_name end,
+          total_amount=case when $6 or event_type='asset_issue' then $8 else total_amount end where id=$1`,
           [id,measured && old.event_type==='adjustment' ? roundLitres(Math.abs(next-before)) : litres,note,day,at,delivery,supplier,total]);
         if (impacts) await client.query('update fuel_storage_events set storage_level_after_litres=$2, litres=case when $3 then $4 else litres end where id=$1',
           [effect.id,next,!!linked,litres]);

@@ -329,6 +329,9 @@ test('document and late issue dates take precedence over upload dates', () => {
   ]);
   assert.equal(helpers.calculateFuelConsumption(records)[0].average, 10);
   records[1].issueDate = '2026-01-01';
+  // Distinct readings establish the order even if neither entry supplied a time.
+  assert.equal(helpers.calculateFuelConsumption([...records].reverse())[0].average, 10);
+  records[1].assetUsageReading = records[0].assetUsageReading;
   assert.deepEqual(helpers.calculateFuelConsumption(records), []);
 });
 
@@ -384,7 +387,7 @@ test('price warnings compare only earlier completed purchases of the same grade 
 test('review identifies the affected slip and storage fills without inventing missing prices for open intervals', () => {
   const records = consumptionEvents([
     { sourceType: 'fuel_slip', fuelSlipId: 's1', fuelSlipDocumentDate: '2026-08-02', fuelSlipDocumentTime: '' },
-    {}, {assetUsageReading: null}, {totalAmount: 200}, {totalAmount: 0},
+    {assetUsageReading:1000}, {assetUsageReading: null}, {totalAmount: 200}, {totalAmount: 0},
     {assetFuelPercentAfter: 50, totalAmount: null},
   ]);
   const {checks, metrics} = helpers.fuelAssetInsights(records);
@@ -413,7 +416,7 @@ test('review routes distinguish ambiguous times from missing readings for both m
   for (const metric of ['hours', 'km']) {
     const fills = consumptionEvents([
       {sourceType:'fuel_slip', fuelSlipId:'a', fuelSlipDocumentDate:'2026-08-02', fuelSlipDocumentTime:''},
-      {}, {assetUsageReading:null}, {litres:0}, {fuelSlipReviewRequired:true},
+      {assetUsageReading:1000}, {assetUsageReading:null}, {litres:0}, {fuelSlipReviewRequired:true},
       {}, {totalAmount:0},
     ]).map(fill => ({...fill, assetUsageMetric: metric}));
     const {checks} = helpers.fuelAssetInsights(fills);

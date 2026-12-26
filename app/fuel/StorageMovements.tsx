@@ -3,6 +3,7 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import type {storageHistory} from '../../lib/fuel-ledger';
 import {formatFuelSlipDate} from '../../lib/fuel-recording';
+import DateInput from '../../components/DateInput';
 import {RecordingWizard} from './recording-wizard';
 import {RecordingProgress} from './recording-fields';
 import styles from './page.module.css';
@@ -88,6 +89,8 @@ export default function StorageMovements({tank,delivery,focusId,back,close,refre
   const summary=stage==='review'||remove;
   const show=(name:string,value:ReactNode)=><div><dt>{name}</dt><dd>{value}</dd></div>;
   function field(k:keyof typeof draft,label:string,type='text',required=false) {
+    if (k==='date') return <label><span>{label}</span><DateInput aria-label={label} autoSlashes value={draft.date} max={today()}
+      onValueChange={date=>{error('');set({...draft,date});}}/></label>;
     return <label><span>{label}</span><input type={type} value={draft[k]} required={required}
       autoFocus={k==='reading' && row?.assetUsageReading==null} max={type==='date'?today():k==='level'||k==='prior'?100:undefined}
       min={type==='number'? k==='litres'&&!measured?0.001:k==='total'?0.01:0 :undefined}
@@ -97,6 +100,7 @@ export default function StorageMovements({tank,delivery,focusId,back,close,refre
   async function submit() {
     if (busy || stage==='history' || invalid) return;
     if (stage==='form') {
+      if (!draft.date || draft.date>today()) return error('Choose today or an earlier date.');
       if (issue && Number(draft.level)<Number(draft.prior)) return error('Check the fuel levels before and after filling.');
       error('');go('review');return;
     }
@@ -181,12 +185,14 @@ export default function StorageMovements({tank,delivery,focusId,back,close,refre
           {issue && show('Operator',draft.operator)}{issue && show('Activity',draft.activity)}{issue && show('Location',draft.place)}
           {!issue && draft.supplier && show(measured?'Recorded by':'Supplier',draft.supplier)}
           {draft.total && show('Total','R'+Number(draft.total).toFixed(2))}
+          {draft.total && volume>0 && show('Price per litre','R'+(Number(draft.total)/volume).toFixed(2))}
           {draft.note && show('Notes',draft.note)}{proof && show('Document',proof.name)}
         </dl>
       </> : <div className={view.fields}>
         {field('date','Date','date',true)}{field('litres',measured?'Measured level (L)':'Litres','number',true)}
         {issue ? <>
           {field('operator','Operator','text',true)}{field('activity','Activity','text',true)}{field('place','Location','text',true)}
+          {field('total','Fuel value for consumption (R) · optional','number')}
           {field('prior','Before (%)','number',true)}{field('level','After (%)','number',true)}
           {metric(row.assetId)==='both' && <label>Unit<select value={draft.metric} onChange={e=>set({...draft,metric:e.target.value})}><option value="km">km</option><option value="hours">hours</option></select></label>}
           {draft.metric!=='none' && field('reading','Reading ('+draft.metric+') · optional','number')}

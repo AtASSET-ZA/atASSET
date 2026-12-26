@@ -29,22 +29,28 @@ export function duplicateCost(rows: Cost[], draft: Pick<Cost, 'supplierName' | '
 
 type Meter = { id: string; usageReading: number | null; usageMetric: string };
 
-export function readingConflict(rows: Cost[], asset: Meter, date: string, metric: string, reading: number, today: string) {
-  if (!Number.isFinite(reading)) return;
-  if (metric === 'percentage' && reading > 100) return 'Usage exceeds 100%. Check the percentage.';
-  if (!date || (metric !== 'hours' && metric !== 'km')) return;
+export function meterNeighbours(rows: Cost[], assetId: string, date: string, metric: string) {
+  if (!date || (metric !== 'hours' && metric !== 'km')) return {};
   // Same-day events have no reliable order. Compare the nearest dated entries on either side.
   type Reading = { date: string; value: number };
   let before: Reading | undefined;
   let after: Reading | undefined;
   for (const row of rows) {
-    if (row.assetId !== asset.id || row.usageMetric !== metric || row.usageReading == null || !row.invoiceDate) continue;
+    if (row.assetId !== assetId || row.usageMetric !== metric || row.usageReading == null || !Number.isFinite(row.usageReading) || row.usageReading < 0 || !row.invoiceDate) continue;
     const point = { date: row.invoiceDate, value: row.usageReading };
     if (point.date < date && (!before || point.date > before.date ||
       (point.date === before.date && point.value > before.value))) before = point;
     if (point.date > date && (!after || point.date < after.date ||
       (point.date === after.date && point.value < after.value))) after = point;
   }
+  return { before, after };
+}
+
+export function readingConflict(rows: Cost[], asset: Meter, date: string, metric: string, reading: number, today: string) {
+  if (!Number.isFinite(reading)) return;
+  if (metric === 'percentage' && reading > 100) return 'Usage exceeds 100%. Check the percentage.';
+  if (!date || (metric !== 'hours' && metric !== 'km')) return;
+  const { before, after } = meterNeighbours(rows, asset.id, date, metric);
   const units = (n: number) => n.toLocaleString('en-ZA') + ' ' + metric;
   if (before && reading < before.value) return 'This reading is below the earlier reading of ' + units(before.value) + ' on ' + before.date + '.';
   if (after && reading > after.value) return 'This reading exceeds the later reading of ' + units(after.value) + ' on ' + after.date + '.';

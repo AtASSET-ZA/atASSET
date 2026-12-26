@@ -219,7 +219,7 @@ test('expanded cost details show the recorded VAT-inclusive total', () => {
 
 test('ledger filters use inclusive dates, exact normalised supplier and the displayed category', () => {
   const helpers = ast.statements.filter(node=>ts.isFunctionDeclaration(node) &&
-    ['supplierKey','matchesLedgerFilters','invoiceSearchText','ledgerCategory','formatMoney','formatReviewMoney'].includes(node.name?.text))
+    ['supplierKey','matchesLedgerFilters','invoiceSearchText','ledgerCategory','formatMoney','formatReviewMoney','ledgerNumber'].includes(node.name?.text))
     .map(node=>node.getText(ast)).join('\n');
   const api = vm.runInNewContext(ts.transpile(helpers) + '\n({matchesLedgerFilters,invoiceSearchText,formatMoney})',{
     sourceLabel:()=>'',ownerStorageLabel:()=>'',costCategory:key=>key==='service'?{label:'Services',code:'MAIN'}:undefined,
@@ -235,7 +235,8 @@ test('ledger filters use inclusive dates, exact normalised supplier and the disp
   }
   assert.equal(api.matchesLedgerFilters({...item,source:'fuel_slip'},{...filter,category:'fuel'}),true);
   assert.equal(api.matchesLedgerFilters(item,{...filter,source:'automatic'}),false);
-  assert.match(api.formatMoney(15496.25), /496[,.]25$/);
+  assert.equal(api.formatMoney(15496.25), 'R 15 496,25');
+  assert.equal(api.formatMoney(6.5), 'R 6,50');
 });
 
 test('manual cost navigation preserves optional readings and skips unavailable steps both ways', () => {

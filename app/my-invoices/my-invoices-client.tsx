@@ -1,6 +1,6 @@
 'use client';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
-import { duplicateCost, ledgerTotal, readingConflict } from './ledger-checks';
+import { duplicateCost, ledgerTotal, meterNeighbours, readingConflict } from './ledger-checks';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { BudgetChoiceIcon, IconBase, ChevronDownIcon, ManageCostIcon, LinkedAssetIcon, ReportFileIcon } from './LedgerIcons';
@@ -778,9 +778,14 @@ function formatMoneyWithCents(value: number | null | undefined): string {
   return value.toFixed(2);
 }
 
+// Keep South African separators even in embedded browsers that lack en-ZA locale data.
+function ledgerNumber(value: number, cents = false) {
+  const options = cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined;
+  return value.toLocaleString('en-US', options).replace(/,/g, ' ').replace('.', ',');
+}
+
 function formatReviewMoney(value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 'R 0.00';
-  return `R ${value.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return 'R ' + ledgerNumber(typeof value === 'number' && Number.isFinite(value) ? value : 0, true);
 }
 
 // Compare the three entered amounts in cents. Missing figures may be derived on save.
@@ -837,6 +842,12 @@ function formatDate(value: string | null | undefined): string {
     month: 'short',
     year: 'numeric',
   }).format(parsed);
+}
+
+function formatMeterDate(day: string) {
+  const date = new Date(day);
+  const month = date.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+  return `${date.getUTCDate()} ${month} ${date.getUTCFullYear()}`;
 }
 
 function formatDateTime(value: string | null | undefined): string {
@@ -1796,6 +1807,9 @@ export default function MyInvoicesClient({
   const duplicate = useMemo(() => draft.totalIncVat.trim()
     ? duplicateCost(otherCosts, draft, manualCostTotalValue) : undefined,
     [otherCosts, draft.supplierName, draft.invoiceNumber, draft.totalIncVat, manualCostTotalValue]);
+  const previousMeter = useMemo(() => usageStep && selectedAsset && !historicalReading && (!needsHistory || history)
+    ? meterNeighbours(otherCosts, selectedAsset.id, draft.invoiceDate, assetMetric).before : undefined,
+    [usageStep, selectedAsset, historicalReading, needsHistory, history, otherCosts, draft.invoiceDate, assetMetric]);
   const usageWarning = useMemo(() => selectedAsset && draft.usageReading.trim()
     ? readingConflict(otherCosts, selectedAsset, draft.invoiceDate, draft.usageMetric,
       Number(draft.usageReading.replace(/\s/g, '')), new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }))
@@ -1815,7 +1829,7 @@ export default function MyInvoicesClient({
     && (!assetLockedForFlow || dealerMode) && (!dealerMode || Boolean(pickerBusiness));
   const pastExpense = quickLaunchActive && quickLaunchReturnTo.startsWith('/disposed-assets') && selectedAssetId === initialAssetId;
   const formTitle = reviewEdit ? {
-    usage: usageTitle + ' · Optional', invoice: 'Edit invoice details', amounts: 'Edit cost summary', work: 'Edit work details', attachment: 'Edit attachment',
+    usage: usageTitle + ' (Optional)', invoice: 'Edit invoice details', amounts: 'Edit cost summary', work: 'Edit work details', attachment: 'Edit attachment',
   }[reviewEdit.section] : manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
     : pastExpense ? 'Add past expense' : 'Enter cost manually';
   const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 'details');
@@ -1833,7 +1847,24 @@ export default function MyInvoicesClient({
       ? captureUploadError || 'Choose an invoice PDF or photos before continuing.' : '',
   });
   const { className: categoryCue, ...categoryControl } = costGuide.field('category', categoryStyles.card);
-  const { className: totalCue, ...totalControl } = costGuide.field('totalIncVat', fuelStyles.invoiceCurrencyInput);
+  // Keep validation active while the owner types, but show a single correction once they pause or leave the field.
+  type InvoiceAmount = 'subtotalExVat' | 'vatAmount' | 'totalIncVat';
+  const [editingAmount, setEditingAmount] = useState<InvoiceAmount | null>(null);
+  function amountDisplay(key: InvoiceAmount) {
+    const raw = draft[key];
+    const value = Number(raw.replace(/\s/g, '').replace(',', '.'));
+    return {
+      value: editingAmount === key || !raw || !Number.isFinite(value) ? raw :
+        ledgerNumber(value, true),
+      onFocus: () => setEditingAmount(key),
+      onBlur: () => setEditingAmount(null),
+    };
+  }
+  const showCorrection = amountsVisible && discrepancy !== null && !(editingAmount && costGuide.typing);
+  const { className: guidedTotal, ...totalControl } = costGuide.field('totalIncVat', fuelStyles.invoiceCurrencyInput);
+  const totalCue = discrepancy === null ? guidedTotal : fuelStyles.invoiceCurrencyInput +
+    (showCorrection ? ' ' + costReviewStyles.mismatch : '');
+  const correctionId = totalControl['data-fuel-control'] + '-correction';
   const costStep = flow === 'upload' ? captureUploadPage
     : flow === 'review' ? 'edit' : manualCostWizardStep;
   const costUploadOpen = flow === 'upload' && !captureAllowance.blocked;
@@ -2128,6 +2159,7 @@ export default function MyInvoicesClient({
   useEffect(() => {
     // RecordingWizard remounts its scrolling body for each new step.
     costGuide.reset();
+    setEditingAmount(null);
     setInvoiceDateTyped(false);
     if (!formOpen && !costUploadOpen) return;
     const frame = requestAnimationFrame(() => {
@@ -3229,7 +3261,7 @@ export default function MyInvoicesClient({
       const validationError = invoiceTotalError();
       if (validationError) {
         setManualCostWizardStep('details');
-        setManualCostWizardError(validationError);
+        setManualCostWizardError(discrepancy === null ? validationError : '');
         return;
       }
       setManualCostWizardError('');
@@ -5024,7 +5056,7 @@ export default function MyInvoicesClient({
             ? <RecordingProgress index={reviewEdit ? manualSteps.length - 1 : manualIndex} count={manualSteps.length} />
             : <small className={`${fuelStyles.recordingProgress} ${costReviewStyles.source}`}>{captureMethodLabel(draft.source)}</small>}
           question={reviewEdit ? undefined : !manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 'details' ? 'Add the invoice details'
-            : usageStep ? usageTitle + ' · Optional' : manualCostWizardStep === 'work' ? 'Describe the work' : manualCostWizardStep === 'attachment' ? 'Invoice or receipt · Optional' : undefined}
+            : usageStep ? <>{usageTitle} <span className={costReviewStyles.optional}>(Optional)</span></> : manualCostWizardStep === 'work' ? 'Describe the work' : manualCostWizardStep === 'attachment' ? 'Invoice or receipt · Optional' : undefined}
           busy={isSaving}
           onClose={finishModal}
           onSubmit={handleInvoiceFormSubmit}
@@ -5089,7 +5121,7 @@ export default function MyInvoicesClient({
                       <input
                         type="text"
                         inputMode="decimal"
-                        {...costGuide.field('subtotalExVat')} value={draft.subtotalExVat}
+                        {...costGuide.field('subtotalExVat')} {...amountDisplay('subtotalExVat')}
                         onChange={(event) => setDraftField('subtotalExVat', formatInvoiceMoneyInput(event.target.value))}
                         placeholder="0.00"
                       />
@@ -5102,7 +5134,7 @@ export default function MyInvoicesClient({
                       <input
                         type="text"
                         inputMode="decimal"
-                        {...costGuide.field('vatAmount')} value={draft.vatAmount}
+                        {...costGuide.field('vatAmount')} {...amountDisplay('vatAmount')}
                         onChange={(event) => setDraftField('vatAmount', formatInvoiceMoneyInput(event.target.value))}
                         placeholder="0.00"
                       />
@@ -5115,24 +5147,33 @@ export default function MyInvoicesClient({
                       <input
                         {...totalControl}
                         aria-required="true"
+                        aria-invalid={discrepancy === null ? totalControl['aria-invalid'] : showCorrection}
+                        aria-describedby={discrepancy === null ? totalControl['aria-describedby'] : showCorrection ? correctionId : undefined}
                         type="text"
                         inputMode="decimal"
-                        value={draft.totalIncVat}
+                        {...amountDisplay('totalIncVat')}
                         onChange={(event) => setDraftField('totalIncVat', formatInvoiceMoneyInput(event.target.value))}
                         placeholder="Required"
                       />
                     </div>
-                    {costGuide.hint('totalIncVat')}
+                    {discrepancy === null && costGuide.hint('totalIncVat')}
                   </label>
                 </>}
               </div>
               {costWarnings}
-              {amountsVisible && discrepancy !== null && (
-                <div className={costReviewStyles.warning} role="status">
-                  <button type="button" className={styles.secondaryButtonSmall} disabled={isSaving}
-                    onClick={() => setDraftField('totalIncVat', formatInvoiceMoneyInput(discrepancy.toFixed(2)))}>
-                    Use calculated total {formatReviewMoney(discrepancy)}
-                  </button>
+              {showCorrection && (
+                <div className={costReviewStyles.correction}>
+                  <IconBase aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 4h.01" /></IconBase>
+                  <div role="status" id={correctionId}>
+                    <strong>Total doesn’t match</strong>
+                    <span>{formatReviewMoney(manualCostSubtotalValue)} + {formatReviewMoney(manualCostVatValue)} VAT = {formatReviewMoney(discrepancy)}</span>
+                  </div>
+                  {manualCostWizardOpen && discrepancy === 0 ? <span>Enter a positive total.</span> : (
+                    <button type="button" disabled={isSaving} onClick={() => {
+                      setDraftField('totalIncVat', formatInvoiceMoneyInput(discrepancy.toFixed(2)));
+                      costFormRef.current?.querySelector<HTMLInputElement>('[data-fuel-control="' + totalControl['data-fuel-control'] + '"]')?.focus();
+                    }}>Use {formatReviewMoney(discrepancy)}</button>
+                  )}
                 </div>
               )}
               {reviewEdit?.section === 'invoice' && <div className={costReviewStyles.editCategory}>{costCategoryControl}</div>}
@@ -5153,11 +5194,24 @@ export default function MyInvoicesClient({
                 ) : assetMetric !== 'none' ? (
                   <label>
                     <span className={fuelStyles.fuelEntryLabel}>{usageLabels[assetMetric]}</span>
-                    <input type="text" inputMode="numeric" {...costGuide.field('usageReading')} value={draft.usageReading}
-                      onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
-                      placeholder="Optional" />
+                    <span className={`${fuelStyles.fuelEntryInput} ${costReviewStyles.meter}`}>
+                      <CostDetailIcon kind={assetMetric === 'percentage' ? 'percent' : 'usage'} />
+                      <input type="text" inputMode="numeric" {...costGuide.field('usageReading')} value={draft.usageReading}
+                        onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
+                        placeholder={assetMetric === 'percentage' ? 'Enter percentage' : 'Enter meter reading'} />
+                      <span aria-hidden="true">{assetMetric === 'percentage' ? '%' : assetMetric}</span>
+                    </span>
                   </label>
                 ) : <span>Reading removed.</span>}
+                {usageStep && !historicalReading && !sharedFlow && (assetMetric === 'hours' || assetMetric === 'km') && (
+                  <div className={costReviewStyles.previous} aria-live="polite">
+                    <span>Previous reading</span>
+                    {previousMeter ? <>
+                      <strong>{ledgerNumber(previousMeter.value)} {assetMetric}</strong>
+                      <time dateTime={previousMeter.date}>{formatMeterDate(previousMeter.date)}</time>
+                    </> : <span>{needsHistory && !history ? 'Reading unavailable' : 'No earlier ledger reading'}</span>}
+                  </div>
+                )}
               </div>
               {usageStep && usageWarning && <div className={costReviewStyles.warning} role="status">{usageWarning}</div>}
             </section>

@@ -122,3 +122,71 @@
   width: min(100%, 28rem);
 }
 .rows dd .edit { margin-inline-start: .5rem; }
+
+.optional { font-size: .8em; font-weight: 650; color: var(--app-text, #486359); }
+.usageField.usageField {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) !important;
+  gap: 1.5rem;
+  align-items: center;
+}
+.meter.meter input { padding-inline-end: 5rem !important; }
+.meter > span {
+  position: absolute;
+  inset-inline-end: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--app-text, #38584c);
+  font-weight: 600;
+  pointer-events: none;
+}
+.previous {
+  display: grid;
+  gap: .25rem;
+  padding-inline-start: 1.5rem;
+  border-inline-start: 1px solid var(--app-line, #cbdad3);
+  color: var(--app-text, #163e32);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.previous strong { font-size: 1.4rem; }
+.previous time, .previous span + span { font-size: .95rem; font-weight: 600; }
+.mismatch.mismatch {
+  outline: 2px solid var(--app-danger, #c1273a) !important;
+  outline-offset: 0;
+  box-shadow: none !important;
+}
+.correction {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding: .875rem 1.125rem;
+  border: 1px solid var(--app-danger-line, #efabb4);
+  border-radius: 1rem;
+  background: var(--app-danger-soft, #fff3f4);
+  color: var(--app-danger, #a51e2c);
+  line-height: 1.4;
+  font-weight: 650;
+}
+.correction > svg { width: 1.6rem; height: 1.6rem; flex: none; }
+.correction > div { display: grid; flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.correction > div span { color: var(--app-text, #263b34); font-weight: 600; }
+.correction button {
+  border: 1px solid var(--app-accent, #136448);
+  border-radius: .85rem;
+  padding: .625rem 1.25rem;
+  min-height: 3rem;
+  background: var(--app-surface, white);
+  color: var(--app-accent, #10543b);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.correction button:hover { background: var(--app-surface-soft, #eaf6ef); }
+@container fuelWizard (max-width: 40rem) {
+  .usageField.usageField { grid-template-columns: minmax(0, 1fr) !important; gap: 1rem; }
+  .previous { border-inline-start: 0; padding-inline-start: 0; }
+  .correction { gap: .625rem; }
+  .correction button { width: 100%; }
+}

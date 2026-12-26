@@ -148,10 +148,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.ok(await page.evaluate(()=>['Edit','Record service'].every(text=>[...document.querySelectorAll('button')].some(b=>b.textContent===text))));
  await page.keyboard.press('Escape');
  await page.waitForSelector('[data-manage-action=viewParts]',{timeout:4000});
- await page.click('[data-manage-action=viewParts]');await page.waitForSelector('[aria-label="Edit Oil filter"]');
- assert.match(await page.$eval('table[aria-label="Saved parts"]',e=>e.innerText),/Added by Dealer or supplier · Test Workshop/);
+ await page.click('[data-manage-action=viewParts]');await page.waitForSelector('[aria-label="Actions for Oil filter"]');
+ assert.equal(await page.$eval('table[aria-label="Saved parts"] tbody td:nth-child(5)',e=>e.innerText),'Test Workshop');
+ await page.click('button[aria-label="Actions for Oil filter"]');
  await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
- await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Primary filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('[aria-label="Delete Primary filter"]');
+ await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Primary filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('[aria-label="Actions for Primary filter"]');
+ await page.click('button[aria-label="Actions for Primary filter"]');
  await page.click('button[aria-label="Delete Primary filter"]');await click('Delete');await page.waitForFunction(()=>document.body.textContent.includes('Add single part'));
  await page.click('[aria-label="Add single part"]');
  await page.waitForFunction(()=>document.body.textContent.includes('Oil filter'));

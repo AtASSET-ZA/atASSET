@@ -2887,6 +2887,8 @@ export default function FuelClient({
   }
 
   function openReportModal() {
+    const tank = historyPage && storages.find(item=>item.id===historyTank);
+    if (tank) return openStorageReport(tank);
     if (!desktop.allow('exportFuel')) return;
     setReportStorage(null);
 
@@ -4478,7 +4480,7 @@ export default function FuelClient({
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topAddButton}`}
-                      onClick={historyPage ? () => recordMovement('fuel-batch') : isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}
+                      disabled={historyPage && isLoading} onClick={historyPage ? () => recordMovement('fuel-batch') : isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}
                      data-tooltip={historyPage ? 'Record fuel issued from a storage tank.' : isSlipsPage ? 'Add a fuel receipt and link it to an asset.' : 'Add a storage tank to track fuel levels and movements.'} data-tooltip-style="description">
                       <PlusIcon className={styles.buttonIcon} />
                       <span>{historyPage ? 'Record Fuel Use' : isSlipsPage ? 'Add Fuel Slip' : 'Add Storage Tank'}</span>
@@ -4492,7 +4494,7 @@ export default function FuelClient({
                   </button>}
                   {historyPage ? <button type="button"
                     className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topExclusionsButton}`}
-                    onClick={()=>recordMovement('storage-delivery')}>
+                    disabled={isLoading} onClick={()=>recordMovement('storage-delivery')}>
                     <IconBase className={styles.buttonIcon}><path d="M2 17V5h13v12H8m7-9h4l3 5v4h-1M2 17h2m11 0h2"/><circle cx="6" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></IconBase>
                     <span>Record Delivery</span>
                   </button> :
@@ -4544,7 +4546,7 @@ export default function FuelClient({
               onRetract={retractCaptureRequest}
             />}
 
-            {historyPage ? <StorageHistory tanks={storages} tankId={historyTank} chooseTank={chooseHistoryTank}
+            {historyPage ? isLoading ? <p role="status">Loading fuel history…</p> : <StorageHistory tanks={storages} tankId={historyTank} chooseTank={chooseHistoryTank}
               focusId={storageFillId || ''} refresh={()=>void loadLedger({silent:true})}
               icons={{search:<SearchIcon className={styles.searchIcon}/>,filter:<FilterIcon className={styles.buttonIcon}/>,manage:<SlipManageIcon/>}}
               metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'}
@@ -4698,7 +4700,7 @@ export default function FuelClient({
 
         <nav className={styles.mobileQuickActions} aria-label="Fuel quick actions">
           {(
-            <button type="button" className={styles.mobileQuickButton} onClick={historyPage ? () => recordMovement('fuel-batch') : isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}>
+            <button type="button" className={styles.mobileQuickButton} disabled={historyPage && isLoading} onClick={historyPage ? () => recordMovement('fuel-batch') : isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}>
               <PlusIcon className={styles.buttonIcon} />
               <span>Add</span>
             </button>
@@ -4778,7 +4780,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
-          onDone={assetScan?.saved ?? (scan ? exitFuelFlow : dismissModal)}
+          onDone={assetScan?.saved ?? (scan || historyPage ? exitFuelFlow : dismissModal)}
           onLedgerUpdated={applyLedgerData}
           onReconcile={() => openReconcileBalance(selectedStorage)}
         />
@@ -4792,7 +4794,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
-          onDone={scan ? exitFuelFlow : dismissModal}
+          onDone={scan || historyPage ? exitFuelFlow : dismissModal}
           onLedgerUpdated={(data: MissingFuelLedgerPayload) => {
             applyLedgerData(data);
             setNotice({ tone: 'success', message: 'Tank balance reconciled.' });

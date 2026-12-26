@@ -359,9 +359,6 @@ export default function DealerMaintenanceScheduleModal({
           <div className={styles.maintenanceChoiceBody}>
             <div className={styles.emptyState}>{error || 'Loading…'}</div>
           </div>
-          <footer className={styles.modalFooter}>
-            <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss}>Cancel</button>
-          </footer>
         </section>
       </div>
     );
@@ -410,7 +407,6 @@ export default function DealerMaintenanceScheduleModal({
           />
           <footer className={styles.modalFooter}>
             <button className={styles.secondaryButton} type="button" onClick={() => setStep('maintenance-type')}>Back</button>
-            <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss}>Cancel</button>
           </footer>
         </section>
       </div>
@@ -473,7 +469,6 @@ export default function DealerMaintenanceScheduleModal({
         </div>
         <footer className={styles.modalFooter}>
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
-          <button className={maintenanceStyles.cancelAction} type="button" onClick={dismiss} disabled={saving}>Cancel</button>
           {!(offerPin && scheduleStep === 5) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
             if (!validation.validate(event.currentTarget.closest('section'))) return;
             setError('');

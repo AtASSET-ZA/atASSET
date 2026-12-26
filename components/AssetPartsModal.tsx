@@ -156,9 +156,8 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     else onClose();
   }
   const footer = data && <footer className={checklistStyles.footer}>
-    {management ? <><button type="button" disabled={busy} onClick={goBack}>Cancel</button><button type="submit" form={`${id}-manage`} className={management.deleting ? checklistStyles.danger : undefined} data-primary-action disabled={busy}>{busy ? 'Saving…' : management.deleting ? 'Delete' : 'Save changes'}</button></> : adding && data.canAdd ? <>
+    {management ? <><button type="submit" form={`${id}-manage`} className={management.deleting ? checklistStyles.danger : undefined} data-primary-action disabled={busy}>{busy ? 'Saving…' : management.deleting ? 'Delete' : 'Save changes'}</button></> : adding && data.canAdd ? <>
       <button type="button" className={styles.back} disabled={busy} onClick={goBack}>Back</button>
-      <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
       {step === 2 && <button type="button" disabled={busy} onClick={() => void save(true)}>Save &amp; add another</button>}
       {step > 0 && <button type="submit" form={`${id}-form`} data-primary-action disabled={busy || !draft}>{busy ? 'Saving…' : step === 2 ? 'Save part' : 'Next'}</button>}
     </> : <>

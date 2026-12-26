@@ -67,6 +67,7 @@ export async function emailStatus(r:AssetMaintenanceRecord,viewer:string,showUsa
     && (!external||!account||await maintenanceEmailsAllowed(account.id,r.assetId,'maintenance',r.id));
   const pending=allowed && !failed && !last && r.status==='upcoming' &&
     (r.computedStatus==='due_soon'||r.computedStatus==='due'||r.computedStatus==='overdue');
-  return {recipient,last,failed,pending,next:!allowed?'Paused or disabled':failed?'Check delivery before relying on this reminder':
+  const overnight=pending && !rollout.test && (new Date().getUTCHours()+2)%24<7;
+  return {recipient,last,failed,pending,next:overnight?'Reminders resume at 07:00 SAST':!allowed?'Paused or disabled':failed?'Check delivery before relying on this reminder':
     nextReminder(r,sent.map(d=>d.event_key.split(':')[2]),showUsage)};
 }

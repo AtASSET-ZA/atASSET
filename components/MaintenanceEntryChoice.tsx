@@ -4,7 +4,6 @@ import type { MaintenanceSource } from '../lib/maintenance-client-picker';
 import WholeRowGrid from './WholeRowGrid';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
-import maintenanceStyles from './MaintenanceDialog.module.css';
 import tone from './AssetChoiceTone.module.css';
 import styles from '../app/maintenance/page.module.css';
 import CostDetailIcon from './CostDetailIcon';
@@ -27,7 +26,7 @@ type Props = {
 } & ({
   step: 'review';
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
   choices: ReviewChoice[];
   busy: boolean;
   footer?: ReactNode;
@@ -97,8 +96,7 @@ export default function MaintenanceEntryChoice(props: Props) {
   const current = viewing && existing?.(viewing);
   if (current) return <MaintenanceEntryChoice step="review" busy={false} title={'Scheduled '+viewing}
     assetTitle={props.assetTitle} assetDetails={props.assetDetails} onClose={close}
-    footer={<><button type="button" className={styles.secondaryButton} onClick={()=>{setTransitioning(false);setViewing(undefined)}}>Back</button>
-      <button type="button" className={maintenanceStyles.cancelAction} onClick={close}>Cancel</button></>}
+    footer={<button type="button" className={styles.secondaryButton} onClick={()=>{setTransitioning(false);setViewing(undefined)}}>Back</button>}
     choices={[
       ...(current.review ? [{tone:'blue' as const,label:'Review schedule',description:'Review missed intervals before recording work.',icon:<CostDetailIcon kind="calendarPlus"/>,onClick:current.review}] : []),
       ...(current.complete ? [{tone:'green' as const,label:'Record completed work',description:'Complete this scheduled '+viewing+'.',icon:<CostDetailIcon kind="clipboardCheck"/>,onClick:current.complete}] : []),
@@ -137,12 +135,9 @@ export default function MaintenanceEntryChoice(props: Props) {
           <strong>{choice.label}</strong><small>{choice.description}</small>
         </button>)}
       </WholeRowGrid></div>
-      <footer className={styles.modalFooter}>
-        {review?.footer ?? <>
-        {props.onBack && <button className={styles.secondaryButton} type="button" disabled={transitioning} onClick={() => transitionTo(props.onBack)}>Back</button>}
-        <button className={maintenanceStyles.cancelAction} type="button" onClick={close}>Cancel</button>
-        </>}
-      </footer>
+      {(review?.footer || props.onBack) && <footer className={styles.modalFooter}>
+        {review?.footer ?? <button className={styles.secondaryButton} type="button" disabled={transitioning} onClick={() => transitionTo(props.onBack)}>Back</button>}
+      </footer>}
     </section>
   </div>;
 }

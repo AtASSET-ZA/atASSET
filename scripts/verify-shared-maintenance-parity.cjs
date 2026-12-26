@@ -156,7 +156,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Engine filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('button[aria-label="Actions for Engine filter"]');
  await page.setViewport({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Shared parts fit mobile');await page.screenshot({path:'/tmp/shared-parts-icons-mobile.png'});
  await page.click('button[aria-label="Actions for Engine filter"]');await page.click('button[aria-label="Delete Engine filter"]');await click('Delete');await page.waitForFunction(()=>!document.body.textContent.includes('Engine filter'));
- await click('Cancel');await page.click('button[aria-label="Back to maintenance"]');await page.waitForSelector('[data-manage-action=viewParts]');
+ await page.click('button[aria-label="Back to previous step"]');await page.click('button[aria-label="Back to maintenance"]');await page.waitForSelector('[data-manage-action=viewParts]');
  // Manage stays mounted but hidden while a child dialog is open. Wait for
  // React's onDialogChange effect to restore it before checking visible dialogs.
  await page.keyboard.press('Escape');
@@ -213,7 +213,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // The card footer must work with a keyboard or touch and never turn a skip into a completion.
  await page.evaluate(()=>{
    window.events=[];
-   window.drawSchedule=(maintenanceType,warning,overrides={},owner=true)=>fixtureRoot.render(React.createElement('article',
+   window.drawSchedule=(maintenanceType,warning,overrides={},owner=true)=>ReactDOM.flushSync(()=>fixtureRoot.render(React.createElement('article',
     {style:{padding:'1.3rem 1.38rem',background:'white',borderRadius:'1.58rem',margin:'12px'}},
     React.createElement('h2',{},'2022 John Deere 6135B'),
     React.createElement(require('components/MaintenanceScheduleFooter').default,{
@@ -223,12 +223,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
       dueUsage:2850,currentUsage:5000,readingWarning:warning,...overrides},
      onBatch:async batch=>events.push(batch),onComplete:()=>events.push('complete'),
      onReading:owner ? async()=>{events.push('reading');window.drawSchedule(maintenanceType,undefined,{currentUsage:5250});} : undefined,onAdvance:async plan=>events.push(plan)
-    })));
+    }))));
  });
  const choiceStyles=()=>page.$eval('[role=dialog]',dialog=>{
    const card='button[data-tone=blue]';
    const nodes=[dialog,...['section','header','h2','header p','header button',card,
-     card+' > span',card+' svg',card+' strong',card+' small','footer','footer button:last-child'
+     card+' > span',card+' svg',card+' strong',card+' small'
    ].map(selector=>dialog.querySelector(selector))];
    return nodes.map(node=>{
      const css=getComputedStyle(node);
@@ -242,13 +242,20 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      step:'timing',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onDone:()=>{},onUpcoming:()=>{},onBack:()=>{}
    })));
    await page.waitForSelector('[role=dialog] button[data-tone]:first-child');
+   await page.mouse.move(0,0);
    const reference=await choiceStyles();
    const referenceWidth=await page.$eval('[role=dialog] section',el=>el.offsetWidth);
    await page.evaluate(work=>{
-     fixtureRoot.render(React.createElement(require('components/MaintenanceTriggerChoices').default,{
+     fixtureRoot.render(React.createElement('section',{className:require('app/maintenance/page.module.css').schedulingDialog},React.createElement(require('components/MaintenanceTriggerChoices').default,{
        maintenanceType:work,usageMetric:'percentage',onChoose:(type,combined)=>events.push([type,combined])
-     }));
+     })));
    },work);
+   await page.waitForSelector('button[data-tone=purple]');
+   if(width>1000){
+     const tops=await page.$$eval('button[data-tone] > span',icons=>icons.map(i=>i.getBoundingClientRect().top));
+     assert.equal(tops.length,3);
+     assert.ok(Math.max(...tops)-Math.min(...tops)<1,'All three trigger icons align');
+   }
    await click('Date & usage');
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),[['usage',true]]);
    await page.evaluate(work=>{
@@ -308,12 +315,13 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForFunction(()=>document.body.innerText.includes('Ask the owner to confirm current usage before'));
    assert.equal(await page.$('[role=dialog] input'),null);
    await click('Back');
-   await click('Cancel');
+   await page.click('[aria-label="Close maintenance"]');
    await page.evaluate(work=>drawSchedule(work,'Last reading date unknown.'),work);
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
    const dialogWidth=await page.$eval('[role=dialog] section',el=>el.offsetWidth);
    assert.equal(dialogWidth,referenceWidth);
+   await page.mouse.move(0,0);
    assert.deepEqual(await choiceStyles(),reference);
    await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
    await page.waitForSelector('input[type=number]');
@@ -323,12 +331,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForFunction(()=>document.body.innerText.includes('5 500 hours'));
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),['reading']);
    await click('Back');
-   await click('Cancel');
+   await page.click('[aria-label="Close maintenance"]');
    await page.evaluate(work=>drawSchedule(work),work);
    await page.waitForSelector('[data-kind=intervals]');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('[data-kind=intervals] button'),b=>b.textContent)),['Review schedule']);
-   assert.ok(await page.evaluate(work=>document.body.innerText.includes('9 scheduled '+work+'s have passed'),work));
+   await page.waitForFunction(work=>document.body.innerText.includes('9 scheduled '+work+'s have passed'),{},work);
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
    const dialog=await page.$eval('[role=dialog]',el=>el.innerText);
@@ -389,7 +397,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    };
    await footerButton('Back');
    await page.waitForSelector('[role=dialog] button[data-tone=red]:enabled');
-   await footerButton('Cancel');
+   await page.click('[aria-label="Close maintenance"]');
    await page.waitForSelector('[role=dialog]',{hidden:true});
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),['complete']);
    await click('Review schedule');
@@ -426,7 +434,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await click('It wasn’t serviced');
  await page.waitForFunction(()=>document.body.innerText.includes('Next service due'));
  await click('Back');
- await click('Cancel');
+ await page.click('[aria-label="Close maintenance"]');
  assert.deepEqual(await page.evaluate(()=>events.splice(0)),[]);
  await page.waitForSelector('[role=dialog]',{hidden:true});
  for(const [metric,reading,due,interval,expected] of [
@@ -444,7 +452,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    if(metric==='km')assert.match(outputs[1],/^\d{1,2} [A-Za-z]+ \d{4}$/);
    assert.ok(await page.$eval('[role=dialog] section',el=>el.scrollWidth<=el.clientWidth));
    await click('Back');
-   await click('Cancel');
+   await page.click('[aria-label="Close maintenance"]');
    await page.waitForSelector('[role=dialog]',{hidden:true});
  }
  // Compare rendered pixels, since offsetWidth ignores an ancestor's zoom.
@@ -474,7 +482,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click('Review schedule');
    await page.waitForSelector('[role=dialog] button[data-tone]:first-child');
    assert.deepEqual(await dimensions(),scaled,work+' review follows website zoom');
-   await click('Cancel');
+   await page.$eval('[aria-label="Close maintenance"]',button=>button.click());
+   await page.waitForSelector('[role=dialog]',{hidden:true});
  }
  console.log('PASS service and checkup banners, previews, completion, cancellation and explicit review');
  console.log('PASS shared maintenance grouping, owner typography, parts editing/deletion and back navigation');

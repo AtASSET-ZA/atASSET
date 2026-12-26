@@ -24,11 +24,11 @@ export const pageHelp = {
     title: "Maintenance Tracking",
     purpose: "Help dealers and suppliers stay on top of service work for equipment their clients have shared.",
     actions: [
-      "Use Needs attention for work that is due, overdue or driven by usage.",
+      "Use Due or reading needed for upcoming deadlines, overdue work and missing readings.",
       "Find equipment in Tracked equipment or review completed work in Done.",
-      "Open View maintenance to see schedules and record permitted updates.",
+      "Open View details to see the schedule and available actions.",
     ],
-    start: "Start with Needs attention and open the item you want to follow up.",
+    start: "Open Action required for work due now, missing readings, problems and requests awaiting a decision.",
   },
   dealerRegisterChoice: {
     title: "Business Asset Registers",

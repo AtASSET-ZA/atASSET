@@ -23,6 +23,7 @@ export default async function DealerMaintenancePage({ searchParams }: { searchPa
     getAccountProfile({ id: session.user.id, name: session.user.name, email: session.user.email }),
     listInitialDealerTrackedAssets({
       dealerUserId: session.user.id,
+      dealerEmail: session.user.email,
       limit: INITIAL_MAINTENANCE_BATCH_SIZE,
       openAccessId: initialOpenAccessId,
     }),

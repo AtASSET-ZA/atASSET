@@ -83,8 +83,10 @@ test('Dealer lead actions and report flow match the Owner experience', async () 
     assert.doesNotMatch(reportSource, /Choose PDF or Excel/);
     assert.match(reportSource, /Report timeline/);
     assert.match(reportSource, />\s*Back\s*</);
-    assert.match(reportSource, />\s*Cancel\s*</);
   }
+  assert.match(costReport, />\s*Cancel\s*</);
+  assert.doesNotMatch(maintenanceReport, />\s*Cancel\s*</);
+  assert.match(maintenanceReport, /onClick=\{dismiss\} aria-label="Close maintenance report"/);
 });
 
 test('lead logos are served lazily through an authenticated route', async () => {

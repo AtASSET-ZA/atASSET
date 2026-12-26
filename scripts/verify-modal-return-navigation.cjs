@@ -56,8 +56,8 @@ async function main(){
     await clickText('Specific asset');
     await clickText('Test asset');
     await clickText('Next');
-    await page.click('[aria-label="Close download"]');
-    assert.match(await page.$eval('h2',el=>el.textContent),/timeline/i,'Close returns from format to timeline');
+    await clickText("Back");
+    assert.match(await page.$eval('h2',el=>el.textContent),/timeline/i,'Back returns from format to timeline');
     await clickText('Cancel');
     assert.ok(await page.$('input[aria-label="Search saved assets"]'),'Cancel returns to asset selection');
     await page.type('input[aria-label="Search saved assets"]','Test');
@@ -69,20 +69,21 @@ async function main(){
     assert.match(await page.$eval('body',el=>el.textContent),/Dialog closed/);
     console.log('PASS report Close, Cancel, Escape and retained selection');
 
-    await visit('schedule');await clickText('Service or repair');await clickText('By date');
-    await page.waitForSelector('textarea');await page.type('textarea','Keep my service instructions');
+    await visit('schedule');await clickText('Service or repair');await clickText('By usage');
+    const dueUsage='input[aria-label="Due usage"]';
+    await page.waitForSelector(dueUsage);
+    await page.click(dueUsage,{clickCount:3});
+    await page.type(dueUsage,'150000');
+    await clickText('Back');
+    await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
+    await clickText('By usage');
+    assert.equal(await page.$eval(dueUsage,el=>el.value),'150000','Schedule draft survives Back');
     await page.click('[aria-label="Close maintenance form"]');
-    await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
-    await clickText('By date');
-    assert.equal(await page.$eval('textarea',el=>el.value),'Keep my service instructions','Schedule draft survives Close');
-    await clickText('Cancel');
-    await page.waitForSelector('[aria-label="Close maintenance trigger selection"]');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(el=>el.textContent==='Service or repair'));
-    console.log('PASS maintenance Close, Cancel, Escape and retained draft');
+    await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
+    console.log('PASS maintenance Close and draft retained on Back');
 
-    await visit('leads');
-    await clickText('Open');
+    await visit('lead-detail');
+    await page.waitForSelector('[data-shared-register-card]');
     await clickText('Manage');
     await clickText('Reports');
     await page.waitForSelector('[aria-label="Close PDF reports"]');

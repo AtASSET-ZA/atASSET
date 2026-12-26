@@ -410,7 +410,8 @@ function maintenanceCardValue(record: MaintenanceRecord): string {
 function maintenanceCardCaption(record: MaintenanceRecord): string {
   if(record.calendarLimit && record.status!=='done')return 'Whichever comes first';
   if (record.status !== 'done') return (record.triggerType === 'date' ? 'Scheduled date' : 'Scheduled usage');
-  return record.triggerType === 'date' ? 'Completed On' : 'Completed At';
+  if (record.triggerType === 'date') return 'Completed on';
+  return record.completedAtIso ? 'Completed on ' + dateOnly(record.completedAtIso) : 'Usage at completion';
 }
 
 function maintenanceTimingLabel(record: MaintenanceRecord): string {
@@ -1467,6 +1468,7 @@ export default function MaintenanceClient({
                         <dl className={styles.ledgerDetailGroup}>
                           <div><dt><CostDetailIcon kind="asset" />Asset</dt><dd>{cleanMaintenanceAssetTitle(record.assetTitle)}<span className={styles.ledgerAssetMeta}>{record.assetMeta}</span></dd></div>
                           <div><dt><CostDetailIcon kind="document" />Family</dt><dd>{maintenanceLabel(record.assetCategoryLabel) || titleCase(record.assetKind || 'asset')}</dd></div>
+                          {expanded && canComplete && !desktop.workspace && <MaintenanceEmailStatus key={record.id} id={record.id}/>}
                         </dl>
                         <dl className={styles.ledgerDetailGroup}>
                           <div><dt><CostDetailIcon kind="maintenance" />Work</dt><dd>{maintenanceDisplayTitle(record)}</dd></div>
@@ -1488,7 +1490,6 @@ export default function MaintenanceClient({
                       </div>
                       {record.notes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Notes</h4><p>{record.notes}</p></div> : null}
                       {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><MaintenanceCompletionFields notes={record.completedNotes} completedBy={record.completedBy}/></div> : null}
-                      {expanded && canComplete && !desktop.workspace && <MaintenanceEmailStatus key={record.id} id={record.id}/>}
                       <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
                     {basis && record.measuredDueDate && <div className={styles.seasonalForecast}>
@@ -1620,9 +1621,6 @@ export default function MaintenanceClient({
                 <div className={styles.emptyState}>No saved assets found.</div>
               )}
             </div>
-            <footer className={styles.modalFooter} data-asset-choice-footer="true">
-              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal}>Cancel</button>
-            </footer>
           </section>
         </div>
       ) : null}
@@ -1696,7 +1694,6 @@ export default function MaintenanceClient({
             />
             <footer className={styles.modalFooter}>
               <button className={styles.secondaryButton} type="button" onClick={() => setModalMode('maintenance-type')}>Back</button>
-              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal}>Cancel</button>
             </footer>
           </section>
         </div>
@@ -1762,7 +1759,6 @@ export default function MaintenanceClient({
             </div>
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else setModalMode('trigger-type'); }}>Back</button> : null}
-              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={isSaving}>Cancel</button>
               {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && choosingManager)} onClick={(event) => {
                 if (slide === 'Dealer' && !draft.routing?.dealerId) {
                   setNotice({type:'error', text:'Choose a dealer or supplier to continue.'});
@@ -1838,7 +1834,6 @@ export default function MaintenanceClient({
               {notice?.type === 'error' && <MaintenanceFeedback selector={quickReadingError(recordPendingQuickClear) ? 'input[type=number]' : undefined}>{notice.text}</MaintenanceFeedback>}
             </div>
             <footer className={styles.modalFooter}>
-              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal} disabled={busyCompleteId === recordPendingQuickClear.id}>Cancel</button>
               <button
                 className={dialogStyles.primaryAction}
                 type="button"
@@ -1900,7 +1895,6 @@ export default function MaintenanceClient({
               </div>
             </div>
             <footer className={styles.modalFooter}>
-              <button className={dialogStyles.cancelAction} type="button" onClick={closeModal}>Cancel</button>
               <button className={styles.deleteConfirmButton} type="button" onClick={() => void deleteRecord()} disabled={deletingRecordId === recordPendingDelete.id}>
                 {deletingRecordId === recordPendingDelete.id ? 'Deleting...' : 'Delete record'}
               </button>

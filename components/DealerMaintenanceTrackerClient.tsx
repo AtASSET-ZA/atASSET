@@ -119,8 +119,8 @@ type TrackerMaintenanceCard = DealerMaintenanceTrackedAsset & {
 const statusOptions: Option[] = [
   { value: 'all', label: 'All tracked assets' },
   {value:'overdue',label:'Overdue'},
-  {value:'waiting',label:'Awaiting attention'},
-  { value: 'attention', label: 'Needs attention' },
+  {value:'waiting',label:'Action required'},
+  { value: 'attention', label: 'Due or reading needed' },
   { value: 'upcoming', label: 'Upcoming / tracking' },
   { value: 'open', label: 'All open jobs' },
   { value: 'done', label: 'Done' },
@@ -1415,7 +1415,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
             }}>{week===null?'Weekly workload':'All dates'}</button>
             {(['overdue','waiting'] as const).map(key=><button type="button" key={key} className={owner.secondaryButtonSmall}
               aria-pressed={statusFilter===key} onClick={()=>{setWeek(null);setStatusFilter(statusFilter===key?'all':key)}}>
-              {key==='overdue'?'Overdue':'Awaiting attention'} ({workload.filter(card=>matchesStatus(card,key)).length})</button>)}
+              {key==='overdue'?'Overdue':'Action required'} ({workload.filter(card=>matchesStatus(card,key)).length})</button>)}
             {[0,1].map(offset=>{
               const [from,to]=weekRange(offset);
               const count=workload.filter(c=>{const day=plannedDay(c.nextMaintenance);return c.status!=='done' && day && day>=from && day<=to}).length;
@@ -1544,6 +1544,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       <dl className={owner.ledgerDetailGroup}>
                         <div><dt>Customer</dt><dd>{asset.ownerName}</dd></div>
                         <div><dt>Work</dt><dd>{record?.title || asset.statusLabel}</dd></div>
+                        {record && !isCompletedCard && <MaintenanceEmailStatus workshop key={record.id} id={record.id}/>}
                       </dl>
                       {isCompletedCard && record ? <>
                         <MaintenanceCompletionFields notes={record.completedNotes||record.notes||''} completedBy={record.completedBy}/>
@@ -1564,9 +1565,8 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                     </div>
                     <div className={owner.rowActions}>
                       <button type="button" aria-label="View maintenance history" className={owner.secondaryButtonSmall} onClick={() => void toggleMaintenance(asset)} disabled={isHistoryChecking}>History</button>
-                      <button type="button" className={owner.secondaryButtonSmall} onClick={() => setDeleteTrackingTarget(asset)}>Stop tracking</button>
+                      {!asset.sharedLink && <button type="button" className={owner.secondaryButtonSmall} onClick={() => setDeleteTrackingTarget(asset)}>Stop tracking</button>}
                     </div>
-                    {record && !isCompletedCard && <MaintenanceEmailStatus workshop key={record.id} id={record.id}/>}
                     {record && <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>}
                   </section>}
                   {footer}
@@ -1835,9 +1835,6 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               </div>
 
               <div className={`${assetStyles.deleteConfirmActions} ${workspaceStyles.modalFooter} ${leadStyles.leadDeleteActions}`}>
-                <button type="button" className={assetStyles.secondaryButton} onClick={closeDeleteTrackingModal} disabled={isDeletingTracking}>
-                  Cancel
-                </button>
                 <button
                   type="button"
                   className={`${assetStyles.primaryButton} ${assetStyles.deleteConfirmButton} ${leadStyles.leadDeleteConfirmButton}`}
@@ -2162,7 +2159,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           </div>
           <footer className={owner.modalFooter} data-asset-choice-footer="true">
             <button type="button" className={owner.secondaryButton} onClick={() => leavePicker('source')}>Back</button>
-            <button className={dialogStyles.cancelAction} type="button" onClick={()=>leavePicker(null)}>Cancel</button></footer>
+          </footer>
         </section>
       </div>}
       {timing && <MaintenanceEntryChoice step="timing" assetTitle={timing.assetTitle} assetDetails={timing.ownerName}
@@ -2172,7 +2169,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       {filterOpen ? (
         <FilterFlow title="Filter tracked equipment" onClose={() => setFilterOpen(false)} onClear={clearFilters} onApply={() => { setDetails(draftDetails);setOwnerFilter(draftOwnerFilter); setStatusFilter(draftStatusFilter); if (draftStatusFilter === 'done') setWeek(null); setProximityFilters({ ...draftProximityFilters }); setOpenFilterDropdown(null); setFilterOpen(false); }}>
           <FilterQuestion label="Which asset owner?" presentation="list" value={draftOwnerFilter} options={ownerOptions} onChange={setDraftOwnerFilter} searchable searchPlaceholder="Search owners" />
-          <FilterQuestion label="Which maintenance status?" presentation="cards" value={draftStatusFilter} options={statusOptions.map(option => ({...option,label:option.value === 'attention' ? 'Needs attention ('+attentionCount+')' : option.value === 'done' ? 'Done ('+doneCount+')' : option.label}))} onChange={(value) => setDraftStatusFilter(value as TrackerStatusFilter)} />
+          <FilterQuestion label="Which maintenance status?" presentation="cards" value={draftStatusFilter} options={statusOptions.map(option => ({...option,label:option.value === 'attention' ? 'Due or reading needed ('+attentionCount+')' : option.value === 'done' ? 'Done ('+doneCount+')' : option.label}))} onChange={(value) => setDraftStatusFilter(value as TrackerStatusFilter)} />
           <FilterQuestion label="Which work?" presentation="cards" value={draftDetails.kind}
             options={[{value:'all',label:'All work'},{value:'service',label:'Services'},{value:'repair',label:'Repairs'},{value:'checkup',label:'Checkups'}]}
             onChange={kind=>setDraftDetails({...draftDetails,kind})}/>

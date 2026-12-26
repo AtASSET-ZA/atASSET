@@ -137,10 +137,9 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
             <span data-asset-choice-value="true"><AssetChooseIcon /></span>
           </button>) : <div className={pickerStyles.empty}>No matching assets found.</div>}
         </div>
-        <footer className={styles.footer} data-asset-choice-footer="true">
-          {asset ? <button type="button" onClick={() => setChoosingAsset(false)}>Back</button> : null}
-          <button type="button" onClick={onClose}>Cancel</button>
-        </footer>
+        {asset && <footer className={styles.footer} data-asset-choice-footer="true">
+          <button type="button" onClick={() => setChoosingAsset(false)}>Back</button>
+        </footer>}
       </> : <>
       <div key={mode ?? 'categories'} className={`${styles.body} ${dialogStyles.body}`}>
         {!mode ? <div className={styles.categories}>
@@ -172,14 +171,14 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, on
           {!editing && !options.length && !saved.loading ? <p className={styles.empty}>No items yet.{canEdit ? ' Add a task.' : ''}</p> : null}
         </> : null}
       </div>
-      <footer className={styles.footer}>
-        {!mode ? <button type="button" onClick={onClose}>Cancel</button> : editing ? <><button type="button" disabled={!!busy} onClick={cancelEditor}>Cancel</button><button type="submit" form="checklist-item-editor" data-primary-action className={deleting ? styles.danger : styles.primary} disabled={!!busy}>{busy ? 'Saving…' : deleting ? 'Delete' : target ? 'Save changes' : 'Save item'}</button></> : <>
+      {mode && <footer className={styles.footer}>
+        {editing ? <><button type="submit" form="checklist-item-editor" data-primary-action className={deleting ? styles.danger : styles.primary} disabled={!!busy}>{busy ? 'Saving…' : deleting ? 'Delete' : target ? 'Save changes' : 'Save item'}</button></> : <>
           <button className={styles.back} type="button" disabled={!!busy} onClick={() => {
             setMode(null);
             setNotice('');
             setError('');
           }}>Back</button>
-          {canSchedule && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Schedule upcoming maintenance" onClick={() => asset && onStartWork(asset.id, 'upcoming')}>Schedule</button>}{canRecord && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Record completed maintenance" onClick={() => asset && onStartWork(asset.id, 'done')}>Record work</button>}<button className={styles.primary} data-primary-action type="button" disabled={!asset || !!busy || editing || saved.loading || !!saved.error || !selectedKeys.length} data-tooltip="Download selected tasks as a PDF checklist" onClick={downloadPdf}>{busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}</button></>}</footer>
+          {canSchedule && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Schedule upcoming maintenance" onClick={() => asset && onStartWork(asset.id, 'upcoming')}>Schedule</button>}{canRecord && <button type="button" disabled={!asset || !!busy || editing} data-tooltip="Record completed maintenance" onClick={() => asset && onStartWork(asset.id, 'done')}>Record work</button>}<button className={styles.primary} data-primary-action type="button" disabled={!asset || !!busy || editing || saved.loading || !!saved.error || !selectedKeys.length} data-tooltip="Download selected tasks as a PDF checklist" onClick={downloadPdf}>{busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}</button></>}</footer>}
       </>}
     </section>
   </div>;

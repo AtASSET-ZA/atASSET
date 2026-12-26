@@ -50,18 +50,18 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
         return {label:button.textContent,width:button.offsetWidth,height:button.offsetHeight,
           background:css.backgroundImage,fill:css.backgroundColor};
       }));
-      assert.deepEqual(buttons.map(b=>b.label),['Cancel','Next']);
-      assert.deepEqual(buttons.map(b=>[b.width,b.height]),[[140,48],[140,48]]);
-      assert.equal(buttons[0].fill,'rgb(255, 255, 255)','Cancel uses a neutral surface');
+      assert.deepEqual(buttons.map(b=>b.label),buttons.length===1?['Next']:['Back','Next']);
+      assert.deepEqual([buttons.at(-1).width,buttons.at(-1).height],[140,48]);
+      assert.ok(await page.$('[role=dialog] header [data-modal-close]'));
       const back=await page.$$eval('[role=dialog] footer button',nodes=>{
         const button=nodes.find(b=>b.textContent.trim()==='Back');
         return button ? getComputedStyle(button).backgroundColor : null;
       });
       if(back)assert.equal(back,'rgb(229, 238, 247)','Back uses the info palette');
-      assert.match(buttons[1].background,/rgb\(26, 90, 69\).*rgb\(18, 66, 51\)/);
+      assert.match(buttons.at(-1).background,/rgb\(26, 90, 69\).*rgb\(18, 66, 51\)/);
     }
     const fill=async (selector,value)=>{await page.$eval(selector,(e,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);};
-    for(const [width,type] of [[1280,'Service'],[430,'Service'],[390,'Checkup']]){
+    for(const [width,type] of [[1280,'Service'],[430,'Service'],[390,'Checkup'],[1280,'Checkup']]){
       savedParts=[{id:'saved',name:'Oil filter',partNumber:'OF-42',brand:'Toyota'}];
       writes.length=0;
       await page.setViewport({width,height:900}); await page.goto('http://127.0.0.1:3038/service-edit-validation',{waitUntil:'networkidle0',timeout:120000});
@@ -185,6 +185,12 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
         await click('Next');
         await page.waitForFunction(()=>document.body.innerText.includes('Choose All good or Problem found'));
         assert.equal(await page.$('input[aria-label="Completion date"]'),null);
+        await page.click('[aria-label="Result for Renamed work"] button:nth-of-type(2)');
+        await page.waitForSelector('textarea[data-finding]');
+        if(width===1280){
+          const height=await page.$eval('[data-work-selection] [aria-label^="Step "]',body=>body.clientHeight);
+          assert.ok(height>=400,'Expanded checkup body has room for findings, got '+height);
+        }
         for(const label of ['Renamed work','Manual job edited']){
           await page.click('[aria-label="Result for '+label+'"] button:first-of-type');
         }

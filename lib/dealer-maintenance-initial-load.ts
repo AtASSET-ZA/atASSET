@@ -1,4 +1,4 @@
-import { ensureMaintenanceReminders } from './maintenance-reminders';
+import { includeSharedSchedules } from './shared-maintenance-tracking';
 import { getDb } from './db';
 import {
   ensureDealerMaintenanceTrackerTables,
@@ -22,6 +22,7 @@ function statusPriority(status: DealerMaintenanceTrackerStatus): number {
 
 export async function listInitialDealerTrackedAssets(input: {
   dealerUserId: string;
+  dealerEmail: string;
   limit?: number;
   openAccessId?: string | null;
 }): Promise<{
@@ -65,38 +66,15 @@ export async function listInitialDealerTrackedAssets(input: {
     [input.dealerUserId, openAccessId, candidateLimit],
   );
 
-  // A link-only schedule is resolved by the signed-in API. Skip that
-  // second request when the first page already covers all tracked assets.
-  let hasSharedSchedules = false;
-  if (result.rows.length <= limit) {
-    await ensureMaintenanceReminders();
-    const links = await getDb().query(`
-      SELECT 1 FROM maintenance_reminder_sources s
-      JOIN asset_maintenance_records m ON m.id=s.record_id AND m.user_id=s.owner_id
-        AND m.asset_register_item_id=s.asset_id AND m.status IN ('upcoming','done')
-      JOIN asset_share_links l ON l.token=s.share_token AND l.user_id=s.owner_id AND l.revoked_at IS NULL
-      WHERE s.scheduler_id=$1 AND s.share_token IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM dealer_maintenance_access a
-          WHERE a.dealer_user_id=$1 AND a.owner_user_id=s.owner_id
-            AND a.asset_register_item_id=s.asset_id AND a.is_active)
-      LIMIT 1`, [input.dealerUserId]);
-    hasSharedSchedules = links.rows.length > 0;
-  }
-
   const builtAssets = await Promise.all(
     result.rows.map((row) => getDealerTrackedAsset(input.dealerUserId, row.id)),
   );
-  const assets = builtAssets
-    .filter((asset): asset is DealerMaintenanceTrackedAsset => asset !== null)
-    .slice(0, limit)
-    .sort((left, right) => {
-      const priority = statusPriority(left.status) - statusPriority(right.status);
-      if (priority) return priority;
-      return left.assetTitle.localeCompare(right.assetTitle);
-    });
-
-  return {
-    assets,
-    hasMore: result.rows.length > limit || hasSharedSchedules,
-  };
+  const tracked = builtAssets.filter((asset): asset is DealerMaintenanceTrackedAsset => asset !== null);
+  // Larger lists hydrate from the full API, which resolves the same invitations.
+  const assets = result.rows.length > limit ? tracked : await includeSharedSchedules(
+    { id: input.dealerUserId, email: input.dealerEmail }, tracked,
+  );
+  assets.sort((left, right) => statusPriority(left.status) - statusPriority(right.status)
+    || left.assetTitle.localeCompare(right.assetTitle));
+  return { assets: assets.slice(0, limit), hasMore: result.rows.length > limit || assets.length > limit };
 }

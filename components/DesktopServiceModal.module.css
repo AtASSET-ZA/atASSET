@@ -746,3 +746,21 @@
   color:inherit; background:transparent; border:1px solid var(--app-line,#abc2ba);
   border-radius:.7rem; font:inherit; font-weight:500;
 }
+
+/* Expanded findings need a continuous scroll area, not a partial row. */
+.modal[data-work-selection] {
+  height: min(48rem, calc(var(--website-visible-height, 100dvh) - 3.5rem));
+}
+.modal[data-work-selection] .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  grid-auto-rows: max-content;
+  scroll-padding-block: 1rem;
+}
+.modal[data-work-selection] :is(.header,.footer) { flex-shrink: 0; }
+.modal[data-work-selection] .checkResult { scroll-margin-block: 1rem; }
+@media (max-height: 740px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .modal[data-work-selection] .header,
+  :global(:where(html:not(:has([data-website-canvas])))) .modal[data-work-selection] .footer { padding-block: .75rem; }
+}

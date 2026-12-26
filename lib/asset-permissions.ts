@@ -47,7 +47,7 @@ const categories:Partial<Record<Audience,PermissionRow[]>> = {
     category('usage','Usage & condition','Usage readings and asset condition'),
     category('values','Asset & replacement values','Market, current and replacement prices'),
     category('maintenance','Maintenance & problems','Service history, schedules and problems'),
-    category('parts','Parts & components','Saved parts and part numbers'),
+    category('parts','Parts & components','View saved parts. Updates apply only to parts this account adds.'),
     category('costs','Costs & cost history','Recorded expenses and ownership costs'),
     category('documents','Asset documents','Only the files you select'),
   ],

@@ -21,7 +21,9 @@ test('parts input preserves leading zeros and rejects malformed/oversized values
 });
 test('parts persist against the live asset; permissions, ownership, record links and retries are enforced',async()=>{
  const db=new PGlite();
- await db.exec(`CREATE TABLE asset_register_items(id uuid PRIMARY KEY,user_id text); CREATE TABLE asset_maintenance_records(id uuid PRIMARY KEY,user_id text,asset_register_item_id uuid,title text,maintenance_type text,status text,created_at timestamptz DEFAULT now()); INSERT INTO asset_register_items VALUES ('${asset}','owner'),('${other}','other'); INSERT INTO asset_maintenance_records(id,user_id,asset_register_item_id,title,maintenance_type,status) VALUES ('${maintenance}','other','${other}','Other private service','service','completed');`);
+ await db.exec(`CREATE TABLE account_profiles(user_id text PRIMARY KEY,account_type text);
+ INSERT INTO account_profiles VALUES ('recipient','dealer');
+ CREATE TABLE asset_register_items(id uuid PRIMARY KEY,user_id text); CREATE TABLE asset_maintenance_records(id uuid PRIMARY KEY,user_id text,asset_register_item_id uuid,title text,maintenance_type text,status text,created_at timestamptz DEFAULT now()); INSERT INTO asset_register_items VALUES ('${asset}','owner'),('${other}','other'); INSERT INTO asset_maintenance_records(id,user_id,asset_register_item_id,title,maintenance_type,status) VALUES ('${maintenance}','other','${other}','Other private service','service','completed');`);
  const client={query:async(sql,args)=>sql.includes('CREATE TABLE IF NOT EXISTS public.asset_parts')?db.exec(sql):sql.includes('pg_advisory_xact_lock')?{rows:[]}:db.query(sql,args),release(){}};
  const pool={...client,connect:async()=>client};
  let user={id:'owner',email:'owner@example.com'}, allowed=new Set(),revoked=false;
@@ -93,13 +95,29 @@ test('parts persist against the live asset; permissions, ownership, record links
   assert.equal((await call('POST',draft,lead)).status,400); // another actor's request ID
   allowed.add('viewParts');
   assert.equal((await call('POST',{...edit,partId:added.requestId,revision:0},lead)).status,200);
-  assert.equal((await call('POST',{...edit,revision:1},lead)).status,200);
-  read=await call('GET',draft,lead);assert.equal(read.data.canManageChoices,true);assert.ok(read.data.parts.every(part=>part.canEdit));
-  assert.equal((await call('POST',{action:'delete',partId:linked.requestId,revision:0},lead)).status,200);
-  assert.equal((await call('POST',{action:'renameChoice',itemKey:'oil_filter',name:'Shared filter'},lead)).status,200);
-  assert.equal((await call('POST',{action:'deleteChoice',itemKey:'oil_filter'}, {token:'shared-link',assetId:asset})).status,200);
-  read=await call('GET');assert.ok(!read.data.suggestions.some(item=>item.id==='oil_filter'));
-  assert.equal((await call('POST',{action:'renameChoice',itemKey:'oil_filter',name:'Oil filter'})).status,200);
+  const token={token:'shared-link',assetId:asset};
+  for(const shared of [lead,token]){
+    read=await call('GET',draft,shared);
+    assert.equal(read.data.canManageChoices,false);
+    const own=read.data.parts.find(part=>part.id===added.requestId);
+    assert.equal(own.addedByRole,'Dealer or supplier');
+    assert.equal(own.canEdit,true);
+    assert.ok(read.data.parts.filter(part=>part.id!==added.requestId).every(part=>part.addedByRole==='Owner'&&!part.canEdit));
+    assert.ok(read.data.parts.every(part=>!('actorId' in part)));
+    assert.equal((await call('POST',{...edit,revision:1},shared)).status,403);
+    assert.equal((await call('POST',{action:'delete',partId:linked.requestId,revision:0},shared)).status,403);
+    assert.equal((await call('POST',{action:'renameChoice',itemKey:'oil_filter',name:'Shared filter'},shared)).status,403);
+    assert.equal((await call('POST',{action:'deleteChoice',itemKey:'oil_filter'},shared)).status,403);
+  }
+  const sharedRow={...draft,requestId:crypto.randomUUID(),partNumber:'QA-007',category:'Bearings'};
+  assert.deepEqual((await call('POST',{action:'bulkAdd',rows:[sharedRow]},token)).data,{ok:true,saved:1,skipped:0});
+  read=await call('GET');
+  assert.equal(read.data.canManageChoices,true);
+  assert.ok(read.data.suggestions.some(item=>item.id==='oil_filter'));
+  assert.ok(read.data.parts.every(part=>part.canEdit));
+  assert.equal(read.data.parts.find(part=>part.id===sharedRow.requestId).addedByRole,'Dealer or supplier');
+  assert.equal((await call('POST',{action:'delete',partId:sharedRow.requestId,revision:0},token)).status,200);
+  assert.equal((await call('POST',{...edit,revision:1})).status,200);
   allowed.delete('viewParts');assert.equal((await call('POST',{action:'renameChoice',itemKey:'oil_filter',name:'Denied'},lead)).status,403);allowed.add('viewParts');
   allowed.delete('addParts');assert.equal((await call('POST',{...edit,partId:added.requestId,revision:1},lead)).status,403);allowed.add('addParts');
   revoked=true;allowed.add('viewParts');assert.equal((await exportPdf(lead,[draft.requestId])).status,403);assert.equal((await call('POST',{...added,requestId:'77777777-7777-4777-8777-777777777777'},lead)).status,403);
@@ -113,10 +131,14 @@ test('parts persist against the live asset; permissions, ownership, record links
   assert.equal((await call('POST',appDraft,appTarget)).status,200);
   const stored=(await db.query('SELECT actor_id,added_by FROM asset_parts WHERE id=$1',[appDraft.requestId])).rows[0];
   assert.equal(stored.actor_id,'field-manager:manager');assert.equal(stored.added_by,'Field operator');
+  const appRead=(await call('GET',draft,appTarget)).data;
+  assert.equal(appRead.parts.find(part=>part.id===appDraft.requestId).addedByRole,'Owner team');
+  assert.equal((await call('POST',{action:'delete',partId:added.requestId,revision:1},appTarget)).status,403);
   appCanAdd=false;assert.equal((await call('POST',appDraft,appTarget)).status,403);
   assert.equal((await call('GET',draft,appTarget)).data.canAdd,false);
   appRevoked=true;assert.equal((await call('GET',draft,appTarget)).status,403);
   user={id:'owner',email:'owner@example.com'};
+  assert.equal((await call('POST',{...edit,partId:added.requestId,revision:1})).status,200);
   assert.equal((await call('POST',{action:'delete',partId:draft.requestId,revision:0})).status,409);
   assert.equal((await call('POST',{action:'delete',partId:draft.requestId,revision:2},undefined,'foreign')).status,403);
   assert.equal((await call('POST',{action:'delete',partId:draft.requestId,revision:2})).status,200);
@@ -157,11 +179,11 @@ test('native app parts respect assigned assets, view-only roles, revoked rights 
  });
  const read=(app,id=asset,method='GET')=>api.resolveAppPartsAccess({method},app,id);
  const client={query:async()=>({rows:[{id:asset}]})};
- let result=await read('owner');assert.equal(result.scope.user.id,'owner-app:operator');assert.equal(result.canAdd,true);
+ let result=await read('owner');assert.equal(result.scope.user.id,'owner-app:operator');assert.equal(result.scope.canManageAllParts,true);assert.equal(result.canAdd,true);
  await assert.rejects(()=>read('owner',other),e=>e.status===403);
  owner.permissions=['viewMaintenance'];result=await read('owner');assert.equal(result.canAdd,false);assert.equal(result.canView,true);
  owner.permissions=['viewMaintenance','recordMaintenance'];result=await read('owner',asset,'POST');owner.permissions=['viewMaintenance'];await assert.rejects(()=>result.scope.lock(client),e=>e.status===403);
- result=await read('dealer');assert.equal(result.scope.canManageAllParts,true);assert.equal(result.canReadMaintenance,true);tracked.permissions.canViewParts=false;await assert.rejects(()=>result.scope.lock(client),e=>e.status===403);
+ result=await read('dealer');assert.equal(result.scope.canManageAllParts,false);assert.equal(result.canReadMaintenance,true);tracked.permissions.canViewParts=false;await assert.rejects(()=>result.scope.lock(client),e=>e.status===403);
  result=await read('dealer');assert.equal(result.scope.canManageAllParts,false);assert.equal(result.canView,false);assert.equal(result.canAdd,true);
  dealerRole=false;await assert.rejects(()=>read('dealer'),e=>e.status===403);
 });

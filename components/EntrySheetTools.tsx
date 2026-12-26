@@ -9,6 +9,7 @@ import css from './EntrySheetTools.module.css';
 export type SheetTool = 'columns' | 'bulk' | number;
 type Props<K extends string> = {
   tool: SheetTool;
+  closeWithXOnly?: boolean;
   columns: K[];
   hidden: K[];
   labels: Partial<Record<K, string>>;
@@ -30,6 +31,7 @@ type Props<K extends string> = {
 
 export default function EntrySheetTools<K extends string>({
   tool,
+  closeWithXOnly = false,
   columns,
   hidden,
   labels,
@@ -147,8 +149,8 @@ export default function EntrySheetTools<K extends string>({
           </div>
         )}
       </div>
-      <footer className={parts.entryFooter}>
-        <button onClick={onClose}>Cancel</button>
+      {(!closeWithXOnly || typeof tool !== 'number') && <footer className={parts.entryFooter}>
+        {!closeWithXOnly && <button onClick={onClose}>Cancel</button>}
         {tool === 'columns' && (
           <button className={parts.primary} onClick={() => onVisibility(draft)}>
             Apply
@@ -163,7 +165,7 @@ export default function EntrySheetTools<K extends string>({
             Apply to {count} {count === 1 ? 'row' : 'rows'}
           </button>
         )}
-      </footer>
+      </footer>}
     </dialog>,
     document.body,
   );

@@ -75,7 +75,11 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
       const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'bulkAdd',rows:valid})});
       const result=await response.json();
       if(!response.ok || !result.ok)throw Error(result.error || 'Could not save parts. Please try again.');
-      onSaved(typeof result.saved==='number'?count(result.saved)+' saved.'+(duplicates+result.skipped?' '+(duplicates+result.skipped)+' duplicates skipped.':''):'Parts processed. Existing parts were skipped.');
+      const skipped = duplicates + (result.skipped ?? 0);
+      const message = skipped ? ` ${skipped} ${skipped === 1 ? 'duplicate' : 'duplicates'} skipped.` : '';
+      onSaved(typeof result.saved === 'number'
+        ? count(result.saved) + ' saved.' + message
+        : 'Parts processed. Existing parts were skipped.');
     }catch(e){fail(e);setBusy(false);}
   }
   const blocked=busy || !!invalid || !valid.length || data.parts.length+valid.length>maxAssetParts;
@@ -89,8 +93,9 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
       {discard?<footer className={shell.footer}><button onClick={()=>setDiscard(null)}>Keep editing</button>
         <button className={shell.danger} onClick={discard==='exit'?onClose:onBack}>Discard</button></footer>:<>
       <div className={dialog.body+' '+css.body}>
+        {!review && <p className={css.guide}>Drop an Excel (.xlsx) or CSV file, or paste rows below. Include Part name and Part number. Brand and Category are optional.</p>}
         <div className={css.tools}>
-          <span aria-live="polite">{selected.length && !review ? selected.length+' selected · ':''}{count(review?valid.length:total)}
+          <span aria-live="polite">{selected.length && !review ? selected.length+' selected · ':''}{count(review?valid.length:total)}{review ? ' to save' : ' entered'}
             {duplicates>0 && ' · '+duplicates+' skipped'}{invalid>0 && ' · '+invalid+' to fix'}</span>
           {!review && <>
             <input ref={fileInput} type="file" accept=".xlsx,.csv" hidden aria-label="Choose spreadsheet" onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/>
@@ -141,7 +146,7 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
           if(review)void save();else{setReview(true);setError('');grid.current?.scrollTo(0,0);}
         }}>{busy?(review?'Saving…':'Reading…'):review?'Save '+count(valid.length):'Review parts'}</button>
       </footer>
-      {tool!==null && <EntrySheetTools<Key> key={tool} tool={tool} columns={keys} hidden={hidden} labels={labels} options={{}}
+      {tool!==null && <EntrySheetTools<Key> closeWithXOnly key={tool} tool={tool} columns={keys} hidden={hidden} labels={labels} options={{}}
         limit={maxAssetParts} rowCount={rows.length} count={selected.length} scope="the selected" locked={['name','partNumber']} defaultKey="brand"
         onClose={()=>setTool(null)} onVisibility={next=>change(rows,next)} onFocus={focus}
         onRemove={i=>change(rows.filter((_,index)=>index!==i))}

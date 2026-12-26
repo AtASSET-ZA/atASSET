@@ -1,6 +1,7 @@
 export const maxAssetParts = 1000;
 export type AssetPart = {
   id: string; itemKey: string; itemLabel: string; name: string; partNumber: string;
+  addedByRole?: 'Owner' | 'Owner team' | 'Dealer or supplier' | 'Shared account';
   revision?: number; canEdit?: boolean; brand: string; notes: string; maintenanceId: string | null; addedBy: string; createdAt: string;
 };
 export type PartSuggestion = { id: string; label: string };

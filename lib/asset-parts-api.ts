@@ -69,7 +69,9 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
       maintenanceScope = await optionalScope(target, 'maintenanceReports') || await optionalScope(target, 'addMaintenance');
       canReadMaintenance = !!maintenanceScope;
     }
-    const canManageAll = canAdd && ('ownerAssetId' in target || scope.canManageAllParts === true || (!('appScope' in target) && canView));
+    // A shared grant lets its recipient contribute, never manage the owner's catalogue.
+    const canManageAll = canAdd && ('ownerAssetId' in target || ('appScope' in target && scope.canManageAllParts === true));
+    const canChangePart = (actorId: string) => canAdd && (canManageAll || actorId === scope.user.id);
     if (exporting && !canView) throw new ExternalLeadAccessError('Parts viewing access is required to download a report.', 403);
     if (!/^[0-9a-f-]{36}$/i.test(scope.assetId)) throw new ExternalLeadAccessError('Asset unavailable.', 404);
     const asset = await getAssetRegisterItemById(scope.ownerId, scope.assetId);
@@ -88,7 +90,20 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
         // Recheck ownership on shared reads as well as writes (including asset transfers).
         const owned = await client.query('SELECT id FROM asset_register_items WHERE id=$1::uuid AND user_id=$2 FOR SHARE', [scope.assetId, scope.ownerId]);
         if (!owned.rows.length) throw new ExternalLeadAccessError('Asset unavailable.', 404);
-        const parts = canView ? (await client.query<AssetPart & { actorId: string }>(`SELECT ${columns}, actor_id AS "actorId" FROM asset_parts WHERE owner_id=$1 AND asset_id=$2::uuid ORDER BY created_at DESC, id`, [scope.ownerId, scope.assetId])).rows.map(({ actorId, ...part }) => ({ ...part, maintenanceId:canReadMaintenance ? part.maintenanceId : null, canEdit: canAdd && (canManageAll || actorId === scope.user.id) })) : [];
+        const parts = canView ? (await client.query<AssetPart & { actorId: string }>(`
+          SELECT ${columns}, actor_id AS "actorId",
+            CASE WHEN actor_id = owner_id THEN 'Owner'
+                 WHEN actor_id LIKE 'owner-app:%' OR actor_id LIKE 'field-manager:%' THEN 'Owner team'
+                 WHEN EXISTS (SELECT 1 FROM account_profiles profile
+                              WHERE profile.user_id = asset_parts.actor_id AND profile.account_type = 'dealer')
+                   THEN 'Dealer or supplier'
+                 ELSE 'Shared account' END AS "addedByRole"
+          FROM asset_parts WHERE owner_id=$1 AND asset_id=$2::uuid ORDER BY created_at DESC, id
+        `, [scope.ownerId, scope.assetId])).rows.map(({ actorId, ...part }) => ({
+          ...part,
+          maintenanceId: canReadMaintenance ? part.maintenanceId : null,
+          canEdit: canView && canChangePart(actorId),
+        })) : [];
         const maintenance = canReadMaintenance ? (await client.query(`SELECT id::text, coalesce(nullif(title,''),maintenance_type) AS title, status FROM asset_maintenance_records WHERE user_id=$1 AND asset_register_item_id=$2::uuid ORDER BY created_at DESC LIMIT 100`, [scope.ownerId, scope.assetId])).rows : [];
         const choices = (await client.query<{ itemKey: string; label: string; hidden: boolean }>('SELECT item_key AS "itemKey", label, hidden FROM asset_part_choices WHERE owner_id=$1 AND asset_id=$2::uuid', [scope.ownerId, scope.assetId])).rows;
         const suggestions = baseSuggestions.map(item => { const choice = choices.find(choice => choice.itemKey === item.id); return { ...item, label: choice?.label || item.label, hidden: choice?.hidden }; }).filter(item => !item.hidden).map(({ hidden, ...item }) => item);
@@ -163,7 +178,7 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
       const action = body.action;
       if (!['edit', 'delete', 'renameChoice', 'deleteChoice'].includes(String(action))) throw new Error('Choose a valid parts action.');
       const choiceAction = action === 'renameChoice' || action === 'deleteChoice';
-      if (choiceAction && !canManageAll) throw new ExternalLeadAccessError('Viewing and parts management access are required to change part choices.', 403);
+      if (choiceAction && !canManageAll) throw new ExternalLeadAccessError('Only the owner or their authorised team can change part choices.', 403);
       const text = (key: string, max: number, required = false) => { const value = body[key]; if (typeof value !== 'string' || value.length > max || (required && !value.trim())) throw new Error(`Enter a valid ${key}.`); return value.trim(); };
       const name = action === 'edit' || action === 'renameChoice' ? text('name', 160, true) : '';
       const details = action === 'edit' ? { name, partNumber: text('partNumber', 120, true), brand: text('brand', 120), notes: text('notes', 2000) } : null;
@@ -186,7 +201,7 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
         } else {
           const part = (await client.query<AssetPart & { actorId: string }>(`SELECT ${columns}, actor_id AS "actorId" FROM asset_parts WHERE id=$1::uuid AND owner_id=$2 AND asset_id=$3::uuid FOR UPDATE`, [partId,scope.ownerId,scope.assetId])).rows[0];
           if (!part) throw new ExternalLeadAccessError('This part is no longer available. Reopen Parts.', 404);
-          if (!canManageAll && part.actorId !== scope.user.id) throw new ExternalLeadAccessError('You can only change parts you added.', 403);
+          if (!canChangePart(part.actorId)) throw new ExternalLeadAccessError('You can only change parts you added.', 403);
           if (part.revision !== body.revision) throw new ExternalLeadAccessError('This part has changed. Reopen it before saving.', 409);
           before = { partId, name: part.name, partNumber: part.partNumber, brand: part.brand, notes: part.notes };
           after = details ? { partId, ...details } : { partId, deleted: true };

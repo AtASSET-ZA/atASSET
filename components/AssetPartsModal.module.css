@@ -118,6 +118,7 @@
 .modal .methods button strong {font-size:1.2rem;font-weight:800;}
 .methods span {font-weight:600;font-size:.93rem;line-height:1.45;}
 .category {display:block}
+.source {display:block;font-size:.82rem;font-weight:600;line-height:1.4;color:inherit}
 @media(max-width:600px){
   :global(:where(html:not(:has([data-website-canvas])))) .methods {grid-template-columns:1fr}
   :global(:where(html:not(:has([data-website-canvas])))) .modal .methods button {min-height:0;padding:1rem}

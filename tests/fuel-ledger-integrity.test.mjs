@@ -646,7 +646,7 @@ test('bulk slips match owner serials, roll back all costs and replay once', asyn
     await db.query(`insert into fuel_storage_units(id,user_id,name,fuel_type,capacity_litres,current_litres,public_fuel_storage_code,pin_enabled)
       values ($1,'owner','Tank A','Diesel',1000,600,$2,false)`, [tank, code]);
 
-    await db.exec("alter table asset_register_items add column serial_number text; update asset_register_items set serial_number='001-B'");
+    await db.exec("alter table asset_register_items add column serial_number text, add column if not exists lifecycle_state text; update asset_register_items set serial_number='001-B'");
     const row = {serial:'001-b', date:'01/02/2020', time:'09:15', litres:'100', before:'15%', after:'80%',
       operator:'Johan', activity:'Moving feed', place:'Barn', notes:'Test', unit:'N/A', balance:'Deduct', assetId:'forged'};
     const slip = {...row, supplierName:'Garage', fuelType:'Diesel', pricePerLitre:'21.50', slipNumber:'0123'};
@@ -675,6 +675,29 @@ test('bulk slips match owner serials, roll back all costs and replay once', asyn
     assert.deepEqual(await counts(), {slips:3, costs:3});
     assert.deepEqual((await db.query('select count(distinct bulk_row_id)::int as keys, count(capture_request_id)::int as captures from fuel_slips')).rows[0], {keys:3,captures:0});
     assert.equal(Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres),600);
+    await db.exec("alter table asset_register_items add column if not exists meter_confirmed_at timestamptz");
+    for (const metric of ['hours', 'km']) {
+      await db.query(`update asset_register_items set hours=1000, fuel_percent=75,
+        meter_confirmed_at='2020-04-01T10:00:00Z', specs_json=$1::jsonb`, [JSON.stringify({usageMode:metric})]);
+      const field = metric === 'km' ? 'odometerReading' : 'hourMeterReading';
+      const record = (day, reading, fuelSlipId) => api.saveFuelSlipTransaction('owner', {
+        ...manual, fuelSlipId, litres:metric === 'km' ? 20 : 10, documentDate:day, slipNumber:metric + day, usageNotApplicable:reading == null, [field]:reading,
+      });
+      await record('2020-03-01', 700);
+      await record('2020-03-30', 900);
+      const invalid = {name:'FuelFieldError', field:'usageReading'};
+      await assert.rejects(record('2020-03-15', 699), invalid);
+      await assert.rejects(record('2020-03-15', 901), invalid);
+      await assert.rejects(record('2020-04-02', 999), invalid);
+      const missing = await record('2020-03-15', null);
+      const corrected = await record('2020-03-15', 800, missing.fuelSlip.id);
+      assert.equal(corrected.fuelSlip[field], 800);
+      assert.equal(corrected.fuelSlip.usageNotApplicable, false);
+      await assert.rejects(record('2020-03-15', 901, missing.fuelSlip.id), invalid);
+      await record('2020-03-15', 810, missing.fuelSlip.id);
+      const state = (await db.query('select hours::int, fuel_percent::int from asset_register_items')).rows[0];
+      assert.deepEqual(state, {hours:1000, fuel_percent:75});
+    }
     await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
     await assert.rejects(save([slip], 'cccccccc-aaaa-4aaa-aaaa-aaaaaaaaaaaa'), /Ambiguous/);
   } finally { await db.close(); }

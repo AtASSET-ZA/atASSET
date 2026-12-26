@@ -2751,7 +2751,7 @@ export default function FuelClient({
     const frame = requestAnimationFrame(() => {
       correctionFocus.current = null;
       const body = document.querySelector<HTMLElement>('[data-fuel-slip-scroll-body="true"]');
-      const target = body?.querySelector<HTMLElement>(`[data-fuel-control$="${key}"]`);
+      const target = body?.querySelector<HTMLElement>(`[data-fuel-slip-field="${key}"]`) ?? body?.querySelector<HTMLElement>(`[data-fuel-control$="${key}"]`);
       const control = target?.matches(':disabled') ? target.parentElement?.querySelector<HTMLElement>('button[aria-pressed]') : target;
       control?.focus({preventScroll:true});
       control?.scrollIntoView({block:'nearest'});
@@ -2768,7 +2768,7 @@ export default function FuelClient({
       draft.targetKey = `asset:${costLedgerEntry.assetId}`;
     }
     savedSlipDraft.current = draft;
-    setFuelSlipDraft(draft);
+    setFuelSlipDraft(correction === 'reading' && draft.usageNotApplicable ? { ...draft, usageNotApplicable: false } : draft);
     setFuelSlipFlow('review');
     setFuelSlipFormPage(fuelSlipNeedsReview(slip) ? 'details' : 'confirm');
     correctionFocus.current = null;
@@ -3217,6 +3217,9 @@ export default function FuelClient({
   }
 
   function setFuelSlipField<K extends keyof FuelSlipDraft>(field: K, value: FuelSlipDraft[K]) {
+    if (['documentDate', 'odometerReading', 'hourMeterReading', 'usageNotApplicable'].includes(field)) {
+      slipGuide.clearRejection('odometerReading', 'hourMeterReading');
+    }
     setFuelSlipDraft((current) => ({ ...current, [field]: value }));
   }
 
@@ -3537,7 +3540,13 @@ export default function FuelClient({
       setFuelSlipReturnToManager(false);
       setModalMode('fuel-slip-manager');
     } catch (error) {
-      if (error instanceof Error && 'field' in error &&
+      if (error instanceof Error && 'field' in error && error.field === 'usageReading') {
+        const field = showFuelSlipHours && (!showFuelSlipOdometer || fuelSlipDraft.hourMeterReading.trim()) ? 'hourMeterReading' : 'odometerReading';
+        setNotice(null);
+        setSectionStart(fuelSlipDraft);
+        setFuelSlipFormPage(getFuelSlipMissingFieldPage(field));
+        slipGuide.reject(field, error.message);
+      } else if (error instanceof Error && 'field' in error &&
         (error.field === 'litres' || error.field === 'supplierName' || error.field === 'workAreaText')) {
         setFuelSlipFormPage(getFuelSlipMissingFieldPage(error.field));
         slipGuide.reject(error.field, error.message);
@@ -3984,14 +3993,14 @@ export default function FuelClient({
           {isAssetSlip && showFuelSlipOdometer ? (
             <div>
               <div className={styles.fuelUsageLabel}><label htmlFor="fuel-slip-odometer">Current km / odometer</label></div>
-              <span className={`${styles.fuelEntryInput} ${styles.fuelInputWithNa}`}><FuelSlipDetailIcon kind="gauge" /><input type="text" inputMode="numeric" id="fuel-slip-odometer" disabled={fuelSlipDraft.usageNotApplicable} value={fuelSlipDraft.usageNotApplicable ? 'N/A' : fuelSlipDraft.odometerReading} onChange={(event) => setFuelSlipField('odometerReading', event.target.value)} placeholder="Current km" {...slipGuide.field('odometerReading')} data-fuel-slip-field="odometerReading" /><button type="button" className={styles.fuelUsageNa} aria-pressed={fuelSlipDraft.usageNotApplicable} aria-label="Mark usage as not applicable" onClick={() => setFuelSlipDraft(current => ({ ...current, usageNotApplicable: !current.usageNotApplicable }))}>N/A</button></span>
+              <span className={`${styles.fuelEntryInput} ${styles.fuelInputWithNa}`}><FuelSlipDetailIcon kind="gauge" /><input type="text" inputMode="numeric" id="fuel-slip-odometer" disabled={fuelSlipDraft.usageNotApplicable} value={fuelSlipDraft.usageNotApplicable ? 'N/A' : fuelSlipDraft.odometerReading} onChange={(event) => setFuelSlipField('odometerReading', event.target.value)} placeholder="Current km" {...slipGuide.field('odometerReading')} data-fuel-slip-field="odometerReading" /><button type="button" className={styles.fuelUsageNa} aria-pressed={fuelSlipDraft.usageNotApplicable} aria-label="Mark usage as not applicable" onClick={() => setFuelSlipField('usageNotApplicable', !fuelSlipDraft.usageNotApplicable)}>N/A</button></span>
               {slipGuide.hint('odometerReading')}
             </div>
           ) : null}
           {isAssetSlip && showFuelSlipHours ? (
             <div>
               <div className={styles.fuelUsageLabel}><label htmlFor="fuel-slip-hours">Current hours</label></div>
-              <span className={`${styles.fuelEntryInput} ${styles.fuelInputWithNa}`}><FuelSlipDetailIcon kind="updated" /><input type="text" inputMode="decimal" id="fuel-slip-hours" disabled={fuelSlipDraft.usageNotApplicable} value={fuelSlipDraft.usageNotApplicable ? 'N/A' : fuelSlipDraft.hourMeterReading} onChange={(event) => setFuelSlipField('hourMeterReading', event.target.value)} placeholder="Current hours" {...slipGuide.field('hourMeterReading')} data-fuel-slip-field="hourMeterReading" />{!showFuelSlipOdometer ? <button type="button" className={styles.fuelUsageNa} aria-pressed={fuelSlipDraft.usageNotApplicable} aria-label="Mark usage as not applicable" onClick={() => setFuelSlipDraft(current => ({ ...current, usageNotApplicable: !current.usageNotApplicable }))}>N/A</button> : null}</span>
+              <span className={`${styles.fuelEntryInput} ${styles.fuelInputWithNa}`}><FuelSlipDetailIcon kind="updated" /><input type="text" inputMode="decimal" id="fuel-slip-hours" disabled={fuelSlipDraft.usageNotApplicable} value={fuelSlipDraft.usageNotApplicable ? 'N/A' : fuelSlipDraft.hourMeterReading} onChange={(event) => setFuelSlipField('hourMeterReading', event.target.value)} placeholder="Current hours" {...slipGuide.field('hourMeterReading')} data-fuel-slip-field="hourMeterReading" />{!showFuelSlipOdometer ? <button type="button" className={styles.fuelUsageNa} aria-pressed={fuelSlipDraft.usageNotApplicable} aria-label="Mark usage as not applicable" onClick={() => setFuelSlipField('usageNotApplicable', !fuelSlipDraft.usageNotApplicable)}>N/A</button> : null}</span>
               {slipGuide.hint('hourMeterReading')}
             </div>
           ) : null}

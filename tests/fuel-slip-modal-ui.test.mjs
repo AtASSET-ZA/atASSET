@@ -168,7 +168,7 @@ test('manager-origin cancellation and same-target backtracking preserve user con
   assert.match(client, /openFuelSlipModal\(true\)/);
   assert.match(client, /function closeFuelSlipFlow\([\s\S]*?setModalMode\('fuel-slip-manager'\)/);
   assert.match(client, /setFuelSlipDraft\(\(current\) => current\.targetKey === value \? current :/);
-  assert.match(client, /setFuelSlipReturnToManager\(true\);[\s\S]*?const draft = buildFuelSlipDraftFromRecord\(slip\);[\s\S]*?setFuelSlipDraft\(draft\)/);
+  assert.match(client, /setFuelSlipReturnToManager\(true\);[\s\S]*?const draft = buildFuelSlipDraftFromRecord\(slip\);[\s\S]*?setFuelSlipDraft\(correction === 'reading' && draft\.usageNotApplicable \? \{ \.\.\.draft, usageNotApplicable: false \} : draft\)/);
 });
 
 test('upload capture cannot navigate away or let a stale response close a newer flow', () => {
@@ -937,4 +937,15 @@ test('storage links select the storage view and unchanged fuel levels can be con
   assert.match(client, /confirmedLevel.current === unchangedLevel/);
   assert.match(client, /Edit levels<[^]*Continue anyway</);
   assert.equal((client.match(/await confirmFuelLevels\(\)/g) || []).length, 3);
+});
+
+test('meter corrections focus the right input and clear stale server errors on edits', () => {
+  const review = sliceBetween(client, 'function openFuelSlipReview(', "setFuelSlipPickerSearch('')");
+  assert.match(review, /savedSlipDraft\.current = draft/);
+  assert.match(review, /hours \? 'hourMeterReading' : 'odometerReading'/);
+  assert.match(review, /correctionFocus\.current = field/);
+  assert.match(client, /error\.field === 'usageReading'[\s\S]*?setFuelSlipFormPage\(getFuelSlipMissingFieldPage\(field\)\);\s*slipGuide\.reject\(field, error\.message\)/);
+  const change = sliceBetween(client, 'function setFuelSlipField<', 'function setFuelSlipNumericField');
+  assert.match(change, /'documentDate', 'odometerReading', 'hourMeterReading', 'usageNotApplicable'[\s\S]*?clearRejection\('odometerReading', 'hourMeterReading'\)/);
+  assert.equal(client.split("setFuelSlipField('usageNotApplicable', !fuelSlipDraft.usageNotApplicable)").length - 1, 2);
 });

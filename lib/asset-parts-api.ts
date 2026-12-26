@@ -14,7 +14,7 @@ import { listAssetChecklistItems } from './asset-checklist-db';
 import { ensureAssetMaintenanceTables } from './asset-maintenance';
 import { ensureSharedAssetActivity, recordSharedAssetActivity } from './shared-asset-activity';
 import { ensureSharingFoundation, recordSharingUsage } from './sharing-foundation';
-import { sameAssetPart, validateAssetPart, type AssetPart } from './asset-parts';
+import { sameAssetPart, validateAssetPart, maxAssetParts, type AssetPart } from './asset-parts';
 
 let ready: Promise<void> | undefined;
 export function ensureAssetParts() {
@@ -110,7 +110,54 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
       return businessJson(result);
     }
     await limitBusinessAction(`asset-parts:${scope.user.id}`, 60);
-    const body = await businessBody(request);
+    const body = await businessBody(request, 2_000_000);
+    if (body.action === 'bulkAdd') {
+      if (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > maxAssetParts)
+        throw new Error('Choose between 1 and 1,000 parts.');
+      const rows = body.rows.map(row => {
+        if (!row || typeof row !== 'object' || typeof row.category !== 'string' || row.category.length > 160)
+          throw new Error('Enter a valid part category.');
+        const input = validateAssetPart({requestId:row.requestId, itemKey:'other', name:row.name, partNumber:row.partNumber, brand:row.brand});
+        return {input, category:row.category.trim()};
+      });
+      if (new Set(rows.map(row=>row.input.id.toLowerCase())).size !== rows.length)
+        throw new Error('Each part needs a unique save identifier.');
+      await ensureSharedAssetActivity();
+      await ensureSharingFoundation();
+      const client = await getDb().connect();
+      try {
+        await client.query('BEGIN');
+        await scope.lock(client);
+        const owned = await client.query('SELECT id FROM asset_register_items WHERE id=$1::uuid AND user_id=$2 FOR UPDATE', [scope.assetId, scope.ownerId]);
+        if (!owned.rows.length) throw new ExternalLeadAccessError('Asset unavailable.', 404);
+        // Serialize with single saves and repeat duplicate detection against live data.
+        const existing = (await client.query<Pick<AssetPart,'partNumber'|'brand'>>(
+          'SELECT part_number AS "partNumber", brand FROM asset_parts WHERE owner_id=$1 AND asset_id=$2::uuid',
+          [scope.ownerId,scope.assetId])).rows;
+        const choices = (await client.query<{itemKey:string;label:string;hidden:boolean}>(
+          'SELECT item_key AS "itemKey", label, hidden FROM asset_part_choices WHERE owner_id=$1 AND asset_id=$2::uuid',
+          [scope.ownerId,scope.assetId])).rows;
+        const categories = new Map<string, {id:string; label:string}>();
+        for (const item of baseSuggestions) {
+          const choice = choices.find(c=>c.itemKey===item.id);
+          const label = choice?.label || item.label;
+          if (!choice?.hidden) categories.set(label.toLowerCase(), {id:item.id,label});
+        }
+        let saved = 0;
+        for (const {input, category} of rows) {
+          if (existing.some(part=>sameAssetPart(part,input))) continue;
+          if (existing.length >= maxAssetParts) throw new Error('This would exceed 1,000 parts on the asset. Remove some rows and try again.');
+          const match = categories.get((category || input.name).toLowerCase());
+          if (match) input.itemKey = match.id;
+          await insertPart(client,scope,input,match?.label || category || 'Other part','ownerAssetId' in target,'appScope' in target);
+          existing.push(input);
+          saved++;
+        }
+        await client.query('COMMIT');
+        return businessJson(canView ? {ok:true,saved,skipped:rows.length-saved} : {ok:true});
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    }
     if (body.action !== undefined) {
       if (!canView) throw new ExternalLeadAccessError('Viewing access is required to change parts.', 403);
       const action = body.action;
@@ -191,14 +238,19 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
       if (partChoice?.hidden) throw new Error('This part choice was removed. Reopen Parts.');
       const count = await client.query('SELECT count(*) FROM asset_parts WHERE owner_id=$1 AND asset_id=$2::uuid', [scope.ownerId, scope.assetId]);
       if (Number(count.rows[0].count) >= 1000) throw new Error('This asset already has 1,000 parts records.');
-      const actorName = scope.user.name || scope.user.email;
-      await client.query(`INSERT INTO asset_parts (id, owner_id, asset_id, item_key, item_label, name, part_number, brand, notes, maintenance_id, actor_id, added_by) VALUES ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10::uuid,$11,$12)`, [input.id,scope.ownerId,scope.assetId,input.itemKey,partChoice?.label || suggestion?.label || 'Other part',input.name,input.partNumber,input.brand,input.notes,input.maintenanceId,scope.user.id,actorName]);
-      await recordSharedAssetActivity(client, { id: input.id, ownerId: scope.ownerId, assetId: scope.assetId, actorId: scope.user.id, actorName, action: 'Part added', after: { name: input.name, partNumber: input.partNumber, maintenanceId: input.maintenanceId } });
-      if ('ownerAssetId' in target) {
-        const { spendBusinessCredit } = await import('./business-credits');
-        await spendBusinessCredit(client, scope.user.id, 'Added a part', `part:${input.id}`);
-      } else if (scope.sharingAccountId || !('appScope' in target)) await recordSharingUsage({ accountId: scope.user.id, actorId: scope.user.id, assetId: scope.assetId, token: scope.token, metric: 'contribution', eventKey: `part:${input.id}` }, client);
+      await insertPart(client, scope, input, partChoice?.label || suggestion?.label || 'Other part', 'ownerAssetId' in target, 'appScope' in target);
       await client.query('COMMIT'); return businessJson({ ok: true });
     } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
   } catch (error) { return error instanceof ExternalLeadAccessError ? businessJson({ error: error.message }, error.status) : businessError(error); }
+}
+
+async function insertPart(client: PoolClient, scope: AssetPartsScope, input: ReturnType<typeof validateAssetPart>,
+  itemLabel: string, owner: boolean, app: boolean) {
+  const actorName = scope.user.name || scope.user.email;
+  await client.query(`INSERT INTO asset_parts (id, owner_id, asset_id, item_key, item_label, name, part_number, brand, notes, maintenance_id, actor_id, added_by) VALUES ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10::uuid,$11,$12)`, [input.id,scope.ownerId,scope.assetId,input.itemKey,itemLabel,input.name,input.partNumber,input.brand,input.notes,input.maintenanceId,scope.user.id,actorName]);
+  await recordSharedAssetActivity(client, { id: input.id, ownerId: scope.ownerId, assetId: scope.assetId, actorId: scope.user.id, actorName, action: 'Part added', after: { name: input.name, partNumber: input.partNumber, maintenanceId: input.maintenanceId } });
+  if (owner) {
+    const { spendBusinessCredit } = await import('./business-credits');
+    await spendBusinessCredit(client, scope.user.id, 'Added a part', `part:${input.id}`);
+  } else if (scope.sharingAccountId || !app) await recordSharingUsage({ accountId: scope.user.id, actorId: scope.user.id, assetId: scope.assetId, token: scope.token, metric: 'contribution', eventKey: `part:${input.id}` }, client);
 }

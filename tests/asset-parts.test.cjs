@@ -122,6 +122,22 @@ test('parts persist against the live asset; permissions, ownership, record links
   assert.equal((await call('POST',{action:'delete',partId:draft.requestId,revision:2})).status,200);
   assert.equal((await db.query('SELECT * FROM asset_parts WHERE id=$1',[draft.requestId])).rows.length,0);
   assert.ok(events.some(e=>e.action==='Part deleted'&&e.before.partNumber==='00012'));
+  const row={...draft,requestId:crypto.randomUUID(),partNumber:'0007',category:'Oil filter'};
+  const batch={action:'bulkAdd',rows:[row,{...row,requestId:crypto.randomUUID(),partNumber:'00 07'},
+    {...row,requestId:crypto.randomUUID(),category:'Bearings',partNumber:'B-03'}]};
+  const before=debits.length;
+  assert.equal((await call('POST',batch,appTarget)).status,403);
+  assert.equal((await call('POST',{...batch,rows:[row,{...row,requestId:crypto.randomUUID(),name:''}]})).status,400);
+  blockDebit=true;
+  assert.equal((await call('POST',batch)).status,400);
+  assert.equal((await db.query('SELECT id FROM asset_parts WHERE id=$1',[row.requestId])).rows.length,0);
+  blockDebit=false;
+  assert.deepEqual((await call('POST',batch)).data,{ok:true,saved:2,skipped:1});
+  assert.deepEqual((await call('POST',batch)).data,{ok:true,saved:0,skipped:3});
+  assert.equal(debits.length,before+2);
+  const saved=(await call('GET')).data.parts;
+  assert.equal(saved.find(p=>p.partNumber==='0007').itemKey,'oil_filter');
+  assert.equal(saved.find(p=>p.partNumber==='B-03').itemLabel,'Bearings');
 
 
  } finally {await db.close();}

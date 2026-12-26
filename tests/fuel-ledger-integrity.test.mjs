@@ -288,8 +288,8 @@ test('past fuel use validates each screen and requires an explicit balance decis
   assert.match(advance, /setTreatment\(''\);\s*setStep\(issueSteps\[stepIndex \+ 1\]\)/);
   assert.match(missingFuelEntryModal, /'asset', 'details', 'levels', 'usage', 'activity', 'context', 'review', 'balance'/);
   const review = wizard.slice(wizard.indexOf("{step === 'review' && selectedAsset"), wizard.indexOf("{step === 'balance' && ("));
-  assert.match(review, /styles\.purchaseSummary/);
-  assert.match(review, /styles\.purchaseDetails/);
+  assert.match(review, /styles\.slipPurchase/);
+  assert.match(review, /styles\.slipReviewGrid/);
   assert.doesNotMatch(review, /setTreatment|saveEntry/);
   assert.match(wizard, /step === 'balance' \? \([\s\S]*?void saveEntry\(\)/);
   assert.match(wizard, /!treatment \|\| insufficient \? '—' : formatLitres\(currentAfterDeduction\)/);
@@ -335,7 +335,7 @@ test('Johannesburg midnight changes the day and permits earlier dates even with 
   assert.deepEqual(issues('2026-12-15', '23:59'), []);
   assert.deepEqual(issues('2026-12-16', ''), []);
   assert.deepEqual(issues('2026-12-16', '00:01'), []);
-  assert.deepEqual(issues('2026-12-16', '00:02'), ['issueTime']);
+  assert.deepEqual(issues('2026-12-16', '00:02'), []);
   assert.deepEqual(issues('2026-12-17', '00:00'), ['issueDate']);
 });
 
@@ -592,19 +592,45 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     await assert.rejects(save([row,row]), /matches a fuel entry/);
     assert.equal(await balance(),600);
     assert.equal((await db.query('select * from asset_scan_events')).rows.length,0);
-    const rows = [row,{...row,time:'',balance:'Already reflected'},{...row,time:'11:30',balance:'Not sure'}];
+    const rows = [row,{...row,litres:'75',balance:'Already reflected'},{...row,litres:'30',balance:'Not sure'}];
     await save(rows,files);
     await save(rows,files);
     assert.equal(await evidenceCount(),1);
     const evidence = (await db.query('select e.id, e.issue_time, f.file_name from fuel_storage_events e join fuel_late_entry_evidence f on e.evidence_id=f.id')).rows[0];
     assert.equal(evidence.file_name,'test.pdf');
-    assert.equal(evidence.issue_time,'09:15:00');
+    assert.equal(evidence.issue_time,null);
     assert.equal(await api.getFuelLateEntryEvidence('other',evidence.id),null);
     assert.equal((await api.getFuelLateEntryEvidence('owner',evidence.id)).fileName,'test.pdf');
     assert.equal(await balance(),500);
     const events = (await db.query('select asset_id,work_area_text,note from asset_scan_events')).rows;
     assert.equal(events.length,3);
     assert.deepEqual(events[0],{asset_id:asset,work_area_text:'Barn',note:'Test'});
+    const history = () => api.storageHistory('owner',tank);
+    const change = (data,proof) => api.changeStorageMovement('owner',tank,data,proof);
+    assert.equal((await history()).length,3);
+    assert.equal((await api.storageHistory('other',tank)).length,0);
+    const delivery = {action:'delivery',date:'2020-02-02',litres:200,supplier:'Farm',total:4200,key:'delivery-001',current:500};
+    await change(delivery,pdf);
+    await change(delivery,pdf);
+    assert.equal(await balance(),700);
+    const incoming = (await history()).find(e=>e.eventType==='stock_in');
+    assert.equal((await api.getFuelLateEntryEvidence('owner',incoming.id)).fileName,'test.pdf');
+    await assert.rejects(change({...incoming,action:'edit',date:delivery.date,litres:600}),/capacity/);
+    const used = (await history()).find(e=>e.id===evidence.id);
+    const edit = {...used,action:'edit',date:'2020-02-01',litres:80,prior:15,level:80,metric:'hours',reading:120,operator:'Operator',activity:'Moving feed',place:'Barn'};
+    await change(edit);
+    assert.equal(await balance(),720);
+    await assert.rejects(change(edit),/changed/);
+    assert.equal(Number((await db.query('select fuel_litres from asset_scan_events where fuel_storage_event_id=$1',[used.id])).rows[0].fuel_litres),80);
+    await api.reconcileFuelStorageBalance({userId:'owner',storageId:tank,currentLitres:650,measurementDate:'2020-02-04',measurementTime:'12:00',idempotencyKey:'dip-history'});
+    assert.equal(await balance(),650);
+    await change({...(await history()).find(e=>e.id===used.id),action:'delete'});
+    assert.equal(await balance(),650);
+    assert.equal((await history()).some(e=>e.id===used.id),false);
+    assert.equal(await api.getFuelLateEntryEvidence('owner',used.id),null);
+    await change({...(await history()).find(e=>e.id===incoming.id),action:'delete'});
+    assert.equal(await balance(),650);
+    await assert.rejects(change({...delivery,current:650}),/deleted/);
     await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
     await assert.rejects(save([row]), /Ambiguous/);
   } finally { await db.close(); }
@@ -746,7 +772,7 @@ test('fuel sheets format typed digits, normalise pasted aliases and reject unkno
   const stored = parseEntry({...example,unit:'hrs',date:'01022026',time:'0830',fuelType:'diesel 50ppm'});
   assert.equal(stored.usageMetric,'hours');
   assert.equal(stored.issueDate,'2026-02-01');
-  assert.equal(stored.issueTime,'08:30');
+  assert.equal(stored.issueTime,null);
   assert.equal(stored.expectedFuelType,'Diesel');
   assert.equal(parseEntry({...example,unit:'%',reading:'50%'}).usageMetric,'percentage');
   assert.throws(()=>parseEntry({...example,unit:'miles'}));
@@ -859,7 +885,7 @@ test('Storage bulk edits count populated targets, preserve other cells and valid
   const { bulkTargets, planEdit, fields, groups, loadVisibility } = loadTs('app/fuel/batch-tools.ts');
   const { labels } = loadTs('lib/fuel-sheet.ts');
   assert.deepEqual(Object.values(groups).flat().sort(), Object.keys(labels).sort());
-  assert.equal(new Set(fields).size, 12);
+  assert.equal(new Set(fields).size, 11);
   assert.ok(!fields.includes('balance') && !fields.includes('fuelType'));
   assert.deepEqual(loadVisibility('no-browser'), ['notes', 'fuelType']);
   const rows = [{serial:'A', operator:'Anna'}, {serial:'B', after:'80'}, {operator:'  '}, {serial:'C'}];
@@ -877,10 +903,10 @@ test('Storage bulk edits count populated targets, preserve other cells and valid
   assert.equal(edit('operator','Johan',true).changed,2);
   assert.equal(edit('operator','Anna',true).changed,1);
   assert.equal(edit('date','02012020').next[0].date,'02/01/2020');
-  assert.equal(edit('time','1530').next[1].time,'15:30');
+  assert.ok(!fields.includes('time'));
   assert.equal(edit('unit','hrs').next[1].unit,'Hours');
   for (const [key, value] of [['before','81'],['after','101'],['date','31022022'],['litres','0'],
-    ['time','2530'],['unit','km'],['serial','D'],['serial','unknown'],['reading','-1']]) {
+    ['unit','km'],['serial','D'],['serial','unknown'],['reading','-1']]) {
     assert.ok(edit(key,value,true).error,key);
   }
 });
@@ -931,4 +957,18 @@ test('slip warnings distinguish suppliers and recognise repeated purchases and a
   assert.equal(warnings[2], '');
   assert.match(warnings[3], /saved slip/);
   assert.match(warnings[4], /Similar attachment/);
+});
+
+test('date-only tank fills use distinct readings for order and never guess ties', () => {
+  const {calculateFuelConsumption} = loadTs('lib/fuel-report.ts',{'./report-theme.ts':{},'./simple-xlsx.ts':{}});
+  for (const metric of ['km','hours']) {
+    const fill = (reading,litres,level) => ({assetId:'qa',eventType:'asset_issue',sourceType:'desktop_late_entry',
+      isLateEntry:true,issueDate:'2020-02-01',issueTimeRecorded:false,assetUsageMetric:metric,
+      assetUsageReading:reading,litres,assetFuelPercentAfter:level});
+    const start=fill(100,20,100), partial=fill(105,2,70), end=fill(110,3,100);
+    const [result]=calculateFuelConsumption([end,start,partial]);
+    assert.equal(result.average,metric==='km'?50:0.5);
+    assert.deepEqual(calculateFuelConsumption([start,end,fill(110,3,100)]),[]);
+    assert.deepEqual(calculateFuelConsumption([start,end,fill(null,3,50)]),[]);
+  }
 });

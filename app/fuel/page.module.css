@@ -8958,3 +8958,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.fuelSlipFlowBackdrop .manualFuelSlipModal .fuelUsageGrid.issueDetails {
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem,100%),1fr));
+}

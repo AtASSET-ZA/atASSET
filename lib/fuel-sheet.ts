@@ -4,7 +4,6 @@ import { levelErrors } from './fuel-recording';
 export const labels = {
   serial: 'Serial number',
   date: 'Date',
-  time: 'Time',
   litres: 'Litres',
   before: 'Before %',
   after: 'After %',
@@ -46,7 +45,7 @@ export const slipLabels = {
   terminalNumber: 'Terminal number',
   siteNumber: 'Site number',
 };
-export type Column = keyof typeof labels | keyof typeof slipLabels;
+export type Column = 'time' | keyof typeof labels | keyof typeof slipLabels;
 export const slipFuels = ['Diesel', 'Petrol', 'Paraffin', 'AdBlue'];
 export type FuelRow = Partial<Record<Column, string>>;
 // Recognise whole labels only. Leave unknown values intact for correction in the sheet.
@@ -138,7 +137,6 @@ export const units = { Hours: 'hours', km: 'km', Percentage: 'percentage', 'N/A'
 export const example: FuelRow = {
   serial: 'MF-001',
   date: '15/12/2025',
-  time: '08:30',
   litres: '120',
   before: '20',
   after: '95',
@@ -169,7 +167,7 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
   if (!cells.length || !cells[0].length) throw Error('Enter at least one fuel record.');
   const header = cells[0].map((value) =>
     // Recognise the retired column in older templates without shifting the other cells.
-    slips && value.trim().toLowerCase() === 'time' ? 'time' :
+    value.trim().toLowerCase() === 'time' ? 'time' :
       keysInOrder.find((k) => headings[k]?.toLowerCase() === value.trim().toLowerCase()),
   );
   const hasHeader = header.includes('serial') || header.filter(Boolean).length >= 2;
@@ -196,7 +194,7 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
       row.map((value, i) => {
         const key = keys[i]!;
         return [key, fuelCellValue(key, value)];
-      }).filter(([key]) => !slips || key !== 'time'),
+      }).filter(([key]) => key !== 'time' || (!hasHeader && !slips && visible?.includes('time'))),
     ) as FuelRow;
   });
 }
@@ -230,7 +228,7 @@ export function checkFuelRow(row: FuelRow, slips: boolean) {
 }
 
 function parseFill(row: FuelRow, slip: boolean, report: Report) {
-  const headings = { ...labels, ...slipLabels };
+  const headings = { ...labels, ...slipLabels, time:'Time' };
   function field(key: Column) {
     const value = row[key] ?? '';
     if (typeof value !== 'string') {
@@ -253,22 +251,16 @@ function parseFill(row: FuelRow, slip: boolean, report: Report) {
   const day = new Date(issueDate + 'T00:00:00Z');
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== issueDate)
     report('date', field('date') ? 'Use DD/MM/YYYY for the date.' : 'Enter a date.');
-  const issueTime = slip ? '' : field('time').replace(/^(\d):/, '0$1:');
-  if (issueTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(issueTime))
-    report('time', 'Use HH:MM or leave time blank.');
-  if (Date.parse(issueDate + 'T' + (issueTime || '00:00') + ':00+02:00') > Date.now())
-    report(
-      issueTime && issueDate === new Date(Date.now() + 7200000).toISOString().slice(0, 10) ? 'time' : 'date',
-      slip ? 'Choose today or an earlier date.' : 'Choose a date and time in the past.',
-    );
+  if (issueDate > new Date(Date.now()+7200000).toISOString().slice(0,10))
+    report('date','Choose today or an earlier date.');
   const volume = field('litres').replace(',', '.');
   if (!/^\d+(\.\d{1,3})?$/.test(volume) || !(Number(volume) > 0))
     report('litres', 'Enter positive litres with up to three decimals.');
   const common = {
     serial,
     issueDate,
-    issueTime: issueTime || null,
-    issueTimeRecorded: !!issueTime,
+    issueTime: null,
+    issueTimeRecorded: false,
     litres: Number(volume),
     choice,
     field,

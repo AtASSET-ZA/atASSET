@@ -14,13 +14,14 @@ type Props<T extends LinkedSlip> = {
   title: string;
   metric: string;
   slips: T[];
+  onCorrect?: (id:string)=>void;
   onEdit: (slip: T, field: CorrectionField) => void;
 };
 
 const pageSize = 5;
 const dateOptions = { timeZone: 'Africa/Johannesburg', day: 'numeric', month: 'short', year: 'numeric' } as const;
 
-function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data}: Props<T> & {data: Insights}) {
+function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, onCorrect, data}: Props<T> & {data: Insights}) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -101,6 +102,7 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
             </div>
             {id ? <button type="button" disabled={loading} className={styles.slipEditSection}
               onClick={() => { if (check.field !== 'documentTime') void edit(id, check.field); }}>Edit slip</button>
+              : onCorrect ? <button type="button" className={styles.slipEditSection} onClick={()=>onCorrect(check.id)}>Edit fuel use</button>
               : <a className={styles.slipEditSection} href={'/fuel?' + new URLSearchParams({view: 'storage', storageFill: check.id, fillAsset: assetId})}>View in Fuel Storage</a>}
           </li>;
         })}
@@ -115,7 +117,7 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
   </>;
 }
 
-export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric, slips, onEdit}: Props<T>) {
+export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric, slips, onEdit, onCorrect}: Props<T>) {
   const [data, setData] = useState<Insights | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
@@ -159,7 +161,7 @@ export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric,
         </div>;
       })}
       {(!data.metrics.length || !!data.checks?.length) &&
-        <ReviewFills assetId={assetId} metric={metric} title={title} slips={slips} onEdit={onEdit} data={data} />}
+        <ReviewFills assetId={assetId} metric={metric} title={title} slips={slips} onEdit={onEdit} onCorrect={onCorrect} data={data} />}
       <details className={styles.consumptionHelp}>
         <summary>How is this calculated?</summary>
         <p>We count fuel added after a full tank up to and including the next full tank (100%), including partial fills.
@@ -215,15 +217,15 @@ export function StorageFillReview({id, assetId, tanks, onManage}: {
       <dl className={styles.consumptionMetrics}>
         <div><dt>Fill date and time</dt><dd>{fill.time === null
           ? new Date(fill.date).toLocaleString('en-GB', {...dateOptions, hour:'2-digit', minute:'2-digit'})
-          : fill.date + ' · ' + (fill.time.slice(0, 5) || 'Time missing')}</dd></div>
+          : fill.date + (fill.time ? ' · ' + fill.time.slice(0,5) : '')}</dd></div>
         <div><dt>Fuel issued</dt><dd>{fill.litres} L</dd></div>
         <div><dt>Meter reading</dt><dd>{fill.reading == null ? 'Not recorded' : fill.reading + ' ' + fill.metric}</dd></div>
         <div><dt>After filling</dt><dd>{fill.level == null ? 'Not recorded' : fill.level + '%'}</dd></div>
         <div><dt>Operator</dt><dd>{fill.operator || 'Not recorded'}</dd></div>
       </dl>
-      <p>Historical fills are read-only. Managing the tank won’t change this record.</p>
+
       {tanks.includes(fill.storageId) && <button type="button" className={styles.slipEditSection}
-        onClick={() => onManage(fill.storageId)}>Manage tank</button>}
+        onClick={() => onManage(fill.storageId)}>Open fuel history</button>}
     </>}
     <a className={styles.slipEditSection} href="/fuel?view=slips">Back to Fuel Slips</a>
   </section>;

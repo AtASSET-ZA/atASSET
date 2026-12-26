@@ -1,3 +1,4 @@
+export const maxAssetParts = 1000;
 export type AssetPart = {
   id: string; itemKey: string; itemLabel: string; name: string; partNumber: string;
   revision?: number; canEdit?: boolean; brand: string; notes: string; maintenanceId: string | null; addedBy: string; createdAt: string;
@@ -24,9 +25,10 @@ export function validateAssetPart(value: Record<string, unknown>) {
 
 // Names are editable descriptions. Different known brands may share a number.
 type PartIdentity = Pick<AssetPart, 'partNumber' | 'brand'>;
+export const partNumberKey = (value: string) => value.replace(/\s+/g, '').toUpperCase();
+
 export function sameAssetPart(a: PartIdentity, b: PartIdentity) {
-  const number = (value: string) => value.replace(/\s+/g, '').toUpperCase();
   const brand = (value: string) => value.trim().replace(/\s+/g, ' ').toUpperCase();
-  return number(a.partNumber) === number(b.partNumber) &&
+  return partNumberKey(a.partNumber) === partNumberKey(b.partNumber) &&
     (!brand(a.brand) || !brand(b.brand) || brand(a.brand) === brand(b.brand));
 }

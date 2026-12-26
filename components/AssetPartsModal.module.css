@@ -111,3 +111,14 @@
   :global(:where(html:not(:has([data-website-canvas])))) .list td:first-child { grid-area:1/1/4; }
   :global(:where(html:not(:has([data-website-canvas])))) .list td:last-child { grid-area:1/3/4; }
 }
+.methods {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;}
+.modal .methods button {display:flex;align-items:center;flex-direction:column;gap:.7rem;padding:1.65rem 1rem;min-height:11.75rem;border:1px solid var(--app-line,#b9cbc4);border-radius:1.2rem;background:var(--app-surface,#fff);color:inherit;}
+.methods button:hover,.methods button:focus-visible {background:var(--app-success-soft,#edf7f2);border-color:currentColor}
+.methods svg {box-sizing:border-box;width:3.9rem;height:3.9rem;padding:.85rem;border:1px solid var(--app-line,#c6dcd2);background:var(--app-success-soft,#e8f5ed);stroke:var(--app-success,#16654a);stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;fill:none;border-radius:.9rem;}
+.modal .methods button strong {font-size:1.2rem;font-weight:800;}
+.methods span {font-weight:600;font-size:.93rem;line-height:1.45;}
+.category {display:block}
+@media(max-width:600px){
+  :global(:where(html:not(:has([data-website-canvas])))) .methods {grid-template-columns:1fr}
+  :global(:where(html:not(:has([data-website-canvas])))) .modal .methods button {min-height:0;padding:1rem}
+}

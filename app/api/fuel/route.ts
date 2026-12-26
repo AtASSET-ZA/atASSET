@@ -42,6 +42,17 @@ export async function GET(request: NextRequest) {
           return NextResponse.json({ok:false}, {status:404});
         return NextResponse.json({slip}, privateResponse);
       }
+      const fillDate = request.nextUrl.searchParams.get('fillDate');
+      if (fillDate) {
+        const start = Date.parse(fillDate + 'T00:00:00+02:00');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(fillDate) || !Number.isFinite(start))
+          return NextResponse.json({ok:false}, {status:400});
+        const exclude = request.nextUrl.searchParams.get('excludeSlip');
+        const fills = await listAssetFuelHistory(resolved.context.ownerUserId, assetId, {
+          fromIso: new Date(start).toISOString(), toIso: new Date(start + 86400000).toISOString(),
+        });
+        return NextResponse.json({sameDay: fills.some(fill => fill.sourceType !== 'fuel_slip' || fill.fuelSlipId !== exclude)}, privateResponse);
+      }
       const events = await listAssetFuelHistory(resolved.context.ownerUserId, assetId);
       const fillId = request.nextUrl.searchParams.get('storageFill');
       if (fillId) {

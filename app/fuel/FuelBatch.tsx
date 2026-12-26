@@ -200,6 +200,25 @@ export default function FuelBatch({
     ...rows[i],...(entry && 'documentDate' in entry?entry:{}),assetId:asset?.id,
     litres:entry?.litres,totalAmount:entry && 'totalAmount' in entry?entry.totalAmount:undefined,
   })),history,attachments):[],[slips,checked,rows,history,attachments]);
+  const slipHints = useMemo(() => {
+    if (!slips) return [];
+    const counts = new Map<string, number>();
+    const add = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
+    for (const slip of history) if (slip.assetId && slip.documentDate) add(slip.assetId + ':' + slip.documentDate);
+    const days = checked.map(({asset, entry}) => {
+      if (!asset || !entry || !('documentDate' in entry)) return '';
+      const key = asset.id + ':' + entry.documentDate;
+      add(key);
+      return key;
+    });
+    return checked.map(({entry}, i) => {
+      if (!entry || !('documentDate' in entry)) return null;
+      return {
+        sameDay: !entry.documentTime && (counts.get(days[i]) ?? 0) > 1,
+        unchanged: Number(entry.assetFuelPercentBefore) === Number(entry.assetFuelPercentAfter),
+      };
+    });
+  }, [slips, history, checked]);
   const missingFile=slips?rows.findIndex((row,i)=>!attachments[i] && Object.values(row).some(Boolean)):-1;
   const fileCount=attachments.filter(Boolean).length;
   const attachmentBytes=attachments.reduce((sum,f)=>sum+(f?.size||0),0);
@@ -790,6 +809,8 @@ export default function FuelBatch({
                                       }}
                                     />
                                   )}
+                                  {key === 'serial' && slipHints[i]?.sameDay && <small className={styles.warning}>Another fill on this date. Add the time if known.</small>}
+                                  {key === 'serial' && slipHints[i]?.unchanged && <small className={styles.warning}>Fuel level unchanged. Check both percentages.</small>}
                                   {key === 'serial' && matches[i] && <small className={styles.warning}>{matches[i]}</small>}
                                   {key === 'serial' && checked[i].asset && (
                                     <small data-match="yes">{checked[i].asset?.title}</small>
@@ -889,6 +910,9 @@ export default function FuelBatch({
               <p role="alert" className={styles.error}>
                 {error}
               </p>
+            )}
+            {review && slipHints.some(hint => hint?.unchanged) && (
+              <p role="status" className={styles.warning}>Some fuel levels haven’t changed. Edit the sheet or continue with the recorded levels.</p>
             )}
             {review && duplicate && (
               <label className={styles.ack}>

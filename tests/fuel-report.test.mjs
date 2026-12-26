@@ -388,11 +388,11 @@ test('review identifies the affected slip and storage fills without inventing mi
     {assetFuelPercentAfter: 50, totalAmount: null},
   ]);
   const {checks, metrics} = helpers.fuelAssetInsights(records);
-  assert.deepEqual(checks.map(c => c.id), ['fill-0','fill-1','fill-2','fill-4']);
+  assert.deepEqual(checks.map(c => c.id), ['fill-0','fill-2','fill-4']);
   assert.equal(checks[0].slipId, 's1');
   assert.equal(checks[1].slipId, null);
   assert.match(checks[0].reason, /same-day/);
-  assert.match(checks[2].reason, /kilometres or hours/);
+  assert.match(checks[1].reason, /kilometres or hours/);
   assert.equal(metrics[0].usage, 100);
   assert.equal(metrics[0].cost, null);
 });
@@ -417,12 +417,32 @@ test('review routes distinguish ambiguous times from missing readings for both m
       {}, {totalAmount:0},
     ]).map(fill => ({...fill, assetUsageMetric: metric}));
     const {checks} = helpers.fuelAssetInsights(fills);
-    assert.deepEqual(checks.map(c => c.field), ['documentTime', 'documentTime', 'reading', 'litres', 'review', 'totalAmount']);
+    assert.deepEqual(checks.map(c => c.field), ['documentTime', 'reading', 'litres', 'review', 'totalAmount']);
     assert.ok(checks.every(c => c.metric === metric));
     assert.equal(checks[0].recordedTime, '');
-    assert.equal(checks[1].recordedTime, '12:00');
+    assert.equal(helpers.fuelAssetInsights(fills).comparisons['2026-08-02'][0].time, '12:00');
     assert.equal(checks[1].slipId, null);
     fills[0].fuelSlipDocumentDate = '';
     assert.equal(helpers.fuelAssetInsights(fills).checks[0].field, 'documentDate');
+  }
+});
+
+test('same-day review keeps recorded times for comparison without counting them as missing', () => {
+  for (const assetUsageMetric of ['km', 'hours']) {
+    const events = consumptionEvents(['', '10:02', '10:03', '11:02', '11:03'].map((time, index) => ({
+      sourceType: 'fuel_slip', fuelSlipDocumentDate: '2026-12-19', fuelSlipDocumentTime: time,
+      fuelSlipId: String(index), assetUsageMetric, totalAmount: 100,
+    })));
+    const review = helpers.fuelAssetInsights(events);
+    assert.deepEqual(review.checks.map(c => c.slipId), ['0']);
+    assert.deepEqual(review.comparisons['2026-12-19'].map(c => c.time), ['10:02','10:03','11:02','11:03']);
+    assert.equal(review.metrics.length, 0);
+    events[0].fuelSlipDocumentTime = '10:02';
+    const tied = helpers.fuelAssetInsights(events);
+    assert.deepEqual(tied.checks.map(c => c.slipId), ['0','1']);
+    events[0].fuelSlipDocumentTime = '00:00';
+    const fixed = helpers.fuelAssetInsights(events);
+    assert.deepEqual(fixed.checks, []);
+    assert.equal(fixed.metrics[0].intervals, 4);
   }
 });

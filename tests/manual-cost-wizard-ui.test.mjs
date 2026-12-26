@@ -13,14 +13,14 @@ const modalEnd = client.indexOf('</RecordingWizard>', modalStart);
 const costFormModal = client.slice(modalStart, modalEnd);
 const uploadModal = client.slice(client.indexOf('{costUploadOpen ? ('), modalStart);
 
-test('manual costs use a guided four-step wizard', () => {
+test('manual costs use progress based on the available steps', () => {
   assert.ok(modalStart >= 0 && modalEnd > modalStart, 'cost form modal should be present');
-  assert.match(client, /type ManualCostWizardStep = 1 \| 2 \| 3 \| 4/);
+  assert.match(client, /manualCostSteps\(hasUsage \|\| usageStep, manualOnly\)/);
   assert.match(client, /const \[manualCostWizardStep, setManualCostWizardStep\]/);
   assert.doesNotMatch(costFormModal, /styles\.invoiceDropWizardProgress/);
   assert.match(costFormModal, /<RecordingWizard\s+id="cost-entry"/);
-  assert.match(client, /\['details', 'work', 'attachment', 'confirm'\]\[manualCostWizardStep - 1\]/);
-  assert.match(costFormModal, /<RecordingProgress index=\{reviewEdit \? 3 : manualCostWizardStep - 1\} count=\{4\}/);
+  assert.match(client, /flow === 'review' \? 'edit' : manualCostWizardStep/);
+  assert.match(costFormModal, /<RecordingProgress index=\{reviewEdit \? manualSteps.length - 1 : manualIndex\} count=\{manualSteps.length\}/);
   assert.match(wizard, /styles\.fuelSlipWizardPanel/);
   assert.match(costFormModal, /Add the invoice details/);
   assert.match(costFormModal, /Describe the work/);
@@ -33,11 +33,11 @@ test('manual wizard validates the total and saves only from review', () => {
   assert.match(client, /function invoiceTotalError\(\)/);
   assert.match(client, /manualCostTotalValue <= 0/);
   assert.match(client, /Enter the total amount including VAT before continuing/);
-  assert.match(client, /if \(manualCostWizardStep === 1\) \{\s*if \(!costGuide\.validate\(\)\) return;\s*setManualCostWizardStep\(2\)/);
-  assert.match(client, /function handleInvoiceFormSubmit\(event: FormEvent<HTMLFormElement>\) \{\s*event\.preventDefault\(\);\s*if \(manualCostWizardOpen\) \{\s*if \(manualCostWizardStep < 4\) continueManualCostWizard\(\);\s*return;\s*\}\s*if \(costGuide\.validate\(\)\) void saveInvoiceDraft\(\);/);
-  assert.match(client, /async function saveInvoiceDraft\(\)[\s\S]*?if \(flow === 'manual-form' && manualCostWizardStep !== 4\)[\s\S]*?Review the cost record before saving/);
-  assert.match(client, /setManualCostWizardStep\(3\)/);
-  assert.match(client, /if \(manualCostWizardStep === 3\) setManualCostWizardStep\(4\)/);
+  assert.match(client, /if \(!costGuide\.validate\(\)\) return;\s*const next = manualSteps/);
+  assert.match(client, /function handleInvoiceFormSubmit\(event: FormEvent<HTMLFormElement>\) \{\s*event\.preventDefault\(\);\s*if \(manualCostWizardOpen\) \{\s*if \(manualCostWizardStep !== 'confirm'\) continueManualCostWizard\(\);\s*return;\s*\}\s*if \(costGuide\.validate\(\)\) void saveInvoiceDraft\(\);/);
+  assert.match(client, /async function saveInvoiceDraft\(\)[\s\S]*?if \(flow === 'manual-form' && manualCostWizardStep !== 'confirm'\)[\s\S]*?Review the cost record before saving/);
+  assert.match(costFormModal, /usageStep && !draft.usageReading.trim\(\)/);
+  assert.match(costFormModal, /usageTitle \+ ' · Optional'/);
   assert.match(costFormModal, /onSubmit=\{handleInvoiceFormSubmit\}/);
   assert.match(costFormModal, /Skip for now/);
   assert.match(costFormModal, /manualCostWizardOpen \? \([\s\S]*?<button type="button"[^>]*onClick=\{\(\) => void saveInvoiceDraft\(\)\}[^>]*>[\s\S]*?Save cost/);
@@ -48,7 +48,7 @@ test('review preserves manual cost details with an optional attachment', () => {
     'Supplier',
     'Invoice number',
     'Invoice date',
-    'Usage',
+    '{usageTitle}',
     'Subtotal excl. VAT',
     'VAT amount',
     'Total incl. VAT',
@@ -132,7 +132,7 @@ test('review links edit the draft directly without starting a new entry or submi
   const review = costFormModal.slice(costFormModal.indexOf('className={costReviewStyles.stack}'));
   assert.doesNotMatch(review, /LinkedAssetIcon|assetIcon/);
   assert.match(review, /canChangeReviewAsset &&[\s\S]*?type="button"[^>]*onClick=\{chooseReviewAsset\}/);
-  for (const label of ['Edit invoice details', 'Edit cost summary', 'Edit work details', 'Edit attachment']) {
+  for (const label of ['Edit invoice details', 'Edit cost summary', 'Edit usage', 'Edit work details', 'Edit attachment']) {
     assert.ok(review.includes(label));
   }
   assert.match(review, /discrepancy !== null &&[\s\S]*?role="status"[\s\S]*?formatReviewMoney\(discrepancy\)/);

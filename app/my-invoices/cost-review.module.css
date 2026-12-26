@@ -117,3 +117,8 @@
   .attachment dt { max-width: none; }
   .attachment dd { text-align: left; }
 }
+.usageField > :only-child {
+  grid-column: 1 / -1;
+  width: min(100%, 28rem);
+}
+.rows dd .edit { margin-inline-start: .5rem; }

@@ -65,4 +65,21 @@
 .discardPrompt.discardPrompt[role="dialog"] footer button {
   min-height: 3rem;
   font-size: 1rem;
+  flex: 1 1 0;
+  padding-inline: .75rem;
+  border-radius: .875rem;
+  font-weight: 800;
+}
+.discardPrompt button.discardChanges {
+  border: 1px solid var(--app-danger, #be3648);
+  background: var(--app-danger-soft, #ffebed);
+  color: var(--app-danger, #a41932);
+  font-family: inherit;
+  cursor: pointer;
+}
+.discardPrompt button.discardChanges:hover {
+  background: color-mix(in srgb, var(--app-danger, #be3648) 16%, var(--app-surface, white));
+}
+@container discard-actions (max-width: 25rem) {
+  .discardPrompt.discardPrompt[role="dialog"] footer button { flex-basis: 100%; }
 }

@@ -173,13 +173,13 @@ test('cancel restores the review snapshot and Done retains just the draft change
     manualOnly:false, manualCostReviewOpen:true, isSaving:false, draft:{invoiceNumber:'1'}, selectedCategory:'service',
     manualAttachment:{name:'invoice.pdf'}, uploadedDocument:null,
   };
-  for (const [section, step] of Object.entries({invoice:1, amounts:1, work:2, attachment:3})) {
+  for (const [section, step] of Object.entries({invoice:'details', amounts:'details', usage:'usage', work:'work', attachment:'attachment'})) {
     const edit = run('beginReviewEdit', initial, [section]);
     assert.equal(edit.manualCostWizardStep, step);
     const modified = {...edit, draft:{invoiceNumber:'2'}, selectedCategory:'other', manualAttachment:null};
     for (const cancel of [true, false]) {
       const review = run('returnToReview', modified, [cancel]);
-      assert.equal(review.manualCostWizardStep, 4);
+      assert.equal(review.manualCostWizardStep, 'confirm');
       assert.equal(review.reviewEdit, null);
       for (const key of ['draft','manualAttachment','selectedCategory']) assert.equal(review[key], (cancel ? initial : modified)[key]);
     }
@@ -236,4 +236,30 @@ test('ledger filters use inclusive dates, exact normalised supplier and the disp
   assert.equal(api.matchesLedgerFilters({...item,source:'fuel_slip'},{...filter,category:'fuel'}),true);
   assert.equal(api.matchesLedgerFilters(item,{...filter,source:'automatic'}),false);
   assert.match(api.formatMoney(15496.25), /496[,.]25$/);
+});
+
+test('manual cost navigation preserves optional readings and skips unavailable steps both ways', () => {
+  const code = ast.statements.filter(n => ts.isFunctionDeclaration(n) && ['manualCostSteps','usageAtCost'].includes(n.name?.text))
+    .map(n => n.getText(ast)).join('\n');
+  const {manualCostSteps, usageAtCost} = vm.runInNewContext(ts.transpile(code) + '\n({manualCostSteps,usageAtCost})');
+  assert.equal(usageAtCost('service'), 'Usage at service');
+  assert.equal(usageAtCost('repair'), 'Usage at repair');
+  assert.equal(usageAtCost('other'), 'Usage at invoice date');
+  for (const manualOnly of [true, false]) {
+    for (const metric of ['none', 'hours', 'km', 'percentage']) {
+      const steps = Array.from(manualCostSteps(metric !== 'none', manualOnly));
+      assert.deepEqual(steps, ['details', ...(metric === 'none' ? [] : ['usage']), 'work', ...(manualOnly ? [] : ['attachment']), 'confirm']);
+      for (const reading of ['', '0', '42']) {
+        const draft = {usageMetric:metric, usageReading:reading};
+        for (let i=0; i<steps.length-1; i++) {
+          const initial = {draft, reviewEdit:null, manualSteps:steps, manualIndex:i, manualCostWizardStep:steps[i], costGuide:{validate:()=>true}};
+          const forward = run('continueManualCostWizard',initial);
+          assert.equal(forward.manualCostWizardStep, steps[i+1]);
+          const back = run('goBackManualCostWizard',{...forward, manualIndex:i+1});
+          assert.equal(back.manualCostWizardStep, steps[i]);
+          assert.equal(back.draft.usageReading, reading);
+        }
+      }
+    }
+  }
 });

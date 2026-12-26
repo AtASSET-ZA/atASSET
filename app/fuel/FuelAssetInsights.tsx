@@ -28,14 +28,18 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const linked = new Map(slips.filter(s => s.assetId === assetId && s.recordStatus === 'active').map(s => [s.id, s]));
-  const meter = metric === 'hours' ? 'hour meter' : metric === 'km' ? 'odometer' : 'meter';
+  const meter = metric === 'hours' ? 'operating hours' : metric === 'km' ? 'kilometres' : 'kilometres or operating hours';
   const checks = data.checks ?? [];
   const groups = new Map<string, Check[]>();
   for (const check of checks) {
-    const unit = check.metric === 'hours' ? 'hour meter' : check.metric === 'km' ? 'odometer' : meter;
-    const message = check.field === 'documentTime' ? 'Multiple fills were recorded on the same day. Please confirm their times.'
+    const unit = check.metric === 'hours' ? 'operating hours' : check.metric === 'km' ? 'kilometres' : meter;
+    const message = check.field === 'documentTime' ? check.recordedTime
+      ? 'These fills have the same time. Please check their times.'
+      : 'Multiple fills were recorded on the same day. Add the missing time if known.'
       : check.field === 'totalAmount' ? 'Check the missing or zero fuel amounts.'
-      : check.reason.replace('kilometres or hours', 'the ' + unit + ' reading');
+      : check.field === 'reading' && check.reason.startsWith('Record ') ? 'Enter the ' + unit + ' at the time of filling.'
+      : check.field === 'reading' && check.reason.startsWith('Check ') ? 'Check that the ' + unit + ' increased between fills.'
+      : check.reason;
     if (!groups.has(message)) groups.set(message, []);
     groups.get(message)!.push(check);
   }
@@ -67,7 +71,7 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
     <div className={styles.consumptionNotice}>
       <div>
         <strong>{data.metrics.length ? 'Some fills need attention' : 'More information needed'}</strong>
-        <p>{!checks.length ? 'Record two full tanks (100%) with increasing ' + meter + ' readings. Include readings for partial fills too.'
+        <p>{!checks.length ? 'Record two full tanks (100%). Enter the ' + meter + ' at each fill, including partial fills.'
           : groups.size === 1 ? rows[0].message : 'Review the highlighted fills to complete the calculation.'}</p>
       </div>
       {count > 0 && <button type="button" aria-expanded={open} disabled={loading}
@@ -89,6 +93,9 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
         {rows.slice(start, start + pageSize).map(({message, check}, index) => {
           const id = check.slipId;
           const slip = id ? linked.get(id) : undefined;
+          const day = check.field === 'documentTime' && check.time != null
+            ? new Date(check.time + 7200000).toISOString().slice(0, 10) : '';
+          const comparisons = data.comparisons?.[day];
           return <li key={check.id}>
             {groups.size > 1 && (!index || rows[start + index - 1].message !== message) && <strong>{message}</strong>}
             <div><strong>{check.source}{slip?.slipNumber && ' · ' + slip.slipNumber}</strong>
@@ -97,7 +104,11 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
             </div>
             {id ? <button type="button" disabled={loading} className={styles.slipEditSection}
               onClick={() => void edit(id, check.field)}>Edit slip</button>
-              : <a className={styles.slipEditSection} href={'/fuel?' + new URLSearchParams({storageFill: check.id, fillAsset: assetId})}>View in Fuel Storage</a>}
+              : <a className={styles.slipEditSection} href={'/fuel?' + new URLSearchParams({view: 'storage', storageFill: check.id, fillAsset: assetId})}>View in Fuel Storage</a>}
+            {!!comparisons?.length && <details className={styles.fillComparison}>
+              <summary>Compare recorded times ({comparisons.length})</summary>
+              {comparisons.map(fill => <p key={fill.id}>{fill.time} · {fill.source}</p>)}
+            </details>}
           </li>;
         })}
       </ul>

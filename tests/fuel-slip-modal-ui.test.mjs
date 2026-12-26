@@ -241,7 +241,9 @@ test('purchase, payment and context are short pages without expanding accordions
   assert.match(allFields, /<RecordingContext draft=\{fuelSlipDraft\}/);
   assert.match(client, /<FuelLevelFields draft=\{fuelSlipDraft\}/);
   assert.equal(allFields.match(/placeholder="Optional"/g).length, 5);
-  assert.match(allFields, /<FuelTimePicker label="Slip time"/);
+  assert.match(fields, /Slip date[^]*<FuelTimePicker label="Slip time"/);
+  assert.match(fields, /sameDayFill && !fuelSlipDraft\.documentTime/);
+  assert.match(client, /field === 'documentTime' \? 'details'/);
   assert.match(storage, /<FuelTimePicker label="Time issued"/);
   const picker = read('app/fuel/fuel-time-picker.tsx');
   assert.match(picker, /\[.Hours., .Minutes.\]/);
@@ -656,13 +658,14 @@ test('entry steps have question headings and payment skips only on request', () 
   assert.equal(showChoice({}), true);
   assert.equal(showChoice({}, true), false);
   assert.equal(showChoice({}, false, 'context'), false);
-  for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType']) {
+  assert.equal(showChoice({documentTime:'10:30'}), true);
+  for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'paymentMethod', 'cardType']) {
     assert.equal(showChoice({[field]: '1234'}), false);
   }
   assert.match(slipModal, /showPaymentChoice \? null/);
   assert.match(shell, /paymentOptions && <small>Optional<\/small>/);
   assert.match(slipModal, /paymentOptions=\{showPaymentChoice\}/);
-  assert.match(client, /Yes, add details<\/strong>Slip number, time or card details/);
+  assert.match(client, /Yes, add details<\/strong>Slip number or card details/);
   assert.match(client, /onClick=\{handleFuelSlipNextPage\}>\s*<StorageFieldIcon kind="location" \/>[^]*?No, skip this step/);
 });
 
@@ -702,7 +705,7 @@ test('review allows direct corrections without skipping save validation', () => 
     assert.ok(summary.includes("editSection('" + page + "')"));
   for (const key of ['slipNumber','transactionNumber','documentTime','paymentMethod','cardType','cardLast4'])
     assert.ok(summary.includes('draft.' + key));
-  assert.match(client, /if \(!slipGuide.validate\(\)\) return;\s*if \(sectionStart\)[^]*?handleFuelSlipStepSelect\('confirm'\)/);
+  assert.match(client, /if \(!slipGuide.validate\(\)\) return;\s*if \(fuelSlipFormPage === 'levels' && unchangedLevel && !\(await confirmFuelLevels\(\)\)\) return;\s*if \(sectionStart\)[^]*?handleFuelSlipStepSelect\('confirm'\)/);
   assert.match(client, /function handleFuelSlipSaveClick\(\)[^]*?getFuelSlipMissingFields\(/);
 });
 
@@ -914,4 +917,15 @@ test('fuel cues persist until the next action, with a steady outline for reduced
   assert.match(css, /\.next:not\(:disabled\) \{ animation: fuelCue [^;]+ infinite;/);
   assert.match(css, /\.invalid\.attention \{ animation: fuelCue [^;]+ infinite;/);
   assert.doesNotMatch(css, /transform:|opacity:/);
+});
+
+test('storage links select the storage view and unchanged fuel levels can be confirmed', () => {
+  const insights = read('app/fuel/FuelAssetInsights.tsx');
+  assert.match(insights, /view: 'storage', storageFill: check.id, fillAsset: assetId/);
+  assert.match(insights, /Compare recorded times/);
+  assert.match(client, /<StorageFillReview key=/);
+  assert.match(client, /confirmedLevel.current === unchangedLevel/);
+  assert.match(client, /Edit levels<[^]*Continue anyway</);
+  assert.equal((client.match(/await confirmFuelLevels\(\)/g) || []).length, 3);
+  assert.match(client, /s.assetId === dayAsset && s.id !== dayId/);
 });

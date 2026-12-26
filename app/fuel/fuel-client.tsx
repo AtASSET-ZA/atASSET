@@ -2012,6 +2012,8 @@ export default function FuelClient({
   const [fuelSlipDraft, setFuelSlipDraft] = useState<FuelSlipDraft>(emptyFuelSlipDraft);
   const savedSlipDraft = useRef<FuelSlipDraft | null>(null);
   const [sectionStart, setSectionStart] = useState<FuelSlipDraft | null>(null);
+  const levelDialog = useRef<HTMLDialogElement>(null);
+  const confirmedLevel = useRef<string | null>(null);
   const duplicateDialog = useRef<HTMLDialogElement>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const [fuelSlipFlow, setFuelSlipFlow] = useState<FuelSlipFlowStep>(null);
@@ -2150,7 +2152,7 @@ export default function FuelClient({
   const showFuelSlipHours = selectedFuelSlipUsageMetric === 'hours' || selectedFuelSlipUsageMetric === 'both';
   const slipPages = getFuelSlipFormPages().filter(page => !manualScanSlip || page !== 'attachment');
   const hasPaymentDetails = [fuelSlipDraft.cardLast4, fuelSlipDraft.slipNumber, fuelSlipDraft.transactionNumber,
-    fuelSlipDraft.documentTime, fuelSlipDraft.paymentMethod, fuelSlipDraft.cardType].some(value => value?.trim());
+    fuelSlipDraft.paymentMethod, fuelSlipDraft.cardType].some(value => value?.trim());
   const showPaymentChoice = fuelSlipFormPage === 'payment' && !paymentExpanded && !hasPaymentDetails;
   const slipHeading = fuelSlipFormPage === 'payment' && !showPaymentChoice ? 'What are the slip or payment details?'
     : fuelSlipFormPage === 'attachment' && (fuelSlipDraft.documentFileUrl || fuelSlipDraft.originalFilename) ? 'Is this the correct fuel slip?'
@@ -2213,7 +2215,7 @@ export default function FuelClient({
       prompts.pricePerLitre = !fuelSlipDraft.pricePerLitre && !fuelSlipDraft.totalAmount;
       prompts.totalAmount = !fuelSlipDraft.totalAmount;
     } else if (fuelSlipFormPage === 'payment' && !showPaymentChoice) {
-      for (const key of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType'] as const) {
+      for (const key of ['cardLast4', 'slipNumber', 'transactionNumber', 'paymentMethod', 'cardType'] as const) {
         prompts[key] = !fuelSlipDraft[key].trim();
       }
     }
@@ -2779,8 +2781,8 @@ export default function FuelClient({
         : correction;
       correctionFocus.current = field;
       setSectionStart(draft);
-      setPaymentExpanded(field === 'documentTime');
-      setFuelSlipFormPage(field === 'documentTime' ? 'payment' : getFuelSlipMissingFieldPage(field));
+      setPaymentExpanded(false);
+      setFuelSlipFormPage(field === 'documentTime' ? 'details' : getFuelSlipMissingFieldPage(field));
     }
     setFuelSlipPickerSearch('');
     setFuelSlipUploadFile(null);
@@ -2970,7 +2972,70 @@ export default function FuelClient({
   }
 
   const slipFormOpen = (fuelSlipFlow === 'manual-form' || fuelSlipFlow === 'review') && modalMode === 'fuel-slip';
+  const dayAsset = selectedFuelSlipTarget?.id;
+  const dayDate = fuelSlipDraft.documentDate;
+  const dayId = fuelSlipDraft.id;
+  const checkDay = slipFormOpen && fuelSlipFormPage === 'details' && !fuelSlipDraft.documentTime
+    && !!dayAsset && /^\d{4}-\d{2}-\d{2}$/.test(dayDate);
+  const localMatch = checkDay && recentFuelSlips.some(s => s.assetId === dayAsset && s.id !== dayId
+    && s.recordStatus === 'active' && s.documentDate === dayDate);
+  const dayQuery = checkDay && !localMatch && dayAsset && !desktop.workspace && !entryUrl && !scan && !assetScan
+    ? new URLSearchParams({ insightsAsset: dayAsset, fillDate: dayDate, excludeSlip: dayId || '' }).toString() : '';
+  const [matchedDay, setMatchedDay] = useState('');
+  useEffect(() => {
+    setMatchedDay('');
+    if (!dayQuery) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/fuel?' + dayQuery, {cache: 'no-store', signal: controller.signal});
+        if (response.ok && (await response.json()).sameDay && !controller.signal.aborted) setMatchedDay(dayQuery);
+      } catch { /* This optional hint must never prevent capture. */ }
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [dayQuery]);
+  const sameDayFill = localMatch || (!!dayQuery && matchedDay === dayQuery);
   const originalSlip = fuelSlipDraft.id ? savedSlipDraft.current : { ...emptyFuelSlipDraft, targetKey: fuelSlipDraft.targetKey };
+  const beforeFill = fuelPercent(fuelSlipDraft.assetFuelPercentBefore);
+  const unchangedLevel = beforeFill !== null && beforeFill === fuelPercent(fuelSlipDraft.assetFuelPercentAfter)
+    ? JSON.stringify([fuelSlipDraft.targetKey, fuelSlipDraft.id, beforeFill, fuelSlipDraft.litres]) : null;
+  useEffect(() => { confirmedLevel.current = null; }, [unchangedLevel, modalMode, fuelSlipFlow]);
+
+  async function confirmFuelLevels() {
+    if (!unchangedLevel || confirmedLevel.current === unchangedLevel) return true;
+    const dialog = levelDialog.current;
+    if (!dialog || dialog.open) return false;
+    const proceed = await new Promise<boolean>(resolve => {
+      dialog.returnValue = '';
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once: true});
+      dialog.showModal();
+    });
+    if (proceed) confirmedLevel.current = unchangedLevel;
+    else {
+      if (fuelSlipFlow !== 'upload' && fuelSlipFormPage === 'confirm') {
+        setSectionStart(fuelSlipDraft);
+        setFuelSlipFormPage('levels');
+      }
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-fuel-slip-field="assetFuelPercentBefore"]')?.focus());
+    }
+    return proceed;
+  }
+
+  function renderLevelWarning() {
+    return <dialog ref={levelDialog} className={styles.slipDiscard} aria-labelledby="unchanged-fuel-title">
+      <div className={styles.modalHeader}>
+        <h3 id="unchanged-fuel-title">The fuel level hasn’t changed. Is this correct?</h3>
+        <button type="button" data-modal-close="true" aria-label="Close fuel level warning"
+          onClick={() => levelDialog.current?.close()}><span aria-hidden="true">×</span></button>
+      </div>
+      <p>Before filling {beforeFill}% · After filling {beforeFill}%</p>
+      <div className={styles.deleteConfirmActions}>
+        <button type="button" className={styles.secondaryButton} onClick={() => levelDialog.current?.close()}>Edit levels</button>
+        <button type="button" className={styles.primaryButton} onClick={() => levelDialog.current?.close('confirm')}>Continue anyway</button>
+      </div>
+    </dialog>;
+  }
+
   const slipDirty = slipFormOpen && JSON.stringify(fuelSlipDraft) !== JSON.stringify(originalSlip);
   useEffect(() => {
     if (!slipFormOpen) setSectionStart(null);
@@ -3271,6 +3336,7 @@ export default function FuelClient({
       return;
     }
 
+    if (unchangedLevel && !(await confirmFuelLevels())) return;
     const extractionRequest = fuelSlipExtractionRequestRef.current + 1;
     fuelSlipExtractionRequestRef.current = extractionRequest;
     setIsExtractingFuelSlip(true);
@@ -3364,6 +3430,7 @@ export default function FuelClient({
       return;
     }
 
+    if (unchangedLevel && !(await confirmFuelLevels())) return;
     setIsSaving(true);
     setNotice(null);
 
@@ -3815,9 +3882,10 @@ export default function FuelClient({
     focusFuelSlipFirstEditableField();
   }
 
-  function handleFuelSlipNextPage() {
+  async function handleFuelSlipNextPage() {
     if (isUploadingFuelEvidence || (fuelSlipFormPage === 'extra' && !selectedFuelSlipAssetResolved)) return;
     if (!slipGuide.validate()) return;
+    if (fuelSlipFormPage === 'levels' && unchangedLevel && !(await confirmFuelLevels())) return;
     if (sectionStart) {
       setSectionStart(null);
       handleFuelSlipStepSelect('confirm');
@@ -3838,11 +3906,15 @@ export default function FuelClient({
             <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="supplier" /><input {...slipGuide.field('supplierName')} required maxLength={180} data-fuel-slip-field="supplierName" value={fuelSlipDraft.supplierName} onChange={(event) => setFuelSlipField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
             {slipGuide.hint('supplierName')}
           </label>
+          <div className={styles.purchaseWhen}>
           <label>
             <span className={styles.fuelEntryLabel}>Slip date</span>
             <DateInput autoSlashes value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
             {slipGuide.hint('documentDate')}
           </label>
+          <FuelTimePicker label="Slip time" guide={slipGuide} value={fuelSlipDraft.documentTime} onChange={time => setFuelSlipField('documentTime', time)} />
+          {sameDayFill && !fuelSlipDraft.documentTime && <small role="status">Another fill was recorded for this asset on the same day. Add the time if you know it.</small>}
+          </div>
           <div className={styles.slipTypeField}>
             <span className={styles.fuelEntryLabel}>Fuel type</span>
             <FuelSlipTypeSelect value={fuelSlipDraft.fuelType} onChange={(value) => setFuelSlipField('fuelType', value)} guide={slipGuide} />
@@ -3884,7 +3956,7 @@ export default function FuelClient({
             focusFuelSlipFirstEditableField();
           }}>
             <FuelSlipDetailIcon kind="card" />
-            <span><strong>Yes, add details</strong>Slip number, time or card details</span>
+            <span><strong>Yes, add details</strong>Slip number or card details</span>
           </button>
           <button type="button" disabled={isSaving || isUploadingFuelEvidence} onClick={handleFuelSlipNextPage}>
             <StorageFieldIcon kind="location" />
@@ -3908,7 +3980,6 @@ export default function FuelClient({
             <span className={styles.fuelEntryLabel}>Transaction number</span>
             <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="transaction" /><input {...slipGuide.field('transactionNumber')} placeholder="Optional" value={fuelSlipDraft.transactionNumber} onChange={(event) => setFuelSlipField('transactionNumber', event.target.value)} /></span>
           </label>
-            <FuelTimePicker label="Slip time" guide={slipGuide} value={fuelSlipDraft.documentTime} onChange={time => setFuelSlipField('documentTime', time)} />
             <label>
               <span className={styles.fuelEntryLabel}>Payment method</span>
               <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="card" /><input {...slipGuide.field('paymentMethod')} placeholder="Optional" value={fuelSlipDraft.paymentMethod} onChange={(event) => setFuelSlipField('paymentMethod', event.target.value)} /></span>
@@ -4064,7 +4135,7 @@ export default function FuelClient({
       <div className={styles.slipPurchase}>
         <div>
           <strong>{draft.supplierName || 'Supplier not provided'}</strong>
-          <span>{formatFuelSlipDate(draft.documentDate)}</span>
+          <span>{formatFuelSlipDate(draft.documentDate)}{draft.documentTime && ' · ' + draft.documentTime.slice(0, 5)}</span>
         </div>
         <div>
           <strong>{formatLitres(numberInputToValue(draft.litres, 3))} {formatFuelType(draft.fuelType)}</strong>
@@ -4079,7 +4150,6 @@ export default function FuelClient({
         <div><dt>Location {editSection('context')}</dt><dd>{draft.workAreaText || 'Not recorded'}</dd></div>
         <div><dt>Usage / operator {editSection('extra')}</dt><dd>{usage}</dd></div>
         <div><dt>Payment {editSection('payment')}</dt><dd>{payment || 'Not recorded'}
-          {draft.documentTime && <small>Slip time · {draft.documentTime}</small>}
           {draft.slipNumber && <small>Reference number · {draft.slipNumber}</small>}
           {draft.transactionNumber && <small>Transaction number · {draft.transactionNumber}</small>}
         </dd></div>
@@ -4299,7 +4369,7 @@ export default function FuelClient({
                             </div>
                             {ownerInsights && slip.assetId && <FuelAssetInsights
                               key={slip.id + slip.updatedAtIso} assetId={slip.assetId} title={slip.assetTitle}
-                              metric={slip.assetUsageMetric || (slip.hourMeterReading != null ? 'hours' : slip.odometerReading != null ? 'km' : '')}
+                              metric={assets.find(asset => asset.id === slip.assetId)?.usageMetric || slip.assetUsageMetric || (slip.hourMeterReading != null ? 'hours' : slip.odometerReading != null ? 'km' : '')}
                               slips={recentFuelSlips} onEdit={openFuelSlipReview} />}
                           </div>
                         ) : null}
@@ -5205,6 +5275,7 @@ export default function FuelClient({
                   <FuelLevelFields draft={fuelSlipDraft} onChange={setFuelSlipField} guide={slipGuide} />
                 )}
                 {notice?.tone === 'error' && <p role="alert" className={styles.noticeError}>{notice.message}</p>}
+                {renderLevelWarning()}
                 <p role="status">{captureAllowance.label}</p>
                 {captureAllowance.error ? <p role="alert">{captureAllowance.error} <button type="button" className={styles.secondaryButton} onClick={captureAllowance.retry}>Try again</button></p> : null}
               </section>
@@ -5252,6 +5323,7 @@ export default function FuelClient({
             </div>
           ) : null}
           {renderFuelSlipCurrentPage()}
+          {renderLevelWarning()}
           <dialog ref={duplicateDialog} className={styles.slipDiscard} aria-labelledby="duplicate-slip-title">
             <div className={styles.modalHeader}>
               <h3 id="duplicate-slip-title">Possible duplicate fuel slip</h3>

@@ -6374,11 +6374,11 @@ export async function getFuelScanPayload(userId: string, storageId: string): Pro
   return { storage, accountBusinessName, assets, recentEvents };
 }
 
-export async function listAssetFuelHistory(userId: string, assetId: string) {
+export async function listAssetFuelHistory(userId: string, assetId: string, window?: {fromIso: string; toIso: string}) {
   if (!assetId) return [];
   const [issues, purchases] = await Promise.all([
-    listFuelEvents(userId, { assetId, limit: null }),
-    listFuelSlipEventsForReport(userId, { assetId, limit: null }),
+    listFuelEvents(userId, { assetId, limit: null, ...window }),
+    listFuelSlipEventsForReport(userId, { assetId, limit: null, ...window }),
   ]);
   return [...issues, ...purchases];
 }

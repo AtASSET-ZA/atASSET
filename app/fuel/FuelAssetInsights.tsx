@@ -6,7 +6,7 @@ type Insights = ReturnType<typeof fuelAssetInsights>;
 const number = (value: number) => value.toLocaleString('en-ZA', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
 type Check = Insights['checks'][number];
-export type CorrectionField = Check['field'] | 'assetFuelPercentAfter';
+export type CorrectionField = Exclude<Check['field'], 'documentTime'> | 'assetFuelPercentAfter';
 
 type LinkedSlip = { id: string; assetId: string; slipNumber: string; recordStatus: string; documentDate: string; assetFuelPercentAfter: number | null };
 type Props<T extends LinkedSlip> = {
@@ -29,14 +29,12 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
   useEffect(() => () => pending.current?.abort(), []);
   const linked = new Map(slips.filter(s => s.assetId === assetId && s.recordStatus === 'active').map(s => [s.id, s]));
   const meter = metric === 'hours' ? 'operating hours' : metric === 'km' ? 'kilometres' : 'kilometres or operating hours';
-  const checks = data.checks ?? [];
+  const checks = (data.checks ?? []).filter(check => check.field !== 'documentTime');
+  const excluded = data.checks?.some(check => check.field === 'documentTime');
   const groups = new Map<string, Check[]>();
   for (const check of checks) {
     const unit = check.metric === 'hours' ? 'operating hours' : check.metric === 'km' ? 'kilometres' : meter;
-    const message = check.field === 'documentTime' ? check.recordedTime
-      ? 'These fills have the same time. Please check their times.'
-      : 'Multiple fills were recorded on the same day. Add the missing time if known.'
-      : check.field === 'totalAmount' ? 'Check the missing or zero fuel amounts.'
+    const message = check.field === 'totalAmount' ? 'Check the missing or zero fuel amounts.'
       : check.field === 'reading' && check.reason.startsWith('Record ') ? 'Enter the ' + unit + ' at the time of filling.'
       : check.field === 'reading' && check.reason.startsWith('Check ') ? 'Check that the ' + unit + ' increased between fills.'
       : check.reason;
@@ -67,7 +65,10 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
       if (!controller.signal.aborted) setLoading(false);
     }
   }
+  const notice = excluded && <p>Same-day fills with an unclear order were excluded from consumption.</p>;
+  if (excluded && !checks.length) return notice;
   return <>
+    {notice}
     <div className={styles.consumptionNotice}>
       <div>
         <strong>{data.metrics.length ? 'Some fills need attention' : 'More information needed'}</strong>
@@ -93,22 +94,14 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, data
         {rows.slice(start, start + pageSize).map(({message, check}, index) => {
           const id = check.slipId;
           const slip = id ? linked.get(id) : undefined;
-          const day = check.field === 'documentTime' && check.time != null
-            ? new Date(check.time + 7200000).toISOString().slice(0, 10) : '';
-          const comparisons = data.comparisons?.[day];
           return <li key={check.id}>
             {groups.size > 1 && (!index || rows[start + index - 1].message !== message) && <strong>{message}</strong>}
             <div><strong>{check.source}{slip?.slipNumber && ' · ' + slip.slipNumber}</strong>
               {check.time !== null && ' · ' + new Date(check.time).toLocaleDateString('en-GB', dateOptions)}
-              {check.field === 'documentTime' && ' · ' + (check.recordedTime?.slice(0, 5) || 'Time missing')}
             </div>
             {id ? <button type="button" disabled={loading} className={styles.slipEditSection}
-              onClick={() => void edit(id, check.field)}>Edit slip</button>
+              onClick={() => { if (check.field !== 'documentTime') void edit(id, check.field); }}>Edit slip</button>
               : <a className={styles.slipEditSection} href={'/fuel?' + new URLSearchParams({view: 'storage', storageFill: check.id, fillAsset: assetId})}>View in Fuel Storage</a>}
-            {!!comparisons?.length && <details className={styles.fillComparison}>
-              <summary>Compare recorded times ({comparisons.length})</summary>
-              {comparisons.map(fill => <p key={fill.id}>{fill.time} · {fill.source}</p>)}
-            </details>}
           </li>;
         })}
       </ul>

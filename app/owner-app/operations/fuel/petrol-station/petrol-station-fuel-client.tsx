@@ -70,9 +70,6 @@ function todayDate(): string {
     const offset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
-function currentTime(): string {
-    return new Date().toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false });
-}
 function numberValue(value: string): number | null {
     if (!value.trim())
         return null;
@@ -346,7 +343,6 @@ export default function PetrolStationFuelClient({ operatorName, }: PetrolStation
                     supplierName: stationName.trim(),
                     slipNumber: slipNumber.trim(),
                     documentDate,
-                    documentTime: currentTime(),
                     fuelType,
                     litres: litresNumber,
                     pricePerLitre: Math.round((totalNumber / litresNumber) * 10000) / 10000,

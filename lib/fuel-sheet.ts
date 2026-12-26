@@ -21,7 +21,6 @@ export const slipLabels = {
   serial: labels.serial,
   supplierName: 'Supplier / garage',
   date: labels.date,
-  time: labels.time,
   fuelType: 'Fuel type',
   litres: labels.litres,
   pricePerLitre: 'Price per litre',
@@ -169,7 +168,9 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
   const keysInOrder = Object.keys(headings) as Column[];
   if (!cells.length || !cells[0].length) throw Error('Enter at least one fuel record.');
   const header = cells[0].map((value) =>
-    keysInOrder.find((k) => headings[k]?.toLowerCase() === value.trim().toLowerCase()),
+    // Recognise the retired column in older templates without shifting the other cells.
+    slips && value.trim().toLowerCase() === 'time' ? 'time' :
+      keysInOrder.find((k) => headings[k]?.toLowerCase() === value.trim().toLowerCase()),
   );
   const hasHeader = header.includes('serial') || header.filter(Boolean).length >= 2;
   if (
@@ -195,7 +196,7 @@ export function fromCells(cells: string[][], start = 0, slips = false, visible?:
       row.map((value, i) => {
         const key = keys[i]!;
         return [key, fuelCellValue(key, value)];
-      }),
+      }).filter(([key]) => !slips || key !== 'time'),
     ) as FuelRow;
   });
 }
@@ -252,13 +253,13 @@ function parseFill(row: FuelRow, slip: boolean, report: Report) {
   const day = new Date(issueDate + 'T00:00:00Z');
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== issueDate)
     report('date', field('date') ? 'Use DD/MM/YYYY for the date.' : 'Enter a date.');
-  const issueTime = field('time').replace(/^(\d):/, '0$1:');
+  const issueTime = slip ? '' : field('time').replace(/^(\d):/, '0$1:');
   if (issueTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(issueTime))
     report('time', 'Use HH:MM or leave time blank.');
   if (Date.parse(issueDate + 'T' + (issueTime || '00:00') + ':00+02:00') > Date.now())
     report(
       issueTime && issueDate === new Date(Date.now() + 7200000).toISOString().slice(0, 10) ? 'time' : 'date',
-      'Choose a date and time in the past.',
+      slip ? 'Choose today or an earlier date.' : 'Choose a date and time in the past.',
     );
   const volume = field('litres').replace(',', '.');
   if (!/^\d+(\.\d{1,3})?$/.test(volume) || !(Number(volume) > 0))

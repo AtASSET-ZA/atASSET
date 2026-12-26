@@ -701,7 +701,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
       && Number.isFinite(event.litres) && event.litres > 0
       && !event.fuelSlipReviewRequired && event.fuelSlipExtractionStatus !== 'needs_review';
     if (!valid) {
-      if (timeIssues.has(event)) flag(event, time, 'documentTime', 'Check the times of same-day fills so they can be ordered.');
+      if (timeIssues.has(event)) flag(event, time, 'documentTime', 'Consumption excludes same-day fills when their order is unclear.');
       else if (event.fuelSlipReviewRequired || event.fuelSlipExtractionStatus === 'needs_review')
         flag(event, time, 'review', 'Complete slips marked for review.');
       else if (!(event.litres > 0)) flag(event, time, 'litres', 'Check missing fuel quantities.');

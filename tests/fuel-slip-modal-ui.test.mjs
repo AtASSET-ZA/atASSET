@@ -252,7 +252,7 @@ test('purchase, payment and context are short pages without expanding accordions
   assert.match(allFields, /<RecordingContext draft=\{fuelSlipDraft\}/);
   assert.match(client, /<FuelLevelFields draft=\{fuelSlipDraft\}/);
   assert.equal(allFields.match(/placeholder="Optional"/g).length, 5);
-  assert.match(storage, /<FuelTimePicker label="Time issued"/);
+  assert.doesNotMatch(storage, /Time issued/);
   const picker = read('app/fuel/fuel-time-picker.tsx');
   assert.match(picker, /\[.Hours., .Minutes.\]/);
   assert.match(picker, /index === 0 \? 24 : 60/);
@@ -568,7 +568,7 @@ function renderPastUseMarkup(step, props) {
     React, styles: {}, fuelNext: 'fuel-next', guide: { field() {}, hint() {} }, isSaving: false, step,
     formatFuelSlipDate: recording.formatFuelSlipDate, selectedAsset: { title: 'Massey Ferguson' },
     storage: { name: 'Main Diesel Tank', currentLitres: 7000 }, fuelTypeLabel: 'Diesel',
-    draft: {}, rate: null, treatment: '', ...props,
+    draft: {}, rate: null, treatment: '', editSection: page => React.createElement('button',null,'Edit '+page), ...props,
   }));
 }
 
@@ -593,14 +593,16 @@ test('past fuel review keeps the asset in the header and the issue details in th
     usageMetric: 'hours', usageReading: '3200', operatorName: 'Kuyler', activityText: 'Field maintenance', workAreaText: '1',
   };
   const review = renderPastUse('review', { draft, litres: 100 });
-  assert.match(review, /^Main Diesel Tank 16 Dec 2026 100 L Diesel Fuel levels 30% to 100%/);
-  assert.match(review, /Usage \/ operator 3 200 hours · Kuyler Activity Field maintenance Location 1$/);
+  assert.match(review, /^Main Diesel Tank 16 Dec 2026 100 L Diesel 6 900 L if deducted 7 000 L available/);
+  for (const page of ['details','levels','usage','activity','context']) assert.ok(review.includes('Edit ' + page));
+  assert.match(review,/30% → 100% .*3 200 hours · Kuyler .*Field maintenance .*Location .*1$/);
   const detailed = renderPastUse('review', {
     draft: { ...draft, issueTimeRecorded: true, usageMetric: 'none', operatorNotApplicable: true, note: 'West field' },
     litres: 100, rate: 20,
   });
-  assert.match(detailed, /16 Dec 2026 · 08:30 .*Usage \/ operator N\/A Activity/);
-  assert.match(detailed, /Estimated cost .*R2 000,00 .*Notes West field$/);
+  assert.doesNotMatch(detailed, /08:30/);
+  assert.match(detailed, /Usage \/ operator Edit usage N\/A Activity/);
+  assert.match(detailed, /Notes · West field .*Estimated cost .*R2 000,00/);
 });
 
 test('tank preview deducts only unrecorded fuel and never displays negative stock', () => {

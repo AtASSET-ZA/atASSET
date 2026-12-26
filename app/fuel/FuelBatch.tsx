@@ -73,7 +73,7 @@ function sheetConfig(slips: boolean) {
   return {
     labels,
     options,
-    columns: Object.keys(labels) as Column[],
+    columns: (Object.keys(labels) as Column[]).filter(key => key !== 'time'),
   };
 }
 

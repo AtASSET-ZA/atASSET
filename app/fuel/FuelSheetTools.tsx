@@ -57,7 +57,7 @@ export default function FuelSheetTools({
   const last = useRef<Editable>();
   const columns = tool === 'columns';
   const count = targets.length;
-  const labels = { ...storageLabels, ...slipLabels };
+  const labels = { ...storageLabels, ...slipLabels, time:'Time' };
   const columnGroups: Record<string, Column[]> = slips ? slipGroups : groups;
   const size = Object.values(columnGroups).flat().length;
   const singular = slips ? 'slip' : 'entry';

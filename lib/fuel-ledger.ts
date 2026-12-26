@@ -1151,7 +1151,7 @@ function mapFuelEventRow(row: FuelEventRow): FuelLedgerEvent {
     storageLevelAfter: normalizeOptionalLitres(row.storage_level_after_litres),
     assetFuelPercentBefore: normalizeFuelPercent(row.asset_fuel_percent_before),
     assetFuelPercentAfter: normalizeFuelPercent(row.asset_fuel_percent_after),
-    assetUsageReading: normalizeUsageReading(row.asset_usage_reading),
+    assetUsageReading: asNumber(row.asset_usage_reading),
     operatorName: maskStoredFuelSlipRawText(asText(row.operator_name)),
     activityText: maskStoredFuelSlipRawText(asText(row.activity_text)),
     workAreaText: maskStoredFuelSlipRawText(asText(row.work_area_text)),
@@ -4550,6 +4550,7 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
     if (!storage) throw new Error('Fuel storage not found.');
     assertScannedTank(storage, scan);
 
+    await rejectDeletedMovement(client, userId, idempotencyKey!);
     const duplicate = await client.query<{ id: string }>(
       `select id::text from public.fuel_storage_events where user_id = $1 and idempotency_key = $2 limit 1`,
       [userId, idempotencyKey],
@@ -4606,7 +4607,9 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
       throw new Error(`The selected usage metric does not match this asset's saved usage metric (${asset.usageMetric}).`);
     }
 
-    await validateChronologicalLateEntryUsage(client, {
+    if (usageMetric === 'hours' || usageMetric === 'km') {
+      await checkStorageReading(client, userId, assetId, issueDate, usageMetric, usageReading, '', !scan);
+    } else await validateChronologicalLateEntryUsage(client, {
       userId,
       assetId,
       issueDate,
@@ -4637,7 +4640,7 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
           null, null, $5::integer, $6::integer, $7::numeric, $8,
           $9, $10, $11, $12, $27, $28, $11,
           $13, $13, true, $14::date, $15::time, $16::boolean, $17::timestamptz,
-          now(), $2, $18, $19, $20, $21, $22, $23, $24, $29,
+          clock_timestamp(), $2, $18, $19, $20, $21, $22, $23, $24, $29,
           $25::boolean, $26, $17::timestamptz
         )
         returning id::text
@@ -4712,7 +4715,7 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
             $1::uuid, $2, 'adjustment', 'late_entry_balance_adjustment', 'Late Entry Balance Adjustment', $3::numeric,
             $4::numeric, $5::numeric, $6, $7, $8::uuid, 'late_entry_balance_correction', $9,
             (now() at time zone 'Africa/Johannesburg')::date, (now() at time zone 'Africa/Johannesburg')::time,
-            true, now(), now(), $2, $10, $11, 'not_applicable', now()
+            true, now(), clock_timestamp(), $2, $10, $11, 'not_applicable', now()
           )
           returning id::text
         `,
@@ -4776,7 +4779,7 @@ export async function recordFuelBatch(
   if (!Array.isArray(rows) || !rows.length || rows.length > maxEntries || !/^[a-f0-9-]{36}$/i.test(batchId))
     throw Error('Invalid fuel batch.');
   const entries = rows.map((row, i) => {
-    try { return parseEntry(row); }
+    try { return parseEntry({...row, time:''}); }
     catch (error) { throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Invalid entry.'}`); }
   });
   await ensureFuelLedgerTables();
@@ -4797,9 +4800,9 @@ export async function recordFuelBatch(
         const duplicate = await client.query(`
           select 1 from public.fuel_storage_events where user_id=$1 and storage_id::text=$2
           and asset_register_item_id::text=$3 and issue_date=$4::date and litres=$5
-          and issue_time is not distinct from $6::time and idempotency_key is distinct from $7 limit 1`,
-          [context.userId, context.storageId, asset.id, entry.issueDate, entry.litres, entry.issueTime, idempotencyKey]);
-        if (duplicate.rows.length) throw new FuelDuplicateError(`Row ${i+1} matches a fuel entry by asset, date, time and litres. Check for duplicates before saving.`);
+          and idempotency_key is distinct from $6 limit 1`,
+          [context.userId, context.storageId, asset.id, entry.issueDate, entry.litres, idempotencyKey]);
+        if (duplicate.rows.length) throw new FuelDuplicateError(`Row ${i+1} matches a fuel entry by asset, date and litres. Check for duplicates before saving.`);
       }
       try {
         const evidenceFile = files.get(i);
@@ -4952,7 +4955,7 @@ export async function getFuelLateEntryEvidence(userId: string, eventId: string):
       where evidence.user_id = $1
         and event.user_id = $1
         and event.id::text = $2
-        and event.is_late_entry = true
+        and (event.is_late_entry = true or event.source_type = 'owner_delivery')
       limit 1
     `,
     [userId, eventId],
@@ -5448,7 +5451,7 @@ export async function recordFuelSlipBatch(
 // On a neighbouring day with several fills, use the highest prior or lowest next reading.
 async function validateSlipMeter(
   client: PoolClient, userId: string, assetId: string, slipId: string, date: string,
-  metric: 'km' | 'hours', reading: number, showDetails: boolean,
+  metric: 'km' | 'hours', reading: number, showDetails: boolean, storageEventId = '',
 ) {
   const result = await client.query<{day: string; reading: string; earlier: boolean}>(`
     with readings(day, reading) as (
@@ -5462,7 +5465,7 @@ async function validateSlipMeter(
         asset_usage_reading
       from public.fuel_storage_events
       where user_id = $1 and asset_register_item_id = $2::text and event_type = 'asset_issue'
-        and asset_usage_metric = $4 and fuel_slip_id is null
+        and coalesce(asset_usage_metric,$4) = $4 and fuel_slip_id is null and id::text <> $6
       union all
       select invoice_date, usage_reading from public.asset_invoices i
       where user_id = $1 and asset_register_item_id = $2::uuid and usage_metric = $4
@@ -5473,7 +5476,7 @@ async function validateSlipMeter(
     union all
     (select day::text, reading, false as earlier from readings
       where day > $3::date and reading >= 0 order by readings.day, reading limit 1)
-  `, [userId, assetId, date, metric, slipId]);
+  `, [userId, assetId, date, metric, slipId, storageEventId]);
   for (const bound of result.rows) {
     const value = Number(bound.reading);
     if (bound.earlier ? reading < value : reading > value) {
@@ -6484,4 +6487,187 @@ export async function listFuelEventsForReport(
     });
 
   return limit === null ? sortedEvents : sortedEvents.slice(0, limit);
+}
+
+async function checkStorageReading(client: PoolClient, userId: string, assetId: string, day: string,
+  metric: 'hours' | 'km', reading: number | null, eventId: string, details: boolean) {
+  if (reading === null) return;
+  const {rows} = await client.query<{day:string|null; meter:string|null}>(`
+    select ((to_jsonb(a)->>'meter_confirmed_at')::timestamptz at time zone 'Africa/Johannesburg')::date::text as day,
+      case when specs_json->'trackingUsage'->>'estimated'='true'
+        then specs_json->'trackingUsage'->>'baselineValue' else hours::text end as meter
+    from asset_register_items a where user_id=$1 and id::text=$2 for update`, [userId,assetId]);
+  const asset = rows[0];
+  if (!asset) throw Error('This asset is no longer available.');
+  await validateSlipMeter(client,userId,assetId,'',day,metric,reading,details,eventId);
+  if (asset.meter != null && asset.day && (day < asset.day && reading > Number(asset.meter)
+      || day > asset.day && reading < Number(asset.meter))) {
+    throw new FuelFieldError('usageReading','Check the reading against the confirmed meter on ' + asset.day.split('-').reverse().join('/') + '.');
+  }
+}
+
+async function rejectDeletedMovement(client: PoolClient, userId:string, key:string) {
+  const result = await client.query(`select 1 from fuel_ledger_audit_events where user_id=$1
+    and record_type='movement' and action='deleted' and before_snapshot->>'idempotency_key'=$2 limit 1`,[userId,key]);
+  if (result.rows.length) throw Error('This movement was deleted. Start a new entry.');
+}
+
+export async function storageHistory(userId:string, tankId:string):Promise<Array<FuelLedgerEvent & {
+  revision:string; tankRevision:string; anchored:boolean; current:number;
+}>> {
+  await ensureFuelLedgerTables();
+  const result = await getDb().query<FuelEventRow & {revision:string; tank_revision:string; anchored:boolean; tank_litres:string}>(`
+    with movements as (
+      select m.*, m.xmin::text as revision,
+        bool_or(m.event_type in ('dip','adjustment') and m.adjustment_kind is distinct from 'late_entry_balance_correction')
+          over (order by m.entry_added_at desc, m.id desc rows between unbounded preceding and 1 preceding) as anchored
+      from fuel_storage_events m where m.storage_id=$2::uuid and m.user_id=$1
+    )
+    select ${fuelEventSelectSql()}, e.revision, s.xmin::text as tank_revision, s.current_litres as tank_litres, e.anchored
+    from movements e join fuel_storage_units s on s.id=e.storage_id and s.user_id=e.user_id
+    left join asset_register_items a on a.id::text=e.asset_register_item_id and a.user_id=e.user_id
+    left join financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
+    left join fuel_slips fs on fs.id=e.fuel_slip_id and fs.user_id=e.user_id
+    where e.adjustment_kind is distinct from 'late_entry_balance_correction'
+    order by coalesce(e.issue_at,e.created_at) desc, e.entry_added_at desc, e.id desc`,[userId,tankId]);
+  return result.rows.map(row => ({...mapFuelEventRow(row), revision:row.revision, tankRevision:row.tank_revision,
+    anchored:!!row.anchored, current:Number(row.tank_litres), assetUsageReading:asNumber(row.asset_usage_reading)}));
+}
+
+type MovementInput = Record<string,unknown>;
+export async function changeStorageMovement(userId:string, tankId:string, input:MovementInput, file:File|null = null) {
+  await ensureFuelLedgerTables();
+  const create = input.action === 'delivery';
+  const remove = input.action === 'delete';
+  if (!create && !remove && input.action !== 'edit') throw Error('Choose a valid movement action.');
+  const attachment = create ? await normalizeLateEntryEvidenceFile(file) : null;
+  return fuelTransaction(async client => {
+    const tank = (await client.query(`select current_litres, capacity_litres, xmin::text as revision from fuel_storage_units
+      where user_id=$1 and id::text=$2 and status='active' for update`,[userId,tankId])).rows[0];
+    if (!tank) throw Error('Active tank not found.');
+    const current = Number(tank.current_litres);
+    const capacity = tank.capacity_litres == null ? Infinity : Number(tank.capacity_litres);
+    const check = (n:number) => {
+      if (!Number.isFinite(n) || n < 0 || n > capacity) throw Error('This change would put the tank below zero or over capacity. Check the litres and subsequent movements.');
+      return n;
+    };
+    const params = [userId,tankId,asText(input.id)];
+    const old = create ? null : (await client.query(`select *, xmin::text as revision from fuel_storage_events
+      where user_id=$1 and storage_id::text=$2 and id::text=$3 for update`,params)).rows[0];
+    if (!create && (!old || old.revision !== input.revision || tank.revision !== input.tankRevision))
+      throw Error('This tank or record has changed. Reopen history and check the balance.');
+    if (create && current !== input.current) {
+      const replay = await client.query('select id from fuel_storage_events where user_id=$1 and storage_id::text=$2 and idempotency_key=$3',[userId,tankId,input.key]);
+      if (replay.rows.length) return;
+      throw Error('The tank balance has changed. Reopen the delivery.');
+    }
+    const delivery = create || old.event_type === 'stock_in';
+    const issue = !create && old.event_type === 'asset_issue';
+    const measured = !create && ['dip','adjustment'].includes(old.event_type);
+    if (!create && (old.fuel_slip_id || old.source_type === 'fuel_slip' || old.historical_asset_id ||
+        old.adjustment_kind === 'late_entry_balance_correction' || !(delivery || issue || measured)))
+      throw Error('This system or linked record cannot be changed here.');
+    const day = remove ? '' : normalizeHistoricalIssueDate(input.date,'issueDate');
+    const at = remove ? null : buildJohannesburgIssueIso(day,null);
+    const note = asText(input.note).slice(0,2000);
+    const supplier = asText(input.supplier).slice(0,160);
+    const total = input.total == null || input.total === '' ? null : normalizeMoneyValue(input.total);
+    if (delivery && !remove && input.total != null && input.total !== '' && (!total || total <= 0)) throw Error('Enter a positive total or leave it blank.');
+    const litres = remove ? 0 : measured ? normalizeMeasuredCurrentLitres(input.litres) : normalizePositiveLitres(input.litres);
+    if (!remove && !measured && litres <= 0) throw Error('Enter at least 0.001 litres.');
+    let id = params[2];
+    let after = current;
+    if (create) {
+      const key = normalizeClientEventId(input.key);
+      if (!key) throw Error('Reopen the delivery.');
+      await rejectDeletedMovement(client,userId,key);
+      if ((await client.query('select 1 from fuel_storage_events where user_id=$1 and storage_id::text=$2 and idempotency_key=$3',[userId,tankId,key])).rows.length) return;
+      after = check(roundLitres(current + litres));
+      const inserted = await client.query(`insert into fuel_storage_events
+        (user_id,storage_id,event_type,source_type,source_label,litres,storage_level_before_litres,storage_level_after_litres,
+         issue_date,issue_at,issue_time_recorded,created_at,operator_name,total_amount,note,idempotency_key,added_by_user_id)
+        values ($1,$2,'stock_in','owner_delivery','Fuel delivery',$3,$4,$5,$6,$7,false,$7,$8,$9,$10,$11,$1) returning id`,
+        [userId,tankId,litres,current,after,day,at,supplier,total,note,key]);
+      id = inserted.rows[0].id;
+      if (attachment) {
+        const proof = await client.query(`insert into fuel_late_entry_evidence
+          (user_id,fuel_storage_event_id,file_name,content_type,byte_size,data) values ($1,$2,$3,$4,$5,$6) returning id`,
+          [userId,id,attachment.fileName,attachment.contentType,attachment.byteSize,attachment.data]);
+        await client.query('update fuel_storage_events set evidence_id=$1 where id=$2',[proof.rows[0].id,id]);
+      }
+    } else {
+      // Rebuild the affected book levels in posting order. A measured level resets the running difference.
+      const linked = old.linked_adjustment_event_id ? (await client.query(`select * from fuel_storage_events
+        where user_id=$1 and storage_id::text=$2 and linked_missing_entry_event_id::text=$3
+          and adjustment_kind='late_entry_balance_correction' for update`,params)).rows[0] : null;
+      if (old.linked_adjustment_event_id && linked?.id !== old.linked_adjustment_event_id) throw Error('Check the linked adjustment before changing this entry.');
+      const effect = linked ?? old;
+      const impacts = effect.storage_level_before_litres != null && effect.storage_level_after_litres != null;
+      if (!impacts && !(issue && ['already_reflected','not_sure'].includes(old.tank_balance_treatment)))
+        throw Error('This older movement needs a physical balance check.');
+      const before = Number(effect.storage_level_before_litres);
+      const next = remove ? before : measured ? check(litres) : impacts ? check(roundLitres(before + (issue ? -litres : litres))) : before;
+      let delta = impacts ? roundLitres(next - Number(effect.storage_level_after_litres)) : 0;
+      if (delta) {
+        const later = await client.query(`select * from fuel_storage_events where user_id=$1 and storage_id::text=$2
+          and (entry_added_at,id) > (select entry_added_at,id from fuel_storage_events where id=$3)
+          and storage_level_before_litres is not null order by entry_added_at,id for update`,[userId,tankId,effect.id]);
+        for (const row of later.rows) {
+          const anchor = ['dip','adjustment'].includes(row.event_type) && row.adjustment_kind !== 'late_entry_balance_correction';
+          const start = check(roundLitres(Number(row.storage_level_before_litres)+delta));
+          const end = anchor ? Number(row.storage_level_after_litres) : check(roundLitres(Number(row.storage_level_after_litres)+delta));
+          await client.query(`update fuel_storage_events set storage_level_before_litres=$2, storage_level_after_litres=$3,
+            litres=case when $4 and event_type='adjustment' then $5 else litres end where id=$1`,
+            [row.id,start,end,anchor,roundLitres(Math.abs(end-start))]);
+          if (anchor) { delta=0; break; }
+        }
+      }
+      after = check(roundLitres(current + delta));
+      if (remove) {
+        if (old.adjustment_kind === 'balance_reconciliation') {
+          await client.query(`update fuel_storage_units set balance_verification_status='needs_check',
+            balance_check_marked_at=now(),balance_check_reason='Physical reconciliation removed. Confirm the measured balance.'
+            where user_id=$1 and id::text=$2 and balance_verification_status='verified'`,[userId,tankId]);
+        }
+        await client.query("update fuel_storage_events set linked_missing_entry_event_id=null where user_id=$1 and storage_id::text=$2 and linked_missing_entry_event_id::text=$3 and adjustment_kind='balance_reconciliation'",params);
+        await client.query('delete from asset_scan_events where fuel_storage_event_id=$1',[id]);
+        await client.query('delete from fuel_late_entry_evidence where user_id=$1 and fuel_storage_event_id=$2',[userId,id]);
+        await client.query('delete from fuel_storage_events where user_id=$1 and storage_id::text=$2 and (id::text=$3 or id=$4)',[...params,linked?.id ?? null]);
+        await client.query(`update fuel_storage_units set balance_check_source_event_id=null, balance_check_reason='Check the physical balance after deleting a flagged entry.'
+          where user_id=$1 and id::text=$2 and balance_check_source_event_id::text=$3`,params);
+      } else {
+        if (issue) {
+          const operator = asText(input.operator).slice(0,100);
+          const activity = validateLateEntryActivity(input.activity);
+          const place = asText(input.place).slice(0,180);
+          if (operator.length < 2 || !place) throw Error('Check the operator and location.');
+          const level = normalizeRequiredLateEntryFuelPercent(input.level,'after');
+          const prior = normalizeRequiredLateEntryFuelPercent(input.prior,'before');
+          if (level < prior) throw Error('The final fuel level must be at least the starting level.');
+          const metric = normalizeFuelUsageMetric(input.metric);
+          const reading = normalizeLateEntryUsageReading(metric,input.reading);
+          const assetRow = (await client.query(`select * from asset_register_items where user_id=$1 and id::text=$2 for update`,[userId,old.asset_register_item_id])).rows[0];
+          if (!assetRow || ['disposed','transfer_pending'].includes(assetRow.lifecycle_state)) throw Error('This asset is no longer active.');
+          if (!usageMetricAllowedForAsset(inferAssetUsageMetric(assetRow),metric)) throw Error('Check the meter unit for this asset.');
+          if (metric === 'km' || metric === 'hours') await checkStorageReading(client,userId,old.asset_register_item_id,day,metric,reading,id,true);
+          const fields = [id,operator,activity,place,level,reading,metric,prior,litres,note,day,at];
+          await client.query(`update fuel_storage_events set operator_name=$2,activity_text=$3,work_area_text=$4,location_text=$4,
+            asset_fuel_percent_after=$5,asset_usage_reading=$6,asset_usage_metric=$7,asset_fuel_percent_before=$8 where id=$1`,fields.slice(0,8));
+          await client.query(`update asset_scan_events set operator_name=$2,activity_text=$3,work_area_text=$4,location_text=$4,
+            fuel_percent=$5,asset_usage_reading=$6::numeric,asset_usage_metric=$7,hours=case when $7 in ('km','hours') then $6::numeric else null end,
+            fuel_litres=$8,note=$9,created_at=$11,issue_date=$10,issue_time=null,issue_time_recorded=false,client_captured_at=$11
+            where fuel_storage_event_id=$1`,[...fields.slice(0,7),...fields.slice(8)]);
+        }
+        await client.query(`update fuel_storage_events set litres=$2, note=$3, issue_date=$4,issue_at=$5,created_at=$5,
+          issue_time=null,issue_time_recorded=false,operator_name=case when $6 then $7 else operator_name end,
+          total_amount=case when $6 then $8 else total_amount end where id=$1`,
+          [id,measured && old.event_type==='adjustment' ? roundLitres(Math.abs(next-before)) : litres,note,day,at,delivery,supplier,total]);
+        if (impacts) await client.query('update fuel_storage_events set storage_level_after_litres=$2, litres=case when $3 then $4 else litres end where id=$1',
+          [effect.id,next,!!linked,litres]);
+      }
+    }
+    await client.query('update fuel_storage_units set current_litres=$3, updated_at=now() where user_id=$1 and id::text=$2',[userId,tankId,after]);
+    await insertFuelLedgerAuditEvent(client,{userId,recordType:'movement',recordId:id,action:create?'created':remove?'deleted':'updated',
+      actor:{userId},beforeSnapshot:old,afterSnapshot:{tankId,currentLitres:after,movement:remove?null:(await client.query('select * from fuel_storage_events where id=$1',[id])).rows[0]}});
+  });
 }

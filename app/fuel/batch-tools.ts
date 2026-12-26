@@ -36,12 +36,12 @@ export function optionalColumn(key: Column, slips: boolean) {
 }
 
 export const groups = {
-  'Entry details': ['serial', 'litres', 'date', 'time', 'fuelType'],
+  'Entry details': ['serial', 'litres', 'date', 'fuelType'],
   'Asset readings': ['before', 'after', 'unit', 'reading', 'balance'],
   'Additional details': ['operator', 'activity', 'place', 'notes'],
 } satisfies Record<string, StorageColumn[]>;
 export const fields: Exclude<StorageColumn, "balance" | "fuelType">[] = [
-  'date', 'time', 'litres', 'operator', 'activity', 'place',
+  'date', 'litres', 'operator', 'activity', 'place',
   'before', 'after', 'unit', 'reading', 'serial', 'notes',
 ];
 export const defaults: StorageColumn[] = ['notes', 'fuelType'];

@@ -63,13 +63,14 @@ import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
 import FuelBatch from './FuelBatch';
+import StorageMovements from './StorageMovements';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
 import { formatFuelSlipDate, levelErrors, fuelPercent } from '../../lib/fuel-recording';
 
 type FuelStorageStatus = 'active' | 'archived';
-type ModalMode = 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'fuel-batch' | 'slip-batch' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
+type ModalMode = 'storage-history' | 'storage-delivery' | 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'fuel-batch' | 'slip-batch' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
 type FuelSlipFlowStep = 'source-choice' | 'target-manual' | 'target-automatic' | 'manual-form' | 'upload' | 'review' | null;
 type FuelSlipFormPage = 'details' | 'levels' | 'extra' | 'activity' | 'payment' | 'context' | 'attachment' | 'confirm';
 
@@ -4496,7 +4497,7 @@ export default function FuelClient({
               <StorageFillReview key={storageFillId + fillAssetId} id={storageFillId} assetId={fillAssetId}
                 tanks={storages.map(tank => tank.id)} onManage={id => {
                   const tank = storages.find(item => item.id === id);
-                  if (tank) openManageStorageChoice(tank);
+                  if (tank) { setSelectedStorageId(tank.id); setModalMode('storage-history'); }
                 }} />}
             {!isLoading && !storages.length ? (
               <div className={styles.emptyState}>
@@ -4665,10 +4666,22 @@ export default function FuelClient({
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           onManage={() => openEditStorage(selectedStorage)}
           onAdjust={() => openEditStorage(selectedStorage, 'adjust')}
+          onDelivery={scanMenu || scan || assetScan || desktop.workspace || entryUrl ? undefined : () => setModalMode('storage-delivery')}
+          onHistory={scanMenu || scan || assetScan || desktop.workspace || entryUrl ? undefined : () => setModalMode('storage-history')}
           onMissingEntry={() => scan || assetScan || desktop.workspace ? openMissingFuelEntry(selectedStorage) : setModalMode('fuel-batch')}
           onReport={scanMenu ? undefined : () => openStorageReport(selectedStorage)}
         />
       ) : null}
+
+      {(modalMode === 'storage-history' || modalMode === 'storage-delivery') && selectedStorage && !scan && !assetScan && !desktop.workspace && !entryUrl &&
+        <StorageMovements tank={selectedStorage} delivery={modalMode === 'storage-delivery'} focusId={storageFillId || ''}
+          back={() => openManageStorageChoice(selectedStorage)} close={closeModal}
+          refresh={() => void loadLedger({silent:true})}
+          metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'}
+          insights={(item,correct) => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle}
+            metric={assets.find(asset => asset.id === item.assetId)?.usageMetric || item.assetUsageMetric}
+            slips={recentFuelSlips} onEdit={openFuelSlipReview} onCorrect={correct} />}
+        />}
 
       {modalMode === 'fuel-batch' && selectedStorage && (
         <FuelBatch draftScope={draftScope} storage={selectedStorage} history={recentEvents} assets={includedFuelAssets}

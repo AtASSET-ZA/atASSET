@@ -310,7 +310,7 @@ function eventIssuedExcelCell(event: FuelLedgerEvent): XlsxCellValue {
     const hasTime = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time);
     return styled(reportExcelDate(hasTime ? `${event.fuelSlipDocumentDate}T${time}+02:00` : event.fuelSlipDocumentDate), hasTime ? 'dateTime' : 'date');
   }
-  if (event.isLateEntry && !event.issueTimeRecorded) return styled(reportExcelDate(event.issueDate), 'date');
+  if (event.issueDate && event.issueTimeRecorded === false) return styled(reportExcelDate(event.issueDate), 'date');
   return styled(reportExcelDate(event.isLateEntry ? event.issueAtIso : event.createdAtIso), 'dateTime');
 }
 
@@ -326,9 +326,10 @@ function eventIssuedDateTime(event: FuelLedgerEvent): string {
     }
   }
 
+  if (event.issueDate && event.issueTimeRecorded === false) return event.issueDate;
   if (!event.isLateEntry) return formatDateTime(event.createdAtIso);
   const date = asText(event.issueDate) || formatDateTime(event.issueAtIso || event.createdAtIso);
-  return event.issueTimeRecorded && asText(event.issueTime) ? `${date} ${asText(event.issueTime).slice(0, 5)}` : `${date} · Time not recorded`;
+  return event.issueTimeRecorded && asText(event.issueTime) ? `${date} ${asText(event.issueTime).slice(0, 5)}` : date;
 }
 
 function eventAddedBy(event: FuelLedgerEvent): string {
@@ -672,6 +673,17 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
     if (items.length < 2) continue;
     const missing = items.some(item => item.dateOnly);
     const timed = items.filter(item => !item.dateOnly);
+    // Only use a meter to order a date-only day if the full sequence is unambiguous.
+    const unit = items[0].event.assetUsageMetric;
+    if (missing && items.some(item=>item.event.sourceType !== 'fuel_slip') &&
+        (unit === 'km' || unit === 'hours') &&
+        items.every(({event})=>event.assetUsageMetric === unit && event.assetUsageReading != null &&
+          Number.isFinite(event.assetUsageReading) && event.assetUsageReading >= 0) &&
+        new Set(items.map(item=>item.event.assetUsageReading)).size === items.length &&
+        timed.every((item,i)=>!i || timed[i-1].event.assetUsageReading! < item.event.assetUsageReading!)) {
+      items.sort((a,b)=>a.event.assetUsageReading! - b.event.assetUsageReading!);
+      continue;
+    }
     const counts = new Map<number, number>();
     for (const {time} of timed) counts.set(time, (counts.get(time) ?? 0) + 1);
     for (const {event, time, dateOnly} of items) {
@@ -693,7 +705,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
   let pendingLitres = 0;
   const unpriced: {event: FuelLedgerEvent; time: number}[] = [];
   let pendingCost: number | null = 0;
-  for (const { event, time } of dated) {
+  for (const { event, time } of [...days.values()].flat()) {
     const metric = event.assetUsageMetric;
     const reading = event.assetUsageReading;
     const valid = !ambiguous.has(time) && (metric === 'km' || metric === 'hours')

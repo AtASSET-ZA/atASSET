@@ -1,0 +1,21 @@
+.fields,.history { display:grid; gap:1rem; min-width:0; }
+.fields { grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); }
+.fields label,.row>div { display:grid; gap:.35rem; min-width:0; overflow-wrap:anywhere; font-weight:650; }
+.fields input,.fields select,.history input,.row button,.danger {
+  border:1px solid var(--app-border,#d4e4dd);
+  background:var(--app-surface-soft,#eef8f3);
+  color:var(--app-text,#14382e);
+  font:inherit;
+  padding:.75rem;
+  border-radius:.8rem;
+  min-width:0;
+  max-width:100%;
+}
+.fields input,.history input { box-sizing:border-box;width:100%; }
+.row { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; }
+.row>div { flex:1 1 16rem; }
+.row span { font-weight:500; }
+.history article { border-bottom:1px solid var(--app-border,#d4e4dd); padding-bottom:.8rem; }
+.row button,.danger { font-weight:700; cursor:pointer; }
+.row button:disabled { opacity:.55; }
+.danger { background:#973b34;color:white;padding-inline:2rem; }

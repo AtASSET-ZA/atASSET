@@ -3899,27 +3899,27 @@ export default function FuelClient({
     const { className: priceCue, ...priceProps } = slipGuide.field('pricePerLitre', styles.invoiceCurrencyInput);
     const { className: amountCue, ...amountProps } = slipGuide.field('totalAmount', styles.invoiceCurrencyInput);
     return (
-      <section className={styles.invoiceFormCard}>
-        <div className={styles.formGrid}>
+      <section className={`${styles.invoiceFormCard} ${styles.purchaseCard}`}>
+        <div className={`${styles.formGrid} ${styles.purchaseFields}`}>
           <label>
             <span className={styles.fuelEntryLabel}>Supplier / garage</span>
             <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="supplier" /><input {...slipGuide.field('supplierName')} required maxLength={180} data-fuel-slip-field="supplierName" value={fuelSlipDraft.supplierName} onChange={(event) => setFuelSlipField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
             {slipGuide.hint('supplierName')}
           </label>
-          <div className={styles.purchaseWhen}>
           <label>
             <span className={styles.fuelEntryLabel}>Slip date</span>
             <DateInput autoSlashes value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
             {slipGuide.hint('documentDate')}
           </label>
           <FuelTimePicker label="Slip time" guide={slipGuide} value={fuelSlipDraft.documentTime} onChange={time => setFuelSlipField('documentTime', time)} />
-          {sameDayFill && !fuelSlipDraft.documentTime && <small role="status">Another fill was recorded for this asset on the same day. Add the time if you know it.</small>}
-          </div>
           <div className={styles.slipTypeField}>
             <span className={styles.fuelEntryLabel}>Fuel type</span>
             <FuelSlipTypeSelect value={fuelSlipDraft.fuelType} onChange={(value) => setFuelSlipField('fuelType', value)} guide={slipGuide} />
             {slipGuide.hint('fuelType')}
           </div>
+        </div>
+        {sameDayFill && !fuelSlipDraft.documentTime && <small className={styles.purchaseHint} role="status">Another fill was recorded for this asset on the same day. Add the time if you know it.</small>}
+        <div className={styles.formGrid}>
           <label>
             <span className={styles.fuelEntryLabel}>Litres</span>
             <span className={styles.fuelEntryInput}><StorageFieldIcon kind="capacity" /><input type="text" inputMode="decimal" value={fuelSlipDraft.litres} onChange={(event) => setFuelSlipNumericField('litres', event.target.value)} placeholder="25.21" {...slipGuide.field('litres')} data-fuel-slip-field="litres" /></span>

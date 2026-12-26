@@ -1194,7 +1194,7 @@ export function buildMyInvoicesReportHtml(options: MyInvoicesReportOptions): str
 
           <aside class="assetReportValuationCard">
             <h2>Total Spent</h2>
-            <strong class="assetReportValue">${escapeHtml(formatMoney(options.summary.totalSpent))}</strong>
+            <strong class="assetReportValue">${escapeHtml(formatMoneyWithCents(options.summary.totalSpent))}</strong>
             <span class="assetReportVat">${escapeHtml(invoiceCountLabel(options.summary.invoiceCount))}</span>
             <div class="assetReportValueMeta">
               <div><span>Updated</span><strong>${escapeHtml(updatedLabel)}</strong></div>

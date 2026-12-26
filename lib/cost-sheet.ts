@@ -200,8 +200,11 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
         cents(subtotalExVat) + cents(vatAmount) !== cents(totalIncVat)) ||
         (vatAmount ?? 0) > totalIncVat ||
         (subtotalExVat ?? 0) > totalIncVat)
-    )
+    ) {
+      errors.totalIncVat = 'Subtotal plus VAT must equal the total.';
+      // Retain the row-level correction controls even when a column is hidden.
       warnings.push('Check the subtotal, VAT and total.');
+    }
     const data = {
       assetId: asset?.id ?? '',
       supplierName,

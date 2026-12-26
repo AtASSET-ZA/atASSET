@@ -128,6 +128,35 @@ function findSelectedAsset(assets: MyInvoiceAssetOption[], filters: MyInvoiceLis
 }
 
 export async function GET(request: NextRequest) {
+  return buildReport(request);
+}
+
+// Filtered reports can contain thousands of rows. Keep identifiers out of the URL
+// and re-read every amount through the same workspace permissions as a custom report.
+export async function POST(request: NextRequest) {
+  const params = request.nextUrl.searchParams;
+  if (request.headers.get('origin') !== request.nextUrl.origin ||
+      ['shareToken','source','groupId','accessId','invoiceId'].some(key => params.has(key))) {
+    return NextResponse.json({error:'Choose one ledger workspace.'},{status:403});
+  }
+  const results = new Map<string, string>();
+  try {
+    const raw = (await request.formData()).get('results');
+    if (typeof raw !== 'string') throw new Error();
+    const rows: unknown = JSON.parse(raw);
+    if (!Array.isArray(rows) || !rows.length) throw new Error();
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' ||
+          !UUID_PATTERN.test(row[0]) || typeof row[1] !== 'string' || results.has(row[0])) throw new Error();
+      results.set(row[0],row[1]);
+    }
+  } catch {
+    return NextResponse.json({error:'Choose valid ledger results.'},{status:400});
+  }
+  return buildReport(request, results);
+}
+
+async function buildReport(request: NextRequest, results?: Map<string,string>) {
   try {
     const params = request.nextUrl.searchParams;
     const invoiceId = params.get('invoiceId');
@@ -223,8 +252,8 @@ export async function GET(request: NextRequest) {
         email: String(ownerFallbackUser.email ?? ''),
       }),
       getAssetRegisterReportLogoUrl(reportOwnerUserId, group?.registerId || '', dealer ? null : filters.assetId),
-      invoiceId ? [] : listCostBudgetHistory(reportOwnerUserId),
-      invoiceId ? null : listMyInvoicesData(reportOwnerUserId, { assetId: filters.assetId, includeFuelSlipCosts: true }),
+      invoiceId || results ? [] : listCostBudgetHistory(reportOwnerUserId),
+      invoiceId || results ? null : listMyInvoicesData(reportOwnerUserId, { assetId: filters.assetId, includeFuelSlipCosts: true }),
     ]);
     const workspaceData = await filterCostLedgerForWorkspace(workspace, unfilteredData);
     if (workspace.team && ((filters.assetId && !workspaceData.assets.some(asset=>asset.id===filters.assetId)) || (group && !group.members.some(member=>workspaceData.assets.some(asset=>asset.id===member.assetId))))) return NextResponse.json({error:'Report assets unavailable.'},{status:404});
@@ -245,6 +274,14 @@ export async function GET(request: NextRequest) {
           ),
         }
       : workspaceData;
+    if (results) {
+      const selected = data.invoices.filter(row => results.has(row.id) && results.get(row.id) === row.updatedAtIso);
+      if (selected.length !== results.size) {
+        return NextResponse.json({error:'Refresh the ledger and try again.'},{status:409});
+      }
+      data.invoices = selected;
+      data.summary = calculateMyInvoiceSummary(selected);
+    }
     const entry = invoiceId ? data.invoices.find(invoice => invoice.id === invoiceId) : null;
     if (invoiceId && !entry) return NextResponse.json({ error: 'Cost record unavailable.' }, { status: 404 });
     const reportLogoUrl = group ? String(profile.logoUrl ?? '').trim() || rawLogoUrl : rawLogoUrl;
@@ -270,7 +307,7 @@ export async function GET(request: NextRequest) {
       ownerEmail: ownerDetails.businessEmail || String(ownerFallbackUser.email ?? ''),
       ownerDetails,
       logoUrl,
-      dateRangeLabel: entry ? [entry.supplierName, entry.invoiceNumber, entry.invoiceDate].filter(Boolean).join(' · ') : [dateRangeLabel(filters), categorySummary(filters.costCategories)].filter(Boolean).join(' · '),
+      dateRangeLabel: results ? `Filtered ledger · ${results.size} ${results.size === 1 ? 'cost' : 'costs'}` : entry ? [entry.supplierName, entry.invoiceNumber, entry.invoiceDate].filter(Boolean).join(' · ') : [dateRangeLabel(filters), categorySummary(filters.costCategories)].filter(Boolean).join(' · '),
       assetLabel,
       selectedAsset,
       summary: entry ? calculateMyInvoiceSummary([entry]) : data.summary,
@@ -279,7 +316,7 @@ export async function GET(request: NextRequest) {
       budgetInvoices,
       includeFuelSlipCosts: filters.includeFuelSlipCosts !== false,
       xlsxUrl: buildFormatUrl(request, 'xlsx'),
-      hideXlsx: ownerAppMode || Boolean(workspace.team),
+      hideXlsx: Boolean(results) || ownerAppMode || Boolean(workspace.team),
       hideValues: Boolean((selection && !selection.view.includes('values')) || (workspace.team && !workspace.team.grant.permissions.viewValues)),
     };
 

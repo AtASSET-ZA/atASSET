@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function loadRoute(resolveWorkspace, dependencies = {}) {
+function loadRoute(resolveWorkspace, dependencies = {}, method = 'GET') {
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
     exports: module.exports,
@@ -20,7 +20,7 @@ function loadRoute(resolveWorkspace, dependencies = {}) {
     },
     console,
   });
-  return module.exports.GET;
+  return module.exports[method];
 }
 
 test('retired accounting CSV requests are rejected before loading report data', async () => {
@@ -85,4 +85,38 @@ test('a single cost export uses only the selected visible invoice for its rows a
     visible = false;
     assert.equal((await get(request)).status, 404);
   }
+});
+
+test('current results only export authorised unchanged costs across pages and never fall back to all rows',async()=>{
+  const rows=Array.from({length:12},(_,i)=>({id:'12345678-1234-4567-8901-'+String(i).padStart(12,'0'),
+    updatedAtIso:'2026-12-19T10:00:00Z',totalIncVat:i+1,assetId:'tractor'}));
+  let report;
+  const post=loadRoute(async()=>({ok:true,context:{ownerUserId:'owner'}}),{
+    'owner-app-access':{getOwnerAppAccess:()=>null},
+    'my-invoices':{listMyInvoicesData:()=>({assets:[],invoices:rows}),
+      calculateMyInvoiceSummary:items=>({totalSpent:items.reduce((sum,r)=>sum+r.totalIncVat,0)})},
+    'owner-workspace-access':{filterCostLedgerForWorkspace:(_,data)=>({...data,invoices:data.invoices.slice(1)})},
+    'account-profile':{getAccountProfile:()=>({})},'asset-registers':{getAssetRegisterReportLogoUrl:()=>''},
+    'report-logo':{resolveReportLogoUrlForHtml:()=>''},'ownership-budget-tracker':{expandOwnershipBudgetHistory:()=>[]},
+    'my-invoices-report':{buildMyInvoicesOwnerDetails:()=>({}),buildMyInvoicesReportHtml:o=>{report=o;return 'OK';},
+      buildMyInvoicesWorkbook:o=>{report=o;return [];}},
+    'simple-xlsx':{createXlsxWorkbook:()=>new Uint8Array()},'business-report-response':{meteredReport:r=>r},
+  },'POST');
+  const selection=rows.slice(2).map(r=>[r.id,r.updatedAtIso]);
+  const run=(list,format='html',origin='https://example.test')=>{
+    const nextUrl=new URL('https://example.test/api/my-invoices/report?format='+format);
+    nextUrl.clone=()=>new URL(nextUrl);
+    return post({nextUrl,url:nextUrl.href,headers:{get:()=>origin},formData:async()=>({get:()=>JSON.stringify(list)})});
+  };
+  for(const format of ['html','xlsx']){
+    assert.equal((await run(selection,format)).status,200);
+    assert.deepEqual(report.invoices,rows.slice(2));
+    assert.equal(report.summary.totalSpent,75);
+    assert.equal(report.hideXlsx,true);
+  }
+  assert.equal((await run([])).status,400);
+  assert.equal((await run([...selection,selection[0]])).status,400);
+  assert.equal((await run([[rows[0].id,rows[0].updatedAtIso]])).status,409);
+  assert.equal((await run([[rows[2].id,'stale']])).status,409);
+  assert.equal((await run(selection,'html','https://other.test')).status,403);
 });

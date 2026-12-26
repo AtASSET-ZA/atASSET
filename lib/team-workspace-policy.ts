@@ -32,7 +32,7 @@ export function teamWorkspacePermission(path: string, method: string): TeamPermi
   if (/^\/api\/my-invoices\/budgets\/[^/]+\/entries$/.test(path)) return method === 'GET' ? 'viewBudgets' : null;
   if (/^\/api\/my-invoices\/budgets\/[^/]+$/.test(path)) return ['PATCH','DELETE'].includes(method) ? 'manageBudgets' : null;
   if (path === '/api/my-invoices') return method === 'GET' ? 'viewCosts' : method === 'POST' ? 'addCosts' : null;
-  if (path === '/api/my-invoices/report') return method === 'GET' ? 'exportCosts' : null;
+  if (path === '/api/my-invoices/report') return ['GET','POST'].includes(method) ? 'exportCosts' : null;
   if (/^\/api\/my-invoices\/[^/]+$/.test(path)) return method === 'PATCH' ? 'editCosts' : method === 'DELETE' ? 'deleteCosts' : null;
   if (path === '/api/asset-map') return method === 'GET' ? 'viewMap' : null;
   if (path === '/api/asset-map/report') return method === 'GET' ? 'exportMap' : null;

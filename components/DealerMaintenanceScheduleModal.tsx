@@ -8,7 +8,7 @@ import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
 import MaintenanceEntryChoice from './MaintenanceEntryChoice';
 import { useLeadDialog } from './leads/useLeadDialog';
-import { MaintenanceDropdown, ScheduleFields, ScheduleSummary, calendarPayload, type DropdownOption, type ScheduleDraft } from '../app/maintenance/ScheduleFields';
+import { MaintenanceDropdown, ScheduleFields, ScheduleSummary, ReviewNote, calendarPayload, type DropdownOption, type ScheduleDraft } from '../app/maintenance/ScheduleFields';
 import { useEffect, useRef, useState } from 'react';
 import type {
   DealerMaintenanceRecordSummary,
@@ -345,7 +345,7 @@ export default function DealerMaintenanceScheduleModal({
   if (loading || !asset) {
     return (
       <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={externalShare ? { zIndex: 26000 } : undefined} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby="dealer-schedule-loading-title">
-        <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
+        <section data-maintenance-dialog className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
           <header className={styles.modalHeader}>
             <div>
               <h2 id="dealer-schedule-loading-title">{initialRecord ? 'Edit schedule' : initialProposal ? `Schedule ${draft.maintenanceType}` : 'Schedule maintenance'}</h2>
@@ -384,7 +384,7 @@ export default function DealerMaintenanceScheduleModal({
   if (step === 'trigger-type') {
     return (
       <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={externalShare ? { zIndex: 26000 } : undefined} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby="dealer-maintenance-trigger-title">
-        <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
+        <section data-maintenance-dialog className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
           <header className={styles.modalHeader}>
             <div>
               <h2 id="dealer-maintenance-trigger-title">When is the {draft.maintenanceType} due?</h2>
@@ -415,10 +415,10 @@ export default function DealerMaintenanceScheduleModal({
 
   return (
     <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={externalShare ? { zIndex: 26000 } : undefined} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby="dealer-maintenance-form-title">
-      <section className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
+      <section data-maintenance-dialog data-review={scheduleStep === lastStep || undefined} className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
         <header className={styles.modalHeader}>
           <div>
-            <h2 id="dealer-maintenance-form-title">Schedule {draft.maintenanceType}</h2>
+            <h2 id="dealer-maintenance-form-title">{scheduleStep === lastStep ? `Review ${draft.maintenanceType} schedule` : `Schedule ${draft.maintenanceType}`}</h2>
             <p>{asset.assetTitle}</p>
           </div>
           <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={dismiss} disabled={saving} aria-label="Close maintenance form" data-modal-close="true">
@@ -434,12 +434,7 @@ export default function DealerMaintenanceScheduleModal({
               assigned={recipient ? (recipient.staffId ? staff.find(option=>option.value===recipient.staffId)?.label || 'Staff member' : 'My business account') : undefined}
               email={recipient ? (recipient.email==='custom' ? recipient.address : recipient.email==='dealer' ? 'My business email' : 'Off') : undefined}
               pinEnabled={offerPin ? !!temporaryPin : undefined}/>}
-            {scheduleStep===lastStep && recipient && <label className={styles.filterField}>
-              <span>Workshop instructions (optional)</span>
-                    <small>Visible to the person doing this job, including anyone with job PIN access.</small>
-              <textarea maxLength={1000} placeholder="What should the workshop do?" value={instructions} onChange={event=>setInstructions(event.target.value)}/>
-              {recipient.email==='custom' && !temporaryPin && <small>Email alone grants no job access.</small>}
-            </label>}
+            {scheduleStep===lastStep && recipient?.email==='custom' && !temporaryPin && <p>Email alone grants no job access.</p>}
             {scheduleStep===5 && offerPin ? (
               <TemporaryPinChoice external={recipient?.email==='custom'} maintenanceType={draft.maintenanceType} pin={temporaryPin} choose={pin=>{
                 setTemporaryPin(pin);
@@ -464,6 +459,8 @@ export default function DealerMaintenanceScheduleModal({
                 draft={{ ...draft, usageMetric: asset.usageMetric }}
                 current={asset.currentUsage} notesLimit={4000} update={updateDraft} />
             )}
+            {scheduleStep===lastStep && recipient && <ReviewNote workshop title="Workshop instructions"
+              value={instructions} limit={1000} onChange={setInstructions}/>}
           </div>
           {validation.feedback ?? (error ? <MaintenanceFeedback>{error}</MaintenanceFeedback> : null)}
         </div>

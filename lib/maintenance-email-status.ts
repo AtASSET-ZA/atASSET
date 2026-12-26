@@ -17,7 +17,7 @@ export function recipientLabel(route:Route,owner:boolean,viewer:string){
 
 export function nextReminder(r:AssetMaintenanceRecord,sent:string[],showUsage:boolean){
   if(r.status!=='upcoming'||sent.includes('overdue'))return 'No further reminder for this job';
-  if(sent.includes('due'))return 'After 7 days overdue if still open';
+  if(sent.includes('due'))return '7 days after the due date, if still outstanding';
   if(r.computedStatus==='due'||r.computedStatus==='overdue')return 'Due now';
   if(sent.includes('soon'))return reminderDeadline(r,showUsage)||'When due';
   if(r.computedStatus==='due_soon')return 'Reminder threshold reached';

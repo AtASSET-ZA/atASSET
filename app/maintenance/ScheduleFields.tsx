@@ -232,16 +232,34 @@ export function ScheduleSummary({ draft, assigned, email, pinEnabled }: {
   const reminder = interval(draft.alertBeforeValue, draft.alertBeforeUnit);
   const months = Number(draft.calendarMonths ?? 12);
   const days = Number(draft.calendarDays ?? 7);
-  return <>
-    <h3 style={{margin:0,fontSize:'1.1rem',fontWeight:700}}>Review {draft.maintenanceType} schedule</h3>
+  return (
     <dl className={styles.scheduleSummary} aria-label="Schedule summary">
-    <div><dt>Due</dt><dd>{due}{combined && ' or ' + dateOnly(draft.dueDate) + ', whichever comes first'}</dd></div>
+    <div><dt>{usage ? 'Due at' : 'Due on'}</dt><dd>{due}{combined && ' or ' + dateOnly(draft.dueDate) + ', whichever comes first'}</dd></div>
     <div><dt>Repeat</dt><dd>{draft.recurringEnabled ? 'Every ' + repeat + (combined ? ' or ' + months + (months === 1 ? ' month' : ' months') : '') : 'Once only'}</dd></div>
     <div><dt>Reminder</dt><dd>{Number(draft.alertBeforeValue) ? reminder + ' before' : 'When due'}{combined && (days ? ' or ' + days + (days === 1 ? ' day' : ' days') + ' before' : ' or on the due date')}</dd></div>
     {assigned && <div><dt>Assigned to</dt><dd>{assigned}</dd></div>}
-    {email && <div><dt>Email reminders</dt><dd>{email}</dd></div>}
-    {pinEnabled !== undefined && <div><dt>Temporary PIN</dt><dd>{pinEnabled ? 'Enabled' : 'Off'}</dd></div>}
-  </dl></>;
+    {email && <div className={styles.reviewEmail}><dt><CostDetailIcon kind="mail"/> Email reminders</dt><dd>{email}</dd></div>}
+    {pinEnabled !== undefined && <div className={styles.reviewPin}><dt>Temporary PIN</dt><dd>{pinEnabled ? 'Enabled' : 'Off'}</dd></div>}
+  </dl>);
+}
+
+export function ReviewNote({ title, value, limit, workshop = false, onChange }: {
+  title: string; value: string; limit?: number; workshop?: boolean; onChange: (text: string) => void;
+}) {
+  return <details className={styles.reviewNote} data-workshop={workshop || undefined}>
+    <summary>
+      <CostDetailIcon kind={workshop ? 'maintenance' : 'document'} />
+      <span>{title} <span>{value.trim() ? '(added)' : '(optional)'}</span></span>
+      <ChevronDownIcon />
+    </summary>
+    <label className={styles.scheduleField}>
+      <small>{workshop ? 'Visible to the person doing this job, including anyone with job PIN access.'
+        : 'Visible to the owner and anyone with access to this maintenance record.'}</small>
+      <textarea maxLength={limit} aria-label={workshop ? title : 'Notes'} value={value}
+        onChange={event => onChange(event.target.value)}
+        placeholder={workshop ? 'What should the workshop do?' : 'Add background information for the maintenance record'} />
+    </label>
+  </details>;
 }
 
 export function ScheduleFields({ step, draft, current, notesLimit, update, editing }: {
@@ -269,14 +287,8 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   const remainingText = remaining == null ? '' : remaining === 0 ? 'Due now'
     : `${reading(Math.abs(remaining))} ${remaining < 0 ? 'overdue' : 'remaining'}`;
 
-  if (step === 4) return (
-    <label className={styles.scheduleField}>
-      <span>{typeLabel(work)} notes <small>(optional)</small></span>
-      <small>Part of the maintenance record. The owner and people with access to this record can read these notes.</small>
-      <textarea maxLength={notesLimit} aria-label="Notes" value={draft.notes} onChange={event => update({ notes: event.target.value })}
-        placeholder="Add background information for the maintenance record" />
-    </label>
-  );
+  if (step === 4) return <ReviewNote title={typeLabel(work) + ' notes'} value={draft.notes}
+    limit={notesLimit} onChange={notes => update({ notes })} />;
 
   if (step === 0 && byDate) return <ScheduleDatePicker value={draft.dueDate} onChange={dueDate => update({ dueDate })} />;
 

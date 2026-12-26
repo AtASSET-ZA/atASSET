@@ -209,7 +209,7 @@ export default function DesktopServiceModal({
   const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' && !workshopDefaults && record.assignedName!=='External workshop' ? record.assignedName?.trim() || '' : ''));
   const [ownItem, setOwnItem] = useState('');
   const [customItems, setCustomItems] = useState<string[]>([]);
-  const [inHouse, setInHouse] = useState(false);
+  const [inHouse, setInHouse] = useState(mode === 'checked' && !workshopDefaults);
   const [error, setError] = useState('');
   const [attempt,setAttempt] = useState<{message:string; field:string} | null>(null);
   const [stage, setStage] = useState(1);
@@ -469,7 +469,7 @@ export default function DesktopServiceModal({
           note: problems.join('\n'),
         });
       // Part numbers alone must never create a QR problem report.
-      const completedNotes = [summary, ...(mode==='checked' && workshopDefaults && company.trim() ? ['Company: '+company.trim()] : []), ...partNotes].join('\n');
+      const completedNotes = [summary, ...(mode==='checked' && !inHouse && company.trim() ? ['Company: '+company.trim()] : []), ...partNotes].join('\n');
       if (completedNotes.length > 5000) { setStage(1); setError('This record is too long. Shorten the work notes or split it into separate records.'); return; }
       await onSubmit({
         completedAt,
@@ -575,7 +575,7 @@ export default function DesktopServiceModal({
               <div className={styles.fieldGrid}>
                 <label className={styles.field}>
                   <span>Completion date</span>
-                  <DateInput aria-label="Completion date" value={completedAt} max={today} onValueChange={(value) => {if(value!==completedAt)setCompletedUsage('');setCompletedAt(value);}} required />
+                  <DateInput autoSlashes aria-label="Completion date" value={completedAt} max={today} onValueChange={(value) => {if(value!==completedAt)setCompletedUsage('');setCompletedAt(value);}} required />
                 </label>
                 {!canUpdateUsage && <p>Only the owner or a person with usage update permission can enter a meter reading.</p>}
                 {record.readingWarning && !isSeparateCompletion && <p>{record.readingWarning} {canUpdateUsage?'Confirm the actual reading at completion.':'Ask the owner to update usage before repeating this job.'}</p>}
@@ -593,20 +593,26 @@ export default function DesktopServiceModal({
               <div className={styles.sectionHeading}>
                 <h3 id="work-provider-title">{mode === 'checked' ? 'Who completed the checkup?' : 'Who did the work?'}</h3>
               </div>
-              {mode === 'serviced' && (
-                <div className={styles.providerChoices} role="radiogroup" aria-labelledby="work-provider-title">
-                  <label><input type="radio" name="provider" value="in-house" checked={inHouse} disabled={busy} onChange={() => { setInHouse(true); setError(''); }} />In-house</label>
-                  <label><input type="radio" name="provider" value="external" checked={!inHouse} disabled={busy} onChange={() => { setInHouse(false); setError(''); }} />External workshop</label>
-                </div>
-              )}
+              <div className={styles.providerChoices} role="radiogroup" aria-labelledby="work-provider-title">
+                <label>
+                  <input type="radio" name="provider" value="in-house" checked={inHouse} disabled={busy} onChange={() => { setInHouse(true); setError(''); }} />
+                  <span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="4"/><path d="M10 21H2v-2a7 7 0 0 1 11-5M19 10a4 4 0 0 0-4 5l-4 4a1.7 1.7 0 0 0 2.4 2.4l4-4a4 4 0 0 0 5-4l-2.3 2.2-2.8-2.8z"/></svg></span>
+                  In-house
+                </label>
+                <label>
+                  <input type="radio" name="provider" value="external" checked={!inHouse} disabled={busy} onChange={() => { setInHouse(false); setError(''); }} />
+                  <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m2 9 10-7 10 7v13H2zM6 22V12h12v10M6 15h12M6 18h12M10 9l3-3m-1 0 2 2"/></svg></span>
+                  External workshop
+                </label>
+              </div>
               <div className={styles.fieldGrid}>
-                {(mode === 'serviced' || workshopDefaults) && !inHouse ? (
+                {!inHouse ? (
                   <label className={styles.field}>
-                    <span>Company or workshop</span>
+                    <span>Company or workshop{mode === 'checked' ? ' (optional)' : ''}</span>
                     <input type="text" data-company value={company} onChange={(event) => {companyTouched.current=true;setCompany(event.target.value)}} placeholder="Enter business name" required={mode==='serviced'} />
                   </label>
                 ) : null}
-                <label className={`${styles.field} ${mode === 'checked' || inHouse ? styles.fieldWide : ''}`}>
+                <label className={`${styles.field} ${inHouse ? styles.fieldWide : ''}`}>
                   <span>{mode === 'checked' ? 'Checked by' : inHouse ? 'Completed by' : 'Technician name'}</span>
                   <input type="text" data-mechanic list={technicians.length ? technicianList : undefined} value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
                   {technicians.length>0 && <datalist id={technicianList}>{technicians.map(name=><option key={name} value={name}/>)}</datalist>}

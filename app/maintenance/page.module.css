@@ -6012,3 +6012,79 @@
 .emailReminder strong, .emailReminder time { font-weight: 700; }
 .emailReminder time { margin-left: .4rem; }
 .emailReminder [role='alert'] { color: var(--app-danger, #a32228); }
+
+/* The dialog body owns scrolling. Leave intentional phone magnification alone. */
+:global(html):has(.schedulingDialog[data-maintenance-dialog]),
+:global(body):has(.schedulingDialog[data-maintenance-dialog]) { overflow: hidden; }
+:global(html:not([data-phone-ui])) .modalBackdrop:has(> .schedulingDialog[data-maintenance-dialog]) {
+  overflow: hidden;
+  padding-block: 1rem;
+  box-sizing: border-box;
+}
+.ownerSchedule[data-review] .scheduleQuestion {
+  gap: .65rem;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--app-text, #16392f);
+}
+.ownerSchedule[data-review] .formModalScrollBody {
+  padding-block: 1rem;
+  scrollbar-gutter: auto;
+}
+.ownerSchedule[data-review] .modalHeader,
+.ownerSchedule[data-review] .modalFooter { padding-block: 1rem; flex-shrink: 0; }
+.ownerSchedule[data-review] .scheduleSummary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: .9rem 1.15rem;
+  gap: .72rem 1.2rem;
+  line-height: 1.3;
+}
+.reviewEmail, .reviewPin, .reviewEmail dt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem .6rem;
+  min-width: 0;
+}
+.reviewEmail, .reviewPin {
+  border-top: 1px solid var(--app-line,#cddfdf);
+  padding-top: .65rem;
+}
+.reviewEmail:last-child, .reviewPin:only-child { grid-column: 1/-1; }
+.scheduleSummary :is(.reviewEmail,.reviewPin) dd { margin: 0; min-width: 0; }
+.reviewNote {
+  border: 1px solid var(--app-line,#b9cbc6);
+  border-radius: .8rem;
+  min-width: 0;
+}
+.reviewNote summary {
+  display:flex;
+  align-items:center;
+  cursor:pointer;
+  gap:.7rem;
+  padding:.7rem 1rem;
+  min-height:3rem;
+  font-weight:750;
+  line-height:1.3;
+  list-style:none;
+}
+.reviewNote summary::-webkit-details-marker { display:none; }
+.reviewNote summary span span {font-weight:550}
+.reviewNote summary svg, .reviewEmail svg, .ownerSchedule[data-review] .repeatChoice svg {
+  width:1.3rem; height:1.3rem; color:inherit; flex:none;
+}
+.reviewNote summary svg:last-child {margin-left:auto}
+.reviewNote[open] summary svg:last-child {transform:rotate(180deg)}
+.reviewNote summary:focus-visible {outline:2px solid var(--app-accent,#14734c);border-radius:inherit}
+.reviewNote .scheduleField {padding:0 1rem 1rem}
+.ownerSchedule[data-review] .repeatChoice { font-weight:650; gap:.6rem; }
+.ownerSchedule[data-review] .repeatChoice input {margin-left:auto;flex:none}
+.ownerSchedule[data-review] .savedParts {
+  margin:0;
+  padding:0;
+  background:transparent;
+  font-size:.94rem;
+}
+.ownerSchedule[data-review] .scheduleQuestion > p {margin:0;font-size:.92rem;font-weight:600}
+@media(max-width:560px){
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerSchedule[data-review] .scheduleSummary {grid-template-columns:minmax(0,1fr)}
+}

@@ -82,6 +82,30 @@ async function main(){
     }
     for(const [route,width,height] of [['/account-dialog-validation',1440,900],['/account-dialog-validation',430,740],['/account-dialog-validation',768,700]]){
       await page.setViewport({width,height});
+      async function checkReview(work) {
+        await page.waitForSelector('[data-review] details summary');
+        const layout=await page.$eval('[data-review]',dialog=>{
+          const body=dialog.querySelector('[aria-label="Schedule summary"]').parentElement.parentElement;
+          return {title:dialog.querySelector('h2').textContent, extra:body.scrollHeight-body.clientHeight,
+            fields:[...dialog.querySelectorAll('textarea')].map(e=>e.checkVisibility()),
+            outside:getComputedStyle(dialog.parentElement).overflowY};
+        });
+        assert.equal(layout.title,'Review '+work+' schedule');
+        assert.deepEqual(layout.fields,[false,false]);
+        if(width===1440){
+          assert.ok(layout.extra<=1,'Collapsed review should fit '+JSON.stringify(layout));
+          assert.equal(layout.outside,'hidden');
+        }
+        await capture('review-'+work+'-'+width,'[aria-label="Close maintenance form"]');
+        const notes='[data-review] details:not([data-workshop]) summary';
+        await page.click(notes);
+        await page.type('textarea[aria-label="Notes"]','Test note');
+        await page.click(notes);
+        await page.click('[data-workshop] summary');
+        assert.ok(await page.$eval('[data-workshop] textarea',e=>e.checkVisibility()));
+        await page.click('[data-workshop] summary');
+        assert.equal(await page.$eval('textarea[aria-label="Notes"]',e=>e.value),'Test note');
+      }
       async function visit(view){await page.goto('http://127.0.0.1:3036'+route+'?view='+view,{waitUntil:'networkidle0',timeout:120000});}
       await visit('owner-cards');
       const dealerCard='article[data-scheduler="dealer"]';
@@ -161,7 +185,7 @@ async function main(){
       await checkChoices('How should we notify the dealer or supplier when the service is due?');
       await capture('owner-contact-'+width,'[aria-label="Close maintenance form"]');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
-      await page.type('input[type=email]','service@example.test');await clickText('Next');await checkChoices('What can the workshop do?');await clickText('Reminder only');await page.waitForSelector('textarea[aria-label="Notes"]');
+      await page.type('input[type=email]','service@example.test');await clickText('Next');await checkChoices('What can the workshop do?');await clickText('Reminder only');await checkReview('service');
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminder only. This email grants no access.')));
       await clickText('Back');await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
       await clickText('Select');await clickText('Continue');
@@ -197,7 +221,7 @@ async function main(){
       await checkChoices('What can the workshop do?');await clickText('Allow completion');
       await page.waitForSelector(pinSelector);
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('only for this checkup')));
-      await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
+      await clickText('Next');await checkReview('checkup');
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('The workshop can complete this job using the temporary PIN.')));
       console.log('PASS owner maintenance slides at '+width);
       await visit('cost');await page.waitForFunction(()=>document.body.textContent.includes('Example maintenance supplier'));
@@ -231,7 +255,7 @@ async function main(){
       await clickText('Enter email address');
       await page.type('input[type="email"]','tech@example.test');
       await capture(`schedule-recipient-${width}`,'[aria-label="Close maintenance form"]');
-      await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
+      await clickText('Next');await checkReview('service');
       await capture(`schedule-notes-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Back');
       await page.waitForSelector('input[type="email"]');

@@ -195,7 +195,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  });
  await page.waitForSelector('#validation');
  assert.equal(await page.$('#validation [role=alert]'),null);
- for(const [field,value] of [['[aria-label="Due date"]','01/02/2027'],['[aria-label="Due usage"]','80'],['[type=email]','person@example.com']]){
+ for(const [field,value] of [['[aria-label="Due date"]','01022027'],['[aria-label="Due usage"]','80'],['[type=email]','person@example.com']]){
    await click('Validate step');
    await page.waitForSelector('#validation input'+field+':focus[aria-invalid=true]');
    const feedback=await page.evaluate(()=>{
@@ -207,6 +207,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(feedback[0],'solid');
    assert.ok(feedback[1]>=700 && feedback[2].length>0);
    await page.keyboard.type(value);
+   if(value==='01022027') assert.equal(await page.$eval('#validation input'+field,e=>e.value),'01/02/2027');
    await page.waitForSelector('#validation [role=alert]',{hidden:true});
    await page.waitForSelector('#validation [aria-invalid=true]',{hidden:true});
  }
@@ -366,8 +367,14 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      assert.ok(Math.abs(quick.icon-details.icon)<1);
      assert.ok(Math.abs(quick.title-details.title)<1);
    }
+   const readable=prefix=>page.$$eval('[role=dialog] p',(items,start)=>items.some(el=>
+     el.innerText.startsWith(start) && Number(getComputedStyle(el).fontWeight)>=600),prefix);
+   assert.ok(await readable('First due'));
    await click('Quick completion');
    await page.waitForSelector('[role=dialog] input[type=checkbox]');
+   assert.ok(await readable('Select only work'));
+   assert.equal(await page.$eval('[role=dialog]',el=>getComputedStyle(el).overflowY),'hidden');
+   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden');
    const checks=await page.$$('[role=dialog] input[type=checkbox]');
    assert.equal(checks.length,9);
    assert.equal(await page.$('[role=dialog] input:checked'),null);

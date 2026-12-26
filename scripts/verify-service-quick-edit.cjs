@@ -205,6 +205,14 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
         return bounds.left>=-1 && bounds.right<=innerWidth+1 && dialog.scrollWidth<=dialog.clientWidth+1;
       }),'Provider options must fit the viewport');
       await page.screenshot({path:path.join(output,`service-provider-${width}.png`)});
+      assert.equal(await page.$$eval('[role=radiogroup] label svg',icons=>icons.length),2);
+      if(type==='Checkup'){
+        assert.ok(await page.$('input[value="in-house"]:checked'));
+        await page.click('input[value="external"]');
+        await page.type('input[data-company]','Example workshop');
+        await page.click('input[value="in-house"]');
+        assert.equal(await page.$('input[data-company]'),null);
+      }
       if(type==='Service'){
         assert.ok(await page.$('input[value="external"]:checked'));
         await page.type('input[placeholder="Enter business name"]','Workshop');
@@ -220,6 +228,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       const result=JSON.parse(await page.$eval('#result',e=>e.textContent));const item=result.maintenanceWork.flatMap(w=>w.items).find(i=>i.label==='Renamed work');
       if(type==='Checkup'){
         const checks=result.maintenanceWork.flatMap(work=>work.items);
+        assert.doesNotMatch(result.completedNotes,/Example workshop/);
         assert.equal(checks.length,2);
         assert.ok(checks.every(check=>check.result==='good'));
       }

@@ -37,7 +37,7 @@ test('manual wizard validates the total and saves only from review', () => {
   assert.match(client, /function handleInvoiceFormSubmit\(event: FormEvent<HTMLFormElement>\) \{\s*event\.preventDefault\(\);\s*if \(manualCostWizardOpen\) \{\s*if \(manualCostWizardStep !== 'confirm'\) continueManualCostWizard\(\);\s*return;\s*\}\s*if \(costGuide\.validate\(\)\) void saveInvoiceDraft\(\);/);
   assert.match(client, /async function saveInvoiceDraft\(\)[\s\S]*?if \(flow === 'manual-form' && manualCostWizardStep !== 'confirm'\)[\s\S]*?Review the cost record before saving/);
   assert.match(costFormModal, /usageStep && !draft.usageReading.trim\(\)/);
-  assert.match(costFormModal, /usageTitle \+ ' · Optional'/);
+  assert.match(costFormModal, /usageTitle.*costReviewStyles.optional.*\(Optional\)/);
   assert.match(costFormModal, /onSubmit=\{handleInvoiceFormSubmit\}/);
   assert.match(costFormModal, /Skip for now/);
   assert.match(costFormModal, /manualCostWizardOpen \? \([\s\S]*?<button type="button"[^>]*onClick=\{\(\) => void saveInvoiceDraft\(\)\}[^>]*>[\s\S]*?Save cost/);
@@ -85,7 +85,7 @@ test('fuel guidance targets the date, currency input and active action without r
   assert.match(costFormModal, /costGuide\.hint\('supplierName'\)/);
   assert.match(costFormModal, /<DateInput \{\.\.\.costGuide\.field\('invoiceDate'\)\}/);
   assert.match(costFormModal, /costGuide\.hint\('invoiceDate'\)/);
-  assert.match(client, /className: totalCue, \.\.\.totalControl \} = costGuide\.field\('totalIncVat', fuelStyles\.invoiceCurrencyInput\)/);
+  assert.match(client, /className: guidedTotal, \.\.\.totalControl \} = costGuide\.field\('totalIncVat', fuelStyles\.invoiceCurrencyInput\)/);
   assert.match(costFormModal, /<div className=\{totalCue\}>[\s\S]*?<input\s+\{\.\.\.totalControl\}\s+aria-required="true"/);
   assert.match(costFormModal, /costGuide\.hint\('totalIncVat'\)/);
   assert.match(client, /const costAction = .*costGuide\.action/);

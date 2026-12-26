@@ -46,3 +46,23 @@ test('current reading is date-aware and percentage usage does not assume a meter
   assert.equal(warning(100, [], '2026-10-10', 'percentage'), undefined);
   assert.match(warning(101, [], '2026-10-10', 'percentage'), /100%/);
 });
+
+test('the displayed previous reading uses the same dated neighbours as the warning', () => {
+  for (const metric of ['hours', 'km']) {
+    const prior = {...earlier, usageMetric:metric, usageReading:0};
+    const rows = [prior, {...prior, usageReading:50, invoiceDate:'2026-09-29'},
+      {...prior, usageMetric:metric === 'km' ? 'hours' : 'km', usageReading:123},
+      {...prior, assetId:'truck', usageReading:123}, {...prior, usageReading:null},
+      {...prior, invoiceDate:'2026-10-02', usageReading:200}, {...later, usageMetric:metric}];
+    const neighbours = checks.meterNeighbours(rows, asset.id, '2026-10-02', metric);
+    assert.equal(neighbours.before.value, 0);
+    assert.equal(neighbours.before.date, prior.invoiceDate);
+    assert.equal(neighbours.after.value, 110);
+    assert.equal(checks.meterNeighbours(rows, asset.id, '2026-09-29', metric).before, undefined);
+    rows.push({...prior, usageReading:44});
+    assert.equal(checks.meterNeighbours(rows, asset.id, '2026-10-02', metric).before.value, 44);
+    assert.match(warning(43, rows, '2026-10-02', metric), /earlier reading of 44/);
+  }
+  assert.equal(checks.meterNeighbours([earlier],asset.id,'','hours').before,undefined);
+  assert.equal(checks.meterNeighbours([{...earlier,usageMetric:'percentage'}],asset.id,'2026-10-02','percentage').before,undefined);
+});

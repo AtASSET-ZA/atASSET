@@ -10,7 +10,7 @@ type RecordingWizardProps = {
   step: string;
   subtitle: ReactNode;
   progress: ReactNode;
-  question?: string;
+  question?: ReactNode;
   paymentOptions?: boolean;
   help?: string;
   busy: boolean;

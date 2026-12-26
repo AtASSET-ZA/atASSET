@@ -97,5 +97,5 @@ export function useFuelGuidance(errors: FuelErrors, review = false, prompts: Pro
     return true;
   }
 
-  return { field, hint, validate, reject, reset, clearRejection, action: typing || next ? '' : fuelNext };
+  return { field, hint, validate, reject, reset, clearRejection, typing, action: typing || next ? '' : fuelNext };
 }

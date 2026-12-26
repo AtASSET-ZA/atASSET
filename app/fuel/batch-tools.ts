@@ -5,7 +5,7 @@ export type StorageColumn = keyof typeof labels;
 type SlipColumn = keyof typeof slipLabels;
 export type Editable = Exclude<Column, 'balance'>;
 export const slipGroups = {
-  'Slip details': ['serial', 'supplierName', 'date', 'time', 'fuelType', 'litres', 'pricePerLitre',
+  'Slip details': ['serial', 'supplierName', 'date', 'fuelType', 'litres', 'pricePerLitre',
     'totalAmount', 'slipNumber', 'transactionNumber'],
   'Asset and work': ['before', 'after', 'unit', 'reading', 'operator', 'activity', 'place', 'notes'],
   'Payment and VAT': ['paymentMethod', 'cardType', 'cardLast4', 'supplierVatNumber', 'vatIncluded',
@@ -45,7 +45,7 @@ export const fields: Exclude<StorageColumn, "balance" | "fuelType">[] = [
   'before', 'after', 'unit', 'reading', 'serial', 'notes',
 ];
 export const defaults: StorageColumn[] = ['notes', 'fuelType'];
-export const slipDefaults = (Object.keys(slipLabels) as SlipColumn[]).filter(k => k !== 'time' && optionalColumn(k,true));
+export const slipDefaults = (Object.keys(slipLabels) as SlipColumn[]).filter(k => optionalColumn(k,true));
 export function loadVisibility(key: string, slips = false): Column[] {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || 'null');
@@ -91,7 +91,7 @@ export function planEdit(
       issue ||= unitError(asset, metric);
     if (field === 'unit' && row.reading?.trim()) issue ||= errors.reading;
     if (field === 'before' && row.after?.trim()) issue ||= errors.after;
-    if (field === 'date' && row.time?.trim()) issue ||= errors.time;
+    if (!slips && field === 'date' && row.time?.trim()) issue ||= errors.time;
     if (slips && (field === 'pricePerLitre' || field === 'totalAmount' || field === 'litres')) {
       // Permit entering price before litres, but reject inconsistent explicit amounts.
       if (field !== 'litres' && !candidate.litres?.trim() && Number(value.replace(',', '.')) > 0)

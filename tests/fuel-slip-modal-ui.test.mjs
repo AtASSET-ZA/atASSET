@@ -233,14 +233,15 @@ test('typed and pasted fuel rates insert a decimal after two digits', () => {
   assert.equal(numberExports.parseFuelSlipDecimal(format('3660'), 4), 36.6);
 });
 
-test('purchase date and time have separate columns and the amounts keep their own row', () => {
+test('purchase uses two three-field rows without asking for a slip time', () => {
   const fields = sliceBetween(client, 'function renderFuelSlipDetailsFields()', 'function renderFuelSlipPaymentFields()');
-  const purchase = sliceBetween(fields, 'styles.purchaseFields', 'styles.purchaseHint');
-  assert.doesNotMatch(purchase, /purchaseWhen/);
-  assert.match(purchase, /Supplier \/ garage[^]*<\/label>\s*<label>\s*<span[^>]*>Slip date[^]*<\/label>\s*<FuelTimePicker[^]*<FuelSlipTypeSelect/);
-  assert.match(fields, /styles.purchaseHint[^]*styles\.formGrid[^]*Litres[^]*Price per litre[^]*Total amount/);
-  assert.match(styles, /\.purchaseFields \{\s*grid-template-columns:[^;]*30fr[^;]*24fr[^;]*20fr[^;]*26fr/);
-  assert.match(styles, /@container slipPurchase[^]*repeat\(2, minmax\(0, 1fr\)\)[^]*@container slipPurchase[^]*grid-template-columns: minmax\(0, 1fr\)/);
+  const rows = fields.split('<div className={styles.formGrid}>');
+  assert.equal(rows.length, 3);
+  assert.match(rows[1], /Supplier \/ garage[^]*Slip date[^]*<FuelSlipTypeSelect/);
+  assert.match(rows[2], /Litres[^]*Price per litre[^]*Total amount/);
+  assert.doesNotMatch(client, /FuelTimePicker|sameDayFill|fillDate:|Slip time/);
+  assert.doesNotMatch(read('app/fuel/FuelBatch.tsx'), /Add the time|sameDay/);
+  assert.match(styles, /@container slipPurchase[^]*grid-template-columns: minmax\(0, 1fr\)/);
 });
 
 test('purchase, payment and context are short pages without expanding accordions', () => {
@@ -251,15 +252,12 @@ test('purchase, payment and context are short pages without expanding accordions
   assert.match(allFields, /<RecordingContext draft=\{fuelSlipDraft\}/);
   assert.match(client, /<FuelLevelFields draft=\{fuelSlipDraft\}/);
   assert.equal(allFields.match(/placeholder="Optional"/g).length, 5);
-  assert.match(fields, /Slip date[^]*<FuelTimePicker label="Slip time"/);
-  assert.match(fields, /sameDayFill && !fuelSlipDraft\.documentTime/);
-  assert.match(client, /field === 'documentTime' \? 'details'/);
   assert.match(storage, /<FuelTimePicker label="Time issued"/);
   const picker = read('app/fuel/fuel-time-picker.tsx');
   assert.match(picker, /\[.Hours., .Minutes.\]/);
   assert.match(picker, /index === 0 \? 24 : 60/);
   assert.match(picker, />Clear<[^]*>Done</);
-  for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'documentTime', 'paymentMethod', 'cardType', 'operatorName', 'odometerReading', 'hourMeterReading', 'activityText']) {
+  for (const field of ['cardLast4', 'slipNumber', 'transactionNumber', 'paymentMethod', 'cardType', 'operatorName', 'odometerReading', 'hourMeterReading', 'activityText']) {
     assert.ok(allFields.includes('fuelSlipDraft.' + field), field + ' must remain available');
   }
 });
@@ -713,7 +711,8 @@ test('review allows direct corrections without skipping save validation', () => 
   const summary = sliceBetween(client, 'function renderFuelSlipConfirmation()', 'function renderFuelSlipReviewLink()');
   for (const page of ['details','levels','extra','activity','context','payment','attachment'])
     assert.ok(summary.includes("editSection('" + page + "')"));
-  for (const key of ['slipNumber','transactionNumber','documentTime','paymentMethod','cardType','cardLast4'])
+  assert.doesNotMatch(summary, /documentTime\.slice/);
+  for (const key of ['slipNumber','transactionNumber','paymentMethod','cardType','cardLast4'])
     assert.ok(summary.includes('draft.' + key));
   assert.match(client, /if \(!slipGuide.validate\(\)\) return;\s*if \(fuelSlipFormPage === 'levels' && unchangedLevel && !\(await confirmFuelLevels\(\)\)\) return;\s*if \(sectionStart\)[^]*?handleFuelSlipStepSelect\('confirm'\)/);
   assert.match(client, /function handleFuelSlipSaveClick\(\)[^]*?getFuelSlipMissingFields\(/);
@@ -932,10 +931,10 @@ test('fuel cues persist until the next action, with a steady outline for reduced
 test('storage links select the storage view and unchanged fuel levels can be confirmed', () => {
   const insights = read('app/fuel/FuelAssetInsights.tsx');
   assert.match(insights, /view: 'storage', storageFill: check.id, fillAsset: assetId/);
-  assert.match(insights, /Compare recorded times/);
+  assert.doesNotMatch(insights, /Compare recorded times|Add the missing time/);
+  assert.match(insights, /Same-day fills with an unclear order/);
   assert.match(client, /<StorageFillReview key=/);
   assert.match(client, /confirmedLevel.current === unchangedLevel/);
   assert.match(client, /Edit levels<[^]*Continue anyway</);
   assert.equal((client.match(/await confirmFuelLevels\(\)/g) || []).length, 3);
-  assert.match(client, /s.assetId === dayAsset && s.id !== dayId/);
 });

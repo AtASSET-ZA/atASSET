@@ -8912,8 +8912,6 @@
   padding-block: .55rem;
   border-top: 1px solid var(--app-line, #dce7e7);
 }
-.fillComparison { flex-basis: 100%; }
-.fillComparison summary { text-decoration: underline; text-underline-offset: .16em; }
 .fillReview li > strong { flex-basis: 100%; padding-top: .35rem; }
 .fillReview li > div { flex: 1 1 16rem; }
 .fillReview nav { justify-content: center; gap: 1rem; }
@@ -8949,23 +8947,13 @@
 .accountFuelModal.manualFuelSlipModal .purchaseCard > .formGrid {
   column-gap: 1rem !important;
 }
-.accountFuelModal.manualFuelSlipModal .purchaseCard > .purchaseFields {
-  grid-template-columns: minmax(0, 30fr) minmax(0, 24fr) minmax(0, 20fr) minmax(0, 26fr);
-}
-.purchaseFields > .timeField { gap: .5rem; }
-.accountFuelModal.manualFuelSlipModal .purchaseFields :is(.timeTrigger, .fuelSlipTypeTrigger) {
-  min-width: 0;
-  gap: .35rem;
-  padding-inline: .5rem;
-}
-.purchaseHint { color: var(--app-text, #234b3d); font-size: .9rem; font-weight: 600; }
-
-@container slipPurchase (width < 54rem) {
-  .accountFuelModal.manualFuelSlipModal .purchaseCard > .purchaseFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container slipPurchase (width < 50rem) {
+  .accountFuelModal.manualFuelSlipModal .purchaseCard .fuelSlipTypeTrigger {
+    padding-inline: .5rem;
+    gap: .35rem;
   }
 }
-@container slipPurchase (width < 37rem) {
+@container slipPurchase (width < 46rem) {
   .accountFuelModal.manualFuelSlipModal .purchaseCard > .formGrid {
     grid-template-columns: minmax(0, 1fr);
   }

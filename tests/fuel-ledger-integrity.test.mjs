@@ -709,14 +709,16 @@ test('fuel sheets format typed digits, normalise pasted aliases and reject unkno
   assert.equal(fuelCellValue('unit','ure'), 'Hours');
   assert.equal(fuelCellValue('unit','na'), 'N/A');
   const cells = [['001', '01022026', '0830', 'ULP 95','KMs']];
-  const [row] = fromCells(cells,0,true,['serial','date','time','fuelType','unit']);
+  const [row] = fromCells(cells,0,false,['serial','date','time','fuelType','unit']);
   assert.deepEqual(row,{serial:'001',date:'01/02/2026',time:'08:30',fuelType:'Petrol',unit:'km'});
+  const [oldSlip] = fromCells([['Serial number','Date','Time','Fuel type','Usage unit'], ...cells],0,true);
+  assert.deepEqual(oldSlip,{serial:'001',date:'01/02/2026',fuelType:'Petrol',unit:'km'});
   const entry = parseSlip({...slipExample, date:'01022026', time:'0830', fuelType:'Diesel 50ppm', unit:'hrs', reading:'200'});
   assert.equal(entry.documentDate,'2026-02-01');
-  assert.equal(entry.documentTime,'08:30');
+  assert.equal(entry.documentTime,null);
   assert.equal(entry.fuelType,'Diesel');
   assert.equal(entry.hourMeterReading,200);
-  for (const invalid of [{time:'2560'}, {date:'31022026'}, {fuelType:'petrol diesel'}, {unit:'miles'}])
+  for (const invalid of [{date:'31022026'}, {fuelType:'petrol diesel'}, {unit:'miles'}])
     assert.throws(()=>parseSlip({...slipExample,...invalid}));
   const stored = parseEntry({...example,unit:'hrs',date:'01022026',time:'0830',fuelType:'diesel 50ppm'});
   assert.equal(stored.usageMetric,'hours');
@@ -863,6 +865,7 @@ test('Storage bulk edits count populated targets, preserve other cells and valid
 test('Fuel Slips tools cover exactly the slip fields and validate changes against each receipt', () => {
   const { planEdit, slipGroups, loadVisibility } = loadTs('app/fuel/batch-tools.ts');
   const { slipLabels, parseSlip } = loadTs('lib/fuel-sheet.ts');
+  assert.ok(!('time' in slipLabels));
   assert.deepEqual(Object.values(slipGroups).flat().sort(), Object.keys(slipLabels).sort());
   assert.ok(loadVisibility('no-browser',true).includes('vatRate'));
   assert.ok(!loadVisibility('no-browser',true).includes('fuelType'));

@@ -8,9 +8,9 @@ import styles from './page.module.css';
 
 const digits = (value: number) => String(value).padStart(2, '0');
 
-export default function FuelTimePicker({ label, value, onChange, guide, field = 'documentTime' }: {
+export default function FuelTimePicker({ label, value, onChange, guide, field }: {
   label: string; value: string; onChange: (time: string) => void;
-  guide: FuelGuide; field?: 'issueTime' | 'documentTime';
+  guide: FuelGuide; field: 'issueTime';
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);

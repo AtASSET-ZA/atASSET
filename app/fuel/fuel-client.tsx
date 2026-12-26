@@ -58,7 +58,6 @@ import maintenanceDialog from '../../components/MaintenanceDialog.module.css';
 import { useLeadDialog } from '../../components/leads/useLeadDialog';
 import CaptureChoiceModal from '../../components/CaptureChoiceModal';
 import accountStyles from '../account/page.module.css';
-import FuelTimePicker from './fuel-time-picker';
 import { RecordingWizard } from './recording-wizard';
 import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
@@ -2782,7 +2781,7 @@ export default function FuelClient({
       correctionFocus.current = field;
       setSectionStart(draft);
       setPaymentExpanded(false);
-      setFuelSlipFormPage(field === 'documentTime' ? 'details' : getFuelSlipMissingFieldPage(field));
+      setFuelSlipFormPage(getFuelSlipMissingFieldPage(field));
     }
     setFuelSlipPickerSearch('');
     setFuelSlipUploadFile(null);
@@ -2972,29 +2971,6 @@ export default function FuelClient({
   }
 
   const slipFormOpen = (fuelSlipFlow === 'manual-form' || fuelSlipFlow === 'review') && modalMode === 'fuel-slip';
-  const dayAsset = selectedFuelSlipTarget?.id;
-  const dayDate = fuelSlipDraft.documentDate;
-  const dayId = fuelSlipDraft.id;
-  const checkDay = slipFormOpen && fuelSlipFormPage === 'details' && !fuelSlipDraft.documentTime
-    && !!dayAsset && /^\d{4}-\d{2}-\d{2}$/.test(dayDate);
-  const localMatch = checkDay && recentFuelSlips.some(s => s.assetId === dayAsset && s.id !== dayId
-    && s.recordStatus === 'active' && s.documentDate === dayDate);
-  const dayQuery = checkDay && !localMatch && dayAsset && !desktop.workspace && !entryUrl && !scan && !assetScan
-    ? new URLSearchParams({ insightsAsset: dayAsset, fillDate: dayDate, excludeSlip: dayId || '' }).toString() : '';
-  const [matchedDay, setMatchedDay] = useState('');
-  useEffect(() => {
-    setMatchedDay('');
-    if (!dayQuery) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch('/api/fuel?' + dayQuery, {cache: 'no-store', signal: controller.signal});
-        if (response.ok && (await response.json()).sameDay && !controller.signal.aborted) setMatchedDay(dayQuery);
-      } catch { /* This optional hint must never prevent capture. */ }
-    }, 250);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [dayQuery]);
-  const sameDayFill = localMatch || (!!dayQuery && matchedDay === dayQuery);
   const originalSlip = fuelSlipDraft.id ? savedSlipDraft.current : { ...emptyFuelSlipDraft, targetKey: fuelSlipDraft.targetKey };
   const beforeFill = fuelPercent(fuelSlipDraft.assetFuelPercentBefore);
   const unchangedLevel = beforeFill !== null && beforeFill === fuelPercent(fuelSlipDraft.assetFuelPercentAfter)
@@ -3900,7 +3876,7 @@ export default function FuelClient({
     const { className: amountCue, ...amountProps } = slipGuide.field('totalAmount', styles.invoiceCurrencyInput);
     return (
       <section className={`${styles.invoiceFormCard} ${styles.purchaseCard}`}>
-        <div className={`${styles.formGrid} ${styles.purchaseFields}`}>
+        <div className={styles.formGrid}>
           <label>
             <span className={styles.fuelEntryLabel}>Supplier / garage</span>
             <span className={styles.fuelEntryInput}><FuelSlipDetailIcon kind="supplier" /><input {...slipGuide.field('supplierName')} required maxLength={180} data-fuel-slip-field="supplierName" value={fuelSlipDraft.supplierName} onChange={(event) => setFuelSlipField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
@@ -3911,14 +3887,12 @@ export default function FuelClient({
             <DateInput autoSlashes value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
             {slipGuide.hint('documentDate')}
           </label>
-          <FuelTimePicker label="Slip time" guide={slipGuide} value={fuelSlipDraft.documentTime} onChange={time => setFuelSlipField('documentTime', time)} />
           <div className={styles.slipTypeField}>
             <span className={styles.fuelEntryLabel}>Fuel type</span>
             <FuelSlipTypeSelect value={fuelSlipDraft.fuelType} onChange={(value) => setFuelSlipField('fuelType', value)} guide={slipGuide} />
             {slipGuide.hint('fuelType')}
           </div>
         </div>
-        {sameDayFill && !fuelSlipDraft.documentTime && <small className={styles.purchaseHint} role="status">Another fill was recorded for this asset on the same day. Add the time if you know it.</small>}
         <div className={styles.formGrid}>
           <label>
             <span className={styles.fuelEntryLabel}>Litres</span>
@@ -4135,7 +4109,7 @@ export default function FuelClient({
       <div className={styles.slipPurchase}>
         <div>
           <strong>{draft.supplierName || 'Supplier not provided'}</strong>
-          <span>{formatFuelSlipDate(draft.documentDate)}{draft.documentTime && ' · ' + draft.documentTime.slice(0, 5)}</span>
+          <span>{formatFuelSlipDate(draft.documentDate)}</span>
         </div>
         <div>
           <strong>{formatLitres(numberInputToValue(draft.litres, 3))} {formatFuelType(draft.fuelType)}</strong>

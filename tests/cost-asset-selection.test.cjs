@@ -216,3 +216,24 @@ test('asset changes never silently relabel an existing reading', () => {
 test('expanded cost details show the recorded VAT-inclusive total', () => {
   assert.match(source, /costCardStyles\.detailTotal[^\n]*Total incl\. VAT<\/dt><dd>\{formatMoney\(invoice\.totalIncVat\)\}/);
 });
+
+test('ledger filters use inclusive dates, exact normalised supplier and the displayed category', () => {
+  const helpers = ast.statements.filter(node=>ts.isFunctionDeclaration(node) &&
+    ['supplierKey','matchesLedgerFilters','invoiceSearchText','ledgerCategory','formatMoney','formatReviewMoney'].includes(node.name?.text))
+    .map(node=>node.getText(ast)).join('\n');
+  const api = vm.runInNewContext(ts.transpile(helpers) + '\n({matchesLedgerFilters,invoiceSearchText,formatMoney})',{
+    sourceLabel:()=>'',ownerStorageLabel:()=>'',costCategory:key=>key==='service'?{label:'Services',code:'MAIN'}:undefined,
+  });
+  const item = {supplierName:' Test   Farm ',source:'manual',invoiceDate:'2026-12-18',costCategory:'service'};
+  const filter = {supplier:'test farm',source:'all',category:'service',range:true,from:'2026-12-18',to:'2026-12-20'};
+  assert.match(api.invoiceSearchText(item), /services/);
+  assert.equal(api.matchesLedgerFilters(item,filter),true);
+  assert.equal(api.matchesLedgerFilters({...item, invoiceDate:'2026-12-20'},filter),true);
+  for (const change of [{invoiceDate:null},{invoiceDate:'2026-12-21'},{invoiceDate:'2026-12-17'},
+    {supplierName:'Test Farm Supplies'},{costCategory:'repair'}]) {
+    assert.equal(api.matchesLedgerFilters({...item,...change},filter),false);
+  }
+  assert.equal(api.matchesLedgerFilters({...item,source:'fuel_slip'},{...filter,category:'fuel'}),true);
+  assert.equal(api.matchesLedgerFilters(item,{...filter,source:'automatic'}),false);
+  assert.match(api.formatMoney(15496.25), /496[,.]25$/);
+});

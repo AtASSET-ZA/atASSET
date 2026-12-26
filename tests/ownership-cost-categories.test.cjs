@@ -36,6 +36,7 @@ test('register and category budgets count incurred costs once and exclude pendin
   };
   const deps = {'./db':{getDb:() => ({query,connect:async()=>({query,release(){}})})},'./my-invoices':{ensureMyInvoiceTables:async()=>{}},
     './asset-history-schema':{installAssetHistoryTriggers:async()=>{}},'./asset-register-db':{getAssetRegisterItemById:async()=>({})}};
+  deps['./financial-asset-history'] = load('financial-asset-history',deps);
   deps['./cost-categories'] = load('cost-categories',{});
   deps['./cost-budget-history'] = load('cost-budget-history',deps);
   const api = load('cost-budgets',deps);
@@ -46,7 +47,7 @@ test('register and category budgets count incurred costs once and exclude pendin
       create table asset_register_items(id uuid primary key,user_id text,title text,register_id uuid);
       create table asset_invoices(user_id text,asset_register_item_id uuid,invoice_date date,cost_category text,total_inc_vat numeric,
         source text,created_by_dealer_user_id text,owner_storage_status text,created_at timestamptz,updated_at timestamptz, subtotal_ex_vat numeric, vat_amount numeric,
-        id uuid default gen_random_uuid(), supplier_name text, invoice_number text);`);
+        id uuid default gen_random_uuid(), supplier_name text, invoice_number text, historical_asset_id uuid);`);
     await query('insert into asset_registers values ($1,$2,$3)', [register,'owner','Farm']);
     await query('insert into asset_register_items values ($1,$2,$3,$4)',[asset,'owner','JCB',register]);
     const date = api.currentCostBudgetPeriodWindow('annual').start;

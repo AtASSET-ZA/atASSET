@@ -57,7 +57,8 @@
   font-size: 1rem;
 }
 .resultTotal strong { font-size: 1.1rem; font-weight: 800; }
-.resultTotal span { white-space: nowrap; }
+.resultTotal > span { overflow-wrap: anywhere; }
+.resultTotal strong span { white-space: nowrap; }
 .discardPrompt.discardPrompt[role="dialog"] {
   width: min(38rem, 100%) !important;
 }

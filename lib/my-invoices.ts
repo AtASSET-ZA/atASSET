@@ -1256,6 +1256,12 @@ function normalizeInvoiceDraft(input: MyInvoiceDraftInput, requireAsset = true) 
     totalIncVat = Math.max(0, Math.round((subtotalExVat + vatAmount) * 100) / 100);
   }
 
+  // Check supplied and derived figures before writing the invoice or any blocks.
+  // A total on its own is valid and must not imply a VAT rate.
+  if (totalIncVat !== null && subtotalExVat !== null && vatAmount !== null &&
+      Math.round(subtotalExVat * 100) + Math.round(vatAmount * 100) !== Math.round(totalIncVat * 100)) {
+    throw new Error('Subtotal plus VAT must equal the total including VAT.');
+  }
   totalIncVat = totalIncVat ?? 0;
   const usageMetric = normalizeUsageMetric(input.usageMetric);
   const usageReading = usageMetric === 'none' ? null : nonNegativeNumber(input.usageReading);

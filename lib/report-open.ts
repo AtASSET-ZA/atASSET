@@ -24,6 +24,7 @@ async function fetchReport(url: URL, body?: FormData): Promise<Response> {
     if (!response.ok) {
       if (response.status === 401) throw new Error('Your session has expired. Sign in again in the original tab, then retry.');
       if (response.status === 403) throw new Error('This account does not have permission to open this report.');
+      if (response.status === 409 && url.pathname === '/api/my-invoices/report') throw new Error('The costs changed. Refresh the ledger and try again.');
       if (response.status === 404) throw new Error('This report or asset is no longer available.');
       throw new Error('Unable to prepare the report. Please try again.');
     }
@@ -142,8 +143,8 @@ export function openCanonicalReportUrl(url: string, preparedWindow?: Window, bod
   return true;
 }
 
-async function fetchWorkbook(url: string) {
-  const response = await fetchReport(reportUrl(url));
+async function fetchWorkbook(url: string, body?: FormData) {
+  const response = await fetchReport(reportUrl(url), body);
   if (!response.headers.get('content-type')?.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
     throw new Error('The spreadsheet could not be prepared. Please try again.');
   }
@@ -191,8 +192,8 @@ async function savePreviewWorkbook(anchor: HTMLAnchorElement, url: string): Prom
 }
 
 /** Download Excel through the same originating session, including Manager App. */
-export async function downloadCanonicalReportFile(url: string, destination: Document = document): Promise<void> {
-  const { blob, filename } = await fetchWorkbook(url);
+export async function downloadCanonicalReportFile(url: string, destination: Document = document, body?: FormData): Promise<void> {
+  const { blob, filename } = await fetchWorkbook(url, body);
   const blobUrl = URL.createObjectURL(blob);
   const link = destination.createElement('a');
   link.href = blobUrl;

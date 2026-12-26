@@ -12,7 +12,7 @@ test('matched lines post once and unassigned lines stay outside totals until all
       insert into asset_register_items values('10000000-0000-4000-8000-000000000001','owner');
       create table asset_invoices(id uuid primary key,user_id text,asset_register_item_id uuid,
         supplier_name text, invoice_number text, invoice_date date, total_inc_vat numeric, notes text,
-        created_by_display_name text, source text);
+        created_by_display_name text, source text, created_by_dealer_user_id text, owner_storage_status text);
       create table ledger(id uuid primary key,total numeric,asset_id uuid);`);
     const db={query:async(sql,args)=>{const r=await pg.query(sql,args);return {...r,rowCount:r.affectedRows||r.rows.length};}};
     let fail=false, reading=750, captured;
@@ -93,6 +93,13 @@ test('matched lines post once and unassigned lines stay outside totals until all
       ('${match}','owner','${asset}',' Workshop ','a','2026-11-27',120,'First line',null,'manual'),
       (gen_random_uuid(),'other','${asset}','Workshop','A','2026-11-27',120,'Private',null,'manual'),
       (gen_random_uuid(),'owner','${asset}','Workshop','A','2026-11-27',123,'Different',null,'manual')`);
+    assert.match(await add('matched-manual',asset), /Needs approval/);
+    assert.match(await add('matched-manual',asset), /already been imported/);
+    const flagged = (await pending()).find(item => item.suggestedAsset === asset);
+    assert.deepEqual(flagged.matches.map(m=>m.id),[match]);
+    await assert.rejects(service.postAllocation('owner',flagged.id,1,asset), /duplicates/);
+    await service.dismissAllocation('owner',flagged.id,1);
+    assert.match(await add('matched-manual',asset), /already been imported/);
     const [comparison]=await pending();
     assert.deepEqual(comparison.matches.map(m=>m.id),[match]);
     await assert.rejects(service.postAllocation('owner',comparison.id,1,asset),/duplicates/);

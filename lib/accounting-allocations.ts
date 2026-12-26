@@ -57,6 +57,7 @@ export async function countAllocations(owner: string) {
 
 // Return matches for all eligible assets so changing the selection updates the comparison.
 const matchCondition = `i.user_id = a.owner_id
+  and (i.created_by_dealer_user_id is null or i.owner_storage_status in ('owner','approved'))
   and lower(trim(i.supplier_name)) = lower(trim(a.supplier))
   and lower(trim(i.invoice_number)) = lower(trim(a.invoice))
   and i.invoice_date = a.invoice_date and i.total_inc_vat = a.total`;
@@ -141,10 +142,12 @@ export async function importAccountingLine(owner: string, source: ImportSource, 
     select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::date,$18::jsonb
     ${sageConnection ? 'where exists (select 1 from public.sage_za_connections where owner_id=$1 and connection_id=$19 and company_id::text=$3 and sync_register is not null for share)' : ''}
     on conflict(owner_id,provider,company,bill_key,line_key) do nothing returning id`;
-  if (!assetId || needsCategory) {
+  async function queueForReview() {
     const r=await getDb().query(insert,[...params,id,'pending',assetId,needsCategory,day,accountingUsage,...(sageConnection ? [sageConnection] : [])]);
     return r.rowCount ? 'Added to Needs approval for allocation.' : 'This line has already been imported.';
   }
+  if (!assetId || needsCategory) return queueForReview();
+  const possibleDuplicate = new Error('Review existing invoice');
   // Reserve the provider line and write the ledger cost in the same transaction.
   // A second import or failure cannot leave an unallocated copy of a matched line.
   const duplicate = new Error('Already imported');
@@ -155,12 +158,23 @@ export async function importAccountingLine(owner: string, source: ImportSource, 
       costCategory:details.category,notes:details.description,
     },{displayName:source.provider,accountingUsage},{
       before:async client=>{
+        // Serialise matched imports and owner approvals for this asset. Recheck inside
+        // the transaction so a concurrent posting cannot bypass the comparison.
+        const asset = await client.query('select id from public.asset_register_items where id=$1 and user_id=$2 for update',[assetId,owner]);
+        if (!asset.rowCount) throw new Error('Choose an asset in your register.');
         const r=await client.query(insert,[...params,id,'posted',assetId,false,day,accountingUsage,...(sageConnection ? [sageConnection] : [])]);
         if (!r.rowCount) throw duplicate;
+        const match = await client.query(`select i.id from public.accounting_cost_imports a
+          join public.asset_invoices i on ${matchCondition}
+          where a.id=$1 and a.owner_id=$2 and i.asset_register_item_id=$3 limit 1`,[id,owner,assetId]);
+        if (match.rowCount) throw possibleDuplicate;
       },
       after:async()=>{},
     });
   } catch(error) {
+    // createMyInvoice has rolled back the reservation. The unique source key
+    // still makes retries harmless when another worker queues this line first.
+    if (error===possibleDuplicate) return queueForReview();
     if (error===duplicate) return 'This line has already been imported.';
     throw error;
   }

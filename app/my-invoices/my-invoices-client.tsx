@@ -336,6 +336,11 @@ type ReviewEdit = {
 };
 
 type InvoiceFilterState = {
+  category: string;
+  supplier: string;
+  range: boolean;
+  from: string;
+  to: string;
   ownerId: string;
   assetId: string;
   source: FilterSource;
@@ -389,6 +394,7 @@ type ReportFormat = 'pdf' | 'xlsx';
 type ReportRouteFormat = ReportFormat | 'html';
 
 const DEFAULT_FILTERS: InvoiceFilterState = {
+  category: 'all', supplier: '', range: false, from: '', to: '',
   ownerId: 'all',
   assetId: 'all',
   source: 'all',
@@ -743,8 +749,7 @@ function FilterDropdown({
 }
 
 function formatMoney(value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 'R 0';
-  return `R ${Math.round(value).toLocaleString('en-ZA')}`;
+  return formatReviewMoney(value);
 }
 
 function formatMoneyWithCents(value: number | null | undefined): string {
@@ -999,9 +1004,27 @@ function costAssetChoices(eligible: AssetOption[], search: string, selectedId: s
   };
 }
 
+function supplierKey(value: string) {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function ledgerCategory(invoice: InvoiceRecord) {
+  return invoice.source === 'fuel_slip' ? 'fuel' : invoice.costCategory || 'other';
+}
+
+function matchesLedgerFilters(invoice: InvoiceRecord, filters: InvoiceFilterState) {
+  if (filters.source !== 'all' && invoice.source !== filters.source) return false;
+  if (filters.category !== 'all' && ledgerCategory(invoice) !== filters.category) return false;
+  if (filters.supplier && supplierKey(invoice.supplierName || '') !== filters.supplier) return false;
+  const day = invoice.invoiceDate?.slice(0,10);
+  return !filters.range || Boolean(day && day >= filters.from && day <= filters.to);
+}
+
 function invoiceSearchText(invoice: InvoiceRecord): string {
   return [
     invoice.supplierName,
+    costCategory(ledgerCategory(invoice))?.label,
+    costCategory(ledgerCategory(invoice))?.code,
     invoice.invoiceNumber,
     invoice.assetTitle,
     invoice.ownerName,
@@ -1222,6 +1245,7 @@ export default function MyInvoicesClient({
         }
       } catch (error) {
         if (!cancelled) {
+          setInvoices([]);
           setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'My Cost Ledger could not be loaded.' });
         }
       } finally {
@@ -1304,7 +1328,7 @@ export default function MyInvoicesClient({
     }
 
     const filters: InvoiceFilterState = {
-      ownerId: 'all',
+      ...DEFAULT_FILTERS,
       assetId: budget.assetId || 'all',
       source: 'all',
       year: budget.periodKey.slice(0, 4),
@@ -1593,11 +1617,11 @@ export default function MyInvoicesClient({
       if (focusedBudget?.registerId && focusedBudget.registerId !== invoice.registerId) return false;
       if (focusedBudget?.categories?.length && !focusedBudget.categories.includes(invoice.source === 'fuel_slip' ? 'fuel' : invoice.costCategory ?? 'other')) return false;
       if (focusedBudget && !focusedBudget.includeFuelSlipCosts && invoice.source === 'fuel_slip') return false;
-      if (activeFilters.source !== 'all' && invoice.source !== activeFilters.source) return false;
+      if (!matchesLedgerFilters(invoice, activeFilters)) return false;
       if (query && !invoiceSearchText(invoice).includes(query)) return false;
       return true;
     });
-  }, [activeFilters.source, focusedBudget, invoiceSearch, invoices]);
+  }, [activeFilters, focusedBudget, invoiceSearch, invoices]);
 
   const matchingTotal = useMemo(() => ledgerTotal(visibleInvoices), [visibleInvoices]);
   const invoiceLimit = invoicePageSize === 'all' ? Math.max(1, visibleInvoices.length) : invoicePageSize;
@@ -1611,6 +1635,7 @@ export default function MyInvoicesClient({
 
   const yearOptions = useMemo(() => {
     const years = new Set(availableYears);
+    years.add(new Date().getFullYear());
     for (const value of [activeFilters.year, draftFilters.year]) {
       const year = Number(value);
       if (Number.isInteger(year) && year >= 2000 && year <= 2100) years.add(year);
@@ -1669,6 +1694,9 @@ export default function MyInvoicesClient({
       dealerMode && activeFilters.ownerId !== 'all',
       activeFilters.assetId !== 'all',
       activeFilters.source !== 'all',
+      activeFilters.category !== 'all',
+      Boolean(activeFilters.supplier),
+      activeFilters.range,
       activeFilters.year !== 'all',
       activeFilters.month !== 'all',
     ].filter(Boolean).length;
@@ -1709,9 +1737,9 @@ export default function MyInvoicesClient({
   // A filtered view can omit both duplicate invoices and neighbouring readings.
   // Keep this lookup separate from the visible ledger and its totals.
   const [history, setHistory] = useState<InvoicesResponse | null>(null);
-  const needsHistory = formOpen && !sharedFlow && (activeFilters.year !== 'all' || activeFilters.month !== 'all'
+  const needsHistory = (formOpen || filterOpen) && !sharedFlow && (activeFilters.year !== 'all' || activeFilters.month !== 'all'
     || activeFilters.assetId !== 'all' || activeFilters.ownerId !== 'all');
-  const historyOwner = dealerMode ? selectedAsset?.ownerUserId : undefined;
+  const historyOwner = dealerMode && !filterOpen ? selectedAsset?.ownerUserId : undefined;
   useEffect(() => {
     if (!needsHistory) { setHistory(null); return; }
     let cancelled = false;
@@ -1720,6 +1748,17 @@ export default function MyInvoicesClient({
       .catch(() => { if (!cancelled) setHistory(null); });
     return () => { cancelled = true; };
   }, [needsHistory, historyOwner]);
+  const supplierOptions = useMemo(() => {
+    const suppliers = new Map<string,string>();
+    if (draftFilters.supplier) suppliers.set(draftFilters.supplier, draftFilters.supplier);
+    for (const invoice of history?.invoices ?? invoices) {
+      const label = invoice.supplierName?.trim();
+      if (label) suppliers.set(supplierKey(label), label);
+    }
+    return [{value:'', label:'All suppliers'}, ...Array.from(suppliers, ([value,label]) => ({value,label}))
+      .sort((a,b) => a.label.localeCompare(b.label))];
+  }, [draftFilters.supplier, history, invoices]);
+  const [rangeError, setRangeError] = useState('');
   const otherCosts = useMemo(() => {
     if (!formOpen || !selectedAsset || sharedFlow) return [];
     const ownerAssets = dealerMode && historyOwner
@@ -1847,7 +1886,7 @@ export default function MyInvoicesClient({
 
   useEffect(() => {
     setCurrentInvoicePage(1);
-  }, [activeFilters.ownerId, activeFilters.assetId, activeFilters.source, activeFilters.year, activeFilters.month, invoiceSearch]);
+  }, [activeFilters.ownerId, activeFilters.assetId, activeFilters.source, activeFilters.category, activeFilters.supplier, activeFilters.range, activeFilters.from, activeFilters.to, activeFilters.year, activeFilters.month, invoiceSearch]);
 
   useEffect(() => {
     setCurrentInvoicePage((page) => Math.min(page, totalInvoicePages));
@@ -2928,6 +2967,9 @@ export default function MyInvoicesClient({
     if (!draft.totalIncVat.trim() || !Number.isFinite(manualCostTotalValue) || (manualCostWizardOpen && manualCostTotalValue <= 0)) {
       return 'Enter the total amount including VAT before continuing.';
     }
+    if (discrepancy !== null) return 'Subtotal plus VAT must equal the total.';
+    if (manualCostSubtotalValue > manualCostTotalValue) return 'Subtotal exceeds the total.';
+    if (manualCostVatValue > manualCostTotalValue) return 'VAT exceeds the total.';
     return '';
   }
 
@@ -3006,6 +3048,7 @@ export default function MyInvoicesClient({
   }
 
   function openFilterPanel() {
+    setRangeError('');
     setDraftFilters(activeFilters);
     setOpenFilterDropdown(null);
     setFilterAssetSearch('');
@@ -3022,6 +3065,10 @@ export default function MyInvoicesClient({
   }
 
   function applyFilters() {
+    if (draftFilters.range && (!draftFilters.from || !draftFilters.to || draftFilters.from > draftFilters.to)) {
+      setRangeError(!draftFilters.from || !draftFilters.to ? 'Enter both dates.' : 'The end date must be on or after the start date.');
+      return;
+    }
     setActiveFilters(draftFilters);
     setFocusedBudgetId(null);
     removeBudgetQueryParameter();
@@ -3032,6 +3079,7 @@ export default function MyInvoicesClient({
   }
 
   function clearFilters() {
+    setInvoiceSearch('');
     setDraftFilters(DEFAULT_FILTERS);
     setActiveFilters(DEFAULT_FILTERS);
     setFocusedBudgetId(null);
@@ -3504,7 +3552,7 @@ export default function MyInvoicesClient({
         ) : null}
 
         {approvalsOpen && canReviewCaptureRequests ? (
-          <AllocationCards rows={pendingApprovals} assets={assets} status={allocationStatus} money={formatMoneyWithCents} dateLabel={formatDateTime}
+          <AllocationCards rows={pendingApprovals} assets={assets} status={allocationStatus} money={formatReviewMoney} dateLabel={formatDate}
             onBack={() => setApprovalsOpen(false)}
             retry={approvalRestricted ? undefined : () => setApprovalRevision(value => value + 1)}
             onChanged={async message => {
@@ -3585,7 +3633,11 @@ export default function MyInvoicesClient({
 
         {!isLoading && filteredLedger && (
           <div className={costCardStyles.resultTotal} role="status">
-            <span>{visibleInvoices.length.toLocaleString('en-ZA')} matching {visibleInvoices.length === 1 ? 'cost' : 'costs'}</span>
+            <span>{visibleInvoices.length.toLocaleString('en-ZA')} matching {visibleInvoices.length === 1 ? 'cost' : 'costs'}
+              {activeFilters.category !== 'all' && ` · ${costCategory(activeFilters.category)?.label}`}
+              {activeFilters.supplier && ` · ${supplierOptions.find(option=>option.value===activeFilters.supplier)?.label}`}
+              {activeFilters.range && ` · ${formatDate(activeFilters.from)} – ${formatDate(activeFilters.to)}`}
+            </span>
             <strong>Total incl. VAT <span>{formatReviewMoney(matchingTotal)}</span></strong>
           </div>
         )}
@@ -4461,7 +4513,7 @@ export default function MyInvoicesClient({
                 <div className={wizardStyles.headerText}>
                   <h2 className={recurringStyles.title} ref={recurringWizardStep > 1 ? recurringWizardStepHeadingRef : undefined} tabIndex={recurringWizardStep > 1 ? -1 : undefined} id="recurring-modal-title">{recurringWizardStep === 1 ? 'Add recurring cost' : recurringWizardStep === 3 ? 'Recurring cost details' : recurringWizardStep === 4 ? 'How often?' : recurringWizardStep === 5 ? 'Payment dates' : 'Review recurring cost'}</h2>
                   <p>{recurringBudget?.assetId ? `${recurringBudget.assetTitle} · ${recurringCategoryLabel}` : recurringWizardStep === 1 ? 'Choose which assets this cost covers.'
-                    : recurringWizardStep === 3 ? 'Describe the cost and add the amount per payment.'
+                    : recurringWizardStep === 3 ? recurringSelectedAssets.length > 1 ? `Enter one payment covering all ${recurringSelectedAssets.length} assets.` : 'Describe the cost and add the amount per payment.'
                     : recurringWizardStep === 4 ? 'Choose how often you pay this cost.'
                     : recurringWizardStep === 5 ? 'Set the start date and any end or renewal dates.'
                     : 'Check the details before saving.'}</p>
@@ -4525,7 +4577,7 @@ export default function MyInvoicesClient({
                         {recurringGuide.hint('description')}
                       </label>
                       <label className={fuelStyles.invoiceCurrencyField}>
-                        <span className={fuelStyles.fuelEntryLabel}>Amount</span>
+                        <span className={fuelStyles.fuelEntryLabel}>{recurringSelectedAssets.length > 1 ? 'Total per payment' : 'Amount'}</span>
                         <div className={recurringAmountClass}>
                           <span aria-hidden="true">R</span>
                           <input
@@ -4628,7 +4680,7 @@ export default function MyInvoicesClient({
                         <dd>{recurringCategoryLabel}</dd>
                       </div>
                       <div className={recurringStyles.amount}>
-                        <dt>Amount</dt>
+                        <dt>{recurringSelectedAssets.length > 1 ? 'Total per payment' : 'Amount'}</dt>
                         <dd>{formatReviewMoney(recurringAmountValue)}</dd>
                       </div>
                       <div>
@@ -4656,7 +4708,7 @@ export default function MyInvoicesClient({
                         <dd>{recurringDraft.note.trim() || 'None'}</dd>
                       </div>
                     </dl>
-                    <p className={styles.recurringReviewNotice}>Actual paid invoices remain separate in the Cost Ledger.</p>
+                    <p className={styles.recurringReviewNotice}>{recurringSelectedAssets.length > 1 && <>One payment covers all {recurringSelectedAssets.length} assets. Individual shares are unallocated. </>}Actual paid invoices remain separate in the Cost Ledger.</p>
                   </section>
                 ) : null}
 
@@ -4715,6 +4767,14 @@ export default function MyInvoicesClient({
             onChange={(value) => setDraftFilters((current) => ({ ...current, assetId: value }))}
             disabled={dealerMode && draftFilters.ownerId === 'all'}
           />
+          <FilterQuestion label="Which cost category?" presentation="list" searchable
+            searchPlaceholder="Search categories" noMatchesLabel="No matching categories"
+            value={draftFilters.category} options={[{value:'all',label:'All categories'}, ...costCategories]}
+            onChange={category=>setDraftFilters(current=>({...current,category}))} />
+          <FilterQuestion label="Which supplier?" presentation="list" searchable
+            searchPlaceholder="Search suppliers" noMatchesLabel="No matching suppliers"
+            value={draftFilters.supplier} options={supplierOptions}
+            onChange={supplier=>setDraftFilters(current=>({...current,supplier}))} />
           <FilterQuestion
             label="Which source?"
             presentation="cards" value={draftFilters.source}
@@ -4723,19 +4783,27 @@ export default function MyInvoicesClient({
             }))}
             onChange={(value) => setDraftFilters((current) => ({ ...current, source: value as FilterSource }))}
           />
-          <FilterQuestion
-            label="Which year?"
-            presentation="year" yearRange={[2000, 2100]} value={draftFilters.year}
-            options={yearFilterOptions}
-            onChange={(value) => setDraftFilters((current) => ({ ...current, year: value, month: value === 'all' ? 'all' : current.month }))}
-          />
-          <FilterQuestion
-            label="Which month?"
-            presentation="month" year={draftFilters.year} value={draftFilters.month}
-            options={monthFilterOptions}
-            onChange={(value) => setDraftFilters((current) => ({ ...current, month: value }))}
-            disabled={draftFilters.year === 'all'}
-          />
+          <div className={styles.ledgerPeriod}>
+            <FilterQuestion label="Which dates?" presentation="cards" value={draftFilters.range ? 'range' : 'calendar'}
+              options={[{value:'calendar',label:'Year and month'}, {value:'range',label:'Custom dates'}]}
+              onChange={value=>{
+                setRangeError('');
+                setDraftFilters(current=>({...current,range:value==='range',year:'all',month:'all',from:'',to:''}));
+              }} />
+            {draftFilters.range ? <>
+              <label>From<DateInput aria-label="From" value={draftFilters.from}
+                onValueChange={from=>{setRangeError('');setDraftFilters(current=>({...current,from}));}} /></label>
+              <label>To<DateInput aria-label="To" value={draftFilters.to}
+                onValueChange={to=>{setRangeError('');setDraftFilters(current=>({...current,to}));}} /></label>
+              {rangeError && <p role="alert">{rangeError}</p>}
+            </> : <>
+              <FilterQuestion label="Which year?" value={draftFilters.year} options={yearFilterOptions}
+                onChange={year=>setDraftFilters(current=>({...current,year,month:'all'}))} />
+              <FilterQuestion label="Which month?" value={draftFilters.month} options={monthFilterOptions}
+                disabled={draftFilters.year==='all'}
+                onChange={month=>setDraftFilters(current=>({...current,month}))} />
+            </>}
+          </div>
         </FilterFlow>
       ) : null}
 
@@ -4750,6 +4818,17 @@ export default function MyInvoicesClient({
           else if (!openCanonicalReportUrl(url)) throw new Error('Allow pop-ups to open your report.');
         }} />}
       {!dealerMode && downloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Download Cost Ledger" scopeKind="costLedger" allLabel="All assets" assets={assets}
+        currentResults={filteredLedger && !isLoading && visibleInvoices.length ? {
+          description: `${visibleInvoices.length} ${visibleInvoices.length === 1 ? 'cost' : 'costs'} across all pages · ${formatReviewMoney(matchingTotal)} incl. VAT`,
+          download: async format => {
+            const body = new FormData();
+            body.set('results', JSON.stringify(visibleInvoices.map(({id,updatedAtIso}) => [id,updatedAtIso])));
+            const url = accountScopedUrl(buildReportUrl({...DEFAULT_FILTERS,assetId:activeFilters.assetId},
+              format === 'pdf' ? 'html' : 'xlsx', true, ['all']));
+            if (format === 'xlsx') await downloadCanonicalReportFile(url, document, body);
+            else if (!openCanonicalReportUrl(url, undefined, body)) throw new Error('Allow pop-ups to open your report.');
+          },
+        } : undefined}
         costStep={{
           className: categoryStyles.dialog,
           canContinue: downloadCategories.length > 0 || downloadFuelSlips,
@@ -5047,9 +5126,12 @@ export default function MyInvoicesClient({
                 ) : null}
               </div>
               {costWarnings}
-              {discrepancy !== null && (
+              {amountsVisible && discrepancy !== null && (
                 <div className={costReviewStyles.warning} role="status">
-                  Subtotal and VAT add up to {formatReviewMoney(discrepancy)}. Check the total.
+                  <button type="button" className={styles.secondaryButtonSmall} disabled={isSaving}
+                    onClick={() => setDraftField('totalIncVat', formatInvoiceMoneyInput(discrepancy.toFixed(2)))}>
+                    Use calculated total {formatReviewMoney(discrepancy)}
+                  </button>
                 </div>
               )}
               {reviewEdit?.section === 'invoice' && <div className={costReviewStyles.editCategory}>{costCategoryControl}</div>}

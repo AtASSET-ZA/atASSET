@@ -65,13 +65,15 @@ test('unique serial matching, no asset ID bypass, category codes and required fi
   assert.ok(costs.checkCosts([row], [asset, { ...asset, id: 'b' }], [], '2026-12-16')[0].errors.asset);
   assert.deepEqual(Object.keys(bad.errors).sort(), [...costs.required].sort());
 });
-test('sheet and ledger duplicates, reading conflicts and VAT are advisory and exclusion removes duplicate', () => {
+test('VAT mismatches block import while duplicates and reading conflicts remain advisory', () => {
   const [a] = check([row, row]);
   assert.match(a.warnings.join(), /sheet/);
   const [b] = check([row, { ...row, excluded: true }]);
   assert.deepEqual(b.warnings, []);
   const [c] = check([{ ...row, usageReading: '50000', subtotalExVat: '100' }], [a.data]);
   assert.match(c.warnings.join(), /VAT.*ledger.*reading/);
+  assert.match(c.errors.totalIncVat, /Subtotal plus VAT/);
+  assert.deepEqual(check([{...row,subtotalExVat:'1000'}])[0].errors, {});
 });
 test('paste and CSV mapping preserve identifiers and reject duplicate fields, excess cells and excess rows', () => {
   const [headers, ...cells] = workbook.parseText(
@@ -314,4 +316,15 @@ test('Cost selection scopes edits without dropping unselected costs from import'
   assert.equal(plan.rows[0],rows[0]);
   assert.equal(plan.rows[2],rows[2]);
   assert.equal(plan.after.filter(tools.target).length,2);
+});
+
+test('manual save and edit normalisation reject inconsistent VAT without inventing a rate',()=>{
+  const {normalise}=load('lib/my-invoices',{'./cost-categories':categories},'\nexport const normalise=normalizeInvoiceDraft;');
+  const draft={assetId:asset.id,totalIncVat:125};
+  for (const invalid of [{subtotalExVat:100,vatAmount:15},{subtotalExVat:126},{vatAmount:126}]) {
+    assert.throws(()=>normalise({...draft,...invalid}),/Subtotal plus VAT/);
+  }
+  assert.equal(normalise(draft).vatAmount,null);
+  assert.equal(normalise({...draft,vatAmount:15}).subtotalExVat,110);
+  assert.equal(normalise({...draft,subtotalExVat:'0.10',vatAmount:'0.20',totalIncVat:'0.30'}).totalIncVat,0.3);
 });

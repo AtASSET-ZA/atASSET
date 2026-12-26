@@ -57,15 +57,17 @@ test('all capture methods use the same category cards before continuing', () => 
 });
 
 test('review preserves the full recurring-cost payload before save', () => {
-  for (const label of ['Assets', 'Description', 'Category', 'Amount', 'Frequency', 'Starts', 'Ends', 'Renewal', 'Reference', 'Note']) {
+  for (const label of ['Assets', 'Description', 'Category', 'Frequency', 'Starts', 'Ends', 'Renewal', 'Reference', 'Note']) {
     assert.match(recurringModal, new RegExp(`<dt>${label}<\\/dt>`));
   }
+  assert.ok(recurringModal.includes("recurringSelectedAssets.length > 1 ? 'Total per payment' : 'Amount'"));
+  assert.match(recurringModal,/Individual shares are unallocated/);
   assert.match(client, /assetIds: recurringAssetIds/);
   assert.match(recurringModal, /Actual paid invoices remain separate in the Cost Ledger/);
 });
 
 test('recurring wizard has responsive, purpose-built field and review styling', () => {
-  assert.match(styles, /\.recurringWizardModal\s*\{[^}]*width:\s*min\(100%, 940px\)/);
+  assert.match(styles, /\.recurringWizardModal\s*\{[^}]*width:\s*min\(var\(--website-dialog-reference-width, 100%\), 940px\)/);
   assert.match(styles, /\.recurringWizardModal\s*\{[^}]*max-height:\s*min\((?:calc\(var\(--website-design-vh(?:, 1dvh)?\) \* 94\)|calc\(var\(--website-visible-height(?:, 100dvh)?\) \* 0\.94\)), 880px\)/);
   assert.match(styles, /\.recurringWizardModal \.invoiceDropCodeHeader\s*\{[^}]*padding:\s*1\.3rem 1\.65rem 1rem/);
   assert.match(styles, /\.recurringDetailsGrid,[\s\S]*?grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);

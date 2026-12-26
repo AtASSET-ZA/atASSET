@@ -59,7 +59,7 @@ import dialogStyles from '../../components/MaintenanceDialog.module.css';
 
 import { dateOnly, formatUsage, numberText, titleCase, typeLabel } from './schedule-format';
 import {
-  CheckIcon, ChevronDownIcon, MaintenanceDropdown, ScheduleFields, ScheduleSummary, calendarPayload,
+  CheckIcon, ChevronDownIcon, MaintenanceDropdown, ScheduleFields, ScheduleSummary, ReviewNote, calendarPayload,
   type DropdownOption, type IntervalUnit, type MaintenanceType, type ScheduleDraft, type TriggerType, type UsageMetric,
 } from './ScheduleFields';
 
@@ -1675,7 +1675,7 @@ export default function MaintenanceClient({
 
       {modalMode === 'trigger-type' && draft ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-trigger-title">
-          <section className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
+          <section data-maintenance-dialog className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
             <header className={styles.modalHeader}>
               <div>
                 <h2 id="maintenance-trigger-title">When is the {draft.maintenanceType} due?</h2>
@@ -1701,10 +1701,10 @@ export default function MaintenanceClient({
 
       {modalMode === 'form' && draft ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-form-title">
-          <section className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
+          <section data-maintenance-dialog data-review={slide === 'Notes' || undefined} className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
             <header className={styles.modalHeader}>
               <div>
-                <h2 id="maintenance-form-title">{`Schedule ${draft.maintenanceType}`}</h2>
+                <h2 id="maintenance-form-title">{slide === 'Notes' ? `Review ${draft.maintenanceType} schedule` : `Schedule ${draft.maintenanceType}`}</h2>
                 <p>{cleanMaintenanceAssetTitle(selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset')}</p>
               </div>
               <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={closeModal} aria-label="Close maintenance form" data-modal-close="true">
@@ -1742,13 +1742,9 @@ export default function MaintenanceClient({
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
                 {slide==='Notes' && !desktop.workspace && <>
-                  <label className={styles.scheduleField}>
-                    <span>Workshop instructions (optional)</span>
-                    <small>Visible to the person doing this job, including anyone with job PIN access.</small>
-                    <textarea value={draft.brief?.instructions||''} maxLength={1000} placeholder="What should the workshop do?"
-                      onChange={e=>updateDraft({brief:{instructions:e.target.value,checklist:!!draft.brief?.checklist}})}/>
-                  </label>
-                  <label className={styles.repeatChoice}>Share this asset’s saved checklist for this job
+                  <ReviewNote title="Workshop instructions" workshop value={draft.brief?.instructions || ''} limit={1000}
+                    onChange={instructions=>updateDraft({brief:{instructions,checklist:!!draft.brief?.checklist}})}/>
+                  <label className={styles.repeatChoice}><CostDetailIcon kind="clipboardCheck"/>Share saved checklist for this job
                     <input type="checkbox" checked={!!draft.brief?.checklist} onChange={e=>updateDraft({brief:{instructions:draft.brief?.instructions||'',checklist:e.target.checked}})}/>
                   </label>
                   {draft.routing?.email==='custom' && !editingRecordId && <p>{draft.temporaryPin?'The workshop can complete this job using the temporary PIN.':'Reminder only. This email grants no access.'}</p>}
@@ -1782,7 +1778,7 @@ export default function MaintenanceClient({
 
       {modalMode === 'quick-clear' && recordPendingQuickClear ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-quick-clear-title" aria-describedby={recordPendingQuickClear.maintenanceType === 'checkup' ? 'quick-checkup-warning maintenance-quick-clear-description' : 'maintenance-quick-clear-description'}>
-          <section className={`${styles.deleteConfirmModal} ${styles.maintenanceQuickClearModal} ${styles.schedulingDialog}`}>
+          <section data-maintenance-dialog className={`${styles.deleteConfirmModal} ${styles.maintenanceQuickClearModal} ${styles.schedulingDialog}`}>
             <header className={styles.modalHeader}>
               <div>
                 <h2 id="maintenance-quick-clear-title">
@@ -1876,7 +1872,7 @@ export default function MaintenanceClient({
 
       {modalMode === 'delete' && recordPendingDelete ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-delete-title">
-          <section className={`${styles.deleteConfirmModal} ${styles.schedulingDialog} ${styles.deleteMaintenance}`}>
+          <section data-maintenance-dialog className={`${styles.deleteConfirmModal} ${styles.schedulingDialog} ${styles.deleteMaintenance}`}>
             <header className={styles.modalHeader}>
               <div>
                 <h2 id="maintenance-delete-title">Are you sure you want to delete this?</h2>

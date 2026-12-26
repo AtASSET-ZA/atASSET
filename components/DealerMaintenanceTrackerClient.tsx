@@ -1920,7 +1920,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                   <div className={styles.historyDateRange}>
                     <label className={styles.historyDateField}>
                       <span>From date</span>
-                      <DateInput
+                      <DateInput autoSlashes
                         value={historyFromDate}
                         max={historyToDate || undefined}
                         onValueChange={(value) => setHistoryFromDate(value)}
@@ -1929,7 +1929,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                     </label>
                     <label className={styles.historyDateField}>
                       <span>To date</span>
-                      <DateInput
+                      <DateInput autoSlashes
                         value={historyToDate}
                         min={historyFromDate || undefined}
                         onValueChange={(value) => setHistoryToDate(value)}

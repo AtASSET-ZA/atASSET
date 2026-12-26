@@ -209,7 +209,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
                 <label><input type="checkbox" disabled={busy} checked={!!selected}
                   onChange={e=>changeEntry(index,e.target.checked?{index,date:'',reading:target.usage}:undefined)}/>{label}</label>
                 {selected && <>
-                  <DateInput aria-label={'Completion date for '+label} max={plan.reviewedOn} value={selected.date} disabled={busy}
+                  <DateInput autoSlashes aria-label={'Completion date for '+label} max={plan.reviewedOn} value={selected.date} disabled={busy}
                     onValueChange={date=>changeEntry(index,{...selected,date})} required/>
                   {plan.metric && target.usage==null && <label>Actual {unit}<input type="number" required step=".01" min="0" max={plan.reading ?? (plan.metric === 'percentage' ? 100 : undefined)}
                     disabled={busy} value={selected.reading??''} onChange={e=>changeEntry(index,{...selected,reading:e.target.value===''?null:Number(e.target.value)})}/></label>}

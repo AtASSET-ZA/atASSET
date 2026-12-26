@@ -117,7 +117,7 @@ export default function MaintenanceEntryChoice(props: Props) {
     { tone: 'purple', label: 'Checkup', description: checkupOpen ? existing?.('checkup') ? 'View existing schedule' : 'Already scheduled. Open the checkup in Maintenance.' : 'Inspect the asset and assess its condition.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: checkupOpen ? existing?.('checkup') ? () => setViewing('checkup') : undefined : () => props.onType('checkup') },
   ];
   return <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={{ zIndex: 26000 }} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
-    <section data-maintenance-sources={props.step === 'source' || undefined} className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
+    <section data-maintenance-dialog data-maintenance-sources={props.step === 'source' || undefined} className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
       <header className={styles.modalHeader}>
         <div><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2><p>{props.assetTitle}</p>{props.assetDetails ? <p>{props.assetDetails}</p> : null}</div>
         <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={close} disabled={review?.busy} aria-label="Close maintenance" data-modal-close="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z" /></svg></button>

@@ -168,22 +168,16 @@ test('review asset changes stay local until confirmed and respect scoped picker 
   assert.equal(returned, 2);
 });
 
-test('cancel restores the review snapshot and Done retains just the draft changes', () => {
-  const initial = {
-    manualOnly:false, manualCostReviewOpen:true, isSaving:false, draft:{invoiceNumber:'1'}, selectedCategory:'service',
-    manualAttachment:{name:'invoice.pdf'}, uploadedDocument:null,
-  };
-  for (const [section, step] of Object.entries({invoice:'details', amounts:'details', usage:'usage', work:'work', attachment:'attachment'})) {
-    const edit = run('beginReviewEdit', initial, [section]);
-    assert.equal(edit.manualCostWizardStep, step);
-    const modified = {...edit, draft:{invoiceNumber:'2'}, selectedCategory:'other', manualAttachment:null};
-    for (const cancel of [true, false]) {
-      const review = run('returnToReview', modified, [cancel]);
-      assert.equal(review.manualCostWizardStep, 'confirm');
-      assert.equal(review.reviewEdit, null);
-      for (const key of ['draft','manualAttachment','selectedCategory']) assert.equal(review[key], (cancel ? initial : modified)[key]);
-    }
-  }
+test('Back from review retains the draft and attachment', () => {
+  const draft = {supplierName:'Farm', usageReading:'180', totalIncVat:'115'};
+  const manualAttachment = {name:'invoice.pdf'};
+  const state = run('goBackManualCostWizard', {
+    manualSteps:['details','usage','work','attachment','confirm'], manualIndex:4,
+    manualCostWizardStep:'confirm', draft, manualAttachment,
+  });
+  assert.equal(state.manualCostWizardStep, 'attachment');
+  assert.equal(state.draft, draft);
+  assert.equal(state.manualAttachment, manualAttachment);
 });
 
 test('category search matches names, descriptions and related keywords', () => {
@@ -253,7 +247,7 @@ test('manual cost navigation preserves optional readings and skips unavailable s
       for (const reading of ['', '0', '42']) {
         const draft = {usageMetric:metric, usageReading:reading};
         for (let i=0; i<steps.length-1; i++) {
-          const initial = {draft, reviewEdit:null, manualSteps:steps, manualIndex:i, manualCostWizardStep:steps[i], costGuide:{validate:()=>true}};
+          const initial = {draft, manualSteps:steps, manualIndex:i, manualCostWizardStep:steps[i], costGuide:{validate:()=>true}};
           const forward = run('continueManualCostWizard',initial);
           assert.equal(forward.manualCostWizardStep, steps[i+1]);
           const back = run('goBackManualCostWizard',{...forward, manualIndex:i+1});

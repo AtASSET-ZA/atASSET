@@ -46,14 +46,21 @@ export function meterNeighbours(rows: Cost[], assetId: string, date: string, met
   return { before, after };
 }
 
+export function formatCostDate(day: string) {
+  const date = new Date(day);
+  if (Number.isNaN(date.getTime())) return day;
+  const month = date.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+  return `${date.getUTCDate()} ${month} ${date.getUTCFullYear()}`;
+}
+
 export function readingConflict(rows: Cost[], asset: Meter, date: string, metric: string, reading: number, today: string) {
   if (!Number.isFinite(reading)) return;
   if (metric === 'percentage' && reading > 100) return 'Usage exceeds 100%. Check the percentage.';
   if (!date || (metric !== 'hours' && metric !== 'km')) return;
   const { before, after } = meterNeighbours(rows, asset.id, date, metric);
   const units = (n: number) => n.toLocaleString('en-ZA') + ' ' + metric;
-  if (before && reading < before.value) return 'This reading is below the earlier reading of ' + units(before.value) + ' on ' + before.date + '.';
-  if (after && reading > after.value) return 'This reading exceeds the later reading of ' + units(after.value) + ' on ' + after.date + '.';
+  if (before && reading < before.value) return 'This reading is below the earlier reading of ' + units(before.value) + ' on ' + formatCostDate(before.date) + '.';
+  if (after && reading > after.value) return 'This reading exceeds the later reading of ' + units(after.value) + ' on ' + formatCostDate(after.date) + '.';
   if (asset.usageMetric === metric && asset.usageReading != null &&
     (date < today ? reading > asset.usageReading : reading < asset.usageReading)) {
     return 'Check the reading for this date. The asset currently shows ' + units(asset.usageReading) + '.';

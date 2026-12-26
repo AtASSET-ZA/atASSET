@@ -1,7 +1,7 @@
 export const EXTERNAL_SHARE_OPTIONS = [
   {key:'marketPrice',label:'Update market price',description:'Review the selling questions and save a realistic market price.'},
   {key:'viewParts',label:'View parts',description:'View saved part numbers for this asset.'},
-  {key:'addParts',label:'Manage parts',description:'Add, edit or delete parts.'},
+  {key:'addParts',label:'Manage parts',description:'Add parts. Edit or delete only parts added by your account.'},
     {key:'suggestValue',label:'Current value access',description:'Update manual values; suggest atASSET values for owner approval.'},
     { key: 'updateDetails', label: 'Update details', description: 'Edit asset details and paperwork. View asset documents.' },
     { key: 'location', label: 'Location access', description: 'View and update the asset location.' },

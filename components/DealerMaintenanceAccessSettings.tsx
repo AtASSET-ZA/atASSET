@@ -50,7 +50,7 @@ export const dealerMaintenancePermissionOptions: Array<{
   {key:'canAddCosts', title:'Add costs', description:'Record costs and documents.'},
   {key:'canViewLoggedProblems', title:'Log problems', description:'Record and resolve problems.'},
   {key:'canViewParts', title:'View parts', description:'View saved part numbers.'},
-  {key:'canAddParts', title:'Manage parts', description:'Add, edit or delete parts.'},
+  {key:'canAddParts', title:'Manage parts', description:'Add parts. Edit or delete only parts added by your account.'},
   {key:'canAddMaintenance', title:'Add maintenance', description:'Record completed work.'},
   {key:'canCreateMaintenanceSchedules', title:'Schedule maintenance', description:'Plan upcoming work.'},
   {key:'canSuggestCurrentValue', title:'Update current value', description:'Update or suggest a value.'},

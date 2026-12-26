@@ -12,6 +12,13 @@ import ItemActionButton from './ItemActionButton';
 type Draft = { requestId: string; itemKey: string; name: string; partNumber: string; brand: string; notes: string };
 const newDraft = (itemKey: string, name: string): Draft => ({ requestId: crypto.randomUUID(), itemKey, name, partNumber: '', brand: '', notes: '' });
 
+function partSource(part: AssetPart) {
+  const name = part.addedBy?.trim();
+  // Older records can contain a login email instead of a display name.
+  const displayName = name && !name.includes('@') && name !== part.addedByRole ? name : '';
+  return [part.addedByRole, displayName].filter(Boolean).join(' · ');
+}
+
 export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, onClose, initialAdd = false }: {
   endpoint: string; assetTitle: string; assetSubtitle?: string; onClose: () => void; initialAdd?: boolean;
 }) {
@@ -118,7 +125,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       setError(error instanceof Error ? error.message : 'Could not save the part.');
     } finally { setBusy(false); }
   }
-  const parts = (data?.parts || []).filter(part => `${part.name} ${part.partNumber} ${part.brand} ${part.itemLabel}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const parts = (data?.parts || []).filter(part => `${part.name} ${part.partNumber} ${part.brand} ${part.itemLabel} ${partSource(part)}`.toLowerCase().includes(search.trim().toLowerCase()));
   function startAdding() {
     setActionsFor(null);
     setQuery('');
@@ -263,7 +270,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
           <div className={styles.toolbar}>
             <label className={styles.filter}>
               <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-              <input type="search" aria-label="Search saved parts by name, number or brand" placeholder="Choose saved parts" value={search} onChange={event => {
+              <input type="search" aria-label="Search saved parts by name, number, brand or contributor" placeholder="Choose saved parts" value={search} onChange={event => {
                 setSearch(event.target.value);
                 if (listRef.current) listRef.current.scrollTop = 0;
               }}/>
@@ -284,6 +291,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
                   <th scope="row">
                     {part.canEdit ? <button type="button" className={styles.partName} disabled={busy} onClick={() => openManagement({ part })}>{part.name}</button> : part.name}
                     {part.itemLabel && part.itemLabel!==part.name && part.itemLabel!=='Other part' && <small className={styles.category}>{part.itemLabel}</small>}
+                    {partSource(part) && <small className={styles.source}>Added by {partSource(part)}</small>}
                     {part.notes && <details className={styles.notes}><summary>Notes</summary>{part.notes}</details>}
                   </th>
                   <td>{part.partNumber}</td>

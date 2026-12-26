@@ -29,7 +29,7 @@ export async function resolveAppPartsAccess(request: NextRequest, app: App, id: 
     return { ownerId: asset.ownerUserId, assetId: asset.assetId, actorId: session.user.id, name: session.user.name || session.user.email, canView: !!asset.permissions.canViewParts, canAdd: !!asset.permissions.canAddParts, canReadMaintenance: !!(asset.permissions.canViewMaintenanceReports || asset.permissions.canAddMaintenance) };
   }
   const access = await read();
-  const scope: AssetPartsScope = { canManageAllParts: (app === 'owner' || app === 'dealer') && access.canAdd && access.canView, sharingAccountId: app === 'dealer' ? access.actorId : undefined, ownerId: access.ownerId, assetId: access.assetId, user: { id: access.actorId, name: access.name, email: '' }, lock: async client => {
+  const scope: AssetPartsScope = { canManageAllParts: app === 'owner' && access.canAdd && access.canView, sharingAccountId: app === 'dealer' ? access.actorId : undefined, ownerId: access.ownerId, assetId: access.assetId, user: { id: access.actorId, name: access.name, email: '' }, lock: async client => {
     const fresh = await read();
     if (fresh.actorId !== access.actorId || fresh.ownerId !== access.ownerId || fresh.assetId !== access.assetId || (writing ? !fresh.canAdd || (access.canView && !fresh.canView) : access.canView ? !fresh.canView : !fresh.canAdd) || (access.canReadMaintenance && !fresh.canReadMaintenance)) throw new ExternalLeadAccessError('Your access has changed. Reopen Parts.', 403);
     if (app === 'dealer') {

@@ -114,11 +114,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const props={token:'a'.repeat(43),assetId:'10000000-0000-4000-8000-000000000001',assetIndex:0,assetTitle:'John Deere 6155M',serialNumber:'OLD-123',replacementPrice:900000,permissions:{serialNumber:true,replacementPrice:true,documents:true,reports:true},access:'active',reports:[{id:'report-1',label:'Asset valuation'}]};
  await page.addScriptTag({content:'window.SharedManageFixture=({props})=>{const [suspended,setSuspended]=React.useState(false);return React.createElement(require("components/leads/LeadManageDialog").default,{suspended,title:props.assetTitle,description:"Year Model: 2022 • Usage: 1 300 hours • Condition: Good",onClose:()=>{}},React.createElement(require("components/asset-register/ExternalLeadActions").default,{...props,onDialogChange:setSuspended,assetSubtitle:"Year Model: 2022 • Usage: 1 300 hours • Condition: Good"}));};window.renderFixture=(props)=>{window.fixtureRoot??=ReactDOM.createRoot(document.getElementById("app"));window.fixtureRoot.render(React.createElement(window.SharedManageFixture,{key:props.access+JSON.stringify(props.permissions),props}));};window.renderFixture('+JSON.stringify(props)+');'});
  async function click(text){await page.waitForFunction(text=>[...document.querySelectorAll('button')].some(node=>(text==='Details'?node.querySelector('strong')?.textContent==='Details':node.textContent.includes(text))),{},text);await page.evaluate(text=>{const button=[...document.querySelectorAll('button')].find(node=>(text==='Details'?node.querySelector('strong')?.textContent==='Details':node.textContent.includes(text)));if(!button)throw Error('Missing button '+text);button.click();},text);}
- // Shared maintenance has one entry, owner typography, and editable choices and saved parts.
+ // Shared maintenance has one entry, owner typography, and owner-controlled choices and editable dealer contributions.
  await page.evaluate(p=>{
-   window.parityParts=[{id:'part-1',itemKey:'oil_filter',itemLabel:'Oil filter',name:'Oil filter',partNumber:'OF-001',brand:'Brand',notes:'',addedBy:'Owner',createdAt:'2026-10-12',revision:0,canEdit:true}];
+   window.parityParts=[{id:'part-1',itemKey:'oil_filter',itemLabel:'Oil filter',name:'Oil filter',partNumber:'OF-001',brand:'Brand',notes:'',addedBy:'Test Workshop',addedByRole:'Dealer or supplier',createdAt:'2026-10-12',revision:0,canEdit:true}];
    window.parityChoices=[{id:'oil_filter',label:'Oil filter'}];
-   window.fetch=async(url,options)=>{if(options?.method==='POST'){const data=JSON.parse(options.body);window.requests.push({url,body:options.body});if(data.action==='edit')window.parityParts=window.parityParts.map(part=>({...part,...data,revision:part.revision+1}));if(data.action==='delete')window.parityParts=[];if(data.action==='renameChoice')window.parityChoices=[{id:'oil_filter',label:data.name}];if(data.action==='deleteChoice')window.parityChoices=[];return{ok:true,json:async()=>({ok:true})};}return{ok:true,json:async()=>({parts:window.parityParts,suggestions:window.parityChoices,canView:true,canAdd:true,canManageChoices:true,maintenance:[]})};};
+   window.fetch=async(url,options)=>{if(options?.method==='POST'){const data=JSON.parse(options.body);window.requests.push({url,body:options.body});if(data.action==='edit')window.parityParts=window.parityParts.map(part=>({...part,...data,revision:part.revision+1}));if(data.action==='delete')window.parityParts=[];if(data.action==='renameChoice')window.parityChoices=[{id:'oil_filter',label:data.name}];if(data.action==='deleteChoice')window.parityChoices=[];return{ok:true,json:async()=>({ok:true})};}return{ok:true,json:async()=>({parts:window.parityParts,suggestions:window.parityChoices,canView:true,canAdd:true,canManageChoices:false,maintenance:[]})};};
    window.renderFixture({...p,permissions:{viewParts:true,addParts:true,addMaintenance:true,maintenanceSchedules:true}});
  },props);
  await page.waitForSelector('[data-manage-action=maintenance]');
@@ -149,13 +149,14 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.keyboard.press('Escape');
  await page.waitForSelector('[data-manage-action=viewParts]',{timeout:4000});
  await page.click('[data-manage-action=viewParts]');await page.waitForSelector('[aria-label="Edit Oil filter"]');
+ assert.match(await page.$eval('table[aria-label="Saved parts"]',e=>e.innerText),/Added by Dealer or supplier · Test Workshop/);
  await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
  await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Primary filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('[aria-label="Delete Primary filter"]');
  await page.click('button[aria-label="Delete Primary filter"]');await click('Delete');await page.waitForFunction(()=>document.body.textContent.includes('Add single part'));
- await page.click('[aria-label="Add single part"]');await page.click('button[aria-label="Actions for Oil filter"]');await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');
- await page.$eval('form input',node=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'Engine filter');node.dispatchEvent(new Event('input',{bubbles:true}));});await click('Save changes');await page.waitForSelector('button[aria-label="Actions for Engine filter"]');
+ await page.click('[aria-label="Add single part"]');
+ await page.waitForFunction(()=>document.body.textContent.includes('Oil filter'));
+ assert.equal(await page.$('button[aria-label="Actions for Oil filter"]'),null);
  await page.setViewport({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Shared parts fit mobile');await page.screenshot({path:'/tmp/shared-parts-icons-mobile.png'});
- await page.click('button[aria-label="Actions for Engine filter"]');await page.click('button[aria-label="Delete Engine filter"]');await click('Delete');await page.waitForFunction(()=>!document.body.textContent.includes('Engine filter'));
  await page.click('button[aria-label="Back to previous step"]');await page.click('button[aria-label="Back to maintenance"]');await page.waitForSelector('[data-manage-action=viewParts]');
  // Manage stays mounted but hidden while a child dialog is open. Wait for
  // React's onDialogChange effect to restore it before checking visible dialogs.

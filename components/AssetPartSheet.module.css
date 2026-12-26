@@ -3,6 +3,7 @@
 .sheet .body.body { display:flex; flex-direction:column; gap:1rem; scrollbar-gutter:auto; }
 .sheet .body > p { margin:0; font-weight:650; }
 .sheet .body > [role=alert] {color:var(--app-danger,#9e262b)}
+.sheet .guide {font-size:.92rem;line-height:1.45;color:inherit}
 .tools {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;}
 .tools > span {margin-right:auto;font-weight:650}
 .tools button {display:inline-flex;align-items:center;gap:.45rem;font-size:.92rem;padding:.65rem .95rem;border:1px solid var(--app-line,#cbd9d2);border-radius:.8rem;color:inherit;background:var(--app-surface,#fff)}

@@ -149,6 +149,7 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     actor.id='other';
     assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,409);
     actor.id='owner';
+    assert.equal((await mutate({action:'edit',day:'2999-12-31',amount:130000})).status,409);
     assert.equal((await mutate({action:'edit',day:'2026-02-30',amount:130000})).status,409);
     assert.equal((await mutate({action:'edit',day:'2026-11-18',amount:0})).status,200);
     assert.equal((await mutate({action:'edit',day:'2026-11-20',amount:200,reason:'other'})).status,409);

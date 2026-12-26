@@ -1,3 +1,4 @@
+import { disposalDayLabel } from './disposal-rules';
 import { VAT_RATE } from './pricing-vat';
 import type { DisposalGroupDetails } from './disposal-groups';
 
@@ -55,5 +56,10 @@ export function disposalValue({ reason, amount }: DisposalSummary, included = fa
 }
 
 export function disposalDate(details: DisposalSummary, label = outcomeLabel(details.reason)) {
-  return label + ' on ' + new Intl.DateTimeFormat('en-GB', {day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(details.day + 'T00:00:00Z'));
+  return label + ' on ' + disposalDayLabel(details.day);
+}
+
+export function disposalAmountLabelWithVat(amount:string, included = false) {
+  if (amount === '') return 'Not recorded';
+  return disposalMoney(Number(amount), included) + (included ? ' incl. VAT' : ' excl. VAT');
 }

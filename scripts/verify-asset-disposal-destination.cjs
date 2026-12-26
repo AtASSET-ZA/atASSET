@@ -100,14 +100,17 @@ const DisposalIcon=require('components/asset-register/DisposalIcon').default;
 const AssetFlowProgress=require('components/asset-register/AssetFlowProgress').default;
 ${helpers}
 const styles=require('app/asset-register/page.module.css'),accountStyles=require('app/account/page.module.css');
+const {amountForOutcome,disposalDateError,disposalDayLabel}=require('lib/disposal-rules');
+const {disposalAmountLabelWithVat}=require('lib/disposal-summary');
 const lifecycleToday=()=>'2026-10-26';
 ${freshDraft}
 function Fixture({reason,editing}){
  const savedDisposal=editing ? {reason,day:'2026-10-26',influence:'yes',amount:5000,note:'Transferred to buyer'} : undefined;
- const disposalEditError='';
+ const [disposalEditError,setDisposalEditError]=React.useState('');
+ const [deleteConfirmation,setDeleteConfirmation]=React.useState('');
  const replacingDisposalFile=React.useRef(null);
  const setDisposalUploadFiles=files=>{window.uploadFiles=files?.map(file=>file.name) ?? null;};
- const setDisposalEditError=()=>{};
+
 
  const vaultDocumentsLoadingByAssetId={},vaultDocumentsErrorByAssetId={};
  const vaultDocumentsByAssetId={fixture:[
@@ -255,7 +258,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.$eval('[aria-label="Amount VAT basis"] span',track=>getComputedStyle(track).backgroundColor),'rgb(25, 94, 71)');
  await page.screenshot({path:'/tmp/disposal-vat-'+reason+'-'+width+'.png'});
  await click('Next');if(impact)await click('Next');await click('Next');
- assert.match(await page.$$eval('dl > div',rows=>rows.find(row=>row.querySelector('dt')?.textContent==='Amount (excl. VAT)').querySelector('dd').textContent),/^R 100[.,]20$/,'Review must show a rounded amount and explicit VAT basis');
+ assert.match(await page.$$eval('dl > div',rows=>rows.find(row=>row.querySelector('dt')?.textContent==='Amount').querySelector('dd').textContent),/^R 115[.,]23 incl[.] VAT$/,'Review must show a rounded amount and explicit VAT basis');
  await click('Back');if(impact)await click('Back');await click('Back');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'115.23','Back navigation preserves amount and VAT basis');
  await page.focus('#asset-disposal-amount');await page.keyboard.down('Control');await page.keyboard.press('A');await page.keyboard.up('Control');await page.keyboard.press('Backspace');
@@ -283,6 +286,15 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'claim_code');
 
  }
+ await page.evaluate(()=>window.renderFixture('sold'));
+ await click('Back'); await click('Back'); await click('Back'); await click('Back');
+ await click('Stolen'); await click('Next');
+ assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'','Sale amount must not become a recovery');
+ const dateInput = '[data-asset-outcome-dialog] input[placeholder="DD/MM/YYYY"]';
+ await page.focus(dateInput); await page.keyboard.down('Control'); await page.keyboard.press('A'); await page.keyboard.up('Control');
+ await page.keyboard.type('31/12/2999'); await click('Next');
+ assert.match(await page.$eval('[role="alert"]',el=>el.innerText),/future/);
+ assert.equal(await page.evaluate(()=>window.saved),null);
  await page.evaluate(()=>window.renderFixture(''));
  const buttonAppearance = button => {
    const css = getComputedStyle(button);
@@ -292,8 +304,11 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await click('Choose outcome');await click('Added by mistake');
  await page.waitForSelector('#asset-disposal-information-title');
  assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Delete asset?');
+ assert(await page.$eval('footer button[type=submit]',button=>button.disabled));
+ await page.type('label input','DELETE');
+ assert(!await page.$eval('footer button[type=submit]',button=>button.disabled));
  assert.deepEqual(await page.$eval('footer button[type=submit]',buttonAppearance),chooseAppearance);
- assert.match(await page.$eval('#asset-disposal-information-title',el=>el.textContent),/never appear in Disposed Assets/);
+ assert.match(await page.$eval('#asset-disposal-information-title',el=>el.textContent),/cannot restore it from Disposed Assets/);
  assert.equal(await page.$('[role="switch"]'),null);
  await click('Back');await page.waitForSelector('#asset-disposal-outcome-title');
  await page.evaluate(()=>window.renderFixture('sold',true));
@@ -347,7 +362,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.evaluate(()=>window.saved),null);
  for(const reason of ['scrapped','written_off','mistake_duplicate','other']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-disposal-information-title');
- assert.equal(await page.$('#asset-register-transfer-title'),null);if(reason!=='mistake_duplicate')await click('Next');await click(reason==='mistake_duplicate'?'Delete asset':'Save disposal');assert.equal(await page.evaluate(()=>window.saved.reason),reason);
+ assert.equal(await page.$('#asset-register-transfer-title'),null);if(reason!=='mistake_duplicate')await click('Next');else await page.type('label input','DELETE');await click(reason==='mistake_duplicate'?'Delete asset':'Save disposal');assert.equal(await page.evaluate(()=>window.saved.reason),reason);
  }
  }
  assert.deepEqual(errors,[]);console.log('PASS VAT conversion, repeated toggles, blank amounts and back navigation; separate Information screens, dedicated optional Documents stage, preserved choices, save gating, non-transfer outcomes and desktop/mobile footer spacing');

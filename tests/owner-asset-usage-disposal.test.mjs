@@ -39,6 +39,6 @@ test('Owner App removal records a lifecycle reason instead of directly deleting'
   assert.match(ownerApiSource, /Choose what happened to the asset before continuing/);
   assert.doesNotMatch(ownerApiSource, /deleteAssetRegisterItem/);
   assert.match(ownerClientSource, /DISPOSAL_REASONS/);
-  assert.match(ownerClientSource, /JSON\.stringify\(disposalDraft\.reason === 'mistake_duplicate' \? \{ reason: disposalDraft\.reason \} : disposalDraft\)/);
+  assert.match(ownerClientSource, /JSON\.stringify\(disposalDraft\.reason === 'mistake_duplicate' \? \{ reason: disposalDraft\.reason, deleteConfirmation \} : disposalDraft\)/);
   assert.doesNotMatch(ownerClientSource, /window\.confirm\(`Delete/);
 });

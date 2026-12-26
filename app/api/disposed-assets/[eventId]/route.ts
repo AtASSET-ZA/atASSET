@@ -1,3 +1,4 @@
+import { disposalDateError } from '../../../../lib/disposal-rules';
 import { withdrawAssetAdverts } from '../../../../lib/marketplace-withdrawal';
 import { ensureFuelLedgerTables } from '../../../../lib/fuel-ledger';
 import { ensureCostBudgetTables } from '../../../../lib/cost-budgets';
@@ -84,8 +85,8 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
             throw new ValidationError('Choose whether atASSET helped with this outcome.');
           }
           const day=String(body.day ?? '');
-          const date=new Date(day+'T00:00:00Z');
-          if (!Number.isFinite(+date) || date.toISOString().slice(0,10)!==day) throw new ValidationError('Enter a valid disposal date.');
+          const dateError = disposalDateError(day);
+          if (dateError) throw new ValidationError(dateError);
           const amount=body.amount;
           if (amount!==null && (typeof amount!=='number'||!Number.isFinite(amount)||amount<0||amount>=1e12)) throw new ValidationError('Enter a valid disposal amount.');
           const doc=String(body.documentId||'');

@@ -1,24 +1,26 @@
 'use client';
 
 import { useState } from 'react';
+import DateInput from './DateInput';
 import styles from './FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from './FilterFlow';
 
 export type FilterChoice<K extends string> = { value: K; label: string };
-export type FilterGroup<K extends string> = { label: string; section: 'status' | 'details'; checkbox?:boolean; options: FilterChoice<K>[] };
+export type FilterGroup<K extends string> = { label: string; section: 'status' | 'details' | 'disposal'; checkbox?:boolean; options: FilterChoice<K>[] };
 
 export function replaceFilterGroup<K extends string>(current: K[], options: FilterChoice<K>[], value: K | ''): K[] {
   const remaining = current.filter((key) => !options.some((option) => option.value === key));
   return value ? [...remaining, value] : remaining;
 }
 
-export default function AssetFilterDialog<K extends string>({ groups, countMatches, selected, sort, sortOptions, onGroupChange, onSortChange, onClear, onClose }: {
+export default function AssetFilterDialog<K extends string>({ groups, countMatches, onApplyDraft, selected, sort, sortOptions, onGroupChange, onSortChange, onClear, onClose }: {
   groups: FilterGroup<K>[];
   options: FilterChoice<K>[];
   selected: K[];
   sort: K;
   sortOptions: FilterChoice<K>[];
   resultCount: number;
+  onApplyDraft?: (draft: K[]) => void;
   countMatches?: (filters: K[]) => number;
   onGroupChange: (options: FilterChoice<K>[], value: K | '') => void;
   onSortChange: (value: K) => void;
@@ -28,23 +30,34 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
   const [draft, setDraft] = useState(selected);
   const [draftSort, setDraftSort] = useState(sort);
   const count = countMatches?.(draft);
+  const [clearVersion, setClearVersion] = useState(0);
+  const from = draft.find(key => key.startsWith('from:'))?.slice(5) ?? '';
+  const to = draft.find(key => key.startsWith('to:'))?.slice(3) ?? '';
+  function setDate(prefix:'from:'|'to:', day:string) {
+    setDraft(current => {
+      const next = current.filter(key => !key.startsWith(prefix));
+      return day ? [...next, (prefix+day) as K] : next;
+    });
+  }
   const sorting = <FilterQuestion label="Sort by" value={draftSort} options={sortOptions} onChange={(value) => setDraftSort(value as K)} />;
   return <FilterFlow grouped dimOnOpen activeCount={countMatches ? draft.length : undefined}
     applyLabel={count === undefined ? 'Show matching assets' : `Show ${count} ${count === 1 ? 'asset' : 'assets'}`} title="Filter assets" onClose={onClose} onClear={() => {
     setDraft([]);
+    setClearVersion(version => version + 1);
     setDraftSort(sortOptions[0].value);
     if (!countMatches) onClear();
   }} onApply={() => {
-    groups.forEach((group) => onGroupChange(group.options, draft.find((value) => group.options.some((option) => option.value === value)) ?? ''));
+    if (onApplyDraft) onApplyDraft(draft);
+    else groups.forEach((group) => onGroupChange(group.options, draft.find((value) => group.options.some((option) => option.value === value)) ?? ''));
     onSortChange(draftSort);
     onClose();
   }}>
-    {(['status', 'details'] as const).map(section => {
+    {(['disposal', 'status', 'details'] as const).map(section => {
       const fields = groups.filter(group => group.section === section);
       const showSort = section === 'details' && sortOptions.length > 1;
       if (!fields.length && !showSort) return null;
       return <section key={section}>
-        <h3 className={styles.sectionTitle}>{section === 'status' ? 'Asset status' : 'Asset details and sorting'}</h3>
+        <h3 className={styles.sectionTitle}>{section === 'disposal' ? 'Disposal details' : section === 'status' ? 'Asset status' : 'Asset details and sorting'}</h3>
         <div className={styles.overviewGrid}>
           {fields.map((group) => group.checkbox && group.options.length===1 ?
             <label className={styles.filterCheckbox} key={group.label}>
@@ -54,6 +67,16 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
               }}/>
               {group.options[0].label}
             </label> : <FilterQuestion clearable={Boolean(countMatches)} key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
+          {section === 'disposal' && <>
+            <div className={styles.question} key={'from'+clearVersion}>
+              <label htmlFor="disposal-from">Disposed from</label>
+              <DateInput id="disposal-from" autoSlashes value={from} onValueChange={day => setDate('from:', day)} />
+            </div>
+            <div className={styles.question} key={'to'+clearVersion}>
+              <label htmlFor="disposal-to">Disposed to</label>
+              <DateInput id="disposal-to" autoSlashes value={to} min={from || undefined} onValueChange={day => setDate('to:', day)} />
+            </div>
+          </>}
           {showSort && sorting}
         </div>
       </section>;

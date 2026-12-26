@@ -1,5 +1,6 @@
 'use client';
 
+import { disposalDayLabel } from '../../lib/disposal-rules';
 import {useEffect, useState} from 'react';
 import dynamic from 'next/dynamic';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
@@ -45,7 +46,7 @@ function Ownership({data,disposal}:{data:LifetimeData;disposal:DisposalSummary})
     {facts && <details className={styles.history}>
       <summary>Saved at disposal</summary>
       {!facts.recordedFor && <p>Only the information saved with this older record is available.</p>}
-      {facts.recordedFor && facts.recordedFor!==disposal.day && <p>Originally recorded for {facts.recordedFor}. The disposal date has since changed.</p>}
+      {facts.recordedFor && facts.recordedFor!==disposal.day && <p>Originally recorded for {disposalDayLabel(facts.recordedFor)}. The disposal date has since changed.</p>}
       <dl className={styles.figures}>
         {line('Asset value',rand(facts.value))}
         {line('Replacement value',rand(facts.replacement))}
@@ -54,7 +55,7 @@ function Ownership({data,disposal}:{data:LifetimeData;disposal:DisposalSummary})
         {line('Insurance',facts.insurer || (facts.insured==null?'Not recorded':facts.insured?'Insured':'Uninsured'))}
         {facts.insured!==false && line('Insured value',rand(facts.insuredValue))}
         {line('Outstanding finance',facts.financed===false?'Not financed':rand(facts.outstanding))}
-        {facts.balanceDate && line('Balance date',facts.balanceDate)}
+        {facts.balanceDate && line('Balance date',disposalDayLabel(facts.balanceDate))}
         {facts.maintenance!=null && line('Completed maintenance records',String(facts.maintenance))}
         {facts.expenses!=null && line('Expense records',String(facts.expenses))}
         {facts.photos!=null && line('Photos',String(facts.photos))}

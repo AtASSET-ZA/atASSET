@@ -1,4 +1,5 @@
-import {disposalMoney} from '../../lib/disposal-summary';
+import { disposalDayLabel } from '../../lib/disposal-rules';
+import {disposalAmountLabelWithVat} from '../../lib/disposal-summary';
 import styles from './AssetDisposal.module.css';
 
 type Props = {
@@ -27,8 +28,8 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
     </div>
     <dl className={styles.confirmFacts}>
       <div><dt>Method</dt><dd>{method}</dd></div>
-      <div><dt>Date</dt><dd>{new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'UTC'})}</dd></div>
-      <div><dt>Amount</dt><dd>{amount === '' ? 'Not recorded' : disposalMoney(Number(amount),Boolean(included)) + (included ? ' incl. VAT' : ' excl. VAT')}</dd></div>
+      <div><dt>Date</dt><dd>{disposalDayLabel(day)}</dd></div>
+      <div><dt>Amount</dt><dd>{disposalAmountLabelWithVat(amount, included)}</dd></div>
       {documents !== undefined && <div><dt>Documents</dt><dd>{documents}</dd></div>}
       {recipient && <div><dt>Transfer code</dt><dd>{sharing ? 'Yes' : 'No'}</dd></div>}
     </dl>

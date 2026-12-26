@@ -1,4 +1,5 @@
 "use client";
+import { disposalMoney } from '../../lib/disposal-summary';
 import { summaryValueInclVat } from '../../lib/register-vat';
 import BusinessRegisterDialog, { type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
 import WholeRowGrid from '../../components/WholeRowGrid';
@@ -3748,8 +3749,7 @@ export function DisposedRegisters({registers}:{registers:(AssetRegisterSummary &
               </div>
               <div className={styles.statGrid}>
                 <div><span>Disposed assets</span><strong>{row.assetCount}</strong></div>
-                <div><span>Proceeds excl. VAT</span><strong>{row.missingAmounts===row.assetCount?'Not recorded':'R '+Math.round(row.totalValue).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ')}</strong></div>
-                {row.missingAmounts>0 && <div><span>Missing amounts</span><strong>{row.missingAmounts}</strong></div>}
+                <div><span>Proceeds excl. VAT</span><strong>{row.missingAmounts===row.assetCount?'Not recorded':disposalMoney(row.totalValue,false)}</strong></div>
               </div>
             </div>
             <div className={styles.registerAside}>

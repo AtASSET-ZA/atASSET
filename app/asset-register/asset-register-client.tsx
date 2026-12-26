@@ -1,4 +1,5 @@
 'use client';
+import { amountForOutcome, disposalDateError, disposalDayLabel, removalError } from '../../lib/disposal-rules';
 import { loadRegisterPages, type RegisterPage } from '../../lib/register-pages';
 import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
 import RegisterScope, { selectedRows, scopeLabel, type RegisterSelection } from '../../components/asset-register/RegisterScope';
@@ -248,11 +249,12 @@ import {
 } from '../../lib/asset-groups-shared';
 import styles from './page.module.css';
 import { receiptReportItem, type SellerReceipt } from '../../lib/disposed-receipt';
+import { disposalYear, matchesDisposalFilter, type DisposalFilter } from '../../lib/disposal-filters';
 import { disposalMetrics, type DisposalRow } from '../../lib/disposal-report';
 import disposedStyles from './disposed.module.css';
 import DisposedHeader from './DisposedHeader';
 import { DisposalDetailsDialog, DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
-import { disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
+import { disposalAmountLabelWithVat, disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
 import futureStyles from './future-value.module.css';
 import revalueStyles from './recalculate-value.module.css';
 import actionColours from '../../components/leads/ManageActionGrid.module.css';
@@ -733,7 +735,7 @@ const SELECTED_ASSETS_PDF_REPORT: PdfReportDetails = {
   emptyLabel: 'No assets were selected for this report.',
 };
 type AssetFilterKey =
-  | 'missing-evidence'
+  | DisposalFilter
   | `type:${string}`
   | `property:${string}`
   | 'expired'
@@ -956,6 +958,7 @@ type ReplacementPriceRevaluePrompt = {
 };
 
 type AssetRegisterSummary = {
+  missingAmounts?: number;
   financialYearEnd?: string;
   id: string;
   userId: string;
@@ -3719,8 +3722,10 @@ function isLiveOnMarketplace(asset: RegisterAsset): boolean {
   return String(asset.marketplaceStatus ?? 'draft').toLowerCase() === 'live';
 }
 
-function filterAssetsByRegisterFilter(assetList: RegisterAsset[], assetFilter: AssetFilterKey): RegisterAsset[] {
-  if (assetFilter === 'missing-evidence') return assetList.filter(asset=>asset.disposal && !asset.disposal.documentCount);
+function filterAssetsByRegisterFilter(assetList: RegisterAsset[], assetFilter: AssetFilterKey, yearEnds?: ReadonlyMap<string,string | undefined>): RegisterAsset[] {
+  if (/^(missing-evidence$|missing-amount$|method:|fy:|from:|to:)/.test(assetFilter)) {
+    return assetList.filter(asset => asset.disposal && matchesDisposalFilter(asset.disposal, assetFilter, yearEnds?.get(asset.registerId ?? '')));
+  }
   if (assetFilter.startsWith('type:')) {
     return assetList.filter(asset => registerTypeLabel(asset, false).toLowerCase() === assetFilter.slice(5));
   }
@@ -5883,6 +5888,7 @@ export default function AssetRegisterClient({
   const replacingDisposalFile = useRef<string | null>(null);
   const disposalSaving = useRef(false);
   const savedDisposal=disposalCandidateAsset?.saved;
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [disposalEditError,setDisposalEditError]=useState('');
 
 
@@ -6857,6 +6863,7 @@ export default function AssetRegisterClient({
       isPrimary: false,
       isSelected: false,
       assetCount: savedRegisters.reduce((sum, register) => sum + Math.max(0, Number(register.assetCount) || 0), 0),
+      missingAmounts: savedRegisters.reduce((sum, register) => sum + (register.missingAmounts ?? 0), 0),
       totalValue: savedRegisters.reduce((sum, register) => sum + (!disposedMode && register.includeInCombinedTotals === false ? 0 : Number(register.totalValue) || 0), 0),
       totalReplacementPrice: savedRegisters.reduce((sum, register) => sum + (register.includeInCombinedTotals === false ? 0 : Number(register.totalReplacementPrice) || 0), 0),
       unnotedAlertCount: savedRegisters.reduce((sum, register) => sum + registerSummaryUnnotedAlertCount(register), 0),
@@ -8712,18 +8719,39 @@ export default function AssetRegisterClient({
       : 'This can be updated later whenever the machine hours change.';
   const usageTypeOptions = USAGE_TYPE_OPTIONS;
 
+  const yearEnds = useMemo(() => new Map(assetRegisters.map(register => [register.id, register.financialYearEnd])), [assetRegisters]);
+  const filterRows = useCallback((rows:RegisterAsset[], key:AssetFilterKey) =>
+    filterAssetsByRegisterFilter(rows, key, yearEnds), [yearEnds]);
   const registerFilterGroups = useMemo(() => {
     const property = registerTypeGroup(reportRows, true);
     if (desktopAccess) return [property];
-    const evidence:FilterGroup<AssetFilterKey>[] = disposedMode ? [{
-      label:'Disposal documents', section:'status', checkbox:true,
-      options:[{value:'missing-evidence',label:'Missing disposal documents'}],
-    }] : [];
-    return [registerTypeGroup(reportRows, false), property, ...evidence, ...ASSET_FILTER_GROUPS.filter(group => !valuesRestricted || group.label !== 'Valuation')];
-  }, [reportRows, desktopAccess, valuesRestricted, disposedMode]);
+    const disposalGroups:FilterGroup<AssetFilterKey>[] = [];
+    if (disposedMode) {
+      const methods = new Set<string>();
+      const years = new Set<string>();
+      for (const row of reportRows) {
+        if (!row.disposal) continue;
+        methods.add(row.disposal.reason);
+        years.add(disposalYear(row.disposal.day, yearEnds.get(row.registerId ?? '')));
+      }
+      disposalGroups.push(
+        {label:'Disposal method', section:'disposal', options:[...methods].sort().map(reason => ({
+          value:`method:${reason}`, label:outcomeLabel(reason),
+        }))},
+        {label:'Financial year ending in', section:'disposal', options:[...years].sort().reverse().map(year => ({
+          value:`fy:${year}`, label:'Financial year ending in '+year,
+        }))},
+        {label:'Missing amount', section:'disposal', checkbox:true, options:[{value:'missing-amount', label:'Missing disposal amount'}]},
+        {label:'Disposal documents', section:'disposal', checkbox:true, options:[{value:'missing-evidence',label:'Missing disposal documents'}]},
+      );
+    }
+    return [registerTypeGroup(reportRows, false), property, ...disposalGroups, ...ASSET_FILTER_GROUPS.filter(group => !valuesRestricted || group.label !== 'Valuation')];
+  }, [reportRows, desktopAccess, valuesRestricted, disposedMode, yearEnds]);
   const registerFilterOptions = useMemo(() => [
+    ...assetFilters.flatMap(value => value.startsWith('from:') || value.startsWith('to:')
+      ? [{value, label:(value.startsWith('from:') ? 'From ' : 'To ') + disposalDayLabel(value.split(':')[1])}] : []),
     ...registerFilterGroups.flatMap(group => group.options), ...ASSET_SORT_OPTIONS,
-  ], [registerFilterGroups]);
+  ], [registerFilterGroups, assetFilters]);
 
   useEffect(() => {
     setAssetFilters(current => {
@@ -8764,8 +8792,8 @@ export default function AssetRegisterClient({
     return matchRegisterAssets(reportRows, query, groups);
   }, [assetGroups, reportRows, individualView, searchTerm]);
   const filteredAssets = useMemo(
-    () => sortAssetsByRegisterPriority(assetFilters.reduce((matches, filter) => filterAssetsByRegisterFilter(matches, filter), searchMatchedAssets), assetSort),
-    [assetFilters, assetSort, searchMatchedAssets],
+    () => sortAssetsByRegisterPriority(assetFilters.reduce(filterRows, searchMatchedAssets), assetSort),
+    [assetFilters, assetSort, searchMatchedAssets, filterRows],
   );
   // Keep the message, photo numbering, document choices and attached reports in the same scope.
   const externalRows = useMemo(() => {
@@ -8838,13 +8866,14 @@ export default function AssetRegisterClient({
   const metrics = useMemo(()=>disposalMetrics(Array.from(matchingDisposals.values())),[matchingDisposals]);
   const filterAccountingDisposals=useCallback((records:RegisterAsset[])=>{
     const matches = matchRegisterAssets(records, registerQuery(normalizeRegisterSearchText(searchTerm)));
-    return assetFilters.reduce((list,filter)=>filterAssetsByRegisterFilter(list,filter),matches).map(asset=>asset.id);
-  },[searchTerm,assetFilters]);
+    return assetFilters.reduce(filterRows,matches).map(asset=>asset.id);
+  },[searchTerm,assetFilters,filterRows]);
   const registerBasicSummary = useMemo(
     () => buildRegisterBasicSummary(filteredAssets, projectAssetGroupsToAssets(assetGroups,filteredAssets)),
     [assetGroups, filteredAssets],
   );
 
+  const missingProceeds = disposedMode && metrics.missing > 0 && metrics.missing === filteredRegisterRows.length;
   const totalValue = disposedMode ? metrics.total : registerBasicSummary.all.amount ?? 0;
   const displayedRegisterValue = registerValueVatMode === 'included' ? summaryValueInclVat(totalValue) : totalValue;
   const totalReplacementValue = registerBasicSummary.replacement.amount ?? 0;
@@ -12281,7 +12310,7 @@ export default function AssetRegisterClient({
 
     try {
       const removalDetails = draft.reason === 'mistake_duplicate'
-        ? { reason: draft.reason }
+        ? { reason: draft.reason, deleteConfirmation }
         : {
             reason: draft.reason,
             disposalDate: draft.disposalDate,
@@ -12401,6 +12430,8 @@ export default function AssetRegisterClient({
   async function handleConfirmDisposal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!disposalCandidateAsset) return;
+    const issue = removalError(disposalDraft.reason, disposalDraft.disposalDate, deleteConfirmation);
+    if (issue) return flagDisposalField(issue);
     if (savedDisposal) {
       if (disposalSaving.current) return;
       disposalSaving.current = true;
@@ -12450,9 +12481,9 @@ export default function AssetRegisterClient({
       flagDisposalField('Choose what happened to the asset.');
       return;
     }
-    if (disposalStepId === 'details' && disposalDraft.reason !== 'mistake_duplicate' && !disposalDraft.disposalDate) {
-      flagDisposalField('Choose the date this happened.');
-      return;
+    if (disposalStepId === 'details' && disposalDraft.reason !== 'mistake_duplicate') {
+      const issue = disposalDateError(disposalDraft.disposalDate);
+      if (issue) return flagDisposalField(issue);
     }
     setNotice(null);
     setDisposalEditError('');
@@ -15639,7 +15670,8 @@ export default function AssetRegisterClient({
               sort={assetSort}
               sortOptions={valuesRestricted ? ASSET_SORT_OPTIONS.filter(option => option.value === "all") : ASSET_SORT_OPTIONS}
               resultCount={filteredAssets.length}
-              countMatches={draft => draft.reduce(filterAssetsByRegisterFilter, searchMatchedAssets).length}
+              countMatches={draft => draft.reduce(filterRows, searchMatchedAssets).length}
+              onApplyDraft={disposedMode ? setAssetFilters : undefined}
               onGroupChange={selectAssetFilterGroup}
               onSortChange={setAssetSort}
               onClear={clearAssetFilter}
@@ -15715,7 +15747,9 @@ export default function AssetRegisterClient({
                           description: `${assetCountLabel}${isChangingThisRegister ? ' · Opening...' : isCurrentRegister ? ' · Current' : ''}`,
                           currentValueInclVat: valuesRestricted || disposedMode ? undefined : summaryValueInclVat(Number(register.totalValue) || 0),
                           detailLabel: 'Proceeds · excluding VAT',
-                          detailValue: disposedMode && !valuesRestricted ? money(register.totalValue) : undefined,
+                          detailValue: disposedMode && !valuesRestricted
+                            ? register.missingAmounts === registerAssetCount ? 'Not recorded' : disposalMoney(register.totalValue, false)
+                            : undefined,
                         }}
                         selected={isCurrentRegister}
                         current={isCurrentRegister}
@@ -15812,8 +15846,8 @@ export default function AssetRegisterClient({
 
                   <div className={styles.heroSummaryValueRow}>
                     <strong className={`${styles.heroSummaryValue} ${styles.heroRegisterValue}`}>
-                      {valuesRestricted ? hiddenValue : disposedMode ? (metrics.missing && metrics.missing===filteredRegisterRows.length ? 'Not recorded' : disposalMoney(totalValue, registerValueVatMode === 'included')) : money(displayedRegisterValue)}
-                      {registerValueVatMode === 'excluded' ? <span className={styles.heroRegisterVatSuffix}> + VAT</span> : null}
+                      {valuesRestricted ? hiddenValue : disposedMode ? (missingProceeds ? 'Not recorded' : disposalMoney(totalValue, registerValueVatMode === 'included')) : money(displayedRegisterValue)}
+                      {!missingProceeds && registerValueVatMode === 'excluded' ? <span className={styles.heroRegisterVatSuffix}> + VAT</span> : null}
                     </strong>
                   </div>
 
@@ -17363,7 +17397,7 @@ export default function AssetRegisterClient({
                 setReceiptAction({receipt,action:'share'});
               }}>
                 <option value="">Choose receipt</option>
-                {receiptChoices.map(row=><option key={row.eventId} value={row.eventId}>{row.title} · {row.serial} · {row.day}</option>)}
+                {receiptChoices.map(row=><option key={row.eventId} value={row.eventId}>{row.title} · {row.serial} · {disposalDayLabel(row.day)}</option>)}
               </select>
             </label>}
           </>}
@@ -20677,8 +20711,11 @@ export default function AssetRegisterClient({
                     ['mistake_duplicate', 'Added by mistake'],
                     ['other', 'Other'],
                   ] as const).map(([value, label]) => <button key={value} type="button" disabled={Boolean(savedDisposal && value !== savedDisposal.reason && (savedDisposal.transferStatus || value === 'mistake_duplicate'))} className={`${disposalStyles.option} ${disposalLayout.option} ${disposalDraft.reason === value ? disposalStyles.optionSelected : ''}`} aria-pressed={disposalDraft.reason === value} onClick={() => {
+                    setDeleteConfirmation('');
+                    setDisposalEditError('');
                     setDisposalDraft((current) => ({
                     ...current,
+                    disposalAmountExVat: amountForOutcome(current, value),
                     documents: current.reason === value ? current.documents : [],
                     documentId: current.reason === value ? current.documentId : '',
                     reason: value,
@@ -20692,7 +20729,7 @@ export default function AssetRegisterClient({
                   </button>)}
                   {savedDisposal && !['sold','traded_in','scrapped','written_off','stolen','donated','transferred','mistake_duplicate','other'].includes(savedDisposal.reason) &&
                     <button type="button" className={disposalStyles.option} aria-pressed={disposalDraft.reason===savedDisposal.reason}
-                      onClick={()=>setDisposalDraft(current=>({...current, documents: current.reason === savedDisposal.reason ? current.documents : [], reason:savedDisposal.reason as DisposalReason}))}>{outcomeLabel(savedDisposal.reason)}</button>}
+                      onClick={()=>setDisposalDraft(current=>({...current, disposalAmountExVat: amountForOutcome(current, savedDisposal.reason), documents: current.reason === savedDisposal.reason ? current.documents : [], reason:savedDisposal.reason as DisposalReason}))}>{outcomeLabel(savedDisposal.reason)}</button>}
                 </WholeRowGrid>
               </section> : null}
 
@@ -20702,7 +20739,7 @@ export default function AssetRegisterClient({
                     <small>{savedDisposal ? 'Enter the disposal details.' : 'Add the date, plus an optional amount or reference.'}</small>
                 </div>
                 {disposalDraft.reason === 'mistake_duplicate' ? <p className={disposalLayout.notice}>No price or disposal details are required. The final step will clearly confirm what is removed and what audit information is retained.</p> : <div className={`${disposalStyles.detailsGrid} ${disposalLayout.fields}`}>
-                  <label className={disposalStyles.textField}><span>Effective date *</span><DateInput required aria-invalid={!disposalDraft.disposalDate && Boolean(disposalEditError)} value={disposalDraft.disposalDate} onValueChange={(value) => setDisposalDraft((current) => ({ ...current, disposalDate: value }))} /></label>
+                  <label className={disposalStyles.textField}><span>Effective date *</span><DateInput required aria-invalid={Boolean(disposalEditError)} value={disposalDraft.disposalDate} onValueChange={value => { setDisposalEditError(''); setDisposalDraft(current => ({ ...current, disposalDate: value })); }} /></label>
                   <div className={`${disposalStyles.textField} ${disposalLayout.amountField}`}>
                     <label htmlFor="asset-disposal-amount" className={disposalLayout.amountLabel}>{disposalAmountLabel(disposalDraft.reason)} <small>Optional</small></label>
                     <div className={disposalLayout.amountControl}>
@@ -20769,16 +20806,20 @@ export default function AssetRegisterClient({
                     <strong id="asset-disposal-information-title" tabIndex={-1} data-disposal-heading>Review the outcome</strong>
                     <small>{savedDisposal ? 'Check the details before saving.' : 'Review the outcome before saving. Private account information is never sent with an asset.'}</small>
                 </div>
-                <dl className={`${disposalStyles.summary} ${disposalLayout.summary}`}><div><dt>Outcome</dt><dd>{disposalReasonLabel(disposalDraft.reason)}</dd></div><div><dt>Date</dt><dd>{disposalDraft.disposalDate}</dd></div><div><dt>Amount (excl. VAT)</dt><dd>{disposalDraft.disposalAmountExVat ? `R ${Number(disposalDraft.disposalAmountExVat).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Not recorded'}</dd></div>{disposalImpactRequired(disposalDraft.reason) ? <div><dt>atASSET helped</dt><dd>{disposalDraft.aim4priceOutcomeInfluence === 'yes' ? 'Yes' : disposalDraft.aim4priceOutcomeInfluence === 'no' ? 'No' : disposalDraft.aim4priceOutcomeInfluence==='unsure' ? 'Not sure' : 'Not recorded'}</dd></div> : null}{savedDisposal?.transferStatus && <div><dt>Asset record</dt><dd>Transfer · {outcomeLabel(savedDisposal.transferStatus)}</dd></div>}</dl>
+                <dl className={`${disposalStyles.summary} ${disposalLayout.summary}`}><div><dt>Outcome</dt><dd>{disposalReasonLabel(disposalDraft.reason)}</dd></div><div><dt>Date</dt><dd>{disposalDayLabel(disposalDraft.disposalDate)}</dd></div><div><dt>Amount</dt><dd>{disposalAmountLabelWithVat(disposalDraft.disposalAmountExVat, disposalDraft.amountVatIncluded)}</dd></div>{disposalImpactRequired(disposalDraft.reason) ? <div><dt>atASSET helped</dt><dd>{disposalDraft.aim4priceOutcomeInfluence === 'yes' ? 'Yes' : disposalDraft.aim4priceOutcomeInfluence === 'no' ? 'No' : disposalDraft.aim4priceOutcomeInfluence==='unsure' ? 'Not sure' : 'Not recorded'}</dd></div> : null}{savedDisposal?.transferStatus && <div><dt>Asset record</dt><dd>Transfer · {outcomeLabel(savedDisposal.transferStatus)}</dd></div>}</dl>
                 {disposalDraft.documents.length > 0 && <p className={disposalLayout.reviewHint}>
                   <strong>Documents ready to save</strong> · {disposalDraft.documents.map(doc => doc.file.name).join(', ')}
                 </p>}
                 <p className={disposalLayout.reviewHint}>{savedDisposal ? 'This record is in Disposed Assets.' : 'Next, confirm the move to Disposed Assets.'}</p>
               </section> : null}
 
-              {disposalStepId === 'information' && disposalDraft.reason === 'mistake_duplicate' && <p id="asset-disposal-information-title" tabIndex={-1} data-disposal-heading className={disposalLayout.notice}>
-                This asset will be deleted from your active register. It will never appear in Disposed Assets.
-              </p>}
+              {disposalStepId === 'information' && disposalDraft.reason === 'mistake_duplicate' && <section className={disposalStyles.step}><p id="asset-disposal-information-title" tabIndex={-1} data-disposal-heading className={disposalLayout.notice}>
+                This permanently deletes the asset. You cannot restore it from Disposed Assets.
+              </p>
+                <label className={disposalStyles.textField}><span>Type DELETE to confirm</span>
+                  <input autoComplete="off" value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} />
+                </label>
+              </section>}
 
               {disposalStepId === 'information' && disposalInformationView === 'destination' && <DisposalConfirmation
                 method={disposalReasonLabel(disposalDraft.reason)} day={disposalDraft.disposalDate}
@@ -20794,8 +20835,8 @@ export default function AssetRegisterClient({
 
               {disposalEditError && <p role="alert" className={disposalLayout.notice}>{disposalEditError}</p>}
               <footer className={`${disposalStyles.actions} ${disposalStyles.wizardActions} ${disposalLayout.footer}`}>
-                <button type="button" className={disposalStyles.cancelButton} onClick={() => { if (disposalInformationView === 'destination') setDisposalInformationView('summary'); else if (disposalStepId === 'outcome') requestDisposalExit(); else setDisposalWizardStep((current) => Math.max(1, current - 1)); }} disabled={busyDeleteId === disposalCandidateAsset.id}>{disposalStepId === 'outcome' ? 'Cancel' : 'Back'}</button>
-                {disposalStepId !== 'information' || (!savedDisposal && disposalDraft.reason !== 'mistake_duplicate' && disposalInformationView === 'summary') ? <button type="submit" className={disposalStyles.primaryButton} disabled={busyDeleteId === disposalCandidateAsset.id || (disposalStepId === 'outcome' && !disposalDraft.reason)}>Next</button> : <button type="submit" className={disposalDraft.reason === 'mistake_duplicate' ? disposalLayout.outcomeButton : disposalStyles.primaryButton} disabled={busyDeleteId === disposalCandidateAsset.id}>{busyDeleteId === disposalCandidateAsset.id ? 'Saving…' : savedDisposal ? 'Save changes' : disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset' : disposalDraft.reason === 'traded_in' ? 'Save trade-in' : disposalDraft.reason === 'sold' ? 'Save sale' : 'Save disposal'}</button>}
+                <button type="button" className={disposalStyles.cancelButton} onClick={() => { setDeleteConfirmation(''); setDisposalEditError(''); if (disposalInformationView === 'destination') setDisposalInformationView('summary'); else if (disposalStepId === 'outcome') requestDisposalExit(); else setDisposalWizardStep((current) => Math.max(1, current - 1)); }} disabled={busyDeleteId === disposalCandidateAsset.id}>{disposalStepId === 'outcome' ? 'Cancel' : 'Back'}</button>
+                {disposalStepId !== 'information' || (!savedDisposal && disposalDraft.reason !== 'mistake_duplicate' && disposalInformationView === 'summary') ? <button type="submit" className={disposalStyles.primaryButton} disabled={busyDeleteId === disposalCandidateAsset.id || (disposalStepId === 'outcome' && !disposalDraft.reason)}>Next</button> : <button type="submit" className={disposalDraft.reason === 'mistake_duplicate' ? disposalLayout.outcomeButton : disposalStyles.primaryButton} disabled={busyDeleteId === disposalCandidateAsset.id || (disposalDraft.reason === 'mistake_duplicate' && deleteConfirmation !== 'DELETE')}>{busyDeleteId === disposalCandidateAsset.id ? 'Saving…' : savedDisposal ? 'Save changes' : disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset' : disposalDraft.reason === 'traded_in' ? 'Save trade-in' : disposalDraft.reason === 'sold' ? 'Save sale' : 'Save disposal'}</button>}
               </footer>
             </form>
           </section>

@@ -61,7 +61,12 @@ export default function FilterFlow({ onBack, initialStep = 0, dimOnOpen = false,
     (isValidElement(question) && question.type === FilterThresholdQuestion));
   // Only navigation steps advance. Applying the last filter remains explicit.
   const direct = singleChoice && (!finalStep || advanceOnLastChoice);
-  const advance = () => finalStep ? onApply() : moveTo(currentStep + 1);
+  const advance = () => {
+    const invalidField = bodyRef.current?.querySelector<HTMLInputElement>('input:invalid');
+    if (invalidField) { invalidField.reportValidity(); return; }
+    if (finalStep) onApply();
+    else moveTo(currentStep + 1);
+  };
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;

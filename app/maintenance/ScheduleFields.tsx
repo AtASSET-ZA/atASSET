@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { maintenanceUnit } from '../../lib/maintenance-units';
 import CostDetailIcon from '../../components/CostDetailIcon';
 import styles from './page.module.css';
+import review from '../../components/MaintenanceReview.module.css';
 import { usagePreview } from './usage-preview';
 import { dateOnly, formatUsage, numberText, typeLabel } from './schedule-format';
 import ScheduleDatePicker from './ScheduleDatePicker';
@@ -232,33 +233,56 @@ export function ScheduleSummary({ draft, assigned, email, pinEnabled }: {
   const reminder = interval(draft.alertBeforeValue, draft.alertBeforeUnit);
   const months = Number(draft.calendarMonths ?? 12);
   const days = Number(draft.calendarDays ?? 7);
-  return (
-    <dl className={styles.scheduleSummary} aria-label="Schedule summary">
-    <div><dt>{usage ? 'Due at' : 'Due on'}</dt><dd>{due}{combined && ' or ' + dateOnly(draft.dueDate) + ', whichever comes first'}</dd></div>
-    <div><dt>Repeat</dt><dd>{draft.recurringEnabled ? 'Every ' + repeat + (combined ? ' or ' + months + (months === 1 ? ' month' : ' months') : '') : 'Once only'}</dd></div>
-    <div><dt>Reminder</dt><dd>{Number(draft.alertBeforeValue) ? reminder + ' before' : 'When due'}{combined && (days ? ' or ' + days + (days === 1 ? ' day' : ' days') + ' before' : ' or on the due date')}</dd></div>
-    {assigned && <div><dt>Assigned to</dt><dd>{assigned}</dd></div>}
-    {email && <div className={styles.reviewEmail}><dt><CostDetailIcon kind="mail"/> Email reminders</dt><dd>{email}</dd></div>}
-    {pinEnabled !== undefined && <div className={styles.reviewPin}><dt>Temporary PIN</dt><dd>{pinEnabled ? 'Enabled' : 'Off'}</dd></div>}
-  </dl>);
+  const recipient = email === 'My account' || email === 'My business email' ? 'me'
+    : email === 'Owner' ? 'the owner' : email === 'Dealer account' ? 'the dealer' : email;
+  const reminderLabel = !email || email === 'Off' ? 'Reminder' : 'Email ' + recipient;
+  return <div className={review.summary} aria-label="Schedule summary">
+    <div><CostDetailIcon kind={usage ? 'usage' : 'calendar'}/>
+      <span>{usage ? 'Due at ' : 'Due on '}<strong>{due}</strong>
+        {combined && <> or <strong>{dateOnly(draft.dueDate)}</strong>, whichever comes first</>}
+        {draft.recurringEnabled ? <>, then every <strong>{repeat}{combined && ' or ' + months + (months === 1 ? ' month' : ' months')}</strong></> : ' · Once only'}
+      </span>
+    </div>
+    <div><CostDetailIcon kind={email && email !== 'Off' ? 'mail' : 'clock'}/>
+      <span>{reminderLabel} {Number(draft.alertBeforeValue)
+        ? <><strong>{reminder}</strong> before {draft.recurringEnabled ? 'each' : 'the'} {draft.maintenanceType}</>
+        : 'when due'}
+        {combined && (days ? ' or ' + days + (days === 1 ? ' day' : ' days') + ' before the due date' : ' or on the due date')}
+        {email === 'Off' && ' · Email off'}
+      </span>
+    </div>
+    {(assigned || pinEnabled !== undefined) && <div><CostDetailIcon kind="person"/>
+      <span>{assigned === 'Unassigned' ? 'Unassigned' : assigned && 'Assigned to ' + (assigned === 'Myself' ? 'me' : assigned)}
+        {pinEnabled !== undefined && <>{assigned && ' · '}Temporary PIN {pinEnabled ? 'enabled' : 'off'}</>}
+      </span>
+    </div>}
+  </div>;
 }
 
-export function ReviewNote({ title, value, limit, workshop = false, onChange }: {
+export function ReviewNote({ title, value, limit, workshop = false, onChange, children, sharing }: {
   title: string; value: string; limit?: number; workshop?: boolean; onChange: (text: string) => void;
+  children?: React.ReactNode; sharing?: boolean;
 }) {
-  return <details className={styles.reviewNote} data-workshop={workshop || undefined}>
+  return <details className={review.row} data-workshop={workshop || undefined}>
     <summary>
       <CostDetailIcon kind={workshop ? 'maintenance' : 'document'} />
-      <span>{title} <span>{value.trim() ? '(added)' : '(optional)'}</span></span>
+      <span>{workshop && children ? 'Workshop options' : title}
+        {workshop && children && <small>{sharing ? 'Checklist shared' : 'Instructions, checklist and saved parts'}</small>}
+      </span>
+      {value.trim() && <b>✓ {workshop && children ? 'Instructions added' : 'Added'}</b>}
       <ChevronDownIcon />
     </summary>
-    <label className={styles.scheduleField}>
-      <small>{workshop ? 'Visible to the person doing this job, including anyone with job PIN access.'
-        : 'Visible to the owner and anyone with access to this maintenance record.'}</small>
-      <textarea maxLength={limit} aria-label={workshop ? title : 'Notes'} value={value}
-        onChange={event => onChange(event.target.value)}
-        placeholder={workshop ? 'What should the workshop do?' : 'Add background information for the maintenance record'} />
-    </label>
+    <div className={review.content}>
+      <label className={styles.scheduleField}>
+        {workshop && children && <strong>{title}</strong>}
+        <small>{workshop ? 'Visible to the person doing this job, including anyone with job PIN access.'
+          : 'Visible to the owner and anyone with access to this maintenance record.'}</small>
+        <textarea maxLength={limit} aria-label={workshop ? title : 'Notes'} value={value}
+          onChange={event => onChange(event.target.value)}
+          placeholder={workshop ? 'What should the workshop do?' : 'Add background information for the maintenance record'} />
+      </label>
+      {children}
+    </div>
   </details>;
 }
 

@@ -15,7 +15,7 @@ const root = path.resolve(__dirname, '..');
 import { useState } from 'react';
 import DesktopServiceModal from '../../components/DesktopServiceModal';
 import MaintenanceEntryChoice from '../../components/MaintenanceEntryChoice';
-export default function Page(){const [step,setStep]=useState('timing'),[result,setResult]=useState<unknown>(null),[type,setType]=useState<'service'|'checkup'>('service'); return <><div>Asset workspace</div>{step==='timing'?<MaintenanceEntryChoice step="timing" assetTitle="2023 Toyota Hilux" onClose={()=>{}} onDone={()=>setStep('type')} />:step==='type'?<MaintenanceEntryChoice step="type" timing="done" assetTitle="2023 Toyota Hilux" onClose={()=>{}} onType={value=>{setType(value);setStep('record')}} />:<DesktopServiceModal standalone partsEndpoint="/api/parts-fixture" record={{id:'fixture',assetTitle:'2023 Toyota Hilux',assetKind:'vehicle',maintenanceType:type,title:'Service',currentUsage:null,usageMetric:'km'}} onClose={()=>{}} onSubmit={setResult}/>}<pre id="result">{JSON.stringify(result)}</pre></>}`);
+export default function Page(){const [step,setStep]=useState('timing'),[result,setResult]=useState<unknown>(null),[type,setType]=useState<'service'|'checkup'>('service'); return <><div>Asset workspace</div>{step==='timing'?<MaintenanceEntryChoice step="timing" assetTitle="2023 Toyota Hilux" onClose={()=>{}} onDone={()=>setStep('type')} />:step==='type'?<MaintenanceEntryChoice step="type" timing="done" assetTitle="2023 Toyota Hilux" onClose={()=>{}} onType={value=>{setType(value);setStep('record')}} />:<DesktopServiceModal standalone uploadFindingPhotos={async files=>files.map(()=>"/test-photo.png")} partsEndpoint="/api/parts-fixture" record={{id:'fixture',assetTitle:'2023 Toyota Hilux',assetKind:'vehicle',maintenanceType:type,title:'Service',currentUsage:null,usageMetric:'km'}} onClose={()=>{}} onSubmit={setResult}/>}<pre id="result">{JSON.stringify(result)}</pre></>}`);
     server = spawn(process.execPath,['node_modules/next/dist/bin/next','dev','-p','3038'],{cwd:root,stdio:['ignore','pipe','pipe']});
     await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Startup timeout')),90000);server.stdout.on('data',d=>{if(d.toString().includes('Ready')){clearTimeout(timer);resolve();}});server.stderr.on('data',d=>process.stderr.write(d));server.once('exit',()=>{clearTimeout(timer);reject(Error('Server exited'));});});
     browser = await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH || await chromium.executablePath(),args:process.env.CANVAS_BROWSER_PATH?['--no-sandbox','--disable-dev-shm-usage']:chromium.args,headless:true,pipe:true});
@@ -167,7 +167,7 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       await fill('input[type=search]','Manual job');
       assert.equal(await page.$$eval('[data-work-list] button[data-work-option][aria-pressed]',els=>els.length),1);
       if (type==='Checkup') {
-        await click('All good');
+        assert.equal(await page.$eval('[aria-label="Result for Manual job"] button',e=>e.getAttribute('aria-pressed')),'true');
         assert.equal(await page.$$eval('[data-work-list] button[aria-pressed="true"]',els=>els.length),2);
       }
       await click('Clear selection');
@@ -182,18 +182,25 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
       await checkActions();
       assert.equal(await page.$('textarea[aria-label="Additional notes (optional)"]'),null);
       if(type==='Checkup'){
-        await click('Next');
-        await page.waitForFunction(()=>document.body.innerText.includes('Choose All good or Problem found'));
-        assert.equal(await page.$('input[aria-label="Completion date"]'),null);
+        assert.equal(await page.$$eval('[aria-label^="Result for"] button:first-child[aria-pressed=true]',els=>els.length),2);
         await page.click('[aria-label="Result for Renamed work"] button:nth-of-type(2)');
         await page.waitForSelector('textarea[data-finding]');
         if(width===1280){
           const height=await page.$eval('[data-work-selection] [aria-label^="Step "]',body=>body.clientHeight);
           assert.ok(height>=400,'Expanded checkup body has room for findings, got '+height);
         }
-        for(const label of ['Renamed work','Manual job edited']){
-          await page.click('[aria-label="Result for '+label+'"] button:first-of-type');
-        }
+        await click('Next');
+        assert.ok(await page.$('textarea[data-finding]'),'A problem needs a description');
+        await page.type('textarea[data-finding]','Visible wear');
+        await page.$eval('input[aria-label="Add photos"]',input=>{
+          const dataTransfer=new DataTransfer();
+          dataTransfer.items.add(new File(['fixture'],'wear.png',{type:'image/png'}));
+          input.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer}));
+        });
+        await page.waitForFunction(()=>document.body.innerText.includes('1 of 3'));
+        await page.screenshot({path:path.join(output,`problem-${width}.png`)});
+        await page.click('[aria-label="Result for Renamed work"] button:first-of-type');
+        assert.equal(await page.$('textarea[data-finding]'),null);
         assert.equal(await page.$$eval('[data-unanswered]',els=>els.length),0);
       }
       await click('Next');await checkActions();await click('Back');assert.ok(await page.$('button[aria-label="Edit Renamed work"]'));
@@ -224,6 +231,16 @@ export default function Page(){const [step,setStep]=useState('timing'),[result,s
         await page.type('input[placeholder="Enter full name"]','Tester');
       }
       else await page.type('input[placeholder="Name of person who checked the asset"]','Tester');
+      await click('Next');
+      const review='[aria-label="Completion review"]';
+      await page.waitForSelector(review);
+      assert.equal(await page.$eval('#result',e=>e.textContent),'null');
+      assert.equal(await page.$$eval(review+' details',rows=>rows.length),2);
+      await page.click(review+' details:nth-of-type(2) summary');
+      assert.match(await page.$eval(review,e=>e.innerText),/OF-42/);
+      await click('Back');
+      await click('Next');
+      await page.screenshot({path:path.join(output,`complete-${type}-${width}.png`)});
       await click('Save to history');await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
       const result=JSON.parse(await page.$eval('#result',e=>e.textContent));const item=result.maintenanceWork.flatMap(w=>w.items).find(i=>i.label==='Renamed work');
       if(type==='Checkup'){

@@ -1,5 +1,6 @@
 'use client';
 import { completionOptions, completedSnapshot, matchesWork, partKey } from '../lib/completed-work';
+import CompletionReview from './CompletionReview';
 import CheckResult, { type Finding } from './CheckResult';
 import MaintenanceFeedback from './MaintenanceFeedback';
 import { useVisibleRows } from './useVisibleRows';
@@ -258,7 +259,7 @@ export default function DesktopServiceModal({
       return;
     }
     if (event.key !== 'Tab') return;
-    const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]') ?? []).filter(element => !element.closest('[inert]') && element.getClientRects().length > 0);
+    const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, a[href]') ?? []).filter(element => !element.closest('[inert]') && element.getClientRects().length > 0);
     const first = controls[0], last = controls[controls.length - 1];
     if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -281,7 +282,17 @@ export default function DesktopServiceModal({
   const isSeparateCompletion = scheduleDecision === 'separate';
   const requiresUsageReading = canUpdateUsage && !standalone && !isSeparateCompletion && record.triggerType === 'usage';
   const asksRecurrence = canManageSchedule && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
-  const stageCount = asksRecurrence ? 4 : 3;
+  const stageCount = asksRecurrence ? 5 : 4;
+  const reviewing = stage === stageCount;
+  const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
+  const preview = () => nextMaintenancePreview(record, completedAt,
+    usage ?? (completedAt === today && !record.readingWarning ? record.currentUsage : null));
+  const nextSchedule = () => {
+    if (standalone) return '';
+    if (isSeparateCompletion) return 'The existing schedule stays open.';
+    if (!record.recurringEnabled || continueSchedule === false) return 'This schedule will close.';
+    return preview().replace('Next due ', 'Next '+actionName+' due ');
+  };
   const scheduledDescription = record.triggerType === 'usage' && record.dueUsage != null
     ? `Complete the ${actionName} due at ${record.dueUsage.toLocaleString('en-ZA')}${unit === '%' ? '%' : ' ' + maintenanceUnit(metric, record.dueUsage)}${record.calendarLimit && record.dueDate ? ' or '+new Date(record.dueDate+'T00:00:00Z').toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'UTC'}) : ''}.`
     : record.dueDate
@@ -330,11 +341,15 @@ export default function DesktopServiceModal({
       setError(err instanceof Error ? err.message : 'Unable to attach photos.');
     } finally { setSavingPart(false); }
   }
+  function selectItem(label: string) {
+    if (mode === 'checked' && !findings.has(label)) updateFinding(label, {result:'good', problem:''});
+    setSelectedItems(items => items.includes(label) ? items : [...items, label]);
+  }
+
   function toggleItem(label: string) {
-    if (selectedItems.includes(label)) updateFinding(label);
-    setSelectedItems((current) => current.includes(label)
-      ? current.filter((item) => item !== label)
-      : [...current, label]);
+    if (!selectedItems.includes(label)) return selectItem(label);
+    updateFinding(label);
+    setSelectedItems(items => items.filter(item => item !== label));
   }
 
   function addWorkItem() {
@@ -344,7 +359,7 @@ export default function DesktopServiceModal({
       if (customItems.length >= 20) return;
       setCustomItems(items => [...items, label]);
     }
-    setSelectedItems(items => items.includes(label) ? items : [...items, label]);
+    selectItem(label);
     setWorkSearch('');
     setOwnItem('');
   }
@@ -432,6 +447,20 @@ export default function DesktopServiceModal({
     else onClose();
   }
 
+  function buildWork(): MaintenanceWorkSnapshot[] {
+    const ownWork = buildCustomMaintenanceWorkSnapshot(checklist, mode, [...customItems.filter(item => selectedItems.includes(item)), ownItem]);
+    // Preserve the catalogue IDs while saving record-specific wording and parts.
+    const snapshots = [completedSnapshot(checklist, mode, selectedItems), ...(mode === 'serviced' && repairOptions.some(item => selectedItems.includes(item.label)) ? [buildMaintenanceWorkSnapshot(repairChecklist, 'repaired', selectedItems)] : []), ...(ownWork.items.length ? [ownWork] : [])];
+    const captured = new Set(snapshots.flatMap(work => work.items.map(item => item.label)));
+    const fallback = options.filter(option => selectedItems.includes(option.label) && !captured.has(option.label));
+    snapshots[0].items.push(...fallback.map(option => ({ id: option.id, label: option.label, action: mode as 'checked' | 'serviced' })));
+    return snapshots.map(work => ({ ...work, items: work.items.map(item => {
+      const detail = workDetails[item.label];
+      const finding = findings.get(item.label);
+      return { ...item, ...(finding?.result === 'problem' ? {...finding, problem:finding.problem.trim()} : finding ? {result:finding.result} : {}), label: detail?.label || item.label, ...(detail?.parts.length ? { parts: detail.parts } : {}) };
+    }) }));
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -441,20 +470,9 @@ export default function DesktopServiceModal({
       const message = stageError(current);
       if (message) { setStage(current); showMissingField(current,message); return; }
     }
-    const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
 
     try {
-      const ownWork = buildCustomMaintenanceWorkSnapshot(checklist, mode, [...customItems.filter(item => selectedItems.includes(item)), ownItem]);
-      // Preserve the catalogue IDs while saving record-specific wording and parts.
-      const snapshots = [completedSnapshot(checklist, mode, selectedItems), ...(mode === 'serviced' && repairOptions.some(item => selectedItems.includes(item.label)) ? [buildMaintenanceWorkSnapshot(repairChecklist, 'repaired', selectedItems)] : []), ...(ownWork.items.length ? [ownWork] : [])];
-      const captured = new Set(snapshots.flatMap(work => work.items.map(item => item.label)));
-      const fallback = options.filter(option => selectedItems.includes(option.label) && !captured.has(option.label));
-      snapshots[0].items.push(...fallback.map(option => ({ id: option.id, label: option.label, action: mode as 'checked' | 'serviced' })));
-      const maintenanceWork = snapshots.map(work => ({ ...work, items: work.items.map(item => {
-        const detail = workDetails[item.label];
-        const finding = findings.get(item.label);
-        return { ...item, ...(finding?.result === 'problem' ? {...finding, problem:finding.problem.trim()} : finding ? {result:finding.result} : {}), label: detail?.label || item.label, ...(detail?.parts.length ? { parts: detail.parts } : {}) };
-      }) }));
+      const maintenanceWork = buildWork();
       const workLabels = maintenanceWork.flatMap(work => work.items.map(item => item.label + (item.result === 'good' ? ' (all good)' : '')));
       const problems = maintenanceWork.flatMap(work => work.items.filter(item => item.result === 'problem')
         .map(item => 'Problem found — ' + item.label + ' — ' + item.problem?.replace(/[\r\n]+/g,' ')));
@@ -503,9 +521,9 @@ export default function DesktopServiceModal({
       <section className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} data-work-selection={stage===1 || undefined} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
         <header ref={backgroundRef} className={styles.header}>
           <div>
-            <h2 id="desktop-service-title">{standalone || isSeparateCompletion ? `Record completed ${actionName}` : `Complete scheduled ${actionName}`}</h2>
+            <h2 id="desktop-service-title">{reviewing ? `Review completed ${actionName}` : standalone || isSeparateCompletion ? `Record completed ${actionName}` : `Complete scheduled ${actionName}`}</h2>
             <p>{record.assetTitle}</p>
-              {assetDetails && <p>{assetDetails}</p>}
+              {!reviewing && assetDetails && <p>{assetDetails}</p>}
           </div>
           <button className={`${styles.closeButton} ${!dealerAppMode ? styles.squareClose : ''}`} type="button" onClick={onClose} aria-label="Close service form" disabled={busy} data-modal-close="true">
             <CloseIcon />
@@ -547,7 +565,7 @@ export default function DesktopServiceModal({
                     saveReference={partsData?.canAdd ? (key,part)=>saveReferencePart(partKey(key),part) : undefined} partsError={partsError} reloadParts={() => setPartsReload(value => value + 1)}
                     editor={workEditor} setEditor={changeEditor}
                     onToggle={() => toggleItem(option.label)}
-                    onChange={detail => { setWorkDetails(current => ({ ...current, [option.label]: detail })); setSelectedItems(current => current.includes(option.label) ? current : [...current, option.label]); }}
+                    onChange={detail => { setWorkDetails(current => ({ ...current, [option.label]: detail })); selectItem(option.label); }}
                     onRemove={custom ? () => { updateFinding(option.label); setCustomItems(items => items.filter(item => item !== option.label)); setSelectedItems(items => items.filter(item => item !== option.label)); setWorkDetails(current => { const next = { ...current }; delete next[option.label]; return next; }); setWorkEditor(null); } : undefined}
                   >
                     {mode === 'checked' && <CheckResult label={workDetails[option.label]?.label || option.label}
@@ -624,11 +642,15 @@ export default function DesktopServiceModal({
             {stage === 4 && asksRecurrence ? <fieldset data-maintenance-box className={styles.recurrenceChoice}>
               <legend>After this {actionName}, keep the schedule recurring?</legend>
               <div>
-                <label><input type="radio" name="continue-schedule" checked={continueSchedule === true} onChange={() => setContinueSchedule(true)} required disabled={busy} /><span><strong>Continue the schedule</strong><small>{intervalLabel(record)}. {nextMaintenancePreview(record,completedAt,canUpdateUsage && completedUsage.trim()?Number(completedUsage):completedAt===today && !record.readingWarning ? record.currentUsage : null)}</small></span></label>
+                <label><input type="radio" name="continue-schedule" checked={continueSchedule === true} onChange={() => setContinueSchedule(true)} required disabled={busy} /><span><strong>Continue the schedule</strong><small>{intervalLabel(record)}. {preview()}</small></span></label>
                 <label><input type="radio" name="continue-schedule" checked={continueSchedule === false} onChange={() => setContinueSchedule(false)} required disabled={busy} /><span><strong>End the schedule</strong><small>Mark this work done without creating another reminder.</small></span></label>
               </div>
             </fieldset> : null}
 
+            {reviewing && <CompletionReview work={buildWork()} completedAt={completedAt}
+              reading={usage === null ? '' : usage.toLocaleString('en-ZA') + (unit === '%' ? '% usage' : ' '+maintenanceUnit(metric,usage))}
+              mechanic={mechanic.trim()} provider={inHouse ? 'In-house' : company.trim() || 'External workshop'}
+              next={nextSchedule()}/>}
             {attempt && <MaintenanceFeedback selector={attempt.field} attempt={attempt}>{attempt.message}</MaintenanceFeedback>}
             {error && <div ref={backgroundRef}><MaintenanceFeedback>{error}</MaintenanceFeedback></div>}
           </div>

@@ -4700,7 +4700,9 @@ export default function ScanClient({
                                 onClick={() =>
                                   setDraft((current) => ({
                                     ...current,
-                                    findings: Object.fromEntries(Object.entries(current.findings ?? {}).filter(([key])=>key!==option.label)),
+                                    findings: selected
+                                      ? Object.fromEntries(Object.entries(current.findings ?? {}).filter(([key])=>key!==option.label))
+                                      : {...current.findings, [option.label]: {result:'good' as const, problem:''}},
                                     checkedItems: toggleValue(
                                       current.checkedItems,
                                       option.label,

@@ -110,6 +110,10 @@ async function main() {
       await page.waitForSelector('input[placeholder="Name of person who checked the asset"]');
       assert.equal(await page.$('input[aria-label="Completion date"]'), null);
       await page.type('input[placeholder="Name of person who checked the asset"]','Test inspector');
+      await clickText('Next');
+      await page.waitForSelector('[data-problem] summary');
+      await page.click('[data-problem] summary');
+      assert.match(await page.$eval('[data-problem]',e=>e.innerText),/Cracked frame/);
       await clickText('Save completed checkup');
       await page.waitForFunction(()=>document.querySelector('#result').textContent!=='null');
       const saved=JSON.parse(await page.$eval('#result',e=>e.textContent));assert.equal(saved.maintenanceWork[0].family.source,source);assert.equal(saved.maintenanceWork[0].items[0].id,'frame_and_welds');assert.match(saved.completedNotes,/Frame and welds checked for cracks/);assert.equal(saved.maintenanceWork[0].items[0].action,'checked');
@@ -199,9 +203,9 @@ async function main() {
     await page.waitForFunction(()=>document.body.textContent.includes('Record completed checkup'));
     assert.ok(!await page.evaluate(()=>[...document.querySelectorAll('h2')].some(e=>e.textContent==='Select maintenance type')));
     await page.screenshot({path:path.join(output,'dealer-unscheduled-checkup.png')});
-    await clickText('Checked for visible damage and loose parts');await clickText('All good');await clickText('Next');
+    await clickText('Checked for visible damage and loose parts');await clickText('Next');
     await page.waitForSelector('input[aria-label="Completion date"]');await clickText('Next');
-    await page.type('input[placeholder="Name of person who checked the asset"]','Test mechanic');await clickText('Save to history');
+    await page.type('input[placeholder="Name of person who checked the asset"]','Test mechanic');await clickText('Next');await clickText('Save to history');
     await page.waitForFunction(()=>document.body.textContent.includes('saved successfully'));
     assert.equal(savedDealerWork.maintenanceId,'');assert.equal(savedDealerWork.linkToScheduledMaintenance,false);assert.equal(savedDealerWork.maintenanceType,'checkup');
     assert.equal(savedDealerWork.maintenanceWork[0].items[0].result,'good');

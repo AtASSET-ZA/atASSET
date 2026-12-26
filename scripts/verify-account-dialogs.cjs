@@ -101,7 +101,19 @@ async function main(){
         await page.click(notes);
         await page.type('textarea[aria-label="Notes"]','Test note');
         await page.click(notes);
+        const checklist='[data-workshop] input[type=checkbox]';
+        if(await page.$(checklist)){
+          assert.equal(await page.$eval(checklist,e=>e.checkVisibility()),false);
+          assert.match(await page.$eval('[data-workshop] summary',e=>e.innerText),/Workshop options/);
+        }
         await page.click('[data-workshop] summary');
+        if(await page.$(checklist)){
+          const original=await page.$eval(checklist,e=>e.checked);
+          await page.click(checklist);
+          assert.equal(await page.$eval(checklist,e=>e.checked),!original);
+          await page.click(checklist);
+          assert.ok(await page.$('[data-workshop] details summary'));
+        }
         assert.ok(await page.$eval('[data-workshop] textarea',e=>e.checkVisibility()));
         await page.click('[data-workshop] summary');
         assert.equal(await page.$eval('textarea[aria-label="Notes"]',e=>e.value),'Test note');

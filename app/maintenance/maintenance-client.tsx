@@ -1742,14 +1742,15 @@ export default function MaintenanceClient({
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
                 {slide==='Notes' && !desktop.workspace && <>
-                  <ReviewNote title="Workshop instructions" workshop value={draft.brief?.instructions || ''} limit={1000}
-                    onChange={instructions=>updateDraft({brief:{instructions,checklist:!!draft.brief?.checklist}})}/>
-                  <label className={styles.repeatChoice}><CostDetailIcon kind="clipboardCheck"/>Share saved checklist for this job
-                    <input type="checkbox" checked={!!draft.brief?.checklist} onChange={e=>updateDraft({brief:{instructions:draft.brief?.instructions||'',checklist:e.target.checked}})}/>
-                  </label>
+                  <ReviewNote title="Workshop instructions" workshop sharing={draft.brief?.checklist} value={draft.brief?.instructions || ''} limit={1000}
+                    onChange={instructions=>updateDraft({brief:{instructions,checklist:!!draft.brief?.checklist}})}>
+                    <label className={styles.repeatChoice}><CostDetailIcon kind="clipboardCheck"/>Share saved checklist for this job
+                      <input type="checkbox" checked={!!draft.brief?.checklist} onChange={e=>updateDraft({brief:{instructions:draft.brief?.instructions||'',checklist:e.target.checked}})}/>
+                    </label>
+                    {selectedDraftAsset && <SavedParts key={selectedDraftAsset.id} assetId={selectedDraftAsset.id}/>}
+                  </ReviewNote>
                   {draft.routing?.email==='custom' && !editingRecordId && <p>{draft.temporaryPin?'The workshop can complete this job using the temporary PIN.':'Reminder only. This email grants no access.'}</p>}
                 </>}
-                {slide==='Notes' && !desktop.workspace && selectedDraftAsset && <SavedParts key={selectedDraftAsset.id} assetId={selectedDraftAsset.id}/>}
               </div>
               {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback selector={slide === 'Dealer' && !draft.routing?.dealerId ? '[data-dealer-choice]' : undefined}>{notice.text}</MaintenanceFeedback> : null)}
             </div>

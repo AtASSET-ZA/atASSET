@@ -40,10 +40,8 @@ export default function Page(){const [open,setOpen]=useState(true);const [files,
  await page.waitForSelector('input[aria-invalid="true"][placeholder="Supplier name"]');
  await page.type('input[placeholder="Supplier name"]','Fixture Supplier');
  await page.type('input[aria-label="Invoice date"]','14/12/2026');
- async function fillInvoiceNumbers(){
+ async function fillNumbers(values){
    const fields = await page.$$('form input:is([inputmode="decimal"],[inputmode="numeric"]):enabled');
-   // Subtotal + VAT = total, followed by the vehicle reading.
-   const values = ['10 000','1 500','11 500','42 123'];
    assert.equal(fields.length,values.length);
    for (const [index,field] of fields.entries()) {
      await field.click({clickCount:3});
@@ -54,8 +52,11 @@ export default function Page(){const [open,setOpen]=useState(true);const [files,
      assert(metrics.padding>=3);
    }
  }
- await fillInvoiceNumbers();
+ await fillNumbers(['10 000','1 500','11 500']);
  await page.screenshot({path:'/tmp/shared-owner-manual-cost.png'});
+ await click('Next');
+ await page.waitForSelector('form[data-recording-step="usage"]');
+ await fillNumbers(['42 123']);
  await click('Next');await page.waitForFunction(()=>document.body.textContent.includes('Describe the work'));
  const workFields = await page.$eval('textarea[placeholder="Additional notes"]', notes => {
   const grid = notes.closest('label').parentElement;
@@ -83,7 +84,10 @@ export default function Page(){const [open,setOpen]=useState(true);const [files,
  await click('Services');await page.waitForFunction(()=>document.body.textContent.includes('Add the invoice details'));
  await page.type('input[placeholder="Supplier name"]','Fixture Supplier');
  await page.type('input[aria-label="Invoice date"]','14/12/2026');
- await fillInvoiceNumbers();
+ await fillNumbers(['10 000','1 500','11 500']);
+ await click('Next');
+ await page.waitForSelector('form[data-recording-step="usage"]');
+ await fillNumbers(['42 123']);
  await click('Next');await page.waitForFunction(()=>document.body.textContent.includes('Describe the work'));
  await click('Next');await page.waitForSelector('[role="dialog"][data-recording-step="confirm"]');
  assert.equal(await page.$('form[data-recording-step="attachment"],form input[type=file]'),null);

@@ -6512,7 +6512,7 @@ async function rejectDeletedMovement(client: PoolClient, userId:string, key:stri
   if (result.rows.length) throw Error('This movement was deleted. Start a new entry.');
 }
 
-export async function storageHistory(userId:string, tankId:string):Promise<Array<FuelLedgerEvent & {
+export async function storageHistory(userId:string, tankId:string | null):Promise<Array<FuelLedgerEvent & {
   revision:string; tankRevision:string; anchored:boolean; current:number;
 }>> {
   await ensureFuelLedgerTables();
@@ -6520,15 +6520,15 @@ export async function storageHistory(userId:string, tankId:string):Promise<Array
     with movements as (
       select m.*, m.xmin::text as revision,
         bool_or(m.event_type in ('dip','adjustment') and m.adjustment_kind is distinct from 'late_entry_balance_correction')
-          over (order by m.entry_added_at desc, m.id desc rows between unbounded preceding and 1 preceding) as anchored
-      from fuel_storage_events m where m.storage_id=$2::uuid and m.user_id=$1
+          over (partition by m.storage_id order by m.entry_added_at desc, m.id desc rows between unbounded preceding and 1 preceding) as anchored
+      from fuel_storage_events m where ($2::uuid is null or m.storage_id=$2::uuid) and m.user_id=$1
     )
     select ${fuelEventSelectSql()}, e.revision, s.xmin::text as tank_revision, s.current_litres as tank_litres, e.anchored
     from movements e join fuel_storage_units s on s.id=e.storage_id and s.user_id=e.user_id
     left join asset_register_items a on a.id::text=e.asset_register_item_id and a.user_id=e.user_id
     left join financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
     left join fuel_slips fs on fs.id=e.fuel_slip_id and fs.user_id=e.user_id
-    where e.adjustment_kind is distinct from 'late_entry_balance_correction'
+    where ($2::uuid is not null or s.status='active') and e.adjustment_kind is distinct from 'late_entry_balance_correction'
     order by coalesce(e.issue_at,e.created_at) desc, e.entry_added_at desc, e.id desc`,[userId,tankId]);
   return result.rows.map(row => ({...mapFuelEventRow(row), revision:row.revision, tankRevision:row.tank_revision,
     anchored:!!row.anchored, current:Number(row.tank_litres), assetUsageReading:asNumber(row.asset_usage_reading)}));

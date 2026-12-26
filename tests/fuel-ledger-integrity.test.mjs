@@ -544,7 +544,6 @@ test('stock review validates each visible page and checks the complete draft bef
 
 test('bulk fuel matches only serials, rolls back invalid batches and replays safely', async () => {
   const { PGlite } = await import('@electric-sql/pglite');
-  const { NextRequest, NextResponse } = await import('next/server.js');
   const db = new PGlite();
   const client = {
     query: (query, params) => query.includes('create extension if not exists pgcrypto;')
@@ -586,7 +585,7 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     await assert.rejects(save([row,{...row,time:'10:00',litres:'501'}],files), /Row 2.*stock/);
     await assert.rejects(save([row],new Map([[0,new File(['bad'],'bad.pdf',{type:'application/pdf'})]])), /content does not match/);
     assert.equal(await evidenceCount(),0);
-    const balance = async () => Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres);
+    const balance = async () => Number((await db.query('select current_litres from fuel_storage_units where id=$1',[tank])).rows[0].current_litres);
     for (const serial of ['', 'Test', asset, '1-B']) await assert.rejects(save([{...row,serial}]), /serial number/);
     await assert.rejects(save([row,{...row,time:'10:00',litres:'501'}]), /Row 2.*stock/);
     await assert.rejects(save([row,row]), /matches a fuel entry/);
@@ -609,6 +608,15 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     const change = (data,proof) => api.changeStorageMovement('owner',tank,data,proof);
     assert.equal((await history()).length,3);
     assert.equal((await api.storageHistory('other',tank)).length,0);
+    const second='cccccccc-aaaa-4ddd-bbbb-cccccccccccd';
+    await db.query(`insert into fuel_storage_units(id,user_id,name,fuel_type,capacity_litres,current_litres,public_fuel_storage_code,pin_enabled)
+      values ($1,'owner','Tank B','Diesel',1000,300,'FUEL-456',false)`, [second]);
+    await api.changeStorageMovement('owner',second,{action:'delivery',date:'2020-02-03',litres:50,supplier:'Test',total:1000,key:'second-delivery',current:300});
+    const all=await api.storageHistory('owner',null);
+    assert.equal(all.length,4);
+    assert.equal(all.filter(e=>e.storageId===tank && !e.anchored).length,3);
+    assert.equal(all.find(e=>e.storageId===second).current,350);
+    assert.equal((await api.storageHistory('other',null)).length,0);
     const delivery = {action:'delivery',date:'2020-02-02',litres:200,supplier:'Farm',total:4200,key:'delivery-001',current:500};
     await change(delivery,pdf);
     await change(delivery,pdf);
@@ -623,6 +631,7 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     await assert.rejects(change(edit),/changed/);
     assert.equal(Number((await db.query('select fuel_litres from asset_scan_events where fuel_storage_event_id=$1',[used.id])).rows[0].fuel_litres),80);
     await api.reconcileFuelStorageBalance({userId:'owner',storageId:tank,currentLitres:650,measurementDate:'2020-02-04',measurementTime:'12:00',idempotencyKey:'dip-history'});
+    assert.equal((await api.storageHistory("owner",null)).find(e=>e.storageId===second).anchored,false);
     assert.equal(await balance(),650);
     await change({...(await history()).find(e=>e.id===used.id),action:'delete'});
     assert.equal(await balance(),650);

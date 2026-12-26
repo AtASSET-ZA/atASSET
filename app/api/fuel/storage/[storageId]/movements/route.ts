@@ -15,7 +15,7 @@ async function movements(request: NextRequest, {params}: {params:{storageId:stri
   const userId = result.context.ownerUserId;
   try {
     if (request.method === 'GET') {
-      return NextResponse.json({rows:await storageHistory(userId,params.storageId)});
+      return NextResponse.json({rows:await storageHistory(userId,params.storageId === 'all' ? null : params.storageId)});
     }
     const data = await request.formData();
     const proof = data.get('proof');

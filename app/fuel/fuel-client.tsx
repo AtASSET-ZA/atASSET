@@ -63,14 +63,15 @@ import { StorageFieldIcon, FuelSlipDetailIcon } from './recording-icons';
 import wizardStyles from '../../components/AimWizardModal.module.css';
 import { fuelSlipDecimalToInput, updateFuelPurchase, type FuelPurchaseField, parseFuelSlipDecimal } from '../../lib/fuel-slip-number';
 import FuelBatch from './FuelBatch';
-import StorageMovements from './StorageMovements';
+import movementStyles from './StorageMovements.module.css';
+import StorageMovements, { StorageHistory } from './StorageMovements';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
 import { formatFuelSlipDate, levelErrors, fuelPercent } from '../../lib/fuel-recording';
 
 type FuelStorageStatus = 'active' | 'archived';
-type ModalMode = 'storage-history' | 'storage-delivery' | 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'fuel-batch' | 'slip-batch' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
+type ModalMode = 'choose-history-tank' | 'storage-delivery' | 'add-fuel-choice' | 'asset-storage-choice' | 'create-storage' | 'edit-storage' | 'manage-storage-choice' | 'fuel-batch' | 'slip-batch' | 'missing-entry' | 'reconcile-balance' | 'pin' | 'report' | 'qr' | 'fuel-slip' | 'fuel-slip-menu' | 'fuel-slip-manager' | 'exclusions' | null;
 type FuelSlipFlowStep = 'source-choice' | 'target-manual' | 'target-automatic' | 'manual-form' | 'upload' | 'review' | null;
 type FuelSlipFormPage = 'details' | 'levels' | 'extra' | 'activity' | 'payment' | 'context' | 'attachment' | 'confirm';
 
@@ -1953,6 +1954,7 @@ export default function FuelClient({
 
   function switchFuelView() {
     const url = new URL(window.location.href);
+    for (const name of ['history','tank','storageFill','fillAsset']) url.searchParams.delete(name);
     url.searchParams.set('view', isSlipsPage ? 'storage' : 'slips');
     window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
     closeModal();
@@ -1963,6 +1965,43 @@ export default function FuelClient({
   const scopedApiUrl = desktop.url;
   const [scanChoices, setScanChoices] = useState<import('../../lib/fuel-work-choice-options').FuelWorkChoice[]>([]);
   const entryUrl = assetScan?.entryUrl;
+  const canViewHistory = !scan && !assetScan && !desktop.workspace && !entryUrl && !costLedgerEntry && !isSlipsPage;
+  const historyPage = canViewHistory && searchParams.get('history') === '1';
+  const historyTank = searchParams.get('tank') || '';
+  const [historyAction, setHistoryAction] = useState<'storage-delivery' | 'fuel-batch'>('fuel-batch');
+
+  function showHistory(enabled: boolean, tank = '', focus = '') {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view','storage');
+    for (const name of ['history','tank','storageFill','fillAsset']) url.searchParams.delete(name);
+    if (enabled) url.searchParams.set('history','1');
+    if (tank) url.searchParams.set('tank',tank);
+    if (focus) url.searchParams.set('storageFill',focus);
+    window.history.pushState(null,'',url);
+    closeModal();
+    window.scrollTo({top:0});
+  }
+
+  function chooseHistoryTank(id:string) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('tank',id);
+    else url.searchParams.delete('tank');
+    url.searchParams.delete('storageFill');
+    window.history.replaceState(null,'',url);
+  }
+
+  function recordMovement(action:'storage-delivery'|'fuel-batch') {
+    const tank = storages.find(item=>item.id===historyTank) || (storages.length===1 ? storages[0] : null);
+    setHistoryAction(action);
+    setSelectedStorageId(tank?.id || null);
+    setModalMode(tank ? action : 'choose-history-tank');
+  }
+
+  function backToTankPicker() {
+    if (storages.length>1 && !historyTank) setModalMode('choose-history-tank');
+    else closeModal();
+  }
+
   const manualScanSlip = assetScan?.source === 'slip' && Boolean(entryUrl || desktop.workspace);
   const scanHeaders: Record<string, string> = scan ? { 'x-tank-scan': '1' } : {};
   const [storages, setStorages] = useState<FuelLedgerStorage[]>([]);
@@ -2848,6 +2887,8 @@ export default function FuelClient({
   }
 
   function openReportModal() {
+    const tank = historyPage && storages.find(item=>item.id===historyTank);
+    if (tank) return openStorageReport(tank);
     if (!desktop.allow('exportFuel')) return;
     setReportStorage(null);
 
@@ -3045,6 +3086,7 @@ export default function FuelClient({
     if (assetScan && modalMode === 'missing-entry') { setModalMode('asset-storage-choice'); return; }
     if (assetScan && modalMode === 'asset-storage-choice') { assetScan.back(); return; }
     if (modalMode === 'asset-storage-choice') { setModalMode('add-fuel-choice'); return; }
+    if (historyPage && modalMode === 'missing-entry') { setModalMode('fuel-batch'); return; }
     if (selectedStorageId && ['edit-storage', 'missing-entry', 'reconcile-balance', 'pin', 'qr'].includes(modalMode || '')) {
       setModalMode('manage-storage-choice');
       return;
@@ -3135,7 +3177,8 @@ export default function FuelClient({
 
     setQuickLaunchAssetId(null);
     setFuelSlipReturnToManager(false);
-    setModalMode('fuel-slip-manager');
+    if (historyPage) setModalMode(null);
+    else setModalMode('fuel-slip-manager');
   }
 
   function clearSearch() {
@@ -3539,7 +3582,8 @@ export default function FuelClient({
       }
       setQuickLaunchAssetId(null);
       setFuelSlipReturnToManager(false);
-      setModalMode('fuel-slip-manager');
+      if (historyPage) setModalMode(null);
+      else setModalMode('fuel-slip-manager');
     } catch (error) {
       if (error instanceof Error && 'field' in error && error.field === 'usageReading') {
         const field = showFuelSlipHours && (!showFuelSlipOdometer || fuelSlipDraft.hourMeterReading.trim()) ? 'hourMeterReading' : 'odometerReading';
@@ -3835,7 +3879,8 @@ export default function FuelClient({
       if (costLedgerEntry) { costLedgerEntry.onClose(); return; }
       setFuelSlipFlow(null);
       setFuelSlipReturnToManager(false);
-      setModalMode('fuel-slip-manager');
+      if (historyPage) setModalMode(null);
+      else setModalMode('fuel-slip-manager');
       return;
     }
 
@@ -4428,22 +4473,34 @@ export default function FuelClient({
           <section className={styles.ledgerPanel}>
             <div className={styles.panelHeader}>
               <div className={styles.pageTitleBlock}>
-                <PageHelpHeading inset reserveSwitch topic={isSlipsPage ? 'fuelSlips' : 'fuelStorage'}><h1>{isSlipsPage ? 'FUEL SLIP TRACKING' : 'FUEL STORAGE SYSTEM'}</h1></PageHelpHeading>
+                <PageHelpHeading inset reserveSwitch topic={isSlipsPage ? 'fuelSlips' : 'fuelStorage'}><h1>{isSlipsPage ? 'FUEL SLIP TRACKING' : historyPage ? 'FUEL HISTORY' : 'FUEL STORAGE SYSTEM'}</h1></PageHelpHeading>
                 <div className={styles.titleViewSwitch}><WorkspaceViewSwitch label={isSlipsPage ? 'Switch to Storage Tanks' : 'Switch to Fuel Slips'} onClick={switchFuelView} /></div>
               </div>
 
               <div className={styles.topActions}>
-                <div className={styles.topActionButtons}>
+                <div className={styles.topActionButtons} data-four-actions={canViewHistory || undefined}>
                   {(
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topAddButton}`}
-                      onClick={isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}
-                     data-tooltip={isSlipsPage ? 'Add a fuel receipt and link it to an asset.' : 'Add a storage tank to track fuel levels and movements.'} data-tooltip-style="description">
+                      disabled={historyPage && isLoading} onClick={historyPage ? () => recordMovement('fuel-batch') : isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}
+                     data-tooltip={historyPage ? 'Record fuel issued from a storage tank.' : isSlipsPage ? 'Add a fuel receipt and link it to an asset.' : 'Add a storage tank to track fuel levels and movements.'} data-tooltip-style="description">
                       <PlusIcon className={styles.buttonIcon} />
-                      <span>{isSlipsPage ? 'Add Fuel Slip' : 'Add Storage Tank'}</span>
+                      <span>{historyPage ? 'Record Fuel Use' : isSlipsPage ? 'Add Fuel Slip' : 'Add Storage Tank'}</span>
                     </button>
                   )}
+                  {canViewHistory && <button type="button"
+                    className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topExclusionsButton}`}
+                    onClick={()=>showHistory(!historyPage)}>
+                    {historyPage ? <StorageViewIcon className={styles.buttonIcon}/> : <HistoryIcon className={styles.buttonIcon}/>}
+                    <span>{historyPage ? 'Storage Tanks' : 'Fuel History'}</span>
+                  </button>}
+                  {historyPage ? <button type="button"
+                    className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topExclusionsButton}`}
+                    disabled={isLoading} onClick={()=>recordMovement('storage-delivery')}>
+                    <IconBase className={styles.buttonIcon}><path d="M2 17V5h13v12H8m7-9h4l3 5v4h-1M2 17h2m11 0h2"/><circle cx="6" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></IconBase>
+                    <span>Record Delivery</span>
+                  </button> :
                   <button
                     type="button"
                     className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topExclusionsButton}`}
@@ -4451,7 +4508,7 @@ export default function FuelClient({
                    data-tooltip="Choose which assets count towards fuel work-use totals." data-tooltip-style="description">
                     <ExclusionIcon className={styles.buttonIcon} />
                     <span>Excluded Assets</span>
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topReportButton}`}
@@ -4462,7 +4519,7 @@ export default function FuelClient({
                   </button>
                 </div>
 
-                <div className={styles.slipSearchRow}>
+                {!historyPage && <div className={styles.slipSearchRow}>
                 <label className={styles.searchWrap}>
                   <SearchIcon className={styles.searchIcon} />
                   <input
@@ -4482,22 +4539,29 @@ export default function FuelClient({
                   {isSlipsPage ? <button type="button" className={styles.slipFilterButton} onClick={openFuelSlipManagerFilterPanel} data-tooltip="Filter fuel slips to narrow your search." data-tooltip-style="description">
                     <FilterIcon className={styles.buttonIcon} /><span>Filter</span>
                   </button> : null}
-                </div>
+                </div>}
               </div>
             </div>
 
-            <CaptureRequestStatusList
+            {!historyPage && <CaptureRequestStatusList
               requests={captureRequests}
               title="Fuel slips being captured"
               onRetract={retractCaptureRequest}
-            />
+            />}
 
-            {isSlipsPage ? <section className={styles.fuelSlipTrackingPage} aria-label="Fuel slip tracking">{fuelSlipResults}</section> : (<>
+            {historyPage ? isLoading ? <p role="status">Loading fuel history…</p> : <StorageHistory tanks={storages} tankId={historyTank} chooseTank={chooseHistoryTank}
+              focusId={storageFillId || ''} refresh={()=>void loadLedger({silent:true})}
+              icons={{search:<SearchIcon className={styles.searchIcon}/>,filter:<FilterIcon className={styles.buttonIcon}/>,manage:<SlipManageIcon/>}}
+              metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'}
+              insights={(item,correct) => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle}
+                metric={assets.find(asset => asset.id === item.assetId)?.usageMetric || item.assetUsageMetric}
+                slips={recentFuelSlips} onEdit={openFuelSlipReview} onCorrect={correct} />}
+            /> : isSlipsPage ? <section className={styles.fuelSlipTrackingPage} aria-label="Fuel slip tracking">{fuelSlipResults}</section> : (<>
             {storageFillId && fillAssetId && !scan && !assetScan && !desktop.workspace &&
               <StorageFillReview key={storageFillId + fillAssetId} id={storageFillId} assetId={fillAssetId}
                 tanks={storages.map(tank => tank.id)} onManage={id => {
                   const tank = storages.find(item => item.id === id);
-                  if (tank) { setSelectedStorageId(tank.id); setModalMode('storage-history'); }
+                  if (tank) showHistory(true,tank.id,storageFillId);
                 }} />}
             {!isLoading && !storages.length ? (
               <div className={styles.emptyState}>
@@ -4639,7 +4703,7 @@ export default function FuelClient({
 
         <nav className={styles.mobileQuickActions} aria-label="Fuel quick actions">
           {(
-            <button type="button" className={styles.mobileQuickButton} onClick={isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}>
+            <button type="button" className={styles.mobileQuickButton} disabled={historyPage && isLoading} onClick={historyPage ? () => recordMovement('fuel-batch') : isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}>
               <PlusIcon className={styles.buttonIcon} />
               <span>Add</span>
             </button>
@@ -4667,26 +4731,34 @@ export default function FuelClient({
           onManage={() => openEditStorage(selectedStorage)}
           onAdjust={() => openEditStorage(selectedStorage, 'adjust')}
           onDelivery={scanMenu || scan || assetScan || desktop.workspace || entryUrl ? undefined : () => setModalMode('storage-delivery')}
-          onHistory={scanMenu || scan || assetScan || desktop.workspace || entryUrl ? undefined : () => setModalMode('storage-history')}
+          onHistory={scanMenu || scan || assetScan || desktop.workspace || entryUrl ? undefined : () => showHistory(true,selectedStorage.id)}
           onMissingEntry={() => scan || assetScan || desktop.workspace ? openMissingFuelEntry(selectedStorage) : setModalMode('fuel-batch')}
           onReport={scanMenu ? undefined : () => openStorageReport(selectedStorage)}
         />
       ) : null}
 
-      {(modalMode === 'storage-history' || modalMode === 'storage-delivery') && selectedStorage && !scan && !assetScan && !desktop.workspace && !entryUrl &&
-        <StorageMovements tank={selectedStorage} delivery={modalMode === 'storage-delivery'} focusId={storageFillId || ''}
-          back={() => openManageStorageChoice(selectedStorage)} close={closeModal}
-          refresh={() => void loadLedger({silent:true})}
-          metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'}
-          insights={(item,correct) => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle}
-            metric={assets.find(asset => asset.id === item.assetId)?.usageMetric || item.assetUsageMetric}
-            slips={recentFuelSlips} onEdit={openFuelSlipReview} onCorrect={correct} />}
-        />}
+      {historyPage && modalMode==='choose-history-tank' && <RecordingWizard id="choose-history-tank"
+        title={historyAction==='fuel-batch'?'Record fuel use':'Record delivery'} step="tank" subtitle="Choose a storage tank"
+        progress={null} busy={false} onClose={closeModal} onSubmit={event=>event.preventDefault()}
+        actions={<button type="button" className={styles.secondaryButton} onClick={closeModal}>Back</button>}>
+        <div className={movementStyles.fields}>
+          {storages.map(tank=><button key={tank.id} type="button" className={styles.secondaryButton}
+            onClick={()=>{setSelectedStorageId(tank.id);setModalMode(historyAction);}}>
+            {tank.name} · {formatLitres(tank.currentLitres)} available
+          </button>)}
+          {!storages.length && <button type="button" className={styles.primaryButton} onClick={openCreateStorage}>Add Storage Tank</button>}
+        </div>
+      </RecordingWizard>}
+
+      {modalMode === 'storage-delivery' && selectedStorage && !scan && !assetScan && !desktop.workspace && !entryUrl &&
+        <StorageMovements tank={selectedStorage} back={historyPage ? backToTankPicker : () => openManageStorageChoice(selectedStorage)}
+          close={closeModal} refresh={() => void loadLedger({silent:true})}
+          metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'} />}
 
       {modalMode === 'fuel-batch' && selectedStorage && (
         <FuelBatch draftScope={draftScope} storage={selectedStorage} history={recentEvents} assets={includedFuelAssets}
           onSingle={() => openMissingFuelEntry(selectedStorage)}
-          onBack={() => setModalMode('manage-storage-choice')} onClose={closeModal}
+          onBack={historyPage ? backToTankPicker : () => setModalMode('manage-storage-choice')} onClose={closeModal}
           onSaved={count => {
             closeModal();
             setNotice({tone:'success', message: count + ' fuel entries saved.'});
@@ -4711,7 +4783,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
-          onDone={assetScan?.saved ?? (scan ? exitFuelFlow : dismissModal)}
+          onDone={assetScan?.saved ?? (scan || historyPage ? exitFuelFlow : dismissModal)}
           onLedgerUpdated={applyLedgerData}
           onReconcile={() => openReconcileBalance(selectedStorage)}
         />
@@ -4725,7 +4797,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
-          onDone={scan ? exitFuelFlow : dismissModal}
+          onDone={scan || historyPage ? exitFuelFlow : dismissModal}
           onLedgerUpdated={(data: MissingFuelLedgerPayload) => {
             applyLedgerData(data);
             setNotice({ tone: 'success', message: 'Tank balance reconciled.' });

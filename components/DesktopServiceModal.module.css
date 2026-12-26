@@ -812,3 +812,48 @@
   :global(:where(html:not(:has([data-website-canvas])))) .modal[data-work-selection] .header,
   :global(:where(html:not(:has([data-website-canvas])))) .modal[data-work-selection] .footer { padding-block: .75rem; }
 }
+
+.workRow:has(.checkResult) .workRowMain, .workRow .checkResult {
+  background:var(--app-success-soft,#eaf7ed);
+}
+.workRow:has(.checkResult[data-problem]) .workRowMain, .checkResult[data-problem] {
+  background:var(--app-danger-soft,#fff1f3);
+}
+.workRow .workActions button[data-action="edit"], .workRow .partsAction {
+  border-color:transparent;
+  background:transparent;
+}
+.checkResult button[aria-pressed=true]::before {content:'✓ '; }
+.checkResult button:not([aria-pressed=true]) {background:var(--app-surface,#fff)}
+.findingFields {display:grid;gap:1rem;flex:1 0 100%;min-width:0;}
+.findingFields > label {display:flex;flex-direction:column;gap:.4rem;}
+.findingFields textarea, .photos > span:last-child {
+  flex:1;
+  margin:0;
+  background:var(--app-surface,#fff);
+  min-height:5.5rem;
+  resize:vertical;
+}
+.photos > span:first-child, .photos strong, .thumbnails {display:flex;gap:.6rem;align-items:center;}
+.photos > span:first-child {justify-content:space-between}
+.photos > span:last-child {
+  position:relative;
+  display:grid;
+  place-items:center;
+  align-content:center;
+  gap:.2rem;
+  border:1px dashed currentColor;
+  border-radius:.7rem;
+}
+.photos input[type=file] {position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;margin:0}
+.photos > span:focus-within {outline:2px solid currentColor}
+.photos small {font-weight:550}
+.thumbnails {grid-column:1/-1;flex-wrap:wrap}
+.thumbnails:empty {display:none}
+.thumbnails img {display:block;width:6rem;height:4rem;object-fit:cover;margin:auto}
+.workRow .checkResult {padding-left:3.2rem}
+.findingFields:has(.photos) {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+@media(max-width:739px){
+  :global(:where(html:not(:has([data-website-canvas])))) .workRow .checkResult {padding-left:1rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .findingFields:has(.photos) {grid-template-columns:minmax(0,1fr)}
+}

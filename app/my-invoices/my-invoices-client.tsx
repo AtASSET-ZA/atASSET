@@ -1,6 +1,5 @@
 'use client';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
-import dialogStyles from '../../components/AccountDialog.module.css';
 import { duplicateCost, ledgerTotal, readingConflict } from './ledger-checks';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import PricingVatToggle from '../../components/PricingVatToggle';
@@ -326,7 +325,7 @@ type InvoiceDraft = {
   invoiceDocumentId: string | null;
 };
 
-type ReviewSection = 'invoice' | 'amounts' | 'work' | 'attachment';
+type ReviewSection = 'usage' | 'invoice' | 'amounts' | 'work' | 'attachment';
 type ReviewEdit = {
   section: ReviewSection;
   draft: InvoiceDraft;
@@ -361,7 +360,29 @@ type Notice = {
 };
 
 type CommitmentFrequency = 'monthly' | 'quarterly' | 'six_monthly' | 'annual';
-type ManualCostWizardStep = 1 | 2 | 3 | 4;
+type ManualCostWizardStep = 'details' | 'usage' | 'work' | 'attachment' | 'confirm';
+
+function manualCostSteps(includeUsage: boolean, manualOnly: boolean) {
+  const steps: ManualCostWizardStep[] = ['details'];
+  if (includeUsage) steps.push('usage');
+  steps.push('work');
+  if (!manualOnly) steps.push('attachment');
+  steps.push('confirm');
+  return steps;
+}
+
+function usageAtCost(category: string) {
+  switch (category) {
+    case 'service': return 'Usage at service';
+    case 'repair': return 'Usage at repair';
+    case 'tyres': return 'Usage at tyre or track change';
+    case 'fuel': return 'Usage at refuelling or charging';
+    case 'licence': return 'Usage at licensing';
+    case 'rental': return 'Usage at rental';
+    case 'transport': return 'Usage at transport or recovery';
+    default: return 'Usage at invoice date';
+  }
+}
 type RecurringWizardStep = 1 | 3 | 4 | 5 | 6;
 
 type RecurringCommitmentDraft = {
@@ -1150,7 +1171,7 @@ export default function MyInvoicesClient({
 
   const [dealerDefaults, setDealerDefaults] = useState<DealerDefaults>(initialDealerDefaults);
   const [draft, setDraft] = useState<InvoiceDraft>(buildEmptyDraft('manual', initialDealerDefaults.supplierName));
-  const [manualCostWizardStep, setManualCostWizardStep] = useState<ManualCostWizardStep>(1);
+  const [manualCostWizardStep, setManualCostWizardStep] = useState<ManualCostWizardStep>('details');
   const [reviewEdit, setReviewEdit] = useState<ReviewEdit | null>(null);
   const [reviewAssetId, setReviewAssetId] = useState('');
   const [manualCostWizardError, setManualCostWizardError] = useState('');
@@ -1716,6 +1737,11 @@ export default function MyInvoicesClient({
   const manualCostWizardOpen = flow === 'manual-form';
   const assetMetric = selectedAsset?.usageMetric ?? 'none';
   const historicalReading = draft.usageReading && draft.usageMetric !== assetMetric;
+  const usageStep = manualCostWizardOpen && manualCostWizardStep === 'usage';
+  const hasUsage = assetMetric !== 'none' || Boolean(historicalReading);
+  const usageTitle = usageAtCost(selectedCategory);
+  const manualSteps = manualCostSteps(hasUsage || usageStep, manualOnly);
+  const manualIndex = manualSteps.indexOf(manualCostWizardStep);
   const recurringOpen = flow === 'recurring';
   const recurringSteps = assetLockedForFlow && recurringWizardStep !== 1 ? [3, 4, 5, 6] : [1, 3, 4, 5, 6];
   const recurringErrors: Record<string, string> = {};
@@ -1733,7 +1759,7 @@ export default function MyInvoicesClient({
   const flowTitle = editingAssetChoice ? 'Choose asset' : businessPickerOpen
     ? 'Choose client business'
     : flow === 'asset-first' ? 'Choose client asset' : flow === 'asset-automatic' ? 'Choose asset for uploaded cost' : 'Choose asset for manual cost';
-  const manualCostReviewOpen = manualCostWizardOpen && manualCostWizardStep === 4;
+  const manualCostReviewOpen = manualCostWizardOpen && manualCostWizardStep === 'confirm';
   // A filtered view can omit both duplicate invoices and neighbouring readings.
   // Keep this lookup separate from the visible ledger and its totals.
   const [history, setHistory] = useState<InvoicesResponse | null>(null);
@@ -1780,7 +1806,7 @@ export default function MyInvoicesClient({
       Possible duplicate. The same supplier, invoice number and total already appear on {duplicate.assetTitle}
       {duplicate.invoiceDate ? ' (' + formatDate(duplicate.invoiceDate) + ')' : ''}.
     </div>}
-    {usageWarning && <div className={costReviewStyles.warning} role="status">{usageWarning}</div>}
+    {(!manualCostWizardOpen || manualCostReviewOpen) && usageWarning && <div className={costReviewStyles.warning} role="status">{usageWarning}</div>}
   </>;
   // A newly uploaded file after a failed save is still scoped to the original asset.
   const hasPendingUpload = Boolean(manualCostReviewOpen && draft.invoiceDocumentId && !manualAttachment &&
@@ -1789,13 +1815,13 @@ export default function MyInvoicesClient({
     && (!assetLockedForFlow || dealerMode) && (!dealerMode || Boolean(pickerBusiness));
   const pastExpense = quickLaunchActive && quickLaunchReturnTo.startsWith('/disposed-assets') && selectedAssetId === initialAssetId;
   const formTitle = reviewEdit ? {
-    invoice: 'Edit invoice details', amounts: 'Edit cost summary', work: 'Edit work details', attachment: 'Edit attachment',
+    usage: usageTitle + ' · Optional', invoice: 'Edit invoice details', amounts: 'Edit cost summary', work: 'Edit work details', attachment: 'Edit attachment',
   }[reviewEdit.section] : manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
     : pastExpense ? 'Add past expense' : 'Enter cost manually';
-  const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 1);
+  const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 'details');
   const identityVisible = invoiceFieldsVisible && reviewEdit?.section !== 'amounts';
   const amountsVisible = invoiceFieldsVisible && reviewEdit?.section !== 'invoice';
-  const categoryVisible = flow === 'review' || (manualCostWizardOpen && (manualCostWizardStep === 2 || reviewEdit?.section === 'invoice'));
+  const categoryVisible = flow === 'review' || (manualCostWizardOpen && (manualCostWizardStep === 'work' || reviewEdit?.section === 'invoice'));
   const invoiceDateError = identityVisible && !draft.invoiceDate
     ? invoiceDateTyped ? 'Enter a valid invoice date as DD/MM/YYYY.' : 'Enter the invoice date.' : '';
   const costGuide = useFuelGuidance({
@@ -1809,7 +1835,7 @@ export default function MyInvoicesClient({
   const { className: categoryCue, ...categoryControl } = costGuide.field('category', categoryStyles.card);
   const { className: totalCue, ...totalControl } = costGuide.field('totalIncVat', fuelStyles.invoiceCurrencyInput);
   const costStep = flow === 'upload' ? captureUploadPage
-    : flow === 'review' ? 'edit' : ['details', 'work', 'attachment', 'confirm'][manualCostWizardStep - 1];
+    : flow === 'review' ? 'edit' : manualCostWizardStep;
   const costUploadOpen = flow === 'upload' && !captureAllowance.blocked;
   const costAction = (isSaving || isExtracting || manualCostWizardError) ? '' : costGuide.action;
   const hasInvoiceSearch = invoiceSearch.trim().length > 0;
@@ -2662,7 +2688,7 @@ export default function MyInvoicesClient({
     setUploadedDocument(null);
     setRawTextPreview('');
     setExtractionWarnings([]);
-    setManualCostWizardStep(1);
+    setManualCostWizardStep('details');
     setManualCostWizardError('');
     setAssetLockedForFlow(false);
     setDraft(buildEmptyDraft('manual', dealerMode ? dealerDefaults.supplierName : ''));
@@ -2700,7 +2726,7 @@ export default function MyInvoicesClient({
     setUploadedDocument(null);
     setRawTextPreview('');
     setExtractionWarnings([]);
-    setManualCostWizardStep(1);
+    setManualCostWizardStep('details');
     setManualCostWizardError('');
     setAssetLockedForFlow(Boolean(normalizedAssetId));
     setDraft(buildEmptyDraft('manual', dealerMode ? dealerDefaults.supplierName : ''));
@@ -2740,7 +2766,7 @@ export default function MyInvoicesClient({
     setEditingInvoiceId(null);
     setCaptureUploadError('');
     setExtractionWarnings([]);
-    setManualCostWizardStep(1);
+    setManualCostWizardStep('details');
     setManualCostWizardError('');
     const saved = sourceDraftsRef.current[source];
     const nextDraft = saved && saved.assetId === presetAssetId
@@ -2926,7 +2952,7 @@ export default function MyInvoicesClient({
     if (isSaving || !manualCostReviewOpen || (manualOnly && section === 'attachment')) return;
     setManualCostWizardError('');
     setReviewEdit({ section, draft, category: selectedCategory, attachment: manualAttachment, document: uploadedDocument });
-    setManualCostWizardStep(section === 'attachment' ? 3 : section === 'work' ? 2 : 1);
+    setManualCostWizardStep(section === 'invoice' || section === 'amounts' ? 'details' : section);
   }
 
   function returnToReview(cancel: boolean) {
@@ -2939,7 +2965,7 @@ export default function MyInvoicesClient({
     }
     setManualCostWizardError('');
     setReviewEdit(null);
-    setManualCostWizardStep(4);
+    setManualCostWizardStep('confirm');
   }
 
   function chooseReviewAsset() {
@@ -2979,23 +3005,15 @@ export default function MyInvoicesClient({
       if (costGuide.validate()) returnToReview(false);
       return;
     }
-    if (manualCostWizardStep === 1) {
-      if (!costGuide.validate()) return;
-      setManualCostWizardStep(2);
-      return;
-    }
-    if (manualCostWizardStep === 2) {
-      if (!costGuide.validate()) return;
-      if (manualOnly) setManualCostWizardStep(4);
-      else setManualCostWizardStep(3);
-      return;
-    }
-    if (manualCostWizardStep === 3) setManualCostWizardStep(4);
+    if (!costGuide.validate()) return;
+    const next = manualSteps[manualIndex + 1];
+    if (next) setManualCostWizardStep(next);
   }
 
   function goBackManualCostWizard() {
     setManualCostWizardError('');
-    setManualCostWizardStep((current) => (current === 4 ? (manualOnly ? 2 : 3) : current === 3 ? 2 : 1));
+    const previous = manualSteps[manualIndex - 1];
+    if (previous) setManualCostWizardStep(previous);
   }
 
   function leaveManualCostWizard() {
@@ -3012,7 +3030,7 @@ export default function MyInvoicesClient({
     setSelectedAssetId(assetId);
     setPickerSearch('');
     setAssetLockedForFlow(false);
-    setManualCostWizardStep(1);
+    setManualCostWizardStep('details');
     setManualCostWizardError('');
 
     if (flow === 'asset-first') {
@@ -3189,7 +3207,7 @@ export default function MyInvoicesClient({
     event.preventDefault();
 
     if (manualCostWizardOpen) {
-      if (manualCostWizardStep < 4) continueManualCostWizard();
+      if (manualCostWizardStep !== 'confirm') continueManualCostWizard();
       return;
     }
 
@@ -3197,7 +3215,7 @@ export default function MyInvoicesClient({
   }
 
   async function saveInvoiceDraft() {
-    if (flow === 'manual-form' && manualCostWizardStep !== 4) {
+    if (flow === 'manual-form' && manualCostWizardStep !== 'confirm') {
       setManualCostWizardError('Review the cost record before saving.');
       return;
     }
@@ -3210,7 +3228,7 @@ export default function MyInvoicesClient({
     if (flow === 'manual-form') {
       const validationError = invoiceTotalError();
       if (validationError) {
-        setManualCostWizardStep(1);
+        setManualCostWizardStep('details');
         setManualCostWizardError(validationError);
         return;
       }
@@ -3326,7 +3344,7 @@ export default function MyInvoicesClient({
     setUploadedDocument(invoice.document);
     setRawTextPreview((invoice.document?.rawExtractedText ?? '').slice(0, 3000));
     setExtractionWarnings(invoice.document?.extractionWarnings ?? []);
-    setManualCostWizardStep(1);
+    setManualCostWizardStep('details');
     setManualCostWizardError('');
     setSelectedCategory(invoice.costCategory ?? '');
     setDraft(draftFromInvoice(invoice, asset));
@@ -5003,12 +5021,10 @@ export default function MyInvoicesClient({
           subtitle={manualCostReviewOpen ? 'Check the details before saving.' : `${selectedAsset?.title ?? 'Selected asset'} · ${categorySummary([selectedCategory])}`}
           step={costStep}
           progress={manualCostWizardOpen
-            ? manualOnly
-              ? <RecordingProgress index={reviewEdit || manualCostReviewOpen ? 2 : manualCostWizardStep - 1} count={3} />
-              : <RecordingProgress index={reviewEdit ? 3 : manualCostWizardStep - 1} count={4} />
+            ? <RecordingProgress index={reviewEdit ? manualSteps.length - 1 : manualIndex} count={manualSteps.length} />
             : <small className={`${fuelStyles.recordingProgress} ${costReviewStyles.source}`}>{captureMethodLabel(draft.source)}</small>}
-          question={reviewEdit ? undefined : !manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 1 ? 'Add the invoice details'
-            : manualCostWizardStep === 2 ? 'Describe the work' : manualCostWizardStep === 3 ? 'Invoice or receipt · Optional' : undefined}
+          question={reviewEdit ? undefined : !manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 'details' ? 'Add the invoice details'
+            : usageStep ? usageTitle + ' · Optional' : manualCostWizardStep === 'work' ? 'Describe the work' : manualCostWizardStep === 'attachment' ? 'Invoice or receipt · Optional' : undefined}
           busy={isSaving}
           onClose={finishModal}
           onSubmit={handleInvoiceFormSubmit}
@@ -5017,12 +5033,13 @@ export default function MyInvoicesClient({
               onClick={() => {
                 if (reviewEdit) returnToReview(true);
                 else if (!manualCostWizardOpen) finishModal();
-                else if (manualCostWizardStep === 1) leaveManualCostWizard();
+                else if (manualCostWizardStep === 'details') leaveManualCostWizard();
                 else goBackManualCostWizard();
               }} disabled={isSaving}>{reviewEdit ? 'Cancel' : 'Back'}</button>
-            {manualCostWizardOpen && manualCostWizardStep < 4 ? (
+            {manualCostWizardOpen && manualCostWizardStep !== 'confirm' ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
-                {reviewEdit ? 'Done' : manualCostWizardStep === 3 && !manualAttachment && !draft.invoiceDocumentId ? 'Skip for now' : 'Next'}
+                {reviewEdit ? 'Done' : (usageStep && !draft.usageReading.trim()) ||
+                  (manualCostWizardStep === 'attachment' && !manualAttachment && !draft.invoiceDocumentId) ? 'Skip for now' : 'Next'}
               </button>
             ) : manualCostWizardOpen ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={() => void saveInvoiceDraft()} disabled={isSaving}>
@@ -5108,22 +5125,6 @@ export default function MyInvoicesClient({
                     {costGuide.hint('totalIncVat')}
                   </label>
                 </>}
-                {identityVisible && historicalReading ? (
-                  <div>
-                    <strong>Recorded {usageLabels[draft.usageMetric].toLowerCase()} · {draft.usageReading}</strong>
-                    <button type="button" className={costReviewStyles.edit}
-                      onClick={() => setDraft(current => ({ ...current, usageMetric: assetMetric, usageReading: '' }))}>
-                      {assetMetric === 'none' ? 'Remove reading' : 'Replace reading'}
-                    </button>
-                  </div>
-                ) : identityVisible && assetMetric !== 'none' ? (
-                  <label>
-                    <span className={fuelStyles.fuelEntryLabel}>{usageLabels[assetMetric]}</span>
-                    <input type="text" inputMode="numeric" {...costGuide.field('usageReading')} value={draft.usageReading}
-                      onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
-                      placeholder="Optional" />
-                  </label>
-                ) : null}
               </div>
               {costWarnings}
               {amountsVisible && discrepancy !== null && (
@@ -5138,7 +5139,31 @@ export default function MyInvoicesClient({
             </section>
           ) : null}
 
-          {!manualCostWizardOpen || manualCostWizardStep === 2 ? (
+          {usageStep || (flow === 'review' && hasUsage) ? (
+            <section className={fuelStyles.invoiceFormCard}>
+              <div className={`${fuelStyles.formGrid} ${costReviewStyles.usageField}`}>
+                {historicalReading ? (
+                  <div>
+                    <strong>Recorded {usageLabels[draft.usageMetric].toLowerCase()} · {draft.usageReading}</strong>
+                    <button type="button" className={costReviewStyles.edit}
+                      onClick={() => setDraft(current => ({ ...current, usageMetric: assetMetric, usageReading: '' }))}>
+                      {assetMetric === 'none' ? 'Remove reading' : 'Replace reading'}
+                    </button>
+                  </div>
+                ) : assetMetric !== 'none' ? (
+                  <label>
+                    <span className={fuelStyles.fuelEntryLabel}>{usageLabels[assetMetric]}</span>
+                    <input type="text" inputMode="numeric" {...costGuide.field('usageReading')} value={draft.usageReading}
+                      onChange={(event) => setDraftField('usageReading', formatInvoiceUsageInput(event.target.value))}
+                      placeholder="Optional" />
+                  </label>
+                ) : <span>Reading removed.</span>}
+              </div>
+              {usageStep && usageWarning && <div className={costReviewStyles.warning} role="status">{usageWarning}</div>}
+            </section>
+          ) : null}
+
+          {!manualCostWizardOpen || manualCostWizardStep === 'work' ? (
             <>
               {costCategoryControl}
               <div className={`${fuelStyles.formGrid} ${costReviewStyles.workGrid}`}>
@@ -5175,7 +5200,7 @@ export default function MyInvoicesClient({
             </>
           ) : null}
 
-          {!manualOnly && draft.source === 'manual' && (!manualCostWizardOpen || manualCostWizardStep === 3) ? (
+          {!manualOnly && draft.source === 'manual' && (!manualCostWizardOpen || manualCostWizardStep === 'attachment') ? (
             <ManualCostAttachment
               fileName={manualAttachment?.name ?? (uploadedDocument?.id === draft.invoiceDocumentId ? uploadedDocument?.fileName : null)}
               disabled={isSaving}
@@ -5184,7 +5209,7 @@ export default function MyInvoicesClient({
             />
           ) : null}
 
-          {manualCostWizardOpen && manualCostWizardStep === 4 ? (
+          {manualCostWizardOpen && manualCostWizardStep === 'confirm' ? (
             <div className={costReviewStyles.stack}>
               <div className={costReviewStyles.asset}>
                 <strong><span className={costReviewStyles.visuallyHidden}>Asset</span>{selectedAsset?.title ?? 'Selected asset'}</strong>
@@ -5206,8 +5231,13 @@ export default function MyInvoicesClient({
                     {draft.invoiceNumber.trim() && <div><dt>Invoice number</dt><dd>{draft.invoiceNumber.trim()}</dd></div>}
                     <div><dt>Invoice date</dt><dd>{formatDate(draft.invoiceDate)}</dd></div>
                     <div><dt>Cost category</dt><dd>{categorySummary([selectedCategory])}</dd></div>
-                    {draft.usageMetric !== 'none' && draft.usageReading.trim() && (
-                      <div><dt>Usage</dt><dd>{usageLabels[draft.usageMetric]} · {draft.usageReading}</dd></div>
+                    {hasUsage && (
+                      <div>
+                        <dt>{usageTitle}</dt>
+                        <dd>{draft.usageReading.trim() ? usageLabels[draft.usageMetric] + ' · ' + draft.usageReading : 'Not entered'}
+                          {reviewEditButton('usage', 'Edit usage')}
+                        </dd>
+                      </div>
                     )}
                   </dl>
                 </section>
@@ -5394,10 +5424,10 @@ export default function MyInvoicesClient({
       ) : null}
 
       {confirmDiscard && (
-        <LeadActionDialog title="Discard unsaved changes?" assetTitle="Your changes to this cost haven’t been saved."
+        <LeadActionDialog title="Discard changes?" assetTitle="You’ll lose your unsaved changes to this cost."
           compactConfirmation closeLabel="Close and keep editing" className={costCardStyles.discardPrompt}
           onClose={() => setConfirmDiscard(false)} footer={<>
-            <button type="button" className={dialogStyles.discard} onClick={resetCostFlow}>Discard changes</button>
+            <button type="button" className={costCardStyles.discardChanges} onClick={resetCostFlow}>Discard changes</button>
             <button type="button" autoFocus className={styles.primaryButton} onClick={() => setConfirmDiscard(false)}>Keep editing</button>
           </>}>{null}</LeadActionDialog>
       )}

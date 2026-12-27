@@ -1,4 +1,5 @@
 'use client';
+import { transferInstructions } from '../../lib/transfer-instructions';
 
 import { useEffect, useState } from 'react';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
@@ -75,9 +76,7 @@ export default function SendDisposedAsset({eventId, onClose, onChanged}: {
   }
 
   const dealer = selected?.reason === 'traded_in';
-  const instructions = dealer
-    ? 'Open Inventory transfers → Receive an asset in your Dealer or Supplier account.'
-    : 'Open Account → Claim or send an asset → Receive an asset.';
+  const instructions = transferInstructions(dealer ? 'traded_in' : 'sold');
   async function copy() {
     if (!receipt) return;
     try {
@@ -112,8 +111,8 @@ export default function SendDisposedAsset({eventId, onClose, onChanged}: {
           <button type="button" disabled={busy} onClick={()=>setCancelling(false)}>Keep transfer</button>
           <button type="button" disabled={busy} className={styles.danger} onClick={submit}>Confirm cancellation</button>
         </> : <>
-          {selected.offerId && <strong>{transferLabel(selected)} · Code expires {selected.transferExpiry && disposalDayLabel(selected.transferExpiry.slice(0,10))}</strong>}
-          <p>When the {dealer ? 'dealer or supplier' : 'buyer'} claims the asset, it moves to their register with its photos and eligible records. You keep the disposal receipt.</p>
+          {selected.offerId && <strong>{transferLabel(selected)} · Expiry date · {selected.transferExpiry && disposalDayLabel(selected.transferExpiry.slice(0,10))}</strong>}
+          <p>When the {dealer ? 'dealer or supplier' : 'buyer'} claims the asset, it moves to their register with its photos, maintenance history and eligible documents. You keep the disposal receipt. Private invoices, insurance and finance details stay with you.</p>
           {selected.offerId && <p>Replacing the code invalidates the previous one.</p>}
           <button type="button" disabled={busy} className={styles.primary} onClick={submit}>
             {busy ? 'Creating code…' : selected.offerId ? 'Replace code' : 'Create transfer code'}

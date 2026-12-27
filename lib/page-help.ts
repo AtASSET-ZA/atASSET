@@ -206,10 +206,10 @@ export const pageHelp = {
     purpose: "Let useful asset history follow equipment when it changes hands.",
     actions: [
       "Choose Receive an asset and enter the identifier and one-time code from the sender.",
-      "Choose Outgoing to replace a code or cancel a pending transfer.",
+      "Choose Send an asset for a saved sale or trade-in. Use Outgoing assets to replace a code or cancel a transfer.",
       "Check which records can transfer. Private invoices, finance and insurance stay with the source account.",
     ],
-    start: "To send an asset, open it in your asset register and choose Dispose or remove asset. Select Sold or Traded in, then choose who will receive it.",
+    start: "Send during disposal. To send later, open Disposed assets and choose Manage → Send asset.",
   },
   showroom: {
     title: "My Advert Showroom",

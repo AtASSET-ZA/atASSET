@@ -1,4 +1,5 @@
 'use client';
+import { transferInstructions } from '../../lib/transfer-instructions';
 import { amountForOutcome, disposalDateError, disposalDayLabel, removalError } from '../../lib/disposal-rules';
 import { loadRegisterPages, type RegisterPage } from '../../lib/register-pages';
 import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
@@ -12505,9 +12506,7 @@ export default function AssetRegisterClient({
       `atASSET asset transfer: ${assetTransferReceipt.assetTitle}`,
       `${assetTransferReceipt.assetIdentifierLabel}: ${assetTransferReceipt.assetIdentifier}`,
       `Transfer code: ${assetTransferReceipt.transferCode}`,
-      assetTransferReceipt.transferReason === 'traded_in'
-        ? 'Open Dealer or Supplier → Asset Register → Claim asset in atASSET.'
-        : 'Open Account → Claim or send an asset → Receive an asset.',
+      transferInstructions(assetTransferReceipt.transferReason),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(message);
@@ -20608,7 +20607,7 @@ export default function AssetRegisterClient({
               <div className={styles.modalHeaderText}>
                 <h3 id="delete-confirm-title">Record an asset outcome</h3>
                 <p id="delete-confirm-copy">
-                  Record what happened to this asset. For a sale or trade-in, you can also send its record to the buyer, dealer or supplier.
+                  Record what happened to this asset. {transfersBlocked ? 'Sign in directly to send an asset.' : 'For a sale or trade-in, send the asset now or later from Disposed assets.'}
                 </p>
               </div>
               <button
@@ -20881,7 +20880,7 @@ export default function AssetRegisterClient({
               </div>
               <div className={styles.assetSaleTransferNote}>
                 <strong>{assetTransferReceipt.transferReason === 'traded_in' ? 'Dealer or Supplier instructions' : 'Buyer instructions'}</strong>
-                <small>{assetTransferReceipt.transferReason === 'traded_in' ? 'Sign in to the atASSET Dealer or Supplier App, open Asset Register → Claim asset, and enter the identifier with this code.' : 'Sign in to atASSET, open Account → Claim or send an asset → Receive an asset, and enter the identifier with this code.'}</small>
+                <small>{transferInstructions(assetTransferReceipt.transferReason)}</small>
               </div>
               <div className={`${styles.assetSettingsActions} ${styles.assetTransferReceiptActions}`}>
                 <button type="button" className={styles.secondaryButton} onClick={() => void copyAssetTransferDetails()}>Copy details</button>

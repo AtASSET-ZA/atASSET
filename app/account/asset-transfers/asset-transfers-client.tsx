@@ -1,4 +1,5 @@
 'use client';
+import { transferInstructions } from '../../../lib/transfer-instructions';
 import { PageHelpHeading } from '../../../components/PageHelp';
 
 import Link from 'next/link';
@@ -734,9 +735,7 @@ export default function AssetTransfersClient({
       `atASSET asset transfer: ${receipt.assetTitle}`,
       `${receipt.assetIdentifierLabel}: ${receipt.assetIdentifier}`,
       `Transfer code: ${receipt.transferCode}`,
-      receipt.transferReason === 'traded_in'
-        ? 'Open Dealer or Supplier → My Inventory → Claim asset in atASSET.'
-        : 'Open Account → Claim or send an asset → Receive an asset.',
+      transferInstructions(receipt.transferReason),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(message);

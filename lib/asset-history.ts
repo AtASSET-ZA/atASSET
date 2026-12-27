@@ -41,7 +41,64 @@ function claimChanges(claim?: Claim): Record<string,unknown> {
   notes:claim.notes, attachments:claim.files.map(file=>file.name),
  };
 }
+// Only the account's side of the transaction is visible. Never return the raw
+// audit metadata (it can contain the other party's identity and register).
+const disposalEvents = `
+ UNION ALL
+ SELECT a.id,a.owner_user_id,$2::uuid,'details','disposal_audit',a.id::text,a.event_type,
+   NULL::text,CASE WHEN a.event_type='asset_transferred_out' THEN 'Buyer'
+     WHEN a.actor_user_id=a.owner_user_id THEN 'Account holder' ELSE 'Support or staff' END,
+   'Asset register','{}'::jsonb,a.metadata_json,a.created_at,NULL::text,NULL::text
+ FROM access_audit_events a
+ WHERE a.owner_user_id=$1 AND a.entity_type='asset_register_item' AND a.entity_id=($2::uuid)::text
+   AND a.event_type IN ('asset_disposed','asset_disposal_edit','asset_disposal_restore','asset_transferred_in','asset_transferred_out')`;
+
+function disposalEntry(row: any): HistoryItem {
+ const data = row.after_data;
+ const method = (value:string) => ({
+   sold:'Sold', traded_in:'Traded in', written_off:'Written off', transferred:'Transferred ownership',
+   stolen:'Stolen', donated:'Donated', scrapped:'Scrapped', other:'Other',
+ }[value] || 'Other');
+ const fields = (reason:string, day:string, amount:number|string|null) => ({
+   disposal_method:method(reason), disposal_date:day?.slice(0,10),
+   disposal_amount_ex_vat:amount == null ? 'Not recorded' : Number(amount),
+ });
+ let action = 'Asset disposed';
+ let before:Record<string,unknown> = {};
+ let after:Record<string,unknown> = {};
+ switch (row.operation) {
+   case 'asset_disposed':
+     action = data.reason==='sold' ? 'Asset sold' : 'Asset disposed';
+     after = fields(data.reason,data.disposalDate,data.disposalAmountExVat);
+     break;
+   case 'asset_disposal_edit':
+     action = 'Disposal details corrected';
+     before = fields(data.previousReason,data.previousDate,data.previousAmount);
+     // Earlier audit records only retained the previous values.
+     if (data.reason) after = fields(data.reason,data.disposalDate,data.disposalAmountExVat);
+     else after = {disposal:'Details updated'};
+     if (data.noteChanged) after.reference = 'Updated';
+     if (data.feedbackChanged) after.feedback = 'Updated';
+     if (data.documentChanged) after.disposal_documents = 'Updated';
+     if (!historyChanges(before,after).length) after.disposal = 'Details saved';
+     break;
+   case 'asset_disposal_restore':
+     action = 'Asset restored to register';
+     before = {status:'Disposed'}; after = {status:'Active'};
+     break;
+   case 'asset_transferred_out':
+     action = 'Transfer completed'; after = {transfer:'Claimed by buyer'};
+     break;
+   case 'asset_transferred_in':
+     action = 'Asset received'; after = {transfer:'Added to register'};
+     break;
+ }
+ return {id:row.id,category:'details',action,actorName:row.actor_name,source:row.source,createdAt:row.created_at,
+   before,after,recordId:row.record_id,recordTable:row.record_table,restorable:false};
+}
+
 export function mapHistoryRow(row:any,owner:boolean,assetId:string):HistoryItem{
+ if (owner && row.record_table==='disposal_audit') return disposalEntry(row);
  const project=(data:Record<string,unknown>)=>row.record_table==='asset_claim_history'
    ? (owner ? claimChanges(data.claim as Claim | undefined) : {}) : clean(data);
  const before=project(row.before_data||{}),after=project(row.after_data||{});
@@ -51,21 +108,24 @@ export function mapHistoryRow(row:any,owner:boolean,assetId:string):HistoryItem{
  return {id:row.id,category:row.category,action:row.semantic_action||`${row.category==='budgets'&&!row.asset_id?'Overall budget':labels[row.record_table]||'Record'} ${operation[row.operation]||'changed'}`,actorName:row.actor_name||'Not recorded',source:row.source==='record'?'Recorded activity':row.source,createdAt:row.created_at,before,after,recordId:row.record_id,recordTable:row.record_table,href:owner&&row.operation!=='DELETE'&&!row.record_removed?historyLink(row.category,assetId,row.record_id,row.record_table):undefined,restorable:owner&&row.record_table==='asset_register_items'&&row.operation==='UPDATE'&&restorableChanges(before,after).length>0};
 }
 export const historyCategories:HistoryCategory[]=['details','values','costs','fuel','budgets','maintenance','documents'];
-export async function listUnifiedAssetHistory(ownerId:string,assetId:string,options:{owner:boolean;recordCorrections?:boolean;actorId?:string;categories?:HistoryCategory[];detailFields?:string[];problems?:boolean;maintenance?:boolean;documents?:boolean;before?:string;category?:string}={owner:true}){
+export async function listUnifiedAssetHistory(ownerId:string,assetId:string,options:{owner:boolean;receiptOnly?:boolean;recordCorrections?:boolean;actorId?:string;categories?:HistoryCategory[];detailFields?:string[];problems?:boolean;maintenance?:boolean;documents?:boolean;before?:string;category?:string}={owner:true}){
  await ensureAssetHistorySchema();await ensureSharedAssetActivity();
  let categories=options.categories||historyCategories;
  if(options.category&&historyCategories.includes(options.category as HistoryCategory))categories=categories.filter(c=>c===options.category);
  let cursor:{date:string;id:string}|null=null;
  if(options.before){try{cursor=JSON.parse(Buffer.from(options.before,'base64url').toString());if(!cursor||!Number.isFinite(Date.parse(cursor.date))||! /^[0-9a-f-]{36}$/i.test(cursor.id))throw Error();}catch{throw Error('Invalid history page.');}}
+ const includeDisposals = options.owner && categories.includes('details') &&
+   (await getDb().query("SELECT to_regclass('public.access_audit_events') IS NOT NULL AS available",[])).rows[0]?.available;
  // Combine old application activity and new transactional audit, using one stable pagination order.
  const rows=(await getDb().query(`WITH events AS (
  SELECT h.id,h.owner_id,h.asset_id,h.category,h.record_table,h.record_id,h.operation,h.actor_id,h.actor_name,h.source,h.before_data,h.after_data||coalesce((SELECT jsonb_build_object('reason',s.after_data->'reason') FROM shared_asset_activity s WHERE s.owner_id=h.owner_id AND s.asset_id=h.asset_id AND s.transaction_id=h.transaction_id AND s.after_data ? 'reason' LIMIT 1),'{}'::jsonb) AS after_data,h.created_at,(SELECT s.action FROM shared_asset_activity s WHERE s.owner_id=h.owner_id AND s.asset_id=h.asset_id AND s.transaction_id=h.transaction_id ORDER BY s.created_at DESC LIMIT 1) AS semantic_action,NULL::text AS legacy_action FROM asset_history_events h
  UNION ALL SELECT id,owner_id,asset_id,CASE WHEN action LIKE 'Value %' THEN 'values' WHEN action ~* 'maintenance|problem' THEN 'maintenance' WHEN action ~* 'document|photo' THEN 'documents' ELSE 'details' END,'shared_asset_activity',id::text,'UPDATE',actor_id,actor_name,'Asset activity',before_data,after_data,created_at,NULL::text AS semantic_action,action FROM shared_asset_activity s WHERE NOT EXISTS(SELECT 1 FROM asset_history_events h WHERE h.owner_id=s.owner_id AND h.asset_id=s.asset_id AND h.transaction_id=s.transaction_id AND h.category=CASE WHEN s.action LIKE 'Value %' THEN 'values' WHEN s.action ~* 'maintenance|problem' THEN 'maintenance' WHEN s.action ~* 'document|photo' THEN 'documents' ELSE 'details' END)
+ ${includeDisposals ? disposalEvents : ''}
  ) SELECT events.*,
  (SELECT c.state FROM asset_history_corrections c WHERE c.owner_id=events.owner_id AND c.asset_id=events.asset_id AND c.record_table=events.record_table AND c.record_id=events.record_id ORDER BY c.created_at DESC,c.id DESC LIMIT 1) AS correction_state,
  (SELECT c.title FROM asset_history_corrections c WHERE c.owner_id=events.owner_id AND c.asset_id=events.asset_id AND c.record_table=events.record_table AND c.record_id=events.record_id ORDER BY c.created_at DESC,c.id DESC LIMIT 1) AS correction_title,
  NOT EXISTS(SELECT 1 FROM asset_history_events newer WHERE newer.owner_id=events.owner_id AND newer.asset_id=events.asset_id AND newer.record_table=events.record_table AND newer.record_id=events.record_id AND (newer.created_at,newer.id)>(events.created_at,events.id)) AS latest_record_event,
- created_at::text AS created_at,EXISTS(SELECT 1 FROM shared_asset_activity v WHERE v.owner_id=events.owner_id AND v.asset_id=events.asset_id AND (v.id::text=events.record_id OR EXISTS(SELECT 1 FROM asset_history_events h WHERE h.id=events.id AND h.transaction_id=v.transaction_id)) AND v.action LIKE 'Value %' AND v.before_data ? 'baseline' AND v.after_data ? 'baseline' AND jsonb_typeof(v.before_data->'amount')='number' AND (v.after_data->>'replacementPrice' IS NULL OR v.before_data->'replacementPrice'=v.after_data->'replacementPrice')) AS value_restorable,EXISTS(SELECT 1 FROM asset_history_events removed WHERE removed.owner_id=events.owner_id AND removed.record_table=events.record_table AND removed.record_id=events.record_id AND removed.operation='DELETE' AND removed.created_at>=events.created_at AND NOT EXISTS(SELECT 1 FROM asset_history_events added WHERE added.owner_id=removed.owner_id AND added.record_table=removed.record_table AND added.record_id=removed.record_id AND added.operation='INSERT' AND added.created_at>removed.created_at)) AS record_removed FROM events WHERE owner_id=$1 AND ($3 OR record_table<>'asset_claim_history') AND (asset_id=$2::uuid OR ($3 AND asset_id IS NULL AND category='budgets')) AND category=ANY($4::text[]) AND ($5::timestamptz IS NULL OR (created_at,id)<($5::timestamptz,$6::uuid)) AND ($3 OR (category NOT IN ('costs','fuel','budgets','values') AND record_table<>'shared_asset_activity') OR actor_id=$7) ORDER BY events.created_at DESC,events.id DESC LIMIT 101`,[ownerId,assetId,options.owner,categories,cursor?.date||null,cursor?.id||null,options.actorId||null])).rows;
+ created_at::text AS created_at,EXISTS(SELECT 1 FROM shared_asset_activity v WHERE v.owner_id=events.owner_id AND v.asset_id=events.asset_id AND (v.id::text=events.record_id OR EXISTS(SELECT 1 FROM asset_history_events h WHERE h.id=events.id AND h.transaction_id=v.transaction_id)) AND v.action LIKE 'Value %' AND v.before_data ? 'baseline' AND v.after_data ? 'baseline' AND jsonb_typeof(v.before_data->'amount')='number' AND (v.after_data->>'replacementPrice' IS NULL OR v.before_data->'replacementPrice'=v.after_data->'replacementPrice')) AS value_restorable,EXISTS(SELECT 1 FROM asset_history_events removed WHERE removed.owner_id=events.owner_id AND removed.record_table=events.record_table AND removed.record_id=events.record_id AND removed.operation='DELETE' AND removed.created_at>=events.created_at AND NOT EXISTS(SELECT 1 FROM asset_history_events added WHERE added.owner_id=removed.owner_id AND added.record_table=removed.record_table AND added.record_id=removed.record_id AND added.operation='INSERT' AND added.created_at>removed.created_at)) AS record_removed FROM events WHERE owner_id=$1 ${options.receiptOnly ? "AND record_table='disposal_audit'" : ''} AND ($3 OR record_table<>'asset_claim_history') AND (asset_id=$2::uuid OR ($3 AND asset_id IS NULL AND category='budgets')) AND category=ANY($4::text[]) AND ($5::timestamptz IS NULL OR (created_at,id)<($5::timestamptz,$6::uuid)) AND ($3 OR (category NOT IN ('costs','fuel','budgets','values') AND record_table<>'shared_asset_activity') OR actor_id=$7) ORDER BY events.created_at DESC,events.id DESC LIMIT 101`,[ownerId,assetId,options.owner,categories,cursor?.date||null,cursor?.id||null,options.actorId||null])).rows;
  const allowed=new Set(options.detailFields||[]);
  const project=(d:Record<string,unknown>,category:HistoryCategory)=>Object.fromEntries(Object.entries(d).filter(([k])=>{
   if(options.owner)return true;

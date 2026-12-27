@@ -28,15 +28,16 @@ const HISTORY_REPORT_SPACING_CSS=`
 .assetHistoryReport + .assetReportFooter{margin-top:20px}
 `;
 
+type HistoryAsset = Pick<AssetRegisterItem,'id'|'title'> & Partial<AssetRegisterItem>;
 type Options=NonNullable<Parameters<typeof listUnifiedAssetHistory>[2]>;
-export function buildAssetHistoryReportHtml(asset:AssetRegisterItem,items:HistoryItem[],options:Options,logoUrl:string,search:string,generatedAt=new Date()){
+export function buildAssetHistoryReportHtml(asset:HistoryAsset,items:HistoryItem[],options:Options,logoUrl:string,search:string,generatedAt=new Date()){
  const usage=resolveAssetUsage(asset);
  const permitted=(key:string)=>options.owner||options.detailFields?.includes(key);
  const details=[permitted('serial_number')&&asset.serialNumber?`Serial / VIN: ${asset.serialNumber}`:'',permitted('year_model')&&asset.yearModel?`Year Model: ${asset.yearModel}`:'',permitted('hours')&&usage.value!=null?`Usage: ${display(usage.value)} ${usage.metric==='percentage'?'%':usage.metric}`:'',permitted('condition')&&asset.condition?`Condition: ${asset.condition}`:''].filter(Boolean).join(' • ');
  return buildAssetSheetReportHtml({logoUrl,generatedAt:generatedAt.toLocaleString('en-ZA',{timeZone:'Africa/Johannesburg'}),assetBadge:'Asset history',heroTitle:asset.title||'Asset',heroMeta:details,valueLabel:'Recorded changes',value:String(items.length),valueNote:'',statusLabel:items[0]?new Date(items[0].createdAt).toLocaleDateString('en-ZA',{timeZone:'Africa/Johannesburg'}):'No activity',facts:[],footerNote:'Recorded asset activity. Original changes and subsequent corrections are retained. Dates and times are shown in South African time (SAST).',activity:{scope:`${options.category?label(options.category):'All activity'}${search?` · Search: ${search}`:''}`,events:items.map(item=>({title:item.action,metadata:`${new Date(item.createdAt).toLocaleString('en-ZA',{timeZone:'Africa/Johannesburg'})} · ${item.actorName} · ${item.source}`,changes:Object.keys({...item.before,...item.after}).map(key=>({label:label(key),before:key in item.before?display(item.before[key],key):'—',after:key in item.after?display(item.after[key],key):'—'}))}))}}).replace('</head>',`<style>${MAINTENANCE_REPORT_FONT_CSS}${HISTORY_REPORT_SPACING_CSS}</style></head>`);
 }
 /** Called only after the normal owner/lead/link history authorization has succeeded. */
-export async function assetHistoryPdfResponse(request:NextRequest,ownerId:string,asset:AssetRegisterItem,options:Options){
+export async function assetHistoryPdfResponse(request:NextRequest,ownerId:string,asset:HistoryAsset,options:Options){
  const items:HistoryItem[]=[];let before:string|undefined;
  const search=(request.nextUrl.searchParams.get('search')||'').trim().slice(0,500);
  // Apply the same visibility rules to every page, never only the loaded browser rows.

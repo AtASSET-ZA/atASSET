@@ -83,7 +83,7 @@ test('saved disposal history stays private, while late historical expenses updat
     './asset-register-uploads':{listInternalAssetRegisterUploadIds:uploads=>uploads},
   });
   const {lifetimeData}=load('lib/disposal-report-db.ts',{'./db':{getDb:()=>pg},
-    './account-documents':{},'./my-invoices':{ensureMyInvoiceTables:async()=>{}}});
+    './account-documents':{ensureAccountDocumentTables:async()=>{}},'./my-invoices':{ensureMyInvoiceTables:async()=>{}}});
   try {
     await pg.exec(`
       CREATE TABLE asset_paperwork_revisions(id serial,owner_id text,asset_id uuid,section text,answers jsonb,recorded_at timestamptz);
@@ -101,6 +101,7 @@ test('saved disposal history stays private, while late historical expenses updat
       CREATE TABLE account_documents(id uuid,user_id text,title text,file_name text,upload_id text,deleted_at date);
       CREATE TABLE account_document_asset_links(asset_id text,document_id uuid);
       INSERT INTO account_documents VALUES(gen_random_uuid(),'owner','Receipt','receipt.pdf','saved',null),(gen_random_uuid(),'buyer','Private','private.pdf','private',null);
+      ALTER TABLE account_documents ADD COLUMN disposal_event_id uuid;
       INSERT INTO account_document_asset_links SELECT '${id}',id FROM account_documents;
       CREATE TABLE asset_lifecycle_events(id uuid,owner_user_id text,asset_register_item_id uuid,event_type text,asset_snapshot_json jsonb,
         amount_ex_vat numeric,created_at date,effective_date date);
@@ -115,7 +116,9 @@ test('saved disposal history stays private, while late historical expenses updat
     assert.deepEqual(history.vault.map(d=>d.title),['Receipt']);
     await pg.query("INSERT INTO asset_lifecycle_events VALUES($1,'owner',$2,'disposed',$3,80000,'2026-02-28','2026-02-28')",
       [event,id,{history,value:150000,idealValueExVat:100000,replacementPriceExVat:250000,meter:{metric:'km',value:1100}}]);
-    await pg.exec(`DELETE FROM asset_paperwork_revisions;
+    await pg.exec(`ALTER TABLE asset_lifecycle_events ADD COLUMN source_document_reference text;
+      INSERT INTO account_documents(id,user_id,disposal_event_id) VALUES(gen_random_uuid(),'owner','${event}');
+      DELETE FROM asset_paperwork_revisions;
       UPDATE asset_maintenance_records SET user_id='buyer';
       INSERT INTO asset_invoices(user_id,asset_register_item_id,invoice_date,cost_category,subtotal_ex_vat) VALUES
         ('owner','${id}','2026-02-14','service',550),('buyer','${id}','2026-02-15','fuel',1000),('owner','${id}','2026-03-01','service',700);`);
@@ -128,7 +131,11 @@ test('saved disposal history stays private, while late historical expenses updat
     assert.equal(row.facts.expenses,0);
     assert.equal(row.facts.maintenance,1);
     assert.equal(row.facts.photos,1);
-    assert.equal(row.facts.documents,1);
+    assert.equal(row.facts.documents,2);
+    assert.equal(row.facts.disposalDocuments,1);
+    history.documents.push({url:'/api/asset-register/uploads/saved'});
+    await pg.query("UPDATE asset_lifecycle_events SET asset_snapshot_json=$2 WHERE id=$1",[event,{history}]);
+    assert.equal((await lifetimeData('owner',[event]))[0].facts.documents,2);
     assert.equal(lifetimeTotals({amount:80000},row).rate,20.55);
     assert.deepEqual(await lifetimeData('buyer',[event]),[]);
   }finally{await pg.close();}

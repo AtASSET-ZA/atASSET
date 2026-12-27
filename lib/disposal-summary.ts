@@ -24,7 +24,7 @@ export type DisposalSummary = {
 };
 
 export function outcomeLabel(reason: string) {
-  if (reason === 'transferred') return 'Transferred';
+  if (reason === 'transferred') return 'Transferred ownership';
   const label = reason.replace(/_/g, ' ');
   return label[0]?.toUpperCase() + label.slice(1);
 }

@@ -53,7 +53,9 @@ test('owner removal is a four-step flow with a deliberate sold transfer choice',
 });
 
 test('desktop Asset Register includes a separate documents step after details', () => {
-  assert.match(desktopClient, /id: 'details'[^\n]*\n\s*\{ id: 'documents'[^\n]*\n\s*\{ id: 'impact'/);
+  assert.match(desktopClient, /id: 'details'[^\n]*\n\s*\{ id: 'documents'[^\n]*\n\s*\{ id: 'information'/);
+  assert.doesNotMatch(desktopClient, /disposalStepId === 'impact'/);
+  assert.match(desktopClient, /Review the outcome[\s\S]*Did atASSET help with this outcome\?/);
   assert.match(desktopClient, /Did atASSET help with this outcome in any way\?/);
   assert.match(desktopClient, /Trade-in allowance/);
   assert.match(desktopClient, /DisposalConfirmation/);

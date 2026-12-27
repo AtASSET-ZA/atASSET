@@ -94,3 +94,27 @@ test('percentage retraction restores metadata readings, preserves price and bloc
  await assert.rejects(run(),/Newer changes/);
  }finally{await pg.close();}
 });
+
+test('disposal history preserves corrections, restores and separate seller and buyer events',async()=>{
+ const {pg,history}=await setup();
+ try {
+  const asset=randomUUID();
+  await pg.exec('CREATE TABLE access_audit_events(id uuid default gen_random_uuid(),owner_user_id text,actor_user_id text,event_type text,entity_type text,entity_id text,metadata_json jsonb,created_at timestamptz default now())');
+  const add=(owner,action,data={})=>pg.query("INSERT INTO access_audit_events(owner_user_id,actor_user_id,event_type,entity_type,entity_id,metadata_json) VALUES($1,'owner',$2,'asset_register_item',$3,$4)",[owner,action,asset,{...data,secret:'private'}]);
+  const sale={reason:'sold',disposalDate:'2026-12-27',disposalAmountExVat:10};
+  await add('owner','asset_disposed',sale);
+  await add('owner','asset_disposal_edit',{...sale,previousDate:sale.disposalDate,previousReason:'sold',previousAmount:'8'});
+  await add('owner','asset_disposal_restore');
+  await add('owner','asset_transferred_out');
+  await add('buyer','asset_transferred_in');
+  const {items}=await history.listUnifiedAssetHistory('owner',asset,{owner:true,receiptOnly:true});
+  assert.deepEqual(items.map(i=>i.action).sort(),['Asset restored to register','Asset sold','Disposal details corrected','Transfer completed']);
+  const edit=items.find(i=>i.action.includes('corrected'));
+  assert.deepEqual(edit.before,{disposal_amount_ex_vat:8});
+  assert.deepEqual(edit.after,{disposal_amount_ex_vat:10});
+  assert.ok(items.every(i=>!i.restorable&&!i.href));
+  assert.ok(!JSON.stringify(items).includes('private'));
+  assert.deepEqual((await history.listUnifiedAssetHistory('buyer',asset)).items.map(i=>i.action),['Asset received']);
+  assert.equal((await history.listUnifiedAssetHistory('owner',asset,{owner:false,actorId:'owner'})).items.length,0);
+ } finally {await pg.close();}
+});

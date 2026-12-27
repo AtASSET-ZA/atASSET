@@ -30,7 +30,7 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
       <div><dt>Method</dt><dd>{method}</dd></div>
       <div><dt>Date</dt><dd>{disposalDayLabel(day)}</dd></div>
       <div><dt>Amount</dt><dd>{disposalAmountLabelWithVat(amount, included)}</dd></div>
-      {documents !== undefined && <div><dt>Documents</dt><dd>{documents}</dd></div>}
+      {documents !== undefined && <div><dt>Disposal documents</dt><dd>{documents}</dd></div>}
       {recipient && <div><dt>Transfer code</dt><dd>{sharing ? 'Yes' : 'No'}</dd></div>}
     </dl>
     {recipient && <button type="button" role="switch" aria-checked={sharing} disabled={disabled}

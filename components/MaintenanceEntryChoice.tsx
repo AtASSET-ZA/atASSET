@@ -35,7 +35,7 @@ type Props = {
   onSource: (source: MaintenanceSource) => void;
 } | {
   step: 'completion';
-  work: 'service' | 'checkup';
+  work: 'service' | 'checkup' | 'repair';
   onQuick: () => void;
   onDetails: () => void;
 } | {
@@ -108,7 +108,7 @@ export default function MaintenanceEntryChoice(props: Props) {
     { tone: 'amber', label: 'Client registers', description: 'Registers managed or shared.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 20a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6l3 3h7v3M3 20l3-9h16l-3 9Z"/></svg>, onClick: () => props.onSource('registers') },
   ] : props.step === 'completion' ? [
     { tone: 'blue', label: 'Quick completion', description: props.work === 'checkup' ? 'Skips individual check results.' : 'Mark as complete.', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg>, onClick: props.onQuick },
-    { tone: 'amber', label: `Record ${props.work} details`, description: props.work === 'service' ? 'Add work, parts and notes.' : 'Add checkup details and notes.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDetails },
+    { tone: 'amber', label: `Record ${props.work} details`, description: props.work !== 'checkup' ? 'Add work, parts and notes.' : 'Add checkup details and notes.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDetails },
   ] : props.step === 'timing' ? [
     { tone: 'green', label: 'Record completed work', description: 'Log a past service, repair or check.', icon: <CostDetailIcon kind="clipboardCheck" />, onClick: props.onDone },
     { tone: 'blue', label: 'Schedule maintenance', description: props.onUpcoming ? 'Plan upcoming work and set reminders.' : 'Scheduling access has not been shared.', icon: <CostDetailIcon kind="calendarPlus" />, onClick: props.onUpcoming },

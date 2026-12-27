@@ -15,7 +15,7 @@ export type OwnerProblem = {
   photoUrls?: string[];
 };
 
-function ReportPhotos({ urls }: { urls: string[] }) {
+export function ReportPhotos({ urls }: { urls: string[] }) {
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState(false);
   const label = 'Photo ' + (index + 1) + ' of ' + urls.length;
@@ -37,8 +37,10 @@ function ReportPhotos({ urls }: { urls: string[] }) {
   </div>;
 }
 
-export default function OwnerProblemDialog({ problem, busy, onClose, onResolve }: {
-  problem: OwnerProblem;
+export default function OwnerProblemDialog({ problem, busy, onClose, onResolve, linked, completedRepair }: {
+  problem: OwnerProblem & {resolved?:boolean};
+  linked?:boolean;
+  completedRepair?:boolean;
   busy: boolean;
   onClose: () => void;
   onResolve: () => Promise<void>;
@@ -59,14 +61,18 @@ export default function OwnerProblemDialog({ problem, busy, onClose, onResolve }
     }
   }
 
-  return <LeadActionDialog title="Reported problem" assetTitle={problem.title} assetSubtitle={metadata}
+  return <LeadActionDialog title={completedRepair && !problem.resolved ? 'Is the problem resolved?' : 'Reported problem'} assetTitle={problem.title} assetSubtitle={metadata}
     className={styles.dialog} closeLabel="Close message" busy={busy} onClose={onClose}
     footer={<>
       {error && <span className={styles.error} role="alert">{error}</span>}
-      <button type="button" className={actions.cancelAction} disabled={busy} onClick={onClose}>Cancel</button>
-      <button type="button" className={actions.primaryAction} disabled={busy} onClick={resolve}>
+      <button type="button" className={actions.cancelAction} disabled={busy} onClick={onClose}>{problem.resolved ? 'Close' : completedRepair ? 'Not yet' : 'Cancel'}</button>
+      {!linked && <button type="button" className={actions.cancelAction} disabled={busy} onClick={() => {
+        const params = new URLSearchParams({ assetId: problem.assetId, problemId: problem.id, action: 'schedule', returnTo: '/asset-register' });
+        window.location.assign('/maintenance?' + params);
+      }}>Schedule repair</button>}
+      {!problem.resolved && <button type="button" className={actions.primaryAction} disabled={busy} onClick={resolve}>
         {busy ? 'Saving…' : 'Mark as resolved'}
-      </button>
+      </button>}
     </>}>
     <p className={styles.note}>{problem.note}</p>
     {problem.photoUrls?.length ? <ReportPhotos urls={problem.photoUrls} /> : null}

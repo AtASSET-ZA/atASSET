@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { requireActivePageAccess } from '../../lib/account-access';
 import { getAccountProfile } from '../../lib/account-profile';
 import { normalizeInternalReturnPath, readSingleSearchParam } from '../../lib/internal-return-path';
+import { getDb } from '../../lib/db';
+import { listIssueNotesForAssets } from '../../lib/asset-issue-notes';
 import MaintenanceClient from './maintenance-client';
 
 export const runtime = 'nodejs';
@@ -13,6 +15,8 @@ type MaintenancePageProps = {
   searchParams?: {
     desktopMembershipId?: string;
     assetId?: string | string[];
+    problemId?: string;
+    savedCost?: string;
     maintenanceId?: string | string[];
     add?: string | string[];
     action?: string | string[];
@@ -40,12 +44,21 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
 
   const initialAssetId = readSingleSearchParam(searchParams?.assetId).slice(0, 120);
   const requestedAction = readSingleSearchParam(searchParams?.action).toLowerCase();
+  const problemId = readSingleSearchParam(searchParams?.problemId);
+  let problem;
+  if (requestedAction === 'schedule' && problemId) {
+    const asset = await getDb().query('SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id::text=$2', [session.user.id, initialAssetId]);
+    if (asset.rowCount) problem = (await listIssueNotesForAssets([initialAssetId])).find(item => item.id === problemId);
+    if (!problem) redirect('/asset-register');
+  }
   const initialOpenAdd = Boolean(initialAssetId)
     && (readSingleSearchParam(searchParams?.add) === '1' || requestedAction === 'add' || requestedAction === 'record' || requestedAction === 'schedule');
   const initialReturnTo = normalizeInternalReturnPath(searchParams?.returnTo);
 
   return (
     <MaintenanceClient
+      savedCost={readSingleSearchParam(searchParams?.savedCost)}
+      initialProblem={problem && {id:problem.id, note:problem.note, photoUrls:problem.photoUrls}}
       initialAssetId={initialAssetId}
       initialMaintenanceId={readSingleSearchParam(searchParams?.maintenanceId).slice(0, 120)}
       initialOpenAdd={initialOpenAdd}

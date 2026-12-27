@@ -611,7 +611,7 @@ export type FuelConsumptionSummary = {
  * The starting fill is excluded; all subsequent partial fills are included.
  * Invalid records break the chain instead of silently understating fuel use.
  */
-type FuelInterval = { startReading: number; endReading: number; metric: 'hours' | 'km'; litres: number; usage: number; cost: number | null; time: number };
+type FuelInterval = { fills: {id:string; litres:number}[]; startReading: number; endReading: number; metric: 'hours' | 'km'; litres: number; usage: number; cost: number | null; time: number };
 type FillCheck = {
   field: 'documentTime' | 'documentDate' | 'review' | 'litres' | 'reading' | 'totalAmount';
   metric: FuelLedgerEvent['assetUsageMetric'];
@@ -627,7 +627,7 @@ type FillDetail = {
   id: string; storageId: string; slipId: string | null; source: string; time: number | null;
   litres: number; reading: number | null; metric: string; level: number | null; outcome: string;
 };
-type FuelTrace = { fills: FillDetail[]; comparisons: Record<string, TimedFill[]>; checks: FillCheck[]; intervals: FuelInterval[]; issues: Set<string>; open: boolean };
+type FuelTrace = { waiting: number; fills: FillDetail[]; comparisons: Record<string, TimedFill[]>; checks: FillCheck[]; intervals: FuelInterval[]; issues: Set<string>; open: boolean };
 
 // Review threshold for distance meters, not a speed limit or a save restriction.
 const maxKmPerHour = 200;
@@ -839,10 +839,10 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
       if (anchor) {
         const usage = currentReading - anchor.reading;
         for (const fill of pending) explain(fill, 'Counted · ' + anchor.reading + ' → ' + currentReading + ' ' + currentMetric);
-        pending.length = 0;
         for (const item of unpriced) flag(item.event, item.time, 'totalAmount', 'Fuel cost excludes intervals with missing or zero amounts.');
         unpriced.length = 0;
-        trace?.intervals.push({startReading: anchor.reading, endReading: currentReading, metric: currentMetric, usage, litres: pendingLitres, cost: pendingCost, time});
+        trace?.intervals.push({fills: pending.map(({id,litres})=>({id,litres})), startReading: anchor.reading, endReading: currentReading, metric: currentMetric, usage, litres: pendingLitres, cost: pendingCost, time});
+        pending.length = 0;
         const total = totals.get(currentMetric) || { metric: currentMetric, litres: 0, usage: 0, intervals: 0, average: 0 };
         total.litres += pendingLitres;
         total.usage += usage;
@@ -859,6 +859,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
   }
   if (trace) {
     trace.open = pendingLitres > 0;
+    trace.waiting = pending.length;
     const reasons = new Map(trace.checks.filter(check => check.field !== 'totalAmount').map(check => [check.id,check.reason]));
     for (const fill of trace.fills) if (fill.outcome.startsWith('Excluded') && reasons.has(fill.id))
       fill.outcome = 'Excluded · ' + reasons.get(fill.id);
@@ -868,7 +869,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
 
 // The same intervals drive both the printed report and the asset details.
 export function fuelAssetInsights(events: FuelLedgerEvent[]) {
-  const trace: FuelTrace = { fills: [], comparisons: {}, checks: [], intervals: [], issues: new Set(), open: false };
+  const trace: FuelTrace = { waiting: 0, fills: [], comparisons: {}, checks: [], intervals: [], issues: new Set(), open: false };
   const totals = calculateFuelConsumption(events, trace);
   if (!totals.length) trace.issues.add('Two full tanks with increasing readings are needed. Mark each full tank as 100%.');
   else if (trace.open) trace.issues.add('Partial fills since the last full tank will count at the next full fill.');
@@ -888,12 +889,14 @@ export function fuelAssetInsights(events: FuelLedgerEvent[]) {
     if (priced.length !== intervals.length) trace.issues.add('Fuel cost excludes intervals with missing or zero amounts.');
     return { ...total, low: change !== null && change <= -30 + 1e-8, cost, priced: priced.length, rate, baseline, change, high: change !== null && change >= 20 - 1e-8,
       compared: previous.length, ended: latest.time,
+      addedLitres: intervals.flatMap(interval => interval.fills.map(fill => fill.litres)),
+      latestFillIds: latest.fills.map(fill => fill.id),
       readings: intervals.map(({startReading, endReading}) => ({startReading, endReading})),
       trend: intervals.slice(-6).map(i => i.litres / i.usage * scale) };
   });
   const review = trace.checks.some(check => check.field !== 'totalAmount') || metrics.some(m => m.low || m.high);
   const status = !metrics.length ? 'Insufficient information' : review ? 'Check entries' : 'Reliable';
-  return {metrics, status, fills:trace.fills, capacity:events.find(e=>e.assetTankLitres != null)?.assetTankLitres ?? null, issues: [...trace.issues], checks: trace.checks, comparisons: trace.comparisons};
+  return {metrics, status, waiting:trace.waiting, fills:trace.fills, capacity:events.find(e=>e.assetTankLitres != null)?.assetTankLitres ?? null, issues: [...trace.issues], checks: trace.checks, comparisons: trace.comparisons};
 }
 
 function fuelConsumptionRows(options: FuelReportOptions): KeyValueRow[] {

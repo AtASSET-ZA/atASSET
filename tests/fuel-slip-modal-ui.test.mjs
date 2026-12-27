@@ -1187,7 +1187,7 @@ test('the consumption explanation shows the recorded readings and the correct ra
     const m = {metric,litres:5,usage:10,average:metric==='km'?50:0.5,cost:null,readings:[{startReading:120,endReading:130}]};
     const html = renderToStaticMarkup(React.createElement(context.ConsumptionHelp,{data:{metrics:[m]},metric}));
     assert.match(html,/120 → 130/);
-    assert.match(html,metric==='km'?/10 km × 100 ≈ 50,00 L\/100 km/:/10 hours ≈ 0,50 L\/hour/);
+    assert.match(html,metric==='km'?/10 km × 100 = 50,00 L\/100 km/:/10 hours = 0,50 L\/hour/);
     assert.match(html,/missing or zero/);
     assert.doesNotMatch(html,/<details open/);
   }
@@ -1213,4 +1213,39 @@ test('fuel use edits preload the original issue and preview only the change to s
   assert.equal(context.editBalance(row,60,row.tankBalanceTreatment),7000);
   assert.equal(context.editBalance(row,60,'already_reflected'),7060);
   assert.equal(context.editBalance({...row,anchored:true},65,row.tankBalanceTreatment),7000);
+});
+
+test('fuel consumption shows the calculation without a fill browser and offers review only for actionable entries', () => {
+  const source = read('app/fuel/FuelAssetInsights.tsx');
+  const context = {React, styles:{}, useState:React.useState, useRef:React.useRef, useEffect:React.useEffect};
+  vm.runInNewContext(ts.transpileModule(sliceBetween(source,'const number =','export function FuelAssetInsights').replace('export type','type'), {
+    compilerOptions:{target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React},
+  }).outputText,context);
+  const hours = {metric:'hours',litres:2,usage:2,average:1,addedLitres:[1,1],cost:20,priced:2,intervals:2,
+    readings:[{startReading:5011,endReading:5012},{startReading:5012,endReading:5013}]};
+  const render = data => renderToStaticMarkup(React.createElement(context.ReviewFills,{
+    assetId:'test',metric:'hours',slips:[{id:'s',assetId:'test',recordStatus:'active'}],
+    data:{checks:[],fills:[],metrics:[hours],...data},
+  })).replaceAll('\u00a0',' ');
+  const normal = render({});
+  assert.match(normal,/5 011 → 5 013 hours/);
+  assert.match(normal,/1 L \+ 1 L = 2 L/);
+  assert.match(normal,/2 L ÷ 2 hours = 1,00 L\/hour/);
+  assert.doesNotMatch(normal,/Review entries|Fill history|View .*fills|Reliable|capacity|<details open/);
+  const waiting = render({waiting:2});
+  assert.match(waiting,/2 partial refuels awaiting/);
+  assert.doesNotMatch(waiting,/Review entries/);
+  const empty = render({metrics:[]});
+  assert.match(empty,/Record two full tanks/);
+  assert.doesNotMatch(empty,/Review entries/);
+  assert.match(render({checks:[{field:'reading',reason:'Record kilometres'}]}),/Review entries/);
+  assert.match(render({checks:[{field:'totalAmount',slipId:'s'}]}),/Review entries/);
+  assert.doesNotMatch(render({checks:[{field:'totalAmount',slipId:null}]}),/Review entries/);
+  assert.match(render({metrics:[{...hours,low:true,latestFillIds:['a']}],fills:[{id:'a',litres:1}]}),/Review entries/);
+  const gaps = render({metrics:[{...hours,metric:'km',usage:300,average:2/3,
+    readings:[{startReading:100,endReading:200},{startReading:400,endReading:600}]}]});
+  assert.match(gaps,/100 → 200 km/);
+  assert.match(gaps,/400 → 600 km/);
+  assert.doesNotMatch(gaps,/100 → 600/);
+  assert.match(gaps,/300 km × 100 ≈ 0,67 L\/100 km/);
 });

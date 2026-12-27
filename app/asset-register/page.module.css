@@ -21816,6 +21816,9 @@ button.documentOpenLink {
 }
 
 .assetSummaryViewport {
+  /* Leave the 4px inset scroll cue clear of the cards without moving the next row. */
+  padding-bottom: 8px;
+  margin-bottom: -8px;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -21827,6 +21830,10 @@ button.documentOpenLink {
   scrollbar-width: none;
   -ms-overflow-style: none;
   border-radius: 1.45rem;
+}
+
+.assetSummaryViewport[data-scroll-cue] .heroRegisterTile .heroVatFooter [role="switch"] > span[aria-hidden="true"] {
+  box-shadow: 0 0 0 3px var(--scroll-cue);
 }
 
 .assetSummaryViewport::-webkit-scrollbar {
@@ -26541,15 +26548,6 @@ button.documentOpenLink {
   font-weight: 800;
 }
 
-.assetInsuranceClassificationIntro p {
-  font-weight: 650;
-  margin: 0;
-  max-width: 60rem;
-  color: var(--app-text, #29483e);
-  font-size: 0.84rem;
-  line-height: 1.45;
-}
-
 .assetInsuranceClassificationGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -26675,6 +26673,7 @@ button.documentOpenLink {
   min-width: 0 !important;
 }
 
+.assetFormModal .assetInsuranceClassificationCard .assetInsuranceClassificationGrid > :is(div, label) > span:first-child,
 .assetFormModal .field > span,
 .assetFormModal .customSelectField > span {
   color: var(--app-info, #253746) !important;

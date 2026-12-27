@@ -749,7 +749,7 @@ async function click(page, text) {
         await checkProgress(page, index, sections.slice(0, index).map((_, i) => i));
         assert.equal(Boolean(await page.$(classification)), section === 'identity', 'Classification on ' + section);
         if (section === 'classification' && width === 1920) {
-          await page.click('[data-details-section="classification"] button[aria-label^="How is it used?"]');
+          await page.click('[data-details-section="classification"] button[aria-label^="How is the asset used?"]');
           await page.waitForSelector('button[aria-pressed][title="Business"]', {visible:true});
           await page.keyboard.press('Escape');
           await page.waitForSelector('button[aria-pressed][title="Business"]', {hidden:true});
@@ -759,7 +759,7 @@ async function click(page, text) {
           const buttons = await page.$$eval(fields + ' button', nodes => nodes.map(node => node.getAttribute('aria-label')));
           assert.equal(buttons.length, 3, 'Only the property type, use and interest choices are shown');
           assert.ok(buttons.some(label => label?.startsWith('What kind of property')));
-          assert.ok(buttons.some(label => label?.startsWith('How is it used')));
+          assert.ok(buttons.some(label => label?.startsWith('How is the asset used')));
           assert.ok(buttons.some(label => label?.startsWith('What is your interest')));
         }
         if(section === 'condition' && kind === 'property') {

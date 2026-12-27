@@ -18,7 +18,7 @@ export const OWNER_TEAM_PERMISSIONS = [
     { key: 'viewFuelStorage', label: 'View fuel tanks', detail: 'Assigned tanks and their stock levels. Tank access is separate from asset access.' },
     { key: 'addFuel', label: 'Add fuel entries', detail: 'Record fuel slips for accessible assets and stock movements for permitted tanks.' },
     { key: 'editFuel', label: 'Correct fuel entries', detail: 'Correct existing fuel slips within this person’s access.' },
-    { key: 'voidFuel', label: 'Void fuel entries', detail: 'Void entries while retaining their history.' },
+    { key: 'voidFuel', label: 'Delete fuel entries', detail: 'Permanently delete fuel entries. This cannot be undone.' },
     { key: 'manageFuelStorage', label: 'Manage fuel tanks', detail: 'Create, edit and archive tanks. QR codes and access PINs stay with the account holder.' },
     { key: 'exportFuel', label: 'Download fuel reports', detail: 'The owner’s fuel report, limited to accessible records. Hidden prices stay hidden.' },
     { key: 'viewFuelDocuments', label: 'Open fuel documents', detail: 'Original slips for accessible entries, including any prices printed on them.' },

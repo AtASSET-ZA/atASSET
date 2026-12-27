@@ -68,7 +68,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
 
   try {
     const invoice = await getMyInvoiceById(workspace.ownerUserId, context.params.invoiceId);
-    if (workspace.team && invoice?.source === 'fuel_slip') return NextResponse.json({ok:false,error:'Void fuel entries from Fuel Ledger.'},{status:403});
+    if (workspace.team && invoice?.source === 'fuel_slip') return NextResponse.json({ok:false,error:'Delete fuel entries from Fuel Ledger.'},{status:403});
     if (invoice) await assertWorkspaceAssetAccess(workspace, invoice.assetId);
     const guard = teamWriteGuard(workspace,'deleteCosts',{invoiceId:context.params.invoiceId});
     const deleted = await deleteMyInvoice(workspace.ownerUserId, context.params.invoiceId,{...guard,after:async client=>{

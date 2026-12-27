@@ -934,9 +934,9 @@ test('fuel cues persist until the next action, with a steady outline for reduced
 
 test('storage links select the storage view and unchanged fuel levels can be confirmed', () => {
   const insights = read('app/fuel/FuelAssetInsights.tsx');
-  assert.match(insights, /view: 'storage', storageFill: check.id, fillAsset: assetId/);
+  assert.doesNotMatch(insights, /Review entries|Hide review|Edit slip|Edit fuel use/);
   assert.doesNotMatch(insights, /Compare recorded times|Add the missing time/);
-  assert.match(insights, /Same-day fills with an unclear order/);
+  assert.doesNotMatch(insights, /Same-day fills with an unclear order/);
   assert.match(client, /<StorageFillReview key=/);
   assert.match(client, /confirmedLevel.current === unchangedLevel/);
   assert.match(client, /Edit levels<[^]*Continue anyway</);
@@ -1123,7 +1123,7 @@ test('history and slips share Manage and grouped details while storage requires 
   }
   assert.match(history,/editable\(item\) && <button/);
   assert.match(history,/role="alertdialog"/);
-  assert.match(history,/Yes, delete movement/);
+  for (const ui of [history,client]) assert.match(ui,/Yes, delete/);
   assert.match(history,/preview:!remove/);
 });
 
@@ -1215,7 +1215,7 @@ test('fuel use edits preload the original issue and preview only the change to s
   assert.equal(context.editBalance({...row,anchored:true},65,row.tankBalanceTreatment),7000);
 });
 
-test('fuel consumption shows the calculation without a fill browser and offers review only for actionable entries', () => {
+test('fuel consumption shows the calculation without a fill browser and keeps quality checks off the card', () => {
   const source = read('app/fuel/FuelAssetInsights.tsx');
   const context = {React, styles:{}, useState:React.useState, useRef:React.useRef, useEffect:React.useEffect};
   vm.runInNewContext(ts.transpileModule(sliceBetween(source,'const number =','export function FuelAssetInsights').replace('export type','type'), {
@@ -1223,7 +1223,7 @@ test('fuel consumption shows the calculation without a fill browser and offers r
   }).outputText,context);
   const hours = {metric:'hours',litres:2,usage:2,average:1,addedLitres:[1,1],cost:20,priced:2,intervals:2,
     readings:[{startReading:5011,endReading:5012},{startReading:5012,endReading:5013}]};
-  const render = data => renderToStaticMarkup(React.createElement(context.ReviewFills,{
+  const render = data => renderToStaticMarkup(React.createElement(context.ConsumptionSummary,{
     assetId:'test',metric:'hours',slips:[{id:'s',assetId:'test',recordStatus:'active'}],
     data:{checks:[],fills:[],metrics:[hours],...data},
   })).replaceAll('\u00a0',' ');
@@ -1233,15 +1233,16 @@ test('fuel consumption shows the calculation without a fill browser and offers r
   assert.match(normal,/2 L ÷ 2 hours = 1,00 L\/hour/);
   assert.doesNotMatch(normal,/Review entries|Fill history|View .*fills|Reliable|capacity|<details open/);
   const waiting = render({waiting:2});
-  assert.match(waiting,/2 partial refuels awaiting/);
+  assert.match(waiting,/Partial fills count/);
   assert.doesNotMatch(waiting,/Review entries/);
   const empty = render({metrics:[]});
-  assert.match(empty,/Record two full tanks/);
-  assert.doesNotMatch(empty,/Review entries/);
-  assert.match(render({checks:[{field:'reading',reason:'Record kilometres'}]}),/Review entries/);
-  assert.match(render({checks:[{field:'totalAmount',slipId:'s'}]}),/Review entries/);
-  assert.doesNotMatch(render({checks:[{field:'totalAmount',slipId:null}]}),/Review entries/);
-  assert.match(render({metrics:[{...hours,low:true,latestFillIds:['a']}],fills:[{id:'a',litres:1}]}),/Review entries/);
+  assert.match(empty,/Insufficient information/);
+  assert.match(render({metrics:[],hasAnchor:true}),/Fill your tank to 100% again/);
+  const incomplete=render({metrics:[],checks:[{field:'reading',reason:'Record kilometres'}]});
+  assert.match(incomplete,/Insufficient information/);
+  assert.doesNotMatch(incomplete,/Review entries|Record kilometres/);
+  assert.doesNotMatch(render({checks:[{field:'totalAmount',slipId:'s'}]}),/Review entries/);
+  assert.doesNotMatch(render({metrics:[{...hours,low:true}]}),/Review entries/);
   const gaps = render({metrics:[{...hours,metric:'km',usage:300,average:2/3,
     readings:[{startReading:100,endReading:200},{startReading:400,endReading:600}]}]});
   assert.match(gaps,/100 → 200 km/);

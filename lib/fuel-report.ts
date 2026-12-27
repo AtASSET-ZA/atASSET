@@ -627,7 +627,7 @@ type FillDetail = {
   id: string; storageId: string; slipId: string | null; source: string; time: number | null;
   litres: number; reading: number | null; metric: string; level: number | null; outcome: string;
 };
-type FuelTrace = { waiting: number; fills: FillDetail[]; comparisons: Record<string, TimedFill[]>; checks: FillCheck[]; intervals: FuelInterval[]; issues: Set<string>; open: boolean };
+type FuelTrace = { hasAnchor: boolean; waiting: number; fills: FillDetail[]; comparisons: Record<string, TimedFill[]>; checks: FillCheck[]; intervals: FuelInterval[]; issues: Set<string>; open: boolean };
 
 // Review threshold for distance meters, not a speed limit or a save restriction.
 const maxKmPerHour = 200;
@@ -858,6 +858,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
     previous = { reading: currentReading, metric: currentMetric, earliest };
   }
   if (trace) {
+    trace.hasAnchor = anchor !== null;
     trace.open = pendingLitres > 0;
     trace.waiting = pending.length;
     const reasons = new Map(trace.checks.filter(check => check.field !== 'totalAmount').map(check => [check.id,check.reason]));
@@ -869,7 +870,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
 
 // The same intervals drive both the printed report and the asset details.
 export function fuelAssetInsights(events: FuelLedgerEvent[]) {
-  const trace: FuelTrace = { waiting: 0, fills: [], comparisons: {}, checks: [], intervals: [], issues: new Set(), open: false };
+  const trace: FuelTrace = { hasAnchor:false, waiting: 0, fills: [], comparisons: {}, checks: [], intervals: [], issues: new Set(), open: false };
   const totals = calculateFuelConsumption(events, trace);
   if (!totals.length) trace.issues.add('Two full tanks with increasing readings are needed. Mark each full tank as 100%.');
   else if (trace.open) trace.issues.add('Partial fills since the last full tank will count at the next full fill.');
@@ -896,7 +897,7 @@ export function fuelAssetInsights(events: FuelLedgerEvent[]) {
   });
   const review = trace.checks.some(check => check.field !== 'totalAmount') || metrics.some(m => m.low || m.high);
   const status = !metrics.length ? 'Insufficient information' : review ? 'Check entries' : 'Reliable';
-  return {metrics, status, waiting:trace.waiting, fills:trace.fills, capacity:events.find(e=>e.assetTankLitres != null)?.assetTankLitres ?? null, issues: [...trace.issues], checks: trace.checks, comparisons: trace.comparisons};
+  return {metrics, status, hasAnchor:trace.hasAnchor, waiting:trace.waiting, fills:trace.fills, capacity:events.find(e=>e.assetTankLitres != null)?.assetTankLitres ?? null, issues: [...trace.issues], checks: trace.checks, comparisons: trace.comparisons};
 }
 
 function fuelConsumptionRows(options: FuelReportOptions): KeyValueRow[] {

@@ -60,8 +60,39 @@ BEGIN
  RETURN coalesce(NEW,OLD);
 END;
 $audit$;
+-- The register caches a last-slip summary. Strip only the matching receipt
+-- keys, preserving every unrelated field (including confirmed meter readings).
+CREATE OR REPLACE FUNCTION public.without_deleted_slip(payload jsonb, slip_id text) RETURNS jsonb
+LANGUAGE sql IMMUTABLE AS $scrub$
+ SELECT CASE WHEN payload#>>'{specs_json,lastFuelSlipId}'=slip_id OR payload#>>'{specs_json,last_fuel_slip_id}'=slip_id
+ THEN jsonb_set(payload,'{specs_json}',(payload->'specs_json') - ARRAY(
+   SELECT k FROM jsonb_object_keys(payload->'specs_json') k WHERE k ~ '^(lastFuelSlip|last_fuel_slip_)'
+ )) ELSE payload END
+$scrub$;
 CREATE OR REPLACE FUNCTION public.protect_asset_history() RETURNS trigger LANGUAGE plpgsql AS $protect$
-BEGIN RAISE EXCEPTION 'Asset history is append-only. Record a correction instead.'; END;
+BEGIN
+ -- A confirmed fuel deletion may only erase payloads of records actually
+ -- deleted by that owner in this transaction. Never alter event metadata.
+ IF TG_OP='UPDATE' AND current_setting('aim4price.audit_source',true)='Fuel deletion'
+    AND OLD.record_table IN ('fuel_slips','fuel_storage_events','asset_invoices','asset_invoice_documents','asset_scan_events')
+    AND NEW.before_data='{}'::jsonb AND NEW.after_data='{}'::jsonb
+    AND (to_jsonb(NEW)-'before_data'-'after_data')=(to_jsonb(OLD)-'before_data'-'after_data')
+    AND EXISTS (SELECT 1 FROM public.asset_history_events d WHERE d.owner_id=OLD.owner_id
+      AND d.transaction_id=txid_current() AND d.operation='DELETE' AND d.source='Fuel deletion'
+      AND d.record_table=OLD.record_table AND d.record_id=OLD.record_id)
+    AND EXISTS (SELECT 1 FROM public.asset_history_events f WHERE f.owner_id=OLD.owner_id
+      AND f.transaction_id=txid_current() AND f.operation='DELETE' AND f.source='Fuel deletion'
+      AND f.record_table IN ('fuel_slips','fuel_storage_events'))
+ THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' AND OLD.record_table='asset_register_items' AND current_setting('aim4price.audit_source',true)='Fuel deletion'
+    AND (to_jsonb(NEW)-'before_data'-'after_data')=(to_jsonb(OLD)-'before_data'-'after_data')
+    AND EXISTS (SELECT 1 FROM public.asset_history_events f WHERE f.owner_id=OLD.owner_id
+      AND f.transaction_id=txid_current() AND f.operation='DELETE' AND f.source='Fuel deletion' AND f.record_table='fuel_slips'
+      AND NEW.before_data=public.without_deleted_slip(OLD.before_data,f.record_id)
+      AND NEW.after_data=public.without_deleted_slip(OLD.after_data,f.record_id))
+ THEN RETURN NEW; END IF;
+ RAISE EXCEPTION 'Asset history is append-only. Record a correction instead.';
+END;
 $protect$;
 DO $install$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('public.asset_history_events') AND tgname='protect_asset_history') THEN

@@ -144,11 +144,11 @@ test('exclusions never alter physical tank movement', () => {
   assert.match(fuelClient, /Fuel movement and tank balances will stay unchanged/);
 });
 
-test('fuel slips are voided and storage units are archived instead of hard deleted', () => {
-  assert.match(ledger, /export async function voidFuelSlipTransaction/);
-  assert.match(ledger, /record_status = 'voided'/);
-  assert.doesNotMatch(slipRoute, /deleteFuelSlipTransaction/);
-  assert.match(slipRoute, /voidFuelSlipTransaction/);
+test('fuel slips are permanently deleted while storage units are archived', () => {
+  assert.match(ledger, /export async function deleteFuelSlipTransaction/);
+  assert.match(ledger, /delete from public\.fuel_slips fs where user_id=\$1/);
+  assert.match(slipRoute, /permanent !== true/);
+  assert.match(slipRoute, /deleteFuelSlipTransaction/);
   assert.match(ledger, /export async function archiveFuelStorage/);
   assert.doesNotMatch(storageRoute, /deleteFuelStorage/);
   assert.match(storageRoute, /archiveFuelStorage/);
@@ -158,11 +158,11 @@ test('fuel slips are voided and storage units are archived instead of hard delet
 test('accountant corrections and exclusions write actor-attributed audit history', () => {
   assert.match(migration, /create table if not exists public\.fuel_ledger_audit_events/);
   assert.match(ledger, /action: existingSlip \? 'updated' : 'created'/);
-  assert.match(ledger, /action: 'voided'/);
+  assert.match(ledger, /action:'deleted'/);
   assert.match(ledger, /action: 'exclusion_changed'/);
   assert.match(slipRoute, /workspace\.actorName/);
   assert.match(exclusionRoute, /workspace\.actorName/);
-  assert.match(fuelClient, /Change History/);
+  assert.match(fuelClient, /id="fuel-slip-history-title">Change history/);
 });
 
 test('reports separate physical issue totals from work-use and excluded totals', () => {
@@ -654,6 +654,11 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     await change({...(await history()).find(e=>e.id===incoming.id),action:'delete'});
     assert.equal(await balance(),650);
     await assert.rejects(change({...delivery,current:650}),/deleted/);
+    const deletionLog=(await db.query('select * from fuel_ledger_audit_events where record_id=$1',[incoming.id])).rows;
+    assert.equal(deletionLog.length,1);
+    assert.equal(deletionLog[0].action,'deleted');
+    assert.equal(deletionLog[0].before_snapshot,null);
+    assert.equal(deletionLog[0].after_snapshot,null);
     await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
     await assert.rejects(save([row]), /Ambiguous/);
   } finally { await db.close(); }
@@ -870,6 +875,8 @@ test('asset slips never change tank stock, including mixed batches and retries',
     await db.exec("alter table asset_register_items add column serial_number text; update asset_register_items set serial_number='001-B'");
 
     await db.exec("alter table asset_register_items add column if not exists selected_method text, add column if not exists updated_at timestamptz, add column if not exists fuel_percent integer");
+    const schema=loadTs('lib/asset-history-schema.ts',{'./db':{getDb:()=>client}});
+    await db.exec(schema.ASSET_HISTORY_SCHEMA+schema.ASSET_HISTORY_TRIGGERS);
     const batch='cccccccc-aaaa-4ddd-bbbb-ccccccccccca';
     const save=(rows,key=batch,confirmed=false)=>api.recordFuelSlipBatch('owner',{auditActorUserId:'owner'},rows,key,confirmed);
     const purchase={tank:code,supplierName:'Garage',fuelType:'Diesel',date:'01/01/2025',litres:'250',pricePerLitre:'20.50'};
@@ -894,9 +901,38 @@ test('asset slips never change tank stock, including mixed batches and retries',
     await assert.rejects(save([fill],tank),/Ambiguous/);
     // A receipt posted by an older client as a delivery must stay read-only.
     const legacy = (await db.query("update fuel_slips set target_type='storage_tank',storage_id=$1,asset_register_item_id=null returning id", [tank])).rows[0].id;
-    await assert.rejects(api.voidFuelSlipTransaction('owner',legacy), /belongs to Fuel Storage/);
+    await assert.rejects(api.deleteFuelSlipTransaction('owner',legacy), /belongs to Fuel Storage/);
     await assert.rejects(api.saveFuelSlipTransaction('owner',{...assetSlip,assetId:asset,id:legacy,supplierName:'Depot',workAreaText:'Farm'}), /belongs to Fuel Storage/);
     assert.equal((await db.query('select record_status from fuel_slips')).rows[0].record_status,'active');
+    await db.query("update fuel_slips set target_type='asset',asset_register_item_id=$1,storage_id=null",[asset]);
+    await db.exec("create table asset_register_uploads(id text,user_id text,upload_category text); insert into asset_register_uploads values('receipt','owner','fuel-slip'),('unrelated','owner','other'); update fuel_slips set upload_id='receipt'");
+    await assert.rejects(api.deleteFuelSlipTransaction('other',legacy),/not found/);
+    await assert.rejects(api.deleteFuelSlipTransaction('owner',legacy,{}, {after:async()=>{throw Error('rollback');}}),/rollback/);
+    assert.equal((await db.query('select * from asset_invoices')).rows.length,1);
+    await api.deleteFuelSlipTransaction('owner',legacy,{actor:{userId:'operator',name:'Operator'}});
+    for(const table of ['fuel_slips','asset_invoices','asset_scan_events']) {
+      assert.equal((await db.query('select * from '+table)).rows.length,0);
+    }
+    const audit=(await db.query('select * from fuel_ledger_audit_events where record_id=$1',[legacy])).rows;
+    assert.equal(audit.length,1);
+    assert.equal(audit[0].actor_user_id,'operator');
+    assert.equal(audit[0].action,'deleted');
+    assert.deepEqual((await db.query('select id from asset_register_uploads')).rows,[{id:'unrelated'}]);
+    assert.equal((await db.query("select 1 from asset_history_events where before_data::text like '%lastFuelSlipId%' or after_data::text like '%lastFuelSlipId%'")).rows.length,0);
+    assert.equal(audit[0].before_snapshot,null);
+    assert.equal(audit[0].after_snapshot,null);
+    const deleted=(await db.query("select * from asset_history_events where record_id=$1 order by created_at desc",[legacy])).rows;
+    assert.equal(deleted[0].operation,'DELETE');
+    assert.equal(deleted[0].actor_name,'Operator');
+    assert.ok(deleted.every(r=>!Object.keys(r.before_data).length && !Object.keys(r.after_data).length));
+    await assert.rejects(db.query("update asset_history_events set actor_name='other' where record_id=$1",[legacy]),/append-only/);
+    await assert.rejects(save([fill]),/deleted/);
+    await assert.rejects(api.deleteFuelSlipTransaction('owner',legacy),/not found/);
+    await api.saveAssetFuelCapacity('owner',asset,200);
+    assert.equal(await api.readAssetFuelCapacity('owner',asset),200);
+    assert.equal(await api.readAssetFuelCapacity('other',asset),null);
+    await api.saveAssetFuelCapacity('owner',asset,null);
+    assert.equal(await api.readAssetFuelCapacity('owner',asset),null);
     assert.equal(Number((await db.query('select current_litres from fuel_storage_units')).rows[0].current_litres),600);
   }finally{await db.close();}
 });

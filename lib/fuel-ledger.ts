@@ -2635,6 +2635,10 @@ async function ensureFuelLedgerTablesOnce(): Promise<void> {
     create index if not exists idx_fuel_asset_exclusions_user
       on public.fuel_asset_exclusions(user_id, is_excluded, updated_at desc);
 
+    create table if not exists public.fuel_deleted_requests (
+      user_id text not null, request_hash text not null, primary key(user_id,request_hash)
+    );
+
     create table if not exists public.fuel_ledger_audit_events (
       id uuid primary key default gen_random_uuid(),
       user_id text not null,
@@ -2788,6 +2792,14 @@ function fuelSlipReportDateSql(alias: string): string {
       else null
     end
   `;
+}
+
+export async function readAssetFuelCapacity(userId:string, assetId:string) {
+  await ensureFuelLedgerTables();
+  const result = await getDb().query(`select c.litres from public.fuel_asset_capacity c
+    join public.asset_register_items a on a.id=c.asset_id and a.user_id=c.user_id
+    where c.user_id=$1 and c.asset_id::text=$2`,[userId,assetId]);
+  return result.rows.length ? Number(result.rows[0].litres) : null;
 }
 
 export async function saveAssetFuelCapacity(userId:string, assetId:string, value:unknown) {
@@ -3481,6 +3493,7 @@ export async function saveFuelStorageDipstickNote(
     }
 
     if (input.createEvent && clientEventId) {
+      await rejectDeletedRequests(client,userId,['scan:'+storageId+':'+clientEventId]);
       const existingEvent = await client.query<FuelEventRow>(
         `
           select ${fuelEventSelectSql()}
@@ -3678,6 +3691,7 @@ export async function recordFuelStorageStock(
     }
 
     if (clientEventId) {
+      await rejectDeletedRequests(client,userId,['scan:'+storageId+':'+clientEventId]);
       const existingEvent = await client.query<FuelEventRow>(
         `
           select ${fuelEventSelectSql()}
@@ -4007,6 +4021,7 @@ export async function recordFuelAssetIssue(
     }
 
     if (clientEventId) {
+      await rejectDeletedRequests(client,input.userId,['scan:'+input.storageId+':'+clientEventId]);
       const existingEvent = await client.query<FuelEventRow>(
         `
           select ${fuelEventSelectSql()}
@@ -4913,6 +4928,7 @@ export async function reconcileFuelStorageBalance(
     if (!storage) throw new Error('Fuel storage not found.');
     assertScannedTank(storage, scan);
 
+    await rejectDeletedMovement(client,userId,idempotencyKey);
     const duplicate = await client.query<{ id: string }>(`select id::text from public.fuel_storage_events where user_id = $1 and idempotency_key = $2 limit 1`, [userId, idempotencyKey]);
     if (duplicate.rows[0]?.id) {
       const event = await hydrateFuelStorageEvent(client, duplicate.rows[0].id);
@@ -5362,65 +5378,97 @@ async function removeFuelSlipSideEffects(client: PoolClient, userId: string, sli
   await clearFuelSlipAssetLastFields(client, userId, asText(slip.asset_register_item_id), fuelSlipId);
 }
 
-export async function voidFuelSlipTransaction(
-  userId: string,
-  fuelSlipId: string,
-  input: { actor?: FuelLedgerAuditActor; reason?: unknown } = {},
-  guard: WorkspaceWriteGuard = {},
-): Promise<void> {
-  await ensureFuelLedgerTables();
-  const db = getDb();
-  const client = await db.connect();
-  let committed = false;
+// Retain only one-way request fingerprints to reject delayed offline and bulk retries.
+function requestHashes(keys:(string|null|undefined)[]) {
+  return keys.filter((key):key is string=>!!key).map(key=>createHash('sha256').update(key).digest('hex'));
+}
 
-  try {
-    await client.query('BEGIN');
-    await guard.before?.(client);
+async function rejectDeletedRequests(client:PoolClient, userId:string, keys:string[]) {
+  if (!keys.length) return;
+  const result = await client.query('select 1 from public.fuel_deleted_requests where user_id=$1 and request_hash=any($2::text[]) limit 1',
+    [userId,requestHashes(keys)]);
+  if (result.rows.length) throw Error('This fuel entry was deleted. Start a new entry.');
+}
 
-    const slip = await loadFuelSlipRowForUpdate(client, userId, fuelSlipId);
-    const before = mapFuelSlipRow(slip);
-    await removeFuelSlipSideEffects(client, userId, slip);
-
-    const actor = normalizeFuelAuditActor(input.actor);
-    const reason = asText(input.reason).slice(0, 500) || 'Fuel slip corrected or cancelled';
-    await client.query(
-      `
-        update public.fuel_slips
-        set
-          record_status = 'voided',
-          voided_at = now(),
-          voided_by_user_id = $3,
-          voided_by_name = $4,
-          voided_by_email = $5,
-          void_reason = $6,
-          updated_at = now()
-        where user_id = $1 and id::text = $2 and record_status = 'active'
-      `,
-      [userId, fuelSlipId, actor.userId || null, actor.name, actor.email || null, reason],
-    );
-
-    await insertFuelLedgerAuditEvent(client, {
-      userId,
-      recordType: 'fuel_slip',
-      recordId: fuelSlipId,
-      action: 'voided',
-      actor: input.actor,
-      reason,
-      beforeSnapshot: before,
-      afterSnapshot: { ...before, recordStatus: 'voided', voidedByName: actor.name, voidReason: reason },
-    });
-
-    await guard.after?.(client);
-    await client.query('COMMIT');
-    committed = true;
-  } catch (error) {
-    if (!committed) {
-      await client.query('ROLLBACK').catch(() => null);
-    }
-    throw error;
-  } finally {
-    client.release();
+async function recordDeletion(client:PoolClient,userId:string,recordType:'fuel_slip'|'movement',recordId:string,
+  keys:string[],actor:FuelLedgerAuditActor) {
+  await client.query(`insert into public.fuel_deleted_requests(user_id,request_hash)
+    select $1,unnest($2::text[]) on conflict do nothing`,[userId,requestHashes(keys)]);
+  await client.query('delete from public.fuel_ledger_audit_events where user_id=$1 and record_type=$2 and record_id=$3',
+    [userId,recordType,recordId]);
+  await insertFuelLedgerAuditEvent(client,{userId,recordType,recordId,action:'deleted',actor});
+  const table = recordType==='fuel_slip' ? 'fuel_slips' : 'fuel_storage_events';
+  // Older deployments can initialise the history tables separately from Fuel.
+  if (!(await client.query("select to_regclass('public.asset_history_events') as history")).rows[0]?.history) return;
+  await client.query(`delete from public.asset_history_corrections where owner_id=$1 and record_table=$2 and record_id=$3`,
+    [userId,table,recordId]);
+  if (recordType==='fuel_slip') {
+    await client.query(`update public.asset_history_events h
+      set before_data=public.without_deleted_slip(before_data,$2),after_data=public.without_deleted_slip(after_data,$2)
+      where owner_id=$1 and record_table='asset_register_items'
+        and asset_id in (select asset_id from public.asset_history_events where owner_id=$1 and record_table='fuel_slips' and record_id=$2)
+        and $2 in (before_data#>>'{specs_json,lastFuelSlipId}',before_data#>>'{specs_json,last_fuel_slip_id}',
+                   after_data#>>'{specs_json,lastFuelSlipId}',after_data#>>'{specs_json,last_fuel_slip_id}')`,[userId,recordId]);
   }
+  // Include fuel-generated costs, documents and scans removed in this transaction.
+  // History event identity, timestamps and attribution are immutable.
+  await client.query(`update public.asset_history_events h set before_data='{}',after_data='{}'
+    where h.owner_id=$1 and (h.record_table,h.record_id) in (
+      select record_table,record_id from public.asset_history_events where owner_id=$1
+      and transaction_id=txid_current() and operation='DELETE'
+      and record_table in ('fuel_slips','fuel_storage_events','asset_invoices','asset_invoice_documents','asset_scan_events')
+    )`,[userId]);
+}
+
+async function markFuelDeletion(client:PoolClient, actor:FuelLedgerAuditActor) {
+  const by=normalizeFuelAuditActor(actor);
+  await client.query("select set_config('aim4price.audit_actor',$1,true),set_config('aim4price.audit_name',$2,true),set_config('aim4price.audit_source','Fuel deletion',true)",
+    [by.userId,by.name]);
+}
+
+// Bulk slips can share a PDF. Only remove the final reference to a dedicated
+// fuel upload. Bucket rows use the existing exact-key deletion queue.
+async function removeSlipUpload(client:PoolClient,userId:string,uploadId:string) {
+  if(!uploadId) return;
+  const catalog=(await client.query(`select to_regclass('public.asset_register_uploads') as legacy,
+    to_regclass('public.asset_register_bucket_uploads') as bucket,
+    to_regclass('public.asset_lifecycle_events') as lifecycle,
+    to_regclass('public.document_capture_files') as capture`)).rows[0];
+  for (const [key,table] of [['legacy','asset_register_uploads'],['bucket','asset_register_bucket_uploads']] as const) {
+    if(!catalog[key]) continue;
+    await client.query(`delete from public.${table} u where u.user_id=$1 and u.id::text=$2 and u.upload_category='fuel-slip'
+      and not exists(select 1 from public.fuel_slips where user_id=$1 and (upload_id=$2 or strpos(document_file_url,$2)>0))
+      and not exists(select 1 from public.asset_invoice_documents where user_id=$1 and (upload_id=$2 or strpos(upload_url,$2)>0))
+      and not exists(select 1 from public.asset_register_items a where user_id=$1
+        and (strpos(to_jsonb(a)->>'photos',$2)>0 or strpos(to_jsonb(a)->>'documents',$2)>0))
+      ${catalog.lifecycle ? "and not exists(select 1 from public.asset_lifecycle_events where event_type='disposed' and (asset_snapshot_json#>'{history,uploadIds}') ? $2)" : ''}
+      ${catalog.capture ? 'and not exists(select 1 from public.document_capture_files where promoted_upload_id=$2)' : ''}`,[userId,uploadId]);
+  }
+}
+
+export async function deleteFuelSlipTransaction(
+  userId:string, fuelSlipId:string, input:{actor?:FuelLedgerAuditActor}={}, guard:WorkspaceWriteGuard={},
+):Promise<void> {
+  await ensureFuelLedgerTables();
+  await fuelTransaction(async client=>{
+    await guard.before?.(client);
+    await lockSlipWrites(client,userId);
+    const slip=await loadFuelSlipRowForUpdate(client,userId,fuelSlipId);
+    const actor=input.actor ?? {userId};
+    await markFuelDeletion(client,actor);
+    await removeFuelSlipSideEffects(client,userId,slip);
+    const result=await client.query(`delete from public.fuel_slips fs where user_id=$1 and id::text=$2 and record_status='active'
+      returning bulk_row_id,capture_request_id,to_jsonb(fs)->>'offline_event_id' as offline_id`,[userId,fuelSlipId]);
+    const row=result.rows[0];
+    if (!row) throw Error('Fuel slip not found.');
+    const keys:string[]=[];
+    if(row.bulk_row_id)keys.push('bulk:'+row.bulk_row_id);
+    if(row.capture_request_id)keys.push('capture:'+row.capture_request_id);
+    if(row.offline_id)keys.push('offline:'+row.offline_id);
+    await removeSlipUpload(client,userId,asText(slip.upload_id));
+    await recordDeletion(client,userId,'fuel_slip',fuelSlipId,keys,actor);
+    await guard.after?.(client);
+  });
 }
 
 export type SlipAttachment = Pick<SaveFuelSlipInput,'uploadId'|'originalFilename'|'documentFileUrl'|'byteSize'|'contentType'>;
@@ -5468,12 +5516,13 @@ export async function recordFuelSlipBatch(
   await ensureFuelLedgerTables();
   return fuelTransaction(async client => {
     await lockSlipWrites(client, userId);
-    // Use dedicated bulk row keys for retries after a lost response, including voided slips.
+    // Use dedicated bulk row keys for retries after a lost response, including deleted slips.
     const ids = entries.map((_, i) => {
       const key = createHash('sha256').update(JSON.stringify(['fuel-slips', userId, batchId, i])).digest('hex');
       return [key.slice(0,8), key.slice(8,12), '5' + key.slice(13,16), '8' + key.slice(17,20), key.slice(20,32)].join('-');
     });
     await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [userId + ':slips:' + ids[0]]);
+    await rejectDeletedRequests(client,userId,ids.map(id=>'bulk:'+id));
     const prior = await client.query(
       'select id from public.fuel_slips where user_id=$1 and bulk_row_id=any($2::uuid[])',
       [userId, ids]);
@@ -5689,6 +5738,8 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       }
     }
     if (!bulkRowId) await lockSlipWrites(client, userId);
+    if (offlineEventId) await rejectDeletedRequests(client,userId,['offline:'+offlineEventId]);
+    if (captureRequestId) await rejectDeletedRequests(client,userId,['capture:'+captureRequestId]);
     const existingSlip = existingFuelSlipId ? await loadFuelSlipRowForUpdate(client, userId, existingFuelSlipId) : null;
     let duplicate = !bulkRowId && input.confirmDuplicate !== true && await possibleFuelDuplicate(userId,
       {assetId, supplierName, slipNumber, transactionNumber, documentDate, litres, totalAmount},
@@ -6569,6 +6620,7 @@ async function checkStorageReading(client: PoolClient, userId: string, assetId: 
 }
 
 async function rejectDeletedMovement(client: PoolClient, userId:string, key:string) {
+  await rejectDeletedRequests(client,userId,['movement:'+key]);
   const result = await client.query(`select 1 from fuel_ledger_audit_events where user_id=$1
     and record_type='movement' and action='deleted' and before_snapshot->>'idempotency_key'=$2 limit 1`,[userId,key]);
   if (result.rows.length) throw Error('This movement was deleted. Start a new entry.');
@@ -6597,7 +6649,7 @@ export async function storageHistory(userId:string, tankId:string | null):Promis
 }
 
 type MovementInput = Record<string,unknown>;
-export async function changeStorageMovement(userId:string, tankId:string, input:MovementInput, file:File|null = null) {
+export async function changeStorageMovement(userId:string, tankId:string, input:MovementInput, file:File|null = null, actor:FuelLedgerAuditActor={userId}) {
   await ensureFuelLedgerTables();
   const create = input.action === 'delivery';
   const remove = input.action === 'delete';
@@ -6700,6 +6752,7 @@ export async function changeStorageMovement(userId:string, tankId:string, input:
       }
       after = check(roundLitres(current + delta));
       if (remove) {
+        await markFuelDeletion(client,actor);
         if (old.adjustment_kind === 'balance_reconciliation') {
           await client.query(`update fuel_storage_units set balance_verification_status='needs_check',
             balance_check_marked_at=now(),balance_check_reason='Physical reconciliation removed. Confirm the measured balance.'
@@ -6765,7 +6818,14 @@ export async function changeStorageMovement(userId:string, tankId:string, input:
       }
     }
     await client.query('update fuel_storage_units set current_litres=$3, updated_at=now() where user_id=$1 and id::text=$2',[userId,tankId,after]);
-    await insertFuelLedgerAuditEvent(client,{userId,recordType:'movement',recordId:id,action:create?'created':remove?'deleted':'updated',
-      actor:{userId},beforeSnapshot:old,afterSnapshot:{tankId,currentLitres:after,movement:remove?null:(await client.query('select * from fuel_storage_events where id=$1',[id])).rows[0]}});
+    if(remove) {
+      const keys:string[]=[];
+      if(old.idempotency_key)keys.push('movement:'+old.idempotency_key);
+      if(old.client_event_id)keys.push('scan:'+tankId+':'+old.client_event_id);
+      await recordDeletion(client,userId,'movement',id,keys,actor);
+    } else {
+      await insertFuelLedgerAuditEvent(client,{userId,recordType:'movement',recordId:id,action:create?'created':'updated',
+        actor,beforeSnapshot:old,afterSnapshot:{tankId,currentLitres:after,movement:(await client.query('select * from fuel_storage_events where id=$1',[id])).rows[0]}});
+    }
   });
 }

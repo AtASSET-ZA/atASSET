@@ -8911,11 +8911,7 @@
   border-left: 1px solid var(--app-line, #d4e4df);
   padding-left: 1.35rem;
 }
-.consumptionHelp {
-  margin-top: 1rem;
-  border: 1px solid var(--app-line, #d4e4df);
-  border-radius: .6rem;
-}
+.consumptionHelp { margin-top: .85rem; }
 .consumptionHelp summary {
   display: flex;
   align-items: center;
@@ -8924,12 +8920,10 @@
   cursor: pointer;
   font-weight: 700;
   line-height: 1.4;
-  padding: .6rem .85rem;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--app-accent, #006646) 12%, transparent);
+  padding: .45rem 0;
+  width: fit-content;
 }
 .consumptionHelp summary::-webkit-details-marker { display:none; }
-.consumptionHelp[open] summary { border-radius: .55rem .55rem 0 0; }
 .consumptionHelp summary::before {
   content: '';
   flex: none;
@@ -8941,7 +8935,7 @@
               linear-gradient(currentColor,currentColor) center / .1rem 60% no-repeat;
 }
 .consumptionHelp[open] summary::before { background-size: 60% .1rem, 0 0; }
-.consumptionBreakdown { padding: .2rem 1rem .65rem; }
+.consumptionBreakdown { padding: .2rem 0 .4rem; }
 .consumptionBreakdown dl { margin: 0; }
 .consumptionBreakdown dl > div {
   display: flex;
@@ -8960,52 +8954,6 @@
   .consumptionMetrics[data-average] > div + div { border: 0; padding: 0; }
   .consumptionBreakdown dd { text-align:left; }
 }
-.reviewToggle {
-  border: 0;
-  padding: .45rem 0;
-  margin-top: .4rem;
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: .16em;
-}
-.reviewToggle::before {
-  content: '';
-  display: inline-block;
-  width: .55rem;
-  height: .55rem;
-  border-radius: 50%;
-  background: #d48a22;
-  margin-right: .55rem;
-  vertical-align: middle;
-}
-.fillReview ul { padding: 0; margin: .5rem 0 0; }
-.fillReview li, .fillReview nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  align-items: center;
-  justify-content: space-between;
-  padding-block: .55rem;
-  border-top: 1px solid var(--app-line, #dce7e7);
-}
-.fillReview li > strong { flex-basis: 100%; padding-top: .35rem; }
-.fillReview li > div { flex: 1 1 16rem; }
-.fillReview nav { justify-content: center; gap: 1rem; }
-.fillReview nav button {
-  font: inherit;
-  font-weight: 600;
-  background: var(--app-surface, white);
-  color: inherit;
-  border: 1px solid var(--app-line, #cdded6);
-  border-radius: .65rem;
-  padding: .55rem .8rem;
-  cursor: pointer;
-}
-.fillReview button:disabled { opacity: .55; cursor: default; }
 @container fuelWizard (max-width: 35.99rem) {
   .slipReviewGrid > div { padding-block: .23rem; }
   .slipReviewGrid dt { font-size: .9em; }
@@ -9089,7 +9037,3 @@
   font-weight: 500;
 }
 
-.assetCapacity { margin-top: .75rem; padding: .8rem 1rem; border: 1px solid var(--app-line, #d4e4df); border-radius: .75rem; }
-.assetCapacity > strong { display: block; margin-top: .75rem; }
-.assetCapacity summary { cursor: pointer; font-weight: 650; }
-.assetCapacity input { max-width: 9rem; padding: .55rem; margin: .55rem .5rem; border: 1px solid #779e92; border-radius: .65rem; color: inherit; background: transparent; }

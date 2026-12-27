@@ -41,35 +41,11 @@ async function planRetraction(client:PoolClient,ownerId:string,assetId:string,ta
    add('asset_scan_events',row,null);
   }
  };
- const movement=async(row:Row)=>{
-  assertOwner(row,ownerId,assetId);
-  if(row.is_late_entry||row.linked_adjustment_event_id||!['asset_issue','stock_in','opening_balance'].includes(row.event_type))fail('This reconciled fuel movement needs a stock review before it can be retracted.');
-  const stock=await read(client,'fuel_storage_units',String(row.storage_id));assertOwner(stock,ownerId);
-  if((await client.query('SELECT 1 FROM fuel_storage_events WHERE storage_id=$1::uuid AND id<>$2::uuid AND created_at >= $3::timestamptz LIMIT 1',[row.storage_id,row.id,row.created_at])).rows.length)fail('Later fuel movements exist. Retract them first to preserve stock balances.');
-  const litres=Number(stock.current_litres)+(row.event_type==='asset_issue'?1:-1)*Number(row.litres);
-  if(!Number.isFinite(litres)||litres<0||(Number(stock.capacity_litres)>0&&litres>Number(stock.capacity_litres)))fail('The reversal would put fuel stock outside its allowed capacity.');
-  add('fuel_storage_units',stock,{...stock,current_litres:Math.round(litres*1000)/1000});
-  await scans('fuel_storage_event_id::text=$1',[row.id]);add('fuel_storage_events',row,null);
- };
  if(table==='asset_invoices'){
-  if(root.source==='fuel_slip'||(await client.query('SELECT 1 FROM fuel_slips WHERE asset_invoice_id::text=$1 LIMIT 1',[id])).rows.length)fail('Retract the linked fuel slip so its cost and fuel records are corrected together.');
+  if(root.source==='fuel_slip'||(await client.query('SELECT 1 FROM fuel_slips WHERE asset_invoice_id::text=$1 LIMIT 1',[id])).rows.length)fail('Manage the linked fuel slip so its cost and fuel records are corrected together.');
   await invoice(root);title='Retract cost';effect='This cost and its line items will stop counting towards costs, budgets and reports. The original document and history stay available.';
- }else if(table==='fuel_slips'){
-  if(root.record_status==='voided'||root.voided_at)fail('This fuel slip has already been retracted.');
-  const events=await related(client,'fuel_storage_events','fuel_slip_id::text=$1 OR id::text=$2',[id,String(root.fuel_storage_event_id||'')]);
-  if(events.length>1)fail('This fuel slip has multiple stock movements and needs a stock review.');
-  for(const event of events)await movement(event);
-  await scans('fuel_slip_id::text=$1',[id]);
-  if(root.asset_invoice_id){const cost=await read(client,'asset_invoices',String(root.asset_invoice_id));if(!cost||cost.source!=='fuel_slip')fail('The linked cost has changed. Review it before retracting this slip.');await invoice(cost);}
-  const asset=await read(client,'asset_register_items',assetId);assertOwner(asset,ownerId);
-  const specs={...asset.specs_json};
-  if(specs.lastFuelSlipId===id||specs.last_fuel_slip_id===id){for(const key of Object.keys(specs))if(key.startsWith('lastFuelSlip')||key.startsWith('last_fuel_slip_'))delete specs[key];add('asset_register_items',asset,{...asset,specs_json:specs});}
-  // Keep the slip and its source document, but remove its active side effects.
-  add(table,root,{...root,record_status:'voided',voided_at:'2000-01-01T00:00:00.000Z',void_reason:'Retracted from asset history',asset_invoice_id:null,fuel_storage_event_id:null});
-  title='Retract fuel entry';effect='This slip and its linked cost and fuel activity will leave active totals. Any eligible stock movement is reversed. Saved asset usage and fuel-level readings are kept.';
- }else if(table==='fuel_storage_events'){
-  if(root.fuel_slip_id)fail('Retract the linked fuel slip so all related records stay consistent.');
-  await movement(root);title='Retract fuel movement';effect='This movement and its linked activity will be removed from active records and its stock effect reversed. Saved asset usage and fuel-level readings are kept.';
+ }else if(table==='fuel_slips'||table==='fuel_storage_events'){
+  fail('Manage this entry in Fuel Slips or Fuel Storage. Deletion is permanent.');
  }else{
   if(root.status==='cancelled')fail('This schedule is already cancelled. Only corrections made here can be restored here.');
   const children=await related(client,table,'user_id=$1 AND generated_from_maintenance_id::text=$2 AND status<>\'cancelled\'',[ownerId,id]);

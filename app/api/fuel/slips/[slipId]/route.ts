@@ -1,7 +1,7 @@
 import { teamWriteGuard } from '../../../../../lib/team-write-guard';
 import { assertTeamFuelTarget } from '../../../../../lib/owner-workspace-access';
 import { NextResponse } from 'next/server';
-import { getFuelSlipTransactionById, FuelDuplicateError, FuelFieldError, listFuelLedger, saveFuelSlipTransaction, voidFuelSlipTransaction } from '../../../../../lib/fuel-ledger';
+import { getFuelSlipTransactionById, FuelDuplicateError, FuelFieldError, listFuelLedger, saveFuelSlipTransaction, deleteFuelSlipTransaction } from '../../../../../lib/fuel-ledger';
 import {
   assertWorkspaceAssetAccess,
   filterFuelLedgerForWorkspace,
@@ -96,13 +96,13 @@ export async function DELETE(request: Request, context: RouteContext) {
     if (existing) await assertTeamFuelTarget(workspace, existing);
     if (existing?.assetId) await assertWorkspaceAssetAccess(workspace, existing.assetId);
     const payload = await request.json().catch(() => ({})) as Record<string, unknown>;
-    await voidFuelSlipTransaction(workspace.ownerUserId, slipId, {
+    if (payload?.permanent !== true) return NextResponse.json({ok:false,error:'Refresh and confirm permanent deletion.'},{status:400});
+    await deleteFuelSlipTransaction(workspace.ownerUserId, slipId, {
       actor: {
         userId: workspace.actorUserId,
         name: workspace.actorName,
         email: workspace.actorEmail,
       },
-      reason: payload.reason,
     }, teamWriteGuard(workspace,'voidFuel',{fuelSlipId:slipId}));
     const ledger = await filterFuelLedgerForWorkspace(
       workspace,
@@ -111,13 +111,13 @@ export async function DELETE(request: Request, context: RouteContext) {
 
     return NextResponse.json({
       ok: true,
-      message: 'Fuel slip voided. Its change history has been kept.',
+      message: 'Fuel slip permanently deleted.',
       ...ledger,
     });
   } catch (error) {
-    console.error('atASSET fuel slip void failed.', error);
+    console.error('atASSET fuel slip deletion failed.', error);
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : 'The fuel slip could not be voided.' },
+      { ok: false, error: error instanceof Error ? error.message : 'The fuel slip could not be deleted.' },
       { status: 400 },
     );
   }

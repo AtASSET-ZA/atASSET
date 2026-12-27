@@ -147,7 +147,7 @@ type HistoryProps = Pick<Props,'refresh'> & {
   purchases?: ComponentProps<typeof MissingFuelEntryModal>['purchases'];
   months: Array<{value:string; label:string}>;
   icons:{search:ReactNode;filter:ReactNode;manage:ReactNode;file:ReactNode;expand:ReactNode;activity:ReactNode};
-  insights:(row:Row, correct:(id:string)=>void)=>ReactNode;
+  insights:(row:Row)=>ReactNode;
 };
 
 function quantity(item:Row) {
@@ -328,11 +328,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
             </div>
             {open && <div className={styles.fuelSlipManagerExpanded} id={'movement-'+item.id}>
               <MovementDetails item={item} asset={asset} />
-              {item.assetId && item.eventType==='asset_issue' && insights(item,id=>{
-                const target=rows.find(x=>x.id===id);
-                if (target && editable(target)) setEdit({row:target});
-                else window.location.assign('/fuel?'+new URLSearchParams({view:'storage',storageFill:id,fillAsset:item.assetId,editFill:'1'}));
-              })}
+              {item.assetId && item.eventType==='asset_issue' && insights(item)}
             </div>}
           </LedgerDetailsCard>;
         })}
@@ -342,7 +338,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
     </div>
     {draft && <HistoryFilters draft={draft} change={stage} assets={assetList} months={months}
       close={()=>stage(undefined)} apply={value=>{apply(value);setPage(1);stage(undefined);}} />}
-    {manage && <MovementMenu row={manage} refresh={refresh} close={()=>setManage(undefined)}
+    {manage && <MovementMenu row={manage} close={()=>setManage(undefined)}
       open={remove=>{setEdit({row:manage,remove,preview:!remove});setManage(undefined);}} />}
     {edit && !edit.remove && edit.row.eventType === 'asset_issue' ?
       <MissingFuelEntryModal key={edit.row.id} edit={edit.row} assets={issueAssets} purchases={purchases}
@@ -401,10 +397,9 @@ function HistoryFilters({draft,change,assets,months,close,apply}:Pick<HistoryPro
   </FilterFlow>;
 }
 
-function MovementMenu({row,close,open,refresh}:{row:Row;refresh:()=>void;close:()=>void;open:(remove:boolean)=>void}) {
+function MovementMenu({row,close,open}:{row:Row;close:()=>void;open:(remove:boolean)=>void}) {
   const dialog=useLeadDialog(close);
   return <FuelManageMenu movement dialogRef={dialog}
-    asset={row.eventType==='asset_issue' && row.assetId ? {id:row.assetId,title:row.assetTitle,refresh} : undefined}
     subtitle={[row.assetTitle || row.fuelSlipSupplierName || names[row.eventType],formatFuelSlipDate(row.issueDate)].join(' · ')}
     close={close} dismiss={close} edit={()=>open(false)} remove={()=>open(true)} />;
 }
@@ -470,7 +465,7 @@ function DeleteMovement({row,invalid,busy,close,confirm,message,balance}:{
       </button>
       <div className={styles.deleteConfirmContent}>
         <h3 id="movement-delete-title">Delete this fuel movement?</h3>
-        <p id="movement-delete-copy">This permanently deletes the movement and any supporting document. This cannot be undone.</p>
+        <p id="movement-delete-copy">This movement and any supporting document will be permanently deleted. This action cannot be undone.</p>
         <div className={styles.deleteConfirmAsset}>
           <span>{row.storageName} · {reference(row)}</span>
           <strong>{names[row.eventType]} · {formatFuelSlipDate(row.issueDate)} · {litres(quantity(row))}</strong>
@@ -480,7 +475,7 @@ function DeleteMovement({row,invalid,busy,close,confirm,message,balance}:{
         <div className={styles.deleteConfirmActions}>
           <button type="button" className={styles.secondaryButton} onClick={close} disabled={busy}>Cancel</button>
           <button type="button" className={styles.primaryButton+' '+styles.deleteConfirmButton} onClick={confirm} disabled={busy || invalid}>
-            <span>{busy?'Deleting…':'Yes, delete movement'}</span>
+            <span>{busy?'Deleting…':'Yes, delete'}</span>
           </button>
         </div>
       </div>

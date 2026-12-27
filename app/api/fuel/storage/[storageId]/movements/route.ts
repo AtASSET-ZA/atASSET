@@ -20,7 +20,8 @@ async function movements(request: NextRequest, {params}: {params:{storageId:stri
     const data = await request.formData();
     const proof = data.get('proof');
     await changeStorageMovement(userId,params.storageId,JSON.parse(String(data.get('movement'))),
-      proof instanceof File && proof.size ? proof : null);
+      proof instanceof File && proof.size ? proof : null,
+      {userId:result.context.actorUserId,name:result.context.actorName,email:result.context.actorEmail});
     return NextResponse.json({ok:true});
   } catch (error) {
     if (error instanceof FuelDuplicateError) return NextResponse.json({duplicate:true,error:error.message},{status:409});

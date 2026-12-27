@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fuelAssetInsights } from '../../../lib/fuel-report';
 import { accountTankScan } from '../../../lib/tank-scan-location';
-import { saveAssetFuelCapacity, getFuelSlipTransactionById, createFuelStorage, listFuelLedger, listAssetFuelHistory } from '../../../lib/fuel-ledger';
+import { readAssetFuelCapacity, saveAssetFuelCapacity, getFuelSlipTransactionById, createFuelStorage, listFuelLedger, listAssetFuelHistory } from '../../../lib/fuel-ledger';
 import { filterFuelLedgerForWorkspace, resolveOwnerWorkspaceContext } from '../../../lib/owner-workspace-access';
 
 export const runtime = 'nodejs';
@@ -31,6 +31,12 @@ export async function GET(request: NextRequest) {
   if (!resolved.ok) return resolved.response;
 
   try {
+    const capacityAsset = request.nextUrl.searchParams.get('capacityAsset')?.trim();
+    if (capacityAsset) {
+      if (resolved.context.team || accountTankScan(request)) return NextResponse.json({ok:false},{status:403});
+      const litres = await readAssetFuelCapacity(resolved.context.ownerUserId, capacityAsset);
+      return NextResponse.json({litres},{headers:{'Cache-Control':'private, no-store'}});
+    }
     const assetId = request.nextUrl.searchParams.get('insightsAsset')?.trim();
     if (assetId) {
       // A partial tank history would give a misleading consumption rate.

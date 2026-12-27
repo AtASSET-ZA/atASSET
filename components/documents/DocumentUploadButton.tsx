@@ -1,16 +1,15 @@
 import styles from '../../app/documents/page.module.css';
 
-export default function DocumentUploadButton({onClick, disabled, label = 'Upload document', hint}: {
+export default function DocumentUploadButton({onClick, disabled, className = `${styles.headerButton} ${styles.primaryHeaderButton}`}: {
   onClick: () => void;
   disabled?: boolean;
-  label?: string;
-  hint?: string;
+  className?: string;
 }) {
-  return <button type="button" className={`${styles.headerButton} ${styles.primaryHeaderButton}`}
-    onClick={onClick} disabled={disabled} data-tooltip={hint} data-tooltip-style={hint ? 'description' : undefined}>
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 20.3V8.9M7.8 13.1 12 8.9l4.2 4.2M5 4h14" />
+  return <button type="button" className={className} onClick={onClick} disabled={disabled}
+    data-tooltip="Upload documents to your account and link them to assets." data-tooltip-style="description">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+      <path d="M12 4v16M4 12h16" />
     </svg>
-    {label}
+    Add documents
   </button>;
 }

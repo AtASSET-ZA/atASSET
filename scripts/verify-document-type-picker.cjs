@@ -232,7 +232,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.match(await page.$eval('[data-move-to-bin]', el=>el.innerText), /Account-level document/);
   await click('Keep document');
   await click('Close Standalone');
-  await click('Filter');await click('General document');await click('Other');
+  await click('Filters');await click('General document');await click('Other');
   assert.ok(await page.$('[data-document-types] [aria-pressed="true"]'));await click('Apply filters');
   await page.waitForSelector('[aria-label="View details for Standalone"]');
   assert.equal(await page.$('[aria-label="View details for Saved title"]'),null);
@@ -241,7 +241,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
   assert.ok(await page.$('[aria-label="View details for Saved title"]'));
   assert.ok(await page.$('[aria-label="View details for Standalone"]'));
-  await click('Filter');await click('Related to an asset');await page.waitForSelector(row);
+  await click('Filters');await click('Related to an asset');await page.waitForSelector(row);
   await checkDocumentNavigation('[data-asset-choice-modal]', true);
   assert.equal(await page.$eval('[data-asset-choice-action="primary"]', button => button.disabled), true);
   assert.deepEqual(await page.$$eval(row+' [data-asset-choice-secondary] > span', lines =>
@@ -508,14 +508,14 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   });
   await page.waitForFunction(()=>Number(document.querySelector('[data-website-canvas]').dataset.websiteScale)===1.06);
   await page.click('[aria-label="Close page size"]');
-  await click('Upload documents');
+  await click('Add documents');
   await page.waitForSelector('[data-upload-slide="scope"] [data-scope-choice]');
   assert.deepEqual(await page.$$eval('[data-upload-slide="scope"] [data-scope-choice]', cards =>
     cards.map(card => [card.dataset.tone, card.querySelector('strong').innerText, card.querySelector('small').innerText])),
     [['green','Related to an asset','Link this document to a specific asset.'],['blue','General document','Save without linking to an asset.']]);
   await click('Cancel');
   await page.waitForSelector('[data-upload-slide="scope"]', {hidden:true});
-  await click('Upload documents');await click('Related to an asset');await page.waitForSelector(search);
+  await click('Add documents');await click('Related to an asset');await page.waitForSelector(search);
   for (const width of [390, 1920]) {
    await page.setViewport({width, height:870});
    await checkDocumentNavigation('[data-asset-choice-modal]');
@@ -557,7 +557,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await fits('[data-upload-slide="details"] textarea');
   await click('Upload document');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
   assert.equal(uploads.length,1);assert.match(uploads[0],/tractor-23/);
-  await click('Upload documents');await click('Related to an asset');await page.waitForSelector(row);
+  await click('Add documents');await click('Related to an asset');await page.waitForSelector(row);
   await page.click(row);await click('Back');await click('General document');
   await page.waitForSelector('#document-type-title');
   assert.equal(await page.$('[data-download-header] p'),null);
@@ -747,7 +747,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(await page.$('[data-asset-return-action="add-document"]'),null);
   assert.deepEqual(errors,[]);
   await page.goto('http://127.0.0.1:3049/document-type-validation',{waitUntil:'networkidle0'});
-  await click('Upload documents');await click('General document');await click('Other');
+  await click('Add documents');await click('General document');await click('Other');
   await (await page.waitForSelector('input[type=file]')).uploadFile('/tmp/document-picker-fixture.txt');
   await click('Next');await page.waitForSelector('textarea');await click('Upload document');
   const notesAlert = '[data-upload-slide="details"] [role=alert]';
@@ -757,7 +757,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await page.type('textarea','Checklist');
   await page.waitForSelector(notesAlert,{hidden:true});
   await page.goto('http://127.0.0.1:3049/document-type-validation?business=1',{waitUntil:'networkidle0'});
-  await click('Upload documents');
+  await click('Add documents');
   const destination = '[data-upload-slide="destination"]';
   await page.waitForSelector(destination+' [data-scope-choice]');
   assert.deepEqual(await page.$$eval(destination+' [data-scope-choice]', cards =>
@@ -766,7 +766,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.deepEqual(await page.$$eval(destination+' footer button', buttons=>buttons.map(b=>b.innerText)),['Cancel']);
   await click('Cancel');
   await page.waitForSelector(destination,{hidden:true});
-  await click('Upload documents');await click('My business');await page.waitForSelector('[data-upload-slide="scope"]');
+  await click('Add documents');await click('My business');await page.waitForSelector('[data-upload-slide="scope"]');
   await click('Back');await click('Client asset');
   const sources = '[data-upload-slide="client-source"] [data-scope-choice]';
   await page.waitForSelector(sources);
@@ -789,7 +789,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Upload document');await page.waitForFunction(()=>document.body.textContent.includes('Saved to Client Farm · Tractor X.'));
   await page.goto('http://127.0.0.1:3049/document-type-validation?disposed=farm',{waitUntil:'networkidle0'});
   assert.equal(await page.$eval('#document-vault-title',el=>el.textContent),'Disposed asset documents');
-  await click('Upload documents');await page.waitForSelector(row);
+  await click('Add documents');await page.waitForSelector(row);
   assert.deepEqual(await page.$$eval(row+' [data-asset-choice-copy] > strong',els=>els.map(el=>el.textContent)),['Tractor 1']);
   await page.click(row);await click('Next');await page.waitForSelector('#document-type-title');
   await click('Insurance');await click('Policy');await page.waitForSelector('input[type=file]');

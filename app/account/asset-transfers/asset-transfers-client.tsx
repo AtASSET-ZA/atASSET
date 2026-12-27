@@ -3,6 +3,7 @@ import { transferInstructions } from '../../../lib/transfer-instructions';
 import { PageHelpHeading } from '../../../components/PageHelp';
 
 import Link from 'next/link';
+import AccountLink from '../../../components/AccountLink';
 import {
   useEffect,
   useId,
@@ -756,7 +757,7 @@ export default function AssetTransfersClient({
     <main className={styles.page}>
       {!isDealerContext ? <AppHeader active="none" /> : null}
       <section className={styles.shell}>
-        <Link className={styles.backButton} href={isDealerContext ? '/dealer/inventory' : '/account'}>{isDealerContext ? '← Back to inventory' : 'Back to account'}</Link>
+        <AccountLink className={styles.backButton} href={isDealerContext ? '/dealer/inventory' : '/account'}>{isDealerContext ? '← Back to inventory' : 'Back to account'}</AccountLink>
 
         <section className={`${launcherStyles.launcher} ${styles.transferLauncher}`} aria-labelledby="asset-transfers-title">
           <div className={launcherStyles.launcherIntro}>

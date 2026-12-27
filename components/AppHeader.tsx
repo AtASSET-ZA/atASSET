@@ -22,7 +22,7 @@ import {
 import { closeWebsiteSession } from '../lib/close-website-session';
 import { isMiddlemanAccountSubtype } from '../lib/middleman-account';
 import { useWorkspaceVisibility } from '../lib/use-workspace-visibility';
-import { visibleWorkspaceCards, isCurrentManagePage, workspaceCards, workspaceHeader, workspaceRole, receivedAssetsHref } from '../lib/workspace-navigation';
+import { disposedNavigation, visibleWorkspaceCards, isCurrentManagePage, workspaceCards, workspaceHeader, workspaceRole, receivedAssetsHref } from '../lib/workspace-navigation';
 import { isViewportScrollbarInteraction } from '../lib/viewport-scrollbar';
 import { attachHeaderNavDrag, getHeaderNavScrollTolerance, snapHeaderNav } from '../lib/header-nav-drag';
 import DealerCostDecisionModal from './DealerCostDecisionModal';
@@ -272,7 +272,8 @@ const MIDDLEMAN_ACCOUNT_MENU_ITEMS: AccountMenuItem[] = [
 const ACCOUNT_LINK: NavItem = { key: 'account', href: '/account', label: 'Account' };
 
 function accountFirst<T extends { href: string }>(items: readonly T[]) {
-  return [ACCOUNT_LINK, ...items.filter(item => item.href !== ACCOUNT_LINK.href)];
+  const account = items.find(item => item.href.startsWith('/account?')) ?? ACCOUNT_LINK;
+  return [account, ...items.filter(item => item !== account && item.href !== ACCOUNT_LINK.href)];
 }
 
 const ACCOUNT_MENU_COLLATOR = new Intl.Collator('en-ZA', {
@@ -1028,30 +1029,32 @@ export default function AppHeader({
   const menuCards = role ? workspaceCards(role, session?.sharingPlan === 'free',
     receivedAssetsHref(session?.accountType, session?.sharingPlan), session?.accountSubtype) : [];
   const { hidden: hiddenWorkspacePages } = useWorkspaceVisibility(session?.id, role, menuCards, session?.accountSubtype);
-  const disposedRegister = active === 'disposed-assets' || active === 'disposed-documents';
-  const registerId = disposedRegister && searchParams?.get('registerId');
-  const disposedQuery = registerId ? '?registerId=' + encodeURIComponent(registerId) : '';
-  const disposedDocumentsHref = '/disposed-assets/documents' + disposedQuery;
+  const disposed = disposedNavigation(pathname, searchParams);
+  const disposedRegister = Boolean(disposed) || active === 'disposed-assets' || active === 'disposed-documents';
+  const disposedAssetsHref = disposed?.assets ?? '/disposed-assets';
+  const disposedDocumentsHref = disposed?.documents ?? '/disposed-assets/documents';
+  const accountHref = '/account' + (disposedRegister ? disposed?.accountQuery ?? '?workspace=disposed' : '');
   const disposedMenuItems: AccountMenuItem[] = [
-    {href:'/disposed-assets'+disposedQuery,label:'Disposed assets'},
+    {href:accountHref,label:'Account'},
+    {href:disposedAssetsHref,label:'Disposed assets'},
     {href:disposedDocumentsHref,label:'Documents'},
   ];
   const navItems = useMemo<NavItem[]>(() => {
     if (disposedRegister) {
       return [
-        { key: 'disposed-assets', href: '/disposed-assets' + disposedQuery, label: 'Disposed assets' },
+        { key: 'disposed-assets', href: disposedAssetsHref, label: 'Disposed assets' },
         { key: 'disposed-documents', href: disposedDocumentsHref, label: 'Documents' },
-        { key: 'account', href: '/account', label: 'Account' },
+        { key: 'account', href: accountHref, label: 'Account' },
       ];
     }
     if (role) return [...workspaceHeader(role, receivedAssetsHref(session?.accountType, session?.sharingPlan))];
     const items = buildNavItems(navAccountType, session?.accountSubtype);
     return partsAccess ? [...items, {key:'parts', href:'/parts', label:'Parts & Stock'}] : items;
-  }, [active, disposedRegister, disposedQuery, disposedDocumentsHref, role, navAccountType, partsAccess, session?.accountType, session?.accountSubtype, session?.sharingPlan]);
+  }, [accountHref, disposedRegister, disposedAssetsHref, disposedDocumentsHref, role, navAccountType, partsAccess, session?.accountType, session?.accountSubtype, session?.sharingPlan]);
   const mobileNavItems = useMemo(() => {
-    if (!session?.accountType) return navItems;
+    if (disposedRegister || !session?.accountType) return navItems;
     return accountFirst(navItems);
-  }, [navItems, session?.accountType]);
+  }, [disposedRegister, navItems, session?.accountType]);
   const activeNavKey = useMemo(
     () => resolveActiveNavKey(pathname, mobileNavItems, active),
     [active, mobileNavItems, pathname],

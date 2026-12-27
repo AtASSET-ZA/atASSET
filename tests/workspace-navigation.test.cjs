@@ -168,3 +168,27 @@ test('saved selections override defaults, including show all, until restored', (
     assert.equal(storage.has(key),false);
   } finally {global.window=original;}
 });
+
+test('disposed navigation survives Documents, Account, child pages and refresh without carrying page actions', () => {
+  for (const selection of ['', 'registerId=Farm+%26+Co', 'scope=combined', 'scope=business']) {
+    const params = new URLSearchParams(selection);
+    params.set('assetId', 'selected');
+    params.set('editUmbrella', 'group');
+    const links = nav.disposedNavigation('/disposed-assets', params);
+    const suffix = selection ? '?' + selection : '';
+    assert.equal(links.assets, '/disposed-assets' + suffix);
+    assert.equal(links.documents, '/disposed-assets/documents' + suffix);
+    assert.equal(links.accountQuery, '?workspace=disposed' + (selection ? '&' + selection : ''));
+    for (const path of [links.documents, '/account' + links.accountQuery, '/account/asset-transfers' + links.accountQuery]) {
+      const url = new URL(path, 'https://atasset.test');
+      assert.deepEqual(nav.disposedNavigation(url.pathname, url.searchParams), links);
+    }
+  }
+});
+
+test('normal account and unrelated pages stay in their own workspace', () => {
+  assert.equal(nav.disposedNavigation('/account', new URLSearchParams('registerId=farm')), null);
+  for (const path of ['/documents', '/accounting', '/asset-register']) {
+    assert.equal(nav.disposedNavigation(path, new URLSearchParams('workspace=disposed')), null);
+  }
+});

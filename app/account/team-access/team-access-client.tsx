@@ -2,7 +2,7 @@
 import { publicSiteUrl } from '../../../lib/public-site-url';
 import AccountActionIcon from '../AccountActionIcon';
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import AccountLink from '../../../components/AccountLink';
 import accessStyles from '../app-access-management.module.css';
 import baseStyles from '../dealer-app/page.module.css';
 import { assetAccessChoice, type AssetAccessOption } from '../../../lib/asset-access-choice';
@@ -149,7 +149,7 @@ export default function TeamAccessClient({ accountKind = 'owner' }: { accountKin
     function status(m: TeamGrant) { return m.expiresAt && new Date(m.expiresAt) < new Date() ? 'Expired' : m.status === 'active' ? 'Active' : m.status === 'revoked' ? 'Inactive' : 'Login setup needed'; }
     const icon = (name: string) => <span className={styles.smallIcon}><AccessSectionIcon name={name}/></span>;
     return <main className={baseStyles.shell}>
-    <Link className={baseStyles.backButton} href="/account">Back to account</Link>
+    <AccountLink className={baseStyles.backButton} href="/account">Back to account</AccountLink>
     <section className={`${accessStyles.launcher} ${accessStyles.accountTools}`} aria-labelledby="multiple-users-title">
       <div className={accessStyles.launcherIntro}><h1 id="multiple-users-title">Multiple users</h1><p>Choose who can access your workspace and which assets they can use.</p>{commercial && <p>{accountKind === 'business' ? 'Choose assigned client work. Original client sharing limits still apply.' : 'Choose business-owned assets, stocklists and client work separately. Client sharing limits still apply.'}</p>}</div>
       <div className={accessStyles.actionGrid}>

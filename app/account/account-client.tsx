@@ -10,6 +10,7 @@ import AccountModalScroller from "./account-modal-scroller";
 import AssetFlowProgress from "../../components/asset-register/AssetFlowProgress";
 
 import Link from "next/link";
+import AccountLink, { useDisposedNavigation } from '../../components/AccountLink';
 import { useRouter } from "next/navigation";
 import type { AccountStorageUsage } from "../../lib/admin-storage-usage";
 import {
@@ -555,6 +556,7 @@ export default function AccountClient({
   initialScanPinStatus = null,
 }: AccountClientProps) {
   const router = useRouter();
+  const disposed = useDisposedNavigation();
   const [profile, setProfile] =
     useState<AccountProfile | null>(initialProfile);
   useEffect(() => { if (sharedAccount && initialProfile) { setProfile(initialProfile); setProfileDraft(buildProfileDraft(initialProfile)); } }, [sharedAccount, initialProfile]);
@@ -1330,7 +1332,7 @@ export default function AccountClient({
   }
 
   function openAssetTransfersPage() {
-    window.location.assign("/account/asset-transfers");
+    window.location.assign("/account/asset-transfers" + (disposed?.accountQuery ?? ""));
   }
 
   function openMarketplaceEditor() {
@@ -1773,7 +1775,9 @@ export default function AccountClient({
                     <h3 id="assets-activity-actions-title">Assets &amp; activity</h3>
                   </div>
                   <div className={styles.quickActionList}>
-                    {isAssetRegisterAccount && !isOwnerAccount ? <button type="button" className={styles.quickActionButton} onClick={()=>setShowDisposedPicker(true)}>
+                    {isAssetRegisterAccount && disposed ? <Link className={styles.quickActionButton} href={disposed.assets}>
+                      <QuickActionIcon name="registers" /><strong>Disposed assets</strong>
+                    </Link> : isAssetRegisterAccount && !isOwnerAccount ? <button type="button" className={styles.quickActionButton} onClick={()=>setShowDisposedPicker(true)}>
                       <QuickActionIcon name="registers" /><strong>Disposed assets</strong>
                     </button> : isAssetRegisterAccount && <a className={styles.quickActionButton} href="/disposed-assets" target="_blank" rel="noopener noreferrer">
                       <QuickActionIcon name="registers" /><strong>Disposed assets</strong>
@@ -1812,10 +1816,10 @@ export default function AccountClient({
                   </div>
                   <div className={styles.quickActionList}>
                     {!isFreeBusiness && !(isOwnerAccount || isDealerAccount) && <Link className={styles.quickActionButton} href="/team/access" data-tooltip="View the workspaces and assets shared with you." data-tooltip-style="description"><QuickActionIcon name="connections" /><strong>My access</strong></Link>}
-                    <Link className={styles.quickActionButton} href="/account/team-access" data-tooltip={canManageDesktopUsers ? "Manage team access and install atASSET on this device." : "Install atASSET on this device."} data-tooltip-style="description"><QuickActionIcon name="fieldManager" /><strong>Multiple users</strong></Link>
+                    <AccountLink className={styles.quickActionButton} href="/account/team-access" data-tooltip={canManageDesktopUsers ? "Manage team access and install atASSET on this device." : "Install atASSET on this device."} data-tooltip-style="description"><QuickActionIcon name="fieldManager" /><strong>Multiple users</strong></AccountLink>
 
-                    {(isOwnerAccount || (isDealerAccount && !isMiddlemanAccount) || normalizedAccountType === "business") ? <Link className={styles.quickActionButton} href="/account/ai-connect" data-tooltip="Connect an AI assistant to read the atASSET data you allow." data-tooltip-style="description"><QuickActionIcon name="ai" /><strong>AI connections</strong></Link> : null}
-                    {showAccounting && <Link className={styles.quickActionButton} href="/account/accounting" prefetch={false}><QuickActionIcon name="accounting" /><strong>Accounting connections</strong></Link>}
+                    {(isOwnerAccount || (isDealerAccount && !isMiddlemanAccount) || normalizedAccountType === "business") ? <AccountLink className={styles.quickActionButton} href="/account/ai-connect" data-tooltip="Connect an AI assistant to read the atASSET data you allow." data-tooltip-style="description"><QuickActionIcon name="ai" /><strong>AI connections</strong></AccountLink> : null}
+                    {showAccounting && <AccountLink className={styles.quickActionButton} href="/account/accounting" prefetch={false}><QuickActionIcon name="accounting" /><strong>Accounting connections</strong></AccountLink>}
                   </div>
                 </section>
 
@@ -1893,7 +1897,7 @@ export default function AccountClient({
                   {isMiddlemanAccount || isMiddlemanAccountSubtype(initialProfile?.accountSubtype) ? <Link href="/contact-us" className={styles.quickActionButton}><QuickActionIcon name="subscription" /><strong>Contact atASSET</strong></Link>
                     : ownerBilling || (subscription && (subscription.fullAccess ?? subscription.paidSince)) ? <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("subscription")}><QuickActionIcon name="subscription" /><strong>Manage subscription</strong></button>
                     : subscription ? <BusinessSubscriptionButton plan={subscription} className={styles.quickActionButton} icon={<QuickActionIcon name="subscription" />} />
-                    : isOwnerAccount && initialProfile?.trialEndsAt && <Link href="/account/owner-trial" className={styles.quickActionButton}><QuickActionIcon name="subscription" /><strong>Subscribe</strong></Link>}
+                    : isOwnerAccount && initialProfile?.trialEndsAt && <AccountLink href="/account/owner-trial" className={styles.quickActionButton}><QuickActionIcon name="subscription" /><strong>Subscribe</strong></AccountLink>}
 
                   <button type="button" className={styles.quickActionButton} onClick={() => openActionModal("invoices")} data-tooltip="View and download your atASSET invoices." data-tooltip-style="description">
                     <QuickActionIcon name="invoices" />

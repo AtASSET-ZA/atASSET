@@ -1,5 +1,5 @@
 import { teamAccountKind } from '../../../lib/team-account-policy';
-import Link from 'next/link';
+import AccountLink from '../../../components/AccountLink';
 import AppHeader from '../../../components/AppHeader';
 import { getAnyServerSession } from '../../../lib/auth-session';
 import { requireTeamOwner } from '../../../lib/team-access';
@@ -23,5 +23,5 @@ export default async function Page() {
         }
         if (!message) return <><AppHeader active="none"/><TeamAccessClient accountKind={accountKind} /></>;
     }
-    return <><AppHeader active="none"/><main className={styles.page}><Link className={styles.button} href="/account">Back to account</Link><h1>Multiple users</h1><div className={styles.actions}><ShareAppLink /><InstallAtAsset label="Install on this device" /></div>{!session?.user?.id ? <><p>Sign in to manage team access for your business.</p><Link className={styles.primary} href="/auth?returnTo=/account/team-access">Sign in</Link></> : <div className={styles.notice}><p>{message}</p><Link className={styles.button} href="/team/access">Open my access</Link></div>}</main></>;
+    return <><AppHeader active="none"/><main className={styles.page}><AccountLink className={styles.button} href="/account">Back to account</AccountLink><h1>Multiple users</h1><div className={styles.actions}><ShareAppLink /><InstallAtAsset label="Install on this device" /></div>{!session?.user?.id ? <><p>Sign in to manage team access for your business.</p><AccountLink className={styles.primary} href="/auth?returnTo=/account/team-access">Sign in</AccountLink></> : <div className={styles.notice}><p>{message}</p><AccountLink className={styles.button} href="/team/access">Open my access</AccountLink></div>}</main></>;
 }

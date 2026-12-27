@@ -116,3 +116,25 @@ export type WorkspaceCard = ReturnType<typeof workspaceCards>[number];
 export function visibleWorkspaceCards(cards: readonly WorkspaceCard[], hidden: readonly string[]) {
   return cards.filter(card => !hidden.includes(card.key));
 }
+
+// Only carry the register selection between pages. Document filters, edit actions
+// and account-specific parameters belong to the page that received them.
+export function disposedNavigation(pathname: string, params: Pick<URLSearchParams, 'get'>) {
+  const inAccount = pathname === '/account' || pathname.startsWith('/account/');
+  if (pathname !== '/disposed-assets' && pathname !== '/disposed-assets/documents'
+    && !(inAccount && params.get('workspace') === 'disposed')) return null;
+
+  const selection = new URLSearchParams();
+  const id = params.get('registerId');
+  const scope = params.get('scope');
+  if (id) selection.set('registerId', id);
+  else if (scope === 'combined' || scope === 'business') selection.set('scope', scope);
+
+  const query = selection.toString();
+  const suffix = query ? '?' + query : '';
+  return {
+    assets: '/disposed-assets' + suffix,
+    documents: '/disposed-assets/documents' + suffix,
+    accountQuery: '?workspace=disposed' + (query ? '&' + query : ''),
+  };
+}

@@ -1,6 +1,6 @@
 import local from './accounting.module.css';
 import CostCodes from './cost-codes';
-import Link from 'next/link';
+import AccountLink from '../../../components/AccountLink';
 import AppHeader from '../../../components/AppHeader';
 import { accountingOwner } from '../../../lib/accounting-owner';
 import { cloudConfig, cloudPath, names, type Provider } from '../../../lib/accounting-cloud';
@@ -30,7 +30,7 @@ export default async function AccountingPage() {
 
   return <><AppHeader active="account" /><main className={styles.page}>
     <div className={`${page.shell} ${styles.shell}`}>
-      <Link href="/account" className={page.backButton}>Back to account</Link>
+      <AccountLink href="/account" className={page.backButton}>Back to account</AccountLink>
       <section className={`${access.launcher} ${styles.launcher} ${access.accountTools}`}>
         <div className={access.launcherIntro}><h1>Accounting connections</h1><p>Preview supplier bills and match costs to assets by serial number or VIN.</p></div>
         <AccountingActions choices={options} />

@@ -61,6 +61,7 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
   const field = isValidElement<{label?: string; assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string}>(question)
     && question.type === FilterQuestion ? question.props : undefined;
   const assetPicker = !field?.disabled ? field?.assetPicker : undefined;
+  const heading = <h2 id={titleId}>{assetPicker?.title || title}</h2>;
   const singleChoice = !grouped && !field?.disabled && (assetPicker || field?.presentation ||
     (isValidElement(question) && question.type === FilterThresholdQuestion));
   // Only navigation steps advance. Applying the last filter remains explicit.
@@ -101,9 +102,12 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
       }}>
         {stepFeedback && <StepFeedback key={currentStep} label={field?.label || title} />}
         <header className={styles.header} data-asset-choice-header={assetPicker ? "true" : undefined}>
-          <div className={headerProgress ? styles.splitHeading : undefined}>
-            <h2 id={titleId}>{assetPicker?.title || title}</h2>
-            {headerProgress ? headerProgress(currentStep, steps.length) : <FilterProgress step={currentStep + 1} total={steps.length} />}
+          <div className={headerProgress ? styles.headingWidth : undefined}>
+            {headerProgress ? (
+              <div className={styles.splitHeading}>{heading}{headerProgress(currentStep, steps.length)}</div>
+            ) : (
+              <>{heading}<FilterProgress step={currentStep + 1} total={steps.length} /></>
+            )}
             {activeCount ? <span className={styles.filterCount}>{activeCount} active</span> : null}
           </div>
           <button className={styles.close} type="button" onClick={onExit ?? onClose} aria-label="Close filters" data-modal-close="true">×</button>

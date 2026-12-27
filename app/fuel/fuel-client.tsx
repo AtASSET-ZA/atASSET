@@ -4678,11 +4678,11 @@ export default function FuelClient({
               onRetract={retractCaptureRequest}
             />}
 
-            {activeTank ? <StorageHistory assets={reportAssets} months={fuelSlipManagerMonthOptions} key={activeTank.id} tank={activeTank} fuelType={formatFuelType(activeTank.fuelType)}
+            {activeTank ? <StorageHistory assets={reportAssets} issueAssets={assets}
+              purchases={desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : purchases} months={fuelSlipManagerMonthOptions} key={activeTank.id} tank={activeTank} fuelType={formatFuelType(activeTank.fuelType)}
               focusId={storageFillId || ''} refresh={()=>void loadLedger({silent:true})}
               icons={{search:<SearchIcon className={styles.searchIcon}/>,filter:<FilterIcon className={styles.buttonIcon}/>,manage:<SlipManageIcon/>,
                 file:<OpenFileIcon className={styles.buttonIcon}/>,expand:<ChevronDownIcon aria-hidden="true"/>,activity:<AssetPillIcon/>}}
-              metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'}
               insights={(item,correct) => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle || assets.find(asset => asset.id === item.assetId)?.title || item.assetSerialNumber || 'Linked asset'}
                 metric={assets.find(asset => asset.id === item.assetId)?.usageMetric || item.assetUsageMetric}
                 slips={recentFuelSlips} onEdit={openFuelSlipReview} onCorrect={correct} />}
@@ -4893,8 +4893,7 @@ export default function FuelClient({
 
       {modalMode === 'storage-delivery' && selectedStorage && !scan && !assetScan && !desktop.workspace && !entryUrl &&
         <StorageMovements tank={selectedStorage} back={historyPage ? closeModal : () => setModalMode('manage-storage-choice')}
-          close={closeModal} refresh={() => void loadLedger({silent:true})}
-          metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'} />}
+          close={closeModal} refresh={() => void loadLedger({silent:true})} />}
 
       {modalMode === 'fuel-batch' && selectedStorage && (
         <FuelBatch draftScope={draftScope} storage={selectedStorage} history={recentEvents} assets={includedFuelAssets}

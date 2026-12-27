@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
   try {
     const data = await filterCostLedgerForWorkspace(
       context,
-      await listMyInvoicesData(context.ownerUserId, parseFilters(request), !context.team),
+      await listMyInvoicesData(context.ownerUserId, parseFilters(request), context.team ? null : request.nextUrl.searchParams.get('disposedAssetId')),
     );
     return NextResponse.json({ ok: true, canAttachCosts: !context.team, ...data });
   } catch (error) {
@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
     }, {before:async client=>{await guard.before?.(client);},after:async client=>{await guard.after?.(client);}});
     const data = await filterCostLedgerForWorkspace(
       context,
-      await listMyInvoicesData(context.ownerUserId, {}, !context.team),
+      await listMyInvoicesData(context.ownerUserId, {}),
     );
 
     return NextResponse.json({

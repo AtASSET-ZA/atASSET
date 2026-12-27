@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
     }
     const ledger = await filterFuelLedgerForWorkspace(
       resolved.context,
-      await listFuelLedger(resolved.context.ownerUserId, { includeDisposed: !resolved.context.team, disposedAssetId: resolved.context.team ? undefined : request.nextUrl.searchParams.get('disposedAssetId') || undefined, assetInvoiceId: request.nextUrl.searchParams.get('invoiceId')?.trim() || undefined }),
+      await listFuelLedger(resolved.context.ownerUserId, { disposedAssetId: resolved.context.team ? undefined : request.nextUrl.searchParams.get('disposedAssetId') || undefined, assetInvoiceId: request.nextUrl.searchParams.get('invoiceId')?.trim() || undefined }),
     );
     return NextResponse.json({ ok: true, ...ledger });
   } catch (error) {

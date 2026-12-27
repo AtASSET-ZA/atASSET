@@ -31,7 +31,7 @@ import { audienceDisplayLabel, dealerOrSupplier } from '../../lib/asset-partner-
 import { financePaperworkLabel, readFinanceUseReason, type FinanceUseReason, assetFinanceStatus, parseFinanceMoney, financeLabels, financeCardLabel, withoutActiveFinance } from '../../lib/asset-finance-status';
 import RegisterGroupCard, {RegisterGroupList} from '../../components/asset-register/RegisterGroupCard';
 import AssetPriceRow, {SavedIdealValueRow} from '../../components/asset-register/AssetPriceRow';
-import FuelTankCapacity from '../../components/asset-register/FuelTankCapacity';
+import FuelTankCapacity, { type CapacityField } from '../../components/asset-register/FuelTankCapacity';
 import AssetUpdateSectionIcon from '../../components/asset-register/AssetUpdateSectionIcon';
 import RegisterHeaderButton from '../../components/asset-register/RegisterHeaderButton';
 import RegisterActionButton from '../../components/asset-register/RegisterActionButton';
@@ -8535,6 +8535,8 @@ export default function AssetRegisterClient({
   const showLifeWorkedPercentField = false;
   const showEngineNumber = Boolean(editingAsset && !desktopAccess &&
     assetHasEngine(editingAsset.kind === assetFormKind ? editingAsset : {kind:assetFormKind}));
+  const capacityField = useRef<CapacityField>(null);
+  const showCapacity = showEngineNumber && editingAsset && canAssetReceiveFuel(editingAsset);
   const brandAndModel = <>
     <label className={styles.field} ref={node => {if(node) node.inert = Boolean(desktopAccess && !(desktopAccess.data.permissions.editDetails));}} data-access-restricted={desktopAccess && !(desktopAccess.data.permissions.editDetails) ? "true" : undefined}>
       <span>Brand</span>
@@ -9332,6 +9334,7 @@ export default function AssetRegisterClient({
   }
 
   function navigateBackFromAssetForm() {
+    if (capacityField.current?.saveBeforeLeaving(navigateBackFromAssetForm)) return;
     if (isSavingAssetStatus || assetAutosaveState === 'pending' || assetAutosaveState === 'saving') return;
     if (paperworkExitRef.current) {
       paperworkExitRef.current();
@@ -10540,6 +10543,7 @@ export default function AssetRegisterClient({
   }
 
   function navigateDetailsPage(button: HTMLButtonElement, direction: -1 | 1) {
+    if (capacityField.current?.saveBeforeLeaving(() => navigateDetailsPage(button, direction))) return;
     const current = assetDetailsPages[assetDetailsPageIndex];
     if (!editingAsset && direction === 1) {
       if (!checkManualFields(titleGuide, currentGuide, replacementGuide)) return;
@@ -17806,8 +17810,6 @@ export default function AssetRegisterClient({
                     <span><strong>Advanced settings</strong><small>Type, usage &amp; tracking</small></span>
                   </RegisterActionButton>
                 </WholeRowGrid>
-                {editingAsset && !desktopAccess && canAssetReceiveFuel(editingAsset) &&
-                  <FuelTankCapacity key={editingAsset.id} assetId={editingAsset.id} />}
               </div>
             ) : (
             <div className={`${styles.modalScrollBody} ${styles.manualStepScrollBody} ${useCompactAssetDialog ? updateStyles.pagedBody : ''} ${manualAssetStep === 1 ? styles.manualStepScrollBodyNoScroll : ''}`}>
@@ -17891,7 +17893,7 @@ export default function AssetRegisterClient({
                         {!desktopAccess && (
                           <button type="button" ref={changeTypeButtonRef} className={styles.secondaryButton}
                             disabled={isSavingAsset || isAssetAutosaveBusy || assetAutosaveState === 'error' || hasLowerUsageDraft}
-                            onClick={openAssetSettingsTypeView}>
+                            onClick={() => { if (!capacityField.current?.saveBeforeLeaving(openAssetSettingsTypeView)) openAssetSettingsTypeView(); }}>
                             Change type
                           </button>
                         )}
@@ -18126,7 +18128,7 @@ export default function AssetRegisterClient({
                       )}
 
                       {assetFormKind !== 'property' && assetFormKind !== 'stock' ? (
-                        <div className={`${styles.assetTripleGrid} ${updateStyles.compactGrid} ${showEngineNumber ? updateStyles.engineNumbers : ''}`} data-details-section="identity">
+                        <div className={`${styles.assetTripleGrid} ${updateStyles.compactGrid} ${showCapacity ? updateStyles.engineIdentity : showEngineNumber ? updateStyles.engineNumbers : ''}`} data-details-section="identity">
                           <label className={styles.field} data-asset-detail-edit-target="serial" ref={node => {if(node) node.inert = Boolean(desktopAccess);}} data-access-restricted={desktopAccess ? "true" : undefined}>
                             <span>{editingAsset ? 'Serial / VIN' : 'Serial'}</span>
                             <input
@@ -18149,6 +18151,9 @@ export default function AssetRegisterClient({
                                 onChange={event => setAssetDraft(current => ({...current, engineNumber:event.target.value}))}/>
                             </label>
                           ) : brandAndModel}
+                          {showCapacity && editingAsset && (
+                            <FuelTankCapacity key={editingAsset.id} ref={capacityField} assetId={editingAsset.id} />
+                          )}
                         </div>
                       ) : null}
 

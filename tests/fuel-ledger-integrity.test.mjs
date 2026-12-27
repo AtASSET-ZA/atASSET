@@ -39,14 +39,15 @@ test('fuel exclusions stay manageable on desktop but are hidden from operational
   assert.match(fuelClient, /function isIncludedFuelEntryAsset/);
   assert.match(fuelClient, /asset\.canReceiveFuel && asset\.isActive !== false && !asset\.workUseExcluded/);
   assert.match(fuelClient, /\(\) => assets\.filter\(isIncludedFuelEntryAsset\)/);
-  assert.match(fuelClient, /if \(assetScan \|\| scan \|\| desktop\.workspace\) return includedFuelAssets/);
-  assert.match(fuelClient, /asset\.disposed && asset\.canReceiveFuel && !asset\.workUseExcluded/);
+  assert.match(fuelClient, /if \(!pastFuel \|\| assetScan \|\| scan \|\| desktop\.workspace\) return includedFuelAssets/);
+  assert.doesNotMatch(ledger, /includeDisposed/);
+  assert.match(fuelClient, /asset\.id === initialAssetId && asset\.disposed && asset\.canReceiveFuel && !asset\.workUseExcluded/);
   assert.match(fuelClient, /\(\) => historicalEntryAssets\.filter\(\(asset\) => matchesFuelSlipAsset/);
   assert.match(fuelClient, /assets=\{includedFuelAssets\}/);
   assert.match(fuelClient, /if \(requestedAsset\.workUseExcluded\)/);
   assert.match(fuelClient, /loadLedger\(\{ discardAssetsOnError: true \}\)/);
   assert.doesNotMatch(fuelClient, /styles\.workUseBadgeExcluded/);
-  assert.match(missingFuelEntryModal, /asset\.canReceiveFuel && \(asset\.isActive !== false \|\| asset\.disposed\) && !asset\.workUseExcluded/);
+  assert.match(missingFuelEntryModal, /asset\.disposed \? asset\.id === historicalAssetId : asset\.isActive !== false/);
   assert.match(ledger, /await checkDisposalDate\(client,userId,assetId,issueDate\)/);
   assert.match(petrolStationClient, /asset\.isActive !== false && asset\.canReceiveFuel && !asset\.workUseExcluded/);
   assert.match(fuelScanClient, /assets\.filter\(\(asset\) => asset\.isActive !== false && asset\.canReceiveFuel && !asset\.workUseExcluded\)/);
@@ -1039,4 +1040,25 @@ test('date-only tank fills use distinct readings for order and never guess ties'
     assert.deepEqual(calculateFuelConsumption([start,end,fill(110,3,100)]),[]);
     assert.deepEqual(calculateFuelConsumption([start,end,fill(null,3,50)]),[]);
   }
+});
+
+test('active fuel picks exclude disposed assets even if marked active, and past entry is scoped to one asset', () => {
+  const predicate = fuelClient.slice(fuelClient.indexOf('function isIncludedFuelEntryAsset'), fuelClient.indexOf('function matchesFuelSlipAsset'));
+  const choices = fuelClient.slice(fuelClient.indexOf('const includedFuelAssets ='), fuelClient.indexOf('const selectedExclusionAssets ='));
+  const code = ts.transpile(predicate + choices + 'historicalEntryAssets.map(item => item.id);', {target: ts.ScriptTarget.ES2022});
+  const assets = ['live', 'sold', 'other'].map(id => ({id, isActive:true, canReceiveFuel:true, disposed:id !== 'live'}));
+  function pick(overrides = {}) {
+    return Array.from(vm.runInNewContext(code, {
+      assets, useMemo: fn => fn(), assetScan:false, scan:null, desktop:{}, initialAssetId:'sold',
+      quickLaunchAssetId:'sold', initialReturnTo:'/asset-register', ...overrides,
+    }));
+  }
+  assert.deepEqual(pick(), ['live']);
+  const past = {initialReturnTo:'/disposed-assets'};
+  assert.deepEqual(pick(past), ['sold']);
+  assert.deepEqual(pick({...past, quickLaunchAssetId:null}), ['live']);
+  assert.deepEqual(pick({...past, assetScan:true}), []);
+  assert.deepEqual(pick({...past, scan:{}}), ['live']);
+  assert.deepEqual(pick({...past, desktop:{workspace:true}}), ['live']);
+  assert.match(ledger.slice(ledger.indexOf('async function lockBatchAssets'), ledger.indexOf('export async function recordFuelBatch')), /operationalAssetSql/);
 });

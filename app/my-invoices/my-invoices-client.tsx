@@ -1067,13 +1067,14 @@ function invoiceYear(invoice: InvoiceRecord): number | null {
   return Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : null;
 }
 
-function buildInvoiceListUrl(filters: InvoiceFilterState, apiRoot: string): string {
+function buildInvoiceListUrl(filters: InvoiceFilterState, apiRoot: string, disposedAssetId = ''): string {
   const params = new URLSearchParams();
 
   if (filters.ownerId !== 'all') params.set('ownerId', filters.ownerId);
   if (filters.assetId !== 'all') params.set('assetId', filters.assetId);
   if (filters.year !== 'all') params.set('year', filters.year);
   if (filters.month !== 'all') params.set('month', filters.month);
+  if (disposedAssetId && filters.assetId === disposedAssetId) params.set('disposedAssetId', disposedAssetId);
 
   const query = params.toString();
   return query ? `${apiRoot}?${query}` : apiRoot;
@@ -1120,6 +1121,7 @@ export default function MyInvoicesClient({
   const canReviewCaptureRequests = !desktop.workspace && !dealerMode && !sharedFlow;
   const canRetractCaptureRequests = !desktop.workspace && !dealerMode && !sharedFlow;
   const canManageBudgets = !dealerMode && !sharedFlow && desktop.can('viewBudgets');
+  const pastAssetId = !dealerMode && initialReturnTo.startsWith('/disposed-assets') ? initialAssetId : '';
   const [assets, setAssets] = useState<AssetOption[]>(sharedFlow ? [sharedFlow.asset] : []);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [availableYears, setAvailableYears] = useState<number[]>([]);
@@ -1459,7 +1461,7 @@ export default function MyInvoicesClient({
     [assets, selectedAssetId],
   );
 
-  const costEntryAssets = useMemo(() => assets.filter((asset) => !dealerMode || asset.canAddCosts === true), [assets, dealerMode]);
+  const costEntryAssets = useMemo(() => assets.filter((asset) => asset.id !== pastAssetId && (!dealerMode || asset.canAddCosts === true)), [assets, dealerMode, pastAssetId]);
 
   const pickerBusinesses = useMemo(() => {
     const businesses = new Map<string, { id: string; name: string; assetCount: number }>();
@@ -1496,11 +1498,11 @@ export default function MyInvoicesClient({
   }, [pickerSearch, pickerSelectionId, pickerOwnerId, editingAssetChoice]);
 
   const recurringAssets = useMemo(() => {
-    if (!recurringBudget) return assets;
+    if (!recurringBudget) return costEntryAssets;
     if (recurringBudget.groupAssetIds?.length) return budgetAssets.filter(asset => recurringBudget.groupAssetIds?.includes(asset.id));
     if (!recurringBudget.registerId) return budgetAssets;
     return budgetAssets.filter(asset => asset.registerId === recurringBudget.registerId);
-  }, [recurringBudget, assets, budgetAssets]);
+  }, [recurringBudget, costEntryAssets, budgetAssets]);
   const currentCategory = costCategory(selectedCategory);
   const changingCategory = flow === 'form-category';
   const categoryPickerOpen = flow === 'category' || changingCategory;
@@ -2225,7 +2227,7 @@ export default function MyInvoicesClient({
   }, [downloadOpen, filterOpen, openFilterDropdown]);
 
   async function fetchInvoiceData(filters: InvoiceFilterState): Promise<InvoicesResponse> {
-    const response = await desktop.request(accountScopedUrl(buildInvoiceListUrl(filters, apiRoot)), { cache: 'no-store' });
+    const response = await desktop.request(accountScopedUrl(buildInvoiceListUrl(filters, apiRoot, pastAssetId)), { cache: 'no-store' });
     const payload = (await response.json()) as InvoicesResponse;
     const data = payload;
 
@@ -2731,7 +2733,7 @@ export default function MyInvoicesClient({
     if (!desktop.allow('addCosts')) return;
     sourceDraftsRef.current = {};
     recurringDraftStartedRef.current = false;
-    const normalizedAssetId = costEntryAssets.some((asset) => asset.id === assetId.trim()) ? assetId.trim() : '';
+    const normalizedAssetId = (pastAssetId && assetId === pastAssetId) || costEntryAssets.some((asset) => asset.id === assetId.trim()) ? assetId.trim() : '';
     setNotice(null);
     setSelectedAssetId(normalizedAssetId);
     setPickerOwnerId(assets.find((asset) => asset.id === normalizedAssetId)?.ownerUserId ?? '');
@@ -2775,7 +2777,7 @@ export default function MyInvoicesClient({
     if (sourceDraftsRef.current[draft.source]) {
       sourceDraftsRef.current[draft.source] = { assetId: selectedAssetId, draft };
     }
-    const presetAssetId = selectedAssetId && costEntryAssets.some((asset) => asset.id === selectedAssetId)
+    const presetAssetId = selectedAssetId && (pastExpense || costEntryAssets.some((asset) => asset.id === selectedAssetId))
       ? selectedAssetId
       : '';
     if (dealerMode && !presetAssetId) { setFlow('asset-first'); return; }
@@ -3557,7 +3559,7 @@ export default function MyInvoicesClient({
         ) : null}
 
         {approvalsOpen && canReviewCaptureRequests ? (
-          <AllocationCards rows={pendingApprovals} assets={assets} status={allocationStatus} money={formatReviewMoney} dateLabel={formatDate}
+          <AllocationCards rows={pendingApprovals} assets={costEntryAssets} status={allocationStatus} money={formatReviewMoney} dateLabel={formatDate}
             onBack={() => setApprovalsOpen(false)}
             retry={approvalRestricted ? undefined : () => setApprovalRevision(value => value + 1)}
             onChanged={async message => {

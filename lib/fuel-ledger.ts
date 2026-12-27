@@ -2719,7 +2719,7 @@ export async function listFuelAssetsForUser(userId: string, disposedAssetId = ''
 }
 
 // Historical slip links must not expand the set of assets available for new entries.
-async function queryFuelAssets(userId: string, disposedAssetId: string, linkedIds?: string[], includeDisposed = false): Promise<FuelLedgerAsset[]> {
+async function queryFuelAssets(userId: string, disposedAssetId: string, linkedIds?: string[]): Promise<FuelLedgerAsset[]> {
   const db = getDb();
 
   const result = await db.query<FuelAssetRow>(
@@ -2765,7 +2765,7 @@ async function queryFuelAssets(userId: string, disposedAssetId: string, linkedId
       left join public.fuel_asset_exclusions fae
         on fae.user_id = a.user_id and fae.asset_register_item_id = a.id
       where a.user_id = $1
-        and ${linkedIds ? 'a.id::text = ANY($2::text[])' : `(${operationalAssetSql('a')} OR ((a.id::text=$2 OR ${includeDisposed ? 'true' : 'false'}) AND a.lifecycle_state IN ('disposed','transfer_pending')))`}
+        and ${linkedIds ? 'a.id::text = ANY($2::text[])' : `(${operationalAssetSql('a')} OR (a.id::text=$2 AND a.lifecycle_state IN ('disposed','transfer_pending')))`}
       order by lower(coalesce(a.title, '')), a.id::text
     `,
     [userId, linkedIds ?? disposedAssetId],
@@ -3076,7 +3076,7 @@ export async function listScanFuelTanks(userId: string, ids?: readonly string[] 
   }));
 }
 
-export async function listFuelLedger(userId: string, options: { assetInvoiceId?: string; disposedAssetId?: string; includeDisposed?: boolean } = {}): Promise<FuelLedgerData> {
+export async function listFuelLedger(userId: string, options: { assetInvoiceId?: string; disposedAssetId?: string; } = {}): Promise<FuelLedgerData> {
   await ensureFuelLedgerTables();
   const db = getDb();
 
@@ -3093,7 +3093,7 @@ export async function listFuelLedger(userId: string, options: { assetInvoiceId?:
     ),
     listFuelEvents(userId, { limit: 80 }),
     listFuelSlips(userId, { limit: 2000, assetInvoiceId: options.assetInvoiceId }),
-    queryFuelAssets(userId,options.disposedAssetId || '',undefined,options.includeDisposed),
+    queryFuelAssets(userId,options.disposedAssetId || ''),
     db.query<{ issued_30: string | number | null; filled_30: string | number | null }>(
       `
         select
@@ -4830,7 +4830,7 @@ async function checkPhysicalFill(client:PoolClient, userId:string, assetId:strin
 async function lockBatchAssets(client: PoolClient, userId: string, entries: {serial: string}[]) {
     const assets = await client.query<{id:string; serialNumber:string}>(`
       select a.id::text, coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber') as "serialNumber"
-      from public.asset_register_items a where a.user_id=$1
+      from public.asset_register_items a where a.user_id=$1 and ${operationalAssetSql('a')}
       and upper(trim(coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber'))) = any($2::text[])
       order by a.id for update of a`, [userId, entries.map(entry => entry.serial)]);
     return serialIndex(assets.rows);
@@ -5824,7 +5824,8 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
         && asText(existingSlip?.asset_register_item_id) === assetId;
       if (['disposed','transfer_pending'].includes(assetRow.lifecycle_state || '')) {
         updateAssetUsage = false;
-        if (!input.historicalDisposalEntry && !preservesExistingAsset) throw Error('Use Disposed Assets to add a historical fuel slip.');
+        const historical = input.historicalDisposalEntry === true && actorType === 'owner_session' && !transaction;
+        if (!historical && !preservesExistingAsset) throw Error('Use Disposed Assets to add a historical fuel slip.');
         const event = await client.query("SELECT effective_date::text AS day FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=$2 AND event_type='disposed' ORDER BY created_at DESC,id DESC LIMIT 1",[userId,assetId]);
         if (!documentDate || !event.rows[0] || documentDate > event.rows[0].day) throw Error('Enter a fuel slip date on or before disposal.');
         if (!asset.canReceiveFuel || assetWorkUse.excluded) throw Error('This asset is excluded from fuel entry.');

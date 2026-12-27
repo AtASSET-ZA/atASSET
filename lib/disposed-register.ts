@@ -123,6 +123,7 @@ export async function transferChoices(owner: string, eventId: string | null) {
     )
     SELECT e.id AS "eventId", e.version, e.reason, e.effective_date::text AS day,
       e.title, e.serial, r.business_name AS "registerName", o.id AS "offerId",
+      o.created_at AS "transferCreated", o.code_hint AS "codeHint",
       o.expires_at::text AS "transferExpiry", e.transfer_status AS "transferStatus"
     FROM latest e
     LEFT JOIN asset_registers r ON r.id=e.register_id AND r.user_id=$1

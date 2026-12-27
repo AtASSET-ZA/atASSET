@@ -648,7 +648,7 @@ export default function MaintenanceClient({
   const [isSaving, setIsSaving] = useState(false);
   const [scheduleStep, setScheduleStep] = useState(0);
   const [choosingManager, setChoosingManager] = useState(false);
-  const [partsAsset,setPartsAsset]=useState<Pick<AssetOption,'id'|'title'|'meta'>|null>(null);
+  const [partsAsset,setPartsAsset]=useState<(Pick<AssetOption,'id'|'title'|'meta'> & {fromManage?:MaintenanceRecord})|null>(null);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [search, setSearch] = useState('');
   const [scheduleView, setScheduleView] = useState<'all' | 'upcoming' | 'recurring'>('all');
@@ -1574,12 +1574,12 @@ export default function MaintenanceClient({
                 <button data-maintenance-action="parts" type="button" aria-haspopup="dialog"
                   className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`}
                   onClick={() => {
-                    setPartsAsset({id:managedRecord.assetId, title:managedRecord.assetTitle, meta:managedRecord.assetMeta});
+                    setPartsAsset({id:managedRecord.assetId, title:managedRecord.assetTitle, meta:managedRecord.assetMeta, fromManage:managedRecord});
                     setManagedRecord(null);
                     setModalMode('parts');
                   }}>
                   <i className={umbrellaStyles.manageMenuIconTile} aria-hidden="true"><PartsIcon className={umbrellaStyles.manageMenuIconGlyph}/></i>
-                  <span><strong>Download parts list</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose saved parts for a PDF.</small></span>
+                  <span><strong>Download parts list</strong><small className={umbrellaStyles.menuOptionSubtitle}>Download saved parts as PDF or Excel.</small></span>
                 </button>
               )}
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="pin" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
@@ -1594,7 +1594,14 @@ export default function MaintenanceClient({
 
       {modalMode==='parts' && partsAsset && !desktop.workspace && createPortal(
         <AssetPartsModal endpoint={`/api/asset-register/${encodeURIComponent(partsAsset.id)}/parts`}
-          assetTitle={partsAsset.title} assetSubtitle={partsAsset.meta} onClose={closeModal}/>,document.body)}
+          assetTitle={partsAsset.title} assetSubtitle={partsAsset.meta} onClose={closeModal}
+          downloadOnly={!!partsAsset.fromManage} onBack={()=>{
+            setPartsAsset(null);
+            if (partsAsset.fromManage) {
+              setModalMode(null);
+              setManagedRecord(partsAsset.fromManage);
+            } else setModalMode('parts-picker');
+          }}/>,document.body)}
       {modalMode === 'asset-picker' || modalMode === 'parts-picker' ? (
         <div className={`${styles.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="asset-picker-title">
           <section className={`${styles.assetModal} ${pickerStyles.modal}`} data-asset-choice-surface="true" data-asset-choice-modal="true">

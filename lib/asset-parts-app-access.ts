@@ -1,3 +1,4 @@
+import { isPartsExport } from './asset-parts';
 import type { NextRequest } from 'next/server';
 import type { AssetPartsScope } from './asset-parts-api';
 import { getOwnerAppAccess, ownerAppCan, ownerAppCanAccessAsset } from './owner-app-access';
@@ -10,7 +11,7 @@ import { ExternalLeadAccessError } from './external-lead-access';
 type App = 'owner' | 'dealer';
 // Resolve from the current app login, never from client-supplied owner or actor IDs.
 export async function resolveAppPartsAccess(request: NextRequest, app: App, id: string) {
-  const writing = request.method === 'POST' && request.nextUrl?.searchParams.get('format') !== 'pdf';
+  const writing = request.method === 'POST' && !isPartsExport(request.nextUrl?.searchParams.get('format'));
   async function read() {
     if (app === 'owner') {
       const access = await getOwnerAppAccess();

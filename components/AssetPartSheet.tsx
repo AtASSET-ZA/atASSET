@@ -150,7 +150,7 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
       </> : discard?<footer className={shell.footer}><button onClick={()=>setDiscard(null)}>Keep editing</button>
         <button className={shell.danger} onClick={discard==='exit'?onClose:backToMethods}>Discard</button></footer>:<>
       <div className={dialog.body+' '+css.body}>
-        {!review && <p className={css.guide}>Drop an Excel (.xlsx) or CSV file, or paste rows below. Include Part name and Part number. Brand and Category are optional.</p>}
+        {!review && <p className={css.guide}>Drop an Excel (.xlsx) or CSV file, or paste rows below. Include Part name and Part number. Brand, Category and Notes are optional.</p>}
         <div className={css.tools}>
           <span aria-live="polite">{selected.length && !review ? selected.length+' selected · ':''}{count(review?valid.length:total)}{review ? ' to save' : ' entered'}
             {duplicates>0 && ' · '+duplicates+' skipped'}{invalid>0 && ' · '+invalid+' to fix'}</span>
@@ -173,7 +173,7 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
             <th>{review?'Row':<input aria-label="Select all rows" type="checkbox" checked={selected.length===rows.length}
               ref={node=>{if(node)node.indeterminate=selected.length>0 && selected.length<rows.length;}}
               onChange={e=>select(e.target.checked?rows.map(r=>r.requestId):[])}/>}</th>
-            {visible.map(k=><th key={k}>{labels[k]}{(k==='category'||k==='brand')&&<small>Optional</small>}</th>)}
+            {visible.map(k=><th key={k}>{labels[k]}{(k==='category'||k==='brand'||k==='notes')&&<small>Optional</small>}</th>)}
           </tr></thead>
           <tbody>{rows.map((row,i)=>review && !populated(row)?null:
             <tr key={row.requestId} data-index={i} data-warning={messages.has(i)||undefined} data-selected={selected.includes(row.requestId)||undefined}>

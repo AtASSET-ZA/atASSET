@@ -134,3 +134,12 @@
   :global(:where(html:not(:has([data-website-canvas])))) .methods {grid-template-columns:1fr}
   :global(:where(html:not(:has([data-website-canvas])))) .modal .methods button {min-height:0;padding:1rem}
 }
+
+.modal .methods button:disabled { cursor:not-allowed; background:var(--app-surface-soft,#f5f7f6); color:var(--app-muted,#52645d); }
+.modal .methods button.viewSaved { grid-column:1/-1; min-height:3rem; padding:.7rem; justify-content:center; font-weight:700; }
+.notesChoice { display:flex; align-items:center; gap:.5rem; font-weight:600; white-space:nowrap; }
+.modal .notesChoice input { appearance:auto; width:1.1rem; height:1.1rem; padding:0; margin:0; accent-color:#14553f; }
+.methods > p { grid-column:1/-1; margin:0; text-align:center; font-weight:600; }
+@media(min-width:641px) {
+  .list[data-selectable=false] thead th:first-child { width:1rem; }
+}

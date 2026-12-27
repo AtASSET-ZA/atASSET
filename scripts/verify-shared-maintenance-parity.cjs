@@ -152,7 +152,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.ok(await page.evaluate(()=>['Edit','Record service'].every(text=>[...document.querySelectorAll('button')].some(b=>b.textContent===text))));
  await page.keyboard.press('Escape');
  await page.waitForSelector('[data-manage-action=viewParts]',{timeout:4000});
- await page.click('[data-manage-action=viewParts]');await page.waitForSelector('[aria-label="Actions for Oil filter"]');
+ await page.click('[data-manage-action=viewParts]');
+ await page.waitForSelector('[aria-label="Manage"]');
+ await page.click('[aria-label="Manage"]');
+ await click('View saved parts (1)');
+ await page.waitForSelector('[aria-label="Actions for Oil filter"]');
  assert.equal(await page.$eval('table[aria-label="Saved parts"] tbody td:nth-child(5)',e=>e.innerText),'Test Workshop');
  await page.click('button[aria-label="Actions for Oil filter"]');
  await page.click('button[aria-label="Edit Oil filter"]');await page.waitForSelector('form input');

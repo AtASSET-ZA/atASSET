@@ -13,8 +13,6 @@ import { maintenanceUnit, nextMaintenancePreview, type CompletionBatch } from '.
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
-import AssetChooseIcon from '../../components/AssetChooseIcon';
-import AssetPickerDetail from '../../components/AssetPickerDetail';
 
 import CostDetailIcon from '../../components/CostDetailIcon';
 import MaintenanceEmailStatus from '../../components/MaintenanceEmailStatus';
@@ -36,8 +34,6 @@ import MaintenanceChecklistBrowser from '../../components/MaintenanceChecklistBr
 import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
-import pickerStyles from '../../components/AssetPicker.module.css';
-import AssetSerialNumber from '../../components/AssetSerialNumber';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppHeader from '../../components/AppHeader';
@@ -45,6 +41,7 @@ import { openCanonicalReportUrl } from '../../lib/report-open';
 import { matchMaintenanceType } from '../../lib/maintenance-type-search';
 import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
+import MaintenanceAssetPicker from './MaintenanceAssetPicker';
 import styles from './page.module.css';
 
 import MaintenanceShare, {ShareIcon,shareSummary} from '../../components/MaintenanceShare';
@@ -1603,48 +1600,10 @@ export default function MaintenanceClient({
             } else setModalMode('parts-picker');
           }}/>,document.body)}
       {modalMode === 'asset-picker' || modalMode === 'parts-picker' ? (
-        <div className={`${styles.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="asset-picker-title">
-          <section className={`${styles.assetModal} ${pickerStyles.modal}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
-            <header className={styles.modalHeader} data-asset-choice-header="true">
-              <div>
-                <h2 id="asset-picker-title">{modalMode==='parts-picker'?'Choose asset for parts':'Choose asset for maintenance'}</h2>
-                <p>Choose a saved asset.</p>
-              </div>
-              <button className={styles.closeButton} type="button" onClick={closeModal} aria-label="Close asset picker" data-modal-close="true">
-                <span aria-hidden="true">×</span>
-              </button>
-            </header>
-            <div className={styles.modalDivider} />
-            <div className={styles.pickerToolbar} data-asset-choice-toolbar="true">
-              <input
-                value={pickerSearch}
-                onChange={(event) => setPickerSearch(event.target.value)}
-                placeholder="Search assets..."
-                aria-label="Search saved assets"
-              />
-              <button className={styles.secondaryButton} type="button" onClick={() => setPickerSearch('')}>Clear</button>
-            </div>
-            <div className={styles.assetList} data-asset-choice-list="true">
-              {filteredAssets.length ? (
-                filteredAssets.map((asset) => (
-                  <button key={asset.id} className={styles.assetRow} type="button" onClick={() => selectAsset(asset)} data-asset-choice-row="true">
-                    <span className={styles.assetInfo} data-asset-choice-copy="true">
-                      <strong>{asset.title}</strong>
-                      {asset.meta && <small data-asset-choice-meta="true">{asset.meta}</small>}
-                      <AssetPickerDetail>{asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail>
-                      <AssetSerialNumber value={asset.serialNumber} />
-                    </span>
-                    <span className={styles.assetValue} data-asset-choice-value="true">
-                      <AssetChooseIcon />
-                    </span>
-                  </button>
-                ))
-              ) : (
-                <div className={styles.emptyState}>No saved assets found.</div>
-              )}
-            </div>
-          </section>
-        </div>
+        <MaintenanceAssetPicker title={modalMode==='parts-picker'?'Choose asset for parts':'Choose asset for maintenance'}
+          filteredAssets={filteredAssets} pickerSearch={pickerSearch} setPickerSearch={setPickerSearch}
+          closeModal={closeModal} selectAsset={selectAsset}
+          detail={asset=>asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'} />
       ) : null}
 
       {modalMode === 'timing' && draft ? (

@@ -8,6 +8,8 @@ const globals = read('../app/globals.css');
 const assetRegisterStyles = read('../app/asset-register/page.module.css');
 const costClient = read('../app/my-invoices/my-invoices-client.tsx');
 const maintenanceClient = read('../app/maintenance/maintenance-client.tsx');
+const maintenancePicker = read('../app/maintenance/MaintenanceAssetPicker.tsx');
+const transfersClient = read('../app/account/asset-transfers/asset-transfers-client.tsx');
 const maintenanceStyles = read('../app/maintenance/page.module.css');
 const fuelClient = read('../app/fuel/fuel-client.tsx');
 const documentsClient = read('../app/documents/documents-client.tsx');
@@ -50,7 +52,7 @@ test('Cost Tracking System renames only the workspace title', () => {
 });
 
 test('primary operational asset pickers opt into the shared design', () => {
-  for (const source of [costClient, maintenanceClient, fuelClient]) {
+  for (const source of [costClient, maintenancePicker, fuelClient]) {
     assert.match(source, /data-asset-choice-surface/);
     assert.match(source, /data-asset-choice-modal/);
     assert.match(source, /data-asset-choice-header/);
@@ -59,7 +61,13 @@ test('primary operational asset pickers opt into the shared design', () => {
     assert.match(source, /data-asset-choice-row/);
     assert.match(source, /data-asset-choice-copy/);
     assert.match(source, /data-asset-choice-value/);
-    assert.match(source, /data-asset-choice-footer/);
+    if (source !== maintenancePicker) assert.match(source, /data-asset-choice-footer/);
+    else {
+      assert.doesNotMatch(source, /data-asset-choice-footer|type="checkbox"|type="radio"/);
+      assert.match(source, /onClick=\{\(\) => selectAsset\(asset\)\}/);
+      assert.match(source, /<AssetChooseIcon/);
+      for (const client of [maintenanceClient, transfersClient]) assert.match(client, /<MaintenanceAssetPicker/);
+    }
   }
 });
 
@@ -68,8 +76,8 @@ test('Maintenance asset search uses the Cost Tracking single-input toolbar', () 
   const savedPicker = read('../components/SavedAssetPicker.tsx');
   const costToolbarStart = savedPicker.indexOf('<div data-asset-choice-toolbar="true">');
   const costToolbarEnd = savedPicker.indexOf('</div>', costToolbarStart);
-  const firstToolbarStart = maintenanceClient.indexOf(toolbarMarker);
-  const firstToolbarEnd = maintenanceClient.indexOf('</div>', firstToolbarStart);
+  const firstToolbarStart = maintenancePicker.indexOf(toolbarMarker);
+  const firstToolbarEnd = maintenancePicker.indexOf('</div>', firstToolbarStart);
 
   assert.match(costClient, /<SavedAssetPicker[\s\S]*?titleId="cost-asset-picker-title"[\s\S]*?searchLabel=\{businessPickerOpen \? 'Search businesses' : 'Search assets'\}[\s\S]*?search=\{pickerSearch\}[\s\S]*?onSearch=\{setPickerSearch\}/);
   assert.notEqual(costToolbarStart, -1);
@@ -77,7 +85,7 @@ test('Maintenance asset search uses the Cost Tracking single-input toolbar', () 
   assert.match(maintenanceClient, /<ReportDownloadFlow/);
 
   const costToolbar = savedPicker.slice(costToolbarStart, costToolbarEnd);
-  const primaryMaintenanceToolbar = maintenanceClient.slice(firstToolbarStart, firstToolbarEnd);
+  const primaryMaintenanceToolbar = maintenancePicker.slice(firstToolbarStart, firstToolbarEnd);
   assert.match(costToolbar, /value=\{search\}[\s\S]*?onSearch\(event.target.value\)[\s\S]*?placeholder=\{searchLabel \+ '\.\.\.'\}/);
   assert.match(costToolbar, /<button type="button" onClick=\{\(\) => onSearch\(''\)\}>Clear<\/button>/);
   assert.match(primaryMaintenanceToolbar, /<input[\s\S]*?placeholder=[^>]*Search assets\.\.\./);

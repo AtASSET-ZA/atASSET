@@ -1,5 +1,6 @@
 'use client';
-import { transferInstructions } from '../../lib/transfer-instructions';
+import TransferReady from '../../components/TransferReady';
+import {useDisposedNavigation} from '../../components/AccountLink';
 
 import { useEffect, useState } from 'react';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
@@ -22,8 +23,9 @@ export function transferLabel(item: Pick<Choice,'reason'|'transferStatus'|'trans
   return item.reason === 'traded_in' ? 'Waiting for dealer or supplier' : 'Waiting for buyer';
 }
 
-export default function SendDisposedAsset({eventId, onClose, onChanged}: {
+export default function SendDisposedAsset({eventId, onClose, onChanged, onManage}: {
   eventId?: string;
+  onManage?: (id:string)=>void;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -34,7 +36,7 @@ export default function SendDisposedAsset({eventId, onClose, onChanged}: {
   const [cancelling, setCancelling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const workspace = useDisposedNavigation();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,35 +78,16 @@ export default function SendDisposedAsset({eventId, onClose, onChanged}: {
   }
 
   const dealer = selected?.reason === 'traded_in';
-  const instructions = transferInstructions(dealer ? 'traded_in' : 'sold');
-  async function copy() {
-    if (!receipt) return;
-    try {
-      await navigator.clipboard.writeText([
-        'atASSET asset transfer: ' + receipt.assetTitle,
-        receipt.assetIdentifierLabel + ': ' + receipt.assetIdentifier,
-        'Transfer code: ' + receipt.transferCode, instructions,
-      ].join('\n'));
-      setError('');
-      setCopied(true);
-    } catch {
-      setError('Select and copy the identifier and code manually.');
-    }
-  }
+  if (receipt) return <TransferReady receipt={receipt} onClose={onClose}
+    {...(onManage ? {onManage:()=>onManage(receipt.id)} : {manageHref:'/account/asset-transfers'+(workspace?.accountQuery ?? '')})}/>;
 
   const matches = choices?.filter(item => [item.title,item.serial,item.registerName].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  const title = receipt ? 'Asset ready to send' : cancelling ? 'Cancel transfer?' : selected?.offerId ? 'Manage transfer' : 'Send asset';
+  const title = cancelling ? 'Cancel transfer?' : selected?.offerId ? 'Manage transfer' : 'Send asset';
   return <LeadActionDialog title={title} busy={busy} onClose={onClose}
     assetTitle={selected?.title || (eventId ? 'Disposed asset' : 'Choose a sale or trade-in.')}>
     <div className={styles.form}>
       {error && <p role="alert">{error}</p>}
-      {receipt ? <>
-        <p>Send both details only to the intended {dealer ? 'dealer or supplier' : 'buyer'}. The code works once and expires on {disposalDayLabel(receipt.expiresAtIso.slice(0,10))}.</p>
-        <strong>{receipt.assetIdentifierLabel} · {receipt.assetIdentifier}</strong>
-        <strong>Transfer code · {receipt.transferCode}</strong>
-        <p>{instructions}</p>
-        <button type="button" className={styles.primary} onClick={copy}>{copied ? 'Details copied' : 'Copy details'}</button>
-      </> : selected ? <>
+      {selected ? <>
         <strong>{[selected.registerName,selected.serial,disposalDayLabel(selected.day)].filter(Boolean).join(' · ')}</strong>
         {cancelling ? <>
           <p>The code will stop working. The asset will stay in your disposed register.</p>

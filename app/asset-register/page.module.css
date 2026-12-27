@@ -42334,3 +42334,17 @@ button.documentOpenLink {
   font-weight: 650;
   overflow-wrap: anywhere;
 }
+
+/* Let WholeRowGrid fit the complete disposed report menu to the visible canvas. */
+.assetReportModal.managementAccountModal[role="dialog"][data-download-dialog][data-fit-desktop-menu] {
+  width: 84rem !important;
+  max-width: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+.assetReportModal.managementAccountModal[data-download-dialog][data-fit-desktop-menu] .assetReportOptionsGrid {
+  grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+  grid-auto-rows: 1fr;
+  max-height: none !important;
+  overflow: visible !important;
+}

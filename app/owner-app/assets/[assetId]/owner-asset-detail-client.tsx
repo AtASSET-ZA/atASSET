@@ -1,5 +1,5 @@
 'use client';
-import { transferInstructions } from '../../../../lib/transfer-instructions';
+import TransferReady from '../../../../components/TransferReady';
 import { amountForOutcome, disposalDateError, disposalToday, removalError } from '../../../../lib/disposal-rules';
 import AssetPhotoNotice from '../../../../components/asset-register/AssetPhotoNotice';
 import { maintenanceUnit } from '../../../../lib/maintenance-units';
@@ -900,22 +900,6 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
     }
   }
 
-  async function copyTransferDetails() {
-    if (!transferReceipt) return;
-    const message = [
-      `atASSET asset transfer: ${transferReceipt.assetTitle}`,
-      `${transferReceipt.assetIdentifierLabel}: ${transferReceipt.assetIdentifier}`,
-      `Transfer code: ${transferReceipt.transferCode}`,
-      transferInstructions(transferReceipt.transferReason),
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(message);
-      setNotice({ tone: 'success', message: 'Transfer details copied.' });
-    } catch {
-      setNotice({ tone: 'error', message: 'Copy failed. Select the identifier and code manually.' });
-    }
-  }
-
   if (loading) return (
     <>
       {view === 'options' ? <OwnerAppNav backHref={`/owner-app/assets/${encodeURIComponent(assetId)}`} backLabel="Asset" /> : null}
@@ -1632,27 +1616,8 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
         <div className={styles.actions}>{disposalWizardStep > 1 ? <button type="button" className={styles.secondaryButton} onClick={() => { setDeleteConfirmation(''); setDisposalWizardStep((current) => (disposalDraft.reason === 'mistake_duplicate' ? 1 : current === 4 && !disposalImpactRequired(disposalDraft.reason) ? 2 : Math.max(1, current - 1)) as DisposalWizardStep); }} disabled={Boolean(actionBusy)}>Back</button> : null}{disposalWizardStep < 4 ? <button type="button" className={styles.primaryButton} onClick={advanceDisposalWizard} disabled={Boolean(actionBusy) || (disposalWizardStep === 1 && !disposalDraft.reason)}>Next</button> : <button type="button" className={disposalDraft.reason === 'mistake_duplicate' ? styles.dangerButton + ' appRedActionStrong' : styles.primaryButton} onClick={() => void deleteAsset()} disabled={Boolean(actionBusy) || (disposalDraft.reason === 'mistake_duplicate' && deleteConfirmation !== 'DELETE')}>{actionBusy === 'delete' ? 'Saving…' : disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset' : disposalDraft.reason === 'traded_in' ? 'Save trade-in' : disposalDraft.reason === 'sold' ? 'Save sale' : 'Save disposal'}</button>}</div>
       </section> : null}
 
-      {transferReceipt ? <div className={styles.reportFilterDialog} role="dialog" aria-modal="true" aria-labelledby="asset-transfer-ready-title">
-        <button type="button" className={styles.reportFilterBackdrop} onClick={() => window.location.assign('/owner-app/assets')} aria-label="Close transfer details" />
-        <section className={`${styles.reportFilterModal} ${styles.transferReceiptModal}`}>
-          <header className={styles.reportFilterModalHeader}>
-            <div><h2 id="asset-transfer-ready-title">Asset ready to send</h2><p>Share both details below with the {transferReceipt.transferReason === 'traded_in' ? 'dealer' : 'buyer'}. The code works once and expires in 30 days.</p></div>
-            <button type="button" onClick={() => window.location.assign('/owner-app/assets')} aria-label="Close transfer details" data-modal-close="true">×</button>
-          </header>
-          <div className={styles.transferReceiptDetails}>
-            <div><span>{transferReceipt.assetIdentifierLabel}</span><strong>{transferReceipt.assetIdentifier}</strong></div>
-            <div><span>Transfer code</span><strong className={styles.transferReceiptCode}>{transferReceipt.transferCode}</strong></div>
-          </div>
-          <div className={styles.transferExplainer}>
-            <strong>{transferReceipt.transferReason === 'traded_in' ? 'Dealer or Supplier instructions' : 'Buyer instructions'}</strong>
-            <p>{transferInstructions(transferReceipt.transferReason)}</p>
-          </div>
-          <div className={styles.transferReceiptActions}>
-            <button type="button" className={styles.secondaryButton} onClick={() => void copyTransferDetails()}>Copy details</button>
-            <Link className={styles.primaryButton} href="/account/asset-transfers">Manage transfers</Link>
-          </div>
-        </section>
-      </div> : null}
+      {transferReceipt && <TransferReady receipt={transferReceipt} manageHref="/account/asset-transfers"
+        onClose={()=>window.location.assign('/owner-app/assets')} />}
     </div>
   );
 }

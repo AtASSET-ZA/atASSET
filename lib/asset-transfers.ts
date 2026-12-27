@@ -588,7 +588,7 @@ export async function listOutgoingAssetTransfers(sellerUserId: string): Promise<
             status, expires_at::text, created_at::text, claimed_at::text
      from public.asset_transfer_offers
      where seller_user_id = $1 and status = 'pending'
-     order by created_at desc limit 100`,
+     order by created_at desc, id`,
     [sellerUserId],
   );
   return result.rows.map(mapOutgoingTransfer);

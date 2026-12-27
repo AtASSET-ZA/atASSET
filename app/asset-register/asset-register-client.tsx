@@ -1,5 +1,5 @@
 'use client';
-import { transferInstructions } from '../../lib/transfer-instructions';
+import TransferReady from '../../components/TransferReady';
 import { amountForOutcome, disposalDateError, disposalDayLabel, removalError } from '../../lib/disposal-rules';
 import { loadRegisterPages, type RegisterPage } from '../../lib/register-pages';
 import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
@@ -12507,22 +12507,6 @@ export default function AssetRegisterClient({
     setDisposalWizardStep((current) => Math.min(disposalSteps.length, current + 1));
   }
 
-  async function copyAssetTransferDetails() {
-    if (!assetTransferReceipt) return;
-    const message = [
-      `atASSET asset transfer: ${assetTransferReceipt.assetTitle}`,
-      `${assetTransferReceipt.assetIdentifierLabel}: ${assetTransferReceipt.assetIdentifier}`,
-      `Transfer code: ${assetTransferReceipt.transferCode}`,
-      transferInstructions(assetTransferReceipt.transferReason),
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(message);
-      setNotice({ tone: 'success', message: 'Transfer details copied.' });
-    } catch {
-      setNotice({ tone: 'error', message: 'Copy failed. Select the identifier and code manually.' });
-    }
-  }
-
   async function openAcquisitionDetails(asset: RegisterAsset) {
     setAcquisitionDetailsAsset(asset);
     setAcquisitionDetailsDraft(createAcquisitionDraft());
@@ -20297,6 +20281,8 @@ export default function AssetRegisterClient({
             role="dialog"
             aria-modal="true"
             aria-labelledby="asset-report-title" data-download-dialog="true"
+            data-fit-desktop-menu={assetReportStep === 'options' && disposedMode || undefined}
+            data-fit-phone-menu={assetReportStep === 'options' && disposedMode || undefined}
           >
             <div className={`${styles.modalHeader} ${styles.assetReportModalHeader}`} data-download-header="true">
               <div className={styles.modalHeaderText}>
@@ -20544,7 +20530,7 @@ export default function AssetRegisterClient({
                       setReview({mode:'cost',assetId:reportAsset.id,title:reportAsset.title,disposal:reportAsset.disposal,serial:reportAsset.serialNumber});
                     }}>
                       <AssetReportTypeIcon kind="ownership" className={styles.buttonIcon} />
-                      <span><strong>Lifetime cost</strong><small>View costs, proceeds and saved details.</small></span>
+                      <span><strong>Lifetime cost</strong><small>Costs, proceeds and saved details.</small></span>
                     </RegisterActionButton>
                   )}
                   <RegisterActionButton type="button" className={styles.assetReportOptionButton} data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined} onClick={() => handlePrintAssetSheet(reportAsset)} data-download-option="true">
@@ -20561,7 +20547,7 @@ export default function AssetRegisterClient({
                         <AssetReportTypeIcon kind="maintenance" className={styles.buttonIcon} />
                         <span>
                           <strong>Maintenance report</strong>
-                          <small>Recorded services, repairs &amp; checks.</small>
+                          <small>Services, repairs and checks.</small>
                         </span>
                       </RegisterActionButton>
 
@@ -20887,37 +20873,11 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
-      {assetTransferReceipt ? (
-        <div className={`${styles.modalOverlay} ${styles.confirmDeleteOverlay}`} data-website-overlay>
-          <div className={styles.modalBackdrop} data-website-overlay onClick={() => setAssetTransferReceipt(null)} />
-          <section className={`${styles.modalCard} ${styles.assetTransferReceiptModal}`} role="dialog" aria-modal="true" data-asset-outcome-dialog aria-labelledby="asset-transfer-receipt-title">
-            <div className={`${styles.modalHeader} ${styles.assetTransferReceiptHeader}`}>
-              <div className={styles.modalHeaderText}>
-                <h3 id="asset-transfer-receipt-title">Asset ready to send</h3>
-                <p>Share both details with the {assetTransferReceipt.transferReason === 'traded_in' ? 'dealer' : 'buyer'}. The code works once and expires in 30 days.</p>
-              </div>
-              <button type="button" className={styles.modalCloseButton} onClick={() => setAssetTransferReceipt(null)} aria-label="Close transfer details" data-modal-close="true">
-                <CloseIcon className={styles.buttonIcon} />
-              </button>
-            </div>
-            <div className={styles.assetTransferReceiptBody}>
-              <div className={styles.assetTransferReceiptGrid}>
-                <div><span>{assetTransferReceipt.assetIdentifierLabel}</span><strong>{assetTransferReceipt.assetIdentifier}</strong></div>
-                <div><span>Transfer code</span><strong>{assetTransferReceipt.transferCode}</strong></div>
-              </div>
-              <div className={styles.assetSaleTransferNote}>
-                <strong>{assetTransferReceipt.transferReason === 'traded_in' ? 'Dealer or Supplier instructions' : 'Buyer instructions'}</strong>
-                <small>{transferInstructions(assetTransferReceipt.transferReason)}</small>
-              </div>
-              <DisposalReminders item={assetTransferReceipt.followUp}/>
-              <div className={`${styles.assetSettingsActions} ${styles.assetTransferReceiptActions}`}>
-                <button type="button" className={styles.secondaryButton} onClick={() => void copyAssetTransferDetails()}>Copy details</button>
-                <Link className={styles.primaryButton} href={accountProfile?.accountType === 'dealer' ? '/dealer/inventory/transfers' : '/account/asset-transfers'}>Manage transfers</Link>
-              </div>
-            </div>
-          </section>
-        </div>
-      ) : null}
+      {assetTransferReceipt && <TransferReady receipt={assetTransferReceipt}
+        onClose={()=>setAssetTransferReceipt(null)}
+        manageHref={accountProfile?.accountType === 'dealer' ? '/dealer/inventory/transfers' : '/account/asset-transfers'}>
+        <DisposalReminders item={assetTransferReceipt.followUp}/>
+      </TransferReady>}
 
       {isExportModalOpen ? (
         <div className={`${styles.modalOverlay} ${styles.exportModalOverlay} ${styles.assetEntryOverlay} ${exportStep !== 'pdf-assets' ? downloadStyles.backdrop : ''}`} data-website-overlay>

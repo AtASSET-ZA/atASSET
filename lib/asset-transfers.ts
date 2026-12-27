@@ -1,3 +1,4 @@
+import {stageWarranties, cleanStagedWarranties} from './transfer-warranties';
 import {disposalHistory} from './disposal-history';
 import {resolveAssetUsage} from './asset-usage';
 import { withdrawAssetAdverts } from './marketplace-withdrawal';
@@ -97,6 +98,7 @@ type LockedAssetRow = {
   register_id: string | null;
   valuation_run_id: string | number | null;
   lifecycle_state: string | null;
+  photos: unknown;
   documents: unknown;
   specs_json: unknown;
 };
@@ -208,8 +210,12 @@ function portableDocuments(value: unknown): AssetRegisterDocument[] {
 
   return source.filter((entry): entry is AssetRegisterDocument => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
-    const category = cleanText((entry as { category?: unknown }).category).toLowerCase();
-    return category === 'licensing' || category === 'other' || category === '';
+    const doc = entry as Record<string, unknown>;
+    const category = cleanText(doc.category ?? doc.documentCategory).toLowerCase();
+    const type = cleanText(doc.documentType ?? doc.type).toLowerCase().replaceAll('_','-');
+    if (!cleanText(doc.url)) return false;
+    if (category === 'warranty' && !type) return true;
+    return ['warranty', 'other', ''].includes(category) && ['warranty-certificate','warranty'].includes(type);
   });
 }
 
@@ -632,16 +638,32 @@ async function transferPortableHistory(input: {
   buyerRegisterId: string;
   assetId: string;
   valuationRunId: string | number | null;
-  uploadIds: string[];
+  asset: LockedAssetRow;
+  staged: string[];
 }) {
-  const { client, sellerUserId, buyerUserId, buyerRegisterId, assetId, valuationRunId, uploadIds } = input;
+  const { client, sellerUserId, buyerUserId, buyerRegisterId, assetId, valuationRunId, asset, staged } = input;
+  // Never trust an offer's stored upload list. Older codes included unrelated files.
+  const uploadIds = listInternalAssetRegisterUploadIds([
+    ...stringArray(asset.photos), ...portableDocuments(asset.documents).map(document => document.url),
+  ]);
+  if (await tableExists(client,'account_documents') && await tableExists(client,'account_document_asset_links')) {
+    await stageWarranties(client, sellerUserId, buyerUserId, assetId, staged);
+    uploadIds.push(...staged);
+  }
 
   if (await tableExists(client, 'asset_maintenance_records')) {
     await client.query(
       `update public.asset_maintenance_records
        set user_id = $1,
-           assigned_field_manager_id = case when status = 'upcoming' then null else assigned_field_manager_id end,
-           assigned_name = case when status = 'upcoming' then null else assigned_name end,
+           assigned_field_manager_id = null, assigned_name = null, completed_by = null,
+           notes = null, completed_notes = null, source_scan_event_id = null,
+           maintenance_work = (select jsonb_agg(jsonb_build_object(
+             'version', w->'version', 'family', w->'family', 'profileKey', w->'profileKey', 'mode', w->'mode',
+             'items', coalesce((select jsonb_agg(jsonb_build_object(
+               'id', i->'id', 'label', i->'label', 'action', i->'action', 'result', i->'result',
+               'parts', i->'parts', 'problem', i->'problem'))
+               from jsonb_array_elements(case when jsonb_typeof(w->'items')='array' then w->'items' else '[]' end) i), '[]'::jsonb)))
+             from jsonb_array_elements(case when jsonb_typeof(maintenance_work)='array' then maintenance_work else '[]' end) w),
            updated_at = now()
        where user_id = $2 and asset_register_item_id = $3::uuid`,
       [buyerUserId, sellerUserId, assetId],
@@ -658,10 +680,10 @@ async function transferPortableHistory(input: {
     await client.query(`update public.valuation_runs set user_id = $1 where id = $2 and user_id = $3`, [buyerUserId, valuationRunId, sellerUserId]);
   }
   if (uploadIds.length && await tableExists(client, 'asset_register_uploads')) {
-    await client.query(`update public.asset_register_uploads set user_id = $1 where user_id = $2 and id = any($3::text[])`, [buyerUserId, sellerUserId, uploadIds]);
+    await client.query(`update public.asset_register_uploads set user_id = $1 where user_id = $2 and id::text = any($3::text[])`, [buyerUserId, sellerUserId, uploadIds]);
   }
   if (uploadIds.length && await tableExists(client, 'asset_register_bucket_uploads')) {
-    await client.query(`update public.asset_register_bucket_uploads set user_id = $1 where user_id = $2 and id = any($3::text[])`, [buyerUserId, sellerUserId, uploadIds]);
+    await client.query(`update public.asset_register_bucket_uploads set user_id = $1 where user_id = $2 and id::text = any($3::text[])`, [buyerUserId, sellerUserId, uploadIds]);
   }
   // Acquisition costs and the disposal receipt belong to the seller.
   // The buyer starts a separate financial history for this asset.
@@ -716,14 +738,11 @@ export async function adminAllocateDisposedAsset(input: {
     throw new Error('ADMIN_ASSET_ALLOCATION_ACCOUNT_REQUIRED');
   }
   const buyerRegister = await getSelectedAssetRegister(input.buyerUserId);
-  const uploadIds = listInternalAssetRegisterUploadIds([
-    ...assetRecord.photos,
-    ...portableDocuments(assetRecord.documents).map((document) => document.url),
-  ]);
   let lastError: unknown = new Error('ADMIN_ASSET_ALLOCATION_FAILED');
 
   for (let attempt = 0; attempt < DATABASE_RETRY_ATTEMPTS; attempt += 1) {
     const client = await getDb().connect();
+    const staged: string[] = [];
 
     try {
       await client.query('begin');
@@ -739,7 +758,9 @@ export async function adminAllocateDisposedAsset(input: {
       if (!lifecycle.rows[0]) throw new Error('ADMIN_ASSET_ALLOCATION_NOT_FOUND');
 
       const assetResult = await client.query<LockedAssetRow>(
-        `select id::text, user_id, register_id::text, valuation_run_id, lifecycle_state, documents, specs_json
+        `select id::text, user_id, register_id::text, valuation_run_id, lifecycle_state, documents, specs_json,
+                coalesce(to_jsonb(asset_register_items)->'photos',to_jsonb(asset_register_items)->'photo_urls',
+                         to_jsonb(asset_register_items)->'image_urls',to_jsonb(asset_register_items)->'images') as photos
          from public.asset_register_items where id = $1::uuid for update`,
         [input.assetId],
       );
@@ -815,7 +836,7 @@ export async function adminAllocateDisposedAsset(input: {
         buyerRegisterId: buyerRegister.id,
         assetId: input.assetId,
         valuationRunId: asset.valuation_run_id,
-        uploadIds,
+        asset, staged,
       });
       await clearSellerOnlyRelationships(client, input.sellerUserId, input.assetId);
       await client.query(
@@ -869,6 +890,7 @@ export async function adminAllocateDisposedAsset(input: {
       };
     } catch (error) {
       await client.query('rollback').catch(() => undefined);
+      await cleanStagedWarranties(input.sellerUserId,staged).catch(() => console.warn('Warranty cleanup failed'));
       lastError = error;
       if (!isTransientDatabaseError(error) || attempt === DATABASE_RETRY_ATTEMPTS - 1) {
         throw error;
@@ -905,9 +927,7 @@ export async function claimAssetTransfer(input: {
   if (!isAssetRegisterAccountType(buyerProfile.accountType) || buyerProfile.accountStatus !== 'active') {
     throw new Error('ASSET_TRANSFER_ACCOUNT_REQUIRED');
   }
-  const requestedRegisterId = buyerProfile.accountType === 'dealer'
-    ? cleanText(input.targetRegisterId)
-    : '';
+  const requestedRegisterId = cleanText(input.targetRegisterId);
   const defaultBuyerRegister = requestedRegisterId
     ? null
     : buyerProfile.accountType === 'dealer'
@@ -918,6 +938,8 @@ export async function claimAssetTransfer(input: {
 
   for (let attempt = 0; attempt < DATABASE_RETRY_ATTEMPTS; attempt += 1) {
     const client = await getDb().connect();
+    const staged: string[] = [];
+    let stagedOwner = '';
 
     try {
       await client.query('begin');
@@ -954,7 +976,9 @@ export async function claimAssetTransfer(input: {
       };
 
       const assetResult = await client.query<LockedAssetRow>(
-        `select id::text, user_id, register_id::text, valuation_run_id, lifecycle_state, documents, specs_json
+        `select id::text, user_id, register_id::text, valuation_run_id, lifecycle_state, documents, specs_json,
+                coalesce(to_jsonb(asset_register_items)->'photos',to_jsonb(asset_register_items)->'photo_urls',
+                         to_jsonb(asset_register_items)->'image_urls',to_jsonb(asset_register_items)->'images') as photos
          from public.asset_register_items where id = $1::uuid for update`,
         [offer.asset_register_item_id],
       );
@@ -964,7 +988,7 @@ export async function claimAssetTransfer(input: {
         throw new Error('ASSET_TRANSFER_INVALID_CREDENTIALS');
       }
 
-      const uploadIds = stringArray(offer.transferable_upload_ids);
+      stagedOwner = offer.seller_user_id;
       await client.query(
         `update public.asset_lifecycle_events
          set original_owner_user_id = owner_user_id
@@ -979,7 +1003,7 @@ export async function claimAssetTransfer(input: {
         buyerRegisterId: buyerRegister.id,
         assetId: asset.id,
         valuationRunId: asset.valuation_run_id,
-        uploadIds,
+        asset, staged,
       });
       await clearSellerOnlyRelationships(client, offer.seller_user_id, asset.id);
       const assetUpdate = await client.query(
@@ -1037,6 +1061,7 @@ export async function claimAssetTransfer(input: {
       };
     } catch (error) {
       await client.query('rollback').catch(() => undefined);
+      await cleanStagedWarranties(stagedOwner,staged).catch(() => console.warn('Warranty cleanup failed'));
       lastError = error;
       if (!isTransientDatabaseError(error) || attempt === DATABASE_RETRY_ATTEMPTS - 1) {
         await recordClaimAttempt(input.buyerUserId, normalizedIdentifier, false);

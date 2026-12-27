@@ -13,6 +13,7 @@ function maintenanceReminderIdentity(id: string): string | null {
   return push ? `${push[1]}:${push[2] === 'due_soon' ? 'soon' : 'due'}` : null;
 }
 function visibleToOwner(access:OwnerAppAccess,item:NotificationInboxItem) {
+  if(item.category==='asset_transfer')return access.sessionKind==='account';
   if(item.category==='billing')return access.sessionKind==='account';
   if(access.assetScope==='selected' && (!item.assetId || !access.accessibleAssetIds.includes(item.assetId)))return false;
   if(['dealer_cost','capture','cost_budget'].includes(item.category))return ownerAppCan(access,'manage_finance');

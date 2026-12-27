@@ -586,16 +586,19 @@ fs.mkdirSync(output, { recursive: true });
       'components/MaintenanceDialog.module.css', 'app/fuel/page.module.css', 'components/WholeRowGrid.module.css']
       .map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n')
       .replaceAll(':global([data-website-canvas])','[data-website-canvas]')});
-    await page.evaluate(({grid, tank}) => {
-      const row = {}, fuel = {};
+    await page.evaluate(({grid, tank, transition}) => {
+      const row = {}, fuel = {}, flow = {};
       const styles = {default:new Proxy({},{get:(_,key)=>key})};
       const require = name => {
         if (name === 'react') return window.React;
         if (name.endsWith('.module.css')) return styles;
+        if (name === 'react-dom') return window.ReactDOM;
+        if (name.endsWith('/useAssetFlowTransition')) return flow;
         if (name.endsWith('/WholeRowGrid')) return row;
         return {};
       };
       new Function('exports','require',grid)(row,require);
+      new Function('exports','require',transition)(flow,require);
       new Function('exports','require',tank)(fuel,require);
       const host = document.createElement('div');
       host.id = 'tank-probe';
@@ -606,7 +609,7 @@ fs.mkdirSync(output, { recursive: true });
         fuelTypeLabel:'Diesel', onClose:()=>window.tankRoot.unmount(),
         onManage:()=>{}, onAdjust:()=>{}, onMissingEntry:()=>{}, onReport:()=>{},
       }));
-    },{grid:compile('components/WholeRowGrid.tsx'), tank:compile('app/fuel/missing-fuel-entry-modal.tsx')});
+    },{transition:compile('components/asset-register/useAssetFlowTransition.tsx'), grid:compile('components/WholeRowGrid.tsx'), tank:compile('app/fuel/missing-fuel-entry-modal.tsx')});
     await page.waitForSelector('#manage-storage-choice-title',{timeout:4000});
     await page.evaluate(()=>document.fonts.ready);
     const tankMetrics = () => page.$eval('#tank-probe [data-website-overlay]',overlay=>{

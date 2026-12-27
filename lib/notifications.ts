@@ -1,6 +1,7 @@
 import { maintenanceUnit } from './maintenance-units';
 import { maintenanceTaskTitle } from './notification-copy';
 import { listDealerProblemNotifications } from './dealer-problem-notifications';
+import { listTransferNotifications } from './transfer-notifications';
 import {listMaintenanceReminderNotifications} from './maintenance-reminders';
 import {listValueRequests} from './asset-value-requests';
 import { listBillingNotifications } from './billing-notifications';
@@ -50,6 +51,7 @@ export type HeaderNotificationCategory =
   | 'capture'
   | 'dealer_correction'
   | 'asset_discovery'
+  | 'asset_transfer'
   | 'marketplace_sourcing';
 
 export type HeaderNotificationTone = 'neutral' | 'success' | 'warning' | 'info';
@@ -965,6 +967,9 @@ export async function listComputedHeaderNotifications(input: ListHeaderNotificat
       accountType !== 'owner' ? listOpenPartnerNoteNotifications(input.userId) : Promise.resolve([]),
       input.accountType === 'business' ? listPartnerLeadNotifications(input.userId, '/business') : Promise.resolve([]),
     ]));
+  }
+  if (accountType === 'owner' || accountType === 'dealer') {
+    notificationGroups.push(await listTransferNotifications(input.userId));
   }
   notificationGroups.push(await listMaintenanceReminderNotifications(input.userId));
   const valueRequests=await listValueRequests(input.userId);

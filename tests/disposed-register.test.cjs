@@ -374,8 +374,20 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     './asset-registers':{ensureAssetRegisterTables:async()=>{}}, './partner-access':{ensurePartnerAccessTables:async()=>{}},
     './database-schema-readiness':{isDatabaseSchemaReady:async()=>true},
     './asset-register-db':{getAssetRegisterItemById:async()=>({id:asset,title:'QA',serialNumber:'TEST01',documents:[],photos:[]})},
-    './asset-register-uploads':{listInternalAssetRegisterUploadIds:()=>[]},
-    './disposal-history':{}, './asset-usage':{}, './marketplace-withdrawal':{}, './account-profile':{}, './asset-register-account-access':{},
+    './asset-register-uploads':{
+      listInternalAssetRegisterUploadIds:urls=>urls,
+      resolveAssetRegisterUploadBytes:async id=>{
+        assert.equal(id,'cover');
+        return {status:'ready',upload:{data:new Uint8Array([1]),mimeType:'application/pdf'}};
+      },
+      createAssetRegisterUpload:async ({userId,file})=>{
+        await query("INSERT INTO asset_register_uploads VALUES ('copy',$1)",[userId]);
+        return {id:'copy',fileName:file.name,contentType:file.type,byteSize:file.size};
+      },
+    },
+    './disposal-history':{}, './asset-usage':{}, './marketplace-withdrawal':{},
+    './account-profile':{getAccountProfile:async()=>({accountType:'owner',accountStatus:'active'})},
+    './asset-register-account-access':{isAssetRegisterAccountType:()=>true},
   };
   const transfers = load('lib/asset-transfers.ts',overrides);
   const {transferChoices} = load('lib/disposed-register.ts',{...overrides,'./asset-transfers':transfers});
@@ -427,5 +439,56 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
       assert.deepEqual(await choices(event),[]);
       await assert.rejects(send(updated.rows[0].version),/STALE_DISPOSAL/);
     }
+    await pg.exec(`
+      ALTER TABLE asset_registers ADD COLUMN is_primary boolean, ADD COLUMN updated_at timestamptz;
+      ALTER TABLE asset_lifecycle_events ADD COLUMN register_id uuid, ADD COLUMN transferred_to_user_id text;
+      ALTER TABLE asset_register_items ADD COLUMN valuation_run_id int, ADD COLUMN documents jsonb, ADD COLUMN specs_json jsonb,
+        ADD COLUMN photos jsonb, ADD COLUMN qr_status text, ADD COLUMN is_financed boolean, ADD COLUMN finance_note text,
+        ADD COLUMN is_insured boolean, ADD COLUMN seller_phone text, ADD COLUMN marketplace_status text,
+        ADD COLUMN marketplace_seller_name text, ADD COLUMN marketplace_seller_company text, ADD COLUMN marketplace_seller_email text;
+      CREATE TABLE asset_transfer_claim_attempts(claimant_user_id text, identifier_fingerprint text, was_successful boolean, attempted_at timestamptz);
+      CREATE TABLE asset_register_uploads(id text,user_id text);
+      CREATE TABLE asset_maintenance_records(user_id text,asset_register_item_id uuid,assigned_field_manager_id uuid,assigned_name text,
+        completed_by text,notes text,completed_notes text,source_scan_event_id uuid,maintenance_work jsonb,updated_at timestamptz);
+      INSERT INTO asset_maintenance_records(user_id,asset_register_item_id,maintenance_work)
+        SELECT user_id,id,'[{"items":[{"label":"Oil","photos":["invoice"]}]}]' FROM asset_register_items;
+      CREATE TABLE account_documents(id uuid PRIMARY KEY, user_id text, upload_id text, title text, category text, document_type text,
+        expiry_date date,file_name text,content_type text,byte_size bigint,deleted_at timestamptz,disposal_event_id uuid,disposal_reason text);
+      CREATE TABLE account_document_asset_links(document_id uuid,asset_id text);
+      INSERT INTO account_documents(id,user_id,upload_id,category,document_type,file_name) VALUES
+        (gen_random_uuid(),'seller','cover','warranty','warranty-certificate','cover.pdf'),
+        (gen_random_uuid(),'seller','licence','licensing',null,'licence.pdf'),
+        (gen_random_uuid(),'other','foreign','warranty',null,'foreign.pdf');
+      INSERT INTO asset_register_uploads VALUES ('photo','seller'),('cover','seller'),('licence','seller'),('invoice','seller'),('warranty','seller');
+      UPDATE asset_register_items SET photos='["photo"]', documents='[{"url":"licence","category":"licensing"},
+        {"url":"warranty","category":"warranty"},{"url":"invoice","category":"other"}]';
+      UPDATE asset_transfer_offers SET transferable_upload_ids='["licence","invoice"]';
+    `);
+    await query('INSERT INTO account_document_asset_links SELECT id,$1 FROM account_documents',[asset]);
+    const destination = randomUUID();
+    await query("INSERT INTO asset_registers VALUES ($1,'buyer','Second',false)",[destination]);
+    const {listTransferNotifications} = load('lib/transfer-notifications.ts',overrides);
+    const bell = () => listTransferNotifications('seller');
+    assert.deepEqual(await bell(),[]);
+    await query("UPDATE asset_transfer_offers SET expires_at=now()+interval '71 hours' WHERE status='pending'");
+    assert.equal((await bell())[0].href,'/account/asset-transfers?transferId='+next.id);
+    assert.deepEqual(await listTransferNotifications('other'),[]);
+    const claim = targetRegisterId => transfers.claimAssetTransfer({
+      buyerUserId:'buyer', assetIdentifier:next.assetIdentifier, transferCode:next.transferCode, targetRegisterId,
+    });
+    await assert.rejects(claim(event),/ASSET_TRANSFER_REGISTER_NOT_FOUND/);
+    assert.equal((await claim(destination)).registerId,destination);
+    const work = (await query("SELECT maintenance_work FROM asset_maintenance_records WHERE user_id='buyer'")).rows[0].maintenance_work;
+    assert.equal(work[0].items[0].label,"Oil");
+    assert.equal(work[0].items[0].photos,undefined);
+    assert.deepEqual((await query('SELECT documents FROM asset_register_items')).rows[0].documents,[{url:'warranty',category:'warranty'}]);
+    assert.deepEqual((await query("SELECT id FROM asset_register_uploads WHERE user_id='buyer' ORDER BY id")).rows.map(r=>r.id),['copy','photo','warranty']);
+    assert.deepEqual((await query("SELECT upload_id FROM account_documents WHERE user_id='buyer'")).rows,[{upload_id:'copy'}]);
+    const completed = await bell();
+    assert.equal(completed.length,1);
+    assert.equal(completed[0].title,'Transfer completed');
+    assert.ok(completed[0].href.includes('receiptId='+event));
+    assert.deepEqual(await listTransferNotifications('buyer'),[]);
+    await assert.rejects(claim(destination),/ASSET_TRANSFER_INVALID_CREDENTIALS/);
   } finally {await pg.close();}
 });

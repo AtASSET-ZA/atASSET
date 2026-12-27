@@ -205,9 +205,9 @@ export const pageHelp = {
     title: "Asset transfers",
     purpose: "Let useful asset history follow equipment when it changes hands.",
     actions: [
-      "Choose Receive an asset and enter the identifier and one-time code from the sender.",
+      "Choose Receive an asset, select a register if prompted and enter the identifier and one-time code from the sender.",
       "Choose Send an asset for a saved sale or trade-in. Use Manage transfers to replace a code or cancel a transfer.",
-      "Check which records can transfer. Private invoices, finance and insurance stay with the source account.",
+      "Only warranty documents transfer. All other documents stay with the sender.",
     ],
     start: "Send during disposal. To send later, open Disposed assets and choose Manage → Send asset.",
   },

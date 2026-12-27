@@ -128,7 +128,7 @@ type AccountProfileLogoState = {
   logoUrl: string | null;
 };
 
-type HeaderNotificationCategory = 'admin_message' | 'billing' | 'partner_note' | 'lead' | 'qr_scan' | 'fuel' | 'maintenance' | 'dealer_schedule' | 'dealer_cost' | 'cost_budget' | 'capture' | 'dealer_correction' | 'asset_discovery' | 'marketplace_sourcing';
+type HeaderNotificationCategory = 'admin_message' | 'billing' | 'partner_note' | 'lead' | 'qr_scan' | 'fuel' | 'maintenance' | 'dealer_schedule' | 'dealer_cost' | 'cost_budget' | 'capture' | 'dealer_correction' | 'asset_transfer' | 'asset_discovery' | 'marketplace_sourcing';
 
 type HeaderNotificationTone = 'neutral' | 'success' | 'warning' | 'info';
 
@@ -1831,7 +1831,7 @@ export default function AppHeader({
       );
     }
 
-    if (notification.category === 'asset_discovery' && notification.href) {
+    if ((notification.category === 'asset_transfer' || notification.category === 'asset_discovery') && notification.href) {
       return <a key={notification.id} href={notification.href} className={baseClassName}
         onClick={() => handleNotificationLinkClick(notification.id)}>{renderNotificationCopy(notification)}</a>;
     }

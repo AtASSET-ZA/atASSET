@@ -20902,7 +20902,7 @@ export default function AssetRegisterClient({
 
       {assetTransferReceipt && <TransferReady receipt={assetTransferReceipt}
         onClose={()=>setAssetTransferReceipt(null)}
-        manageHref={accountProfile?.accountType === 'dealer' ? '/dealer/inventory/transfers' : '/account/asset-transfers'}>
+        manageHref="/account/asset-transfers">
         <DisposalReminders item={assetTransferReceipt.followUp}/>
       </TransferReady>}
 

@@ -53,8 +53,19 @@ test('support transfers use only the authorized session actor and selected accou
   assert.equal(calls[1].buyerUserId,'selected');
   for(const call of calls.slice(1))assert.equal(call.actorUserId,'admin');
   for(const call of calls.slice(2))assert.equal(call.sellerUserId,'selected');
+  session=null;
+  assert.equal((await post('regenerate',target)).status,401);
+  assert.equal(calls.length,4);
   session={user:target};
   assert.equal((await post('send',target)).status,403);
   assert.equal((await post('send')).status,200);
   assert.equal(calls.at(-1)[3],'selected');
+});
+
+test('expired support stays on the transfer while normal logins keep their existing handling',()=>{
+  const {checkTransferSession}=load('lib/support-transfer.ts');
+  const target={id:'dealer'};
+  assert.throws(()=>checkTransferSession(401,target),/Reopen this account from Admin/);
+  assert.doesNotThrow(()=>checkTransferSession(401));
+  for(const status of [200,400,403,409,500]) assert.doesNotThrow(()=>checkTransferSession(status,target));
 });

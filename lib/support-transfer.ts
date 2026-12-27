@@ -27,3 +27,11 @@ export function matchesTransferContext(headers: Headers, targetId: string | unde
   if (!targetId) return confirmation === null;
   return Object.hasOwn(labels, action) && confirmation === action + '/' + encodeURIComponent(targetId);
 }
+
+// A support session can end while the underlying Admin login remains valid.
+// Sending that admin through /auth would silently take them away from the transfer.
+export function checkTransferSession(status: number, target?: SupportTarget) {
+  if (status === 401 && target) {
+    throw new Error('Support access ended. Reopen this account from Admin and check the transfer before trying again.');
+  }
+}

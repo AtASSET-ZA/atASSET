@@ -1,5 +1,5 @@
 'use client';
-import { confirmSupportTransfer, supportTransferHeaders, type SupportTarget } from '../../lib/support-transfer';
+import { checkTransferSession, confirmSupportTransfer, supportTransferHeaders, type SupportTarget } from '../../lib/support-transfer';
 import ManageTransfer, {TransferExplanation} from '../../components/ManageTransfer';
 import TransferReady from '../../components/TransferReady';
 import {useDisposedNavigation} from '../../components/AccountLink';
@@ -48,6 +48,7 @@ export default function SendDisposedAsset({supportTarget, eventId, onClose, onCh
       const params = new URLSearchParams({send:'1'});
       if (eventId) params.set('eventId',eventId);
       const response = await fetch('/api/asset-transfers?' + params, {cache:'no-store',signal:controller.signal});
+      checkTransferSession(response.status, supportTarget);
       const result = await response.json();
       if (!response.ok || !result.ok) throw Error(result.error || 'Unable to load disposals.');
       if (controller.signal.aborted) return;
@@ -70,6 +71,7 @@ export default function SendDisposedAsset({supportTarget, eventId, onClose, onCh
       const response = await fetch('/api/asset-transfers', {
         method:'POST', headers:{'Content-Type':'application/json', ...supportTransferHeaders(supportTarget,action)}, body:JSON.stringify(body),
       });
+      checkTransferSession(response.status, supportTarget);
       const result = await response.json();
       if (!response.ok || !result.ok) throw Error(result.error || 'Unable to update this transfer.');
       if (action === 'cancel') onClose();

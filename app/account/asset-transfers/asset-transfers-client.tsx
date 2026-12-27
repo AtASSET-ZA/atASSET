@@ -14,7 +14,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { confirmSupportTransfer, supportTransferHeaders, type SupportTarget } from '../../../lib/support-transfer';
+import { checkTransferSession, confirmSupportTransfer, supportTransferHeaders, type SupportTarget } from '../../../lib/support-transfer';
 import SendDisposedAsset from '../../asset-register/SendDisposedAsset';
 import AppHeader from '../../../components/AppHeader';
 import AddAssetRegisterPicker from '../../../components/asset-register/AddAssetRegisterPicker';
@@ -283,6 +283,7 @@ export default function AssetTransfersClient({
     setLoading(true);
     try {
       const response = await fetch('/api/asset-transfers', { credentials: 'include', cache: 'no-store' });
+      checkTransferSession(response.status, supportTarget);
       const payload = await response.json().catch(() => null) as TransferResponse | null;
       if (response.status === 401) { window.location.assign(isDealerContext ? '/dealer/login' : '/auth#login'); return; }
       if (!response.ok || !payload?.ok) throw new Error(payload?.error || 'Asset transfers could not be loaded.');
@@ -301,6 +302,7 @@ export default function AssetTransfersClient({
     setClaimRegistersError('');
     try {
       const response = await fetch('/api/asset-registers', { credentials: 'include', cache: 'no-store' });
+      checkTransferSession(response.status, supportTarget);
       const payload = await response.json().catch(() => null) as AssetRegistersResponse | null;
       if (response.status === 401) { window.location.assign(isDealerContext ? '/dealer/login' : '/auth#login'); return; }
       if (!response.ok || !payload?.ok) throw new Error(payload?.error || 'Asset Registers could not be loaded.');
@@ -324,6 +326,7 @@ export default function AssetTransfersClient({
       const response = await fetch('/api/asset-registers', {
         method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(details),
       });
+      checkTransferSession(response.status, supportTarget);
       const result = await response.json();
       if (!response.ok || !result.ok || !result.register?.id || !Array.isArray(result.registers)) {
         throw new Error(result.error || 'Could not create the register.');
@@ -351,6 +354,7 @@ export default function AssetTransfersClient({
       headers: { 'Content-Type': 'application/json', ...supportTransferHeaders(supportTarget, body.action) },
       body: JSON.stringify(body),
     });
+    checkTransferSession(response.status, supportTarget);
     const payload = await response.json().catch(() => null) as TransferResponse | null;
     if (response.status === 401) { window.location.assign(isDealerContext ? '/dealer/login' : '/auth#login'); throw new Error('You must be signed in.'); }
     if (!response.ok || !payload?.ok) throw new Error(payload?.error || 'The transfer could not be completed.');
@@ -409,9 +413,15 @@ export default function AssetTransfersClient({
     try {
       const payload = await post({ action: 'regenerate', transferId });
       if (!payload.transfer) throw new Error('A new code could not be created.');
-      setReceipt(payload.transfer);
+      const replacement = payload.transfer;
+      setReceipt(replacement);
+      // The receipt already contains the new expiry and code. A second request
+      // can fail after a successful replacement and obscure the one-time code.
+      setOutgoing(current => current.map(row => row.id === replacement.id ? {
+        ...row, status: 'pending', expiresAtIso: replacement.expiresAtIso,
+        codeHint: replacement.transferCode.slice(-4),
+      } : row));
       setNotice({ tone: 'success', message: 'A fresh one-time transfer code was created.' });
-      await loadOutgoing();
     } catch (error) {
       setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'A new code could not be created.' });
     } finally {

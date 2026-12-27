@@ -1,4 +1,5 @@
 'use client';
+import ListPagination from '../../components/ListPagination';
 import {useSheetDraft,useSheetHistory} from '../../components/SheetSession';
 
 import { useState, useEffect, useRef, useMemo, type ClipboardEvent } from 'react';
@@ -528,15 +529,8 @@ export default function BulkCosts({ draftScope, upload, load, save, onBack, onCl
                   </button>
                 )}
                 {pages > 1 && (
-                  <div className={view.pages}>
-                    <button disabled={!page} onClick={() => setPage(page - 1)}>
-                      Previous
-                    </button>{' '}
-                    {page + 1} / {pages}{' '}
-                    <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-                      Next page
-                    </button>
-                  </div>
+                  <ListPagination compact label="Cost entry pages" itemLabel="row" itemCount={rows.length}
+                    pageSize={pageSize} page={page+1} pageCount={Math.ceil(rows.length / pageSize)} onPageChange={next => setPage(next-1)} />
                 )}
               </div>
             )}

@@ -1942,14 +1942,13 @@ export default function LeadsClient({
       new Date('share' in row ? row.share.created_at : row.members[0].createdAtIso).getTime();
     return [...leadRows, ...linkRows].sort((a,b) => receivedAt(b) - receivedAt(a));
   }, [leadRows, matchingShares, statusFilter]);
-  const totalLeadPages = Math.max(1, Math.ceil(rows.length / LEADS_PER_PAGE));
+  const [leadPageSize, setLeadPageSize] = useState<number>(LEADS_PER_PAGE);
+  const totalLeadPages = Math.max(1, Math.ceil(rows.length / leadPageSize));
   const visibleLeadPage = Math.min(Math.max(currentPage, 1), totalLeadPages);
   const pageRows = useMemo(() => {
-    const startIndex = (visibleLeadPage - 1) * LEADS_PER_PAGE;
-    return rows.slice(startIndex, startIndex + LEADS_PER_PAGE);
-  }, [rows, visibleLeadPage]);
-  const leadRangeStart = rows.length ? (visibleLeadPage - 1) * LEADS_PER_PAGE + 1 : 0;
-  const leadRangeEnd = Math.min(visibleLeadPage * LEADS_PER_PAGE, rows.length);
+    const startIndex = (visibleLeadPage - 1) * leadPageSize;
+    return rows.slice(startIndex, startIndex + leadPageSize);
+  }, [rows, visibleLeadPage, leadPageSize]);
   const hasActiveLeadFilter = monthFilter !== 'all' || yearFilter !== 'all' || statusFilter !== 'all';
   const activeLeadFilterLabel = useMemo(() => {
     const labels: string[] = [];
@@ -3941,9 +3940,10 @@ export default function LeadsClient({
             </div>
           ) : null}
 
-          {!isLoading && rows.length > LEADS_PER_PAGE ? (
-            <ListPagination label="Lead pagination" page={visibleLeadPage} pageCount={totalLeadPages}
-              onPageChange={setCurrentPage} summary={<>Showing {leadRangeStart}–{leadRangeEnd} of {rows.length} {isDealerLeadsMode ? 'entries' : 'leads'}</>} />
+          {!isLoading && rows.length > 0 ? (
+            <ListPagination label="Lead pagination" itemCount={rows.length} itemLabel={isDealerLeadsMode ? 'entry' : 'lead'} pluralLabel={isDealerLeadsMode ? 'entries' : 'leads'} pageSize={leadPageSize}
+              pageSizeOptions={[10, 20, 50]} onPageSizeChange={size => { setLeadPageSize(size); setCurrentPage(1); }} page={visibleLeadPage} pageCount={totalLeadPages}
+              onPageChange={setCurrentPage} />
           ) : null}
         </section></>}
       </section>

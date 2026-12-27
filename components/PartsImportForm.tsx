@@ -1,4 +1,5 @@
 "use client";
+import ListPagination from './ListPagination';
 import {useSheetDraft,useSheetHistory} from './SheetSession';
 import {PartStockPhoto} from './PartStockPhoto';
 import {displayPartPrice,partAlias,partKey,sheetTotals,type StockAction,type StockItem} from '../lib/parts-editor';
@@ -727,20 +728,8 @@ export default function PartsImportForm({
                   </button>
                 )}
                 {visibleIndexes.length > 50 && (
-                  <>
-                    <button disabled={!page} onClick={() => setPage(page - 1)}>
-                      Previous
-                    </button>
-                    <span>
-                      Page {page + 1} of {Math.ceil(visibleIndexes.length / 50)}
-                    </span>
-                    <button
-                      disabled={(page + 1) * 50 >= visibleIndexes.length}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      Next
-                    </button>
-                  </>
+                  <ListPagination compact label="Part entry pages" itemLabel="row" itemCount={visibleIndexes.length}
+                    pageSize={50} page={page+1} pageCount={Math.ceil(visibleIndexes.length/50)} onPageChange={next => setPage(next-1)} />
                 )}
               </div>
             </>

@@ -324,28 +324,34 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
      && !r.url().includes('pinned=') && !r.url().includes('province='), {timeout:5000});
    await page.click('aria/Clear all[role="button"]');
    await cleared;
-   await page.waitForSelector(pager+' button[aria-label="Page 7"]:enabled');
+   await page.waitForSelector(pager+'[data-pages="7"] select:enabled');
    await page.waitForSelector(cards);
-   console.log('PASS inline province and clear filters at '+width);
    const control = label => pager + ' button[aria-label="' + label + '"]';
-   const activeColour = 'rgb(20, 102, 77)';
-   for (const label of ['Page 1', 'Show 10 per page']) {
-    assert.equal(await page.$eval(control(label), el => getComputedStyle(el).backgroundColor), activeColour);
-   }
+   const waitPage = async n => {
+     await page.waitForSelector(pager + '[data-page="' + n + '"] select:enabled');
+     await page.waitForSelector(cards);
+   };
+   const jump = async n => {
+     await page.click(pager+' [aria-live] button');
+     await page.keyboard.type(String(n));
+     await page.keyboard.press('Enter');
+     await waitPage(n);
+   };
+   assert.equal(await page.$eval(pager+' select', el => el.value), '10');
    assert.equal(await page.$eval(control('Previous page'), el => el.disabled), true);
-   await page.click(control('Page 7'));
-   await page.waitForSelector(control('Page 7') + '[aria-current="page"]');
+   await jump(7);
    assert.equal(await page.$eval(control('Next page'), el => el.disabled), true);
    assert.equal(await page.$eval(cards + ' :is(h2,h3)', el => el.textContent), 'Toyota Hilux 61');
    await page.click(control('Previous page'));
-   await page.waitForSelector(control('Page 6') + '[aria-current="page"]');
+   await waitPage(6);
    await page.click(control('Next page'));
-   await page.waitForSelector(control('Page 7') + '[aria-current="page"]');
+   await waitPage(7);
    await choose('Filter by open to','Hire');
    await page.waitForFunction(selector=>document.querySelectorAll(selector).length===1,{},cards);
    assert.equal(await page.$eval(cards+' :is(h2,h3)', el=>el.textContent),'Toyota Hilux 1');
    await choose('Filter by open to','Open to');
-   await page.waitForSelector(control('Page 1')+'[aria-current="page"]');
+   await page.waitForSelector(pager + '[data-pages="7"] select:enabled');
+   await waitPage(1);
    assert.equal(await page.$(cards+' :is(input,[role="switch"])'),null);
    if(!compact){
      await page.evaluate(()=>{document.documentElement.dataset.background='dark';document.body.style.background='#1a352b'});
@@ -353,27 +359,24 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    }
    await page.screenshot({path:path.join(evidence,'browse-'+width+'.png')});
    for (const size of [25, 50, 10]) {
-    await page.click(control('Show ' + size + ' per page'));
+    await page.select(pager + ' select', String(size));
     await page.waitForFunction((selector, count) => document.querySelectorAll(selector).length === count, {}, cards, size);
-    assert.equal(await page.$eval(control('Page 1'), el => el.getAttribute('aria-current')), 'page');
-    await page.waitForFunction((selector, colour) => {
-     const button = document.querySelector(selector);
-     return button?.getAttribute('aria-pressed') === 'true' && getComputedStyle(button).backgroundColor === colour;
-    }, {}, control('Show ' + size + ' per page'), activeColour);
+    await waitPage(1);
+    assert.equal(await page.$eval(pager+' select',el=>el.value),String(size));
    }
    if (compact) {
      await page.setViewport({width:844,height:390});
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Landscape fits');
    }
-   await page.click(control('Page 2'));
-   await page.waitForSelector(control('Page 2')+'[aria-current="page"]');
+   await jump(2);
+   await waitPage(2);
    await page.evaluate(()=>window.scrollTo(0,240));
    await page.waitForFunction(()=>history.state?.['discovery:assets']?.scroll===240);
    await page.reload();
    await page.setContent('<style>article{height:170px}</style><div id="app"></div><div id="aim4price-website-overlays"></div>');
    await page.evaluate(c=>{window.compact=c;},compact);
    await page.addScriptTag({content:react}); await page.addScriptTag({content:reactDOM}); await page.addScriptTag({content:appCode});
-   await page.waitForSelector(control('Page 2')+'[aria-current="page"]');
+   await waitPage(2);
    await page.waitForFunction(()=>window.scrollY===240);
    console.log('PASS Discovery cards and button pagination at ' + width);
   }

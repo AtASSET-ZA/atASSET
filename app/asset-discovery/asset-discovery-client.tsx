@@ -1205,14 +1205,8 @@ export default function AssetDiscoveryClient({
   function renderPagination() {
     if (!pagination.totalItems) return null;
 
-    const hasMultiplePages = pagination.totalPages > 1;
-    const shouldShowPageSizeSelector =
-      pagination.totalItems > DISCOVERY_PAGE_SIZE_OPTIONS[0];
-
-    if (!hasMultiplePages && !shouldShowPageSizeSelector) return null;
-
     return (
-      <ListPagination label="Asset Discovery pagination" page={pagination.page} pageCount={pagination.totalPages}
+      <ListPagination label="Asset Discovery pagination" itemCount={pagination.totalItems} itemLabel="asset" page={pagination.page} pageCount={pagination.totalPages}
         pageSize={pageSize} pageSizeOptions={DISCOVERY_PAGE_SIZE_OPTIONS}
         onPageChange={goToPage} onPageSizeChange={(size) => { handlePageSizeChange(String(size)); }}
         disabled={loading} />

@@ -585,8 +585,8 @@ export default function AdminMarketplaceClient({ report }: { report: AdminMarket
           ) : null}
         </div>
 
-        <ListPagination label="Admin Marketplace pages" page={currentPage} pageCount={totalPages} onPageChange={setPage}
-          summary={<>{filteredAssets.length.toLocaleString('en-ZA')} matching · {allMetrics.totalUniqueAssets.toLocaleString('en-ZA')} all time</>} />
+        <ListPagination label="Admin Marketplace pages" itemCount={filteredAssets.length} itemLabel="listing" pageSize={PAGE_SIZE} page={currentPage} pageCount={totalPages} onPageChange={setPage}
+          summary={<>{allMetrics.totalUniqueAssets.toLocaleString('en-ZA')} all time</>} />
       </section>
 
       {activityTarget ? (

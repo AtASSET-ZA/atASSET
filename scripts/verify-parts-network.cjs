@@ -328,13 +328,13 @@ const appCode =
     await page.reload({waitUntil:"domcontentloaded"});
     await page.waitForFunction(() => document.querySelectorAll("article").length === 6);
     await page.click('[aria-label="Stocklists pagination"] [aria-label="Next page"]');
-    await page.waitForFunction(() => document.querySelector('[aria-label="Stocklists pagination"]').textContent.includes("Page 2 of 4"));
+    await page.waitForFunction(() => document.querySelector('[aria-label="Stocklists pagination"]').textContent.includes("7–12 of 19 stocklists"));
     await page.type('input[aria-label="Search parts lists"]', "John Deere");
     await page.waitForFunction(() => document.querySelectorAll("article").length === 1);
-    assert.match(await page.$eval('[aria-label="Stocklists pagination"]', e=>e.textContent), /Page 1 of 1/);
+    assert.match(await page.$eval('[aria-label="Stocklists pagination"]', e=>e.textContent), /1 stocklist/);
     await page.click('input[aria-label="Search parts lists"]', {clickCount:3});
     await page.keyboard.press("Backspace");
-    await page.click('[aria-label="Stocklists pagination"] [aria-label="Show all per page"]');
+    await page.select('[aria-label="Stocklists pagination"] select', 'all');
     await page.waitForFunction(() => document.querySelectorAll("article").length === 19);
     paginationFixture = false;
     await page.reload({waitUntil:"domcontentloaded"});
@@ -422,7 +422,7 @@ const appCode =
     await page.click('[aria-label="Parts pagination"] [aria-label="Next page"]');
     await page.waitForFunction(() => document.querySelector("tbody")?.textContent.includes("PAGE-020"));
     for (const size of [40,60,"all"]) {
-      await page.click(`[aria-label="Parts pagination"] [aria-label="Show ${size} per page"]`);
+      await page.select('[aria-label="Parts pagination"] select', String(size));
       await page.waitForFunction(n => document.querySelectorAll("tbody tr").length === n, {}, size === "all" ? 65 : size);
     }
     await page.screenshot({path:path.join(output,"parts-pagination.png")});

@@ -796,9 +796,8 @@ export default function RecentlyAdvertisedClient({
       </section>
 
       {!loading && !error && pagination.totalItems > 0 ? (
-        <ListPagination label="Advertised assets pagination" page={pagination.page} pageCount={pagination.totalPages}
-          onPageChange={setCurrentPage} disabled={loading}
-          summary={<>Showing {pagination.rangeStart}–{pagination.rangeEnd} of {pagination.totalItems}</>} />
+        <ListPagination label="Advertised assets pagination" itemCount={pagination.totalItems} itemLabel="asset" pageSize={pagination.pageSize} page={pagination.page} pageCount={pagination.totalPages}
+          onPageChange={setCurrentPage} disabled={loading} />
       ) : null}
 
       {selectedAdvert && renderExpanded(selectedAdvert)}

@@ -153,6 +153,9 @@ test('register and category budgets count incurred costs once and exclude pendin
     const first = await entries(null);
     const second = await entries(null,2);
     assert.equal(first.entries.length,25);
+    assert.equal(first.total,26);
+    assert.equal(second.total,26);
+    assert.equal(first.pageSize,25);
     assert.equal(first.hasMore,true);
     assert.equal(second.entries.length,1);
     assert.equal(second.hasMore,false);

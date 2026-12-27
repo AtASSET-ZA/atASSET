@@ -79,17 +79,15 @@ export default function DealerMaintenancePagination({
     showPage(cardsRef.current, visiblePage, safePageSize);
   }, [currentPage, safePageSize, totalCards, visiblePage]);
 
-  const rangeStart = totalCards ? (visiblePage - 1) * safePageSize + 1 : 0;
-  const rangeEnd = Math.min(visiblePage * safePageSize, totalCards);
 
   return (
     <div ref={rootRef} className={leadStyles.leadsPage}>
       {children}
-      {totalCards > safePageSize ? (
+      {totalCards > 0 ? (
         <div className={`${assetStyles.shell} ${workspaceStyles.shell} ${paginationStyles.paginationShell}`}>
           <div className={`${assetStyles.registerPanel} ${leadStyles.leadsRegisterPanel} ${paginationStyles.paginationPanel}`}>
-            <ListPagination label="Maintenance pagination" page={visiblePage} pageCount={totalPages}
-              onPageChange={setCurrentPage} summary={<>Showing {rangeStart}–{rangeEnd} of {totalCards} maintenance cards</>} />
+            <ListPagination label="Maintenance pagination" itemCount={totalCards} itemLabel="maintenance card" pageSize={safePageSize} page={visiblePage} pageCount={totalPages}
+              onPageChange={setCurrentPage} />
           </div>
         </div>
       ) : null}

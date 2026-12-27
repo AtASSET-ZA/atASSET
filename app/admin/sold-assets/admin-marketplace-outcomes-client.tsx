@@ -489,8 +489,8 @@ export default function AdminMarketplaceOutcomesClient({
           ) : null}
         </div> : <div className={styles.empty}><strong>No outcomes recorded.</strong></div>}
 
-        {report.outcomes.length ? <ListPagination label="Marketplace outcome pages" page={currentPage} pageCount={totalPages} onPageChange={setPage}
-          summary={<>{filteredOutcomes.length.toLocaleString('en-ZA')} matching · {report.outcomes.length.toLocaleString('en-ZA')} all time</>} /> : null}
+        {report.outcomes.length ? <ListPagination label="Marketplace outcome pages" itemCount={filteredOutcomes.length} itemLabel="outcome" pageSize={PAGE_SIZE} page={currentPage} pageCount={totalPages} onPageChange={setPage}
+          summary={<>{report.outcomes.length.toLocaleString('en-ZA')} all time</>} /> : null}
       </section>
 
       {detailOutcome ? (

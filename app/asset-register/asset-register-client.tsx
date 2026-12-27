@@ -17269,7 +17269,10 @@ export default function AssetRegisterClient({
 
                 {filteredRegisterRows.length > 0 ? (
                   <ListPagination
-                    label="Asset register pagination"
+                    label="Asset register pagination" itemCount={filteredRegisterRows.length} itemLabel="asset"
+                    rangeLabel={hasGroupedPaginationEntries ? (standalonePaginationEntryCount
+                      ? `${pageStart + 1}–${pageEnd} of ${standalonePaginationEntryCount} standalone · ${filteredRegisterRows.length} assets total`
+                      : `${filteredRegisterRows.length} ${filteredRegisterRows.length === 1 ? 'asset' : 'assets'} in groups`) : undefined}
                     page={safeCurrentPage}
                     pageCount={pageCount}
                     pageSize={pageSize}

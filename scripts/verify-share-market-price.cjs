@@ -56,6 +56,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.goto('https://fixture.example.test/');
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}'+sheets.join('\n')+'</style><div id="app"></div>');
  await page.addStyleTag({path:'public/app-theme.css'});
+ // Use the website font so card capacity does not depend on OS font substitution.
+ const font = fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64');
+ await page.addStyleTag({content:`@font-face{font-family:Montserrat;src:url(data:font/woff;base64,${font}) format('woff');font-weight:100 900} :root{--font-body:Montserrat} body,button,input{font-family:Montserrat,sans-serif}`});
+ await page.evaluate(()=>document.fonts.load('700 16px Montserrat').then(()=>true));
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
  await page.addScriptTag({content:runtime+`;const shares=Array.from({length:13},(_,i)=>({token:'test'+i,restore_tracking:true,protected:i===5,created_at:'2026-10-24T10:00:00Z',recipient_name:'Test recipient '+i,permissions:{}}));
  window.fetch=async(url,options={})=>{
@@ -90,13 +94,21 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.screenshot({path:'/tmp/share-history-fixed.png'});
  const action=label=>page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===text || b.getAttribute('aria-label')===text).click(),label);
  const go=async (label,number)=>{
-   await action(label);
-   await page.waitForFunction(n=>document.querySelector('footer [aria-current="page"]')?.textContent===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},number);
+   if (label.startsWith('Page ')) {
+     await page.click('footer [aria-live] button');
+     await page.keyboard.type(String(number));
+     await page.keyboard.press('Enter');
+   } else {
+     const selector = 'footer nav button[aria-label="' + label + '"]:enabled';
+     await page.waitForSelector(selector);
+     await page.$eval(selector, button => button.click());
+   }
+   await page.waitForFunction(n=>document.querySelector('footer nav')?.dataset.page===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},number).catch(async error=>{console.error(label, number, page.viewport(), await page.$eval('footer nav', nav=>nav.innerText)); throw error;});
  };
- assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'1–3 of 13');
+ assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'1–3 of 13 links');
  const fullHeight=await page.$eval('[role=dialog]',e=>e.offsetHeight);
  await go('Page 5',5);
- assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'13 of 13');
+ assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'13 of 13 links');
  assert.equal(await page.$eval('article strong',e=>e.textContent),'Test recipient 12');
  assert(await page.$eval('[role=dialog]',e=>e.offsetHeight)<fullHeight-120,'Last page should collapse around its single card');
  assert(await page.$eval('[aria-label="Next page"]',e=>e.disabled));

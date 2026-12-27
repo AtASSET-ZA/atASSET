@@ -1168,9 +1168,9 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
         </div>
       </section>
 
-      {!queueError && total > ADMIN_CAPTURE_PAGE_SIZE ? <ListPagination label="Capture queue pages" page={page} pageCount={Math.max(1, Math.ceil(total / ADMIN_CAPTURE_PAGE_SIZE))}
+      {!queueError && total > 0 ? <ListPagination label="Capture queue pages" itemCount={total} itemLabel="document" pageSize={ADMIN_CAPTURE_PAGE_SIZE} page={page} pageCount={Math.max(1, Math.ceil(total / ADMIN_CAPTURE_PAGE_SIZE))}
         onPageChange={setPage} disabled={isLoading}
-        summary={isLoading ? 'Loading documents…' : `${total} documents`} /> : null}
+        summary={isLoading ? 'Loading documents…' : null} /> : null}
 
       <AdminCaptureAssistance />
 

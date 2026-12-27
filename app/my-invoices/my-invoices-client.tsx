@@ -3734,7 +3734,7 @@ export default function MyInvoicesClient({
 
           {!isLoading && shouldShowPagination ? (
             <ListPagination
-              label="Cost records pagination"
+              label="Cost records pagination" itemCount={visibleInvoices.length} itemLabel="cost"
               page={safeInvoicePage}
               pageCount={totalInvoicePages}
               pageSize={invoicePageSize}

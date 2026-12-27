@@ -1,4 +1,5 @@
 'use client';
+import ListPagination from '../ListPagination';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
 import buttons from '../../app/asset-register/page.module.css';
@@ -92,11 +93,6 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
     const total = counts?.[filter] ?? 0;
     const pages = Math.ceil(total / capacity);
     const visible = rows.slice(0,capacity);
-    const first = visible[0]?.position ?? 0;
-    const last = visible.at(-1)?.position ?? 0;
-    const range = first===last ? String(first) : `${first}–${last}`;
-    const firstButton = Math.max(1, Math.min(page-2,pages-4));
-    const numbers = Array.from({length: Math.min(5,pages)}, (_,index)=>firstButton+index);
     const list = useRef<HTMLDivElement>(null);
     const [revision, setRevision] = useState(0);
     const [audience, setAudience] = useState<Entry | null>(null);
@@ -247,18 +243,8 @@ export default function ShareHistory({ assetIds, umbrellaId, subject, onBack }: 
   </article>)}</div>}
   <footer>
     <button type="button" className={styles.backButton} onClick={onBack}>Share options</button>
-    {pages>1 && <nav className={styles.pagination} aria-label="Sharing history pages">
-      <button type="button" aria-label="Previous page" disabled={busy || page===1} onClick={()=>navigate(page-1)}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4 7 10l6 6"/></svg>
-      </button>
-      {numbers.map(n=><button key={n} type="button" aria-label={`Page ${n}`}
-        aria-current={page===n?'page':undefined} disabled={busy}
-        data-distant={Math.abs(n-page)>1} onClick={()=>navigate(n)}>{n}</button>)}
-      <button type="button" aria-label="Next page" disabled={busy || page===pages} onClick={()=>navigate(page+1)}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
-      </button>
-    </nav>}
-    <span className={styles.page} aria-live="polite">{first ? `${range} of ${total}` : ''}</span>
+    {total > 0 && <ListPagination compact label="Sharing history pages" itemLabel="link" itemCount={total}
+      page={page} pageCount={pages} pageSize={capacity} onPageChange={navigate} disabled={busy} />}
   </footer>
   {audience && <AssetAccessSettingsDialog compactLayout title="Who opened it"
     assetTitle={[subject,category(audience)].filter(Boolean).join(' · ')} onClose={() => setAudience(null)}>

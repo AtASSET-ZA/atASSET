@@ -1,12 +1,13 @@
 'use client';
 
+import ListPagination from '../../components/ListPagination';
 import { Fragment, useEffect, useId, useState } from 'react';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
 import { budgetAmountLabel as money, budgetMemberBreakdown, budgetPercentage, type TrackedBudget } from '../../lib/budget-tracking';
 import type { BudgetCostEntry } from '../../lib/cost-budgets';
 import styles from './page.module.css';
 
-type Entries = { entries: BudgetCostEntry[]; hasMore: boolean };
+type Entries = { entries: BudgetCostEntry[]; total: number; pageSize: number };
 type Refresh = () => Promise<void>;
 const entryDate = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
 
@@ -33,6 +34,7 @@ export function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBu
           setFailure({message: data?.error || 'Could not load costs.', stale: response.status === 409});
           return;
         }
+        if (page > 1 && !data.entries.length) { setPage(1); return; }
         setResult(data);
       } catch {
         if (!signal.aborted) setFailure({message: 'Could not load costs. Please try again.', stale: false});
@@ -60,11 +62,9 @@ export function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBu
         <strong>{money(entry.amount)}</strong>
       </li>)}
     </ul> : <p>No costs recorded for this period.</p>}
-    {(page > 1 || result.hasMore) && <div className={styles.entryPages}>
-      <button type="button" className={styles.manageCosts} disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-      <span>Page {page}</span>
-      <button type="button" className={styles.manageCosts} disabled={!result.hasMore} onClick={() => setPage(page + 1)}>Next</button>
-    </div>}
+    {result.total > 0 && <ListPagination compact label="Budget cost pages" itemLabel="cost"
+      itemCount={result.total} pageSize={result.pageSize} page={page}
+      pageCount={Math.ceil(result.total / result.pageSize)} onPageChange={setPage} />}
   </>;
 }
 

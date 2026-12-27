@@ -1,4 +1,5 @@
 'use client';
+import ListPagination from '../ListPagination';
 import { useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -434,11 +435,10 @@ export default function AssetSheetDialog({ registerId, registerName, initialStag
       </div>
       {error && <p role="alert" className={parts.error}>{error}</p>}
       {sheetStep ? <footer className={`${parts.entryFooter} ${css.sheetFooter}`}>
-        {pages > 1 && <nav className={css.sheetPages} aria-label={stage === 'edit' ? 'Sheet pages' : 'Review pages'}>
-          <button type="button" disabled={busy || transition.pending || currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
-          <span aria-live="polite" aria-atomic="true">Page {currentPage + 1} of {pages}</span>
-          <button type="button" disabled={busy || transition.pending || currentPage + 1 >= pages} onClick={() => setPage(currentPage + 1)}>Next</button>
-        </nav>}
+        {pages > 1 && <ListPagination compact label={stage === 'edit' ? 'Sheet pages' : 'Review pages'}
+          itemLabel="row" itemCount={stage === 'review' ? filled.length : rows.length}
+          pageSize={size} page={currentPage+1} pageCount={pages} disabled={busy || transition.pending}
+          onPageChange={next => setPage(next-1)} />}
         <div className={css.sheetActions}>
           {sheetReturnLabel && <button type="button" disabled={busy || transition.pending} onClick={event => transition.start(event.currentTarget, sheetReturnLabel, back)}>{sheetReturnLabel}</button>}
           {stage === 'edit'

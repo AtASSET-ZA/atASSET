@@ -257,7 +257,15 @@ const evidence=path.join(root,'.next/admin-review-validation');
     for(let index=0;index<total;index++) {
      const trigger=await page.evaluateHandle(i=>document.querySelectorAll('[data-admin-select]')[i].querySelector('button'),index);
      if(await trigger.evaluate(e=>e.disabled || !e.getClientRects().length))continue;
-     await trigger.evaluate(e=>e.scrollIntoView({block:'center'}));
+     // Changing a filter refreshes the queue and can move the next control.
+     if (section === 'capture-queue') {
+       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+       await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Refresh queue' && !b.disabled));
+     }
+     await trigger.evaluate(async e=>{
+       e.scrollIntoView({block:'center',behavior:'instant'});
+       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+     });
      await trigger.click();await page.waitForSelector('[data-admin-select-menu]');
      const alignment=await trigger.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.querySelector('svg').getBoundingClientRect();return Math.abs(a.top+a.height/2-b.top-b.height/2);});
      assert.ok(alignment<1,section+' centred chevron');

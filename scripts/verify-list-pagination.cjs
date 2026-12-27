@@ -26,7 +26,7 @@ const assets = Array.from({ length: 25 }, (_, i) => ({
 const name = i => `Record ${String(i + 1).padStart(2, '0')}`;
 const times = { createdAtIso: '2026-09-01T00:00:00Z', updatedAtIso: '2026-09-01T00:00:00Z' };
 const invoices = assets.map((asset, i) => ({ ...times, id: asset.id, assetId: asset.id, assetTitle: name(i), assetCategoryLabel: '', assetYearModel: 2023, assetUsageReading: 100, assetUsageMetric: 'km', assetCondition: 'good', ownerName: 'Test', createdByDisplayName: 'Test', ownerStorageStatus: 'stored', document: null, supplierName: name(i), invoiceNumber: name(i), invoiceDate: '2026-09-01', subtotalExVat: 100, vatAmount: 15, totalIncVat: 115, usageReading: 100, usageMetric: 'km', source: 'manual', notes: '', maintenanceWorkDone: '', partsSupplied: '', repairWorkDone: '', blocks: [] }));
-const budgets = assets.map((asset, i) => ({ id: asset.id, assetId: asset.id, assetTitle: name(i), period: 'monthly', periodLabel: 'September 2026', periodKey: '2026-09', amount: 1000, spent: 100, remaining: 900, overBy: 0, percentUsed: 10, warningPercent: 80, includeFuelSlipCosts: false, status: i === 24 ? 'warning' : 'on_track' }));
+const budgets = assets.map((asset, i) => ({ id: asset.id, assetId: asset.id, assetTitle: name(i), period: 'monthly', periodLabel: 'September 2026', periodKey: '2026-09', amount: 1000, spent: i === 24 ? 900 : 100, remaining: i === 24 ? 100 : 900, overBy: 0, percentUsed: i === 24 ? 90 : 10, warningPercent: 80, includeFuelSlipCosts: false, status: i === 24 ? 'warning' : 'on_track' }));
 const records = assets.map((asset, i) => ({ ...times, id: asset.id, userId: 'test', assetId: asset.id, assetTitle: name(i), assetKind: 'vehicle', assetCategoryLabel: '', assetYearModel: 2023, assetUsageReading: 100, assetUsageMetric: 'km', assetCondition: 'good', assetValue: 1000, assetMeta: '', maintenanceType: 'service', triggerType: 'date', status: 'upcoming', computedStatus: 'scheduled', computedStatusLabel: 'Scheduled', title: name(i), notes: '', assignedFieldManagerId: null, assignedName: '', dueDate: '2026-10-01', dueUsage: null, usageMetric: 'km', currentUsage: 100, remainingUsage: null, daysUntilDue: 16, alertBeforeValue: 7, alertBeforeUnit: 'days', recurringEnabled: false, recurringIntervalValue: null, recurringIntervalUnit: null, generatedFromMaintenanceId: null, completedAtIso: null, completedUsage: null, completedNotes: '', completedBy: '', alertNotedAtIso: null }));
 const storages = assets.map((asset, i) => ({ ...times, id: asset.id, name: name(i), fuelType: 'diesel', capacityLitres: 1000, currentLitres: 500, stockPercent: 50, reorderLevelLitres: 100, locationLabel: '', notes: '', dipstickNote: '', dipstickNoteUpdatedAtIso: null, status: 'active', publicFuelStorageCode: '', pinEnabled: false, hasPin: false, pinUpdatedAtIso: null }));
 const slips = assets.map((asset, i) => ({ ...times, id: asset.id, sourceType: 'fuel_slip', sourceLabel: 'Fuel Slip', targetType: 'asset', assetId: asset.id, assetTitle: name(i), storageId: '', storageName: '', supplierName: name(i), slipNumber: name(i), transactionNumber: '', documentDate: '2026-09-01', documentTime: '12:00', fuelType: 'diesel', litres: 10, pricePerLitre: 20, totalAmount: 200, vatAmount: 0, vatIncluded: true, vatRate: 15, paymentMethod: '', cardType: '', cardNumberMasked: '', cardLast4: '', operatorName: '', activityText: '', workAreaText: '', note: '', extractionStatus: 'manual', ocrConfidence: null, reviewRequired: false, rawExtractedText: '', extractionWarnings: [], workUseExcluded: false, workUseExclusionReason: '', recordStatus: 'active', voidedAtIso: null, voidedByName: '', voidReason: '' }));
@@ -55,8 +55,8 @@ async function appearance(page, selector) {
     delete container.fontWeight;
     return [
       container, read(el.querySelector('[aria-live]')),
-      read(el.querySelector('button[aria-pressed="true"]')),
-      read(el.querySelector('button[aria-pressed="false"]')),
+      read(el.querySelector('select')),
+      read(el.querySelector('button[aria-label="Next page"]')),
     ];
   });
 }
@@ -115,49 +115,62 @@ async function appearance(page, selector) {
         await page.waitForSelector(nav, {timeout: 30000});
         const count = () => page.$$eval(rows, elements => elements.length);
         assert.equal(await count(), 6, `${mode}: default page size`);
-        const clickButton = async text => {
-          await page.$eval(nav, (el, text) => {
-            const button = [...el.querySelectorAll('button')].find(b => b.textContent.trim() === text || b.getAttribute('aria-label') === `${text} page`);
-            if (!button) throw new Error(`Missing button ${text}`);
-            button.click();
-          }, text);
-          await delay(150);
+        const status = () => page.$eval(nav + ' [aria-live]', el => el.textContent);
+        const size = async value => {
+          await page.select(nav + ' select', String(value));
+          await delay(180);
         };
-        const status = () => page.$eval(`${nav} [aria-live]`, el => el.textContent);
-        assert.deepEqual(await appearance(page, nav), reference, `${mode}: rendered Asset Register styling`);
-        assert.equal(await status(), 'Page 1 of 5');
-        await clickButton('Next');
-        assert.equal(await status(), 'Page 2 of 5');
-        await clickButton('5');
+        const next = async () => {
+          await page.$eval(nav + ' [aria-label="Next page"]', button => button.click());
+          await delay(180);
+        };
+        const noun = {register:'assets', budgets:'budgets', costs:'costs', maintenance:'records', fuel:'storage units', 'fuel&view=slips':'slips'}[mode];
+        assert.deepEqual(await appearance(page, nav), reference, mode + ': footer styling');
+        assert.equal(await status(), '1–6 of 25 ' + noun);
+        await next();
+        assert.equal(await status(), '7–12 of 25 ' + noun);
+        const jump = nav + ' [aria-live] button';
+        await page.$eval(jump, b => b.click());
+        await page.keyboard.type('6');
+        await page.keyboard.press('Enter');
+        assert.ok(await page.$(nav + ' [aria-invalid=true]'));
+        await page.keyboard.press('Escape');
+        assert.equal(await status(), '7–12 of 25 ' + noun);
+        await page.$eval(jump, b => b.click());
+        await page.keyboard.type('5');
+        await page.keyboard.press('Enter');
+        await delay(180);
         assert.equal(await count(), 1);
-        await clickButton('12');
+        assert.equal(await status(), '25 of 25 ' + noun);
+        await size(12);
         assert.equal(await count(), 12);
-        assert.equal(await status(), 'Page 1 of 3');
-        await clickButton('18');
+        assert.equal(await status(), '1–12 of 25 ' + noun);
+        await size(18);
         assert.equal(await count(), 18);
-        await clickButton('All');
+        await size('all');
         assert.equal(await count(), 25);
-        assert.equal(await status(), 'Page 1 of 1');
-        await clickButton('6');
-        await clickButton('Next');
+        assert.equal(await status(), '1–25 of 25 ' + noun);
+        await size(6);
+        await next();
         if (mode === 'budgets') {
           await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Download').click());
-          await page.waitForSelector('[role="dialog"][aria-label="Download budgets"]');
-          assert.match(await page.$eval('[role="dialog"]', el => el.textContent), /25 matching budgets/);
-          await page.click('[role="dialog"] button[aria-label="Close"]');
+          await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.textContent.includes('All budgets'));
+          await page.keyboard.press('Escape');
+          await page.waitForSelector('[role="dialog"]', {hidden:true});
+          assert.equal(await status(), '7–12 of 25 budgets');
           await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Alerts')).click());
           await delay(200);
           assert.equal(await count(), 1, 'Budget alerts filter the full set');
-          assert.equal(await status(), 'Page 1 of 1');
+          assert.equal(await status(), '1 ' + noun.slice(0, -1));
           await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Clear filters').click());
           await delay(200);
           assert.equal(await count(), 6);
-          await clickButton('Next');
+          await next();
         }
         await page.type(search, mode === 'register' ? 'Vehicle 25' : 'Record 25');
         await delay(300);
         assert.equal(await count(), 1, `${mode}: search full data from a later page`);
-        assert.equal(await status(), 'Page 1 of 1');
+        assert.equal(await status(), '1 ' + noun.slice(0, -1));
         await page.type(search, ' no-match');
         await delay(200);
         assert.equal(await count(), 0, `${mode}: empty search`);

@@ -4507,7 +4507,7 @@ export default function FuelClient({
 
                 {!isLoading && shouldShowFuelSlipManagerPagination ? (
                   <ListPagination
-                    label="Fuel slips pagination"
+                    label="Fuel slips pagination" itemCount={visibleFuelSlipManagerSlips.length} itemLabel="slip"
                     page={safeFuelSlipManagerPage}
                     pageCount={totalFuelSlipManagerPages}
                     pageSize={fuelSlipPageSize}
@@ -4798,7 +4798,7 @@ export default function FuelClient({
             </div>
 
             {!isLoading && visibleStorages.length > 0 ? <ListPagination
-              label="Fuel ledger pagination"
+              label="Fuel ledger pagination" itemCount={visibleStorages.length} itemLabel="storage unit"
               page={safeStoragePage}
               pageCount={storagePages}
               pageSize={storagePageSize}

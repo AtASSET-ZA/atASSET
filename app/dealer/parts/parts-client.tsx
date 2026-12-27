@@ -723,7 +723,7 @@ export default function PartsClient({
                   </article>
                 ))}
             </div>
-            <ListPagination label="Stocklists pagination" page={visibleListPage} pageCount={listPageCount} pageSize={listPageSize} onPageChange={setListPage} onPageSizeChange={size => { setListPageSize(size); setListPage(1); }} />
+            <ListPagination label="Stocklists pagination" itemCount={filteredLists.length} itemLabel="stocklist" page={visibleListPage} pageCount={listPageCount} pageSize={listPageSize} onPageChange={setListPage} onPageSizeChange={size => { setListPageSize(size); setListPage(1); }} />
             {!loading &&
               !networks.some((n) =>
                 n.name.toLowerCase().includes(listSearch.trim().toLowerCase()),
@@ -890,7 +890,7 @@ export default function PartsClient({
                       Confirm availability and price with the dealer or supplier.
                     </small>
                   </div>
-                  <ListPagination label="Parts pagination" page={page + 1} pageCount={partsPageSize === "all" ? 1 : Math.max(1, Math.ceil(total / partsPageSize))} pageSize={partsPageSize} pageSizeOptions={[20, 40, 60, "all"] as const} disabled={loading} onPageChange={next => setPage(next - 1)} onPageSizeChange={size => { setPartsPageSize(size); setPage(0); }} />
+                  <ListPagination label="Parts pagination" itemCount={total} itemLabel="part" page={page + 1} pageCount={partsPageSize === "all" ? 1 : Math.max(1, Math.ceil(total / partsPageSize))} pageSize={partsPageSize} pageSizeOptions={[20, 40, 60, "all"] as const} disabled={loading} onPageChange={next => setPage(next - 1)} onPageSizeChange={size => { setPartsPageSize(size); setPage(0); }} />
                 </>
               )}
 

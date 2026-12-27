@@ -539,8 +539,8 @@ export default function SoldAssetsClient({
         )}
 
         {report.outcomes.length ? (
-          <ListPagination label="Outcome pages" page={currentPage} pageCount={totalPages} onPageChange={setPage}
-            summary={<>{rows.length.toLocaleString('en-ZA')} matching · {report.outcomes.length.toLocaleString('en-ZA')} all time</>} />
+          <ListPagination label="Outcome pages" itemCount={rows.length} itemLabel="outcome" pageSize={PAGE_SIZE} page={currentPage} pageCount={totalPages} onPageChange={setPage}
+            summary={<>{report.outcomes.length.toLocaleString('en-ZA')} all time</>} />
         ) : null}
       </section>
 

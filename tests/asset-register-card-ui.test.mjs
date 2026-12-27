@@ -415,7 +415,9 @@ test('cross-page asset actions carry add intent and a safe exact-register return
   assert.match(hrefBuilder, /params\.set\('assetId', assetId\)/);
   assert.match(hrefBuilder, /params\.set\('mapAction', 'manage'\)/);
   assert.match(hrefBuilder, /if \(options\.add\) params\.set\('add', '1'\)/);
-  assert.match(hrefBuilder, /params\.set\('returnTo', buildAssetRegisterManageReturnPath\(assetId, currentLocation\)\)/);
+  assert.match(hrefBuilder, /const returnPath = buildAssetRegisterManageReturnPath\(assetId, currentLocation\)/);
+  assert.match(mapReturn, /params.get\('managePanel'\) === 'maintenance'\) setOwnerAssetCommandPanel\('maintenance'\)/);
+  assert.match(mapReturn, /nextParams.delete\('managePanel'\)/);
   assert.match(client, /setOwnerCommandReturnLocation\(`\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\)/);
   for (const route of ['/my-invoices', '/fuel', '/maintenance']) {
     assert.match(client, new RegExp(`buildOwnerAssetPageHref\\('${route.replace('/', '\\/')}'`));

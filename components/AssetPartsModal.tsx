@@ -1,7 +1,10 @@
 'use client';
+import ExportFormatCards from './ExportFormatCards';
+import report from './ReportDownload.module.css';
+import flow from './ReportDownloadFlow.module.css';
 import AssetPartSheet from './AssetPartSheet';
 import { useVisibleRows } from './useVisibleRows';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import maintenanceStyles from './MaintenanceDialog.module.css';
 import checklistStyles from './MaintenanceChecklistBrowser.module.css';
@@ -11,6 +14,19 @@ import ItemActionButton from './ItemActionButton';
 
 type Draft = { requestId: string; itemKey: string; name: string; partNumber: string; brand: string; notes: string };
 const newDraft = (itemKey: string, name: string): Draft => ({ requestId: crypto.randomUUID(), itemKey, name, partNumber: '', brand: '', notes: '' });
+
+type PartDetails = Pick<Draft, 'name' | 'partNumber' | 'brand' | 'notes'>;
+
+function PartFields({ values, update, editing = false }: {
+  values: PartDetails; update: (key: keyof PartDetails, value: string) => void; editing?: boolean;
+}) {
+  return <div className={styles.detailFields}>
+    <label>Part name<input autoFocus={editing} required maxLength={160} value={values.name} onChange={event => update('name', event.target.value)}/></label>
+    <label>Part number<input required maxLength={120} value={values.partNumber} onChange={event => update('partNumber', event.target.value)} placeholder="e.g. RE504836"/></label>
+    <label>Brand (optional)<input placeholder="e.g. John Deere" maxLength={120} value={values.brand} onChange={event => update('brand', event.target.value)}/></label>
+    <label className={styles.full}>Notes (optional)<textarea placeholder="Add any fitting or replacement notes" maxLength={2000} rows={2} value={values.notes} onChange={event => update('notes', event.target.value)}/></label>
+  </div>;
+}
 
 function partSource(part: AssetPart) {
   const name = part.addedBy?.trim();
@@ -94,9 +110,20 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       setIncludeNotes(true);
     }
   }
-  const expandedRow = useRef<HTMLTableRowElement>(null);
+  const activeCell = useRef<HTMLTableCellElement>(null);
   useEffect(() => {
-    if (savedList && actionsFor) expandedRow.current?.scrollIntoView({ block: 'nearest' });
+    if (!savedList || !actionsFor) return;
+    const cell = activeCell.current;
+    cell?.querySelector<HTMLButtonElement>('[data-action="edit"]')?.focus({ preventScroll: true });
+    function dismiss(event: Event) {
+      if (event.target instanceof Node && !cell?.contains(event.target)) setActionsFor(null);
+    }
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('focusin', dismiss, true);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('focusin', dismiss, true);
+    };
   }, [savedList, actionsFor]);
   function goBack() {
     if (busy) return;
@@ -112,7 +139,11 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     else navigate('home');
   }
   const dialogRef = useLeadDialog(() => {
-    if (actionsFor) setActionsFor(null);
+    if (actionsFor) {
+      const cell = activeCell.current;
+      setActionsFor(null);
+      if (cell) requestAnimationFrame(() => cell.querySelector('button')?.focus());
+    }
     else goBack();
   }, busy);
   useEffect(() => { const previous = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = previous; }; }, []);
@@ -194,7 +225,9 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     setAdding(false);
   }
   const footer = data && <footer className={checklistStyles.footer}>
-    {management ? <><button type="submit" form={`${id}-manage`} className={management.deleting ? checklistStyles.danger : undefined} data-primary-action disabled={busy}>{busy ? 'Saving…' : management.deleting ? 'Delete' : 'Save changes'}</button></> : adding && data.canAdd ? <>
+    {management ? <>
+      {management.part && !management.deleting && <button type="button" className={styles.back} disabled={busy} onClick={goBack}>Back</button>}
+      <button type="submit" form={`${id}-manage`} className={management.deleting ? checklistStyles.danger : undefined} data-primary-action disabled={busy}>{busy ? 'Saving…' : management.deleting ? 'Delete' : 'Save changes'}</button></> : adding && data.canAdd ? <>
       <button type="button" className={styles.back} disabled={busy} onClick={goBack}>Back</button>
       {step === 2 && <button type="button" disabled={busy} onClick={() => void save(true)}>Save &amp; add another</button>}
       {step > 0 && <button type="submit" form={`${id}-form`} data-primary-action disabled={busy || !draft}>{busy ? 'Saving…' : step === 2 ? 'Save part' : 'Next'}</button>}
@@ -214,6 +247,28 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       setBulk(false); setPage('saved'); setSearch(''); setNotice(message);
       void load().catch(()=>setError('Parts saved. Reopen Parts to refresh the list.'));
     }}/>;
+  if (page === 'format' && data && hasParts) return (
+    <div className={`${flow.overlay} ${report.backdrop} ${styles.formatOverlay}`} data-website-overlay onClick={event => {
+      event.stopPropagation();
+      if (event.target === event.currentTarget) goBack();
+    }}>
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
+        className={`${flow.surface} ${report.dialog}`} data-download-dialog="true">
+        <header data-download-header="true">
+          <div><h2 id={`${id}-title`}>Download parts list</h2><p>{assetTitle}</p></div>
+          <button type="button" onClick={onClose} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button>
+        </header>
+        <div className={flow.body} data-download-body="true">
+          <ExportFormatCards onChoose={navigate}/>
+        </div>
+        <footer data-download-footer="true">
+          {showManageShortcut && data.canAdd && <button type="button" onClick={()=>navigate('saved')}>Manage parts</button>}
+          <button type="button" data-export-back onClick={goBack}>Back</button>
+          <button type="button" onClick={onClose}>Cancel</button>
+        </footer>
+      </section>
+    </div>
+  );
   return <div className={`${checklistStyles.overlay} ${styles.overlay}`} data-website-overlay onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) goBack(); }}>
     <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-three-actions={!!threeActions} data-saved-list={!!savedList} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data && (savedList || management || (selecting || (!adding && data.canView && !data.parts.length)) || step > 0) ? `${id}-context` : undefined}>
       <header className={checklistStyles.header}>
@@ -228,14 +283,21 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       <div className={`${maintenanceStyles.body} ${styles.body}`}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
         {notice && <p role="status" className={styles.notice}>{notice}</p>}
-        {management ? <form id={`${id}-manage`} className={`${checklistStyles.editor} ${styles.management}`} onSubmit={saveManagement}>
-          {!renaming && <h3 id={`${id}-context`}>{management.deleting ? 'Delete part' : 'Edit part'}</h3>}
-          {management.deleting ? <><p>Delete <strong>{editFields.name}</strong>?</p><p className={styles.hint}>{management.item ? 'Removed from this asset’s choices. Saved parts stay unchanged.' : 'This cannot be undone.'}</p></> : <>
-            <label>Part name<input autoFocus required maxLength={160} disabled={busy} value={editFields.name} onChange={event => setEditFields(current => ({ ...current, name: event.target.value }))}/></label>
-            {management.part && <><label>Part number<input required maxLength={120} disabled={busy} value={editFields.partNumber} onChange={event => setEditFields(current => ({ ...current, partNumber: event.target.value }))}/></label>
-            <label>Brand (optional)<input placeholder="e.g. John Deere" maxLength={120} disabled={busy} value={editFields.brand} onChange={event => setEditFields(current => ({ ...current, brand: event.target.value }))}/></label>
-            <label className={styles.full}>Notes (optional)<textarea placeholder="Add any fitting or replacement notes" maxLength={2000} rows={2} disabled={busy} value={editFields.notes} onChange={event => setEditFields(current => ({ ...current, notes: event.target.value }))}/></label></>}
-          </>}
+        {management?.part && !management.deleting ? (
+          <form id={`${id}-manage`} onSubmit={saveManagement}>
+            <div className={styles.toolbar}><h3 id={`${id}-context`} className={styles.stepTitle}>Edit part</h3></div>
+            <fieldset className={styles.fields} disabled={busy}>
+              <div className={styles.full}>
+                <PartFields editing values={editFields} update={(key,value)=>setEditFields(current=>({...current,[key]:value}))}/>
+              </div>
+            </fieldset>
+          </form>
+        ) : management ? <form id={`${id}-manage`} className={`${checklistStyles.editor} ${styles.management}`} onSubmit={saveManagement}>
+          {management.deleting ? <>
+            <h3 id={`${id}-context`}>Delete part</h3>
+            <p>Delete <strong>{editFields.name}</strong>?</p>
+            <p className={styles.hint}>{management.item ? 'Removed from this asset’s choices. Saved parts stay unchanged.' : 'This cannot be undone.'}</p>
+          </> : <label>Part name<input autoFocus required maxLength={160} disabled={busy} value={editFields.name} onChange={event => setEditFields(current => ({ ...current, name: event.target.value }))}/></label>}
         </form> : !data ? <p>{error ? 'Close and reopen Parts to try again.' : 'Loading parts…'}</p> : !adding && !choosing && !hasParts ? (
           <div className={styles.first}>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
@@ -264,18 +326,6 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               <strong>Download parts</strong>
               <span>Download as PDF or Excel.</span>
             </button>
-          </div>
-        ) : page === 'format' ? (
-          <div className={styles.methods}>
-            <button type="button" aria-label="PDF" onClick={()=>navigate('pdf')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6"/></svg>
-              <strong>PDF</strong><span>Download a printable parts list.</span>
-            </button>
-            <button type="button" aria-label="Excel" onClick={()=>navigate('xlsx')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM3 9h18M3 15h18M10 3v18"/></svg>
-              <strong>Excel</strong><span>Download an editable spreadsheet.</span>
-            </button>
-            {showManageShortcut && data.canAdd && <button className={styles.viewSaved} type="button" onClick={()=>navigate('saved')}>Manage parts</button>}
           </div>
         ) : choosing ? (
           <div className={styles.methods}>
@@ -321,10 +371,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               })}
             </>}
             {step === 1 && draft && <div className={styles.full}>
-              <div className={styles.detailFields}><label>Part name<input required maxLength={160} value={draft.name} onChange={event => update('name', event.target.value)}/></label>
-              <label>Part number<input required maxLength={120} value={draft.partNumber} onChange={event => update('partNumber', event.target.value)} placeholder="e.g. RE504836"/></label>
-              <label>Brand (optional)<input placeholder="e.g. John Deere" maxLength={120} value={draft.brand} onChange={event => update('brand', event.target.value)}/></label>
-              <label className={styles.full}>Notes (optional)<textarea placeholder="Add any fitting or replacement notes" maxLength={2000} rows={2} value={draft.notes} onChange={event => update('notes', event.target.value)}/></label></div>
+              <PartFields values={draft} update={update}/>
             </div>}
             {step === 2 && draft && <>
               <article className={`${styles.review} ${styles.full}`}>
@@ -360,16 +407,22 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
                 <th>Part name</th><th>Part number</th><th>Brand</th><th>Added by</th><th aria-label="Actions"/>
               </tr></thead>
               <tbody>{parts.map(part => (
-              <Fragment key={part.id}>
-                <tr data-selected={selected.has(part.id)}>
+                <tr key={part.id} data-selected={selected.has(part.id)}>
                   <td>{format && <input type="checkbox" aria-label={`Select ${part.name}, ${part.partNumber}`} checked={selected.has(part.id)} disabled={busy} onChange={event => toggleSelection([part], event.target.checked)}/>}</td>
                   <th scope="row">
                     {!format && part.canEdit ? <button type="button" className={styles.partName} disabled={busy} onClick={() => openManagement({ part })}>{part.name}</button> : part.name}
+                    {actionsFor === part.id && (format || !part.canEdit) && part.notes && <small className={styles.rowNote}>{part.notes}</small>}
                   </th>
                   <td>{part.partNumber}</td>
                   <td data-empty={!part.brand}>{part.brand || '—'}</td>
                   <td className={styles.contributor}>{partSource(part)}</td>
-                  <td>{((!format && part.canEdit) || part.notes) && (
+                  <td ref={actionsFor === part.id ? activeCell : undefined}>
+                    {actionsFor === part.id && !format && part.canEdit ? (
+                      <div className={styles.inlineActions}>
+                        <ItemActionButton action="edit" name={part.name} disabled={busy} onClick={()=>openManagement({ part })}/>
+                        <ItemActionButton action="delete" name={part.name} disabled={busy} onClick={()=>openManagement({ part },true)}/>
+                      </div>
+                    ) : ((!format && part.canEdit) || part.notes) && (
                     <button type="button" className={styles.rowMenu} disabled={busy}
                       aria-label={`Actions for ${part.name}`} aria-expanded={actionsFor === part.id}
                       onClick={() => setActionsFor(actionsFor === part.id ? null : part.id)}>
@@ -379,18 +432,6 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
                     </button>
                   )}</td>
                 </tr>
-                {actionsFor === part.id && <tr ref={expandedRow} className={styles.expanded}>
-                  <td colSpan={6}>
-                    <div className={styles.actionsPanel}>
-                      {part.notes && <p><strong>Notes</strong> {part.notes}</p>}
-                      {!format && part.canEdit && <>
-                        <button type="button" disabled={busy} aria-label={`Edit ${part.name}`} onClick={() => openManagement({ part })}>Edit</button>
-                        <button type="button" disabled={busy} aria-label={`Delete ${part.name}`} onClick={() => openManagement({ part }, true)}>Delete</button>
-                      </>}
-                    </div>
-                  </td>
-                </tr>}
-              </Fragment>
               ))}</tbody>
             </table>
           </div> : <p className={styles.empty}>No matching parts.</p>}

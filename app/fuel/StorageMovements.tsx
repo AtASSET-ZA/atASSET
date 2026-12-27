@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect, useState, type ReactNode} from 'react';
+import DocumentFileLink from '../../components/DocumentFileLink';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
 import ListPagination, {type ListPageSize} from '../../components/ListPagination';
 import type {storageHistory} from '../../lib/fuel-ledger';
@@ -19,7 +20,7 @@ type Props = {
 
   back:()=>void; close:()=>void; refresh:()=>void;
 };
-const names = {asset_issue:'Fuel issued',stock_in:'Delivery',adjustment:'Stock adjustment',dip:'Physical reading',opening_balance:'Opening balance'};
+const names = {asset_issue:'Fuel issued',stock_in:'Fuel received',adjustment:'Stock adjustment',dip:'Physical reading',opening_balance:'Opening balance'};
 const litres = (value:number) => value.toLocaleString('en-ZA',{maximumFractionDigits:3}) + ' L';
 const today = () => new Date(Date.now()+7200000).toISOString().slice(0,10);
 const editable = (row:Row) => row.eventType !== 'opening_balance' && !row.fuelSlipId && row.sourceType !== 'fuel_slip';
@@ -140,29 +141,43 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
 }
 
 type HistoryProps = Pick<Props,'metric'|'refresh'> & {
-  tanks: Props['tank'][];
-  tankId:string;
-  chooseTank:(id:string)=>void;
+  tank:Props['tank'];
+  fuelType:string;
   focusId:string;
-  icons:{search:ReactNode;filter:ReactNode;manage:ReactNode};
+  icons:{search:ReactNode;filter:ReactNode;manage:ReactNode;file:ReactNode;expand:ReactNode;activity:ReactNode};
   insights:(row:Row, correct:(id:string)=>void)=>ReactNode;
 };
 
 function quantity(item:Row) {
-  if (item.eventType==='asset_issue') return -item.litres;
   if (item.eventType==='adjustment' && item.storageLevelBefore!=null && item.storageLevelAfter!=null)
     return Math.round((item.storageLevelAfter-item.storageLevelBefore)*1000)/1000;
   if (item.eventType==='dip' || item.eventType==='opening_balance') return item.storageLevelAfter ?? item.litres;
   return item.litres;
 }
 
-export function StorageHistory({tanks,tankId,chooseTank,focusId,icons,metric,insights,refresh}:HistoryProps) {
+function reference(item:Row) {
+  return item.evidenceReference || item.id.slice(0,8).toUpperCase();
+}
+
+function reading(item:Row) {
+  if (item.assetUsageReading == null) return '';
+  const value = item.assetUsageReading.toLocaleString('en-ZA');
+  return item.assetUsageMetric === 'percentage' ? value+'%' : [value,item.assetUsageMetric === 'none' ? '' : item.assetUsageMetric].filter(Boolean).join(' ');
+}
+
+function entrySource(item:Row) {
+  if (item.fuelSlipId || item.sourceType==='fuel_slip') return 'Fuel slip';
+  if (item.sourceType==='owner_delivery' || item.sourceType==='desktop_late_entry') return 'Manual entry';
+  return item.sourceLabel;
+}
+
+export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refresh}:HistoryProps) {
   const [rows,setRows]=useState<Row[]>([]);
   const [attempt,retry]=useState(0);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [query,search]=useState('');
-  const [filters,toggle]=useState(Boolean(tankId));
+  const [filters,toggle]=useState(false);
   const [kind,setKind]=useState('');
   const [from,setFrom]=useState('');
   const [to,setTo]=useState('');
@@ -171,26 +186,26 @@ export function StorageHistory({tanks,tankId,chooseTank,focusId,icons,metric,ins
   const [expanded,expand]=useState(focusId);
   const [manage,setManage]=useState('');
   const [edit,setEdit]=useState<{row:Row;remove?:boolean}>();
-  const tank=tanks.find(t=>t.id===edit?.row.storageId);
+  const tankId=tank.id;
 
   useEffect(()=>{
     const controller=new AbortController();
     setLoading(true);
     setError('');
-    fetch('/api/fuel/storage/all/movements',{cache:'no-store',signal:controller.signal}).then(async response=>{
+    fetch('/api/fuel/storage/'+encodeURIComponent(tankId)+'/movements',{cache:'no-store',signal:controller.signal}).then(async response=>{
       const data=await response.json();
       if (!response.ok || !Array.isArray(data.rows)) throw Error(data.error || 'Cannot load fuel history.');
       if (!controller.signal.aborted) setRows(data.rows);
     }).catch(e=>{if (!controller.signal.aborted) setError(e.message);})
       .finally(()=>{if (!controller.signal.aborted) setLoading(false);});
     return ()=>controller.abort();
-  },[attempt,tanks]);
+  },[attempt,tankId,tank]);
   useEffect(()=>{setPage(1);setManage('');},[query,kind,tankId,from,to,size]);
   const term=query.trim().toLowerCase();
-  const list=rows.filter(item=>(!tankId || item.storageId===tankId) && (!kind || item.eventType===kind)
+  const list=rows.filter(item=>item.storageId===tankId && (!kind || item.eventType===kind)
     && (!from || item.issueDate>=from) && (!to || item.issueDate<=to)
     && (!term || [names[item.eventType],item.storageName,item.assetTitle,item.assetSerialNumber,item.operatorName,
-      item.evidenceReference,item.fuelSlipSupplierName,item.activityText,item.workAreaText,item.issueDate,
+      reference(item),item.id,item.fuelSlipSupplierName,item.activityText,item.workAreaText,item.issueDate,
       formatFuelSlipDate(item.issueDate),item.issueDate.split('-').reverse().join('/'),item.note,item.litres]
       .join(' ').toLowerCase().includes(term)));
   const limit=size==='all'?Math.max(1,list.length):size;
@@ -198,32 +213,29 @@ export function StorageHistory({tanks,tankId,chooseTank,focusId,icons,metric,ins
   const index=Math.min(page,pages)-1;
   useEffect(()=>{
     if (!focusId || !rows.length) return;
-    const position=rows.filter(r=>!tankId || r.storageId===tankId).findIndex(r=>r.id===focusId);
+    const position=rows.findIndex(r=>r.id===focusId);
     if(position>=0) setPage(1+Math.floor(position/6));
   },[focusId,rows,tankId]);
-  const filtered=tankId || kind || from || to;
+  const filtered=kind || from || to;
   return <section className={styles.fuelSlipTrackingPage+" "+view.history} aria-label="Fuel history">
     <div className={styles.topActions}>
       <div className={styles.slipSearchRow}>
         <label className={styles.searchWrap}>{icons.search}
           <input type="search" aria-label="Search fuel history" className={styles.searchInput}
-            placeholder="Search by tank, asset, operator or reference" value={query} onChange={e=>search(e.target.value)}/>
+            placeholder="Search by asset, operator or reference..." value={query} onChange={e=>search(e.target.value)}/>
           {query && <button type="button" className={styles.clearSearchButton} aria-label="Clear search" onClick={()=>search('')}>×</button>}
         </label>
         <button type="button" className={styles.slipFilterButton} aria-expanded={filters} onClick={()=>toggle(!filters)}>
-          {icons.filter}<span>Filters{filtered?' •':''}</span>
+          {icons.filter}<span>Filter{filtered?' •':''}</span>
         </button>
       </div>
       {filters && <div className={view.fields}>
-        <label>Storage tank<select value={tankId} onChange={e=>chooseTank(e.target.value)}>
-          <option value="">All tanks</option>{tanks.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
-        </select></label>
         <label>Movement<select value={kind} onChange={e=>setKind(e.target.value)}>
           <option value="">All movements</option>{Object.entries(names).map(([id,name])=><option key={id} value={id}>{name}</option>)}
         </select></label>
         <label>From<DateInput aria-label="From" autoSlashes value={from} onValueChange={setFrom}/></label>
         <label>To<DateInput aria-label="To" autoSlashes value={to} onValueChange={setTo}/></label>
-        <button type="button" className={styles.secondaryButton} onClick={()=>{chooseTank('');setKind('');setFrom('');setTo('');}}>Clear filters</button>
+        <button type="button" className={styles.secondaryButton} onClick={()=>{setKind('');setFrom('');setTo('');}}>Clear filters</button>
       </div>}
     </div>
     <div className={styles.fuelSlipManagerPanel}>
@@ -235,7 +247,10 @@ export function StorageHistory({tanks,tankId,chooseTank,focusId,icons,metric,ins
           const title=item.eventType==='asset_issue'?item.assetTitle:item.eventType==='stock_in'
             ?item.fuelSlipSupplierName || item.operatorName:item.sourceLabel;
           const amount=quantity(item);
-          const signed=item.eventType!=='opening_balance' && item.eventType!=='dip';
+          const source=entrySource(item);
+          const file=item.evidenceFileUrl || item.documentFileUrl;
+          const details=[fuelType,item.eventType!=='stock_in' && item.operatorName,reading(item)].filter(Boolean).join(' · ');
+          const caption=names[item.eventType];
           const open=expanded===item.id;
           const flip=()=>expand(open?'':item.id);
           return <LedgerDetailsCard key={item.id} expanded={open} onToggle={flip}
@@ -243,15 +258,33 @@ export function StorageHistory({tanks,tankId,chooseTank,focusId,icons,metric,ins
             <div className={styles.slipLedgerHeader}>
               <div className={styles.slipLedgerIdentity}>
                 <h3>{title || names[item.eventType]}</h3>
-                <p className={styles.slipLedgerMeta}>{names[item.eventType]} · {item.storageName} · {formatFuelSlipDate(item.issueDate)}</p>
+                <p className={styles.slipLedgerMeta}>Entry {reference(item)} · {formatFuelSlipDate(item.issueDate)}</p>
+                <p className={styles.slipLedgerFuel}>{details}</p>
+                <div className={styles.slipLedgerPills}>
+                  {item.activityText && <span className={styles.slipLedgerAsset}>{icons.activity}<span>{item.activityText}</span></span>}
+                  {source && source!==title && source!==caption && <span className={styles.fuelSlipManagerStatusBadge}>
+                    {icons.file}<span>{source}</span>
+                  </span>}
+                </div>
               </div>
-              <div className={styles.slipLedgerActions}>
-                <div className={styles.slipLedgerAmount}><strong className={signed && amount>0?view.incoming:undefined}>
-                  {signed && amount>0?'+':''}{litres(amount)}
-                </strong></div>
-                <button type="button" className={styles.fuelSlipManagerExpandButton} aria-expanded={open} onClick={flip}>{open?'Hide details':'View details'}</button>
-                {editable(item) && <button type="button" className={styles.secondaryButton+' '+styles.slipManageButton}
-                  aria-expanded={manage===item.id} onClick={()=>setManage(manage===item.id?'':item.id)}>{icons.manage}Manage</button>}
+              <div className={styles.slipLedgerAside}>
+                <div className={styles.slipLedgerAmount}>
+                  <strong>{item.eventType==='adjustment' && amount>0?'+':''}{litres(amount)}</strong>
+                  <span>{caption}</span>
+                </div>
+                <div className={styles.slipLedgerActions}>
+                  {file ? <DocumentFileLink className={styles.secondaryButton+' '+styles.fuelSlipManagerOpenButton}
+                    href={file} fuelDocument={!item.evidenceFileUrl} fuelSource={file} target="_blank" rel="noreferrer">
+                    {icons.file}<span>Open file</span>
+                  </DocumentFileLink> : <button type="button" disabled className={styles.secondaryButton+' '+styles.fuelSlipManagerOpenButton}>
+                    {icons.file}<span>No file</span>
+                  </button>}
+                  <button type="button" className={styles.fuelSlipManagerExpandButton} aria-expanded={open} onClick={flip}>
+                    {icons.expand}<span>{open?'Hide details':'View details'}</span>
+                  </button>
+                  {editable(item) && <button type="button" className={styles.secondaryButton+' '+styles.slipManageButton}
+                    aria-expanded={manage===item.id} onClick={()=>setManage(manage===item.id?'':item.id)}>{icons.manage}<span>Manage</span></button>}
+                </div>
               </div>
             </div>
             {manage===item.id && <div className={styles.slipLedgerActions}>
@@ -263,13 +296,13 @@ export function StorageHistory({tanks,tankId,chooseTank,focusId,icons,metric,ins
               {item.operatorName && show(item.eventType==='stock_in'?'Supplier':'Operator',item.operatorName)}
               {item.activityText && show('Activity',item.activityText)}
               {item.workAreaText && show('Location',item.workAreaText)}
-              {item.eventType==='asset_issue' && show('Reading',item.assetUsageReading==null?'N/A':item.assetUsageReading+' '+item.assetUsageMetric)}
+              {item.eventType==='asset_issue' && show('Reading',reading(item) || 'N/A')}
               {item.assetFuelPercentAfter!=null && show('Fuel levels',(item.assetFuelPercentBefore??'—')+'% → '+item.assetFuelPercentAfter+'%')}
               {item.storageLevelAfter!=null && show('Tank balance',litres(item.storageLevelBefore??0)+' → '+litres(item.storageLevelAfter))}
               {item.tankBalanceTreatment && show('Tank decision',({already_reflected:'Already deducted',not_sure:'Check balance',not_yet_reflected:'Deducted'})[item.tankBalanceTreatment])}
               {item.totalAmount!=null && show('Total','R'+item.totalAmount.toFixed(2))}
               {item.note && show('Notes',item.note)}
-              {item.evidenceReference && show('Reference',item.evidenceReference)}
+              {show('Reference',reference(item))}
               {(item.evidenceFileUrl || item.documentFileUrl) && show('Evidence',<a href={item.evidenceFileUrl || item.documentFileUrl} target="_blank" rel="noreferrer">View document</a>)}
             </dl>
               {item.assetId && item.eventType==='asset_issue' && insights(item,id=>{
@@ -284,7 +317,7 @@ export function StorageHistory({tanks,tankId,chooseTank,focusId,icons,metric,ins
       {!loading && !error && list.length>0 && <ListPagination label="Fuel history pagination" page={index+1} pageCount={pages}
         pageSize={size} onPageChange={setPage} onPageSizeChange={setSize}/>}
     </div>
-    {edit && tank && <StorageMovements {...edit} tank={tank} metric={metric} back={()=>setEdit(undefined)}
+    {edit && <StorageMovements {...edit} tank={tank} metric={metric} back={()=>setEdit(undefined)}
       close={()=>setEdit(undefined)} refresh={()=>{setManage('');retry(n=>n+1);refresh();}}/>}
   </section>;
 }

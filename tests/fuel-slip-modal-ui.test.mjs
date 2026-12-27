@@ -951,3 +951,45 @@ test('meter corrections focus the right input and clear stale server errors on e
   assert.match(change, /'documentDate', 'odometerReading', 'hourMeterReading', 'usageNotApplicable'[\s\S]*?clearRejection\('odometerReading', 'hourMeterReading'\)/);
   assert.equal(client.split("setFuelSlipField('usageNotApplicable', !fuelSlipDraft.usageNotApplicable)").length - 1, 2);
 });
+
+test('storage history and downloads choose the tank once before opening the flow', () => {
+  const first = { id: 'one' };
+  const second = { id: 'two' };
+  const run = (storages, activeTank, action) => {
+    const calls = [];
+    const context = {
+      storages, activeTank, desktop: { allow: () => true },
+      showHistory: (_, id) => calls.push(id),
+      openStorageReport: tank => calls.push(tank?.id ?? 'all'),
+      setModalMode: mode => calls.push(mode),
+      setNotice: notice => calls.push(notice.tone),
+    };
+    const code = sliceBetween(client, 'function openHistory()', 'function recordMovement(')
+      + sliceBetween(client, 'function openReportModal()', 'function openExclusionsModal(');
+    vm.runInNewContext(code + action + '()', context);
+    return calls;
+  };
+  assert.deepEqual(run([], null, 'openHistory'), ['error']);
+  assert.deepEqual(run([first], null, 'openHistory'), ['one']);
+  assert.deepEqual(run([first, second], null, 'openHistory'), ['pick-history']);
+  assert.deepEqual(run([first], null, 'openReportModal'), ['one']);
+  assert.deepEqual(run([first, second], null, 'openReportModal'), ['pick-report']);
+  assert.deepEqual(run([first, second], second, 'openReportModal'), ['two']);
+});
+
+test('tank cards use issue quantities, signed stock corrections and meter units', () => {
+  const history = read('app/fuel/StorageMovements.tsx');
+  const helpers = sliceBetween(history, 'function quantity(', 'export function StorageHistory(');
+  const context = {};
+  vm.runInNewContext(ts.transpileModule(helpers, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
+  assert.equal(context.quantity({eventType:'asset_issue', litres:45}), 45);
+  assert.equal(context.quantity({eventType:'stock_in', litres:500}), 500);
+  assert.equal(context.quantity({eventType:'adjustment', storageLevelBefore:50, storageLevelAfter:42}), -8);
+  assert.equal(context.quantity({eventType:'dip', storageLevelAfter:42}), 42);
+  for (const unit of ['hours','km']) {
+    assert.equal(context.reading({assetUsageMetric:unit, assetUsageReading:123}), '123 '+unit);
+  }
+  assert.equal(context.reading({assetUsageReading:null}), '');
+  assert.equal(context.reference({id:'abcdefgh-1234',evidenceReference:'QA-1'}), 'QA-1');
+  assert.equal(context.reference({id:'abcdefgh-1234'}), 'ABCDEFGH');
+});

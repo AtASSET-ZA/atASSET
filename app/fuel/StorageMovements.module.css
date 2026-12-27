@@ -15,5 +15,4 @@
 .danger { background:#973b34;color:white;padding-inline:2rem; }
 .fields { align-items:end; }
 .fields button,.danger { font-weight:700; cursor:pointer; }
-strong.incoming.incoming { color:#087843; }
 .history { display:grid; gap:clamp(1.05rem, calc(var(--website-design-vw) * 1.35), 1.25rem); }

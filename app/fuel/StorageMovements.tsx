@@ -342,7 +342,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
     </div>
     {draft && <HistoryFilters draft={draft} change={stage} assets={assetList} months={months}
       close={()=>stage(undefined)} apply={value=>{apply(value);setPage(1);stage(undefined);}} />}
-    {manage && <MovementMenu row={manage} close={()=>setManage(undefined)}
+    {manage && <MovementMenu row={manage} refresh={refresh} close={()=>setManage(undefined)}
       open={remove=>{setEdit({row:manage,remove,preview:!remove});setManage(undefined);}} />}
     {edit && !edit.remove && edit.row.eventType === 'asset_issue' ?
       <MissingFuelEntryModal key={edit.row.id} edit={edit.row} assets={issueAssets} purchases={purchases}
@@ -401,9 +401,10 @@ function HistoryFilters({draft,change,assets,months,close,apply}:Pick<HistoryPro
   </FilterFlow>;
 }
 
-function MovementMenu({row,close,open}:{row:Row;close:()=>void;open:(remove:boolean)=>void}) {
+function MovementMenu({row,close,open,refresh}:{row:Row;refresh:()=>void;close:()=>void;open:(remove:boolean)=>void}) {
   const dialog=useLeadDialog(close);
   return <FuelManageMenu movement dialogRef={dialog}
+    asset={row.eventType==='asset_issue' && row.assetId ? {id:row.assetId,title:row.assetTitle,refresh} : undefined}
     subtitle={[row.assetTitle || row.fuelSlipSupplierName || names[row.eventType],formatFuelSlipDate(row.issueDate)].join(' · ')}
     close={close} dismiss={close} edit={()=>open(false)} remove={()=>open(true)} />;
 }

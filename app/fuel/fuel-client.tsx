@@ -5247,6 +5247,9 @@ export default function FuelClient({
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && managedFuelSlip ? (
         <FuelManageMenu dialogRef={fuelSlipManagerChildDialogRef}
+          asset={!desktop.workspace && !entryUrl && !scan && managedFuelSlip.assetId ? {
+            id:managedFuelSlip.assetId, title:managedFuelSlip.assetTitle, refresh:()=>void loadLedger({silent:true})
+          } : undefined}
           subtitle={(managedFuelSlip.supplierName || 'Fuel slip') + ' · ' + formatFuelSlipDate(managedFuelSlip.documentDate)}
           review={fuelSlipNeedsReview(managedFuelSlip)}
           dismiss={() => setManagedFuelSlip(null)} close={exitFuelFlow}

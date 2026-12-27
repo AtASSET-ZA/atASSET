@@ -1,13 +1,14 @@
 'use client';
 
-import { useId, type Ref } from 'react';
+import { useId, useState, useEffect, type Ref } from 'react';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import umbrellaStyles from '../../components/asset-register/AssetGroupManagerModal.module.css';
 import registerStyles from '../asset-register/page.module.css';
 import styles from './page.module.css';
 import accountStyles from '../account/page.module.css';
 
-export default function FuelManageMenu({ dialogRef, subtitle, movement, review, dismiss, close, edit, remove }: {
+export default function FuelManageMenu({ asset, dialogRef, subtitle, movement, review, dismiss, close, edit, remove }: {
+  asset?: {id:string; title:string; refresh:()=>void};
   dialogRef: Ref<HTMLElement>;
   subtitle: string;
   movement?: boolean;
@@ -38,9 +39,64 @@ export default function FuelManageMenu({ dialogRef, subtitle, movement, review, 
             <span><strong>{movement ? 'Delete' : 'Void'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>{movement ? 'Delete this fuel movement.' : 'Void this fuel slip.'}</small></span>
           </button>
             </WholeRowGrid>
+            {asset && <AssetSettings key={asset.id} asset={asset} />}
           </div>
         </div>
       </section>
     </div>
   );
+}
+
+function AssetSettings({asset}:{asset:{id:string; title:string; refresh:()=>void}}) {
+  const [open,setOpen] = useState(false);
+  const [value,setValue] = useState<number|null>();
+  const [failed,setFailed] = useState(false);
+  useEffect(()=>{
+    if (!open) return;
+    const controller = new AbortController();
+    setFailed(false);
+    setValue(undefined);
+    async function load() {
+      const response = await fetch('/api/fuel?insightsAsset='+encodeURIComponent(asset.id),{cache:'no-store',signal:controller.signal});
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!controller.signal.aborted) setValue(data.capacity ?? null);
+    }
+    void load().catch(()=>{if (!controller.signal.aborted) setFailed(true);});
+    return ()=>controller.abort();
+  },[asset.id,open]);
+  return <details className={styles.assetCapacity} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Asset settings</summary>
+    <strong>{asset.title}</strong>
+    {failed ? <p role="alert">Could not load tank capacity. Reopen asset settings to retry.</p>
+      : value === undefined ? <p>Loading capacity…</p>
+      : <AssetCapacity key={String(value)} assetId={asset.id} value={value} refresh={next=>{setValue(next);asset.refresh();}} />}
+  </details>;
+}
+
+function AssetCapacity({assetId,value,refresh}:{assetId:string;value:number|null;refresh:(value:number|null)=>void}) {
+  const [litres,setLitres] = useState(String(value ?? ''));
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState('');
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/fuel',{method:'PATCH',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({assetId,litres:litres === '' ? null : Number(litres)})});
+      if (!response.ok) throw Error();
+      refresh(litres === '' ? null : Number(litres));
+    } catch { setMessage('Could not save capacity. Check the litres and try again.'); }
+    finally { setBusy(false); }
+  }
+  return <div>
+
+    <p>Enter the combined capacity of the asset’s fuel tanks. Leave blank if unknown. This checks past and future fills.</p>
+    <label>Asset tank capacity (L) <input type="number" inputMode="decimal" min="0.001" step="0.001" value={litres}
+      onChange={e=>{setMessage('');setLitres(e.target.value);}} /></label>
+    <button type="button" className={styles.slipEditSection} disabled={busy || litres===String(value??'') ||
+      (litres!=='' && !(Number(litres)>=0.001 && Number(litres)<1e9))} onClick={()=>void save()}>
+      {busy ? 'Saving…' : litres ? 'Save capacity' : 'Remove capacity'}</button>
+    {message && <p role="alert">{message}</p>}
+  </div>;
 }

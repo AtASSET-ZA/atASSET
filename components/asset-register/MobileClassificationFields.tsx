@@ -38,7 +38,7 @@ export default function MobileClassificationFields({kind,specs,onChange,classNam
   }
   return <>
     {select(key,'Asset subtype',types.map(item=>[item.value,item.label]))}
-    {kind !== 'stock' && select('insuranceUseContext','How is it used?',use)}
+    {kind !== 'stock' && select('insuranceUseContext','How is the asset used?',use)}
     {kind === 'property' && select('propertyInterest','Your interest in the property',interest)}
     {rules.area && <PropertyAreaField label={rules.areaLabel} className={className} land={subtype === 'land'} value={readClassification(specs,'propertySize')} onChange={value=>onChange('propertySize',value)} />}
     {kind === 'manual' && select('insuranceMobility','Where is it used?',mobility)}

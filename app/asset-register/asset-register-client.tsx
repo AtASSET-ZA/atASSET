@@ -17903,9 +17903,6 @@ export default function AssetRegisterClient({
                         <div className={styles.assetInsuranceClassificationCard} data-details-section="classification" ref={node => {if(node) node.inert = Boolean(desktopAccess);}} data-access-restricted={desktopAccess ? "true" : undefined}>
                           <div className={styles.assetInsuranceClassificationIntro}>
                             <strong>Tell us more about this asset</strong>
-                            <p>
-                              Optional. You can complete these details later.
-                            </p>
                           </div>
 
                           <div className={styles.assetInsuranceClassificationGrid} data-asset-kind={assetFormKind}>
@@ -17933,7 +17930,7 @@ export default function AssetRegisterClient({
                                 />
 
                                 <AssetChoiceCards<InsuranceUseContext>
-                                  label="How is it used?"
+                                  label="How is the asset used?"
                                   value={assetDraft.insuranceUseContext}
                                   options={INSURANCE_USE_CONTEXT_OPTIONS}
                                   onChange={(insuranceUseContext) =>
@@ -17997,7 +17994,7 @@ export default function AssetRegisterClient({
                                 />
 
                                 <AssetChoiceCards<InsuranceUseContext>
-                                  label="How is it used?"
+                                  label="How is the asset used?"
                                   value={assetDraft.insuranceUseContext}
                                   options={INSURANCE_USE_CONTEXT_OPTIONS}
                                   onChange={(insuranceUseContext) =>
@@ -18074,7 +18071,7 @@ export default function AssetRegisterClient({
                               onChange={contextAnswers => setAssetDraft(current => ({ ...current, contextAnswers }))} />
                             {editingAsset && !desktopAccess && (
                               <label className={styles.field} data-asset-detail-edit-target="registeredOwner">
-                                <span>Owner</span>
+                                <span>Who is the registered owner?</span>
                                 <input value={assetDraft.registeredOwner} placeholder="Optional" maxLength={250}
                                   onChange={event => setAssetDraft(current => ({...current, registeredOwner:event.target.value}))}/>
                               </label>

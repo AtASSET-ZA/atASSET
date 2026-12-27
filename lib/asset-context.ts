@@ -6,7 +6,7 @@ export function readContextAnswers(value: unknown): Record<string, string> {
 
 export type ContextField = {key: string; label: string; options?: string[]};
 const field = (key: string, label: string, options?: string[]): ContextField => ({key, label, options});
-const use = field('use', 'How is it used?', ['Personal', 'Business', 'Both']);
+const use = field('use', 'How is the asset used?', ['Personal', 'Business', 'Both']);
 const mobility = field('leavesPremises', 'Does it leave the premises?', ['Yes', 'No', 'Sometimes']);
 const ownership = field('ownership', 'Who owns it?', ['Owned', 'Leased', 'Third party']);
 const quantity = field('quantity', 'Quantity');
@@ -47,7 +47,7 @@ export function contextFields(kind: string, subtype: string): {questions: Contex
     };
     return {questions:[],details:specific[subtype] ?? [quantity]};
   }
-  const businessUse = field('machineryUse','How is it used?', ['Own work','Contract work','Both']);
+  const businessUse = field('machineryUse','How is the asset used?', ['Own work','Contract work','Both']);
   const questions = kind === 'equipment' || kind === 'tractor' ? [businessUse] : kind === 'tools' ? [use,mobility] : [use];
   return {questions, details:kind === 'boat' ? [field('valuationScope','Does the value include the motor or trailer?')] : []};
 }

@@ -2070,7 +2070,13 @@
 
 .registerLogoGridSingle {
   display: grid;
-  grid-template-columns: 1fr;
+}
+
+/* Keep intrinsic image dimensions from enlarging any grid inside the square frame. */
+.registerLogoPanel,
+.registerLogoGridSingle,
+.registerLogoTile {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 
 .registerLogoGridMultiple {

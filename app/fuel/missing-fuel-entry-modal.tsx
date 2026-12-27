@@ -119,7 +119,7 @@ function GearIcon(props: SVGProps<SVGSVGElement>) {
   return <IconBase {...props}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.03.03-2.86 2.86-.03-.03A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21h-4v-.05a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.88.34l-.03.03-2.86-2.86.03-.03A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3v-4h.05a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.88l-.03-.03 2.86-2.86.03.03A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3h4v.05a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.88-.34l.03-.03 2.86 2.86-.03.03A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1H21v4h-.05a1.7 1.7 0 0 0-1.55 1Z" /></IconBase>;
 }
 
-function FuelPumpIcon(props: SVGProps<SVGSVGElement>) {
+export function FuelPumpIcon(props: SVGProps<SVGSVGElement>) {
   return <IconBase {...props}><path d="M2 21h14M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M4 10h10m0 3h2a1 1 0 0 1 1 1v3a2 2 0 0 0 4 0V9l-4-4m2 2v3h2" /></IconBase>;
 }
 
@@ -280,7 +280,14 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, onManage, onAdjust, onMissingEntry, onDelivery, onHistory, onReport }: {
+export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, onManage, onAdjust, onMissingEntry, onDelivery, onHistory, onReport, menu }: {
+  menu?: {
+    page:'main'|'tank'|'access';
+    navigate:(page:'main'|'tank'|'access')=>void;
+    qr:()=>void;
+    pin:()=>void;
+    archive:()=>void;
+  };
   storage: MissingFuelStorage;
   onClose: () => void;
   fuelTypeLabel: string;
@@ -291,19 +298,45 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   onHistory?: () => void;
   onReport?: () => void;
 }) {
+  const page = menu?.page ?? 'main';
+  const title = page === 'tank' ? 'Manage Tank' : page === 'access' ? 'QR & Access' : storage.name;
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    heading.current?.focus({preventScroll:true});
+  }, [page]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (menu && page !== 'main') menu.navigate('main');
+      else onClose();
+    };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose,menu,page]);
+
+  function action(label:string, description:string, tone:string, icon:React.ReactNode, click?:()=>void) {
+    return click && <button type="button" className={choice.maintenanceChoiceCard} data-tone={tone} onClick={click}>
+      <span className={choice.maintenanceChoiceIcon}>{icon}</span>
+      <strong>{label}</strong><small>{description}</small>
+    </button>;
+  }
+  const qr = <IconBase><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4h-4M14 19v2M21 14h-1"/></IconBase>;
+  const download = <IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></IconBase>;
+  const details = action('Tank Details','Edit settings and alerts.','blue',<GearIcon/>,onManage);
+  const adjust = action('Adjust Stock','Correct the fuel balance.','orange',<GaugeIcon/>,onAdjust);
+  const history = action('Fuel History','View and correct fuel movements.','purple',
+    <IconBase><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></IconBase>,onHistory);
+  const delivery = action('Record Delivery','Add fuel received from a supplier.','green',
+    <IconBase><path d="M3 17V5h11v12H8m6-9h4l4 5v4h-2m-5 0h1"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></IconBase>,onDelivery);
 
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
-      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={onReport && !onHistory ? undefined : true}>
+      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={menu || (onReport && !onHistory) ? undefined : true}>
         <div className={choice.modalHeader}>
           <div>
-            <h2 id="manage-storage-choice-title">{storage.name}</h2>
+            <h2 id="manage-storage-choice-title" tabIndex={-1} ref={heading}>{title}</h2>
             <p className={styles.tankSummary}>
+              {page !== 'main' && <span>{storage.name}</span>}
               <span>{fuelTypeLabel}</span>
               <strong>{formatLitres(storage.currentLitres)} available</strong>
               {storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
@@ -313,38 +346,34 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
         </div>
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
-          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
-            <button type="button" className={choice.maintenanceChoiceCard} data-tone="blue" onClick={onManage}>
-              <span className={choice.maintenanceChoiceIcon}><GearIcon /></span>
-              <strong>Tank details</strong><small>Edit settings and alerts.</small>
-            </button>
-            {onDelivery && <button type="button" className={choice.maintenanceChoiceCard} data-tone="green" onClick={onDelivery}>
-              <span className={choice.maintenanceChoiceIcon}><IconBase><path d="M12 4v16M4 12h16" /></IconBase></span>
-              <strong>Record delivery</strong><small>Add fuel received from a supplier.</small>
-            </button>}
-            <button type="button" className={choice.maintenanceChoiceCard} data-tone="green" onClick={onMissingEntry}>
-              <span className={choice.maintenanceChoiceIcon}><FuelPumpIcon /></span>
-              <strong>Record fuel use</strong><small>Log fuel issued from this tank.</small>
-            </button>
-            {onHistory && <button type="button" className={choice.maintenanceChoiceCard} data-tone="blue" onClick={onHistory}>
-              <span className={choice.maintenanceChoiceIcon}><IconBase><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></IconBase></span>
-              <strong>Fuel history</strong><small>Find and correct movements.</small>
-            </button>}
-            <button type="button" className={choice.maintenanceChoiceCard} data-tone="orange" onClick={onAdjust}>
-              <span className={choice.maintenanceChoiceIcon}><GaugeIcon /></span>
-              <strong>Adjust stock</strong><small>Correct the fuel balance.</small>
-            </button>
-            {onReport && (
-              <button type="button" className={choice.maintenanceChoiceCard} data-tone="purple" onClick={onReport}>
-                <span className={choice.maintenanceChoiceIcon}><IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></IconBase></span>
-                <strong>Download report</strong><small>Export fuel records.</small>
-              </button>
-            )}
+          <WholeRowGrid key={page} className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
+            {!menu ? <>
+              {details}{delivery}
+              {action('Record fuel use','Log fuel issued from this tank.','green',<FuelPumpIcon/>,onMissingEntry)}
+              {history}{adjust}
+              {action('Download report','Export fuel records.','purple',download,onReport)}
+            </> : page === 'main' ? <>
+              {action('Manage Tank','Tank details, deliveries and stock.','green',
+                <IconBase><rect x="2" y="6" width="20" height="12" rx="5"/><path d="M6 18v2m12-2v2M12 6V3h4v3"/></IconBase>,
+                ()=>menu.navigate('tank'))}
+              {history}
+              {action('QR & Access','View the QR code or manage the PIN.','blue',qr,()=>menu.navigate('access'))}
+              {action('Reports','Download reports for this tank.','orange',download,onReport)}
+            </> : page === 'tank' ? <>
+              {details}{delivery}{adjust}
+              {action('Archive Tank','Remove this tank from active storage.','red',
+                <IconBase><path d="M3 4h18v4H3zM5 8v12h14V8m-9 4h4"/></IconBase>,menu.archive)}
+            </> : <>
+              {action('QR Code','View, print or download the QR code.','blue',qr,menu.qr)}
+              {action('QR PIN','Change the PIN for this tank.','green',
+                <IconBase><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></IconBase>,menu.pin)}
+            </>}
           </WholeRowGrid>
         </div>
         {onReport && (
           <footer className={`${choice.modalFooter} ${styles.tankMenuFooter}`}>
-            <button type="button" className={dialog.cancelAction} onClick={onClose}>Cancel</button>
+            <button type="button" className={dialog.cancelAction} onClick={menu && page !== 'main' ? ()=>menu.navigate('main') : onClose}>
+              {page === 'main' ? 'Cancel' : 'Back'}</button>
           </footer>
         )}
       </section>

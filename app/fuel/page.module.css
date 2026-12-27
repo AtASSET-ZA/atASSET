@@ -673,7 +673,7 @@
   width: 100%;
   min-width: 0;
   display: grid;
-  align-self: start;
+  align-self: center;
   align-content: start;
   justify-items: stretch;
 }
@@ -8974,42 +8974,13 @@
   background: var(--choice-background);
   border-color: var(--choice-ink);
 }
-.tankList {
-  min-height: 4rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: #689584 transparent;
-  padding: .25rem .65rem .25rem .25rem;
-  margin: -.25rem;
+:global(html:not([data-app-theme="dark"])) .topActions .topHistoryButton[data-tone="purple"] {
+  color: #502577;
 }
 
-.tankRow {
-  display: grid;
-  width: 100%;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding: 1.25rem;
-  border-radius: 1.15rem;
-  border: 1px solid var(--app-line, #d5e2de);
-  background: var(--app-surface, white);
-  color: var(--app-text, #12352d);
-  text-align: left;
-  font-size: .9rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tankRow + .tankRow { margin-top: .7rem; }
-.tankRow svg { width: 1.45rem; height: 1.45rem; }
-.tankRow span { display: grid; gap: .3rem; overflow-wrap: anywhere; }
-.tankRow strong { font-size: 1.05rem; }
-.tankRow span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-.tankRow:is(:hover, :focus-visible) {
-  border-color: #168255;
-  background: color-mix(in srgb, #179b61 11%, var(--app-surface, white));
-  box-shadow: 0 0 0 2px #16825544;
-}
+.tankMenu button[data-tone="red"] { --choice-accent: #b72332; }
+:global(html[data-app-theme="dark"]) .tankMenu button[data-tone="red"] { --choice-accent: #ff9da6; }
+.tankMenu h2:focus { outline: none; }
 
 .pageTitleBlock .tankHistoryTitle {
   overflow-wrap: anywhere;

@@ -23,6 +23,8 @@ import CaptureAllowanceModal from '../../components/CaptureAllowanceModal';
 import { useCaptureAllowance } from '../../lib/use-capture-allowance';
 import DateInput from '../../components/DateInput';
 import umbrellaStyles from '../../components/asset-register/AssetGroupManagerModal.module.css';
+import RegisterPickerRow from '../../components/asset-register/RegisterPickerRow';
+import registerPicker from '../../components/asset-register/MoveAssetDestinationPicker.module.css';
 import registerStyles from '../asset-register/page.module.css';
 import { useLedgerCardFocus } from '../../lib/use-ledger-card-focus';
 import focusStyles from '../../components/LedgerCardFocus.module.css';
@@ -67,7 +69,7 @@ import choiceTone from '../../components/AssetChoiceTone.module.css';
 import ScopeChoice from '../../components/ScopeChoice';
 import reportFlow from '../../components/ReportDownloadFlow.module.css';
 import StorageMovements, { StorageHistory } from './StorageMovements';
-import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
+import { FuelPumpIcon, ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
 import { formatFuelSlipDate, levelErrors, fuelPercent } from '../../lib/fuel-recording';
@@ -901,7 +903,8 @@ function TankLevels({ guide, draft, adjustment, onAdjustment }: {
   );
 }
 
-function TankPicker({ tanks, downloading, choose, close }: {
+function TankPicker({ tanks, downloading, choose, close, lastTank }: {
+  lastTank?: string;
   tanks: FuelLedgerStorage[];
   downloading: boolean;
   choose: (tank: FuelLedgerStorage | null) => void;
@@ -911,6 +914,8 @@ function TankPicker({ tanks, downloading, choose, close }: {
   const [query, setQuery] = useState('');
   const [specific, setSpecific] = useState(false);
   const scope = downloading && !specific;
+  const search = useRef<HTMLInputElement>(null);
+  const Title = scope ? 'h2' : 'h3';
   const list = useRef<HTMLDivElement>(null);
   const visible = tanks.filter(tank => matchesSearch(tank, query));
   useEffect(() => {
@@ -922,11 +927,15 @@ function TankPicker({ tanks, downloading, choose, close }: {
     if (list.current) list.current.scrollTop = 0;
   }, [query]);
   useEffect(() => {
-    heading.current?.focus({preventScroll:true});
+    (scope ? heading : search).current?.focus({preventScroll:true});
   }, [scope]);
-  return <div className={`${reportFlow.overlay} ${downloadStyles.backdrop}`} data-website-overlay data-page-scroll-lock
+  return <div className={scope ? `${reportFlow.overlay} ${downloadStyles.backdrop}` : registerPicker.overlay}
+    data-website-overlay data-page-scroll-lock data-account-asset-modal={!scope || undefined}
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
-    <div className={`${reportFlow.surface} ${downloadStyles.dialog}`} data-download-dialog="true" data-scope-kind="fuelStorage"
+    {!scope && <div className={registerPicker.backdrop} onClick={close}/>}
+    <div className={scope ? `${reportFlow.surface} ${downloadStyles.dialog}`
+      : [registerStyles.modalCard, registerStyles.changeRegisterModal, registerStyles.assetEntryModal, accountStyles.modalTheme, registerPicker.addRegisterBody].join(' ')}
+      data-download-dialog={scope || undefined} data-scope-kind={scope ? 'fuelStorage' : undefined}
       role="dialog" aria-modal="true" aria-labelledby="tank-picker-title" aria-describedby="tank-picker-question"
       onKeyDown={event => {
         if (event.key === 'Escape') { event.stopPropagation(); close(); }
@@ -939,13 +948,13 @@ function TankPicker({ tanks, downloading, choose, close }: {
           event.preventDefault(); controls[0].focus();
         }
       }}>
-      <header data-download-header="true">
-        <div>
-          <h2 id="tank-picker-title" ref={heading} tabIndex={-1}>{scope ? 'Download Fuel Storage Report' : downloading ? 'Choose a storage tank' : 'Fuel history'}</h2>
+      <header data-download-header={scope || undefined} className={scope ? undefined : registerStyles.modalHeader+' '+registerStyles.changeRegisterModalHeader}>
+        <div className={scope ? undefined : registerStyles.modalHeaderText}>
+          <Title id="tank-picker-title" ref={heading} tabIndex={-1}>{scope ? 'Download Fuel Storage Report' : 'Choose Storage Tank'}</Title>
           <p id="tank-picker-question">{scope ? 'Which storage units should the report include?'
-            : downloading ? 'Select a tank for your fuel storage report.' : 'Choose a storage tank to view its fuel history.'}</p>
+            : downloading ? 'Select a tank for your fuel storage report.' : "Which tank’s fuel history would you like to view?"}</p>
         </div>
-        <button type="button" onClick={close} aria-label="Close tank selection" data-modal-close="true"><span aria-hidden="true">×</span></button>
+        <button type="button" className={scope ? undefined : accountStyles.modalCloseButton+' '+accountStyles.passwordModalCloseButton} onClick={close} aria-label="Close tank selection" data-modal-close="true"><span aria-hidden="true">×</span></button>
       </header>
       {scope ? <>
         <div className={reportFlow.body} data-download-body="true">
@@ -959,23 +968,26 @@ function TankPicker({ tanks, downloading, choose, close }: {
         </div>
         <footer data-download-footer="true"><button type="button" onClick={close}>Cancel</button></footer>
       </> : <>
-        <label className={styles.searchWrap}>
-          <SearchIcon className={styles.searchIcon}/>
-          <input type="search" className={styles.searchInput} aria-label="Search storage tanks"
-            placeholder="Search by tank name, fuel type or location..." value={query} onChange={event => setQuery(event.target.value)}/>
-        </label>
-        <div ref={list} className={styles.tankList}>
-          {visible.map(tank => <button type="button" className={styles.tankRow} key={tank.id} onClick={() => choose(tank)}>
-            <StorageViewIcon aria-hidden="true"/>
-            <span><strong>{tank.name}</strong>{[formatFuelType(tank.fuelType), tank.locationLabel].filter(Boolean).join(' · ')}</span>
-            <span>Available<strong>{formatLitres(tank.currentLitres)}</strong></span>
-          </button>)}
-          {!visible.length && <p role="status">No matching storage tanks.</p>}
+        <div className={registerStyles.changeRegisterToolbar}>
+          <label className={registerStyles.changeRegisterSearchWrap} style={{gridColumn:'1 / -1'}}>
+            <SearchIcon className={registerStyles.changeRegisterSearchIcon}/>
+            <input ref={search} type="search" aria-label="Search storage tanks"
+              placeholder="Search by tank name, fuel type or location..." value={query} onChange={event => setQuery(event.target.value)}/>
+          </label>
         </div>
-        {downloading && <footer data-download-footer="true"><button type="button" onClick={() => {
-          setQuery('');
-          setSpecific(false);
-        }}>Back</button></footer>}
+        <div ref={list} className={registerStyles.changeRegisterList+' '+registerPicker.registerRows} role="group" aria-label="Available storage tanks">
+          {visible.map(tank => <RegisterPickerRow key={tank.id} disabled={false} selected={lastTank===tank.id}
+            option={{value:tank.id, label:tank.name, icon:'tank', detailLabel:'Available', detailValue:formatLitres(tank.currentLitres),
+              description:[formatFuelType(tank.fuelType), tank.locationLabel].filter(Boolean).join(' · ')}}
+            onSelect={() => choose(tank)}/>)}
+          {!visible.length && <p role="status" className={registerStyles.changeRegisterEmptyState}>No matching storage tanks.</p>}
+        </div>
+        {downloading && <footer className={registerPicker.footer}>
+          <div className={registerPicker.actions}><button type="button" onClick={() => {
+            setQuery('');
+            setSpecific(false);
+          }}>Back</button></div>
+        </footer>}
       </>}
     </div>
   </div>;
@@ -2049,6 +2061,7 @@ export default function FuelClient({
   const [scanChoices, setScanChoices] = useState<import('../../lib/fuel-work-choice-options').FuelWorkChoice[]>([]);
   const entryUrl = assetScan?.entryUrl;
   const canViewHistory = !scan && !assetScan && !desktop.workspace && !entryUrl && !costLedgerEntry && !isSlipsPage;
+  const [lastTank,setLastTank] = useState('');
   const requestedHistory = canViewHistory && searchParams.get('history') === '1';
   const historyTank = searchParams.get('tank') || '';
 
@@ -2058,7 +2071,7 @@ export default function FuelClient({
     url.searchParams.set('view','storage');
     for (const name of ['history','tank','storageFill','fillAsset']) url.searchParams.delete(name);
     if (enabled) url.searchParams.set('history','1');
-    if (tank) url.searchParams.set('tank',tank);
+    if (tank) { url.searchParams.set('tank',tank); setLastTank(tank); }
     if (focus) url.searchParams.set('storageFill',focus);
     window.history.pushState(null,'',url);
     closeModal();
@@ -2514,6 +2527,7 @@ export default function FuelClient({
     if (assetPanelReady) onAssetReady?.(true);
   }, [assetPanelReady, onAssetReady]);
 
+  const [tankMenuPage,setTankMenuPage] = useState<'main'|'tank'|'access'>('main');
   const [scanMenu, setScanMenu] = useState(false);
   const [openedScan, setOpenedScan] = useState(false);
   const [finishingScan, setFinishingScan] = useState(false);
@@ -2736,6 +2750,7 @@ export default function FuelClient({
     if (!desktop.allow('manageFuelStorage')) return;
     tankGuide.reset();
     setScanMenu(false);
+    setTankMenuPage('main');
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
     setConfirmPin('');
@@ -2747,6 +2762,7 @@ export default function FuelClient({
   }
 
   function openManageStorageChoice(storage: FuelLedgerStorage, fromScan = false) {
+    setTankMenuPage('main');
     setScanMenu(fromScan);
     setSelectedStorageId(storage.id);
     setIsStorageFuelSelectOpen(false);
@@ -2962,6 +2978,7 @@ export default function FuelClient({
 
   function openStorageReport(storage: FuelLedgerStorage | null) {
     if (!desktop.allow('exportFuel')) return;
+    if (storage) setLastTank(storage.id);
     setReportStorage(storage);
     setNotice(null);
     setModalMode('report');
@@ -3164,7 +3181,8 @@ export default function FuelClient({
     if (assetScan && modalMode === 'missing-entry') { setModalMode('asset-storage-choice'); return; }
     if (assetScan && modalMode === 'asset-storage-choice') { assetScan.back(); return; }
     if (modalMode === 'asset-storage-choice') { setModalMode('add-fuel-choice'); return; }
-    if (historyPage && modalMode === 'missing-entry') { setModalMode('fuel-batch'); return; }
+    if (canViewHistory && modalMode === 'missing-entry') { setModalMode('fuel-batch'); return; }
+    if (canViewHistory && modalMode === 'reconcile-balance') { closeModal(); return; }
     if (selectedStorageId && ['edit-storage', 'missing-entry', 'reconcile-balance', 'pin', 'qr'].includes(modalMode || '')) {
       setModalMode('manage-storage-choice');
       return;
@@ -3190,6 +3208,7 @@ export default function FuelClient({
     setManagedFuelSlip(null);
     tankGuide.reset();
     setScanMenu(false);
+    setTankMenuPage('main');
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
     setConfirmPin('');
@@ -3907,6 +3926,7 @@ export default function FuelClient({
       const data = await applyLedgerResponse(response);
       setNotice({ tone: 'success', message: data.message || 'Fuel storage archived. Its ledger history has been kept.' });
       setDeleteCandidateStorage(null);
+      if (modalMode === 'manage-storage-choice') closeModal();
     } catch (error) {
       setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to archive storage.' });
     } finally {
@@ -4697,16 +4717,24 @@ export default function FuelClient({
                       </div>
                     </div>
 
-                    {<div className={styles.storageHeaderAside}>
+                    <div className={styles.storageHeaderAside}>
                       <div className={styles.unitActions}>
-                        <button type="button" className={styles.unitButton} onClick={() => openQrModal(storage)} disabled={isSaving} data-tooltip="View or download the QR code for this storage tank." data-tooltip-style="description">
-                          <QrIcon className={styles.buttonIcon} />
-                          <span>QR Code</span>
-                        </button>
-                        <button type="button" className={`${styles.unitButton} ${styles.manageUnitButton}`} onClick={() => openManageStorageChoice(storage)} disabled={isSaving} data-tooltip="Update tank details, record fuel use or download records." data-tooltip-style="description">
+                        {canViewHistory ? <button type="button" className={`${styles.unitButton} ${styles.topAddButton}`}
+                          disabled={isSaving} onClick={() => {
+                            setSelectedStorageId(storage.id);
+                            setNotice(null);
+                            setModalMode('fuel-batch');
+                          }}>
+                          <FuelPumpIcon className={styles.buttonIcon}/>
+                          <span>Record Fuel Use</span>
+                        </button> : <button type="button" className={styles.unitButton} onClick={() => openQrModal(storage)} disabled={isSaving}>
+                          <QrIcon className={styles.buttonIcon}/><span>QR Code</span>
+                        </button>}
+                        <button type="button" className={`${styles.unitButton} ${styles.manageUnitButton}`} onClick={() => openManageStorageChoice(storage)} disabled={isSaving} data-tooltip="Manage this tank, history, access and reports." data-tooltip-style="description">
                           <GearIcon className={styles.buttonIcon} />
                           <span>Manage</span>
                         </button>
+                        {!canViewHistory && <>
                         <button
                           type="button"
                           className={`${styles.unitButton} ${styles.changePinButton}`}
@@ -4720,8 +4748,9 @@ export default function FuelClient({
                           <TrashIcon className={styles.buttonIcon} />
                           <span>Archive Unit</span>
                         </button>
+                        </>}
                       </div>
-                    </div>}
+                    </div>
 
                     {hasStorageWarning ? (
                       <div className={styles.storageWarningList}>
@@ -4804,9 +4833,15 @@ export default function FuelClient({
         </nav>
       </main> : null}
 
-      {modalMode === 'manage-storage-choice' && selectedStorage ? (
+      {modalMode === 'manage-storage-choice' && selectedStorage && !deleteCandidateStorage ? (
         <ManageFuelStorageChoiceModal
           storage={selectedStorage}
+          menu={canViewHistory && !scanMenu ? {
+            page:tankMenuPage, navigate:setTankMenuPage,
+            qr:()=>openQrModal(selectedStorage),
+            pin:()=>openPin(selectedStorage),
+            archive:()=>setDeleteCandidateStorage(selectedStorage),
+          } : undefined}
           onClose={dismissModal}
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           onManage={() => openEditStorage(selectedStorage)}
@@ -4819,21 +4854,21 @@ export default function FuelClient({
       ) : null}
 
       {(modalMode === 'pick-history' || modalMode === 'pick-report') &&
-        <TankPicker tanks={storages} downloading={modalMode === 'pick-report'} close={closeModal}
+        <TankPicker lastTank={lastTank} tanks={storages} downloading={modalMode === 'pick-report'} close={closeModal}
           choose={tank => {
             if (modalMode === 'pick-report') openStorageReport(tank);
             else if (tank) showHistory(true,tank.id);
           }}/>}
 
       {modalMode === 'storage-delivery' && selectedStorage && !scan && !assetScan && !desktop.workspace && !entryUrl &&
-        <StorageMovements tank={selectedStorage} back={historyPage ? closeModal : () => openManageStorageChoice(selectedStorage)}
+        <StorageMovements tank={selectedStorage} back={historyPage ? closeModal : () => setModalMode('manage-storage-choice')}
           close={closeModal} refresh={() => void loadLedger({silent:true})}
           metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'} />}
 
       {modalMode === 'fuel-batch' && selectedStorage && (
         <FuelBatch draftScope={draftScope} storage={selectedStorage} history={recentEvents} assets={includedFuelAssets}
           onSingle={() => openMissingFuelEntry(selectedStorage)}
-          onBack={historyPage ? closeModal : () => setModalMode('manage-storage-choice')} onClose={closeModal}
+          onBack={canViewHistory ? closeModal : () => setModalMode('manage-storage-choice')} onClose={closeModal}
           onSaved={count => {
             closeModal();
             setNotice({tone:'success', message: count + ' fuel entries saved.'});
@@ -4858,7 +4893,7 @@ export default function FuelClient({
 
           onClose={dismissModal}
           onExit={exitFuelFlow}
-          onDone={assetScan?.saved ?? (scan || historyPage ? exitFuelFlow : dismissModal)}
+          onDone={assetScan?.saved ?? (scan || canViewHistory ? exitFuelFlow : dismissModal)}
           onLedgerUpdated={applyLedgerData}
           onReconcile={() => openReconcileBalance(selectedStorage)}
         />
@@ -5640,7 +5675,7 @@ export default function FuelClient({
             title={selectedStorage.name}
             value={selectedStorage.publicFuelStorageCode ? buildFuelScanUrl(selectedStorage) : null}
             copied={copiedScanLinkStorageId === selectedStorage.id}
-            onClose={exitFuelFlow}
+            onClose={canViewHistory ? dismissModal : exitFuelFlow}
             onPrint={() => handlePrintFuelQrLabel(selectedStorage)}
             onDownload={() => void handleDownloadFuelQr(selectedStorage)}
             onCopy={() => void handleCopyFuelScanLink(selectedStorage)}

@@ -375,7 +375,14 @@ function fileExtension(fileName: string): string {
   return dotIndex >= 0 ? normalized.slice(dotIndex) : '';
 }
 
-function LinkedAssetReview({ links, identifiers, onEdit, disabled }: {
+function LinkedAssetIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+    <path d="M12 2 22 7.5v10L12 23 2 17.5v-10L12 2ZM2 7.5l10 5.4 10-5.4M12 13v10" />
+  </svg>;
+}
+
+function LinkedAssetReview({ links, identifiers, onEdit, disabled, showTotal = false }: {
+  showTotal?: boolean;
   identifiers: ReadonlyMap<string, string>;
   links: AssetLink[];
   onEdit?: () => void;
@@ -440,7 +447,8 @@ function LinkedAssetReview({ links, identifiers, onEdit, disabled }: {
     <button type="button" className={styles.moreAssets} ref={trigger} disabled={disabled}
       data-linked-assets-trigger aria-expanded={open} aria-controls={open ? id : undefined}
       onClick={() => setOpen(!open)}>
-      +{links.length - 1} more <Icon name="chevron-down" />
+      {showTotal ? <><LinkedAssetIcon />{links.length} linked assets</> : <>+{links.length - 1} more</>}
+      <Icon name="chevron-down" />
     </button>
     {open && <span id={id} ref={panel} className={styles.assetReview} data-asset-review data-tooltip="" role="group" aria-label="Linked assets">
       <span className={styles.reviewHeading}>{links.length} linked assets
@@ -1488,6 +1496,9 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
 
   function renderDocumentCard(document: VaultDocument) {
     const isOpen = openDocumentId === document.id;
+    const asset = document.assetLinks.length === 1 ? document.assetLinks[0] : undefined;
+    const serial = asset && (asset.serialNumber?.trim() || serialByAssetId.get(asset.id)?.trim());
+    const identifier = asset && (serial ? `Serial / VIN: ${serial}` : assetIdentifiers.get(asset.id));
     const expiry = documentExpiryState(document.expiryDate);
     const downloadUrl = desktop.url(vaultUrl(`/api/documents/${encodeURIComponent(document.id)}/download`));
     const isDeleted = view === 'recycle-bin';
@@ -1511,29 +1522,27 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <h3>{document.title}</h3>
               <p>{getAccountDocumentTypeLabel(document.documentType) ?? categoryLabel(document.category)}</p>
             </div>
-              {!isDeleted && <>
-                <div className={styles.cardDetail}>
-                  <span>{document.assetLinks.length > 1 ? 'Linked assets' : 'Linked asset'}</span>
-                  <strong>
-                    {document.assetLinks.length > 0 && <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10L12 2ZM2 7.5l10 5.4 10-5.4M12 13v10" /></svg>}
-                    <span>{document.assetLinks[0] ? assetLabel(document.assetLinks[0]) : 'General document'}</span>
-                        {document.assetLinks.length > 1 && <LinkedAssetReview identifiers={assetIdentifiers} links={document.assetLinks} disabled={busy}
-                          onEdit={desktop.workspace || document.sharedOutsideRegister ? undefined : () => openEditModal(document, true)} />}
-                  </strong>
-                </div>
-                <div className={styles.cardDetail}>
-                  <span>Expiry date</span>
-                  <strong data-tone={expiry.tone} title={expiry.label}>
-                    {document.expiryDate && <Icon name="calendar" />}
-                    {document.expiryDate ? formatDate(document.expiryDate) : 'No expiry date'}
-                  </strong>
-                </div>
-              </>}
+            {!isDeleted && (
+              <div className={styles.cardDetail}>
+                {document.assetLinks.length > 1 ? (
+                  <LinkedAssetReview showTotal identifiers={assetIdentifiers} links={document.assetLinks} disabled={busy}
+                    onEdit={desktop.workspace || document.sharedOutsideRegister ? undefined : () => openEditModal(document, true)} />
+                ) : asset ? (
+                  <>
+                    <span>Linked asset</span>
+                    <strong>
+                      <LinkedAssetIcon />
+                      <span>{asset.title}{identifier && <small>{identifier}</small>}</span>
+                    </strong>
+                  </>
+                ) : <strong>General document</strong>}
+              </div>
+            )}
             <button type="button" className={styles.disclosureAction} aria-expanded={isOpen}
-              aria-label={`${isOpen ? 'Close' : 'Open'} ${document.title}`}
+              aria-label={`${isOpen ? 'Close' : 'View details for'} ${document.title}`}
               aria-controls={`document-details-${document.id}`}
               onClick={toggleCard}>
-              <Icon name="chevron-down" /> {isOpen ? 'Close' : 'Open'}
+              <Icon name="chevron-down" /> {isOpen ? 'Close' : 'View details'}
             </button>
           </div>
 

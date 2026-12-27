@@ -105,23 +105,25 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   const row = '[data-asset-choice-row]';
   const search = '[aria-label="Search assets"]';
   async function openPolicyGroup() {
-    const group=await page.waitForSelector('details:has([aria-label="Open Saved title"]) > summary');
+    const group=await page.waitForSelector('details:has([aria-label="View details for Saved title"]) > summary');
     await group.click();
-    await click('Open Saved title');
+    await click('View details for Saved title');
   }
-  const single = await page.waitForSelector('[aria-label="Open Standalone"]');
+  const single = await page.waitForSelector('[aria-label="View details for Standalone"]');
   assert.equal(await single.evaluate(el=>el.closest('details')===null),true);
   assert.equal(await single.evaluate(button=>{
     const icon=button.firstElementChild;
     return icon?.tagName==='svg' && getComputedStyle(icon).borderTopStyle==='solid'
-      && getComputedStyle(icon).borderRadius!=='0px' && button.lastChild.textContent.trim()==='Open';
+      && getComputedStyle(icon).borderRadius!=='0px' && button.lastChild.textContent.trim()==='View details';
   }), true, 'Vault cards use the standard leading circled chevron');
+  assert.doesNotMatch(await single.evaluate(button=>button.closest('article').innerText), /expiry|expires|expired/i);
+  assert.doesNotMatch(await page.$eval('[aria-label="View details for Second policy"]',button=>button.closest('article').innerText), /expiry|expires|expired/i);
   const attentionCard='article[data-expiry-attention]';
   const attentionColor=await single.evaluate(button=>getComputedStyle(button.closest('article')).backgroundColor);
   assert.equal(attentionColor,'rgb(255, 240, 238)');
   assert.equal(await page.$eval('#document-vault-summary '+attentionCard,card=>getComputedStyle(card).backgroundColor),attentionColor);
-  assert.equal(await page.$eval('[aria-label="Open Second policy"]',button=>button.closest('article').hasAttribute('data-expiry-attention')),false);
-  // Click the padding, outside the document heading and the visible Open button.
+  assert.equal(await page.$eval('[aria-label="View details for Second policy"]',button=>button.closest('article').hasAttribute('data-expiry-attention')),false);
+  // Click the padding, outside the document heading and the visible View details button.
   await page.mouse.move(1,1);
   await page.waitForSelector('html[data-hover-labels="true"]');
   const cardEdge = await single.evaluate(async button=>{
@@ -151,7 +153,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
       getComputedStyle(hit).cursor==='pointer' &&
       getComputedStyle(hit.closest('article')).boxShadow!==shadow;
   },{},cardEdge.x,cardEdge.y,cardEdge.shadow);
-  await page.hover('[aria-label="Open Standalone"]');
+  await page.hover('[aria-label="View details for Standalone"]');
   await page.waitForFunction(()=>!document.querySelector('[role=tooltip]'));
   await page.mouse.move(cardEdge.x,cardEdge.y,{steps:12});
   await expectHint('Open card');
@@ -232,13 +234,13 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Close Standalone');
   await click('Filter');await click('General document');await click('Other');
   assert.ok(await page.$('[data-document-types] [aria-pressed="true"]'));await click('Apply filters');
-  await page.waitForSelector('[aria-label="Open Standalone"]');
-  assert.equal(await page.$('[aria-label="Open Saved title"]'),null);
+  await page.waitForSelector('[aria-label="View details for Standalone"]');
+  assert.equal(await page.$('[aria-label="View details for Saved title"]'),null);
   await page.click('button[aria-haspopup="dialog"][data-tooltip^="Filter by"]');
   await click('Clear filters');
   await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
-  assert.ok(await page.$('[aria-label="Open Saved title"]'));
-  assert.ok(await page.$('[aria-label="Open Standalone"]'));
+  assert.ok(await page.$('[aria-label="View details for Saved title"]'));
+  assert.ok(await page.$('[aria-label="View details for Standalone"]'));
   await click('Filter');await click('Related to an asset');await page.waitForSelector(row);
   await checkDocumentNavigation('[data-asset-choice-modal]', true);
   assert.equal(await page.$eval('[data-asset-choice-action="primary"]', button => button.disabled), true);
@@ -252,8 +254,8 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await click('Clear');
   assert.equal(await page.$$eval(row, els=>els.length),assets.length);
   await page.click(row);await click('Next');await click('Insurance');await click('Policy');await click('Apply filters');
-  await page.waitForSelector('[aria-label="Open Saved title"]');
-  assert.equal(await page.$('[aria-label="Open Standalone"]'),null);
+  await page.waitForSelector('[aria-label="View details for Saved title"]');
+  assert.equal(await page.$('[aria-label="View details for Standalone"]'),null);
   await click('Clear filter');
   await openPolicyGroup();
   await page.waitForSelector('[data-document-backdrop]');
@@ -281,13 +283,14 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   await expectHint('Close card');
   await page.mouse.click(fileRect.left+12,fileRect.top+fileRect.height/2);
   await page.waitForSelector('[data-document-backdrop]',{hidden:true});
-  await click('Open Saved title');
+  await click('View details for Saved title');
   assert(await page.$(activeCard));
   await page.mouse.click(10,200);
   await page.waitForSelector('[data-document-backdrop]',{hidden:true});
-  assert(await page.$('[aria-label="Open Saved title"]'));
-  const cardTrigger = 'article:has([aria-label="Open Second policy"]) [data-linked-assets-trigger]';
-  assert.equal(await page.$eval(cardTrigger,button=>button.textContent.trim()),'+22 more');
+  assert(await page.$('[aria-label="View details for Saved title"]'));
+  assert.equal(await page.$eval('article:has([aria-label="View details for Saved title"]) strong small',el=>el.textContent),'Serial / VIN: SN-1');
+  const cardTrigger = 'article:has([aria-label="View details for Second policy"]) [data-linked-assets-trigger]';
+  assert.equal(await page.$eval(cardTrigger,button=>button.textContent.trim()),'23 linked assets');
   await page.hover(cardTrigger);
   await page.waitForFunction(()=>!document.querySelector('[role=tooltip]'));
   await page.click(cardTrigger);
@@ -316,7 +319,7 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     });
   }
   const vaultAppearance=await dropdownAppearance(cardReview);
-  assert.equal(await page.$(activeCard),null,'Reviewing + more must leave the card closed');
+  assert.equal(await page.$(activeCard),null,'Reviewing linked assets must leave the card closed');
   await page.click(cardReview+' [role=listitem]');
   assert.equal(await page.$(activeCard),null,'Review list clicks must not toggle the card');
   assert(vaultAppearance.scrollable);
@@ -334,10 +337,10 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
     if(slide==='scope') await click('Skip');
   }
   await click('Close dialog');await page.waitForSelector('[data-upload-slide]',{hidden:true});
-  await click('Open Saved title');
+  await click('View details for Saved title');
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-document-backdrop]',{hidden:true});
-  await click('Open Saved title');
+  await click('View details for Saved title');
   await page.click('[aria-label="Delete Saved title"]');
   const moveDialog = await page.waitForSelector('[data-move-to-bin]');
   assert.equal(await moveDialog.$eval('h2', el=>el.textContent), 'Move to Recycle Bin?');
@@ -362,12 +365,12 @@ export default function Page({searchParams}:{searchParams?:{readOnly?:string}}){
   assert.equal(await groupHeader.evaluate(el=>el.parentElement.open),false);
   await page.keyboard.press('Enter');
   assert.equal(await groupHeader.evaluate(el=>el.parentElement.open),true);
-  await click('Open Saved title');
+  await click('View details for Saved title');
   const facts = await page.$eval('#document-details-fixture',panel=>panel.innerText);
   assert.match(facts,/Date added[\s\S]*Expiry date[\s\S]*2027/);
   await click('Close Saved title');
   assert.equal(await page.$eval('#document-details-fixture',el=>el.hidden),true);
-  await click('Open Saved title');
+  await click('View details for Saved title');
   await click('Edit');await click('Skip');await page.waitForSelector('textarea');
   assert.match(await page.$eval('[role=dialog] header',el=>el.textContent),/Tractor 1/);
   await click('Change document type, currently Insurance policy');await click('Back');await page.waitForSelector('textarea');

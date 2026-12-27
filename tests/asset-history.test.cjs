@@ -106,7 +106,13 @@ test('disposal history preserves corrections, restores and separate seller and b
   await add('owner','asset_disposal_edit',{...sale,previousDate:sale.disposalDate,previousReason:'sold',previousAmount:'8'});
   await add('owner','asset_disposal_restore');
   await add('owner','asset_transferred_out');
+  await pg.exec('BEGIN');
   await add('buyer','asset_transferred_in');
+  await pg.query(`INSERT INTO asset_history_events(owner_id,asset_id,category,record_table,record_id,operation,source,after_data)
+    VALUES('buyer',$1,'details','asset_register_items',$1::uuid::text,'TRANSFERRED','record','{"title":"Test"}')`,[asset]);
+  await pg.exec('COMMIT');
+  await add('legacyBuyer','asset_transferred_in');
+  assert.deepEqual((await history.listUnifiedAssetHistory('legacyBuyer',asset)).items.map(i=>i.action),['Asset received']);
   const {items}=await history.listUnifiedAssetHistory('owner',asset,{owner:true,receiptOnly:true});
   assert.deepEqual(items.map(i=>i.action).sort(),['Asset restored to register','Asset sold','Disposal details corrected','Transfer completed']);
   const edit=items.find(i=>i.action.includes('corrected'));

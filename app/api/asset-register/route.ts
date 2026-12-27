@@ -9,6 +9,8 @@ import { retryDatabaseRead, isTransientDatabaseReadError } from '../../../lib/da
 import { attachOpenAssetAlerts } from '../../../lib/asset-register-alerts';
 import { NextRequest, NextResponse } from 'next/server';
 import { recordAdminUsageEventSafely } from '../../../lib/admin-usage-events';
+import { matchesTransferContext } from '../../../lib/support-transfer';
+import { isTrustedRequestOrigin } from '../../../lib/trusted-request-origin';
 import { getServerSession, isAdminSupportSession } from '../../../lib/auth-session';
 import { getAssetRegisterAccountAccess } from '../../../lib/asset-register-account-access';
 import { listAssetGroups } from '../../../lib/asset-groups';
@@ -1239,8 +1241,11 @@ export async function DELETE(request: NextRequest) {
   }
   const transferRequested = String(body.transferAction ?? '').trim().toLowerCase() === 'claim_code';
 
-  if (transferRequested && isAdminSupportSession(session)) {
-    return NextResponse.json({ok:false,error:'Exit admin support mode before transferring an asset.'},{status:403});
+  const support = isAdminSupportSession(session) ? session.adminSupport : undefined;
+  if (transferRequested && (!isTrustedRequestOrigin(request.headers.get('origin'),request.nextUrl.origin)
+      || (support && support.targetUserId !== session.user.id)
+      || !matchesTransferContext(request.headers, support?.targetUserId, 'dispose'))) {
+    return NextResponse.json({ok:false,error:'Reopen this asset from the intended account and confirm the transfer.'},{status:403});
   }
   try {
     const result = await withDisposalDocuments(submission, session.user.id, {kind:'asset', id:assetId}, Boolean(access.profile.meteredBusiness), async saveDocuments => {
@@ -1257,8 +1262,9 @@ export async function DELETE(request: NextRequest) {
           ? aim4priceOutcomeInfluence as 'yes' | 'no' | 'unsure'
           : null,
         transferRequested,
-        actorUserId: session.user.id,
-        actorName: session.user.name,
+        actorUserId: support?.adminUserId ?? session.user.id,
+        actorName: support ? 'atASSET Support' : session.user.name,
+        actorOrganisation: support ? 'atASSET' : undefined,
       });
       if (outcome.mode === 'deleted') {
         try {

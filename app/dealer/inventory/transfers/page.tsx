@@ -1,3 +1,4 @@
+import { isAdminSupportSession } from '../../../../lib/auth-session';
 import { redirect } from 'next/navigation';
 import AssetTransfersClient from '../../../account/asset-transfers/asset-transfers-client';
 import { getAssetRegisterAccountAccess } from '../../../../lib/asset-register-account-access';
@@ -16,7 +17,7 @@ export default async function DealerInventoryTransfersPage() {
 
   return (
     <div className={`${styles.page} ${styles.transferPage}`}>
-      <AssetTransfersClient context="dealer" isDealerAccount />
+      <AssetTransfersClient context="dealer" isDealerAccount supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined} />
     </div>
   );
 }

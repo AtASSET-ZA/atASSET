@@ -410,7 +410,7 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     const [sale] = await choices();
     assert.equal(sale.title,'QA');
     assert.deepEqual(await transferChoices('other',event),[]);
-    const send = (version,owner='seller')=>transfers.sendDisposedAsset(owner,event,version);
+    const send = (version,owner='seller')=>transfers.sendDisposedAsset(owner,event,version,'support');
     await assert.rejects(send(sale.version,'other'),/STALE_DISPOSAL/);
     await assert.rejects(send('0'),/STALE_DISPOSAL/);
     const first = await send(sale.version);
@@ -428,7 +428,9 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     await assert.rejects(send(pending.version),/STALE_DISPOSAL/);
     await query("UPDATE asset_transfer_offers SET expires_at=now()-interval '1 day'");
     assert.equal((await choices())[0].offerId,first.id);
-    await transfers.cancelAssetTransfer({sellerUserId:'seller',transferId:first.id});
+    const replacement = await transfers.regenerateAssetTransferCode({sellerUserId:'seller',transferId:first.id,actorUserId:'support'});
+    assert.notEqual(replacement.transferCode,first.transferCode);
+    await transfers.cancelAssetTransfer({sellerUserId:'seller',transferId:first.id,actorUserId:'support'});
     const [cancelled] = await choices();
     const next = await send(cancelled.version);
     assert.notEqual(next.id,first.id);
@@ -474,7 +476,7 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     assert.equal((await bell())[0].href,'/account/asset-transfers?transferId='+next.id);
     assert.deepEqual(await listTransferNotifications('other'),[]);
     const claim = targetRegisterId => transfers.claimAssetTransfer({
-      buyerUserId:'buyer', assetIdentifier:next.assetIdentifier, transferCode:next.transferCode, targetRegisterId,
+      actorUserId:'support', buyerUserId:'buyer', assetIdentifier:next.assetIdentifier, transferCode:next.transferCode, targetRegisterId,
     });
     await assert.rejects(claim(event),/ASSET_TRANSFER_REGISTER_NOT_FOUND/);
     assert.equal((await claim(destination)).registerId,destination);
@@ -484,6 +486,13 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     assert.deepEqual((await query('SELECT documents FROM asset_register_items')).rows[0].documents,[{url:'warranty',category:'warranty'}]);
     assert.deepEqual((await query("SELECT id FROM asset_register_uploads WHERE user_id='buyer' ORDER BY id")).rows.map(r=>r.id),['copy','photo','warranty']);
     assert.deepEqual((await query("SELECT upload_id FROM account_documents WHERE user_id='buyer'")).rows,[{upload_id:'copy'}]);
+    const log = (await query('SELECT actor_user_id,event_type,metadata_json FROM access_audit_events')).rows;
+    assert.deepEqual(log.map(r=>r.event_type).sort(),[
+      'asset_transfer_prepared','asset_transfer_code_replaced','asset_transfer_cancelled',
+      'asset_transfer_prepared','asset_transferred_out','asset_transferred_in',
+    ].sort());
+    assert.ok(log.every(r=>r.actor_user_id==='support'));
+    for (const code of [first.transferCode,replacement.transferCode,next.transferCode]) assert.ok(!JSON.stringify(log).includes(code));
     const completed = await bell();
     assert.equal(completed.length,1);
     assert.equal(completed[0].title,'Transfer completed');

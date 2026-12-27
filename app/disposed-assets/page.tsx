@@ -17,5 +17,5 @@ export default async function DisposedAssetsPage({searchParams}: {searchParams?:
   if (!searchParams?.registerId && !searchParams?.scope && !searchParams?.assetId && !searchParams?.editUmbrella) {
     return <DisposedRegisters registers={await disposalRegisterSummaries(session.user.id)} />;
   }
-  return <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)} registerManagementHref="/disposed-assets" disposedMode meterBusinessCredits={Boolean(access.profile.meteredBusiness)} />;
+  return <AssetRegisterClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined} registerManagementHref="/disposed-assets" disposedMode meterBusinessCredits={Boolean(access.profile.meteredBusiness)} />;
 }

@@ -1,3 +1,4 @@
+import { matchesTransferContext } from '../../../lib/support-transfer';
 import { transferChoices } from '../../../lib/disposed-register';
 import { isTrustedRequestOrigin } from '../../../lib/trusted-request-origin';
 import { NextRequest, NextResponse } from 'next/server';
@@ -21,14 +22,6 @@ function unauthorized() {
 async function requireTransferSession() {
   const session = await getServerSession({ allowDealerApp: true,allowBusinessWorkspace:true });
   if (!session?.user?.id) return { response: unauthorized() } as const;
-  if (isAdminSupportSession(session)) {
-    return {
-      response: NextResponse.json(
-        { ok: false, error: 'Exit admin support mode before transferring an asset.' },
-        { status: 403 },
-      ),
-    } as const;
-  }
   const accountAccess = await getAssetRegisterAccountAccess(session);
   if (!accountAccess) {
     return {
@@ -38,7 +31,9 @@ async function requireTransferSession() {
       ),
     } as const;
   }
-  return { session, accountAccess } as const;
+  const support = isAdminSupportSession(session) ? session.adminSupport : undefined;
+  if (support && support.targetUserId !== session.user.id) return {response: unauthorized()} as const;
+  return { session, accountAccess, support } as const;
 }
 
 function claimedAssetRedirect(input: {
@@ -144,20 +139,25 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ ok: false, error: 'Send valid transfer details.' }, { status: 400 });
   const action = String(body.action ?? '').trim().toLowerCase();
+  if (!isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin)
+    || !matchesTransferContext(request.headers, access.support?.targetUserId, action)) {
+    return NextResponse.json({ok:false,error:'Reopen Asset transfers from the intended account and confirm the action.'},{status:403});
+  }
+  const actorUserId = access.support?.adminUserId ?? access.session.user.id;
 
   try {
     if (action === 'send') {
-      if (!isTrustedRequestOrigin(request.headers.get('origin'),request.nextUrl.origin)) return new Response(null,{status:403});
       if (typeof body.eventId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.eventId)
           || typeof body.version !== 'string' || !/^\d+$/.test(body.version)) {
         return NextResponse.json({ok:false,error:'Select a disposed asset.'},{status:400});
       }
-      const transfer = await sendDisposedAsset(access.session.user.id,body.eventId,body.version);
+      const transfer = await sendDisposedAsset(access.session.user.id,body.eventId,body.version,actorUserId);
       return NextResponse.json({ok:true,transfer});
     }
     if (action === 'claim') {
       const claimed = await claimAssetTransfer({
         personalSession:access.session,
+        actorUserId,
         buyerUserId: access.session.user.id,
         buyerName: access.session.user.name,
         buyerEmail: access.session.user.email,
@@ -181,6 +181,7 @@ export async function POST(request: NextRequest) {
     }
     if (action === 'regenerate') {
       const transfer = await regenerateAssetTransferCode({
+        actorUserId,
         sellerUserId: access.session.user.id,
         transferId: String(body.transferId ?? '').trim(),
       });
@@ -188,6 +189,7 @@ export async function POST(request: NextRequest) {
     }
     if (action === 'cancel') {
       await cancelAssetTransfer({
+        actorUserId,
         sellerUserId: access.session.user.id,
         transferId: String(body.transferId ?? '').trim(),
       });

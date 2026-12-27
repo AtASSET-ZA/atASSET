@@ -256,6 +256,7 @@ import { disposalMetrics, type DisposalRow } from '../../lib/disposal-report';
 import disposedStyles from './disposed.module.css';
 import DisposedHeader from './DisposedHeader';
 import DisposalSuccess, {DisposalReminders, type DisposalFollowUp} from './DisposalSuccess';
+import { confirmSupportTransfer, supportTransferHeaders, type SupportTarget } from '../../lib/support-transfer';
 import SendDisposedAsset, {transferLabel} from './SendDisposedAsset';
 import { DisposalDetailsDialog, DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
 import { disposalAmountLabelWithVat, disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
@@ -5563,6 +5564,7 @@ function extractApiError(payload: unknown, fallback: string): string {
 
 
 export default function AssetRegisterClient({
+  supportTarget,
   transfersBlocked = false,
   disposedMode = false,
   meterBusinessCredits = false,
@@ -5573,6 +5575,7 @@ export default function AssetRegisterClient({
   dealerRegisterBaseHref = '/asset-register',
 }: {
 
+  supportTarget?: SupportTarget;
   transfersBlocked?: boolean;
   disposedMode?: boolean;
   meterBusinessCredits?: boolean;
@@ -12323,6 +12326,8 @@ export default function AssetRegisterClient({
   }
 
   async function handleDeleteAsset(assetId: string, draft: DisposalDraft): Promise<boolean> {
+    const sendingAsset = disposalTransferAvailable(draft.reason) && draft.transferAction === 'claim_code';
+    if (sendingAsset && !confirmSupportTransfer(supportTarget, 'dispose', disposalCandidateAsset?.title || assetId)) return false;
     setBusyDeleteId(assetId);
 
     try {
@@ -12339,10 +12344,16 @@ export default function AssetRegisterClient({
               : undefined,
             transferAction: disposalTransferAvailable(draft.reason) ? draft.transferAction : undefined,
           };
+      const submission = disposalSaveBody(removalDetails, draft.documents);
+      if (sendingAsset && supportTarget) {
+        const headers = new Headers(submission.headers);
+        for (const [key, value] of Object.entries(supportTransferHeaders(supportTarget, 'dispose'))) headers.set(key, value);
+        submission.headers = headers;
+      }
       const response = await ownerFetch(`/api/asset-register?id=${assetId}`, {
         method: 'DELETE',
         credentials: 'include',
-        ...disposalSaveBody(removalDetails, draft.documents),
+        ...submission,
       });
 
       const data = (await response.json()) as AssetRegisterApiResponse & {
@@ -19840,7 +19851,7 @@ export default function AssetRegisterClient({
       {disposalSuccess && <DisposalSuccess item={disposalSuccess}
         onClose={()=>setDisposalSuccess(null)}
         onSend={eventId=>{setDisposalSuccess(null);setSendEvent(eventId);}} />}
-      {sendEvent && <SendDisposedAsset eventId={sendEvent} onClose={()=>setSendEvent('')}
+      {sendEvent && <SendDisposedAsset supportTarget={supportTarget} eventId={sendEvent} onClose={()=>setSendEvent('')}
         onChanged={()=>void handleRefreshAssetRegister(true,true)} />}
       {review && <DisposalReview review={review} onClose={()=>setReview(null)} onSaved={()=>{
         setReview(null);

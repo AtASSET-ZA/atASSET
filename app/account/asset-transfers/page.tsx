@@ -1,3 +1,4 @@
+import { isAdminSupportSession } from '../../../lib/auth-session';
 import { redirect } from 'next/navigation';
 import { getAccountProfile } from '../../../lib/account-profile';
 import { isAssetRegisterAccountType } from '../../../lib/asset-register-account-access';
@@ -11,5 +12,5 @@ export default async function AssetTransfersPage() {
   const { session } = await requireActivePageAccess({allowBusinessWorkspace:true});
   const profile = await getAccountProfile(session.user,{businessToolsFor:session});
   if (!isAssetRegisterAccountType(profile.accountType)) redirect('/account');
-  return <AssetTransfersClient isDealerAccount={profile.accountType === 'dealer'} />;
+  return <AssetTransfersClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined} isDealerAccount={profile.accountType === 'dealer'} />;
 }

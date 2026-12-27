@@ -568,7 +568,7 @@ function renderPastUseMarkup(step, props) {
     React, styles: {}, fuelNext: 'fuel-next', guide: { field() {}, hint() {} }, isSaving: false, step,
     formatFuelSlipDate: recording.formatFuelSlipDate, selectedAsset: { title: 'Massey Ferguson' },
     storage: { name: 'Main Diesel Tank', currentLitres: 7000 }, fuelTypeLabel: 'Diesel',
-    draft: {}, rate: null, treatment: '', editSection: page => React.createElement('button',null,'Edit '+page), ...props,
+    draft: {}, rate: null, edit: undefined, treatment: '', editSection: page => React.createElement('button',null,'Edit '+page), ...props,
   }));
 }
 
@@ -760,7 +760,7 @@ test('tank guidance covers only the visible fields and validates before saving',
 test('past use requires an explicit balance decision and accepts zero meter readings and N/A', () => {
   const source = sliceBetween(storage, 'function parseNumber(', 'export function ManageFuelStorageChoiceModal(') +
     sliceBetween(storage, '  function validateStep(', '  const guide = useFuelGuidance(');
-  const context = { draft: { usageMetric: 'km', operatorName: '', usageReading: '0' }, treatment: '', insufficient: false };
+  const context = { draft: { usageMetric: 'km', operatorName: '', usageReading: '0' }, treatment: '', insufficient: false, currentAfterDeduction: -1 };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
   const fields = step => Object.keys(context.validateStep(step));
   assert.deepEqual(fields('usage'), ['operatorName']);
@@ -1189,4 +1189,26 @@ test('the consumption explanation shows the recorded readings and the correct ra
     assert.match(html,/missing or zero/);
     assert.doesNotMatch(html,/<details open/);
   }
+});
+
+test('fuel use edits preload the original issue and preview only the change to stock', () => {
+  const context = {};
+  const source = sliceBetween(storage, 'function draftFromIssue(', 'export function MissingFuelEntryModal');
+  vm.runInNewContext(ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+  const row = {issueDate:'2026-07-10', litres:60, current:7000, assetFuelPercentBefore:0, assetFuelPercentAfter:100,
+    assetUsageReading:0, assetUsageMetric:'hours', operatorName:'Kuyler', activityText:'Plough', workAreaText:'Main tank',
+    note:'North field', tankBalanceTreatment:'not_yet_reflected'};
+  assert.deepEqual({...context.draftFromIssue(row,{})}, {
+    issueDate:row.issueDate, litres:'60', assetFuelPercentBefore:'0', assetFuelPercentAfter:'100',
+    usageReading:'0', usageMetric:'hours', operatorName:'Kuyler', operatorNotApplicable:false,
+    activityText:'Plough', workAreaText:'Main tank', note:'North field',
+  });
+  const na = context.draftFromIssue({...row, assetUsageReading:null, operatorName:'N/A'}, {});
+  assert.equal(na.operatorNotApplicable,true);
+  assert.equal(na.usageMetric,'none');
+  assert.equal(context.draftFromIssue({...row,assetUsageMetric:'km'},{}).usageMetric,'km');
+  assert.equal(context.editBalance(row,65,row.tankBalanceTreatment),6995);
+  assert.equal(context.editBalance(row,60,row.tankBalanceTreatment),7000);
+  assert.equal(context.editBalance(row,60,'already_reflected'),7060);
+  assert.equal(context.editBalance({...row,anchored:true},65,row.tankBalanceTreatment),7000);
 });

@@ -387,9 +387,32 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   );
 }
 
-export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
+type FuelIssue = Awaited<ReturnType<typeof import('../../lib/fuel-ledger').storageHistory>>[number];
+
+function draftFromIssue(row: FuelIssue, asset: MissingFuelAsset): MissingEntryDraft {
+  const operatorNotApplicable = /^n\/?a$/i.test(row.operatorName.trim());
+  return {
+    issueDate: row.issueDate, litres: String(row.litres),
+    assetFuelPercentBefore: String(row.assetFuelPercentBefore ?? ''),
+    assetFuelPercentAfter: String(row.assetFuelPercentAfter ?? ''),
+    usageMetric: row.assetUsageReading == null ? 'none' : row.assetUsageMetric || defaultMetric(asset),
+    usageReading: String(row.assetUsageReading ?? ''),
+    operatorNotApplicable, operatorName: operatorNotApplicable ? '' : row.operatorName,
+    activityText: row.activityText, workAreaText: row.workAreaText || row.locationText, note: row.note,
+  };
+}
+
+function editBalance(row: FuelIssue, litres: number | null, treatment: TankBalanceTreatment) {
+  if (row.anchored || litres === null) return row.current;
+  const original = ['already_reflected', 'not_sure'].includes(row.tankBalanceTreatment) ? 0 : row.litres;
+  const revised = treatment === 'not_yet_reflected' ? litres : 0;
+  return Math.round((row.current + original - revised) * 1000) / 1000;
+}
+
+export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
   storage: MissingFuelStorage;
   fuelTypeLabel: string;
+  edit?: FuelIssue;
   assetEntryUrl?: string;
   autoReturn?: boolean;
   initialAssetId?: string;
@@ -398,25 +421,25 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
   pinEndpoint?: string;
   purchases?: TankPurchase[];
   assets: MissingFuelAsset[];
-  addedByLabel: string;
+  addedByLabel?: string;
 
   onClose: () => void;
   onExit: () => void;
   onDone?: () => void;
   onLedgerUpdated: (payload: MissingFuelLedgerPayload) => void;
-  onReconcile: () => void;
+  onReconcile?: () => void;
 }) {
   const eligibleAssets = useMemo(
-    () => assets.filter((asset) => asset.canReceiveFuel && (asset.isActive !== false || asset.disposed) && !asset.workUseExcluded),
-    [assets],
+    () => edit ? assets.filter(asset => asset.id === edit.assetId) : assets.filter((asset) => asset.canReceiveFuel && (asset.isActive !== false || asset.disposed) && !asset.workUseExcluded),
+    [assets, edit],
   );
-  const initialAsset = eligibleAssets.find(item => item.id === initialAssetId);
+  const initialAsset = eligibleAssets.find(item => item.id === (edit?.assetId ?? initialAssetId));
   const [step, setStep] = useState<MissingEntryStep>(initialAsset ? 'details' : 'asset');
   const [assetId, setAssetId] = useState(initialAsset?.id || '');
   const [search, setSearch] = useState('');
-  const [draft, setDraft] = useState<MissingEntryDraft>(() => initialAsset ? { ...emptyDraft(), usageMetric: defaultMetric(initialAsset) } : emptyDraft());
+  const [draft, setDraft] = useState<MissingEntryDraft>(() => edit && initialAsset ? draftFromIssue(edit, initialAsset) : initialAsset ? { ...emptyDraft(), usageMetric: defaultMetric(initialAsset) } : emptyDraft());
   const now = useJohannesburgClock();
-  const [treatment, setTreatment] = useState<TankBalanceTreatment>('');
+  const [treatment, setTreatment] = useState<TankBalanceTreatment>(edit ? edit.tankBalanceTreatment || 'not_yet_reflected' : '');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -441,7 +464,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
   }, []);
   const selectedUsageOption = usageOptions.find((option) => option.value === draft.usageMetric) ?? usageOptions[0];
   const litres = parseNumber(draft.litres);
-  const currentAfterDeduction = treatment === 'not_yet_reflected' && litres !== null ? storage.currentLitres - litres : storage.currentLitres;
+  const currentAfterDeduction = edit ? editBalance(edit, litres, treatment) : treatment === 'not_yet_reflected' && litres !== null ? storage.currentLitres - litres : storage.currentLitres;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -535,7 +558,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
     ? tankIssueRate(purchases, storage.id, draft.issueDate, '')
     : null;
 
-  const insufficient = treatment === 'not_yet_reflected' && currentAfterDeduction < 0;
+  const insufficient = currentAfterDeduction < 0 || (edit != null && storage.capacityLitres != null && currentAfterDeduction > storage.capacityLitres);
   function validateStep(page: MissingEntryStep): FuelErrors {
     const errors: FuelErrors = {};
     if (page === 'details') {
@@ -564,7 +587,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
     }
     if (page === 'balance') {
       if (!treatment) errors.treatment = 'Choose how to update the tank balance.';
-      else if (insufficient) errors.treatment = 'Insufficient stock. Choose “I’m not sure” to flag the tank for a balance check.';
+      else if (insufficient) errors.treatment = currentAfterDeduction > 0 ? 'This change would exceed tank capacity.' : 'Insufficient stock. Choose “I’m not sure” to flag the tank for a balance check.';
     }
     return errors;
   }
@@ -582,12 +605,12 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
     if (!guide.validate()) return;
     setUsageMenuOpen(false);
     if (beforeEdit) {
-      if (beforeEdit.litres !== draft.litres) setTreatment('');
+      if (!edit && beforeEdit.litres !== draft.litres) setTreatment('');
       setBeforeEdit(null);
       setStep('review');
       return;
     }
-    if (step !== 'review') setTreatment('');
+    if (!edit && step !== 'review') setTreatment('');
     setStep(issueSteps[stepIndex + 1]);
   }
 
@@ -621,6 +644,23 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
         tankBalanceTreatment: treatment,
         idempotencyKey,
       };
+      if (edit) {
+        const body = new FormData();
+        body.set('movement', JSON.stringify({
+          action: 'edit', id: edit.id, revision: edit.revision, tankRevision: edit.tankRevision,
+          current: edit.current, date: payload.issueDate, litres, total: edit.totalAmount,
+          prior: payload.assetFuelPercentBefore, level: payload.assetFuelPercentAfter,
+          metric: payload.usageMetric, reading: payload.usageReading, operator: payload.operatorName,
+          activity: payload.activityText, place: payload.workAreaText, note: payload.note,
+          treatment,
+        }));
+        const response = await fetch('/api/fuel/storage/' + encodeURIComponent(storage.id) + '/movements', { method: 'POST', body });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Could not update fuel use.');
+        onLedgerUpdated(result);
+        onDone();
+        return;
+      }
       const response = await fetch(assetEntryUrl ? assetEntryUrl + '&action=save' : pinEndpoint ? pinEndpoint + '?action=missing-entry' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/missing-entry`, {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...scanHeaders }, body: JSON.stringify(payload),
       });
@@ -657,12 +697,17 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
 
   const metric = selectedAsset?.usageMetric;
   const missingReading = draft.usageMetric === 'none';
+  if (edit && !selectedAsset) return <RecordingWizard id="missing-fuel" title="Edit fuel use" step="details"
+    subtitle={storage.name} progress={null} busy={false} onClose={onExit}
+    actions={<button type="button" className={styles.secondaryButton} onClick={onClose}>Back</button>}>
+    <p role="alert">The original asset is unavailable. Refresh the history and try again.</p>
+  </RecordingWizard>;
   if (!saved && step !== 'asset') {
     return (
       <RecordingWizard
         formRef={wizardRef}
         id="missing-fuel"
-        title={step === 'review' ? 'Review fuel use' : 'Record fuel use'}
+        title={step === 'review' ? 'Review fuel use' : edit ? 'Edit fuel use' : 'Record fuel use'}
         step={step}
         progress={<RecordingProgress index={stepIndex - 1} count={issueSteps.length - 1} />}
         question={step === 'review' ? undefined : step === 'usage' && metric === 'none' ? 'Who filled up?' : issueQuestions[step]}
@@ -680,7 +725,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
           }}>{beforeEdit ? 'Cancel edit' : 'Back'}</button>
           {step === 'balance' ? (
             <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={() => void saveEntry()}
-              disabled={isSaving || insufficient}>{isSaving ? 'Saving...' : 'Save entry'}</button>
+              disabled={isSaving || insufficient}>{isSaving ? 'Saving...' : edit ? 'Save changes' : 'Save entry'}</button>
           ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={advance}>{beforeEdit ? 'Return to review' : 'Next'}</button>}
         </>}
       >
@@ -707,7 +752,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
               </label>
             </div>
             <p className={styles.pastHint} role="status">{formatLitres(storage.currentLitres)} available
-              {litres !== null && litres > storage.currentLitres && ' · Not enough to deduct now. Check the litres or confirm whether this was already deducted.'}</p>
+              {!edit && litres !== null && litres > storage.currentLitres && ' · Not enough to deduct now. Check the litres or confirm whether this was already deducted.'}</p>
           </section>
         ) : null}
         {step === 'levels' && <section className={styles.invoiceFormCard}>
@@ -813,7 +858,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
             <div className={styles.slipPurchase}>
               <div><strong>{storage.name}</strong><span>{formatFuelSlipDate(draft.issueDate)}</span></div>
               <div><strong>{formatLitres(litres)} {fuelTypeLabel}</strong>
-                <span>{litres != null && litres <= storage.currentLitres ? formatLitres(storage.currentLitres - litres) + ' if deducted' : 'Insufficient stock to deduct'}</span></div>
+                <span>{edit ? (insufficient ? 'Check tank balance' : formatLitres(currentAfterDeduction) + ' after edit') : litres != null && litres <= storage.currentLitres ? formatLitres(storage.currentLitres - litres) + ' if deducted' : 'Insufficient stock to deduct'}</span></div>
               <strong>{formatLitres(storage.currentLitres)} available</strong>
               {editSection('details','date and litres')}
             </div>
@@ -824,7 +869,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
                   !draft.operatorNotApplicable && draft.operatorName].filter(Boolean).join(' · ') || 'N/A'}</dd></div>
               <div><dt>Activity {editSection('activity','activity')}</dt><dd>{draft.activityText}</dd></div>
               <div><dt>Location {editSection('context','location and notes')}</dt><dd>{draft.workAreaText}{draft.note && <small>Notes · {draft.note}</small>}</dd></div>
-              {rate !== null && litres !== null && <div><dt>Estimated cost · last recorded purchase</dt><dd>{formatCurrency(rate * litres)} ({formatCurrency(rate)}/L)</dd></div>}
+              {edit?.totalAmount != null ? <div><dt>Recorded fuel value</dt><dd>{formatCurrency(edit.totalAmount)}</dd></div> : rate !== null && litres !== null && <div><dt>Estimated cost · last recorded purchase</dt><dd>{formatCurrency(rate * litres)} ({formatCurrency(rate)}/L)</dd></div>}
             </dl>
           </>
         ) : null}
@@ -843,7 +888,9 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
                 <span aria-hidden="true">⟶</span>
                 <div>New balance<strong>{!treatment || insufficient ? '—' : formatLitres(currentAfterDeduction)}</strong></div>
               </div>
-              {treatment === 'not_sure' && <p>The tank balance will stay unchanged and be flagged for a balance check.</p>}
+              {edit?.anchored && <p>A later tank reading fixes the current balance.</p>}
+              {edit && !edit.anchored && <p>This replaces the original {formatLitres(edit.litres)} entry.</p>}
+              {treatment === 'not_sure' && !edit && <p>The tank balance will stay unchanged and be flagged for a balance check.</p>}
             </div>
           </section>
         )}

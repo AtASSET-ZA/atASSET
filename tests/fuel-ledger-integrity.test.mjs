@@ -629,6 +629,20 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     await change(edit);
     assert.equal(await balance(),720);
     await assert.rejects(change(edit),/changed/);
+    const revise = async treatment => {
+      const latest = (await history()).find(e => e.id === used.id);
+      await change({...edit, revision:latest.revision, tankRevision:latest.tankRevision, treatment});
+      assert.equal((await history()).filter(e => e.id === used.id).length, 1);
+    };
+    await revise('not_yet_reflected');
+    assert.equal(await balance(),720);
+    await revise('already_reflected');
+    assert.equal(await balance(),800);
+    await revise('not_sure');
+    assert.equal(await balance(),800);
+    await revise('not_yet_reflected');
+    assert.equal(await balance(),720);
+    assert.equal((await api.getFuelLateEntryEvidence('owner',used.id)).fileName,'test.pdf');
     assert.equal(Number((await db.query('select fuel_litres from asset_scan_events where fuel_storage_event_id=$1',[used.id])).rows[0].fuel_litres),80);
     await api.reconcileFuelStorageBalance({userId:'owner',storageId:tank,currentLitres:650,measurementDate:'2020-02-04',measurementTime:'12:00',idempotencyKey:'dip-history'});
     assert.equal((await api.storageHistory("owner",null)).find(e=>e.storageId===second).anchored,false);

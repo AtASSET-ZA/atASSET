@@ -6605,9 +6605,23 @@ export async function changeStorageMovement(userId:string, tankId:string, input:
       const impacts = effect.storage_level_before_litres != null && effect.storage_level_after_litres != null;
       if (!impacts && !(issue && ['already_reflected','not_sure'].includes(old.tank_balance_treatment)))
         throw Error('This older movement needs a physical balance check.');
-      const before = Number(effect.storage_level_before_litres);
-      const next = remove ? before : measured ? check(litres) : impacts ? check(roundLitres(before + (issue ? -litres : litres))) : before;
-      let delta = impacts ? roundLitres(next - Number(effect.storage_level_after_litres)) : 0;
+      const previousTreatment = old.tank_balance_treatment || 'not_yet_reflected';
+      const treatment = issue && !remove && input.treatment != null
+        ? normalizeFuelTankBalanceTreatment(input.treatment) : previousTreatment;
+      const changingTreatment = treatment !== previousTreatment;
+      const deduct = treatment === 'not_yet_reflected';
+      // A previously unposted issue has no levels. Recover the book balance at its
+      // original posting position so the same replay and physical anchors apply.
+      let before = Number(effect.storage_level_before_litres);
+      if (changingTreatment && deduct && !impacts) {
+        const following = await client.query(`select storage_level_before_litres from fuel_storage_events
+          where user_id=$1 and storage_id::text=$2 and storage_level_before_litres is not null
+          and (entry_added_at,id) > (select entry_added_at,id from fuel_storage_events where id=$3)
+          order by entry_added_at,id limit 1 for update`, params);
+        before = Number(following.rows[0]?.storage_level_before_litres ?? current);
+      }
+      const next = remove || (issue && !deduct) ? before : measured ? check(litres) : impacts || changingTreatment ? check(roundLitres(before + (issue ? -litres : litres))) : before;
+      let delta = roundLitres(next - (impacts ? Number(effect.storage_level_after_litres) : before));
       if (delta) {
         const later = await client.query(`select * from fuel_storage_events where user_id=$1 and storage_id::text=$2
           and (entry_added_at,id) > (select entry_added_at,id from fuel_storage_events where id=$3)
@@ -6668,7 +6682,22 @@ export async function changeStorageMovement(userId:string, tankId:string, input:
           operator_name=case when $6 then $7 else operator_name end,
           total_amount=case when $6 or event_type='asset_issue' then $8 else total_amount end where id=$1`,
           [id,measured && old.event_type==='adjustment' ? roundLitres(Math.abs(next-before)) : litres,note,day,at,delivery,supplier,total]);
-        if (impacts) await client.query('update fuel_storage_events set storage_level_after_litres=$2, litres=case when $3 then $4 else litres end where id=$1',
+        if (changingTreatment) {
+          await client.query(`update fuel_storage_events set tank_balance_treatment=$2,
+            storage_level_before_litres=$3, storage_level_after_litres=$4, linked_adjustment_event_id=null
+            where id=$1`, [id, treatment, deduct ? before : null, deduct ? next : null]);
+          if (linked) await client.query('delete from fuel_storage_events where id=$1 and user_id=$2',[linked.id,userId]);
+          if (treatment === 'not_sure') {
+            await client.query(`update fuel_storage_units set balance_verification_status='needs_check',
+              balance_check_reason='Check the tank balance after editing fuel use.',
+              balance_check_source_event_id=$3, balance_check_marked_at=now()
+              where user_id=$1 and id::text=$2 and balance_verification_status is distinct from 'needs_check'`, params);
+          } else if (previousTreatment === 'not_sure') {
+            await client.query(`update fuel_storage_units set balance_check_source_event_id=null,
+              balance_check_reason='Confirm the physical balance after correcting a flagged entry.'
+              where user_id=$1 and id::text=$2 and balance_check_source_event_id::text=$3`, params);
+          }
+        } else if (impacts) await client.query('update fuel_storage_events set storage_level_after_litres=$2, litres=case when $3 then $4 else litres end where id=$1',
           [effect.id,next,!!linked,litres]);
       }
     }

@@ -1,6 +1,6 @@
 'use client';
 
-import AtAssetSelect from '../../components/AdminSelect';
+import {MissingFuelEntryModal, type MissingFuelAsset} from './missing-fuel-entry-modal';
 import {useEffect, useMemo, useState, type ComponentProps, type ReactNode} from 'react';
 import FilterFlow, {FilterQuestion} from '../../components/FilterFlow';
 import {useLeadDialog} from '../../components/leads/useLeadDialog';
@@ -23,7 +23,6 @@ type Row = Awaited<ReturnType<typeof storageHistory>>[number];
 type Props = {
   tank: {id:string; name:string; currentLitres:number; capacityLitres:number|null; fuelType:string};
   row?:Row; remove?:boolean; preview?:boolean;
-  metric:(id:string)=>string;
 
   back:()=>void; close:()=>void; refresh:()=>void;
 };
@@ -32,23 +31,19 @@ const litres = (value:number) => value.toLocaleString('en-ZA',{maximumFractionDi
 const today = () => new Date(Date.now()+7200000).toISOString().slice(0,10);
 const editable = (row:Row) => row.eventType !== 'opening_balance' && !row.fuelSlipId && row.sourceType !== 'fuel_slip';
 
-function draftFor(row?:Row, metric='none') {
+function draftFor(row?:Row) {
   const measured = row && ['dip','adjustment'].includes(row.eventType);
   return {date:row?.issueDate || today(),litres:String((measured ? row.storageLevelAfter : row?.litres) ?? ''),
-    supplier:row?.operatorName || '', total:String(row?.totalAmount ?? ''), note:row?.note || '',
-    operator:row?.operatorName || '',place:row?.workAreaText || '',activity:row?.activityText || '',
-    level:String(row?.assetFuelPercentAfter ?? ''),prior:String(row?.assetFuelPercentBefore ?? ''),
-    metric:row?.assetUsageMetric && row.assetUsageMetric !== 'none' ? row.assetUsageMetric : metric === 'both' ? 'km' : metric,
-    reading:String(row?.assetUsageReading ?? '')};
+    supplier:row?.operatorName || '', total:String(row?.totalAmount ?? ''), note:row?.note || ''};
 }
 
 const show=(name:string,value:ReactNode)=><div><dt>{name}</dt><dd>{value}</dd></div>;
 
-export default function StorageMovements({tank,row,remove=false,preview=false,back,close,refresh,metric}:Props) {
+export default function StorageMovements({tank,row,remove=false,preview=false,back,close,refresh}:Props) {
   const url = '/api/fuel/storage/' + encodeURIComponent(tank.id) + '/movements';
   const delivery=!row;
   const [stage,go] = useState<'preview'|'form'|'review'>(preview ? 'preview' : 'form');
-  const [draft,set] = useState(()=>draftFor(row,row ? metric(row.assetId) : 'none'));
+  const [draft,set] = useState(()=>draftFor(row));
   const [busy,saving] = useState(false);
   const [message,error] = useState('');
   const [key] = useState(()=>crypto.randomUUID());
@@ -74,9 +69,8 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
     if (k==='date') return <label><span>{label}</span><DateInput aria-label={label} autoSlashes value={draft.date} max={today()}
       onValueChange={date=>{error('');set({...draft,date});}}/></label>;
     return <label><span>{label}</span><input type={type} value={draft[k]} required={required}
-      autoFocus={k==='reading' && row?.assetUsageReading==null} max={type==='date'?today():k==='level'||k==='prior'?100:undefined}
       min={type==='number'? k==='litres'&&!measured?0.001:k==='total'?0.01:0 :undefined}
-      step={type==='number'? k==='litres'?0.001:k==='level'||k==='prior'?1:0.01:undefined}
+      step={type==='number'? k==='litres'?0.001:0.01:undefined}
       onChange={e=>{error('');set({...draft,[k]:e.target.value});}}/></label>;
   }
   async function submit(deliveryData?:Delivery, proof?:File) {
@@ -84,13 +78,12 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
     if (!remove && stage==='preview') { go('form'); return; }
     if (!delivery && !remove && stage==='form') {
       if (!draft.date || draft.date>today()) return error('Choose today or an earlier date.');
-      if (issue && Number(draft.level)<Number(draft.prior)) return error('Check the fuel levels before and after filling.');
       error('');go('review');return;
     }
     saving(true);error('');
     try {
       const data=new FormData();
-      data.set('movement',JSON.stringify({...draft,...deliveryData,metric:draft.reading ? draft.metric : 'none',
+      data.set('movement',JSON.stringify({...draft,...deliveryData,
         action:remove?'delete':delivery?'delivery':'edit',id:row?.id,revision:row?.revision,tankRevision:row?.tankRevision,key,current}));
       if (proof) data.set('proof',proof);
       const response=await fetch(url,{method:'POST',body:data});
@@ -131,22 +124,13 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
           <button className={styles.slipEditSection} type="button" disabled={busy} onClick={()=>go('form')}>Edit</button>
         </div>
         <dl className={styles.slipReviewGrid}>
-          {issue && show('Asset',row.assetTitle)}{issue && show('Reading',draft.reading?draft.reading+' '+draft.metric:'N/A')}
-          {issue && show('Fuel levels',draft.prior+'% → '+draft.level+'%')}
-          {issue && show('Operator',draft.operator)}{issue && show('Activity',draft.activity)}{issue && show('Location',draft.place)}
           {!issue && draft.supplier && show(measured?'Recorded by':'Supplier',draft.supplier)}
           {draft.total && volume>0 && show('Price per litre','R'+(Number(draft.total)/volume).toFixed(2))}
           {draft.note && show('Notes',draft.note)}
         </dl>
       </> : <div className={view.fields}>
         {field('date','Date','date',true)}{field('litres',measured?'Measured level (L)':'Litres','number',true)}
-        {issue ? <>
-          {field('operator','Operator','text',true)}{field('activity','Activity','text',true)}{field('place','Location','text',true)}
-          {field('total','Fuel value for consumption (R) · optional','number')}
-          {field('prior','Before (%)','number',true)}{field('level','After (%)','number',true)}
-          {metric(row.assetId)==='both' && <label>Unit<AtAssetSelect value={draft.metric} onChange={e=>set({...draft,metric:e.target.value})}><option value="km">km</option><option value="hours">hours</option></AtAssetSelect></label>}
-          {draft.metric!=='none' && field('reading','Reading ('+draft.metric+') · optional','number')}
-        </> : !measured && <>{field('supplier','Supplier (optional)')}{field('total','Total cost (R) · optional','number')}</>}
+        {!measured && <>{field('supplier','Supplier (optional)')}{field('total','Total cost (R) · optional','number')}</>}
         {field('note','Notes (optional)')}
       </div>}
       <p className={styles.pastHint} role="status">{invalid?'Check litres against available stock and capacity.':'Tank balance · '+litres(current)+' → '+litres(after)}
@@ -154,11 +138,13 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
   </RecordingWizard>;
 }
 
-type HistoryProps = Pick<Props,'metric'|'refresh'> & {
+type HistoryProps = Pick<Props,'refresh'> & {
   tank:Props['tank'];
   fuelType:string;
   focusId:string;
   assets: Array<{id:string; title:string; meta?:string; serialNumber?:string; selectedMethod?:string}>;
+  issueAssets: MissingFuelAsset[];
+  purchases?: ComponentProps<typeof MissingFuelEntryModal>['purchases'];
   months: Array<{value:string; label:string}>;
   icons:{search:ReactNode;filter:ReactNode;manage:ReactNode;file:ReactNode;expand:ReactNode;activity:ReactNode};
   insights:(row:Row, correct:(id:string)=>void)=>ReactNode;
@@ -187,7 +173,7 @@ function entrySource(item:Row) {
   return item.sourceLabel;
 }
 
-export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refresh,assets,months}:HistoryProps) {
+export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,assets,months,issueAssets,purchases}:HistoryProps) {
   const [rows,setRows]=useState<Row[]>([]);
   const [attempt,retry]=useState(0);
   const [loading,setLoading]=useState(true);
@@ -349,7 +335,12 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
       close={()=>stage(undefined)} apply={value=>{apply(value);setPage(1);stage(undefined);}} />}
     {manage && <MovementMenu row={manage} close={()=>setManage(undefined)}
       open={remove=>{setEdit({row:manage,remove,preview:!remove});setManage(undefined);}} />}
-    {edit && <StorageMovements {...edit} tank={tank} metric={metric} back={()=>setEdit(undefined)}
+    {edit && !edit.remove && edit.row.eventType === 'asset_issue' ?
+      <MissingFuelEntryModal key={edit.row.id} edit={edit.row} assets={issueAssets} purchases={purchases}
+        storage={{...tank,currentLitres:edit.row.current}} fuelTypeLabel={fuelType}
+        onClose={()=>setEdit(undefined)} onExit={()=>setEdit(undefined)}
+        onLedgerUpdated={()=>{setManage(undefined);retry(n=>n+1);refresh();}}/>
+      : edit && <StorageMovements {...edit} tank={tank} back={()=>setEdit(undefined)}
       close={()=>setEdit(undefined)} refresh={()=>{setManage(undefined);retry(n=>n+1);refresh();}}/>}
   </section>;
 }

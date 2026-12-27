@@ -25,7 +25,7 @@ type Props = {
 };
 type Step = 'details' | 'attachment' | 'confirm';
 type Cost = 'pricePerLitre' | 'totalAmount';
-const litres = (n:number) => n.toLocaleString('en-ZA',{maximumFractionDigits:3})+' L';
+const litres = (n:number) => n.toLocaleString('en-US',{maximumFractionDigits:3}).replace(/,/g,'\u00a0').replace('.',',')+' L';
 const rand = (n:string, precision=2) => 'R'+Number(n).toLocaleString('en-US',{
   minimumFractionDigits:2, maximumFractionDigits:precision,
 }).replace(/,/g,'\u00a0').replace('.',',');
@@ -96,7 +96,7 @@ export default function DeliveryWizard({tank,today,busy,message,close,back,save}
     return <label className={styles.invoiceCurrencyField}>
       <span className={styles.fuelEntryLabel}>{label} (optional)</span>
       <div className={className}><span aria-hidden="true">R</span>
-        <input {...control} type="text" inputMode="decimal" placeholder="0.00" value={source===field?amount:computed}
+        <input {...control} type="text" inputMode="decimal" placeholder="0.00" value={source===field ? amount : computed ? rand(computed,field==='pricePerLitre'?4:2).slice(1) : ''}
           onChange={e=>setDraft({...draft,source:field,amount:e.target.value})}/>
       </div>{guide.hint(field)}
     </label>;

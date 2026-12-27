@@ -1076,3 +1076,11 @@
 .footerDangerAction {
   composes: appRedActionStrong from global;
 }
+
+.transferLauncher .transferGrid {grid-template-columns:repeat(3,minmax(0,1fr))}
+.transferGrid > button {padding:1rem;gap:.75rem}
+.transferGrid > button strong {font-size:clamp(1.15rem,calc(var(--website-design-vw, 1vw) * 1.75),1.6rem);line-height:1.2}
+@media(max-width:900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .transferLauncher .transferGrid {grid-template-columns:1fr}
+  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button {min-height:6rem}
+}

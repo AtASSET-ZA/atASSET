@@ -9,6 +9,7 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
   const pg = new PGlite();
   const register = randomUUID();
   const {disposalRegisterSummaries, disposedRegisterOptions, listDisposedRegister, transferredDisposals, countDisposedRegisterEntries} = load('lib/disposed-register.ts', {
+    './asset-transfers': {ensureAssetTransferSchema:async()=>{}},
     './asset-registers': {listAssetRegisters:async owner=>(await pg.query('SELECT id FROM asset_registers WHERE user_id=$1 ORDER BY is_primary DESC',[owner])).rows},
     './db': {getDb: () => pg}, './asset-lifecycle': {ensureAssetLifecycleSchema: async () => {}},
     './asset-register-db': {getAssetRegisterItemsByRefs: async refs => refs.map(({userId, assetId}) => {
@@ -18,7 +19,8 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
   });
   try {
     await pg.exec(`CREATE TABLE asset_register_items(id uuid PRIMARY KEY,user_id text,register_id uuid,lifecycle_state text);
-      CREATE TABLE asset_lifecycle_events(id uuid,asset_register_item_id uuid,owner_user_id text,register_id uuid,event_type text,
+      CREATE TABLE asset_transfer_offers(id uuid,seller_user_id text,status text,expires_at timestamptz);
+      CREATE TABLE asset_lifecycle_events(id uuid,transfer_offer_id uuid,asset_register_item_id uuid,owner_user_id text,register_id uuid,event_type text,
         reason text,effective_date date,created_at timestamptz,transfer_status text,asset_snapshot_json jsonb,amount_ex_vat numeric,
         disposal_group_name text,disposal_group_details jsonb,aim4price_outcome_influence text,aim4price_sale_influence text,note text,source_document_reference text);`);
     const client = randomUUID();
@@ -360,4 +362,63 @@ test('disposed groups preserve the wizard choices on held assets and seller rece
     assert.deepEqual((await query('SELECT user_id,lifecycle_state FROM asset_register_items WHERE id=$1',[receipt])).rows,
       [{user_id:'buyer',lifecycle_state:'active'}]);
   } finally { await pg.close(); }
+});
+
+test('send later reuses the sale, respects ownership and rejects stale, duplicate or claimed transfers', async () => {
+  const pg = new PGlite();
+  const asset = randomUUID(), event = randomUUID();
+  const query = pg.query.bind(pg);
+  const db = {query,connect:async()=>({query,release(){}})};
+  const overrides = {
+    './db':{getDb:()=>db}, './asset-lifecycle':{ensureAssetLifecycleSchema:async()=>{}},
+    './asset-registers':{ensureAssetRegisterTables:async()=>{}}, './partner-access':{ensurePartnerAccessTables:async()=>{}},
+    './database-schema-readiness':{isDatabaseSchemaReady:async()=>true},
+    './asset-register-db':{getAssetRegisterItemById:async()=>({id:asset,title:'QA',serialNumber:'TEST01',documents:[],photos:[]})},
+    './asset-register-uploads':{listInternalAssetRegisterUploadIds:()=>[]},
+    './disposal-history':{}, './asset-usage':{}, './marketplace-withdrawal':{}, './account-profile':{}, './asset-register-account-access':{},
+  };
+  const transfers = load('lib/asset-transfers.ts',overrides);
+  const {transferChoices} = load('lib/disposed-register.ts',{...overrides,'./asset-transfers':transfers});
+  try {
+    await pg.exec(`
+      CREATE TABLE asset_register_items(id uuid PRIMARY KEY,user_id text,register_id uuid,lifecycle_state text,updated_at timestamptz);
+      CREATE TABLE asset_registers(id uuid,user_id text,business_name text);
+      CREATE TABLE asset_lifecycle_events(id uuid PRIMARY KEY,owner_user_id text,asset_register_item_id uuid,event_type text,
+        reason text,created_at timestamptz DEFAULT now(),effective_date date,transfer_status text,transfer_offer_id uuid,
+        asset_snapshot_json jsonb,aim4price_outcome_influence text,aim4price_sale_influence text,original_owner_user_id text,amount_ex_vat numeric);
+      CREATE TABLE asset_transfer_offers(id uuid PRIMARY KEY, asset_register_item_id uuid, seller_user_id text, asset_title text,
+        asset_identifier text,asset_identifier_label text,asset_identifier_normalized text,code_hash text,code_hint text,
+        transfer_reason text,recipient_account_type text,transferable_upload_ids jsonb,status text,expires_at timestamptz,
+        created_at timestamptz,updated_at timestamptz,sale_event_id uuid,cancelled_at timestamptz);
+      CREATE TABLE access_audit_events(owner_user_id text,actor_user_id text,event_type text,entity_type text,entity_id uuid,metadata_json jsonb,created_at timestamptz);`);
+    await query("INSERT INTO asset_register_items VALUES($1,'seller',NULL,'disposed')",[asset]);
+    await query(`INSERT INTO asset_lifecycle_events(id,owner_user_id,asset_register_item_id,event_type,reason,effective_date,amount_ex_vat,asset_snapshot_json)
+      VALUES($1,'seller',$2,'disposed','sold','2026-01-01',123,'{"title":"QA"}')`,[event,asset]);
+    const choices = (id=null)=>transferChoices('seller',id);
+    const [sale] = await choices();
+    assert.equal(sale.title,'QA');
+    assert.deepEqual(await transferChoices('other',event),[]);
+    const send = (version,owner='seller')=>transfers.sendDisposedAsset(owner,event,version);
+    await assert.rejects(send(sale.version,'other'),/STALE_DISPOSAL/);
+    await assert.rejects(send('0'),/STALE_DISPOSAL/);
+    const first = await send(sale.version);
+    assert.equal(first.recipientAccountType,'owner_or_dealer');
+    assert.deepEqual(await choices(),[]);
+    const [pending] = await choices(event);
+    assert.equal(pending.offerId,first.id);
+    await assert.rejects(send(pending.version),/STALE_DISPOSAL/);
+    await query("UPDATE asset_transfer_offers SET expires_at=now()-interval '1 day'");
+    assert.equal((await choices())[0].offerId,first.id);
+    await transfers.cancelAssetTransfer({sellerUserId:'seller',transferId:first.id});
+    const [cancelled] = await choices();
+    const next = await send(cancelled.version);
+    assert.notEqual(next.id,first.id);
+    const events = await query('SELECT amount_ex_vat::int AS amount,transfer_offer_id AS offer FROM asset_lifecycle_events');
+    assert.deepEqual(events.rows,[{amount:123,offer:next.id}]);
+    for (const change of ["transfer_status='claimed'","transfer_status=NULL, reason='stolen'","reason='sold',event_type='disposal_reversed'"]) {
+      const updated = await query('UPDATE asset_lifecycle_events SET '+change+' RETURNING xmin::text AS version');
+      assert.deepEqual(await choices(event),[]);
+      await assert.rejects(send(updated.rows[0].version),/STALE_DISPOSAL/);
+    }
+  } finally {await pg.close();}
 });

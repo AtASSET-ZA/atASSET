@@ -1,3 +1,4 @@
+import { isAdminSupportSession } from '../../lib/auth-session';
 import { getAccountProfile } from '../../lib/account-profile';
 import { getAnyServerSession } from '../../lib/auth-session';
 import { getManagedTeamActor } from '../../lib/team-login';
@@ -44,7 +45,7 @@ export default async function AssetRegisterPage({
       return (
         <OverviewActions>
           <AnnualReviewNotice />
-          <AssetRegisterClient
+          <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)}
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
             dealerRegisterMode="dealer"
             registerManagementHref="/asset-registers"
@@ -59,7 +60,7 @@ export default async function AssetRegisterPage({
       return (
         <OverviewActions>
           <AnnualReviewNotice />
-          <AssetRegisterClient
+          <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)}
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
             dealerRegisterMode="client"
             registerManagementHref="/asset-registers"
@@ -79,7 +80,7 @@ export default async function AssetRegisterPage({
       return (
         <OverviewActions>
           <AnnualReviewNotice />
-          <AssetRegisterClient
+          <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)}
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
             dealerRegisterMode={dealerRegisterMode}
             registerManagementHref="/asset-registers"
@@ -100,7 +101,7 @@ export default async function AssetRegisterPage({
 
   return (
     <OverviewActions>
-      <AssetRegisterClient />
+      <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)} />
       <ValuationSavedNotice assetId={searchParams?.convertedAssetId} />
       <AssetRegisterOverview />
     </OverviewActions>

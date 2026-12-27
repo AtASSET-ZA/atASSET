@@ -8,19 +8,26 @@ import AssetActionIcon from '../../components/asset-register/AssetActionIcon';
 import RegisterActionButton from '../../components/asset-register/RegisterActionButton';
 import type { DisposalSummary } from '../../lib/disposal-summary';
 import {disposalDate,disposalShowsAmount,disposalValue,outcomeLabel} from '../../lib/disposal-summary';
+import {transferLabel} from './SendDisposedAsset';
 import styles from './disposed.module.css';
 import register from './page.module.css';
 
 export type DisposalAction = 'edit'|'restore'|'delete'|'share';
-export function DisposalTiles({onSelect,onCost}:{onCost:()=>void;onSelect:(action:'edit'|'restore'|'delete')=>void}) {
+export function DisposalTiles({onSelect,onSend,disposal,blocked}:{blocked:boolean;disposal?:DisposalSummary|null;onSend:()=>void;onSelect:(action:'edit'|'restore'|'delete')=>void}) {
+  const status = disposal && transferLabel(disposal);
+  const eligible = disposal && ['sold','traded_in'].includes(disposal.reason) && disposal.transferStatus!=='claimed';
   const actionClass = register.optionActionButton+' '+register.ownerCommandAction;
   return <>
     <RegisterActionButton type="button" data-manage-action="edit" className={actionClass+' '+styles.highlight} onClick={()=>onSelect('edit')}>
       <AssetActionIcon action="reports" className={register.buttonIcon}/><span><strong>Disposal details</strong><small>Review the outcome.</small></span>
     </RegisterActionButton>
-    <RegisterActionButton type="button" data-manage-action="lifetime" className={actionClass} onClick={onCost}>
-      <AssetActionIcon action="addCosts" className={register.buttonIcon}/>
-      <span><strong>Lifetime cost</strong><small>Costs, proceeds and saved details.</small></span>
+    <RegisterActionButton type="button" data-manage-action="send" className={actionClass+' '+styles.sendTile}
+      disabled={blocked || !eligible} onClick={onSend}>
+      <svg className={register.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
+      </svg>
+      <span><strong>{status==='Code expired' ? 'Send again' : disposal?.pendingTransfer ? 'Manage transfer' : 'Send asset'}</strong>
+      <small>{blocked ? 'Sign in directly to send.' : !eligible ? 'Sales and trade-ins only.' : status || (disposal?.reason==='traded_in' ? 'Send to a dealer or supplier.' : 'Send to the buyer.')}</small></span>
     </RegisterActionButton>
     <RegisterActionButton type="button" data-manage-action="restore" className={actionClass} onClick={()=>onSelect('restore')}>
       <AssetActionIcon action="history" className={register.buttonIcon}/><span><strong>Restore asset</strong><small>Restore to register.</small></span>
@@ -72,6 +79,7 @@ export function DisposalDetailsDialog({title, disposal, onClose, onEdit}: Dispos
           <dt>Disposal method</dt>
           <dd className={styles.success}>{outcomeLabel(disposal.reason)}</dd>
         </div>
+        {transferLabel(disposal) && <div><dt>Transfer status</dt><dd>{transferLabel(disposal)}</dd></div>}
         {disposalShowsAmount(disposal) && <div>
           <dt>Amount</dt>
           <dd>{disposalValue(disposal)} excl. VAT</dd>

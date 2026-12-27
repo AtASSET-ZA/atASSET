@@ -1,4 +1,5 @@
 'use client';
+import { transferInstructions } from '../../../../lib/transfer-instructions';
 import { amountForOutcome, disposalDateError, disposalToday, removalError } from '../../../../lib/disposal-rules';
 import AssetPhotoNotice from '../../../../components/asset-register/AssetPhotoNotice';
 import { maintenanceUnit } from '../../../../lib/maintenance-units';
@@ -905,9 +906,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
       `atASSET asset transfer: ${transferReceipt.assetTitle}`,
       `${transferReceipt.assetIdentifierLabel}: ${transferReceipt.assetIdentifier}`,
       `Transfer code: ${transferReceipt.transferCode}`,
-      transferReceipt.transferReason === 'traded_in'
-        ? 'Open Dealer or Supplier → Asset Register → Claim asset in atASSET.'
-        : 'Open Account → Asset transfers in atASSET and choose Claim an asset.',
+      transferInstructions(transferReceipt.transferReason),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(message);
@@ -1646,7 +1645,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
           </div>
           <div className={styles.transferExplainer}>
             <strong>{transferReceipt.transferReason === 'traded_in' ? 'Dealer or Supplier instructions' : 'Buyer instructions'}</strong>
-            <p>{transferReceipt.transferReason === 'traded_in' ? 'Sign in to the atASSET Dealer or Supplier App, open Asset Register → Claim asset, and enter the identifier with this code.' : 'Sign in to atASSET, open Account → Asset transfers, and enter the identifier with this code.'}</p>
+            <p>{transferInstructions(transferReceipt.transferReason)}</p>
           </div>
           <div className={styles.transferReceiptActions}>
             <button type="button" className={styles.secondaryButton} onClick={() => void copyTransferDetails()}>Copy details</button>

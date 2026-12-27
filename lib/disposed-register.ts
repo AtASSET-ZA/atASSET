@@ -1,3 +1,4 @@
+import { ensureAssetTransferSchema } from './asset-transfers';
 import type {SellerReceipt} from './disposed-receipt';
 import { getDb } from './db';
 import { ensureAssetLifecycleSchema } from './asset-lifecycle';
@@ -5,7 +6,8 @@ import { getAssetRegisterItemsByRefs } from './asset-register-db';
 import type { DisposalSummary } from './disposal-summary';
 
 const summaryColumns = `e.id AS "eventId", e.disposal_group_name AS "groupName", e.disposal_group_details AS "groupDetails", e.xmin::text AS version, coalesce(e.aim4price_outcome_influence,e.aim4price_sale_influence) AS influence,
-  e.transfer_status AS "transferStatus", e.reason, e.effective_date::text AS day,
+  (SELECT expires_at::text FROM asset_transfer_offers WHERE id=e.transfer_offer_id AND seller_user_id=e.owner_user_id
+    AND status='pending') AS "transferExpiry", e.transfer_status AS "transferStatus", e.reason, e.effective_date::text AS day,
   e.asset_snapshot_json->'value' AS "savedValue", e.asset_snapshot_json->'meter' AS "savedUsage",
   e.asset_snapshot_json->'idealValueExVat' AS "idealValueExVat",
   coalesce(e.asset_snapshot_json->>'family',e.asset_snapshot_json->>'kind') AS "snapshotType",
@@ -49,6 +51,7 @@ export async function countDisposedRegisterEntries(owner: string): Promise<numbe
 
 export async function listDisposedRegister(owner: string, registerId: string | null) {
   await ensureAssetLifecycleSchema();
+  await ensureAssetTransferSchema();
   const result = await getDb().query<DisposalSummary & {assetId:string;hasIdealSnapshot:boolean}>(`SELECT DISTINCT ON (a.id)
     a.id AS "assetId", e.asset_snapshot_json ? 'idealValueExVat' AS "hasIdealSnapshot", ${summaryColumns}
     ${heldDisposalsFrom}
@@ -66,6 +69,7 @@ export async function listDisposedRegister(owner: string, registerId: string | n
 
 /** After a claim the buyer owns the live row. Only read the seller's retained facts. */
 export async function transferredDisposals(owner:string, registerId:string|null) {
+  await ensureAssetTransferSchema();
   const result=await getDb().query<SellerReceipt>(`SELECT ${summaryColumns},
     e.register_id AS "registerId",e.asset_snapshot_json->>'kind' AS kind,
     e.asset_snapshot_json->'value' AS "originalValue", e.asset_snapshot_json->>'brandName' AS brand,
@@ -102,4 +106,30 @@ export async function disposalRegisterSummaries(owner:string) {
     return row ? [{...register, assetCount:row.count, totalValue:row.proceeds, missingAmounts:row.missing,
       totalReplacementPrice:0, unnotedAlertCount:0, isSelected:false}] : [];
   });
+}
+
+
+// Only return the fields needed to identify and confirm a sale.
+export async function transferChoices(owner: string, eventId: string | null) {
+  await ensureAssetLifecycleSchema();
+  await ensureAssetTransferSchema();
+  const result = await getDb().query(`
+    WITH latest AS (
+      SELECT DISTINCT ON (a.id) e.id, e.xmin::text AS version, e.reason, e.effective_date,
+        e.transfer_status, e.transfer_offer_id, e.asset_snapshot_json->>'title' AS title,
+        e.asset_snapshot_json->>'serialNumber' AS serial, a.register_id
+      ${heldDisposalsFrom}
+      ORDER BY a.id,e.created_at DESC,e.id DESC
+    )
+    SELECT e.id AS "eventId", e.version, e.reason, e.effective_date::text AS day,
+      e.title, e.serial, r.business_name AS "registerName", o.id AS "offerId",
+      o.expires_at::text AS "transferExpiry", e.transfer_status AS "transferStatus"
+    FROM latest e
+    LEFT JOIN asset_registers r ON r.id=e.register_id AND r.user_id=$1
+    LEFT JOIN asset_transfer_offers o ON o.id=e.transfer_offer_id AND o.seller_user_id=$1 AND o.status='pending'
+    WHERE e.reason IN ('sold','traded_in') AND ($2::text IS NULL OR e.id::text=$2)
+      AND (e.transfer_status IS NULL OR e.transfer_status='cancelled' OR
+        (o.id IS NOT NULL AND ($2::text IS NOT NULL OR o.expires_at<=now())))
+    ORDER BY e.effective_date DESC,e.title,e.id`, [owner,eventId]);
+  return result.rows;
 }

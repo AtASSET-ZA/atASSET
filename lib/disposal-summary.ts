@@ -12,6 +12,7 @@ export type DisposalSummary = {
   groupName?: string | null;
   version?: string;
   influence?: 'yes'|'no'|'unsure'|null;
+  transferExpiry?: string|null;
   transferStatus?: string|null;
   reason: string;
   day: string;

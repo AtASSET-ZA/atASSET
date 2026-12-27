@@ -396,6 +396,107 @@ export async function ensureAssetTransferSchema(): Promise<void> {
   throw lastError;
 }
 
+async function prepareTransfer(client: PoolClient, input: {
+  asset: AssetRegisterItem;
+  sellerUserId: string;
+  actorUserId: string;
+  transferReason: AssetTransferReason;
+  aim4priceSaleInfluence: Aim4priceSaleInfluence | null;
+}): Promise<AssetTransferReceipt> {
+  const identifier = chooseAssetIdentifier(input.asset);
+  const offerId = randomUUID();
+  const transferCode = generateTransferCode();
+  const codeHash = hashTransferCode(offerId, transferCode);
+  const codeHint = normalizeTransferCode(transferCode).slice(-4);
+  const uploadIds = listInternalAssetRegisterUploadIds([
+    ...input.asset.photos,
+    ...portableDocuments(input.asset.documents).map((document) => document.url),
+  ]);
+  const recipientAccountType: AssetTransferRecipient = input.transferReason === 'traded_in'
+    ? 'dealer'
+    : 'owner_or_dealer';
+  const existing = await client.query(
+    `select id from public.asset_transfer_offers
+     where asset_register_item_id = $1::uuid and status = 'pending' for update`,
+    [input.asset.id],
+  );
+  if (existing.rows[0]) throw new Error('ASSET_TRANSFER_ALREADY_PENDING');
+  const offer = await client.query<{ expires_at: string }>(
+    `insert into public.asset_transfer_offers
+       (id, asset_register_item_id, seller_user_id, asset_title, asset_identifier,
+        asset_identifier_label, asset_identifier_normalized, code_hash, code_hint,
+        transfer_reason, recipient_account_type, transferable_upload_ids, status, expires_at, created_at, updated_at)
+     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb,
+             'pending', now() + ($13::text || ' days')::interval, now(), now())
+     returning expires_at::text`,
+    [offerId, input.asset.id, input.sellerUserId, input.asset.title, identifier.assetIdentifier,
+      identifier.assetIdentifierLabel, identifier.assetIdentifierNormalized, codeHash, codeHint,
+      input.transferReason, recipientAccountType, JSON.stringify(uploadIds), String(TRANSFER_VALID_DAYS)],
+  );
+  await client.query(
+    `insert into public.access_audit_events
+       (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+     values ($1, $2, 'asset_transfer_prepared', 'asset_register_item', $3, $4::jsonb, now())`,
+    [input.sellerUserId, input.actorUserId, input.asset.id, JSON.stringify({
+      transferOfferId: offerId,
+      assetTitle: input.asset.title,
+      aim4priceSaleInfluence: input.aim4priceSaleInfluence,
+      transferReason: input.transferReason,
+      recipientAccountType,
+      expiresAtIso: offer.rows[0]?.expires_at,
+    })],
+  );
+  const transfer: AssetTransferReceipt = {
+    id: offerId,
+    assetId: input.asset.id,
+    assetTitle: input.asset.title,
+    assetIdentifier: identifier.assetIdentifier,
+    assetIdentifierLabel: identifier.assetIdentifierLabel,
+    transferCode,
+    expiresAtIso: offer.rows[0]?.expires_at || new Date(Date.now() + TRANSFER_VALID_DAYS * 86_400_000).toISOString(),
+    transferReason: input.transferReason,
+    recipientAccountType,
+  };
+  return transfer;
+}
+
+// A late transfer must attach to the current disposal. Never create a second sale.
+export async function sendDisposedAsset(sellerUserId: string, eventId: string, version: string) {
+  await ensureAssetTransferSchema();
+  const client = await getDb().connect();
+  try {
+    await client.query('begin');
+    const {rows} = await client.query<{
+      asset_id: string; reason: AssetTransferReason; influence: Aim4priceSaleInfluence | null;
+    }>(`SELECT a.id AS asset_id, e.reason, coalesce(e.aim4price_outcome_influence,e.aim4price_sale_influence) AS influence
+       FROM asset_lifecycle_events e JOIN asset_register_items a
+         ON a.id=e.asset_register_item_id AND a.user_id=e.owner_user_id
+       WHERE e.owner_user_id=$1 AND e.id=$2::uuid AND e.xmin::text=$3
+         AND a.lifecycle_state='disposed' AND e.event_type='disposed'
+         AND e.reason IN ('sold','traded_in') AND (e.transfer_status IS NULL OR e.transfer_status='cancelled')
+         AND e.id=(SELECT id FROM asset_lifecycle_events WHERE owner_user_id=$1
+           AND asset_register_item_id=a.id AND event_type='disposed' ORDER BY created_at DESC,id DESC LIMIT 1)
+       FOR UPDATE OF e,a`, [sellerUserId,eventId,version]);
+    const event = rows[0];
+    if (!event) throw new Error('STALE_DISPOSAL');
+    const asset = await getAssetRegisterItemById(sellerUserId,event.asset_id,client);
+    if (!asset) throw new Error('STALE_DISPOSAL');
+    const transfer = await prepareTransfer(client, {
+      asset, sellerUserId, actorUserId:sellerUserId, transferReason:event.reason, aim4priceSaleInfluence:event.influence,
+    });
+    await client.query(`UPDATE asset_lifecycle_events SET transfer_status='pending', transfer_offer_id=$2::uuid,
+      original_owner_user_id=owner_user_id WHERE id=$1::uuid AND owner_user_id=$3`, [eventId,transfer.id,sellerUserId]);
+    await client.query('UPDATE asset_transfer_offers SET sale_event_id=$2::uuid WHERE id=$1::uuid',[transfer.id,eventId]);
+    await client.query('commit');
+    return transfer;
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function createAssetTransferOffer(input: {
   saveDocuments?: SaveDisposalDocuments;
   documentId?: string;
@@ -411,42 +512,12 @@ export async function createAssetTransferOffer(input: {
   actorOrganisation: string;
 }): Promise<AssetTransferReceipt> {
   await ensureAssetTransferSchema();
-  const identifier = chooseAssetIdentifier(input.asset);
-  const offerId = randomUUID();
-  const transferCode = generateTransferCode();
-  const codeHash = hashTransferCode(offerId, transferCode);
-  const codeHint = normalizeTransferCode(transferCode).slice(-4);
-  const uploadIds = listInternalAssetRegisterUploadIds([
-    ...input.asset.photos,
-    ...portableDocuments(input.asset.documents).map((document) => document.url),
-  ]);
-  const recipientAccountType: AssetTransferRecipient = input.transferReason === 'traded_in'
-    ? 'dealer'
-    : 'owner_or_dealer';
   const client = await getDb().connect();
 
   try {
     await client.query('begin');
-    const existing = await client.query(
-      `select id from public.asset_transfer_offers
-       where asset_register_item_id = $1::uuid and status = 'pending' for update`,
-      [input.asset.id],
-    );
-    if (existing.rows[0]) throw new Error('ASSET_TRANSFER_ALREADY_PENDING');
-
-    const offer = await client.query<{ expires_at: string }>(
-      `insert into public.asset_transfer_offers
-         (id, asset_register_item_id, seller_user_id, asset_title, asset_identifier,
-          asset_identifier_label, asset_identifier_normalized, code_hash, code_hint,
-          transfer_reason, recipient_account_type, transferable_upload_ids, status, expires_at, created_at, updated_at)
-       values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb,
-               'pending', now() + ($13::text || ' days')::interval, now(), now())
-       returning expires_at::text`,
-      [offerId, input.asset.id, input.sellerUserId, input.asset.title, identifier.assetIdentifier,
-        identifier.assetIdentifierLabel, identifier.assetIdentifierNormalized, codeHash, codeHint,
-        input.transferReason, recipientAccountType, JSON.stringify(uploadIds), String(TRANSFER_VALID_DAYS)],
-    );
-
+    const transfer = await prepareTransfer(client, input);
+    const offerId = transfer.id;
     const lifecycle = await client.query<{ id: string }>(
       `insert into public.asset_lifecycle_events
          (owner_user_id, register_id, asset_register_item_id, event_type, reason, effective_date,
@@ -477,33 +548,9 @@ export async function createAssetTransferOffer(input: {
     );
     if (!assetUpdate.rows[0]) throw new Error('ASSET_NOT_FOUND');
     await withdrawAssetAdverts(client, input.sellerUserId, input.asset.id);
-    await client.query(
-      `insert into public.access_audit_events
-         (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-       values ($1, $2, 'asset_transfer_prepared', 'asset_register_item', $3, $4::jsonb, now())`,
-      [input.sellerUserId, input.actorUserId, input.asset.id, JSON.stringify({
-        transferOfferId: offerId,
-        assetTitle: input.asset.title,
-        aim4priceSaleInfluence: input.aim4priceSaleInfluence,
-        transferReason: input.transferReason,
-        recipientAccountType,
-        expiresAtIso: offer.rows[0]?.expires_at,
-      })],
-    );
     if (input.asset.registerId) {
       await client.query(`update public.asset_registers set updated_at = now() where id = $1::uuid and user_id = $2`, [input.asset.registerId, input.sellerUserId]);
     }
-    const transfer: AssetTransferReceipt = {
-      id: offerId,
-      assetId: input.asset.id,
-      assetTitle: input.asset.title,
-      assetIdentifier: identifier.assetIdentifier,
-      assetIdentifierLabel: identifier.assetIdentifierLabel,
-      transferCode,
-      expiresAtIso: offer.rows[0]?.expires_at || new Date(Date.now() + TRANSFER_VALID_DAYS * 86_400_000).toISOString(),
-      transferReason: input.transferReason,
-      recipientAccountType,
-    };
     await input.saveDocuments?.(client, lifecycle.rows[0].id, input.asset.id, {ok:true, mode:'transfer_pending', transfer});
     await client.query('commit');
     return transfer;

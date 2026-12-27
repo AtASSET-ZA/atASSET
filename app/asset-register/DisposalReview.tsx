@@ -11,7 +11,7 @@ import {disposalSaveBody} from '../../lib/staged-asset-document';
 import styles from './disposed.module.css';
 
 const Upload = dynamic(()=>import('../documents/documents-client').then(m=>m.AssetDocumentUploadFlow),{ssr:false});
-export type Review = {mode:'cost'|'documents'; assetId:string; title:string; disposal:DisposalSummary};
+export type Review = {serial?:string|null; mode:'cost'|'documents'; assetId:string; title:string; disposal:DisposalSummary};
 type Evidence = {id:string;title:string;fileName:string;disposalEventId?:string};
 
 function rand(amount?:number|string|null) {
@@ -94,6 +94,26 @@ export default function DisposalReview({review,onClose,onSaved}:{review:Review;o
     return ()=>abort.abort();
   },[mode,assetId,disposal,attempt]);
 
+  const [exporting,setExporting]=useState(false);
+  const [downloadError,setDownloadError]=useState('');
+  async function downloadLifetime() {
+    if (!data || exporting) return;
+    setExporting(true);
+    setDownloadError('');
+    try {
+      const {disposalWorkbook} = await import('../../lib/disposal-workbook');
+      const book = disposalWorkbook([{...disposal,title,serial:review.serial || '',assetType:disposal.snapshotType || '',
+        counted:disposal.groupDetails?.counted !== false}],[data]);
+      const bytes = await book.xlsx.writeBuffer();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      link.download = 'Lifetime cost - '+title+'.xlsx';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    } catch {
+      setDownloadError('Unable to download the report. Please try again.');
+    } finally {setExporting(false);}
+  }
   if(upload) return <Upload assetId={assetId} assetTitle={title} disposalReason={disposal.reason}
     onClose={()=>setUpload(false)} onStage={async documents=>{
       const response=await fetch('/api/disposed-assets/'+disposal.eventId,{method:'POST',
@@ -106,7 +126,11 @@ export default function DisposalReview({review,onClose,onSaved}:{review:Review;o
     assetSubtitle={disposalDate(disposal)} onClose={onClose}>
     <div className={styles.form}>
       {error ? <><p role="alert">{error}</p><button type="button" onClick={()=>retry(n=>n+1)}>Try again</button></>
-        : mode==='cost' ? data ? <Ownership data={data} disposal={disposal}/> : <p role="status">Loading lifetime cost…</p>
+        : mode==='cost' ? data ? <>
+          <Ownership data={data} disposal={disposal}/>
+          {downloadError && <p role="alert">{downloadError}</p>}
+          <button className={styles.primary} type="button" disabled={exporting} onClick={downloadLifetime}>{exporting?'Preparing report…':'Download Excel'}</button>
+        </> : <p role="status">Loading lifetime cost…</p>
         : !files ? <p role="status">Loading documents…</p> : <>
           {!files.length && <p>No documents attached to this disposal.</p>}
           {files.map(file=><a key={file.id} href={'/api/documents/'+encodeURIComponent(file.id)+'/download'} target="_blank" rel="noopener noreferrer">{file.title || file.fileName}</a>)}

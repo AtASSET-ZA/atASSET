@@ -104,7 +104,7 @@ const {amountForOutcome,disposalDateError,disposalDayLabel}=require('lib/disposa
 const {disposalAmountLabelWithVat}=require('lib/disposal-summary');
 const lifecycleToday=()=>'2026-10-26';
 ${freshDraft}
-function Fixture({reason,editing}){
+function Fixture({reason,editing,transfersBlocked}){
  const savedDisposal=editing ? {reason,day:'2026-10-26',influence:'yes',amount:5000,note:'Transferred to buyer'} : undefined;
  const [disposalEditError,setDisposalEditError]=React.useState('');
  const [deleteConfirmation,setDeleteConfirmation]=React.useState('');
@@ -142,7 +142,7 @@ function Fixture({reason,editing}){
  if(showIntro)return <main className={styles.page}>${intro}</main>;
  return <div className={disposalStyles.backdrop}>${jsx}{exitGuard.dialog}</div>;
 }
-const root=ReactDOM.createRoot(document.getElementById('app'));window.renderFixture=(reason,editing=false)=>{window.saved=null;ReactDOM.flushSync(()=>root.render(<Fixture key={Math.random()} reason={reason} editing={editing}/>));};`;
+const root=ReactDOM.createRoot(document.getElementById('app'));window.renderFixture=(reason,editing=false,transfersBlocked=false)=>{window.saved=null;ReactDOM.flushSync(()=>root.render(<Fixture key={Math.random()} reason={reason} editing={editing} transfersBlocked={transfersBlocked}/>));};`;
 const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 (async()=>{
  const browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await chromium.executablePath(),args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage'],pipe:true,headless:true});
@@ -284,6 +284,10 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await click('Back');await click('Next');
  assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'true');
  await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'claim_code');
+ await page.evaluate(reason=>window.renderFixture(reason,false,true),reason);
+ await click('Next');await page.waitForSelector('#asset-register-transfer-title');
+ assert.equal(await page.$('[role="switch"]'),null,'Support cannot generate a transfer code');
+ await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
 
  }
  await page.evaluate(()=>window.renderFixture('sold'));

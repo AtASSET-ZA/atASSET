@@ -1,4 +1,5 @@
 'use client';
+import { transferInstructions } from '../../lib/transfer-instructions';
 import { amountForOutcome, disposalDateError, disposalDayLabel, removalError } from '../../lib/disposal-rules';
 import { loadRegisterPages, type RegisterPage } from '../../lib/register-pages';
 import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
@@ -253,6 +254,7 @@ import { disposalYear, matchesDisposalFilter, type DisposalFilter } from '../../
 import { disposalMetrics, type DisposalRow } from '../../lib/disposal-report';
 import disposedStyles from './disposed.module.css';
 import DisposedHeader from './DisposedHeader';
+import SendDisposedAsset, {transferLabel} from './SendDisposedAsset';
 import { DisposalDetailsDialog, DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
 import { disposalAmountLabelWithVat, disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
 import futureStyles from './future-value.module.css';
@@ -5559,6 +5561,7 @@ function extractApiError(payload: unknown, fallback: string): string {
 
 
 export default function AssetRegisterClient({
+  transfersBlocked = false,
   disposedMode = false,
   meterBusinessCredits = false,
   desktopAccess,
@@ -5568,6 +5571,7 @@ export default function AssetRegisterClient({
   dealerRegisterBaseHref = '/asset-register',
 }: {
 
+  transfersBlocked?: boolean;
   disposedMode?: boolean;
   meterBusinessCredits?: boolean;
   desktopAccess?: { data: TeamRegisterData; membership: string; onManage: (id: string, section?: "details" | "maintenance" | "documents" | "photos") => void; onUpload: (id: string, kind: "photos" | "documents", files: File[]) => Promise<void>; onSave: (id: string, patch: Record<string, unknown>) => Promise<void>; onRefresh: () => void };
@@ -5578,6 +5582,7 @@ export default function AssetRegisterClient({
 } = {}) {
 
   const [receipts,setReceipts]=useState<TransferReceipt[]>([]);
+  const [sendEvent,setSendEvent]=useState('');
   const [review,setReview]=useState<Review|null>(null);
   const [receiptAction,setReceiptAction]=useState<{receipt:TransferReceipt;action:'share'}|null>(null);
   const [disposalAction,setDisposalAction] = useState<{action:Exclude<DisposalAction,'edit'>;asset:RegisterAsset & {disposal:DisposalSummary}}|null>(null);
@@ -12501,9 +12506,7 @@ export default function AssetRegisterClient({
       `atASSET asset transfer: ${assetTransferReceipt.assetTitle}`,
       `${assetTransferReceipt.assetIdentifierLabel}: ${assetTransferReceipt.assetIdentifier}`,
       `Transfer code: ${assetTransferReceipt.transferCode}`,
-      assetTransferReceipt.transferReason === 'traded_in'
-        ? 'Open Dealer or Supplier → Asset Register → Claim asset in atASSET.'
-        : 'Open Account → Asset transfers in atASSET and choose Receive an asset.',
+      transferInstructions(assetTransferReceipt.transferReason),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(message);
@@ -16248,9 +16251,9 @@ export default function AssetRegisterClient({
                         </div>
                         <p>{disposalDate(receipt)} · Transferred to another account</p>
                         <div className={disposedStyles.facts}>
-                          <button type="button" className={styles.optionsButton} onClick={()=>setReview({mode:'cost',assetId:receipt.assetId,title:receipt.title,disposal:receipt})}>Lifetime cost</button>
+                          <button type="button" className={styles.optionsButton} onClick={()=>setReview({mode:'cost',assetId:receipt.assetId,title:receipt.title,disposal:receipt,serial:receipt.serial})}>Lifetime cost</button>
                         </div>
-                        <details><summary>View details</summary><p>{receipt.serial && 'Serial number · '+receipt.serial}</p><p>{receipt.note}</p>
+                        <details><summary>View transfer</summary><p>{receipt.serial && 'Serial number · '+receipt.serial}</p><p>{receipt.note}</p>
                           <button type="button" className={styles.optionsButton} onClick={()=>setReview({mode:'documents',assetId:receipt.assetId,title:receipt.title,disposal:receipt})}>Disposal documents</button>
                           <SavedDisposalValues record={receipt} included={included} />
                         </details>
@@ -16349,6 +16352,7 @@ export default function AssetRegisterClient({
                         <div className={styles.assetMetaRow}>
                           {asset.disposal ? <div className={disposedStyles.facts}>
                             <strong>{disposalDate(asset.disposal)}</strong>
+                            {!specialist && transferLabel(asset.disposal) && <span>{transferLabel(asset.disposal)}</span>}
                             {specialist && !valuesRestricted && <span>{disposalValue(asset.disposal,assetValueVatMode==='included')}{disposalShowsAmount(asset.disposal) && ' · '+assetValueVatLabel}</span>}
                             {!specialist && asset.disposal.amount==null && asset.disposal.reason!=='sold' && <span>Amount not recorded</span>}
                           </div> : (
@@ -19781,10 +19785,10 @@ export default function AssetRegisterClient({
                     </RegisterActionButton>
                   ) : null}
 
-                  {disposedMode ? <DisposalTiles onCost={()=>{
+                  {disposedMode ? <DisposalTiles blocked={transfersBlocked || Boolean(desktopAccess)} disposal={activeAsset.disposal} onSend={()=>{
                     if (!activeAsset.disposal) return;
                     closeActionDialog();
-                    setReview({mode:'cost',assetId:activeAsset.id,title:activeAsset.title,disposal:activeAsset.disposal});
+                    setSendEvent(activeAsset.disposal.eventId);
                   }} onSelect={action => selectDisposalAction(action, activeAsset)} /> : (canUseOwnerOnlyAssetActions || desktopAccess) ? (
                     <RegisterActionButton
                       type="button"
@@ -19806,6 +19810,8 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
+      {sendEvent && <SendDisposedAsset eventId={sendEvent} onClose={()=>setSendEvent('')}
+        onChanged={()=>void handleRefreshAssetRegister(true,true)} />}
       {review && <DisposalReview review={review} onClose={()=>setReview(null)} onSaved={()=>{
         setReview(null);
         setNotice({tone:'success',message:'Disposal documents saved.'});
@@ -20500,6 +20506,17 @@ export default function AssetRegisterClient({
                 </>
               ) : (
                 <WholeRowGrid className={styles.assetReportOptionsGrid} data-download-grid="true">
+                  {disposedMode && reportAsset.disposal && !isAttachingExternalReport && !desktopAccess && (
+                    <RegisterActionButton type="button" className={styles.assetReportOptionButton} data-download-option="true" onClick={()=>{
+                      if (!reportAsset.disposal) return;
+                      closeAssetReportDialog();
+                      closeActionDialog();
+                      setReview({mode:'cost',assetId:reportAsset.id,title:reportAsset.title,disposal:reportAsset.disposal,serial:reportAsset.serialNumber});
+                    }}>
+                      <AssetReportTypeIcon kind="ownership" className={styles.buttonIcon} />
+                      <span><strong>Lifetime cost</strong><small>View costs, proceeds and saved details.</small></span>
+                    </RegisterActionButton>
+                  )}
                   <RegisterActionButton type="button" className={styles.assetReportOptionButton} data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined} onClick={() => handlePrintAssetSheet(reportAsset)} data-download-option="true">
                     <AssetReportTypeIcon kind="valuation" className={styles.buttonIcon} />
                     <span>
@@ -20587,7 +20604,7 @@ export default function AssetRegisterClient({
               <div className={styles.modalHeaderText}>
                 <h3 id="delete-confirm-title">Record an asset outcome</h3>
                 <p id="delete-confirm-copy">
-                  Record what happened to this asset. For a sale or trade-in, you can also send its record to the buyer, dealer or supplier.
+                  Record what happened to this asset. {transfersBlocked ? 'Sign in directly to send an asset.' : 'For a sale or trade-in, send the asset now or later from Disposed assets.'}
                 </p>
               </div>
               <button
@@ -20823,7 +20840,7 @@ export default function AssetRegisterClient({
                 amount={disposalDraft.disposalAmountExVat} included={disposalDraft.amountVatIncluded}
                 documents={disposalDraft.documents.length + disposalDocuments.length}
                 title={disposalCandidateAsset.modelTitle || disposalCandidateAsset.title} photo={disposalCandidateAsset.photo}
-                recipient={disposalDraft.reason === 'traded_in' ? 'dealer' : disposalDraft.reason === 'sold' ? 'buyer' : undefined}
+                recipient={transfersBlocked ? undefined : disposalDraft.reason === 'traded_in' ? 'dealer' : disposalDraft.reason === 'sold' ? 'buyer' : undefined}
                 sharing={disposalDraft.transferAction === 'claim_code'} disabled={busyDeleteId === disposalCandidateAsset.id}
                 onShare={enabled => setDisposalDraft(current => ({ ...current, transferAction: enabled ? 'claim_code' : 'archive' }))}
               />}
@@ -20860,7 +20877,7 @@ export default function AssetRegisterClient({
               </div>
               <div className={styles.assetSaleTransferNote}>
                 <strong>{assetTransferReceipt.transferReason === 'traded_in' ? 'Dealer or Supplier instructions' : 'Buyer instructions'}</strong>
-                <small>{assetTransferReceipt.transferReason === 'traded_in' ? 'Sign in to the atASSET Dealer or Supplier App, open Asset Register → Claim asset, and enter the identifier with this code.' : 'Sign in to atASSET, open Account → Claim or send an asset, and enter the identifier with this code.'}</small>
+                <small>{transferInstructions(assetTransferReceipt.transferReason)}</small>
               </div>
               <div className={`${styles.assetSettingsActions} ${styles.assetTransferReceiptActions}`}>
                 <button type="button" className={styles.secondaryButton} onClick={() => void copyAssetTransferDetails()}>Copy details</button>

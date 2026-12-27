@@ -3812,6 +3812,7 @@ function buildAssetRegisterManageReturnPath(assetId: string, currentLocation = '
   params.delete('action');
   params.delete('assetAction');
   params.set('assetId', assetId);
+  params.delete('managePanel');
   params.set('mapAction', 'manage');
   return `${currentUrl.pathname}?${params.toString()}`;
 }
@@ -3827,7 +3828,9 @@ function ownerAssetPageHref(
   if (options.maintenanceAction) params.set('action', options.maintenanceAction);
   if (options.checklists) params.set('action', 'checklists');
   if (options.budgetAction) params.set('budgetAction', 'open');
-  params.set('returnTo', buildAssetRegisterManageReturnPath(assetId, currentLocation));
+  const returnPath = buildAssetRegisterManageReturnPath(assetId, currentLocation);
+  const fromMaintenance = pathname === '/maintenance' && (options.maintenanceAction || options.checklists);
+  params.set('returnTo', fromMaintenance ? returnPath + '&managePanel=maintenance' : returnPath);
   return `${pathname}?${params.toString()}`;
 }
 
@@ -5593,7 +5596,6 @@ export default function AssetRegisterClient({
   const [disposalAction,setDisposalAction] = useState<{action:Exclude<DisposalAction,'edit'>;asset:RegisterAsset & {disposal:DisposalSummary}}|null>(null);
   function selectDisposalAction(action:DisposalAction,asset:RegisterAsset) {
     if (!asset.disposal) return;
-    closeActionDialog();
     if (action==='edit') {
       openDeleteConfirmDialog(asset, asset.disposal);
     } else setDisposalAction({action,asset:{...asset,disposal:asset.disposal}});
@@ -5892,8 +5894,11 @@ export default function AssetRegisterClient({
   const detailTouchStartXRef = useRef<number | null>(null);
   const detailTouchDidSwipeRef = useRef(false);
   const [busyDeleteId, setBusyDeleteId] = useState<string | null>(null);
-  const [deleteCandidateAsset, setDeleteCandidateAsset] = useState<{id:string;title:string;summary:string;photo?:string|null;modelTitle?:string;saved?:DisposalSummary} | null>(null);
+  const [disposalIntro, setDisposalIntro] = useState<{id:string;title:string;summary:string;photo?:string|null;modelTitle?:string;saved?:DisposalSummary} | null>(null);
   const [disposalCandidateAsset, setDisposalCandidateAsset] = useState<{id:string;title:string;photo?:string|null;modelTitle?:string;saved?:DisposalSummary} | null>(null);
+  // The wizard temporarily replaces its introduction. Only a completed save
+  // or closing the introduction itself removes it from the navigation path.
+  const deleteCandidateAsset = disposalCandidateAsset ? null : disposalIntro;
   const [disposalUploadFiles, setDisposalUploadFiles] = useState<File[] | null>(null);
   const replacingDisposalFile = useRef<string | null>(null);
   const disposalSaving = useRef(false);
@@ -6810,7 +6815,7 @@ export default function AssetRegisterClient({
     }
   }
 
-  const reportAsset = sharedReportAsset ?? activeAsset;
+  const reportAsset = review ? null : sharedReportAsset ?? activeAsset;
   const isAttachingExternalReport = externalShareReportScope !== null;
   const projectionRequestRef = useRef(0);
   const projectionResultRef = useRef<HTMLElement | null>(null);
@@ -7915,11 +7920,13 @@ export default function AssetRegisterClient({
       openAssetQuoteOptions(targetAsset);
     } else {
       openActionDialog(targetAsset);
+      if (params.get('managePanel') === 'maintenance') setOwnerAssetCommandPanel('maintenance');
     }
 
     const nextParams = new URLSearchParams(window.location.search);
     nextParams.delete('assetId');
     nextParams.delete('mapAction');
+    nextParams.delete('managePanel');
     const nextSearch = nextParams.toString();
     window.history.replaceState(
       null,
@@ -8150,6 +8157,12 @@ export default function AssetRegisterClient({
       // place keeps the parent Manage command centre available when it closes.
       if (disposalUploadFiles || documentUploadAsset || editorDocumentFlow || documentRetry || assetDocumentListId || partsOpen) return;
 
+      // Child dialogs handle their own Escape. Never dismiss Manage underneath them.
+      if (historyAsset || review || disposalAction || sendEvent || disposalSuccess) return;
+      if (isDealerTrackingSettingsOpen) {
+        setIsDealerTrackingSettingsOpen(false);
+        return;
+      }
       if (ownerAssetCommandPanel) {
         setOwnerAssetCommandPanel(null);
         return;
@@ -8229,7 +8242,7 @@ export default function AssetRegisterClient({
       }
 
       if (isAssetReportModalOpen) {
-        closeAssetReportDialog();
+        exitAssetReportStep();
         return;
       }
 
@@ -8300,7 +8313,7 @@ export default function AssetRegisterClient({
     return () => {
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [exitGuard.dialog, manualDirty, disposalDirty, busyDeleteId, assetDraft.title, isUploadingPhotos, isUploadingDocuments,
+  }, [historyAsset, review, disposalAction, sendEvent, disposalSuccess, isDealerTrackingSettingsOpen, assetReportStep, desktopAccess, exitGuard.dialog, manualDirty, disposalDirty, busyDeleteId, assetDraft.title, isUploadingPhotos, isUploadingDocuments,
     isSavingAsset, isSavingAssetGroup, assetDetailsPage, assetDraft, assetStatusDraft, exportStep, partsOpen, assetShareDestination, financeChoice, selectedQuoteOption, isExporting, isSendingQuoteLead, assetUpdateMenuEnabled, showAssetUpdateMenu, manualAssetStep, assetAutosaveState, activeAsset, anyModalOpen, assetRegisterMoveAsset, isCreatingUmbrellaFromMove, isCreatingRegisterFromMove, deleteCandidateAsset, disposalCandidateAsset, acquisitionDetailsAsset, isSavingAcquisitionDetails, isAcquisitionChoiceOpen, isAddAssetDestinationModalOpen, isAddChoiceModalOpen, isAssetGroupModalOpen, isAssetFilterOpen, isChangeRegisterModalOpen, isAssetModalOpen, isSavingAssetStatus, isAssetReportModalOpen, isExportModalOpen, isPricingModalOpen, saleabilityAsset, pricingPreview, isQrModalOpen, isRegisterShareModalOpen, marketplaceAsset, ownerAssetCommandPanel, disposalUploadFiles, documentUploadAsset, editorDocumentFlow, documentRetry, assetDocumentListId, projectionAsset, isQuoteModalOpen, isQuoteTrackingSettingsOpen, quoteLeadStep, isAssetSettingsModalOpen, pendingUsageOverride, isManualConversionConfirmOpen, isSavingAssetSettings, replacementPriceRevaluePrompt, photoViewer]);
 
   useEffect(() => {
@@ -9036,7 +9049,7 @@ export default function AssetRegisterClient({
     if (!receiptId) return;
     const receipt = receipts.find(row => row.eventId === receiptId);
     if (!receipt) return;
-    setDeleteCandidateAsset({
+    setDisposalIntro({
       id: receipt.assetId, title: receipt.title, saved: receipt,
       summary: disposalDate(receipt) + ' · ' + disposalValue(receipt),
     });
@@ -10654,7 +10667,7 @@ export default function AssetRegisterClient({
     setIsSavingPricingPreview(false);
     setIsQrModalOpen(false);
     setCopiedScanLinkAssetId(null);
-    setDeleteCandidateAsset(null);
+    setDisposalIntro(null);
     setIsDealerTrackingSettingsOpen(false);
     setDealerTrackingAccess([]);
     setSharedReportAsset(null);
@@ -11242,12 +11255,12 @@ export default function AssetRegisterClient({
   }
 
   function openDeleteConfirmDialog(asset: RegisterAsset, saved?: DisposalSummary) {
-    setDeleteCandidateAsset({id:asset.id, title:asset.title, photo:assetPreviewImage(asset), modelTitle:[asset.yearModel,asset.brandName,asset.modelName].filter(Boolean).join(' '), summary:saved ? disposalValue(saved)+(disposalShowsAmount(saved) ? ' Excl. VAT' : '') : `${buildAssetMeta(asset)} · ${money(asset.value)} excl. VAT`, saved});
+    setDisposalIntro({id:asset.id, title:asset.title, photo:assetPreviewImage(asset), modelTitle:[asset.yearModel,asset.brandName,asset.modelName].filter(Boolean).join(' '), summary:saved ? disposalValue(saved)+(disposalShowsAmount(saved) ? ' Excl. VAT' : '') : `${buildAssetMeta(asset)} · ${money(asset.value)} excl. VAT`, saved});
   }
 
   function closeDeleteConfirmDialog() {
     if (busyDeleteId) return;
-    setDeleteCandidateAsset(null);
+    setDisposalIntro(null);
   }
 
   function prepareAssetReportDialog(sharedAsset: RegisterAsset | null) {
@@ -11277,6 +11290,16 @@ export default function AssetRegisterClient({
 
   function openSharedAssetReportDialog(asset: RegisterAsset) {
     prepareAssetReportDialog(asset);
+  }
+
+  function exitAssetReportStep() {
+    if (assetReportStep.endsWith('-filter')) return backToAssetReportFormatStep();
+    if (assetReportStep === 'ownership-format') {
+      setAssetReportStep('ownership-categories');
+      setOpenAssetReportSelect(null);
+      return;
+    }
+    closeAssetReportDialog();
   }
 
   function closeAssetReportDialog() {
@@ -12428,6 +12451,7 @@ export default function AssetRegisterClient({
   }
 
   function closeDisposalDraft() {
+    setDeleteConfirmation('');
     setDisposalCandidateAsset(null);
     setDisposalUploadFiles(null);
     replacingDisposalFile.current = null;
@@ -12454,7 +12478,6 @@ export default function AssetRegisterClient({
     if (!deleteCandidateAsset) return;
     if (deleteCandidateAsset.saved) {
       openDisposalReview(deleteCandidateAsset.id, deleteCandidateAsset.title, deleteCandidateAsset.saved);
-      setDeleteCandidateAsset(null);
       return;
     }
     setDisposalEditError('');
@@ -12463,7 +12486,6 @@ export default function AssetRegisterClient({
     setDisposalInformationView('summary');
     void loadVaultDocuments(deleteCandidateAsset.id);
     setDisposalCandidateAsset(deleteCandidateAsset);
-    setDeleteCandidateAsset(null);
   }
 
   async function handleConfirmDisposal(event: FormEvent<HTMLFormElement>) {
@@ -12487,6 +12509,7 @@ export default function AssetRegisterClient({
           throw new Error(result.error || 'Could not save the disposal.');
         }
         closeDisposalDraft();
+        closeActionDialog();
         setNotice({tone:'success', message:'Disposal changes saved.'});
         await handleRefreshAssetRegister(true);
       } catch(error) {setDisposalEditError(error instanceof Error ? error.message : 'Could not save the disposal.');}
@@ -12504,6 +12527,7 @@ export default function AssetRegisterClient({
     try {
       if (!await handleDeleteAsset(assetId, disposalDraft)) return;
       closeDisposalDraft();
+      setDisposalIntro(null);
       setActiveAsset((current) => current?.id === assetId ? null : current);
     } finally { disposalSaving.current = false; }
   }
@@ -13767,6 +13791,7 @@ export default function AssetRegisterClient({
 
   function backToAssetReportFormatStep() {
     setAssetReportStep((currentStep) => {
+      if (desktopAccess && (currentStep === 'fuel-filter' || currentStep === 'maintenance-filter')) return 'options';
       if (currentStep === 'fuel-filter') return 'fuel-format';
       if (currentStep === 'maintenance-filter') return 'maintenance-format';
       if (currentStep === 'depreciation-filter') return 'depreciation-format';
@@ -16287,7 +16312,7 @@ export default function AssetRegisterClient({
                             <GroupSquaresIcon className={styles.assetGroupButtonIcon} />
                           </button>
                           <button className={styles.optionsButton} onClick={() => setReceiptAction({receipt, action:'share'})}>Share</button>
-                          <button className={styles.optionsButton} onClick={() => setDeleteCandidateAsset({id:receipt.assetId,title:receipt.title,summary:disposalDate(receipt)+' · '+disposalValue(receipt),saved:receipt})}>Disposal details</button>
+                          <button className={styles.optionsButton} onClick={() => setDisposalIntro({id:receipt.assetId,title:receipt.title,summary:disposalDate(receipt)+' · '+disposalValue(receipt),saved:receipt})}>Disposal details</button>
                         </div>
                       </article>;
                     }
@@ -19671,7 +19696,7 @@ export default function AssetRegisterClient({
 
       {null}
 
-      {activeAsset ? (
+      {activeAsset && !disposalIntro && !disposalAction && !sendEvent && !isAssetReportModalOpen ? (
         <div className={`${styles.modalOverlay} ${styles.ownerCommandOverlay}`} data-website-overlay data-account-asset-modal>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionDialog} />
 
@@ -19828,7 +19853,6 @@ export default function AssetRegisterClient({
 
                   {disposedMode ? <DisposalTiles blocked={transfersBlocked || Boolean(desktopAccess)} disposal={activeAsset.disposal} onSend={()=>{
                     if (!activeAsset.disposal) return;
-                    closeActionDialog();
                     setSendEvent(activeAsset.disposal.eventId);
                   }} onSelect={action => selectDisposalAction(action, activeAsset)} /> : (canUseOwnerOnlyAssetActions || desktopAccess) ? (
                     <RegisterActionButton
@@ -19851,11 +19875,15 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
-      {disposalSuccess && <DisposalSuccess item={disposalSuccess}
+      {disposalSuccess && !sendEvent && <DisposalSuccess item={disposalSuccess}
         onClose={()=>setDisposalSuccess(null)}
-        onSend={eventId=>{setDisposalSuccess(null);setSendEvent(eventId);}} />}
+        onSend={setSendEvent} />}
       {sendEvent && <SendDisposedAsset supportTarget={supportTarget} eventId={sendEvent} onClose={()=>setSendEvent('')}
-        onChanged={()=>void handleRefreshAssetRegister(true,true)} />}
+        onChanged={()=>{
+          setDisposalSuccess(null);
+          closeActionDialog();
+          void handleRefreshAssetRegister(true,true);
+        }} />}
       {review && <DisposalReview review={review} onClose={()=>setReview(null)} onSaved={()=>{
         setReview(null);
         setNotice({tone:'success',message:'Disposal documents saved.'});
@@ -19865,12 +19893,13 @@ export default function AssetRegisterClient({
         onClose={()=>setDisposalAction(null)} onSaved={()=>{
           if (disposalAction.action === 'delete') setNotice({tone:'success',message:'Asset permanently deleted.'});
           setDisposalAction(null);
+          closeActionDialog();
           void handleRefreshAssetRegister(true,true);
         }}
         />}
       {activeAsset && partsOpen && createPortal(<AssetPartsModal endpoint={`/api/asset-register/${activeAsset.id}/parts`} assetTitle={activeAsset.title} assetSubtitle={buildAssetMeta(activeAsset)} onClose={() => setPartsOpen(false)} />, document.body)}
 
-      {activeAsset && ownerAssetCommandPanel && !partsOpen ? (
+      {activeAsset && ownerAssetCommandPanel && !partsOpen && !isDealerTrackingSettingsOpen ? (
         <div className={`${styles.modalOverlay} ${styles.subModalOverlay} ${styles.ownerCommandChoiceOverlay}`} data-website-overlay data-account-asset-modal>
           <div className={styles.modalBackdrop} data-website-overlay onClick={() => setOwnerAssetCommandPanel(null)} />
 
@@ -19946,9 +19975,7 @@ export default function AssetRegisterClient({
                     type="button"
                     className={`${styles.optionActionButton} ${styles.ownerCommandAction}`}
                     onClick={() => {
-                      const asset = activeAsset;
-                      setOwnerAssetCommandPanel(null);
-                      void openDealerTrackingSettings(asset);
+                      void openDealerTrackingSettings(activeAsset);
                     }}
                   >
                     <ShareIcon className={styles.buttonIcon} />
@@ -20304,7 +20331,7 @@ export default function AssetRegisterClient({
 
       {reportAsset && isAssetReportModalOpen ? (
         <div className={`${styles.modalOverlay} ${styles.subModalOverlay} ${downloadStyles.backdrop}`} data-website-overlay data-account-asset-modal>
-          <div className={styles.modalBackdrop} data-website-overlay onClick={closeAssetReportDialog} data-download-shade="true" />
+          <div className={styles.modalBackdrop} data-website-overlay onClick={exitAssetReportStep} data-download-shade="true" />
 
           <div
             className={`${styles.modalCard} ${styles.assetReportModal} ${styles.managementAccountModal} ${accountStyles.modalTheme} ${assetReportStep !== 'options' ? styles.assetFuelReportModal : ''} ${downloadStyles.dialog} ${assetReportStep === 'ownership-categories' ? categoryStyles.dialog : ''}`}
@@ -20322,7 +20349,7 @@ export default function AssetRegisterClient({
                 <p>{formatTitle ? reportAsset.title : isAttachingExternalReport ? 'Choose a report to attach.' : buildAssetMeta(reportAsset)}</p>
               </div>
 
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeAssetReportDialog} aria-label="Close report options" data-modal-close="true">
+              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={exitAssetReportStep} aria-label="Close report options" data-modal-close="true">
                 <span aria-hidden="true">×</span>
               </button>
             </div>
@@ -20333,7 +20360,7 @@ export default function AssetRegisterClient({
                   <OwnershipReportCategories selected={assetOwnershipCategories} onChange={setAssetOwnershipCategories} />
                   <div className={styles.assetFuelReportActions} data-download-footer="true">
                     <button type="button" onClick={backToAssetReportOptions}>Back</button>
-                    <button type="button" onClick={closeAssetReportDialog}>Cancel</button>
+                    <button type="button" onClick={exitAssetReportStep}>Cancel</button>
                     <button type="button" data-download-primary="true" disabled={!assetOwnershipCategories.length}
                       onClick={() => setAssetReportStep(desktopAccess ? 'ownership-filter' : 'ownership-format')}>Next</button>
                   </div>
@@ -20347,7 +20374,7 @@ export default function AssetRegisterClient({
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`}
-                      onClick={closeAssetReportDialog}
+                      onClick={exitAssetReportStep}
                     >
                       Cancel
                     </button>
@@ -20386,7 +20413,7 @@ export default function AssetRegisterClient({
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`}
-                      onClick={closeAssetReportDialog}
+                      onClick={exitAssetReportStep}
                     >
                       Cancel
                     </button>
@@ -20442,7 +20469,7 @@ export default function AssetRegisterClient({
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`}
-                      onClick={closeAssetReportDialog}
+                      onClick={exitAssetReportStep}
                     >
                       Cancel
                     </button>
@@ -20489,7 +20516,7 @@ export default function AssetRegisterClient({
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`}
-                      onClick={closeAssetReportDialog}
+                      onClick={exitAssetReportStep}
                     >
                       Cancel
                     </button>
@@ -20536,7 +20563,7 @@ export default function AssetRegisterClient({
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.assetTimelineSecondaryButton}`}
-                      onClick={closeAssetReportDialog}
+                      onClick={exitAssetReportStep}
                     >
                       Cancel
                     </button>
@@ -20555,8 +20582,6 @@ export default function AssetRegisterClient({
                   {disposedMode && reportAsset.disposal && !isAttachingExternalReport && !desktopAccess && (
                     <RegisterActionButton type="button" className={styles.assetReportOptionButton} data-download-option="true" onClick={()=>{
                       if (!reportAsset.disposal) return;
-                      closeAssetReportDialog();
-                      closeActionDialog();
                       setReview({mode:'cost',assetId:reportAsset.id,title:reportAsset.title,disposal:reportAsset.disposal,serial:reportAsset.serialNumber});
                     }}>
                       <AssetReportTypeIcon kind="ownership" className={styles.buttonIcon} />
@@ -20626,7 +20651,7 @@ export default function AssetRegisterClient({
                 </WholeRowGrid>
               )}
             </div>
-          {assetReportStep === 'options' ? <footer data-download-footer="true"><button type="button" onClick={closeAssetReportDialog}>Cancel</button></footer> : null}
+          {assetReportStep === 'options' ? <footer data-download-footer="true"><button type="button" onClick={exitAssetReportStep}>Cancel</button></footer> : null}
 </div>
         </div>
       ) : null}

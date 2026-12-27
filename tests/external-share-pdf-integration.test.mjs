@@ -14,7 +14,7 @@ test('outside sharing offers the canonical PDF and Excel route for every timelin
   assert.match(client, /setAssetReportStep\('ownership-categories'\)/);
   assert.match(client, /setAssetReportStep\(desktopAccess \? 'ownership-filter' : 'ownership-format'\)/);
   assert.match(client, /assetReportDownloadFormat === 'pdf' \? 'Add PDF report' : 'Add Excel report'/);
-  assert.match(client, /deliveryMode=\{isAttachingExternalReport \? 'attach' : 'download'\}/);
+  assert.match(client, /<ExportFormatCards onChoose=.*setAssetReportDownloadFormat[(]format[)]; showAssetReportTimelineStep[(][)]/);
   assert.match(client, /assetId: asset\.id,[\s\S]*?report: reportKind,[\s\S]*?format,/);
   assert.match(client, /const reportUrl = buildAssetPdfReportUrl\(asset, 'maintenance', filters, 'pdf'\)/);
   assert.match(client, /const reportUrl = buildAssetOwnershipReportUrl\(asset, filters, format\)/);

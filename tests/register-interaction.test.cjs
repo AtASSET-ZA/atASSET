@@ -65,3 +65,62 @@ test('dirty drafts ask before exit and busy saves block dismissal', () => {
     assert.equal(state,expected);
   }
 });
+
+test('maintenance quick launches return to their submenu without leaking it into other launches', () => {
+  const {ownerAssetPageHref} = functionsBetween('function buildAssetRegisterManageReturnPath(', 'function isValuationUpdateAvailable(', ['ownerAssetPageHref'], {});
+  for (const register of ['/disposed-assets','/asset-register']) {
+    for (const [route, options, expected] of [
+      ['/maintenance',{maintenanceAction:'schedule',add:true},'maintenance'],
+      ['/maintenance',{maintenanceAction:'record',add:true},'maintenance'],
+      ['/maintenance',{checklists:true},'maintenance'],
+      ['/fuel',{add:true},null], ['/my-invoices',{add:true},null], ['/budgets',{budgetAction:true},null]
+    ]) {
+      const base = 'https://example.test';
+      const launch = new URL(ownerAssetPageHref(route, 'drill', options, register+'?registerId=qa&managePanel=maintenance'),base);
+      const target = new URL(launch.searchParams.get('returnTo'), base);
+      assert.equal(target.pathname,register);
+      assert.equal(target.searchParams.get('registerId'),'qa');
+      assert.equal(target.searchParams.get('assetId'),'drill');
+      assert.equal(target.searchParams.get('mapAction'),'manage');
+      assert.equal(target.searchParams.get('managePanel'),expected);
+    }
+  }
+});
+
+test('report cancellation walks back one level and skips unavailable formats', () => {
+  for (const [assetReportStep,desktopAccess,expected] of [
+    ['ownership-filter',null,'ownership-format'],['ownership-format',null,'ownership-categories'],
+    ['ownership-filter',{},'ownership-categories'],['maintenance-filter',{},'options'],
+    ['fuel-filter',{},'options'],['maintenance-filter',null,'maintenance-format'],
+    ['fuel-filter',null,'fuel-format'],['depreciation-filter',null,'depreciation-format'],
+    ['ownership-categories',null,'options'],['fuel-format',null,'options']
+  ]) {
+    let current = assetReportStep;
+    const context = {assetReportStep,desktopAccess,setOpenAssetReportSelect(){},
+      setAssetReportStep(value){current=typeof value==='function'?value(current):value;}};
+    const {backToAssetReportFormatStep} = functionsBetween('function backToAssetReportFormatStep()', 'function toggleAssetReportSelect(', ['backToAssetReportFormatStep'], context);
+    const {exitAssetReportStep} = functionsBetween('function exitAssetReportStep()', 'function closeAssetReportDialog()', ['exitAssetReportStep'], {
+      ...context,backToAssetReportFormatStep,closeAssetReportDialog(){current='options';}
+    });
+    exitAssetReportStep();
+    assert.equal(current,expected);
+  }
+});
+
+test('opening a disposal child preserves Manage and the wizard retains its introduction', () => {
+  const asset = {id:'test',disposal:{eventId:'sale'}};
+  let child;
+  const {selectDisposalAction} = functionsBetween('function selectDisposalAction(', 'function registerDataUrl(', ['selectDisposalAction'], {
+    openDeleteConfirmDialog(item,saved){child={action:'edit',asset:item};assert.equal(saved,asset.disposal);},
+    setDisposalAction(value){child=value;},closeActionDialog(){assert.fail('Manage dismissed');}
+  });
+  for (const action of ['edit','restore','delete']) {
+    selectDisposalAction(action,asset);
+    assert.equal(child.action,action);
+    assert.equal(child.asset.id,asset.id);
+  }
+  assert.match(client,/const deleteCandidateAsset = disposalCandidateAsset \? null : disposalIntro/);
+  assert.doesNotMatch(client.slice(client.indexOf('async function handleConfirmDeleteAsset('),client.indexOf('async function handleConfirmDisposal(')),/setDisposalIntro\(null\)/);
+  assert.match(client,/const reportAsset = review \? null : sharedReportAsset \?\? activeAsset/);
+  assert.doesNotMatch(client.slice(client.indexOf('if (!reportAsset.disposal) return;'),client.indexOf("setReview({mode:'cost',assetId:reportAsset.id")),/close(Action|AssetReport)Dialog/);
+});

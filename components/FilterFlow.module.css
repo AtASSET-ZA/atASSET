@@ -330,3 +330,16 @@
 @container (min-width: 31rem) and (max-width: 43rem) {
   .grid[data-months="true"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.headingWidth { flex: 1; min-width: 0; }
+.splitHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+@media (max-width: 560px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .splitHeading { gap: .5rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .splitHeading h2 { min-width: 0; overflow-wrap: anywhere; }
+  :global(:where(html:not(:has([data-website-canvas])))) .splitHeading > small { width: 5.5rem; font-size: .8rem; }
+}

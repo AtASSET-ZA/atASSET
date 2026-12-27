@@ -2407,6 +2407,17 @@ export default function FuelClient({
     [fuelSlipManagerFilters, fuelSlipManagerSearchTerm, recentFuelSlips],
   );
 
+  const incompleteSlipCount = useMemo(() => visibleFuelSlipManagerSlips.filter(fuelSlipNeedsReview).length,
+    [visibleFuelSlipManagerSlips]);
+
+  // Completing the last outstanding slip should return to the normal list.
+  useEffect(() => {
+    if (hasLoadedLedger && !isLoading && fuelSlipManagerFilters.capture === 'needs_review'
+      && !recentFuelSlips.some(fuelSlipNeedsReview)) {
+      setFuelSlipManagerFilters(current => ({ ...current, capture: 'all' }));
+    }
+  }, [hasLoadedLedger, isLoading, fuelSlipManagerFilters.capture, recentFuelSlips]);
+
   const fuelSlipLimit = fuelSlipPageSize === 'all' ? Math.max(1, visibleFuelSlipManagerSlips.length) : fuelSlipPageSize;
   const totalFuelSlipManagerPages = useMemo(
     () => Math.max(1, Math.ceil(visibleFuelSlipManagerSlips.length / fuelSlipLimit)),
@@ -2432,8 +2443,7 @@ export default function FuelClient({
       chips.push({ id: 'target', label: `Target: ${target?.label ?? 'Selected target'}` });
     }
     if (fuelSlipManagerFilters.capture !== 'all') {
-      const capture = FUEL_SLIP_CAPTURE_FILTER_OPTIONS.find((option) => option.value === fuelSlipManagerFilters.capture);
-      chips.push({ id: 'capture', label: `Source / status: ${capture?.label ?? 'Selected source'}` });
+      chips.push({ id: 'capture', label: 'Incomplete slips' });
     }
     if (fuelSlipManagerFilters.year !== 'all') {
       chips.push({ id: 'year', label: `Year: ${fuelSlipManagerFilters.year}` });
@@ -4381,6 +4391,13 @@ export default function FuelClient({
                 ) : null}
               </section> : null}
 
+              {incompleteSlipCount > 0 && fuelSlipManagerFilters.capture === 'all' && (
+                <button type="button" className={styles.incompleteSlips}
+                  onClick={() => setFuelSlipManagerFilters(current => ({ ...current, capture: 'needs_review' }))}>
+                  <span>{incompleteSlipCount} incomplete fuel {incompleteSlipCount === 1 ? 'slip' : 'slips'}</span>
+                  <strong>Review</strong>
+                </button>
+              )}
               <section className={styles.fuelSlipManagerPanel} aria-label="Saved fuel slips">
                 <div className={styles.fuelSlipManagerList}>
                   {isLoading ? <div className={styles.fuelSlipManagerEmptyState}>Loading saved fuel slips...</div> : null}
@@ -5260,7 +5277,9 @@ export default function FuelClient({
       ) : null}
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && fuelSlipManagerFilterOpen ? (
-        <FilterFlow title="Filter fuel slips" onClose={closeFuelSlipManagerFilterPanel} onExit={exitFuelFlow} onClear={clearFuelSlipManagerFilters} onApply={applyFuelSlipManagerFilters} dialogRef={fuelSlipManagerChildDialogRef}>
+        <FilterFlow title="Filter fuel slips"
+          headerProgress={(index, count) => <RecordingProgress index={index} count={count} />}
+          onClose={closeFuelSlipManagerFilterPanel} onExit={exitFuelFlow} onClear={clearFuelSlipManagerFilters} onApply={applyFuelSlipManagerFilters} dialogRef={fuelSlipManagerChildDialogRef}>
           <FilterQuestion
             assetPicker={{title: "Choose asset for fuel slip filters", assets: reportAssets.map(asset=>({...asset,id:`asset:${asset.id}`}))}}
             label="Which asset?"
@@ -5270,14 +5289,6 @@ export default function FuelClient({
             searchPlaceholder="Search saved assets"
             noMatchesLabel="No matching targets found"
             onChange={(value) => setDraftFuelSlipManagerFilters((current) => ({ ...current, targetKey: value }))}
-          />
-          <FilterQuestion
-            label="Which source or status?"
-            presentation="cards" value={draftFuelSlipManagerFilters.capture}
-            options={FUEL_SLIP_CAPTURE_FILTER_OPTIONS.map(option => ({
-              ...option, label: option.value === 'manual' ? 'Manual' : option.value === 'automatic' ? 'Uploaded' : option.label,
-            }))}
-            onChange={(value) => setDraftFuelSlipManagerFilters((current) => ({ ...current, capture: value as FuelSlipCaptureFilter }))}
           />
           <FilterQuestion
             label="Which year?"

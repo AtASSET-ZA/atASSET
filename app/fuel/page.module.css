@@ -8348,6 +8348,7 @@
   grid-template-columns: minmax(0, 1fr) auto auto !important;
   align-items: start !important;
 }
+.recordingProgress,
 .accountFuelModal.manualFuelSlipModal .recordingProgress {
   display: grid; gap: .5rem; flex: none; width: 10rem; white-space: nowrap;
   color: var(--app-text, #234b3d); font-size: .95rem; font-weight: 700;
@@ -9037,3 +9038,33 @@
   font-weight: 500;
 }
 
+
+/* Keep Back and Next stationary across manual, uploaded and edited slips.
+   The existing viewport cap and scrollable body handle shorter screens. */
+.fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[data-fuel-slip] {
+  height: 31rem;
+}
+.manualFuelSlipModal[data-fuel-slip] > .formModalScrollBody {
+  flex: 1 1 auto;
+}
+.incompleteSlips {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  width: 100%;
+  margin: 0 0 1rem;
+  padding: .8rem 1rem;
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  color: var(--app-text, #183d32);
+  background: color-mix(in srgb, #edab32 14%, var(--app-surface, white));
+  border: 0;
+  border-inline-start: .25rem solid #d28b16;
+  border-radius: .65rem;
+  cursor: pointer;
+}
+.incompleteSlips strong { text-decoration: underline; text-underline-offset: .2em; }
+.incompleteSlips:focus-visible { outline: 3px solid var(--app-accent, #147042); outline-offset: 2px; }

@@ -23,8 +23,9 @@ export function FilterProgress({ step, total }: { step: number; total: number })
 }
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ stepFeedback, onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ headerProgress, stepFeedback, onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
   onBack?: () => void;
+  headerProgress?: (index: number, count: number) => ReactNode;
   stepFeedback?: boolean;
   initialStep?: number;
   dimOnOpen?: boolean;
@@ -60,6 +61,7 @@ export default function FilterFlow({ stepFeedback, onBack, initialStep = 0, dimO
   const field = isValidElement<{label?: string; assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string}>(question)
     && question.type === FilterQuestion ? question.props : undefined;
   const assetPicker = !field?.disabled ? field?.assetPicker : undefined;
+  const heading = <h2 id={titleId}>{assetPicker?.title || title}</h2>;
   const singleChoice = !grouped && !field?.disabled && (assetPicker || field?.presentation ||
     (isValidElement(question) && question.type === FilterThresholdQuestion));
   // Only navigation steps advance. Applying the last filter remains explicit.
@@ -100,9 +102,12 @@ export default function FilterFlow({ stepFeedback, onBack, initialStep = 0, dimO
       }}>
         {stepFeedback && <StepFeedback key={currentStep} label={field?.label || title} />}
         <header className={styles.header} data-asset-choice-header={assetPicker ? "true" : undefined}>
-          <div>
-            <h2 id={titleId}>{assetPicker?.title || title}</h2>
-            <FilterProgress step={currentStep + 1} total={steps.length} />
+          <div className={headerProgress ? styles.headingWidth : undefined}>
+            {headerProgress ? (
+              <div className={styles.splitHeading}>{heading}{headerProgress(currentStep, steps.length)}</div>
+            ) : (
+              <>{heading}<FilterProgress step={currentStep + 1} total={steps.length} /></>
+            )}
             {activeCount ? <span className={styles.filterCount}>{activeCount} active</span> : null}
           </div>
           <button className={styles.close} type="button" onClick={onExit ?? onClose} aria-label="Close filters" data-modal-close="true">×</button>

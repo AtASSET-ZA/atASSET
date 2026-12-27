@@ -57,7 +57,6 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
       const showSort = section === 'details' && sortOptions.length > 1;
       if (!fields.length && !showSort) return null;
       return <section key={section}>
-        <h3 className={styles.sectionTitle}>{section === 'disposal' ? 'Disposal details' : section === 'status' ? 'Asset status' : 'Asset details and sorting'}</h3>
         <div className={styles.overviewGrid}>
           {fields.map((group) => <FilterQuestion clearable={Boolean(countMatches)} key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: group.allLabel ?? 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
           {section === 'disposal' && <>

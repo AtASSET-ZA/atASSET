@@ -314,8 +314,8 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
           </LedgerDetailsCard>;
         })}
       </div>
-      {!loading && !error && list.length>0 && <ListPagination label="Fuel history pagination" page={index+1} pageCount={pages}
-        pageSize={size} onPageChange={setPage} onPageSizeChange={setSize}/>}
+      {!loading && !error && list.length>0 && <ListPagination label="Fuel history pagination" itemCount={list.length} itemLabel="movement" page={index+1} pageCount={pages}
+        pageSize={size} onPageChange={setPage} onPageSizeChange={next => { setSize(next); setPage(1); }}/>}
     </div>
     {edit && <StorageMovements {...edit} tank={tank} metric={metric} back={()=>setEdit(undefined)}
       close={()=>setEdit(undefined)} refresh={()=>{setManage('');retry(n=>n+1);refresh();}}/>}

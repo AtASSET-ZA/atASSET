@@ -561,18 +561,18 @@ async function check(browser, url) {
         return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === b;
       }), labels: buttons.map(b => b.textContent.trim())};
     });
-    assert.deepEqual(footer.labels, ['Previous','Next','Review 40 assets']);
+    assert.deepEqual(footer.labels, [firstRow === 21 ? '1–20 of 40 rows' : '21–40 of 40 rows', '', '', 'Review 40 assets']);
     assert.ok(footer.reachable && !footer.overlap, 'Every sheet footer action has its own hit target');
-    await page.click(pager + (button === 'Next' ? ' button:last-child' : ' button:first-child'));
+    await page.click(pager + ` button[aria-label="${button} page"]`);
     await page.waitForSelector(`input[aria-label="Asset name row ${firstRow}"]`);
   }
   // The widest name and the invalid year are outside the first page of this sheet.
   const nameGrip = assetDialog + ' [aria-label="Resize Asset name column"]';
-  await page.click(pager + ' button:last-child');
+  await page.click(pager + ' button[aria-label="Next page"]');
   await page.waitForSelector('input[aria-label="Asset name row 40"]');
   await page.type('input[aria-label="Asset name row 40"]', ' with high-pressure irrigation pump and control panel'.repeat(3));
   await page.type('input[aria-label="Year row 39"]', 'bad');
-  await page.click(pager + ' button:first-child');
+  await page.click(pager + ' button[aria-label="Previous page"]');
   await page.waitForSelector('input[aria-label="Asset name row 1"]');
   await page.click(nameGrip, {clickCount: 2});
   const fittedWidth = await page.$eval(nameGrip, e => Number(e.getAttribute('aria-valuenow')));
@@ -645,7 +645,7 @@ async function check(browser, url) {
   await page.keyboard.press('Backspace');
   await page.click(assetDialog + ' footer button[class*="primary"]');
   await page.waitForSelector('[aria-label="Assets to add"]');
-  await page.click('[aria-label="Review pages"] button:last-child');
+  await page.click('[aria-label="Review pages"] button[aria-label="Next page"]');
   const reviewed = await page.$eval('[aria-label="Assets to add"] tbody tr:nth-child(19)', tr => tr.textContent.replace(/[^a-zA-Z0-9]/g,''));
   assert.match(reviewed, /50000excludingVAT/);
   assert.match(reviewed, /115000includingVATR100000excludingVATtosave/);

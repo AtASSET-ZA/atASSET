@@ -1536,7 +1536,7 @@ export default function MaintenanceClient({
 
           {!isLoading && filteredRecords.length > 0 ? (
             <ListPagination
-              label="Maintenance record pages"
+              label="Maintenance record pages" itemCount={filteredRecords.length} itemLabel="record"
               page={safePage}
               pageCount={totalPages}
               pageSize={pageSize}

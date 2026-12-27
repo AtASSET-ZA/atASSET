@@ -44,7 +44,7 @@ export default function AccountInvoices() {
       </button>
       <div id={`invoice-details-${invoice.id}`} hidden={!expanded.includes(invoice.id)} className={styles.invoiceFoldBody}><BillingInvoiceCard invoice={invoice} embedded/></div>
     </section>)}
-    {page > 1 || page * 50 < data.total ? <ListPagination label="Invoice pages" page={page} pageCount={Math.ceil(data.total / 50)}
+    {data.total > 0 ? <ListPagination label="Invoice pages" itemCount={data.total} itemLabel="invoice" pageSize={50} page={page} pageCount={Math.ceil(data.total / 50)}
       onPageChange={(nextPage) => { setData(null); setExpanded([]); setPage(nextPage); }} /> : null}
     <p className={styles.invoiceHelp}>Payments appear after atASSET verifies receipt. For queries, <a href={`mailto:${ATASSET_CONTACT_EMAIL}`}>email atASSET billing</a>.</p>
   </div>;

@@ -13,7 +13,7 @@ test('Dealer Maintenance is paginated in both Dealer App and desktop', () => {
   assert.match(pagination, /const DEFAULT_PAGE_SIZE = 10/);
   assert.match(pagination, /<ListPagination/);
   assert.match(pagination, /label="Maintenance pagination"/);
-  assert.match(pagination, /Showing \{rangeStart\}–\{rangeEnd\}/);
+  assert.match(pagination, /itemCount=\{totalCards\} itemLabel="maintenance card" pageSize=\{safePageSize\}/);
   assert.match(pagination, /showPage\(cards, nextPage, safePageSize\)/);
   assert.match(pagination, /assetStyles\.shell/);
   assert.match(pagination, /workspaceStyles\.shell/);

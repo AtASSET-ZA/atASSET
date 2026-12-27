@@ -1,4 +1,5 @@
 'use client';
+import ListPagination from '../ListPagination';
 import {useEffect,useId,useRef,useState} from 'react';
 import {useAssetFlowTransition} from './useAssetFlowTransition';
 import RegisterPickerRow, { type RegisterPickerOption } from './RegisterPickerRow';
@@ -70,11 +71,8 @@ export default function AddAssetRegisterPicker({
     }}/>)}
     {!visible.length?<div className={registerStyles.changeRegisterEmptyState}>{search?'No registers match your search.':'Add a register to continue.'}</div>:null}
    </div>
-   {valuationFlow && pageCount>1 ? <nav className={styles.registerPages} aria-label="Register pages">
-    <button type="button" disabled={busy || currentPage===0} onClick={()=>setPage(currentPage-1)}>Previous</button>
-    <span aria-live="polite">Page {currentPage+1} of {pageCount}</span>
-    <button type="button" disabled={busy || currentPage+1>=pageCount} onClick={()=>setPage(currentPage+1)}>Next</button>
-   </nav> : null}
+   {valuationFlow && pageCount>1 ? <ListPagination compact label="Register pages" itemLabel="register" itemCount={visible.length}
+    pageSize={pageSize} page={currentPage+1} pageCount={pageCount} disabled={busy} onPageChange={next => setPage(next-1)} /> : null}
    {!advanceOnSelect && <footer className={styles.footer}>
     <div className={styles.confirmation} aria-live="polite">
       {selected ? <strong>{selected.label}</strong> : <span>Choose a register to continue.</span>}

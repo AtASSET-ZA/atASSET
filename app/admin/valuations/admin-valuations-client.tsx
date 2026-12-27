@@ -660,7 +660,7 @@ export default function AdminValuationsClient({
           ) : null}
         </div>
 
-        {hasReport && <ListPagination label="Admin valuation pages" page={report.pagination.page} pageCount={report.pagination.totalPages}
+        {hasReport && <ListPagination label="Admin valuation pages" itemCount={report.pagination.totalItems} itemLabel="valuation" page={report.pagination.page} pageCount={report.pagination.totalPages}
           disabled={loading} pageSize={filters.pageSize} pageSizeOptions={ADMIN_VALUATION_PAGE_SIZES}
           onPageSizeChange={(pageSize) => void loadReport({ ...filters, pageSize, page: 1 })}
           onPageChange={(page) => void loadReport({ ...filters, page })} />}

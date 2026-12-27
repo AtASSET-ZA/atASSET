@@ -19,5 +19,5 @@ export default function AssetPickerParityPage() {
 
 // Shared component reference; real page fixtures below must match its rendered appearance.
 function OriginalPagination() {
-  return <div className={styles.page} data-original-pagination><ListPagination label="Reference pagination" page={1} pageCount={5} pageSize={6} onPageChange={() => {}} onPageSizeChange={() => {}} /></div>;
+  return <div className={styles.page} data-original-pagination><ListPagination label="Reference pagination" itemCount={25} itemLabel="asset" page={1} pageCount={5} pageSize={6} onPageChange={() => {}} onPageSizeChange={() => {}} /></div>;
 }

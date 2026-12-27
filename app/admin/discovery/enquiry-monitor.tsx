@@ -1,5 +1,6 @@
 "use client";
 
+import ListPagination from '../../../components/ListPagination';
 import { useEffect, useState } from "react";
 import AdminSelect from "../../../components/AdminSelect";
 import type { EnquiryReport } from "../../../lib/admin-discovery-enquiries";
@@ -78,6 +79,10 @@ export default function EnquiryMonitor() {
   }
 
   const summary = report?.summary;
+  const filteredCount = summary ? ({
+    pending:summary.pending, approved:summary.approved, temporarily_denied:summary.declined,
+    revoked:summary.revoked, retracted:summary.retracted, expired:summary.expired,
+  } as Record<string, number>)[filters.status] ?? summary.total : 0;
   return <div className={s.monitor}>
     {error && <div role="alert">{error} <button onClick={()=>refresh(v=>v+1)}>Refresh</button></div>}
     {notice && <div role="status">{notice}</div>}
@@ -153,11 +158,9 @@ export default function EnquiryMonitor() {
           <Controls account={e} busy={busy} save={save}/>
         </details>
       </article>)}
-      {report && (report.more || filters.page>0) && <div className={s.toolbar}>
-        <button disabled={busy||filters.page===0} onClick={()=>setFilters({...filters,page:filters.page-1})}>Previous</button>
-        Page {filters.page+1}
-        <button disabled={busy||!report.more} onClick={()=>setFilters({...filters,page:filters.page+1})}>Next</button>
-      </div>}
+      {filteredCount > 0 && <ListPagination label="Enquiry pages" itemLabel="enquiry" pluralLabel="enquiries"
+        itemCount={filteredCount} pageSize={25} page={filters.page + 1} pageCount={Math.ceil(filteredCount / 25)}
+        disabled={busy} onPageChange={next => setFilters({...filters, page:next-1})} />}
     </section>
     {report && <details>
       <summary>Recent admin actions ({report.history.length})</summary>

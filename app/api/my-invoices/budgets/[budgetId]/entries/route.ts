@@ -40,7 +40,7 @@ export async function GET(request: Request, { params }: { params: { budgetId: st
       || (query.has('revision') && String(result.revision) !== query.get('revision'))) {
       return errorResponse('The budget has changed. Refresh to see the latest costs.', 409);
     }
-    return NextResponse.json({ ok: true, entries: result.entries, hasMore: result.hasMore }, { headers });
+    return NextResponse.json({ ok: true, entries: result.entries, total: result.total, pageSize: result.pageSize, hasMore: result.hasMore }, { headers });
   } catch (error) {
     console.error('Unable to load budget cost entries.', error);
     return errorResponse('Could not load cost entries. Please try again.', 500);

@@ -18,7 +18,7 @@ export default function BillingOverview({invoices,total,page,preparing}:{invoice
     {preparing?<p className={styles.notice} role="status">Your signup invoice is being prepared. Refresh shortly to view it here.</p>:null}
     <div className={styles.list}>{invoices.map(invoice=><BillingInvoiceCard key={invoice.id} invoice={invoice}/>)}</div>
     {!invoices.length&&!preparing?<div className={styles.empty}><h3>No invoices yet</h3><p>Issued invoices and their payment details will appear here.</p></div>:null}
-    {page>1||page*50<total?<ListPagination label="Invoice pages" page={page} pageCount={Math.ceil(total / 50)} pageHrefPrefix="/billing?page=" />:null}
+    {total>0?<ListPagination label="Invoice pages" itemCount={total} itemLabel="invoice" pageSize={50} page={page} pageCount={Math.ceil(total / 50)} pageHrefPrefix="/billing?page=" />:null}
    </section>
    <p className={styles.note}>Payments appear once verified by atASSET. Questions? <a href={`mailto:${ATASSET_CONTACT_EMAIL}`}>Email billing support</a>.</p>
   </div>

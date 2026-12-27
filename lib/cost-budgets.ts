@@ -488,7 +488,7 @@ export async function listBudgetCostEntries(
   // A left join preserves the distinction between a hidden budget and an empty page.
   const result = await getDb().query<{
     period: CostBudgetPeriod; revision: number; id: string | null; date: string; category: string | null;
-    supplier: string | null; invoice_number: string | null; amount: string;
+    supplier: string | null; invoice_number: string | null; amount: string; entry_count: number | null;
   }>(`
     select budget.period, budget.revision, entry.*
     from public.asset_cost_budgets budget
@@ -496,7 +496,7 @@ export async function listBudgetCostEntries(
       and asset.id = $7::uuid
       and (asset.id = any(budget.group_asset_ids) or asset.id = coalesce(budget.asset_register_item_id,budget.historical_asset_id))
     left join lateral (
-      select invoice.id::text, to_char(invoice.invoice_date, 'YYYY-MM-DD') as date,
+      select count(*) over()::int as entry_count, invoice.id::text, to_char(invoice.invoice_date, 'YYYY-MM-DD') as date,
         case when invoice.source = 'fuel_slip' then 'fuel_slip' else invoice.cost_category end as category,
         invoice.supplier_name as supplier, invoice.invoice_number, ${BUDGET_INVOICE_AMOUNT} as amount
       from public.asset_invoices invoice
@@ -519,7 +519,7 @@ export async function listBudgetCostEntries(
     amount: Number(row.amount),
   })) : [];
   return {
-    entries, hasMore: result.rows.length > ENTRY_PAGE_SIZE,
+    entries, total: first.entry_count ?? 0, pageSize: ENTRY_PAGE_SIZE, hasMore: result.rows.length > ENTRY_PAGE_SIZE,
     periodKey: first.period === 'annual' ? annual.key : monthly.key,
     revision: first.revision,
   };

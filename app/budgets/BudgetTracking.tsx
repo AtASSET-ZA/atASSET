@@ -231,7 +231,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       </section> : null}
     </LedgerDetailsCard>) : null}
     {ready && visible.length > 0 ? <ListPagination
-      label="Budgets pagination"
+      label="Budgets pagination" itemCount={visible.length} itemLabel="budget"
       page={safePage}
       pageCount={pageCount}
       pageSize={pageSize}

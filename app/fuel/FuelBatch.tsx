@@ -1,5 +1,6 @@
 'use client';
 
+import ListPagination from '../../components/ListPagination';
 import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../components/SheetColumnHeader';
 import { DetailIcon } from '../../components/PartsDetailFields';
 import EntrySheetTools, { type SheetTool } from '../../components/EntrySheetTools';
@@ -546,15 +547,8 @@ export default function FuelBatch({
                   }}>{matches.filter(Boolean).length} possible {matches.filter(Boolean).length===1?'duplicate':'duplicates'}</button>}
                 </>}
                 {rows.length > pageSize && (
-                  <div className={view.pages}>
-                    <button disabled={!page} onClick={() => setPage(page - 1)}>
-                      Previous
-                    </button>{' '}
-                    {page + 1} / {Math.ceil(rows.length / pageSize)}{' '}
-                    <button disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>
-                      Next page
-                    </button>
-                  </div>
+                  <ListPagination compact label="Fuel entry pages" itemLabel="row" itemCount={rows.length}
+                    pageSize={pageSize} page={page+1} pageCount={Math.ceil(rows.length / pageSize)} onPageChange={next => setPage(next-1)} />
                 )}
               </div>
             )}

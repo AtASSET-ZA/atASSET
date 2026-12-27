@@ -1776,7 +1776,7 @@ export default function AdminClient({
           </table>
         </div>
 
-        {pageCount > 1 && <ListPagination label="Admin users pagination" page={currentPageNumber} pageCount={pageCount} onPageChange={setCurrentPage} />}
+        {visibleUsers.length > 0 && <ListPagination label="Admin users pagination" itemCount={visibleUsers.length} itemLabel="user" pageSize={ADMIN_PAGE_SIZE} page={currentPageNumber} pageCount={pageCount} onPageChange={setCurrentPage} />}
       </section>
 
       {groupNotificationComposer ? (

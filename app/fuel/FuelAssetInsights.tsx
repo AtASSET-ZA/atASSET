@@ -1,3 +1,4 @@
+import ListPagination from '../../components/ListPagination';
 import { useEffect, useRef, useState } from 'react';
 import type { fuelAssetInsights } from '../../lib/fuel-report';
 import styles from './page.module.css';
@@ -108,11 +109,8 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, onCo
         })}
       </ul>
       {error && <p role="alert">Couldn’t open this slip. Refresh the register and try again.</p>}
-      {pages > 1 && <nav aria-label="Fuel records to review">
-        <button type="button" disabled={loading || !page} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page + 1} of {pages}</span>
-        <button type="button" disabled={loading || page + 1 === pages} onClick={() => setPage(page + 1)}>Next</button>
-      </nav>}
+      {count > 0 && <ListPagination compact label="Fuel records to review" itemCount={count} itemLabel="record"
+        page={page + 1} pageCount={pages} pageSize={pageSize} disabled={loading} onPageChange={next => setPage(next - 1)} />}
     </div>}
   </>;
 }

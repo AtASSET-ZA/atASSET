@@ -90,13 +90,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.screenshot({path:'/tmp/share-history-fixed.png'});
  const action=label=>page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===text || b.getAttribute('aria-label')===text).click(),label);
  const go=async (label,number)=>{
-   await action(label);
-   await page.waitForFunction(n=>document.querySelector('footer [aria-current="page"]')?.textContent===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},number);
+   if (label.startsWith('Page ')) {
+     await page.click('footer [aria-live] button');
+     await page.keyboard.type(String(number));
+     await page.keyboard.press('Enter');
+   } else await action(label);
+   await page.waitForFunction(n=>document.querySelector('footer nav')?.dataset.page===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},number);
  };
- assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'1–3 of 13');
+ assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'1–3 of 13 links');
  const fullHeight=await page.$eval('[role=dialog]',e=>e.offsetHeight);
  await go('Page 5',5);
- assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'13 of 13');
+ assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'13 of 13 links');
  assert.equal(await page.$eval('article strong',e=>e.textContent),'Test recipient 12');
  assert(await page.$eval('[role=dialog]',e=>e.offsetHeight)<fullHeight-120,'Last page should collapse around its single card');
  assert(await page.$eval('[aria-label="Next page"]',e=>e.disabled));

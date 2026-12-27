@@ -2237,6 +2237,7 @@ export default function MarketplaceClient({
   const [conditionFilter, setConditionFilter] = useState<ConditionFilterValue>('');
   const [locationFilter, setLocationFilter] = useState('south-africa');
   const [distanceFilter, setDistanceFilter] = useState<DistanceFilterValue>('all');
+  const [listingPageSize, setListingPageSize] = useState<number | 'all'>(LISTINGS_PER_PAGE);
   const [currentPage, setCurrentPage] = useState(1);
   const [dealerListingView, setDealerListingView] = useState<DealerListingView>('browse');
   const [dealerFiltersOpen, setDealerFiltersOpen] = useState(false);
@@ -2464,11 +2465,11 @@ export default function MarketplaceClient({
 
   const visible = useMemo(() => browseListings(filtered, query, aliases, order, listingSearchFields),
     [filtered, query, aliases, order]);
-  const totalPages = Math.max(1, Math.ceil(visible.length / LISTINGS_PER_PAGE));
+  const listingLimit = listingPageSize === 'all' ? Math.max(1, visible.length) : listingPageSize;
+  const totalPages = Math.max(1, Math.ceil(visible.length / listingLimit));
   const normalizedCurrentPage = Math.min(currentPage, totalPages);
-  const firstVisibleListingIndex = visible.length ? (normalizedCurrentPage - 1) * LISTINGS_PER_PAGE : 0;
-  const firstVisibleListingNumber = visible.length ? firstVisibleListingIndex + 1 : 0;
-  const lastVisibleListingNumber = Math.min(firstVisibleListingIndex + LISTINGS_PER_PAGE, visible.length);
+  const firstVisibleListingIndex = visible.length ? (normalizedCurrentPage - 1) * listingLimit : 0;
+  const lastVisibleListingNumber = Math.min(firstVisibleListingIndex + listingLimit, visible.length);
   const visibleListings = visible.slice(firstVisibleListingIndex, lastVisibleListingNumber);
   const showroomHasNoInventory = showroomMode && !isLoadingListings && items.length === 0;
   const activeImages = useMemo(
@@ -3532,8 +3533,9 @@ export default function MarketplaceClient({
           ) : null}
 
           {visible.length > 0 ? (
-            <ListPagination label="Marketplace listing pages" page={normalizedCurrentPage} pageCount={totalPages}
-              onPageChange={goToPage} summary={<>Showing {firstVisibleListingNumber}–{lastVisibleListingNumber} of {listingCount(visible.length)}</>} />
+            <ListPagination label="Marketplace listing pages" itemCount={visible.length} itemLabel="listing" pageSize={listingPageSize}
+              pageSizeOptions={[6, 12, 24, 48, 'all'] as const} onPageSizeChange={size => { setListingPageSize(size); setCurrentPage(1); }} page={normalizedCurrentPage} pageCount={totalPages}
+              onPageChange={goToPage} />
           ) : null}
         </section>
       </div>

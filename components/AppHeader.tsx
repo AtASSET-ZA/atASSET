@@ -1,4 +1,5 @@
 'use client';
+import ListPagination from './ListPagination';
 import DiscoveryEnquiry from './DiscoveryEnquiry';
 import enquiryStyles from './DiscoveryEnquiry.module.css';
 import { discoveryTitle } from '../lib/discovery-display';
@@ -2210,27 +2211,8 @@ export default function AppHeader({
               </div>
               <footer className={inboxStyles.footer}>
                 {!isLoadingNotifications && hasNotificationPages ? (
-                  <div className={inboxStyles.pagination} role="navigation" aria-label="Notification pages">
-                    <button
-                      type="button"
-                      className={inboxStyles.button}
-                      onClick={() => setNotificationPage((current) => Math.max(1, current - 1))}
-                      disabled={activeNotificationPage <= 1}
-                    >
-                      Previous
-                    </button>
-                    <span className={styles.notificationPaginationText}>
-                      Page {activeNotificationPage} of {notificationPageCount}
-                    </span>
-                    <button
-                      type="button"
-                      className={inboxStyles.button}
-                      onClick={() => setNotificationPage((current) => Math.min(notificationPageCount, current + 1))}
-                      disabled={activeNotificationPage >= notificationPageCount}
-                    >
-                      Next
-                    </button>
-                  </div>
+                  <ListPagination compact label="Notification pages" itemCount={displayNotificationCount} itemLabel="notification"
+                    page={activeNotificationPage} pageCount={notificationPageCount} pageSize={NOTIFICATIONS_PER_PAGE} onPageChange={setNotificationPage} />
                 ) : null}
                   {notificationView === 'active' && unreadNotificationCount > 0 ? (
                     <button

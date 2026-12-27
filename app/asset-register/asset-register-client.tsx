@@ -254,6 +254,7 @@ import { disposalYear, matchesDisposalFilter, type DisposalFilter } from '../../
 import { disposalMetrics, type DisposalRow } from '../../lib/disposal-report';
 import disposedStyles from './disposed.module.css';
 import DisposedHeader from './DisposedHeader';
+import DisposalSuccess, {DisposalReminders, type DisposalFollowUp} from './DisposalSuccess';
 import SendDisposedAsset, {transferLabel} from './SendDisposedAsset';
 import { DisposalDetailsDialog, DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
 import { disposalAmountLabelWithVat, disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
@@ -5910,7 +5911,8 @@ export default function AssetRegisterClient({
     disposalBodyRef.current?.scrollTo({ top: 0 });
     disposalBodyRef.current?.querySelector<HTMLElement>('[data-disposal-heading]')?.focus({ preventScroll: true });
   }, [disposalWizardStep, disposalInformationView]);
-  const [assetTransferReceipt, setAssetTransferReceipt] = useState<AssetTransferReceipt | null>(null);
+  const [assetTransferReceipt, setAssetTransferReceipt] = useState<(AssetTransferReceipt & {followUp:DisposalFollowUp}) | null>(null);
+  const [disposalSuccess, setDisposalSuccess] = useState<DisposalFollowUp | null>(null);
   const [acquisitionDetailsAsset, setAcquisitionDetailsAsset] = useState<RegisterAsset | null>(null);
   const [acquisitionDetailsDraft, setAcquisitionDetailsDraft] = useState<AcquisitionDraft>(createAcquisitionDraft);
   const [isLoadingAcquisitionDetails, setIsLoadingAcquisitionDetails] = useState(false);
@@ -12330,6 +12332,7 @@ export default function AssetRegisterClient({
       const data = (await response.json()) as AssetRegisterApiResponse & {
         mode?: 'disposed' | 'deleted' | 'transfer_pending';
         transfer?: AssetTransferReceipt;
+        eventId?: string;
       };
 
       if (!response.ok || !data.ok) {
@@ -12350,14 +12353,24 @@ export default function AssetRegisterClient({
         closeProjectionModal();
       }
 
+      const savedAsset = assets.find(asset => asset.id === assetId);
+      const followUp: DisposalFollowUp = {
+        title: savedAsset?.title || disposalCandidateAsset?.title || 'Asset',
+        day: draft.disposalDate, reason: draft.reason,
+        insured: Boolean(savedAsset?.isInsured), financed: Boolean(savedAsset?.isFinanced),
+        sendEventId: data.mode === 'disposed' && disposalTransferAvailable(draft.reason) && !transfersBlocked && !desktopAccess
+          ? data.eventId : undefined,
+      };
       if (data.mode === 'transfer_pending' && data.transfer) {
-        setAssetTransferReceipt(data.transfer);
+        setAssetTransferReceipt({...data.transfer, followUp});
         setNotice({
           tone: 'success',
           message: data.transfer.transferReason === 'traded_in'
             ? 'Trade-in saved and a dealer or supplier intake code was created.'
             : 'Sale saved and a one-time transfer code was created.',
         });
+      } else if (data.mode === 'disposed' && (followUp.insured || followUp.financed || followUp.sendEventId)) {
+        setDisposalSuccess(followUp);
       } else {
         setNotice({
           tone: 'success',
@@ -19824,6 +19837,9 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
+      {disposalSuccess && <DisposalSuccess item={disposalSuccess}
+        onClose={()=>setDisposalSuccess(null)}
+        onSend={eventId=>{setDisposalSuccess(null);setSendEvent(eventId);}} />}
       {sendEvent && <SendDisposedAsset eventId={sendEvent} onClose={()=>setSendEvent('')}
         onChanged={()=>void handleRefreshAssetRegister(true,true)} />}
       {review && <DisposalReview review={review} onClose={()=>setReview(null)} onSaved={()=>{
@@ -20893,6 +20909,7 @@ export default function AssetRegisterClient({
                 <strong>{assetTransferReceipt.transferReason === 'traded_in' ? 'Dealer or Supplier instructions' : 'Buyer instructions'}</strong>
                 <small>{transferInstructions(assetTransferReceipt.transferReason)}</small>
               </div>
+              <DisposalReminders item={assetTransferReceipt.followUp}/>
               <div className={`${styles.assetSettingsActions} ${styles.assetTransferReceiptActions}`}>
                 <button type="button" className={styles.secondaryButton} onClick={() => void copyAssetTransferDetails()}>Copy details</button>
                 <Link className={styles.primaryButton} href={accountProfile?.accountType === 'dealer' ? '/dealer/inventory/transfers' : '/account/asset-transfers'}>Manage transfers</Link>

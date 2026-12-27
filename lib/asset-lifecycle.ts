@@ -313,6 +313,7 @@ async function recordDisposal(input: DisposalInput, batch?: {
   mode: 'disposed' | 'deleted' | 'transfer_pending';
   asset: AssetRegisterItem;
   transfer?: AssetTransferReceipt;
+  eventId?: string;
 }> {
   await ensureAssetLifecycleSchema();
   const asset = batch?.asset ?? await getAssetRegisterItemById(input.ownerUserId, input.assetId);
@@ -414,11 +415,12 @@ async function recordDisposal(input: DisposalInput, batch?: {
       aim4priceOutcomeInfluence: impactQuestionRequired ? outcomeInfluence : null,
       retainedForReporting: true,
     }, client);
-    await input.saveDocuments?.(client, event.rows[0].id, asset.id, {ok:true, mode:'disposed'});
+    const eventId = event.rows[0].id;
+    await input.saveDocuments?.(client, eventId, asset.id, {ok:true, mode:'disposed', eventId});
+    return eventId;
   };
-  if (batch) await persist(batch.client);
-  else await withAssetInputTransaction(persist);
-  return { mode: deleteRecord ? 'deleted' : 'disposed', asset };
+  const eventId = batch ? await persist(batch.client) : await withAssetInputTransaction(persist);
+  return deleteRecord ? {mode:'deleted', asset} : {mode:'disposed', asset, eventId};
 }
 
 export async function listAssetLifecycleReport(ownerUserId: string, registerId: string, from?: string | null, to?: string | null): Promise<AssetLifecycleReportItem[]> {

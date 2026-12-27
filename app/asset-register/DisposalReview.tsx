@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
 import {costCategory} from '../../lib/cost-categories';
 import {disposalDate, disposalMoney, type DisposalSummary} from '../../lib/disposal-summary';
-import {lifetimeTotals, type LifetimeData} from '../../lib/disposal-report';
+import {disposalPerformance, lifetimeTotals, type LifetimeData} from '../../lib/disposal-report';
 import {disposalSaveBody} from '../../lib/staged-asset-document';
 import styles from './disposed.module.css';
 
@@ -23,6 +23,8 @@ function line(label:string, value:string, main=false) {
 }
 function Ownership({data,disposal}:{data:LifetimeData;disposal:DisposalSummary}) {
   const totals=lifetimeTotals(disposal,data);
+  const comparison=disposalPerformance(disposal,data);
+  const sign = comparison && comparison.difference < 0 ? '−' : comparison && comparison.difference > 0 ? '+' : '';
   const facts=data.facts;
   const meter=facts?.meter;
   const unit=data.unit==='km'?'km':'hour';
@@ -43,6 +45,15 @@ function Ownership({data,disposal}:{data:LifetimeData;disposal:DisposalSummary})
     {data.undated>0 && <p>{data.undated} undated expenses excluded. Add dates to calculate a complete total.</p>}
     {totals.usage==null && <p>Cost per hour or kilometre needs two comparable, confirmed readings.</p>}
     {disposal.groupName && <p>Figures are for this asset only. Check shared group proceeds before adding totals.</p>}
+    {comparison && <section>
+      <h3 className={styles.performanceTitle}>Disposal performance</h3>
+      <dl className={styles.figures}>
+        {line('Last atASSET value',rand(comparison.value))}
+        {line('Selling price',rand(comparison.price))}
+        {line('Difference',sign + rand(Math.abs(comparison.difference)),true)}
+        {line('Percentage difference',sign + Number(Math.abs(comparison.percent).toFixed(2)) + '%')}
+      </dl>
+    </section>}
     {facts && <details className={styles.history}>
       <summary>Saved at disposal</summary>
       {!facts.recordedFor && <p>Only the information saved with this older record is available.</p>}

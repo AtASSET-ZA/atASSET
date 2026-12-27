@@ -1271,7 +1271,7 @@ export async function DELETE(request: NextRequest) {
           console.error('asset register upload cleanup failed after delete', error);
         }
       }
-      return {ok: true, mode: outcome.mode, transfer: outcome.transfer};
+      return {ok: true, mode: outcome.mode, eventId: outcome.eventId, transfer: outcome.transfer};
     });
     return NextResponse.json(result);
   } catch (error) {

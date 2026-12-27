@@ -675,6 +675,11 @@ async function click(page, text) {
         assert.deepEqual(await page.$$eval('[role="dialog"] button strong', labels => labels.map(n => n.textContent)), ['All Assets', 'Specific Asset']);
         await page.click('[role="dialog"] button[data-tone="outside"]');
         await page.waitForSelector('#register-specific-title');
+        assert.equal(await page.$eval('#register-specific-title', el => el.textContent), 'Choose Saved Asset');
+        const picker = '[aria-labelledby="register-specific-title"]';
+        assert.equal(await page.$eval(picker, el => getComputedStyle(el).getPropertyValue('--asset-picker-max-width').trim()), '62rem');
+        assert.ok(await page.$(picker + ' [data-asset-choice-value] [data-asset-choose-icon]'));
+        assert.match(await page.$eval(picker + ' [data-asset-choice-secondary]', el => el.textContent), /atASSET/);
         await page.type('[aria-labelledby="register-specific-title"] input', 'Vehicle 23');
         assert.equal(await page.$eval('[data-asset-choice-row="true"] strong', el => el.textContent), 'Vehicle 23');
         await page.click('[data-asset-choice-row="true"]');

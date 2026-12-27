@@ -1,4 +1,5 @@
 .picker {
+  --asset-picker-max-width: 62rem;
   position: relative;
   display: flex;
   flex-direction: column;

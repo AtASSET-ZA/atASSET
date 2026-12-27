@@ -5,14 +5,14 @@ import {disposalPerformance, disposalMethod, disposalMetrics, lifetimeTotals, ty
 export function disposalTable(rows: DisposalRow[], lifetime?:LifetimeData[]) {
   const data = new Map(lifetime?.map(d=>[d.eventId,d]));
   const labels = ['Asset','Serial / VIN','Asset type','Disposal method','Disposal date','Proceeds (R excl. VAT)',
-    'Included in proceeds total','Transfer status','Documents','Reference','Group'];
+    'Included in proceeds total','Transfer status','Disposal documents','Reference','Group'];
   if (lifetime) labels.push('Acquisition date','Purchase (R)','Ledger (R)','Net cost (R)','Usage','Unit','Cost per unit (R)',
     'Opening meter','Closing meter','Review',...costCategories.map(c=>c.label+' (R)'),
-    'Last atASSET value (R excl. VAT)', 'Sale price difference (R excl. VAT)', 'Sale price difference (%)');
+    'Last atASSET value (R excl. VAT)', 'Sale price difference (R excl. VAT)', 'Sale price difference (%)', 'Asset documents at disposal');
   const records: (string|number|null)[][] = [];
   for (const row of rows) {
     const cells: (string|number|null)[] = [row.title,row.serial,row.assetType,disposalMethod(row),row.day,
-      row.amount,row.counted?'Yes':'No',row.transferStatus || 'None',row.documentCount ?? 0,row.note,row.groupName ?? ''];
+      row.amount,row.counted?'Yes':'No',row.transferStatus || 'None',data.get(row.eventId)?.facts?.disposalDocuments ?? row.documentCount ?? 0,row.note,row.groupName ?? ''];
     if (lifetime) {
       const d=data.get(row.eventId);
       if (!d) throw Error('A disposal has changed. Refresh the register and try again.');
@@ -23,7 +23,7 @@ export function disposalTable(rows: DisposalRow[], lifetime?:LifetimeData[]) {
         !t.usage && 'No comparable readings'].filter(Boolean);
       cells.push(d.acquired,d.purchase,t.ledger,t.net,t.usage,d.unit,t.rate,d.opening,d.closing,issues.join(' • '),
         ...costCategories.map(c=>d.costs[c.value] ?? null),
-        comparison?.value ?? null, comparison?.difference ?? null, comparison?.percent ?? null);
+        comparison?.value ?? null, comparison?.difference ?? null, comparison?.percent ?? null,d.facts?.documents ?? null);
     }
     records.push(cells);
   }

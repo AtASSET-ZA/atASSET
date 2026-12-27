@@ -30,7 +30,7 @@ export async function disposalHistory(client:PoolClient, owner:string, asset:Ass
   const vault = tables.vault ? (await client.query(`
     SELECT d.id,d.title,d.file_name,d.upload_id FROM account_documents d
     JOIN account_document_asset_links l ON l.document_id=d.id
-    WHERE d.user_id=$1 AND l.asset_id::text=$2 AND d.deleted_at IS NULL`,[owner,asset.id])).rows : [];
+    WHERE d.user_id=$1 AND l.asset_id::text=$2 AND d.deleted_at IS NULL AND d.disposal_event_id IS NULL`,[owner,asset.id])).rows : [];
   const answers = Object.fromEntries(paperwork.map(row=>[row.section,row.answers]));
   const specs = asset.specsJson ?? {};
   return {

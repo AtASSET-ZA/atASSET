@@ -705,7 +705,7 @@ test('asset disposal uses a valid withdrawn marketplace state and reuses the umb
   }
   assert.match(deleteHandler, /The asset could not be archived\. Please try again\./);
   assert.doesNotMatch(deleteHandler, /formatUnknownError\(error/);
-  assert.match(client, /draft\.reason === 'mistake_duplicate'[\s\S]{0,100}\? \{ reason: draft\.reason \}/);
+  assert.match(client, /draft\.reason === 'mistake_duplicate'[\s\S]{0,100}\? \{ reason: draft\.reason, deleteConfirmation \}/);
   assert.match(disposalModal, /disposalDraft\.reason === 'mistake_duplicate' \? <p[\s\S]*?disposalLayout\.notice[\s\S]*?: <div[\s\S]*?disposalLayout\.fields/);
   assert.match(disposalModal, /No price or disposal details are required\./);
 

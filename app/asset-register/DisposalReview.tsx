@@ -70,7 +70,8 @@ function Ownership({data,disposal}:{data:LifetimeData;disposal:DisposalSummary})
         {facts.maintenance!=null && line('Completed maintenance records',String(facts.maintenance))}
         {facts.expenses!=null && line('Expense records',String(facts.expenses))}
         {facts.photos!=null && line('Photos',String(facts.photos))}
-        {facts.documents!=null && line('Asset documents',String(facts.documents))}
+        {line('Asset documents at disposal',facts.documents==null ? 'Not recorded' : String(facts.documents))}
+        {line('Disposal documents',String(facts.disposalDocuments ?? disposal.documentCount ?? 0))}
       </dl>
     </details>}
   </>;

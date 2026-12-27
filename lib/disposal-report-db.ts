@@ -17,7 +17,7 @@ export async function countEvidence(owner:string, rows:DisposalSummary[]) {
 }
 
 export async function lifetimeData(owner:string, ids:string[]) {
-  await ensureMyInvoiceTables();
+  await Promise.all([ensureMyInvoiceTables(),ensureAccountDocumentTables()]);
   // Never read the buyer's live asset, readings or invoices for a claimed receipt.
   const result = await getDb().query<LifetimeData>(`
     SELECT e.id AS "eventId",
@@ -26,7 +26,20 @@ export async function lifetimeData(owner:string, ids:string[]) {
         'value',s->'value','replacement',s->'replacementPriceExVat','meter',s->'meter','financed',s->'isFinanced',
         'condition',h->'condition','insured',h->'insured','insuredValue',h->'insuredValue','insurer',h->'insurer',
         'outstanding',h->'outstanding','balanceDate',h->'balanceDate','recordedFor',h->'recordedFor',
-        'photos',jsonb_array_length(h->'photos'),'documents',jsonb_array_length(h->'documents'),
+        'photos',jsonb_array_length(h->'photos'),'documents', CASE WHEN jsonb_typeof(h->'documents')='array' OR jsonb_typeof(h->'vault')='array' THEN (
+          SELECT count(DISTINCT file_key) FROM (
+            SELECT coalesce(nullif(doc->>'uploadId',''), substring(doc->>'url' from '/api/asset-register/uploads/([^/?#]+)'),
+              nullif(doc->>'url',''), 'asset:'||position_id) AS file_key
+            FROM jsonb_array_elements(nullif(h->'documents','null'::jsonb)) WITH ORDINALITY AS direct(doc,position_id)
+            UNION ALL
+            SELECT coalesce(nullif(doc->>'upload_id',''),doc->>'id','vault:'||position_id)
+            FROM jsonb_array_elements(nullif(h->'vault','null'::jsonb)) WITH ORDINALITY AS vault(doc,position_id)
+            WHERE NOT EXISTS (SELECT 1 FROM account_documents d WHERE d.user_id=e.owner_user_id
+              AND d.id::text=doc->>'id' AND (d.disposal_event_id IS NOT NULL OR d.id::text=e.source_document_reference))
+          ) files
+        ) END,
+        'disposalDocuments',(SELECT count(*) FROM account_documents d WHERE d.user_id=e.owner_user_id
+          AND d.deleted_at IS NULL AND (d.disposal_event_id=e.id OR d.id::text=e.source_document_reference)),
         'maintenance',jsonb_array_length(h->'maintenance'),'expenses',jsonb_array_length(h->'expenses')
       )) AS facts, a.amount_ex_vat::float8 AS purchase, a.effective_date::text AS acquired,
       CASE WHEN a.asset_snapshot_json#>>'{meter,metric}' = e.asset_snapshot_json#>>'{meter,metric}'

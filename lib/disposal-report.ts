@@ -34,7 +34,7 @@ export function disposalMetrics(rows: DisposalRow[]) {
     recovered: sum(included.filter(row => ['stolen','written_off'].includes(row.reason))),
     counts: {'Total assets':rows.length, Sold:count('sold'), 'Traded in':count('traded_in'),
       'Written off':count('written_off'), Scrapped:count('scrapped'), Stolen:count('stolen'),
-      Donated:count('donated'), 'Business transfers':count('transferred')},
+      Donated:count('donated'), 'Transferred ownership':count('transferred')},
   };
 }
 
@@ -43,7 +43,7 @@ export type DisposalFacts = {
   meter?:{metric:string;value:number|null;estimated?:boolean};
   insured?:boolean; insuredValue?:number|string|null; insurer?:string; financed?:boolean;
   outstanding?:number|string|null; balanceDate?:string; recordedFor?:string;
-  photos?:number; documents?:number; maintenance?:number; expenses?:number;
+  photos?:number; documents?:number; disposalDocuments?:number; maintenance?:number; expenses?:number;
 };
 export type LifetimeData = {
   facts?:DisposalFacts;

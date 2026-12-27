@@ -5,7 +5,7 @@ import { ensureCostBudgetTables } from '../../../../lib/cost-budgets';
 import { disposedAssetDeletion } from '../../../../lib/disposed-asset-deletion';
 import {readDisposalSubmission, withDisposalDocuments, DisposalAttachmentError} from '../../../../lib/disposal-attachment-save';
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from '../../../../lib/auth-session';
+import { getServerSession, isAdminSupportSession } from '../../../../lib/auth-session';
 import { getAssetRegisterAccountAccess } from '../../../../lib/asset-register-account-access';
 import { getDb } from '../../../../lib/db';
 import { isTrustedRequestOrigin } from '../../../../lib/trusted-request-origin';
@@ -103,7 +103,15 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
           }
         } else throw new ValidationError('Unknown disposal action.');
         await client.query(`INSERT INTO access_audit_events(owner_user_id,actor_user_id,event_type,entity_type,entity_id,metadata_json,created_at)
-          VALUES ($1,$1,$2,'asset_register_item',$3,$4::jsonb,now())`,[owner,'asset_disposal_'+body.action,event.asset_id,JSON.stringify({eventId:event.id,previousReason:event.reason,previousDate:event.effective_date,previousAmount:event.amount_ex_vat})]);
+          VALUES ($1,$5,$2,'asset_register_item',$3,$4::jsonb,now())`,[owner,'asset_disposal_'+body.action,event.asset_id,JSON.stringify({
+            eventId:event.id,previousReason:event.reason,previousDate:event.effective_date,previousAmount:event.amount_ex_vat,
+            ...(body.action==='edit' ? {
+              reason:body.reason ?? event.reason,disposalDate:body.day,disposalAmountExVat:body.amount,
+              noteChanged:(event.note || '')!==String(body.note||'').slice(0,4000),
+              feedbackChanged:body.influence!==undefined && body.influence!==(event.aim4price_outcome_influence ?? event.aim4price_sale_influence ?? null),
+              documentChanged:Boolean(saveDocuments) || (body.documentId || '')!==(event.source_document_reference || ''),
+            } : {}),
+          }),isAdminSupportSession(session) ? session.adminSupport.adminUserId : owner]);
         const response = {ok:true as const,token};
         await saveDocuments?.(client, event.id, event.asset_id, response, event.transfer_status === 'claimed');
         await client.query('COMMIT');

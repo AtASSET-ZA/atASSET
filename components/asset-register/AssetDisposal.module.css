@@ -67,7 +67,7 @@
 .dialog .fields input { min-height: 3.2rem; }
 .dialog .fields textarea { min-height: 4.5rem; height: 4.5rem; resize: vertical; }
 .dialog .answers button { min-height: 3rem; font-size: 1rem; font-weight: 800; }
-.dialog .summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin: 0; }
+.dialog .summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; margin: 0; }
 .dialog .summary > div { padding: .85rem; border-radius: .75rem; }
 .dialog .summary dt { font-size: .8125rem; font-weight: 650; text-transform: none; letter-spacing: normal; }
 .dialog .summary dd { margin: .35rem 0 0; font-size: 1rem; font-weight: 800; overflow-wrap: anywhere; }

@@ -70,7 +70,7 @@ test('disposed ideal values use the saved snapshot, with an owner-scoped fallbac
 
 test('disposed card headings identify the outcome and only show VAT beside a displayed amount', () => {
   const { disposalValue, disposalShowsAmount, outcomeLabel } = load('lib/disposal-summary.ts');
-  assert.equal(outcomeLabel('transferred'),'Transferred');
+  assert.equal(outcomeLabel('transferred'),'Transferred ownership');
   for (const [reason, amount, label, showsAmount] of [
     ['sold', 45000, 'Sold for R 45 000', true],
     ['traded_in', 45000, 'Traded In for R 45 000', true],
@@ -107,7 +107,7 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
   };
   const db={query,connect:async()=>({query,release(){}})};
   let actor={id:'owner',email:'owner@example.test',emailVerified:true};
-  const session={getServerSession:async()=>({user:actor})};
+  const session={getServerSession:async()=>({user:actor}),isAdminSupportSession:()=>false};
   const {ensureFinancialHistory,checkCostDate}=load('lib/financial-asset-history.ts',{'./db':{getDb:()=>db}});
   const overrides={
     './account-documents':{},
@@ -154,6 +154,9 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     assert.equal((await mutate({action:'edit',day:'2999-12-31',amount:130000})).status,409);
     assert.equal((await mutate({action:'edit',day:'2026-02-30',amount:130000})).status,409);
     assert.equal((await mutate({action:'edit',day:'2026-11-18',amount:0})).status,200);
+    const correction=(await query("SELECT metadata_json FROM access_audit_events WHERE event_type='asset_disposal_edit'")).rows[0].metadata_json;
+    assert.equal(correction.disposalAmountExVat,0);
+    assert.ok(Number(correction.previousAmount)>0);
     assert.equal((await mutate({action:'edit',day:'2026-11-20',amount:200,reason:'other'})).status,409);
     assert.equal((await mutate({action:'edit',day:'2026-11-20',amount:200,reason:'sold',influence:'no',version:'stale'})).status,409);
     assert.equal((await mutate({action:'edit',day:'2026-11-18',amount:0,reason:'sold',influence:'no',note:'Updated receipt'})).status,200);
@@ -499,5 +502,27 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     assert.ok(completed[0].href.includes('receiptId='+event));
     assert.deepEqual(await listTransferNotifications('buyer'),[]);
     await assert.rejects(claim(destination),/ASSET_TRANSFER_INVALID_CREDENTIALS/);
+  } finally {await pg.close();}
+});
+
+test('receipt history requires a claimed seller receipt and exposes only disposal entries',async()=>{
+  const pg=new PGlite();
+  const event=randomUUID(),asset=randomUUID();
+  let owner='buyer';
+  try {
+    await pg.exec(`CREATE TABLE asset_lifecycle_events(id uuid,asset_register_item_id uuid,owner_user_id text,event_type text,transfer_status text,asset_snapshot_json jsonb);
+      INSERT INTO asset_lifecycle_events VALUES('${event}','${asset}','seller','disposed','claimed','{}')`);
+    const {GET}=load('app/api/disposed-assets/[eventId]/history/route.ts',{
+      '../../../../../lib/db':{getDb:()=>pg},
+      '../../../../../lib/auth-session':{getServerSession:async()=>({user:{id:owner}})},
+      '../../../../../lib/asset-register-account-access':{getAssetRegisterAccountAccess:async()=>true},
+      '../../../../../lib/asset-history':{listUnifiedAssetHistory:async(id,key,options)=>[id,key,options.receiptOnly,options.recordCorrections]},
+    });
+    const read=()=>GET({nextUrl:new URL('https://www.atasset.co.za/')},{params:{eventId:event}});
+    assert.equal((await read()).status,404);
+    owner='seller';
+    assert.deepEqual(await (await read()).json(),[owner,asset,true,false]);
+    await pg.exec("UPDATE asset_lifecycle_events SET transfer_status='pending'");
+    assert.equal((await read()).status,404);
   } finally {await pg.close();}
 });

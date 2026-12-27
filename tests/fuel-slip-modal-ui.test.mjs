@@ -1124,3 +1124,23 @@ test('history and slips share Manage and grouped details while storage requires 
   assert.match(history,/Yes, delete movement/);
   assert.match(history,/preview:!remove/);
 });
+
+test('Fuel slip details keep nine fields and show the recorded meter units', () => {
+  const grid = sliceBetween(sharedResults, 'Fuel slip details</h4>', '{ownerInsights && slip.assetId');
+  assert.equal(grid.match(/detailLayout.detailGroup/g)?.length, 3);
+  assert.equal(grid.match(/<small>/g)?.length, 9);
+  for (const label of ['Fuel levels', 'Operator', 'Activity', 'Location', 'Payment method', 'Slip reference', 'Last updated']) {
+    assert.ok(grid.includes(label + '</small>'));
+  }
+  const source = sliceBetween(client, 'function fuelSlipReading(', 'function formatPercent(');
+  const context = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
+  const reading = context.fuelSlipReading;
+  assert.equal(reading({ hourMeterReading: 7700 }).value.replace(/\s/g, ' '), '7 700 h');
+  assert.equal(reading({ odometerReading: 0 }).value, '0 km');
+  assert.equal(reading({ odometerReading: 12, hourMeterReading: 3 }).value, '12 km · 3 h');
+  assert.equal(reading({}, 'km').label, 'Kilometres');
+  assert.equal(reading({}, 'hours').label, 'Hours');
+  assert.equal(reading({}).value, 'Not recorded');
+  assert.equal(reading({ usageNotApplicable: true, hourMeterReading: 1 }).value, 'N/A');
+});

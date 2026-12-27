@@ -1445,6 +1445,19 @@ function formatLitres(value: number | null | undefined): string {
   return `${value.toLocaleString('en-ZA', { maximumFractionDigits: 3 })} L`;
 }
 
+function fuelSlipReading(slip: FuelSlipRecord, metric: FuelSlipRecord['assetUsageMetric']) {
+  const km = slip.odometerReading;
+  const hours = slip.hourMeterReading;
+  const label = km != null && hours != null ? 'Kilometres / hours'
+    : km != null ? 'Kilometres' : hours != null ? 'Hours'
+    : metric === 'km' ? 'Kilometres' : metric === 'hours' ? 'Hours' : 'Reading';
+  const value = slip.usageNotApplicable ? 'N/A' : [
+    km != null && `${km.toLocaleString('en-ZA')} km`,
+    hours != null && `${hours.toLocaleString('en-ZA')} h`,
+  ].filter(Boolean).join(' · ') || 'Not recorded';
+  return { label, value };
+}
+
 function formatPercent(value: number | null | undefined): string {
   if (value === null || typeof value === 'undefined' || !Number.isFinite(value)) return '—';
   return `${Math.round(value)}%`;
@@ -4397,11 +4410,11 @@ export default function FuelClient({
                   ) : null}
 
                   {!isLoading ? paginatedFuelSlipManagerSlips.map((slip) => {
-                    const updatedLabel = slip.updatedAtIso ? `Updated ${formatFuelSlipDateTime(slip.updatedAtIso)}` : '';
-                    const cardEndingLabel = formatCardEnding(slip.cardLast4 || slip.cardNumberMasked);
                     const needsReview = fuelSlipNeedsReview(slip);
                     const deletingThisSlip = busyFuelSlipDeleteId === slip.id;
                     const isExpanded = expandedFuelSlipId === slip.id;
+                    const metric = isExpanded ? assets.find(asset => asset.id === slip.assetId)?.usageMetric || slip.assetUsageMetric : undefined;
+                    const reading = isExpanded ? fuelSlipReading(slip, metric) : null;
                     const ownerInsights = !desktop.workspace && !entryUrl && !scan;
                     const priceWarning = ownerInsights && fuelPriceWarning(slip, recentFuelSlips);
                     const detailsId = `fuel-slip-manager-details-${slip.id}`;
@@ -4419,7 +4432,7 @@ export default function FuelClient({
                           <div className={styles.slipLedgerIdentity}>
                             <h3>{slip.supplierName || 'Unknown supplier'}</h3>
                             <p className={styles.slipLedgerMeta}>{slip.slipNumber ? `Slip ${slip.slipNumber} · ` : ''}{formatFuelSlipDate(slip.documentDate)}</p>
-                            <p className={styles.slipLedgerFuel}>{slip.fuelType || 'Fuel not recorded'} · {formatLitres(slip.litres)}{slip.pricePerLitre !== null ? ` · ${formatCurrency(slip.pricePerLitre)}/L` : ''}</p>
+                            <p className={`${styles.slipLedgerFuel} ${styles.slipPurchaseSummary}`}>{slip.fuelType || 'Fuel not recorded'} · {formatLitres(slip.litres)}{slip.pricePerLitre !== null && (!desktop.workspace || desktop.can('viewFuelCosts')) ? ` · ${formatCurrency(slip.pricePerLitre)}/L` : ''}</p>
                             {priceWarning && <p className={styles.fuelWatch}>{priceWarning}</p>}
                             <div className={styles.slipLedgerPills}>
                               <span className={styles.slipLedgerAsset}><AssetPillIcon /><span>{fuelSlipTargetLabel(slip)}</span></span>
@@ -4468,39 +4481,53 @@ export default function FuelClient({
                             <h4 className={styles.slipLedgerDetailsTitle}>Fuel slip details</h4>
                             <div className={`${styles.fuelSlipManagerSecondaryGrid} ${styles.fuelSlipDetailGrid} ${detailLayout.detailsGrid}`}>
                               <div className={detailLayout.detailGroup}>
-<span>
-                                <small><FuelSlipDetailIcon kind="target" />{fuelSlipTargetTypeLabel(slip)}</small>
-                                <strong>{fuelSlipTargetLabel(slip, 'Not recorded')}</strong>
-                              </span>
-<span>
-                                <small><FuelSlipDetailIcon kind="work" />Work use</small>
-                                <strong>{slip.workUseExcluded ? 'Excluded' : 'Included'}</strong>
-                              </span>
+                                <span>
+                                  <small><FuelSlipDetailIcon kind="target" />{fuelSlipTargetTypeLabel(slip)}</small>
+                                  <strong>{fuelSlipTargetLabel(slip, 'Not recorded')}</strong>
+                                </span>
+                                <span>
+                                  <small><FuelSlipDetailIcon kind="gauge" />{reading?.label}</small>
+                                  <strong>{reading?.value}</strong>
+                                </span>
+                                <span>
+                                  <small><StorageFieldIcon kind="fuel" />Fuel levels</small>
+                                  <strong>{slip.assetFuelPercentBefore == null && slip.assetFuelPercentAfter == null
+                                    ? 'Not recorded'
+                                    : `${formatPercent(slip.assetFuelPercentBefore)} → ${formatPercent(slip.assetFuelPercentAfter)}`}</strong>
+                                </span>
                               </div>
                               <div className={detailLayout.detailGroup}>
-<span>
-                                <small><FuelSlipDetailIcon kind="card" />Card</small>
-                                <strong>{cardEndingLabel || 'Not recorded'}</strong>
-                              </span>
-<span>
-                                <small><FuelSlipDetailIcon kind="reference" />Slip / reference</small>
-                                <strong>{slip.slipNumber || 'Not recorded'}</strong>
-                              </span>
-<span>
-                                <small><FuelSlipDetailIcon kind="transaction" />Transaction</small>
-                                <strong>{slip.transactionNumber || 'Not recorded'}</strong>
-                              </span>
+                                <span>
+                                  <small><FuelSlipDetailIcon kind="operator" />Operator</small>
+                                  <strong>{slip.operatorNotApplicable ? 'N/A' : slip.operatorName || 'Not recorded'}</strong>
+                                </span>
+                                <span>
+                                  <small><FuelSlipDetailIcon kind="work" />Activity</small>
+                                  <strong>{slip.activityText || 'Not recorded'}</strong>
+                                </span>
+                                <span>
+                                  <small><StorageFieldIcon kind="location" />Location</small>
+                                  <strong>{slip.workAreaText || 'Not recorded'}</strong>
+                                </span>
                               </div>
                               <div className={detailLayout.detailGroup}>
-<span>
-                                <small><FuelSlipDetailIcon kind="updated" />Last updated</small>
-                                <strong>{updatedLabel || 'Saved fuel slip'}</strong>
-                              </span>
+                                <span>
+                                  <small><FuelSlipDetailIcon kind="card" />Payment method</small>
+                                  <strong>{slip.paymentMethod || slip.cardType || (slip.cardLast4 || slip.cardNumberMasked ? 'Card' : 'Not recorded')}</strong>
+                                </span>
+                                <span>
+                                  <small><FuelSlipDetailIcon kind="reference" />Slip reference</small>
+                                  <strong>{slip.slipNumber || 'Not recorded'}</strong>
+                                </span>
+                                <span>
+                                  <small><FuelSlipDetailIcon kind="updated" />Last updated</small>
+                                  <strong>{slip.updatedAtIso ? formatFuelSlipDateTime(slip.updatedAtIso) : 'Not recorded'}</strong>
+                                </span>
                               </div>
                             </div>
                             {ownerInsights && slip.assetId && <FuelAssetInsights
                               key={slip.id + slip.updatedAtIso} assetId={slip.assetId} title={slip.assetTitle}
-                              metric={assets.find(asset => asset.id === slip.assetId)?.usageMetric || slip.assetUsageMetric || (slip.hourMeterReading != null ? 'hours' : slip.odometerReading != null ? 'km' : '')}
+                              metric={metric || (slip.hourMeterReading != null ? 'hours' : slip.odometerReading != null ? 'km' : '')}
                               slips={recentFuelSlips} onEdit={openFuelSlipReview} />}
                           </div>
                         ) : null}

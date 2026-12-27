@@ -8,6 +8,7 @@ import EntrySheetTools, {type SheetTool} from './EntrySheetTools';
 import {RowActionsIcon} from './SheetColumnHeader';
 import shell from './MaintenanceChecklistBrowser.module.css';
 import dialog from './MaintenanceDialog.module.css';
+import methods from '../app/dealer/parts/parts.module.css';
 import css from './AssetPartSheet.module.css';
 
 type Sheet = {rows:Row[];hidden:Key[]};
@@ -22,6 +23,7 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
   const [future,setFuture]=useState<Sheet[]>([]);
   const [selected,select]=useState<string[]>([]);
   const [tool,setTool]=useState<SheetTool|null>(null);
+  const [choosing,setChoosing]=useState(true);
   const [review,setReview]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -36,7 +38,29 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
     if(discard)return setDiscard(null);
     if(review && !exit){setReview(false);setError('');return;}
     if(total)setDiscard(exit?'exit':'back');
-    else if(exit)onClose();else onBack();
+    else if(exit)onClose();else if(choosing)onBack();else backToMethods();
+  }
+  function backToMethods(){
+    setSheet({rows:[blank()],hidden:[]});
+    setPast([]);setFuture([]);select([]);setReview(false);
+    setError('');setDiscard(null);setChoosing(true);
+  }
+  async function downloadTemplate(){
+    setBusy(true);setError('');
+    try {
+      const {Workbook}=await import('exceljs');
+      const book=new Workbook();
+      const tab=book.addWorksheet('Parts',{views:[{state:'frozen',ySplit:1}]});
+      tab.columns=keys.map(key=>({key,header:labels[key],width:25}));
+      tab.getColumn('partNumber').numFmt='@';
+      tab.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
+      tab.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF145541'}};
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      link.download='Asset-parts.xlsx';
+      link.click();
+      window.setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }catch(e){fail(e);}finally{setBusy(false);}
   }
   const ref=useLeadDialog(()=>leave(),busy);
   function change(next:Row[],hide=hidden){
@@ -65,7 +89,7 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
       const cells=await readFileRows(file);
       const existing=rows.filter(populated);
       change(placeCells(existing,cells,keys,existing.length),[]);
-      focus(existing.length);
+      setChoosing(false);focus(existing.length);
     }catch(e){fail(e);}finally{setBusy(false);}
   }
   async function save(){
@@ -85,20 +109,39 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
   const blocked=busy || !!invalid || !valid.length || data.parts.length+valid.length>maxAssetParts;
   return <div className={shell.overlay} data-website-overlay onClick={e=>{e.stopPropagation();if(e.target===e.currentTarget)leave();}}
     onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(e.dataTransfer.files.length===1)void importFile(e.dataTransfer.files[0]);else setError('Drop one file at a time.');}}>
-    <section ref={ref} className={[shell.dialog,dialog.dialog,css.sheet].join(' ')} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+    <section ref={ref} className={[shell.dialog,dialog.dialog,choosing?css.chooser:css.sheet].join(' ')} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
       <header className={shell.header}>
-        <div><h2 id={id}>{discard?'Discard unsaved parts?':review?'Review parts':'Add asset parts'}</h2><p>{assetTitle}</p></div>
+        <div><h2 id={id}>{choosing?'Bulk entry':discard?'Discard unsaved parts?':review?'Review parts':'Add asset parts'}</h2><p>{assetTitle}</p></div>
         <button className={dialog.close} aria-label="Close parts sheet" data-modal-close="true" disabled={busy} onClick={()=>leave(true)}>×</button>
       </header>
-      {discard?<footer className={shell.footer}><button onClick={()=>setDiscard(null)}>Keep editing</button>
-        <button className={shell.danger} onClick={discard==='exit'?onClose:onBack}>Discard</button></footer>:<>
+      <input ref={fileInput} type="file" accept=".xlsx,.csv" hidden aria-label="Choose spreadsheet" onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/>
+      {choosing ? <>
+        <div className={dialog.body}>
+          <div className={[methods.shareChoices,methods.entryMethods,methods.partsIntent,css.methods].join(' ')}>
+            <button type="button" aria-label="Add in a sheet" data-tone="green" disabled={busy} onClick={()=>{setChoosing(false);setError('');focus(0);}}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 3h18v18H3z M3 9h18M3 15h18M9 3v18"/></svg>
+              <span><strong>Add in a sheet</strong><small>Type or paste multiple parts</small></span>
+            </button>
+            <button type="button" aria-label="Import file" data-tone="amber" disabled={busy} onClick={()=>fileInput.current?.click()}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7"/></svg>
+              <span><strong>Import file</strong><small>Upload CSV or Excel</small></span>
+            </button>
+          </div>
+          {busy && <p role="status">Preparing spreadsheet…</p>}
+          {error && <p role="alert" className={shell.error}>{error}</p>}
+        </div>
+        <footer className={shell.footer}>
+          <button disabled={busy} onClick={onBack}>Back</button>
+          <button disabled={busy} onClick={()=>void downloadTemplate()}>Download Excel template</button>
+        </footer>
+      </> : discard?<footer className={shell.footer}><button onClick={()=>setDiscard(null)}>Keep editing</button>
+        <button className={shell.danger} onClick={discard==='exit'?onClose:backToMethods}>Discard</button></footer>:<>
       <div className={dialog.body+' '+css.body}>
         {!review && <p className={css.guide}>Drop an Excel (.xlsx) or CSV file, or paste rows below. Include Part name and Part number. Brand and Category are optional.</p>}
         <div className={css.tools}>
           <span aria-live="polite">{selected.length && !review ? selected.length+' selected · ':''}{count(review?valid.length:total)}{review ? ' to save' : ' entered'}
             {duplicates>0 && ' · '+duplicates+' skipped'}{invalid>0 && ' · '+invalid+' to fix'}</span>
           {!review && <>
-            <input ref={fileInput} type="file" accept=".xlsx,.csv" hidden aria-label="Choose spreadsheet" onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/>
             <button disabled={busy} title="Drop a CSV or Excel file here, or browse" onClick={()=>fileInput.current?.click()}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M3 15v6h18v-6"/></svg>Import file</button>
             <button disabled={busy||rows.length>=maxAssetParts} onClick={()=>{change([...rows,blank()]);focus(rows.length);}}>+ Add row</button>

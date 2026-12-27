@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, type ReactNode, type ComponentType, type SelectHTMLAttributes } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import AdminSelect from './AdminSelect';
 import styles from './ListPagination.module.css';
 
 export type ListPageSize = 6 | 12 | 18 | 'all';
@@ -13,7 +14,6 @@ type Props<T extends number | 'all'> = {
   itemCount: number;
   itemLabel: string;
   pluralLabel?: string;
-  sizeControl?: 'select' | ComponentType<SelectHTMLAttributes<HTMLSelectElement>>;
   pageSizeOptions?: readonly T[];
   onPageChange?: (page: number) => void;
   onPageSizeChange?: (size: T) => void;
@@ -33,7 +33,7 @@ const format = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 export default function ListPagination<T extends number | 'all' = ListPageSize>({
   page, pageCount, pageSize, pageSizeOptions, itemCount, itemLabel, pluralLabel, rangeLabel,
   onPageChange, onPageSizeChange, label, sizeDescription, summary, disabled = false,
-  pageHrefPrefix, compact = false, sizeControl: SizeControl = 'select',
+  pageHrefPrefix, compact = false,
 }: Props<T>) {
   const total = Math.max(1, pageCount);
   const current = Math.min(Math.max(1, page), total);
@@ -55,16 +55,16 @@ export default function ListPagination<T extends number | 'all' = ListPageSize>(
   }
 
   return <nav className={styles.bar} aria-label={label} data-compact={compact || undefined} data-page={current} data-pages={total}>
-    {onPageSizeChange ? <label className={styles.sizes} data-native={SizeControl === 'select' || undefined} title={sizeDescription}>
+    {onPageSizeChange ? <span className={styles.sizes} title={sizeDescription}>
       Show per page
-      <SizeControl aria-label="Show per page" value={pageSize} disabled={disabled} aria-description={sizeDescription}
+      <AdminSelect compact narrow aria-label="Show per page" value={pageSize} disabled={disabled} aria-description={sizeDescription}
         onChange={event => {
           const size = sizes.find(option => String(option) === event.target.value);
           if (size !== undefined) onPageSizeChange(size as T);
         }}>
         {sizes.map(size => <option key={size} value={size}>{size === 'all' ? 'All' : size}</option>)}
-      </SizeControl>
-    </label> : summary && <span className={styles.summary}>{summary}</span>}
+      </AdminSelect>
+    </span> : summary && <span className={styles.summary}>{summary}</span>}
     <div className={styles.navigation}>
       <PageJump key={`${current}-${total}-${itemCount}-${pageSize}-${disabled}`} current={current} total={total}
         count={count} disabled={disabled} onPageChange={onPageChange} prefix={pageHrefPrefix} />

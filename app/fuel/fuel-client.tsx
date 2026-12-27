@@ -23,7 +23,7 @@ import { openAssetQrLabel } from '../../lib/asset-qr-label';
 import CaptureAllowanceModal from '../../components/CaptureAllowanceModal';
 import { useCaptureAllowance } from '../../lib/use-capture-allowance';
 import DateInput from '../../components/DateInput';
-import umbrellaStyles from '../../components/asset-register/AssetGroupManagerModal.module.css';
+import FuelManageMenu from './FuelManageMenu';
 import RegisterPickerRow from '../../components/asset-register/RegisterPickerRow';
 import registerPicker from '../../components/asset-register/MoveAssetDestinationPicker.module.css';
 import registerStyles from '../asset-register/page.module.css';
@@ -4651,12 +4651,12 @@ export default function FuelClient({
               onRetract={retractCaptureRequest}
             />}
 
-            {activeTank ? <StorageHistory key={activeTank.id} tank={activeTank} fuelType={formatFuelType(activeTank.fuelType)}
+            {activeTank ? <StorageHistory assets={reportAssets} months={fuelSlipManagerMonthOptions} key={activeTank.id} tank={activeTank} fuelType={formatFuelType(activeTank.fuelType)}
               focusId={storageFillId || ''} refresh={()=>void loadLedger({silent:true})}
               icons={{search:<SearchIcon className={styles.searchIcon}/>,filter:<FilterIcon className={styles.buttonIcon}/>,manage:<SlipManageIcon/>,
                 file:<OpenFileIcon className={styles.buttonIcon}/>,expand:<ChevronDownIcon aria-hidden="true"/>,activity:<AssetPillIcon/>}}
               metric={id => assets.find(asset => asset.id === id)?.usageMetric || 'none'}
-              insights={(item,correct) => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle}
+              insights={(item,correct) => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle || assets.find(asset => asset.id === item.assetId)?.title || item.assetSerialNumber || 'Linked asset'}
                 metric={assets.find(asset => asset.id === item.assetId)?.usageMetric || item.assetUsageMetric}
                 slips={recentFuelSlips} onEdit={openFuelSlipReview} onCorrect={correct} />}
             /> : isSlipsPage ? <section className={styles.fuelSlipTrackingPage} aria-label="Fuel slip tracking">{fuelSlipResults}</section> : (<>
@@ -5213,22 +5213,17 @@ export default function FuelClient({
       ) : null}
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && managedFuelSlip ? (
-        <div className={`${styles.fuelSlipSubModalBackdrop} ${styles.accountFuelBackdrop} ${styles.slipManageBackdrop}`} data-website-overlay onClick={() => setManagedFuelSlip(null)}>
-          <section className={`${umbrellaStyles.accountModal} ${accountStyles.modalTheme} ${registerStyles.umbrellaAccountModal} ${registerStyles.optionsModal} ${umbrellaStyles.manageModal} ${umbrellaStyles.manageTypography}`} ref={fuelSlipManagerChildDialogRef} role="dialog" aria-modal="true" aria-labelledby="fuel-slip-manage-title" onClick={(event) => event.stopPropagation()}>
-            <header className={`${registerStyles.modalHeader} ${registerStyles.optionsModalHeader} ${umbrellaStyles.manageHeader}`}>
-              <div className={registerStyles.modalHeaderText}><h2 id="fuel-slip-manage-title">Manage fuel slip</h2><p>{managedFuelSlip.supplierName || 'Fuel slip'} · {formatFuelSlipDate(managedFuelSlip.documentDate)}</p></div>
-              <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={exitFuelFlow} aria-label="Close manage fuel slip" data-modal-close="true">×</button>
-            </header>
-            <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody}`}>
-              <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
-                <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
-              {<button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { const slip = managedFuelSlip; setManagedFuelSlip(null); openFuelSlipReview(slip); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>{fuelSlipNeedsReview(managedFuelSlip) ? 'Review / complete' : 'Edit'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>Check and update slip details.</small></span></button>}
-              {<button type="button" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { const trigger = fuelSlipManagerChildTriggerRef.current; const slip = managedFuelSlip; setManagedFuelSlip(null); openFuelSlipDeleteConfirm(slip); fuelSlipManagerChildTriggerRef.current = trigger; }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Void</strong><small className={umbrellaStyles.menuOptionSubtitle}>Void this fuel slip.</small></span></button>}
-                </WholeRowGrid>
-              </div>
-            </div>
-          </section>
-        </div>
+        <FuelManageMenu dialogRef={fuelSlipManagerChildDialogRef}
+          subtitle={(managedFuelSlip.supplierName || 'Fuel slip') + ' · ' + formatFuelSlipDate(managedFuelSlip.documentDate)}
+          review={fuelSlipNeedsReview(managedFuelSlip)}
+          dismiss={() => setManagedFuelSlip(null)} close={exitFuelFlow}
+          edit={() => { setManagedFuelSlip(null); openFuelSlipReview(managedFuelSlip); }}
+          remove={() => {
+            const trigger = fuelSlipManagerChildTriggerRef.current;
+            setManagedFuelSlip(null);
+            openFuelSlipDeleteConfirm(managedFuelSlip);
+            fuelSlipManagerChildTriggerRef.current = trigger;
+          }} />
       ) : null}
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && fuelSlipManagerFilterOpen ? (

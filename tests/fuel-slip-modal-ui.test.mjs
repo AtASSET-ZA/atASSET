@@ -1008,3 +1008,32 @@ test('fuel history and specific reports share a searchable tank list', () => {
     assert.equal(vm.runInNewContext(outputText + 'matchesSearch(tank, query)', {tank, query}), query !== 'petrol');
   }
 });
+
+test('delivery uses the slip wizard with optional evidence and editable confirmation', () => {
+  const source = read('app/fuel/DeliveryWizard.tsx');
+  assert.match(source, /<RecordingWizard[\s\S]*?<RecordingProgress[^>]+count=\{3\}/);
+  for (const control of ['styles.purchaseCard', 'CaptureUploadDropzone', 'styles.slipPurchase', 'styles.slipReviewGrid', 'Cancel edit', 'Return to review', 'Skip']) {
+    assert.ok(source.includes(control), control);
+  }
+  assert.match(source, /if \(review\)[\s\S]*?save\(\{date,supplier,litres:values.quantity,total:values.total,note\},proof\)/);
+});
+
+test('delivery costs recalculate without changing litres and enforce tank capacity', () => {
+  const source = sliceBetween(read('app/fuel/DeliveryWizard.tsx'), 'const litres =', 'export default function DeliveryWizard');
+  const context = {exports:{},calculatePurchaseValue:numberExports.calculatePurchaseValue};
+  vm.runInNewContext(ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
+  const amounts = context.exports.deliveryAmounts;
+  const result = amounts('500','pricePerLitre','19,83',7000,8000);
+  assert.equal(result.total,'9915.00');
+  assert.equal(result.after,7500);
+  assert.equal(amounts('500','totalAmount','9 915,00',7000,8000).price,'19.83');
+  assert.equal(amounts('250','totalAmount','9915',7000,8000).price,'39.66');
+  assert.equal(amounts('1000','totalAmount','',7000,8000).volumeError,undefined);
+  assert.ok(amounts('1000,001','totalAmount','',7000,8000).volumeError);
+  assert.equal(amounts('0.001','pricePerLitre','',0,null).total,'');
+  assert.equal(amounts('1 250','pricePerLitre','19.83',0,null).after,1250);
+  for (const value of ['0','-1','2x','0.0001']) {
+    assert.ok(amounts(value,'totalAmount','',0,null).volumeError);
+    assert.ok(amounts('500','totalAmount',value,0,null).costError);
+  }
+});

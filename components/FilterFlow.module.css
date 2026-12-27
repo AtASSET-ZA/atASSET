@@ -219,8 +219,7 @@
 .filterCount { display: inline-block; margin-top: .6rem; padding: 0; background: transparent; }
 .choices { container-type: inline-size; }
 .prompt { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1.2rem; }
-.prompt h3, .sectionTitle { font-size: 1.32rem; font-weight: 800; line-height: 1.2; letter-spacing: -.025em; margin: 0; }
-.sectionTitle { margin-bottom: 1rem; }
+.prompt h3 { font-size: 1.32rem; font-weight: 800; line-height: 1.2; letter-spacing: -.025em; margin: 0; }
 .grid { display: grid; gap: .85rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }

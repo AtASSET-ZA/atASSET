@@ -1699,3 +1699,43 @@
 .ungroupButton {
   composes: appRedActionStrong from global;
 }
+
+/* Maintenance palette, opted into only by the fuel, cost and budget menus. */
+.softActions > [data-action-tone="edit"] { --menu-tone: #087248; --menu-light: #85e2b7; }
+.softActions > [data-action-tone="download"] { --menu-tone: #185a9c; --menu-light: #9bcbff; }
+.softActions > [data-action-tone="danger"] { --menu-tone: #b21d39; --menu-light: #ffaabd; }
+
+.manageMenuGrid.softActions > button[data-action-tone] {
+  --menu-ink: var(--menu-tone);
+  --menu-base: var(--app-surface, #fff);
+  border-color: color-mix(in srgb, var(--menu-ink) 47%, var(--menu-base)) !important;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--menu-ink) 1%, var(--menu-base)), color-mix(in srgb, var(--menu-ink) 9%, var(--menu-base))) !important;
+  transition: background-color .16s, box-shadow .16s, border-color .16s;
+}
+:global(html[data-app-theme="dark"]) .manageMenuGrid.softActions > button[data-action-tone] {
+  --menu-ink: var(--menu-light);
+  --menu-base: #162622;
+}
+.manageMenuGrid.softActions > button[data-action-tone] strong {
+  color: var(--app-text, #12392f) !important;
+}
+.manageMenuGrid.softActions > button[data-action-tone="danger"] strong,
+.manageMenuGrid.softActions > button[data-action-tone] :is(i, svg) {
+  color: var(--menu-ink) !important;
+}
+.manageMenuGrid.softActions > button[data-action-tone] > i {
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  flex: 0 0 2.9rem;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.softActions > button[data-action-tone] > i > svg { width: 1.65rem; height: 1.65rem; }
+.manageMenuGrid.softActions > button[data-action-tone]:enabled:is(:hover, :focus-visible) {
+  border-color: var(--menu-ink) !important;
+  background: color-mix(in srgb, var(--menu-ink) 14%, var(--menu-base)) !important;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--menu-ink) 17%, transparent) !important;
+}

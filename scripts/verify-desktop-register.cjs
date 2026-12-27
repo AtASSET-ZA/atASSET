@@ -97,6 +97,8 @@ const root=path.resolve(__dirname,'..'),fixture=path.join(root,'app/desktop-vali
  await page.bringToFront();await page.setViewport({width,height:1000});
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Download'&&!b.disabled));
  await page.$$eval('button',buttons=>buttons.find(b=>b.textContent.trim()==='Download').click());
+ await page.waitForSelector('#register-scope-title');
+ await page.click('[role="dialog"] button[data-tone="all"]');
  await page.waitForSelector('#compact-register-export');
  assert.deepEqual(await page.$$eval('#compact-register-export [data-export-formats] button',
    buttons => buttons.map(b => [b.getAttribute('aria-label'), b.dataset.tone, b.getAttribute('aria-pressed')])),

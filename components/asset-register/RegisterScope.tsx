@@ -1,6 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import InsideShareDialog from './InsideShareDialog';
+import SavedAssetPicker from '../SavedAssetPicker';
+import AssetSerialNumber from '../AssetSerialNumber';
+import picker from '../AssetPicker.module.css';
+import base from './ShareDestinationDialog.module.css';
 import styles from './RegisterScope.module.css';
 
 export type RegisterSelection = { kind: 'all' } | { kind: 'filtered' | 'selected'; ids: string[] };
@@ -16,38 +21,63 @@ export function scopeLabel(scope: RegisterSelection, count: number) {
 }
 
 type Row = { id: string; title: string; serialNumber?: string | null };
-export default function RegisterScope<T extends Row>({rows, filtered, scope, change, search, detail, disabled}: {
-  rows: T[]; filtered?: T[]; scope: RegisterSelection; change: (next: RegisterSelection) => void;
-  search: (rows: T[], term: string) => T[]; detail: (row: T) => string; disabled: boolean;
+export default function RegisterScope<T extends Row>({ rows, filtered, onSelect, onClose, search, detail }: {
+  rows: T[];
+  filtered?: T[];
+  onSelect: (selection: RegisterSelection) => void;
+  onClose: () => void;
+  search: (rows: T[], term: string) => T[];
+  detail: (row: T) => string;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [term, setTerm] = useState('');
-  const selected = new Set(scope.kind === 'selected' ? selectedRows(rows, scope).map(row => row.id) : []);
-  const visible = editing ? search(rows, term) : [];
-  return <fieldset className={styles.scope} disabled={disabled} aria-label="Assets to include">
-    <div className={styles.options}>
-      <button type="button" aria-pressed={scope.kind === 'all'} onClick={() => {setEditing(false); change({kind:'all'});}}>All assets ({rows.length})</button>
-      {filtered && <button type="button" aria-pressed={scope.kind === 'filtered'} disabled={!filtered.length}
-        onClick={() => {setEditing(false); change({kind:'filtered',ids:filtered.map(row=>row.id)});}}>Filtered assets ({filtered.length})</button>}
-      <button type="button" aria-expanded={editing} aria-pressed={scope.kind === 'selected'} onClick={() => {
-        if (!editing && scope.kind !== 'selected') change({kind:'selected', ids:[]});
-        setEditing(!editing);
-      }}>{scope.kind === 'selected' ? scopeLabel(scope, selected.size) : 'Choose assets'}</button>
-    </div>
-    {editing && <div className={styles.picker}>
-      <input aria-label="Search assets to include" placeholder="Search assets" value={term} onChange={e=>setTerm(e.target.value)} />
-      <div className={styles.list}>
-        {visible.map(row=><label key={row.id}>
-          <input type="checkbox" checked={selected.has(row.id)} onChange={e=>{
-            if (e.target.checked) selected.add(row.id);
-            else selected.delete(row.id);
-            change({kind:'selected',ids:Array.from(selected)});
-          }} />
-          <span>{row.title}<small>{detail(row)}{row.serialNumber ? ' · '+row.serialNumber : ''}</small></span>
-        </label>)}
-        {!visible.length && <p>No matching assets</p>}
-      </div>
-      <button type="button" disabled={!selected.size} onClick={()=>setEditing(false)}>Done ({selected.size})</button>
-    </div>}
-  </fieldset>;
+  if (!picking) return <InsideShareDialog titleId="register-scope-title" title="Choose assets"
+    subtitle="" closeLabel="Close asset selection" onClose={onClose}
+    options={[
+      {
+        id: 'all', title: 'All Assets',
+        description: rows.length === 1 ? 'Include the only asset in this register.' : `Include all ${rows.length} assets in this register.`,
+        icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          {[3, 14].flatMap(x => [3, 14].map(y => <rect key={x+'-'+y} x={x} y={y} width="7" height="7" rx="1.5" />))}
+        </svg>,
+        onSelect: () => onSelect({kind: 'all'}),
+      },
+      {
+        id: 'specific', tone: 'outside', title: 'Specific Asset', description: 'Search for and select one asset.',
+        icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="10" cy="10" r="8" /><path d="m16 16 6 6M6 8l4-2 4 2v4l-4 2-4-2zM6 8l4 2 4-2m-4 2v4" />
+        </svg>,
+        onSelect: () => setPicking(true),
+      },
+    ]} />;
+
+  const matches = search(rows, term);
+  // An exact name or serial should precede incidental matches in dates and readings.
+  const query = term.trim().toLowerCase();
+  const exact = (row: T) => row.title.toLowerCase() === query || row.serialNumber?.toLowerCase() === query;
+  const visible = query ? [...matches].sort((a, b) => Number(exact(b)) - Number(exact(a))) : matches;
+  function back() {
+    setTerm('');
+    setPicking(false);
+  }
+  return <div className={base.overlay} data-website-overlay>
+    <div className={base.backdrop} data-website-overlay onClick={back} />
+    <SavedAssetPicker className={styles.picker} titleId="register-specific-title" title="Choose an asset"
+      description="Select one asset to continue." searchLabel="Search assets" search={term} onSearch={setTerm}
+      cancelLabel="Back" onCancel={back} onExit={onClose}
+      selectionActions={filtered && filtered.length > 0 && <button type="button"
+        onClick={() => onSelect({kind:'filtered', ids:filtered.map(row => row.id)})}>
+        Use filtered assets ({filtered.length})
+      </button>}>
+      {visible.length ? visible.map(row => <button type="button" data-asset-choice-row="true" key={row.id}
+        onClick={() => onSelect({kind:'selected', ids:[row.id]})}>
+        <span data-asset-choice-copy="true">
+          <strong>{row.title}</strong>
+          <small data-asset-choice-meta="true">{detail(row)}</small>
+          <AssetSerialNumber value={row.serialNumber} />
+        </span>
+        <span data-asset-choice-value="true"><span className={picker.select}><i aria-hidden="true" /><strong>Select</strong></span></span>
+      </button>) : <p className={picker.empty}>No assets match your search.</p>}
+    </SavedAssetPicker>
+  </div>;
 }

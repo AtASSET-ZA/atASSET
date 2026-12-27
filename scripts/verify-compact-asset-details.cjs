@@ -665,7 +665,19 @@ async function click(page, text) {
       await page.goto('http://localhost:3036/compact-details-validation?registerId=farm',{waitUntil:'networkidle2',timeout:120000});
       await page.waitForSelector('#asset-card-1 [data-tooltip="Manage asset"]');
       if (width === 1920 || width === 430) {
+        const vat = '[aria-label="VAT display for all asset values"]';
+        for (const mode of ['excluding', 'including']) {
+          assert.equal(await page.$eval(vat, el => el.closest('[data-tooltip]')?.dataset.tooltip), 'Show asset values ' + mode + ' VAT');
+          await page.click(vat);
+        }
         await page.$eval('button[data-tooltip="Download all or selected assets as Excel or PDF."]', b => b.click());
+        await page.waitForSelector('#register-scope-title');
+        assert.deepEqual(await page.$$eval('[role="dialog"] button strong', labels => labels.map(n => n.textContent)), ['All Assets', 'Specific Asset']);
+        await page.click('[role="dialog"] button[data-tone="outside"]');
+        await page.waitForSelector('#register-specific-title');
+        await page.type('[aria-labelledby="register-specific-title"] input', 'Vehicle 23');
+        assert.equal(await page.$eval('[data-asset-choice-row="true"] strong', el => el.textContent), 'Vehicle 23');
+        await page.click('[data-asset-choice-row="true"]');
         await page.waitForSelector('[role="dialog"] button[data-tone="owner"]');
         await page.$eval('[role="dialog"] button[data-tone="owner"]', b => b.click());
         await checkFormatCards(page, '#compact-register-export', width, 'register-format');

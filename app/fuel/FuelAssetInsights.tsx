@@ -33,18 +33,15 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, onCo
   const meter = metric === 'hours' ? 'operating hours' : metric === 'km' ? 'kilometres' : 'kilometres or operating hours';
   const checks = (data.checks ?? []).filter(check => check.field !== 'documentTime');
   const excluded = data.checks?.some(check => check.field === 'documentTime');
-  const groups = new Map<string, Check[]>();
-  for (const check of checks) {
+  const rows = checks.map(check => {
     const unit = check.metric === 'hours' ? 'operating hours' : check.metric === 'km' ? 'kilometres' : meter;
     const message = check.field === 'totalAmount' ? 'Check the missing or zero fuel amounts.'
       : check.field === 'reading' && check.reason.startsWith('Record ') ? 'Enter the ' + unit + ' at the time of filling.'
       : check.field === 'reading' && check.reason.startsWith('Check ') ? 'Check that the ' + unit + ' increased between fills.'
       : check.reason;
-    if (!groups.has(message)) groups.set(message, []);
-    groups.get(message)!.push(check);
-  }
-  const rows = Array.from(groups, ([message, items]) => items.map(check => ({message, check}))).flat();
-  const count = checks.length || linked.size;
+    return {message, check};
+  });
+  const count = checks.length || (data.metrics.length || excluded ? 0 : linked.size);
   const start = page * pageSize;
   const pages = Math.ceil(count / pageSize);
   async function edit(id: string, field: CorrectionField) {
@@ -67,19 +64,16 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, onCo
       if (!controller.signal.aborted) setLoading(false);
     }
   }
-  const notice = excluded && <p>Same-day fills with an unclear order were excluded from consumption.</p>;
-  if (excluded && !checks.length) return notice;
   return <>
-    {notice}
-    <div className={styles.consumptionNotice}>
-      <div>
-        <strong>{data.metrics.length ? 'Some fills need attention' : 'More information needed'}</strong>
-        <p>{!checks.length ? 'Record two full tanks (100%). Enter the ' + meter + ' at each fill, including partial fills.'
-          : groups.size === 1 ? rows[0].message : 'Review the highlighted fills to complete the calculation.'}</p>
-      </div>
-      {count > 0 && <button type="button" aria-expanded={open} disabled={loading}
+    {excluded && <p>Same-day fills with an unclear order were excluded from consumption.</p>}
+    {!data.metrics.length && <p>{checks.length
+      ? 'No complete interval yet. Review the flagged fills.'
+      : 'Record two full tanks (100%) and the ' + meter + ' at each fill.'}</p>}
+    <div className={styles.consumptionFooter}>
+      <ConsumptionHelp data={data} metric={metric} />
+      {count > 0 && <button type="button" className={styles.reviewToggle} aria-expanded={open} disabled={loading}
         onClick={() => { setOpen(!open); setPage(0); setError(false); }}>
-        {open ? 'Hide missing information' : 'Review missing information (' + count + ')'}
+        {open ? 'Hide review' : 'Review ' + count + (count === 1 ? ' fill' : ' fills')}
       </button>}
     </div>
     {open && <div className={styles.fillReview}>
@@ -93,14 +87,14 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, onCo
             <button type="button" className={styles.slipEditSection} onClick={() => onEdit(slip, 'assetFuelPercentAfter')}>Edit slip</button>
           </li>
         ))}
-        {rows.slice(start, start + pageSize).map(({message, check}, index) => {
+        {rows.slice(start, start + pageSize).map(({message, check}) => {
           const id = check.slipId;
           const slip = id ? linked.get(id) : undefined;
           return <li key={check.id}>
-            {groups.size > 1 && (!index || rows[start + index - 1].message !== message) && <strong>{message}</strong>}
             <div><strong>{check.source}{slip?.slipNumber && ' · ' + slip.slipNumber}</strong>
               {check.time !== null && ' · ' + new Date(check.time).toLocaleDateString('en-GB', dateOptions)}
             </div>
+            <div>{message}</div>
             {id ? <button type="button" disabled={loading} className={styles.slipEditSection}
               onClick={() => { if (check.field !== 'documentTime') void edit(id, check.field); }}>Edit slip</button>
               : onCorrect ? <button type="button" className={styles.slipEditSection} onClick={()=>onCorrect(check.id)}>Edit fuel use</button>
@@ -113,6 +107,32 @@ function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, onCo
         page={page + 1} pageCount={pages} pageSize={pageSize} disabled={loading} onPageChange={next => setPage(next - 1)} />}
     </div>}
   </>;
+}
+
+function ConsumptionHelp({data, metric}: {data: Insights; metric: string}) {
+  return <details className={styles.consumptionHelp}>
+    <summary>How is this calculated?</summary>
+    {data.metrics.map(m => {
+      const km = m.metric === 'km';
+      const readings = m.readings ?? [];
+      const pairs = readings.map(r => r.startReading.toLocaleString('en-ZA') + ' → ' + r.endReading.toLocaleString('en-ZA') + ' ' + m.metric);
+      return <div key={m.metric}>
+        <p><strong>{m.litres.toLocaleString('en-ZA', {minimumFractionDigits:2, maximumFractionDigits:3})} L ÷ {m.usage.toLocaleString('en-ZA')} {m.metric}
+          {km ? ' × 100' : ''} ≈ {number(m.average)} {km ? 'L/100 km' : 'L/hour'}</strong></p>
+        {pairs.length === 1 && <p>Meter readings · {pairs[0]}</p>}
+        {pairs.length > 1 && <details>
+          <summary>Meter readings · {pairs.length} intervals</summary>
+          {pairs.map((pair,i) => <p key={i}>{pair}</p>)}
+        </details>}
+        {m.cost === null ? <p>Cost per {km ? 'km' : 'hour'} is unavailable because fuel costs are missing or zero.</p>
+          : m.priced < m.intervals && <p>Cost uses {m.priced} of {m.intervals} intervals with complete prices.</p>}
+      </div>;
+    })}
+    {!data.metrics.length && <p>{metric === 'hours' ? 'Litres ÷ hours worked = L/hour.'
+      : metric === 'km' ? 'Litres ÷ kilometres travelled × 100 = L/100 km.'
+      : 'Divide litres by hours worked, or by kilometres travelled and multiply by 100.'}</p>}
+    <p>We count all fuel added after one full tank through the next full tank. This includes partial fills, slips and storage fills, even for non-work use.</p>
+  </details>;
 }
 
 export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric, slips, onEdit, onCorrect}: Props<T>) {
@@ -135,12 +155,12 @@ export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric,
     void load().catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [assetId, attempt, slips]);
-  return <section className={styles.fuelInsights} aria-label="Asset fuel consumption" aria-live="polite">
+  return <section className={styles.fuelInsights} aria-label={title ? 'Fuel consumption · ' + title : 'Asset fuel consumption'} aria-live="polite">
     <h4>
       <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
         <path d="M2 21h14M4 21V4q0-1 1-1h8q1 0 1 1v17M4 10h10m0 3h2q1 0 1 1v3a2 2 0 0 0 4 0V8l-4-4m4 7h-2V6"/>
       </svg>
-      Fuel consumption · {title}
+      Fuel consumption
     </h4>
     {failed ? <p>Couldn’t load fuel use. <button type="button" className={styles.slipEditSection}
       onClick={() => retry(n => n+1)}>Try again</button></p> : !data ? <p>Checking fill history…</p> : <>
@@ -150,39 +170,14 @@ export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric,
         return <div key={m.metric}>
           <dl className={styles.consumptionMetrics}>
             <div><dt>Average consumption</dt><dd>{number(m.average)} {unit}</dd></div>
-            <div><dt>Fuel cost per {costUnit}</dt><dd>{m.cost === null ? 'Unavailable' : 'R' + number(m.cost) + '/' + costUnit}</dd>
-              {m.priced < m.intervals && <small>{m.priced} of {m.intervals} intervals priced</small>}</div>
             <div><dt>{m.metric === 'km' ? 'Distance travelled' : 'Hours worked'}</dt>
               <dd>{m.usage.toLocaleString('en-ZA')} {m.metric}</dd></div>
+            <div><dt>Fuel cost per {costUnit}</dt><dd>{m.cost === null ? 'Unavailable' : 'R' + number(m.cost) + '/' + costUnit}</dd></div>
           </dl>
           {m.high && <p className={styles.fuelWatch}>Check higher consumption · {number(m.rate)} {unit} on the latest fill interval.</p>}
         </div>;
       })}
-      {(!data.metrics.length || !!data.checks?.length) &&
-        <ReviewFills assetId={assetId} metric={metric} title={title} slips={slips} onEdit={onEdit} onCorrect={onCorrect} data={data} />}
-      <details className={styles.consumptionHelp}>
-        <summary>How is this calculated?</summary>
-        <p>We count fuel added after a full tank up to and including the next full tank (100%), including partial fills.
-          We use all recorded slips and storage fills for this asset, including non-work use.</p>
-        {(data.metrics.length ? data.metrics.some(m => m.metric === 'km') : metric !== 'hours') &&
-          <p>Litres divided by kilometres travelled, multiplied by 100, gives L/100 km.</p>}
-        {(data.metrics.length ? data.metrics.some(m => m.metric === 'hours') : metric !== 'km') &&
-          <p>Litres divided by hours worked gives L/hour.</p>}
-        <p>We divide fuel cost by distance or hours for complete intervals with known costs. Fills after the last full tank count at the next full tank.</p>
-        {data.metrics.map(m => {
-          const unit = m.metric === 'km' ? 'L/100 km' : 'L/hour';
-          return <div key={m.metric}>
-          <p>{m.intervals} full-to-full {m.intervals === 1 ? 'interval' : 'intervals'} · {number(m.litres)} L</p>
-          <p>
-
-            Latest interval ending {new Date(m.ended).toLocaleDateString('en-GB', { timeZone:'Africa/Johannesburg', day:'numeric', month:'short', year:'numeric' })} · {number(m.rate)} {unit}
-            {m.change !== null && m.baseline !== null && <> · {Math.abs(m.change) < 0.5 ? 'In line with' :
-              Math.round(Math.abs(m.change)) + (m.change > 0 ? '% above' : '% below')} the previous {m.compared} intervals’ average of {number(m.baseline)} {unit}</>}
-          </p>
-          {m.trend.length > 1 && <p>Oldest to latest ({unit}) · {m.trend.map(number).join(' → ')}</p>}
-        </div>;
-      })}
-      </details>
+      <ReviewFills assetId={assetId} metric={metric} title={title} slips={slips} onEdit={onEdit} onCorrect={onCorrect} data={data} />
     </>}
   </section>;
 }

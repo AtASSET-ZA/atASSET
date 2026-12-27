@@ -611,7 +611,7 @@ export type FuelConsumptionSummary = {
  * The starting fill is excluded; all subsequent partial fills are included.
  * Invalid records break the chain instead of silently understating fuel use.
  */
-type FuelInterval = { metric: 'hours' | 'km'; litres: number; usage: number; cost: number | null; time: number };
+type FuelInterval = { startReading: number; endReading: number; metric: 'hours' | 'km'; litres: number; usage: number; cost: number | null; time: number };
 type FillCheck = {
   field: 'documentTime' | 'documentDate' | 'review' | 'litres' | 'reading' | 'totalAmount';
   metric: FuelLedgerEvent['assetUsageMetric'];
@@ -624,6 +624,10 @@ type FillCheck = {
 };
 type TimedFill = { id: string; source: string; time: string };
 type FuelTrace = { comparisons: Record<string, TimedFill[]>; checks: FillCheck[]; intervals: FuelInterval[]; issues: Set<string>; open: boolean };
+
+// Review threshold for distance meters, not a speed limit or a save restriction.
+const maxKmPerHour = 200;
+const hourMs = 3_600_000;
 
 export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: FuelTrace): FuelConsumptionSummary[] {
   const issues = events.filter(event => event.eventType === 'asset_issue');
@@ -669,6 +673,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
   }
   // Keep the whole uncertain day out of consumption, but ask only about missing or tied times.
   const timeIssues = new Set<FuelLedgerEvent>();
+  const impossibleDay = new Map<FuelLedgerEvent, string>();
   for (const [date, items] of days) {
     if (items.length < 2) continue;
     const missing = items.some(item => item.dateOnly);
@@ -691,6 +696,22 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
       if (missing || tied) ambiguous.add(time);
       if (dateOnly || tied) timeIssues.add(event);
     }
+    // Even without a reliable order, a same-day range can exceed a whole day.
+    if (trace && (missing || counts.size !== timed.length) && (unit === 'km' || unit === 'hours')) {
+      const ordered = items.filter(({event}) => event.assetUsageMetric === unit &&
+        event.assetUsageReading != null && Number.isFinite(event.assetUsageReading) && event.assetUsageReading >= 0)
+        .sort((a,b) => a.event.assetUsageReading! - b.event.assetUsageReading!);
+      if (ordered.length >= 2) {
+        const low = ordered[0].event;
+        const high = ordered[ordered.length - 1].event;
+        if (high.assetUsageReading! - low.assetUsageReading! > 24 * (unit === 'hours' ? 1 : maxKmPerHour)) {
+          const reason = 'Same-day readings ' + low.assetUsageReading!.toLocaleString('en-ZA') + ' and ' +
+            high.assetUsageReading!.toLocaleString('en-ZA') + ' ' + unit + ' are too far apart. Check the readings and dates.';
+          impossibleDay.set(low, reason);
+          impossibleDay.set(high, reason);
+        }
+      }
+    }
     if (trace && (missing || counts.size !== timed.length)) {
       trace.comparisons[date] = timed.filter(item => !timeIssues.has(item.event)).map(({event, time}) => ({
         id: event.id,
@@ -701,11 +722,11 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
   }
   const totals = new Map<'km' | 'hours', FuelConsumptionSummary>();
   let anchor: { reading: number; metric: 'km' | 'hours' } | null = null;
-  let previousReading: number | null = null;
+  let previous: { reading: number; metric: 'km' | 'hours'; earliest: number } | null = null;
   let pendingLitres = 0;
   const unpriced: {event: FuelLedgerEvent; time: number}[] = [];
   let pendingCost: number | null = 0;
-  for (const { event, time } of [...days.values()].flat()) {
+  for (const { event, time, dateOnly } of [...days.values()].flat()) {
     const metric = event.assetUsageMetric;
     const reading = event.assetUsageReading;
     const valid = !ambiguous.has(time) && (metric === 'km' || metric === 'hours')
@@ -713,19 +734,45 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
       && Number.isFinite(event.litres) && event.litres > 0
       && !event.fuelSlipReviewRequired && event.fuelSlipExtractionStatus !== 'needs_review';
     if (!valid) {
-      if (timeIssues.has(event)) flag(event, time, 'documentTime', 'Consumption excludes same-day fills when their order is unclear.');
+      const dayWarning = impossibleDay.get(event);
+      if (dayWarning) flag(event, time, 'reading', dayWarning);
+      else if (timeIssues.has(event)) flag(event, time, 'documentTime', 'Consumption excludes same-day fills when their order is unclear.');
       else if (event.fuelSlipReviewRequired || event.fuelSlipExtractionStatus === 'needs_review')
         flag(event, time, 'review', 'Complete slips marked for review.');
       else if (!(event.litres > 0)) flag(event, time, 'litres', 'Check missing fuel quantities.');
       else if ((metric !== 'km' && metric !== 'hours') || typeof reading !== 'number' || !Number.isFinite(reading) || reading < 0)
         flag(event, time, 'reading', 'Record kilometres or hours at each fill, including partial fills.');
-      anchor = null; previousReading = null; pendingLitres = 0;
+      anchor = null; previous = null; pendingLitres = 0;
       continue;
     }
     // The checks above establish the numeric reading and supported unit.
     const currentReading = reading as number;
     const currentMetric = metric as 'km' | 'hours';
-    if (anchor && (anchor.metric !== currentMetric || (previousReading !== null && currentReading <= previousReading))) {
+    // Date-only fills can fall anywhere on their South African calendar day.
+    // Carry the earliest feasible time through partial fills so adjacent checks
+    // cannot each spend the same hours twice.
+    let earliest = time;
+    if (previous && previous.metric === currentMetric && currentReading > previous.reading) {
+      const delta = currentReading - previous.reading;
+      const maxRate = currentMetric === 'hours' ? 1 : maxKmPerHour;
+      earliest = Math.max(time, previous.earliest + delta * hourMs / maxRate);
+      const latest = dateOnly ? time + 24 * hourMs : time;
+      if (earliest > latest + 0.001) {
+        const unit = currentMetric === 'hours' ? 'hours' : 'km';
+        const change = previous.reading.toLocaleString('en-ZA') + ' → ' + currentReading.toLocaleString('en-ZA') + ' ' + unit;
+        flag(event, time, 'reading', change + (currentMetric === 'hours'
+          ? ' exceeds the time between fills. Check the readings and dates.'
+          : ' implies an average above ' + maxKmPerHour + ' km/h. Check the readings and dates.'));
+        // Neither bridge across this fill nor use a suspect reading as a starting tank.
+        anchor = null;
+        previous = null;
+        pendingLitres = 0;
+        pendingCost = 0;
+        unpriced.length = 0;
+        continue;
+      }
+    }
+    if (anchor && (anchor.metric !== currentMetric || (previous && currentReading <= previous.reading))) {
       flag(event, time, 'reading', anchor.metric !== currentMetric
         ? 'Use the same meter unit between full tanks.'
         : 'Check readings that did not increase between fills.');
@@ -744,7 +791,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
         const usage = currentReading - anchor.reading;
         for (const item of unpriced) flag(item.event, item.time, 'totalAmount', 'Fuel cost excludes intervals with missing or zero amounts.');
         unpriced.length = 0;
-        trace?.intervals.push({metric: currentMetric, usage, litres: pendingLitres, cost: pendingCost, time});
+        trace?.intervals.push({startReading: anchor.reading, endReading: currentReading, metric: currentMetric, usage, litres: pendingLitres, cost: pendingCost, time});
         const total = totals.get(currentMetric) || { metric: currentMetric, litres: 0, usage: 0, intervals: 0, average: 0 };
         total.litres += pendingLitres;
         total.usage += usage;
@@ -756,7 +803,7 @@ export function calculateFuelConsumption(events: FuelLedgerEvent[], trace?: Fuel
       pendingCost = 0;
       pendingLitres = 0;
     }
-    previousReading = currentReading;
+    previous = { reading: currentReading, metric: currentMetric, earliest };
   }
   if (trace) trace.open = pendingLitres > 0;
   return [...totals.values()];
@@ -784,6 +831,7 @@ export function fuelAssetInsights(events: FuelLedgerEvent[]) {
     if (priced.length !== intervals.length) trace.issues.add('Fuel cost excludes intervals with missing or zero amounts.');
     return { ...total, cost, priced: priced.length, rate, baseline, change, high: change !== null && change >= 20 - 1e-8,
       compared: previous.length, ended: latest.time,
+      readings: intervals.map(({startReading, endReading}) => ({startReading, endReading})),
       trend: intervals.slice(-6).map(i => i.litres / i.usage * scale) };
   });
   return {metrics, issues: [...trace.issues], checks: trace.checks, comparisons: trace.comparisons};

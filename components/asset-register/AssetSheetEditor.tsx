@@ -1,5 +1,6 @@
 'use client';
 
+import SuggestionInput from '../SuggestionInput';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ClipboardEvent } from 'react';
 import { columnLabel, isCustomColumn, hasAssetData, blankAsset, columns, populatedMoneyColumns, sheetConditionOptions, sheetChoices, maxAssets, type BuiltInColumn, type CustomColumn, rowErrors, type AssetRow, type Column, type SheetBasis } from '../../lib/asset-sheet';
 import parts from '../../app/dealer/parts/parts.module.css';
@@ -83,9 +84,6 @@ export default function AssetSheetEditor({ draft: { rows, visible: fields, basis
       <button type="button" disabled={!canUndo} onClick={() => { setSelected([]); onUndo(); }}>Undo</button>
     </div>
     <AssetSheetVat fields={amountFields} basis={basis} onChange={next => onChange({ basis: next })} />
-    {Object.entries(sheetChoices).map(([key, choices]) => <datalist key={key} id={'asset-sheet-options-' + key}>
-      {choices.map(label => <option key={label} value={label} />)}
-    </datalist>)}
     <div ref={grid} data-sheet-scroll data-pin-name={pinName || undefined}
       style={{ '--row-width': rowControlWidth + 'px', '--pin-name-width': (pinName ? titleWidth : 0) + 'px' } as CSSProperties} className={css.gridScroll} role="region" aria-label="Assets spreadsheet" tabIndex={0}>
       <table className={`${parts.editorTable} ${css.assetGrid}`} style={{ width: tableWidth }}>
@@ -116,8 +114,7 @@ export default function AssetSheetEditor({ draft: { rows, visible: fields, basis
                 onClick={() => setTool({ kind: 'row', index })}>Edit</button>
             </div></td>
             {visible.map(k => <td key={k} data-name-column={k === 'title' || undefined}>
-               {k === 'condition' && <datalist id={'sheet-condition-' + index}>{sheetConditionOptions(r).map(option=><option key={option} value={option} />)}</datalist>}
-              <input data-field={k} list={k === 'condition' ? 'sheet-condition-' + index : !isCustomColumn(k) && sheetChoices[k] ? 'asset-sheet-options-' + k : undefined} title={r[k] || undefined} aria-label={columnLabel(k) + ' row ' + (index + 1)} value={r[k] ?? ''} placeholder={k === 'unit' ? 'hours, km or %' : undefined}
+              <SuggestionInput data-field={k} suggestions={k === 'condition' ? sheetConditionOptions(r) : !isCustomColumn(k) ? sheetChoices[k] : undefined} title={r[k] || undefined} aria-label={columnLabel(k) + ' row ' + (index + 1)} value={r[k] ?? ''} placeholder={k === 'unit' ? 'hours, km or %' : undefined}
                 aria-invalid={!!errors[k]} aria-describedby={errors[k] ? 'asset-error-' + index + '-' + k : undefined}
                 onBlur={() => { editing.current = null; }} onPaste={e => { editing.current = null; onPaste(e, index, k, visible); }}
                 onChange={e => {

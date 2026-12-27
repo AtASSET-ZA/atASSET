@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../AdminSelect';
 import {useState} from 'react';
 import {useDesktopControls} from '../DesktopWorkspace';
 import { useFuelGuidance, type FuelErrors } from '../FuelGuidance';
@@ -59,17 +60,17 @@ export default function TeamFuelEntry({tanks,assets,onSaved}:{tanks:TeamTank[];a
       <form noValidate onSubmit={save} className={styles.body}>
         <div className={styles.grid}>
           <label className={styles.field}>Fuel tank
-            <select {...guide.field('tank', styles.input)} required value={tank} onChange={e=>setTank(e.target.value)}>
+            <AtAssetSelect {...guide.field('tank', styles.input)} required value={tank} onChange={e=>setTank(e.target.value)}>
               <option value="">Choose a tank</option>
               {tanks.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            </AtAssetSelect>
             {guide.hint('tank')}
           </label>
           {mode==='issue' && <label className={styles.field}>Asset
-            <select {...guide.field('asset', styles.input)} required value={asset} onChange={e=>setAsset(e.target.value)}>
+            <AtAssetSelect {...guide.field('asset', styles.input)} required value={asset} onChange={e=>setAsset(e.target.value)}>
               <option value="">Choose an asset</option>
               {assets.map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
-            </select>
+            </AtAssetSelect>
             {guide.hint('asset')}
           </label>}
           <label className={styles.field}>{mode==='dip'?'Measured tank level (litres)':'Litres'}

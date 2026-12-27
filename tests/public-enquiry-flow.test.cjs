@@ -12,6 +12,7 @@ function load(file, mocks = {}) {
     '../../../lib/register-audience-data':{},
   };
   if (file.endsWith('BusinessListingInvite.tsx') || file.endsWith('SpecialistPermissionPicker.tsx')) {
+    roleComponents['../AdminSelect'] = require('./helpers/load-admin-select.cjs')(load);
     roleComponents['../../lib/financier-permissions']=require('./helpers/load-ts.cjs')('lib/financier-permissions.ts');
   }
   if (file.endsWith('BusinessListingInvite.tsx')) {

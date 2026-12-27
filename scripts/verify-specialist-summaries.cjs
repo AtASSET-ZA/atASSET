@@ -53,8 +53,8 @@ async function verify(page){
   for(const audience of ['Financier','Accountant','Insurer']) {
     await mount(page,audience);
     await click(page,'Filters');
-    await page.waitForSelector('[role="combobox"]');
-    await page.click('[role="combobox"]');
+    await page.waitForSelector('[role="dialog"] [role="combobox"]');
+    await page.click('[role="dialog"] [role="combobox"]');
     await click(page,'2022');
     await click(page,'Show matching assets');
     await page.waitForSelector('#asset-other',{hidden:true});

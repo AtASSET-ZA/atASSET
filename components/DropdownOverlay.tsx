@@ -255,7 +255,7 @@ export default function DropdownOverlay({
     >
       {children}
     </div>,
-    document.body,
+    anchorRef?.current?.closest("dialog[open]") ?? document.body,
   );
 }
 

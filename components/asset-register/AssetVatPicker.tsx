@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from '../AdminSelect';
 import ui from '../AssetPaperworkFields.module.css';
 
 export type AssetVatBasis = 'Excluding VAT' | 'Including VAT';
@@ -37,7 +38,7 @@ export function RecordedVatBasis({label,value,onChange,disabled,allowSpecial=tru
   const binary = value === 'Including VAT' || value === 'Excluding VAT';
   return <div className={ui.recordedVatBasis}>
     {binary && <VatSwitch label={label} value={value} onChange={onChange} disabled={disabled}/>}
-    {(!binary || allowSpecial) && <select aria-label={label+' options'} disabled={disabled}
+    {(!binary || allowSpecial) && <AtAssetSelect aria-label={label+' options'} disabled={disabled}
       value={binary ? 'more' : value} onChange={event=>onChange(event.target.value)}>
       {binary && <option value="more" disabled>More…</option>}
       <option value="">Choose VAT</option>
@@ -45,7 +46,7 @@ export function RecordedVatBasis({label,value,onChange,disabled,allowSpecial=tru
       <option>Including VAT</option>
       {allowSpecial && <option>No VAT</option>}
       {allowSpecial && <option>Unknown</option>}
-    </select>}
+    </AtAssetSelect>}
   </div>;
 }
 

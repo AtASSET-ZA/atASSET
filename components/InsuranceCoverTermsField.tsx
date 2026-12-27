@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from './AdminSelect';
 import PaperworkDiscardDialog from './PaperworkDiscardDialog';
 import {useEffect,useId,useRef,useState, type ReactNode} from 'react';
 import {pulseRegisterField} from './asset-register/RegisterFieldPulse';
@@ -278,11 +279,11 @@ export default function InsuranceCoverTermsField({covers,value,onChange,allowGro
               </label>
             </OptionalCoverField>
             {draft.excess && <label className={editor.field+" "+ui.fieldBox}><span>How does this excess apply?</span>
-              <select value={draft.excessMode || ''} onChange={event=>change('excessMode',event.target.value)}>
+              <AtAssetSelect value={draft.excessMode || ''} onChange={event=>change('excessMode',event.target.value)}>
                 <option value="">Choose if known</option>
                 <option value="Replaces">Replaces the asset excess</option>
                 <option value="Additional">Adds to the asset excess</option>
-              </select>
+              </AtAssetSelect>
             </label>}
             <OptionalCoverField action={policyDate ? 'Change start date' : 'Add start date'} value={draft.effective}>
               <label className={editor.field}><span>Cover start date</span>

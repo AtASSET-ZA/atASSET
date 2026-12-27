@@ -1,4 +1,5 @@
 "use client";
+import SuggestionInput from '../SuggestionInput';
 import { useEffect, useRef, useState } from "react";
 import towns from "../../database/seeds/south-africa-service-locations.json";
 import styles from "./BusinessNetwork.module.css";
@@ -97,9 +98,9 @@ export default function BusinessLocation({
     <div className={styles.panel}>
       <label>
         Find your town
-        <input
+        <SuggestionInput
           value={search}
-          list="business-towns"
+          suggestions={towns.map(t => t.town)}
           onChange={(e) => {
             setSearch(e.target.value);
             const t = towns.find(
@@ -110,11 +111,6 @@ export default function BusinessLocation({
           }}
         />
       </label>
-      <datalist id="business-towns">
-        {towns.map((t) => (
-          <option key={t.slug} value={t.town} />
-        ))}
-      </datalist>
       <div
         ref={element}
         style={{ height: 280, width: "100%", borderRadius: 12, zIndex: 0 }}

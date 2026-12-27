@@ -193,6 +193,7 @@ test('payment manager separates instalments from period totals and respects work
  const { renderToStaticMarkup } = require('react-dom/server');
  const desktop = { workspace: null, can: () => true };
  const { default: Costs } = load('app/budgets/BudgetRecurringCosts.tsx', {
+  '../../components/AdminSelect': require('./helpers/load-admin-select.cjs')(load),
   '../../lib/budget-tracking': tracking,
   '../../components/DesktopWorkspace': { useDesktopControls: () => desktop },
   '../../components/asset-register/AssetAccessSettingsDialog': {},

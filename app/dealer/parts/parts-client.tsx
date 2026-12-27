@@ -1,4 +1,5 @@
 "use client";
+import AtAssetSelect from '../../../components/AdminSelect';
 import ExportFormatCards from '../../../components/ExportFormatCards';
 import WholeRowGrid from '../../../components/WholeRowGrid';
 import PricingVatToggle from '../../../components/PricingVatToggle';
@@ -911,7 +912,7 @@ export default function PartsClient({
                             <div className={styles.accessIdentity}><strong>{m.business_name || "Details pending"}</strong><span>{[m.town, m.email].filter(Boolean).join(" · ") || "Contact details pending"}</span></div>
                             <span className={styles.accessStatus} data-status={m.status}>{m.status === "active" ? "Active" : m.status === "pending" ? "Awaiting approval" : "Access removed"}</span>
                             <div className={styles.accessDetails}>
-                              <div><span>Role</span>{current?.list_mode || m.status === "pending" ? <strong>{owner ? "List owner" : roleLabel(m.role)}</strong> : <select aria-label={`Role for ${m.email}`} value={m.role} disabled={busy} onChange={e=>setConfirm({dealerId:m.dealer_id,role:e.target.value,status:m.status})}>{["admin","contributor","viewer"].map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</select>}</div>
+                              <div><span>Role</span>{current?.list_mode || m.status === "pending" ? <strong>{owner ? "List owner" : roleLabel(m.role)}</strong> : <AtAssetSelect aria-label={`Role for ${m.email}`} value={m.role} disabled={busy} onChange={e=>setConfirm({dealerId:m.dealer_id,role:e.target.value,status:m.status})}>{["admin","contributor","viewer"].map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</AtAssetSelect>}</div>
                               <div><span>Last opened</span><strong>{m.last_viewed_at ? new Intl.DateTimeFormat("en-ZA", {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(m.last_viewed_at)) : "Not opened yet"}</strong></div>
                             </div>
                             <div className={styles.accessAction}>{owner ? <span className={styles.accessOwner}>Owner access stays active</span> : <button type="button" className={m.status === "active" ? "appRedAction" : undefined} data-danger={m.status === "active" || undefined} disabled={busy} onClick={()=>setConfirm({dealerId:m.dealer_id,role:m.role,status:m.status === "active" ? "suspended" : "active"})}>{m.status === "pending" ? "Approve access" : m.status === "active" ? "Remove access" : "Restore access"}</button>}</div>

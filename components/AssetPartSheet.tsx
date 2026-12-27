@@ -1,4 +1,5 @@
 'use client';
+import SuggestionInput from './SuggestionInput';
 import {useId, useMemo, useRef, useState} from 'react';
 import {maxAssetParts, type PartsData} from '../lib/asset-parts';
 import {blank, inspect, keys, labels, placeCells, populated, readFileRows, type Key, type Row} from '../lib/asset-part-sheet';
@@ -167,7 +168,6 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
         {error && <p role="alert">{error}</p>}
         {data.parts.length+valid.length>maxAssetParts && <p role="alert">This asset can accept {maxAssetParts-data.parts.length} more parts.</p>}
         {review && !data.canView && <p>Existing parts will be skipped when saving.</p>}
-        <datalist id={id+'-categories'}>{data.suggestions.map(item=><option key={item.id} value={item.label}/>)}</datalist>
         <div ref={grid} className={css.scroll}>
           <table aria-label="Asset parts sheet"><thead><tr>
             <th>{review?'Row':<input aria-label="Select all rows" type="checkbox" checked={selected.length===rows.length}
@@ -181,8 +181,8 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
                 onChange={e=>select(e.target.checked?[...selected,row.requestId]:selected.filter(key=>key!==row.requestId))}/>}
                 {i+1}{!review&&<button disabled={busy} aria-label={'Actions for row '+(i+1)} onClick={()=>setTool(i)}><RowActionsIcon/></button>}</div></td>
               {visible.map((k,j)=><td key={k}>
-                {review?row[k].trim() || '—':<input type="text" disabled={busy} aria-label={labels[k]+' row '+(i+1)}
-                  placeholder={k==='name' && !i?'Type or paste parts':''} value={row[k]} list={k==='category'?id+'-categories':undefined}
+                {review?row[k].trim() || '—':<SuggestionInput type="text" disabled={busy} aria-label={labels[k]+' row '+(i+1)}
+                  placeholder={k==='name' && !i?'Type or paste parts':''} value={row[k]} suggestions={k === 'category' ? data.suggestions.map(item=>item.label) : undefined}
                   onChange={e=>change(rows.map((r,index)=>index===i?{...r,[k]:e.target.value}:r))}
                   onPaste={e=>{
                     const text=e.clipboardData.getData('text/plain');

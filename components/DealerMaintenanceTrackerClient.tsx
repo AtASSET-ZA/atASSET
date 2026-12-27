@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from './AdminSelect';
 import MaintenanceEmailStatus from './MaintenanceEmailStatus';
 import MaintenanceCompletionFields from './MaintenanceCompletionFields';
 import {availableLimits, completionText,workKind,technician} from '../lib/maintenance-display';
@@ -607,7 +608,7 @@ function Dropdown({
     return (
       <label className={`${assetStyles.field} ${leadStyles.leadFilterField} ${leadStyles.leadFilterNativeField}`}>
         <span>{label}</span>
-        <select
+        <AtAssetSelect
           className={leadStyles.leadFilterNativeSelect}
           value={value}
           onChange={(event) => {
@@ -621,7 +622,7 @@ function Dropdown({
               {option.label}
             </option>
           ))}
-        </select>
+        </AtAssetSelect>
       </label>
     );
   }
@@ -1910,9 +1911,9 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                   </label>
                   <label className={styles.historyPeriod}>
                     <span>Date range</span>
-                    <select value={historyTimelineFilter} onChange={(event) => chooseHistoryTimeline(event.target.value as HistoryTimelineFilter)} aria-label="History date range">
+                    <AtAssetSelect value={historyTimelineFilter} onChange={(event) => chooseHistoryTimeline(event.target.value as HistoryTimelineFilter)} aria-label="History date range">
                       {historyTimelineOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
+                    </AtAssetSelect>
                   </label>
                 </div>
                 {historyTimelineFilter === 'custom' ? (

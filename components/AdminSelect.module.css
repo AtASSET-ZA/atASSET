@@ -40,3 +40,18 @@
   background: var(--app-success-soft, #e6f3eb);
 }
 .compactMenu .active { outline-color: var(--app-accent, #277554); background: var(--app-surface-soft, #f1f8f4); }
+
+.root, .root .trigger { max-width:100%; box-sizing:border-box; }
+.root .trigger { min-width:0; }
+.root .trigger[aria-invalid="true"] { border-color:var(--app-danger, #b42318); }
+.root .value { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.menu:not(.compactMenu) .option, .suggestions .option {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.suggestions { display:flex; flex-direction:column; }
+.suggestions .option { flex:none; min-height:2.8rem; font-size:1rem; font-weight:700; }
+.suggestions .active { outline:2px solid var(--app-accent,#27845f); outline-offset:-2px; }

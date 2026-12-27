@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../../../components/AdminSelect';
 import ListPagination from "../../../../components/ListPagination";
 import { categoryForLine } from '../../../../lib/accounting-serial';
 import { useState } from 'react';
@@ -29,12 +30,12 @@ export default function ExportPreview({assets}:{assets:{title:string;serialNumbe
   return <>
     <p>Export one row per supplier bill line from Pastel Partner, Xpress, Sage 200 Evolution or another Sage edition. Include the invoice number, description and amount. Keep serial numbers as text.</p>
     <label>Supplier bill export <input disabled={busy} type="file" accept=".csv,.tsv,.txt" onChange={e=>{reset();setFile(e.target.files?.[0]||null);}}/></label>
-    <p><label>Delimiter <select disabled={busy} value={delimiter} onChange={e=>{reset();setDelimiter(e.target.value);}}>
-      <option value=",">Comma</option><option value=";">Semicolon</option><option value={'\t'}>Tab</option></select></label></p>
+    <p><label>Delimiter <AtAssetSelect disabled={busy} value={delimiter} onChange={e=>{reset();setDelimiter(e.target.value);}}>
+      <option value=",">Comma</option><option value=";">Semicolon</option><option value={'\t'}>Tab</option></AtAssetSelect></label></p>
     <button disabled={busy||!file} onClick={open}>Read columns</button>
     {error && <p role="alert">{error}</p>}
-    {!!rows.length && <><h2>Match your columns</h2>{labels.map((name,i)=><p key={name}><label>{name} <select value={cols[i]} onChange={e=>{setCols(cols.map((c,n)=>n===i?Number(e.target.value):c));setPage(-1);}}>
-      <option value={-1}>{i===3?'Use description':'Choose column'}</option>{rows[0].map((s,k)=><option key={k} value={k}>{s||'Column '+(k+1)}</option>)}</select></label></p>)}
+    {!!rows.length && <><h2>Match your columns</h2>{labels.map((name,i)=><p key={name}><label>{name} <AtAssetSelect value={cols[i]} onChange={e=>{setCols(cols.map((c,n)=>n===i?Number(e.target.value):c));setPage(-1);}}>
+      <option value={-1}>{i===3?'Use description':'Choose column'}</option>{rows[0].map((s,k)=><option key={k} value={k}>{s||'Column '+(k+1)}</option>)}</AtAssetSelect></label></p>)}
       <button disabled={cols.slice(0,3).includes(-1)||new Set(cols.filter(c=>c>=0)).size!==cols.filter(c=>c>=0).length} onClick={()=>setPage(0)}>Preview allocations</button></>}
     {page>=0 && <section><h2>Allocation preview</h2><p>{rows.length-1} lines · Amounts as exported · Preview only</p>
       <ul>{rows.slice(1+page*50,51+page*50).map((row,i)=><li key={i}><strong>{match(row)}</strong> · {categoryForLine(row[cols[1]]) ?? 'Uncategorised'}<br/>{row[cols[0]]} · {row[cols[1]]} · {row[cols[2]]}</li>)}</ul>

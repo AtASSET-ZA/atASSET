@@ -1,5 +1,6 @@
 'use client';
 
+import SuggestionInput from '../../components/SuggestionInput';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
@@ -133,20 +134,14 @@ export default function CostSheetTools({
             {multiline ? <textarea id="cost-edit-value" data-value rows={3} value={value}
               onChange={e => setValue(e.target.value)} aria-invalid={!!plan.error}/> :
               <div className={css.input}>
-                <input id="cost-edit-value" data-value autoComplete="off" aria-invalid={!!plan.error}
+                <SuggestionInput id="cost-edit-value" data-value autoComplete="off" aria-invalid={!!plan.error}
                   inputMode={financial(field) || field === 'usageReading' ? 'decimal' :
                     field === 'invoiceDate' ? 'numeric' : 'text'}
-                  list={field === 'supplierName' || field === 'costCategory' ? 'cost-edit-options' : undefined}
+                  suggestions={field === 'supplierName' ? suppliers : field === 'costCategory' ? costCategories.map(c => ({value:c.label, detail:c.code})) : undefined}
                   placeholder={financial(field) ? 'R 0,00' : hints[field]}
                   value={focused ? value : formatCell(field,value)}
                   onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
                   onChange={e => setValue(field === 'invoiceDate' ? dateInput(e.target.value) : e.target.value)}/>
-                {field === 'supplierName' && <datalist id="cost-edit-options">
-                  {suppliers.map(s => <option key={s} value={s}/>)}
-                </datalist>}
-                {field === 'costCategory' && <datalist id="cost-edit-options">
-                  {costCategories.map(c => <option key={c.code} value={c.label}>{c.code}</option>)}
-                </datalist>}
               </div>}
             {match && <p>{match.title}</p>}
           </div>

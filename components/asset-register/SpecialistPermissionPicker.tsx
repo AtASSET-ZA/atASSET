@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../AdminSelect';
 import {collateralPermissions} from '../../lib/financier-permissions';
 import styles from '../DealerMaintenanceAccessSettings.module.css';
 import {specialistActions, type Audience} from '../../lib/register-paperwork';
@@ -74,10 +75,10 @@ export default function SpecialistPermissionPicker({ audience, actions, onAction
         <details className={styles.extraPermissions}>
           <summary>Notes and reports</summary>
           <div>
-            <label className={styles.notePermission}>Finance notes <select aria-label="Finance notes" value={note}
+            <label className={styles.notePermission}>Finance notes <AtAssetSelect aria-label="Finance notes" value={note}
               onChange={event=>onActionsChange([...actions.filter(key=>key!=='viewNote' && key!=='editNote'),
                 ...(event.target.value==='edit' ? ['viewNote','editNote'] : event.target.value==='view' ? ['viewNote'] : [])])}>
-              <option value="off">Off</option><option value="view">View</option><option value="edit">Edit</option></select></label>
+              <option value="off">Off</option><option value="view">View</option><option value="edit">Edit</option></AtAssetSelect></label>
             <label className={styles.notePermission}>
               <input type="checkbox" checked={download.checked} onChange={event => download.onChange(event.target.checked)} />
               {download.label}

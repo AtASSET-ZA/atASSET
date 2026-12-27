@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from '../../components/AdminSelect';
 import { Fragment, useId, useState } from 'react';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
 import AssetAccessSettingsDialog from '../../components/asset-register/AssetAccessSettingsDialog';
@@ -58,9 +59,9 @@ function Instalments({cost, busy, update}: {
   }
   return <div className={styles.instalment}>
     <label>Payment
-      <select disabled={busy} value={payment.date} onChange={event => select(event.target.value)}>
+      <AtAssetSelect disabled={busy} value={payment.date} onChange={event => select(event.target.value)}>
         {payments.map(p => <option key={p.date} value={p.date}>{dateLabel(p.date)} {p.date.slice(0,4)} · {paymentLabels[p.state]}</option>)}
-      </select>
+      </AtAssetSelect>
     </label>
     <div className={styles.costControls}>
       {closed ? <button type="button" disabled={busy} onClick={() => void apply('open')}>Undo</button> : <>

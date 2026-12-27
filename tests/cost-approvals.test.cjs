@@ -38,6 +38,7 @@ test('approval endpoint restricts support and never reads costs for the count ba
 test('approval cards show the appropriate next step and distinguish empty, failed and restricted lists', () => {
   const icon = ()=>null;
   const {default:Cards} = load('app/my-invoices/allocations/AllocationCards.tsx',{
+    '../../../components/AdminSelect': require('./helpers/load-admin-select.cjs')(load),
     '../../../components/WholeRowGrid':{}, '../../../components/DateInput':{},
     '../../../lib/cost-categories':{categorySummary:()=> 'Services'},
     '../../../components/LedgerDetailsCard':{default:({children})=>children},

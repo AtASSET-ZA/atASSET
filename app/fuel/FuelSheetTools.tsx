@@ -1,5 +1,6 @@
 'use client';
 
+import SuggestionInput from '../../components/SuggestionInput';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ShareModalCloseButton from '../../components/asset-register/ShareModalCloseButton';
@@ -157,17 +158,14 @@ export default function FuelSheetTools({
                 onChange={e => setValue(e.target.value)} aria-invalid={!!plan.error}/> :
               <div className={css.input}>
                 {money.includes(field) && <strong>R</strong>}
-                <input data-value id="batch-edit-value" value={value} autoComplete="off"
+                <SuggestionInput data-value id="batch-edit-value" value={value} autoComplete="off"
                   aria-invalid={!!plan.error} placeholder={slips && field === 'unit' ? 'km, Hours, N/A' : placeholders[field]}
-                  list={suggestions.length ? 'batch-suggestions' : undefined}
+                  suggestions={suggestions}
                   inputMode={field === 'reading' || field === 'litres' || money.includes(field) || field === 'vatRate' ? 'decimal' :
                     suffix || field === 'cardLast4' || field === 'date' || field === 'time' ? 'numeric' : 'text'}
                   onChange={e => setValue(fuelCellValue(field,e.target.value,true))}
                   onBlur={() => setValue(fuelCellValue(field,value))}/>
                 {suffix && <span>{suffix}</span>}
-                {suggestions.length > 0 && <datalist id="batch-suggestions">
-                  {suggestions.map(s => <option key={s} value={s}/>)}
-                </datalist>}
               </div>}
             {asset && <p>{asset.title}</p>}
           </div>

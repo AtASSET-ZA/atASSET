@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from '../../components/AdminSelect';
 import {useEffect, useMemo, useState, type ComponentProps, type ReactNode} from 'react';
 import FilterFlow, {FilterQuestion} from '../../components/FilterFlow';
 import {useLeadDialog} from '../../components/leads/useLeadDialog';
@@ -143,7 +144,7 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
           {field('operator','Operator','text',true)}{field('activity','Activity','text',true)}{field('place','Location','text',true)}
           {field('total','Fuel value for consumption (R) · optional','number')}
           {field('prior','Before (%)','number',true)}{field('level','After (%)','number',true)}
-          {metric(row.assetId)==='both' && <label>Unit<select value={draft.metric} onChange={e=>set({...draft,metric:e.target.value})}><option value="km">km</option><option value="hours">hours</option></select></label>}
+          {metric(row.assetId)==='both' && <label>Unit<AtAssetSelect value={draft.metric} onChange={e=>set({...draft,metric:e.target.value})}><option value="km">km</option><option value="hours">hours</option></AtAssetSelect></label>}
           {draft.metric!=='none' && field('reading','Reading ('+draft.metric+') · optional','number')}
         </> : !measured && <>{field('supplier','Supplier (optional)')}{field('total','Total cost (R) · optional','number')}</>}
         {field('note','Notes (optional)')}

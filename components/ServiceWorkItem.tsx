@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from './AdminSelect';
 import MaintenanceFeedback from './MaintenanceFeedback';
 
 import { useRef, useState } from 'react';
@@ -78,13 +79,13 @@ export default function ServiceWorkItem({ children, itemKey, value, description,
     }}>
       <div className={styles.partsHeading}>
         <strong>Parts used</strong>
-        {referenceParts.length > 0 && <select aria-label="Choose saved part" value="" disabled={busy} onChange={event => {
+        {referenceParts.length > 0 && <AtAssetSelect aria-label="Choose saved part" value="" disabled={busy} onChange={event => {
           const saved = referenceParts.find(p => p.id === event.target.value);
           if (saved) void addPart(saved);
         }}>
           <option value="">Choose saved part</option>
           {referenceParts.map(p => <option key={p.id} value={p.id}>{p.name} · {p.partNumber}{p.brand ? ` · ${p.brand}` : ''}</option>)}
-        </select>}
+        </AtAssetSelect>}
       </div>
       {partsError && <p role="alert">{partsError} <button type="button" onClick={reloadParts}>Retry</button></p>}
       {value.parts.length > 0 && <ul className={styles.attachedParts}>{value.parts.map((p, index) => (

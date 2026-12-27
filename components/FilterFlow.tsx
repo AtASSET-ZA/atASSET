@@ -1,4 +1,5 @@
 'use client';
+import SuggestionInput from './SuggestionInput';
 import { StepFeedback } from './asset-register/useAssetFlowTransition';
 import AssetChooseIcon from './AssetChooseIcon';
 
@@ -363,7 +364,7 @@ function ChoiceGrid({ kind, label, year, yearRange = [1000, 9999], options, valu
     </div>
     {custom && <label className={styles.manualYear}>
       Enter year
-      <input autoFocus inputMode="numeric" placeholder="YYYY" maxLength={4} value={input} list={id + '-years'}
+      <SuggestionInput autoFocus inputMode="numeric" placeholder="YYYY" maxLength={4} value={input} suggestions={options.slice(1).filter(o => !recent.includes(o.value)).map(o => o.value)}
         aria-invalid={!!input && !valid(input)} aria-describedby={id + '-hint'} onChange={event => {
           const next = event.target.value.replace(/\D/g, '');
           setInput(next);
@@ -371,7 +372,6 @@ function ChoiceGrid({ kind, label, year, yearRange = [1000, 9999], options, valu
           if (valid(next)) onChange(next);
         }} />
       <small id={id + '-hint'}>{yearRange[0] === 1000 ? 'Enter a four-digit year.' : `Enter a year from ${yearRange[0]} to ${yearRange[1]}.`}</small>
-      <datalist id={id + '-years'}>{options.slice(1).filter(o => !recent.includes(o.value)).map(o => <option key={o.value} value={o.value} />)}</datalist>
     </label>}
   </div>;
 }

@@ -478,7 +478,12 @@ const root=path.resolve(__dirname,'..');
      report:{audience:'Dealer',token:'allowed-report',canDownload:true},
    })));
  });
- assert.deepEqual(await page.$$eval('[data-shared-register-workspace] header button',buttons=>buttons.map(b=>b.innerText.trim())),['Filters']);
+ assert.deepEqual(await page.$$eval('[data-shared-register-workspace] header button',buttons=>buttons.map(b=>b.innerText.trim())),['Dealer view','Filters']);
+ const registerPicker='[data-shared-register-workspace] header button[role="combobox"]';
+ await page.click(registerPicker);
+ await page.waitForSelector('[data-admin-select-menu] [role="option"]',{visible:true});
+ await page.click('[data-admin-select-menu] [role="option"]:last-child');
+ assert.equal(await page.$eval(registerPicker,b=>b.innerText.trim()),'Asset view');
  const checkFoldedLayout=async selector=>{
    const layout=await page.$eval(selector,el=>{
      const header=el.closest('header');

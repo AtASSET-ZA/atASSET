@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../components/AdminSelect';
 import TransferReady from '../../components/TransferReady';
 import { amountForOutcome, disposalDateError, disposalDayLabel, removalError } from '../../lib/disposal-rules';
 import { loadRegisterPages, type RegisterPage } from '../../lib/register-pages';
@@ -17405,7 +17406,7 @@ export default function AssetRegisterClient({
           scopeControls={isAssetGroupShare ? undefined : <>
             {receiptChoices.length > 0 && <label className={disposedStyles.receiptChoice}>
               Share a transferred asset’s receipt separately
-              <select defaultValue="" onChange={event=>{
+              <AtAssetSelect defaultValue="" onChange={event=>{
                 const receipt = receiptChoices.find(row=>row.eventId === event.target.value);
                 if (!receipt) return;
                 closeRegisterShareModal();
@@ -17413,7 +17414,7 @@ export default function AssetRegisterClient({
               }}>
                 <option value="">Choose receipt</option>
                 {receiptChoices.map(row=><option key={row.eventId} value={row.eventId}>{row.title} · {row.serial} · {disposalDayLabel(row.day)}</option>)}
-              </select>
+              </AtAssetSelect>
             </label>}
           </>}
           assetDetails={isAssetGroupShare ? undefined : receiptChoices.length && !activeShareAssets.length

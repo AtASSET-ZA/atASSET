@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from './AdminSelect';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PUSH_APPS, PUSH_CATEGORIES, type PushApp } from '../lib/push-policy';
@@ -48,7 +49,7 @@ export default function AppNotificationsClient({app}:{app:Exclude<PushApp,'owner
         <button type="button" aria-pressed={view==='active'} className={view==='active'?styles.notificationTabActive:''} onClick={()=>setView('active')}>Active <strong>{active.length}</strong></button>
         <button type="button" aria-pressed={view==='history'} className={view==='history'?styles.notificationTabActive:''} onClick={()=>setView('history')}>History <strong>{history.length}</strong></button>
       </div>
-      <label className={local.filter}>Show<select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">All updates</option>{Object.entries(PUSH_CATEGORIES).filter(([key])=>items.some(item=>item.category===key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+      <label className={local.filter}>Show<AtAssetSelect value={category} onChange={e=>setCategory(e.target.value)}><option value="all">All updates</option>{Object.entries(PUSH_CATEGORIES).filter(([key])=>items.some(item=>item.category===key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}</AtAssetSelect></label>
       {view==='active'&&visible.length>0?<div className={styles.notificationBulkActions}><button type="button" disabled={busy} onClick={()=>void mark(visible.map(item=>item.id))}>{busy?'Saving…':'Mark shown as read'}</button></div>:null}
     </section>
     {error?<p className={local.error} role="alert">{error} <button type="button" onClick={()=>void load()}>Retry</button></p>:null}

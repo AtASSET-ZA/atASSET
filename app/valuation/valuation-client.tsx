@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../components/AdminSelect';
 import { basicMoneyDraft, basicNumberText, basicReading, impossibleHours } from '../../lib/basic-entry';
 import PricingVatToggle from '../../components/PricingVatToggle';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
@@ -10384,12 +10385,12 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
                 {isDealerAccount ? (
                   <label className={styles.marketplaceField}>
                     <span>Brand Kit</span>
-                    <select name="brandKitId" value={marketplaceDraft.brandKitId} onChange={handleMarketplaceBrandKitChange}>
+                    <AtAssetSelect name="brandKitId" value={marketplaceDraft.brandKitId} onChange={handleMarketplaceBrandKitChange}>
                       {!adBrandKits.length ? <option value="">atASSET standard</option> : null}
                       {adBrandKits.map((kit) => (
                         <option key={kit.id} value={kit.id}>{kit.name}{kit.isDefault ? ' (default)' : ''}</option>
                       ))}
-                    </select>
+                    </AtAssetSelect>
                     <small>
                       {adBrandKits.length
                         ? 'Your saved logo, colours, wording and contact details will be applied.'

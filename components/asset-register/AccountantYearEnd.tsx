@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from '../AdminSelect';
 import { useState } from 'react';
 import { defaultYearEnd, financialPeriod } from '../../lib/register-financial-period';
 import styles from './AccountantYearEnd.module.css';
@@ -52,9 +53,9 @@ export default function AccountantYearEnd({ registers, date, onSave, onEditingCh
 
   return <fieldset className={styles.setting} disabled={disabled || saving} aria-label="Financial year-end">
     {registers.length > 1 && <label className={styles.field}>Register
-      <select value={register.id} disabled={draft !== null} onChange={e => setRegisterId(e.target.value)}>
+      <AtAssetSelect value={register.id} disabled={draft !== null} onChange={e => setRegisterId(e.target.value)}>
         {registers.map(item => <option key={item.id} value={item.id}>{item.businessName}</option>)}
-      </select>
+      </AtAssetSelect>
     </label>}
     <div className={styles.row}>
       <span>Financial year-end <span aria-hidden="true">·</span> <strong>{closingDate.format(new Date(period.end+'T00:00:00Z'))}</strong></span>
@@ -63,18 +64,18 @@ export default function AccountantYearEnd({ registers, date, onSave, onEditingCh
     {draft !== null && <>
       <div className={styles.fields}>
         <label className={styles.field}>Month
-          <select autoFocus value={month} onChange={e => {
+          <AtAssetSelect autoFocus value={month} onChange={e => {
             const next = e.target.value;
             setDraft(next+'-'+(day === 'end' ? 'end' : pad(Math.min(Number(day), daysInMonth(next)))));
           }}>
             {months.map((name, i) => <option key={name} value={pad(i+1)}>{name}</option>)}
-          </select>
+          </AtAssetSelect>
         </label>
         <label className={styles.custom}><input type="checkbox" checked={day !== 'end'} onChange={e => setDraft(month+'-'+(e.target.checked ? pad(daysInMonth(month)) : 'end'))}/>Use a custom day</label>
         {day !== 'end' && <label className={styles.field}>Closing day
-          <select value={day} onChange={e => setDraft(month+'-'+e.target.value)}>
+          <AtAssetSelect value={day} onChange={e => setDraft(month+'-'+e.target.value)}>
             {Array.from({ length: daysInMonth(month) }, (_, i) => <option key={i} value={pad(i+1)}>{i+1}</option>)}
-          </select>
+          </AtAssetSelect>
         </label>}
       </div>
       {error && <p role="alert">{error}</p>}

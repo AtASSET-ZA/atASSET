@@ -62,7 +62,7 @@ export async function POST(request: NextRequest, { params }: { params: { publicA
       const guard = team ? teamWriteGuard({
         team, ownerUserId, actorUserId: team.actor.id, actorName: actor, actorEmail: team.actor.username || team.actor.email,
       }, 'recordFuelIssues', { assetId: asset.id, storageId: tank.id }) : undefined;
-      await recordMissingFuelAssetIssue({ ...entry, userId: ownerUserId, addedByName: actor, storageId: tank.id,
+      await recordMissingFuelAssetIssue({ ...entry, confirmDuplicate:body.confirmDuplicate === true, userId: ownerUserId, addedByName: actor, storageId: tank.id,
         issueDate, issueTime, issueTimeRecorded, usageMetric, usageReading, tankBalanceTreatment, idempotencyKey,
       }, { assetPin: pin, guard });
     } else {

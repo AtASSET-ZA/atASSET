@@ -14,7 +14,7 @@ export async function POST(request:Request, {params}:{params:{storageId:string}}
     await recordFuelAssetIssue({
       userId:workspace.ownerUserId, storageId:params.storageId, assetId,
       updateAssetLocation:!workspace.team || workspace.team.grant.permissions.updateLocation,
-      litres:body.litres, assetFuelPercentAfter:body.assetFuelPercentAfter,
+      confirmDuplicate:body.confirmDuplicate === true, litres:body.litres, assetFuelPercentAfter:body.assetFuelPercentAfter,
       assetUsageReading:!workspace.team || workspace.team.grant.permissions.updateUsage ? body.assetUsageReading : undefined,
       operatorName:workspace.actorName, activityText:body.activityText,
       latitude:body.latitude, longitude:body.longitude, actorType:'owner_session',

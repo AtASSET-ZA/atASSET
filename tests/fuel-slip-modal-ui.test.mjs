@@ -246,7 +246,9 @@ test('purchase uses two three-field rows without asking for a slip time', () => 
 
 test('purchase, payment and context are short pages without expanding accordions', () => {
   const fields = sliceBetween(client, 'function renderFuelSlipDetailsFields()', 'function renderFuelSlipPaymentFields()');
-  assert.equal((fields.match(/className=\{styles\.fuelEntryLabel\}/g) ?? []).length, 6);
+  const standard = fields.replace(/\{timeCorrection &&[^]*?<\/label>\}/,'');
+  assert.equal((standard.match(/className=\{styles\.fuelEntryLabel\}/g) ?? []).length, 6);
+  assert.match(fields,/timeCorrection === fuelSlipDraft.id[^]*Time on receipt/);
   const allFields = sliceBetween(client, 'function renderFuelSlipDetailsFields()', 'async function handleFuelEvidenceUpload');
   assert.doesNotMatch(allFields, /<details|type="file"/);
   assert.match(allFields, /<RecordingContext draft=\{fuelSlipDraft\}/);

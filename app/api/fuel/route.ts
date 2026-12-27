@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fuelAssetInsights } from '../../../lib/fuel-report';
-import { getFuelSlipTransactionById, createFuelStorage, listFuelLedger, listAssetFuelHistory } from '../../../lib/fuel-ledger';
+import { accountTankScan } from '../../../lib/tank-scan-location';
+import { saveAssetFuelCapacity, getFuelSlipTransactionById, createFuelStorage, listFuelLedger, listAssetFuelHistory } from '../../../lib/fuel-ledger';
 import { filterFuelLedgerForWorkspace, resolveOwnerWorkspaceContext } from '../../../lib/owner-workspace-access';
 
 export const runtime = 'nodejs';
@@ -69,6 +70,23 @@ export async function GET(request: NextRequest) {
       { ok: false, error: errorMessage(error, 'Failed to load Fuel Ledger.') },
       { status: 500 },
     );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const resolved = await resolveOwnerWorkspaceContext(request, {ledger:'fuel'});
+  if (!resolved.ok) return resolved.response;
+  if (resolved.context.team || accountTankScan(request)) return NextResponse.json({ok:false},{status:403});
+  try {
+    const {assetId, litres} = await request.json();
+    if (typeof assetId !== 'string' || !assetId || (litres !== null &&
+        (typeof litres !== 'number' || !Number.isFinite(litres) || litres < 0.001 || litres >= 1e9))) {
+      return NextResponse.json({ok:false},{status:400});
+    }
+    await saveAssetFuelCapacity(resolved.context.ownerUserId, assetId, litres);
+    return NextResponse.json({ok:true});
+  } catch {
+    return NextResponse.json({ok:false},{status:400});
   }
 }
 

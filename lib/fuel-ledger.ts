@@ -71,6 +71,7 @@ export type FuelLedgerStorage = {
 };
 
 export type FuelLedgerEvent = {
+  assetTankLitres?: number | null;
   id: string;
   storageId: string;
   storageName: string;
@@ -2125,6 +2126,11 @@ async function ensureFuelLedgerTablesOnce(): Promise<void> {
       add column if not exists sort_order integer not null default 0,
       add column if not exists created_at timestamptz not null default now();
 
+    create table if not exists public.fuel_asset_capacity (
+      user_id text not null, asset_id uuid not null, litres numeric(12,3) not null check(litres > 0),
+      primary key(user_id,asset_id)
+    );
+
     create table if not exists public.fuel_storage_units (
       id uuid primary key default gen_random_uuid(),
       user_id text not null,
@@ -2784,6 +2790,18 @@ function fuelSlipReportDateSql(alias: string): string {
   `;
 }
 
+export async function saveAssetFuelCapacity(userId:string, assetId:string, value:unknown) {
+  await ensureFuelLedgerTables();
+  const litres = value === null ? null : normalizePositiveLitres(value);
+  return fuelTransaction(async client => {
+    const asset = await client.query('select id from asset_register_items where user_id=$1 and id::text=$2 for update',[userId,assetId]);
+    if (!asset.rows.length) throw Error('Asset unavailable.');
+    if (litres == null) await client.query('delete from fuel_asset_capacity where user_id=$1 and asset_id=$2',[userId,assetId]);
+    else await client.query(`insert into fuel_asset_capacity(user_id,asset_id,litres) values($1,$2,$3)
+      on conflict(user_id,asset_id) do update set litres=excluded.litres`,[userId,assetId,litres]);
+  });
+}
+
 async function listFuelEvents(userId: string, options: { assetId?: string; storageId?: string; limit?: number | null; fromIso?: string; toIso?: string; includeFuelSlipEvents?: boolean } = {}): Promise<FuelLedgerEvent[]> {
   await ensureFuelLedgerTables();
   const db = getDb();
@@ -2816,12 +2834,13 @@ async function listFuelEvents(userId: string, options: { assetId?: string; stora
     filter += ` and ${eventDateExpression} < $${params.length}::timestamptz`;
   }
 
-  const result = await db.query<FuelEventRow>(
+  const result = await db.query<FuelEventRow & {asset_capacity:string|null}>(
     `
-      select ${fuelEventSelectSql()}
+      select fc.litres as asset_capacity, ${fuelEventSelectSql()}
       from public.fuel_storage_events e
       left join public.fuel_storage_units s on s.id = e.storage_id
       left join public.asset_register_items a on a.id::text = e.asset_register_item_id and a.user_id=e.user_id
+      left join public.fuel_asset_capacity fc on fc.user_id=e.user_id and fc.asset_id=a.id
       left join public.financial_asset_history history on history.user_id=e.user_id and history.id=e.historical_asset_id
       left join public.fuel_slips fs on fs.id = e.fuel_slip_id
       where ${filter}
@@ -2831,7 +2850,7 @@ async function listFuelEvents(userId: string, options: { assetId?: string; stora
     params,
   );
 
-  return result.rows.map(mapFuelEventRow);
+  return result.rows.map(row => ({...mapFuelEventRow(row),assetTankLitres:asNumber(row.asset_capacity)}));
 }
 
 
@@ -2968,11 +2987,12 @@ async function listFuelSlipEventsForReport(
     filter += ` and ${dateExpression} < $${params.length}::timestamptz`;
   }
 
-  const result = await db.query<FuelSlipRow>(
+  const result = await db.query<FuelSlipRow & {asset_capacity:string|null}>(
     `
-      select ${fuelSlipSelectSql()}
+      select fc.litres as asset_capacity, ${fuelSlipSelectSql()}
       from public.fuel_slips fs
       left join public.asset_register_items a on a.id = fs.asset_register_item_id and a.user_id=fs.user_id
+      left join public.fuel_asset_capacity fc on fc.user_id=fs.user_id and fc.asset_id=a.id
       left join public.financial_asset_history history on history.user_id=fs.user_id and history.id=fs.historical_asset_id
       left join public.fuel_storage_units s on s.id = fs.storage_id
       where ${filter}
@@ -2982,7 +3002,7 @@ async function listFuelSlipEventsForReport(
     params,
   );
 
-  return result.rows.map(mapFuelSlipRow).map(mapFuelSlipToReportEvent);
+  return result.rows.map(row => ({...mapFuelSlipToReportEvent(mapFuelSlipRow(row)),assetTankLitres:asNumber(row.asset_capacity)}));
 }
 
 async function listFuelSlips(userId: string, options: { limit?: number | null; assetInvoiceId?: string } = {}): Promise<FuelSlipTransaction[]> {
@@ -3893,6 +3913,7 @@ async function insertFuelStorageEvent(
 
 export async function recordFuelAssetIssue(
   input: {
+    confirmDuplicate?: boolean;
     updateAssetLocation?: boolean;
     userId: string;
     storageId: string;
@@ -4087,6 +4108,8 @@ export async function recordFuelAssetIssue(
       throw new Error('The usage reading cannot be lower than the reading already saved on this asset.');
     }
 
+    await checkPhysicalFill(client,input.userId,input.assetId,johannesburgDateParts().date,
+      litres,requestedUsageMetric,assetUsageReading,input.confirmDuplicate);
     const usageReadingChanged = assetUsageReading !== null && assetUsageReading !== currentUsageReading;
     const shouldMarkValuationNeedsUpdate = usageReadingChanged && hasSavedFuelAssetValuation(assetRow);
     const nextSpecsJson = shouldMarkValuationNeedsUpdate
@@ -4447,6 +4470,7 @@ async function validateChronologicalLateEntryUsage(
 }
 
 export type RecordMissingFuelAssetIssueInput = {
+  confirmDuplicate?: boolean;
   historicalDisposalEntry?: boolean;
   userId: string;
   addedByName?: unknown;
@@ -4607,6 +4631,7 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
       throw new Error(`The selected usage metric does not match this asset's saved usage metric (${asset.usageMetric}).`);
     }
 
+    await checkPhysicalFill(client,userId,assetId,issueDate,litres,usageMetric,usageReading,input.confirmDuplicate);
     if (usageMetric === 'hours' || usageMetric === 'km') {
       await checkStorageReading(client, userId, assetId, issueDate, usageMetric, usageReading, '', !scan);
     } else await validateChronologicalLateEntryUsage(client, {
@@ -4762,6 +4787,31 @@ async function writeFuelEntry(input: RecordMissingFuelAssetIssueInput, scan?: Ta
 
 export class FuelDuplicateError extends Error {}
 
+// Call after locking the owner's asset. A storage issue and a slip can be the
+// same physical fill even when they have different prices or no receipt.
+async function checkPhysicalFill(client:PoolClient, userId:string, assetId:string, day:string,
+  litres:number, metric:string, reading:number|null, confirmed:unknown, skipIssue='', skipSlip='') {
+  const capacity = await client.query('select litres from fuel_asset_capacity where user_id=$1 and asset_id=$2',[userId,assetId]);
+  if (capacity.rows[0] && litres > Number(capacity.rows[0].litres))
+    throw new FuelFieldError('litres','Fuel added exceeds the asset tank capacity of ' + Number(capacity.rows[0].litres) + ' L. Check the litres or the saved capacity.');
+  if (confirmed === true) return;
+  const result = await client.query(`
+    select 1 from (
+      select asset_usage_metric as unit, asset_usage_reading as reading
+      from fuel_storage_events where user_id=$1 and asset_register_item_id=$2::text
+        and event_type='asset_issue' and fuel_slip_id is null and source_type is distinct from 'fuel_slip'
+        and id::text<>$7 and litres=$4
+        and coalesce(issue_date,(coalesce(issue_at,created_at) at time zone 'Africa/Johannesburg')::date)=$3::date
+      union all
+      select case when odometer_reading is not null then 'km' else 'hours' end,
+        case when usage_not_applicable then null else coalesce(odometer_reading,hour_meter_reading) end
+      from fuel_slips where user_id=$1 and asset_register_item_id=$2::uuid and target_type='asset'
+        and record_status='active' and document_date=$3::date and litres=$4 and id::text<>$8
+    ) fills where $6::numeric is null or reading is null or (unit=$5 and reading=$6) limit 1`,
+    [userId,assetId,day,litres,metric,reading,skipIssue,skipSlip]);
+  if (result.rows.length) throw new FuelDuplicateError('Possible duplicate. Check Fuel Slips and Fuel Storage for the same asset, date and litres. Save only if this was a separate fill.');
+}
+
 async function lockBatchAssets(client: PoolClient, userId: string, entries: {serial: string}[]) {
     const assets = await client.query<{id:string; serialNumber:string}>(`
       select a.id::text, coalesce(to_jsonb(a)->>'serial_number', to_jsonb(a)->>'serialNumber') as "serialNumber"
@@ -4807,10 +4857,11 @@ export async function recordFuelBatch(
       try {
         const evidenceFile = files.get(i);
         await writeFuelEntry({
-          ...context, ...entry, assetId: asset.id, idempotencyKey,
+          ...context, ...entry, assetId: asset.id, idempotencyKey, confirmDuplicate:confirmDuplicates,
           evidenceFile, evidenceType: evidenceFile ? 'other_supporting_record' : 'no_supporting_record',
         }, undefined, client);
       } catch (error) {
+        if (error instanceof FuelDuplicateError) throw new FuelDuplicateError(`Row ${i+1}: ${error.message}`);
         throw Error(`Row ${i+1}: ${error instanceof Error ? error.message : 'Invalid entry.'}`);
       }
     }
@@ -5437,7 +5488,7 @@ export async function recordFuelSlipBatch(
         if (!confirmDuplicates && await possibleFuelDuplicate(userId, {...entry, assetId}, '', client)) {
           throw new FuelDuplicateError(`Row ${i+1} matches a possible duplicate slip. Check supplier references and same-day purchases before saving.`);
         }
-        await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),targetType:'asset',assetId,mode:'manual'},guardForRow(),'owner_session',client,ids[i]);
+        await saveFuelSlipTransaction(userId,{...entry,...actor,...files.get(i),confirmDuplicate:confirmDuplicates,targetType:'asset',assetId,mode:'manual'},guardForRow(),'owner_session',client,ids[i]);
       } catch(error){
         if(error instanceof FuelDuplicateError)throw error;
         throw Error(`Row ${i+1}: ${error instanceof Error?error.message:'Invalid fuel slip.'}`);
@@ -5639,7 +5690,7 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
     }
     if (!bulkRowId) await lockSlipWrites(client, userId);
     const existingSlip = existingFuelSlipId ? await loadFuelSlipRowForUpdate(client, userId, existingFuelSlipId) : null;
-    const duplicate = !bulkRowId && input.confirmDuplicate !== true && await possibleFuelDuplicate(userId,
+    let duplicate = !bulkRowId && input.confirmDuplicate !== true && await possibleFuelDuplicate(userId,
       {assetId, supplierName, slipNumber, transactionNumber, documentDate, litres, totalAmount},
       existingFuelSlipId || '', client, actorType === 'scan_pin' || Boolean(guard.before));
     if (duplicate) {
@@ -5765,6 +5816,17 @@ export async function saveFuelSlipTransaction(userId: string, input: SaveFuelSli
       const currentUsageReading = normalizeUsageReading(asRecord(asRecord(assetRow.specs_json).trackingUsage).estimated ? asRecord(asRecord(assetRow.specs_json).trackingUsage).baselineValue : assetRow.hours);
       const today = johannesburgDateParts().date;
       const specs = asRecord(assetRow.specs_json);
+      if (documentDate && litres != null) {
+        try {
+          await checkPhysicalFill(client,userId,assetId,documentDate,litres,usageMetric,usageReading,
+            input.confirmDuplicate || duplicate,'',existingFuelSlipId || '');
+        } catch (error) {
+          if (!(error instanceof FuelDuplicateError)) throw error;
+          if (!offlineEventId) throw new FuelDuplicateError(captureRequestId ? 'CAPTURE_FUEL_DUPLICATE' : error.message);
+          duplicate = true;
+          extractionWarnings.unshift(error.message);
+        }
+      }
       const lastSlipDay = asText(specs.lastFuelSlipDate ?? specs.last_fuel_slip_date);
       preserveCurrentState = !!documentDate && (documentDate < lastSlipDay ||
         (!!assetRow.meter_day && documentDate < assetRow.meter_day));
@@ -6663,6 +6725,7 @@ export async function changeStorageMovement(userId:string, tankId:string, input:
           const assetRow = (await client.query(`select * from asset_register_items where user_id=$1 and id::text=$2 for update`,[userId,old.asset_register_item_id])).rows[0];
           if (!assetRow || ['disposed','transfer_pending'].includes(assetRow.lifecycle_state)) throw Error('This asset is no longer active.');
           if (!usageMetricAllowedForAsset(inferAssetUsageMetric(assetRow),metric)) throw Error('Check the meter unit for this asset.');
+          await checkPhysicalFill(client,userId,old.asset_register_item_id,day,litres,metric,reading,input.confirmDuplicate,id);
           if (metric === 'km' || metric === 'hours') await checkStorageReading(client,userId,old.asset_register_item_id,day,metric,reading,id,true);
           const fields = [id,operator,activity,place,level,reading,metric,prior,litres,note,day,at];
           await client.query(`update fuel_storage_events set operator_name=$2,activity_text=$3,work_area_text=$4,location_text=$4,

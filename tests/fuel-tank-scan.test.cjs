@@ -62,6 +62,7 @@ const { POST } = load(route, {
       : { ok: false, status: 401, error: 'Incorrect PIN' },
     applyFuelStorageSessionCookie() {},
     FuelFieldError: class extends Error {},
+    FuelDuplicateError: class extends Error {},
     authorizeFuelStorageScanAccess: async (_, code, options) => verified && code === 'FUEL-123' && options.desktopTank
       ? { ok: true, accessMode: 'scan_pin', storage: tank, ownerUserId: tank.userId }
       : { ok: false, status: 401, error: 'PIN required' },

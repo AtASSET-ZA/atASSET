@@ -787,6 +787,9 @@ export default function FuelScanClient({
     finishScan(action);
   }
 
+  const [duplicateFill,setDuplicateFill] = useState('');
+  const fillKey = JSON.stringify([normalizedCode,assetId,litres,assetUsageReading,usageNotApplicable,issueStep]);
+  useEffect(()=>{setDuplicateFill('');},[fillKey]);
   async function handleIssueSubmit() {
     setIsSaving(true);
     setNotice(null);
@@ -824,6 +827,7 @@ export default function FuelScanClient({
       const endpoint = `/api/fuel-scan/storage/${encodeURIComponent(normalizedCode)}/issue${appQueryString}`;
       const clientEventId = createOfflineClientEventId('fuel-ledger-issue');
       const payload = {
+        confirmDuplicate: duplicateFill === fillKey,
         assetId,
         litres: Number(litres),
         assetFuelPercentBefore: Number(fuelPercentText(assetFuelPercentBefore)),
@@ -852,6 +856,7 @@ export default function FuelScanClient({
         const data = (await response.json()) as PayloadResponse & { event?: FuelLedgerEvent };
 
         if (!response.ok || !data.ok || !data.storage) {
+          if ('duplicate' in data && data.duplicate) setDuplicateFill(fillKey);
           throw new Error(data.error || 'Failed to save fuel issue.');
         }
 
@@ -859,6 +864,7 @@ export default function FuelScanClient({
         setPreview(data.storage);
         setAccountBusinessName(data.accountBusinessName || data.storage.accountBusinessName || accountBusinessName);
         setAssets(data.assets ?? []);
+        setDuplicateFill('');
         await finishServerScan('asset_issue');
       } catch (error) {
         if (isOfflineNetworkError(error)) {
@@ -1105,7 +1111,7 @@ export default function FuelScanClient({
         ) : null}
         {submit ? (
           <button type="button" className={styles.primaryButton} data-keyboard-action onClick={handleIssueSubmit} disabled={isSaving || !canContinue}>
-            {isSaving ? 'Saving...' : 'Save fuel'}
+            {isSaving ? 'Saving...' : duplicateFill === fillKey ? 'Save separate fill' : 'Save fuel'}
           </button>
         ) : (
           <button type="button" className={styles.primaryButton} data-keyboard-action onClick={goToNextStep} disabled={!canContinue || isSaving}>

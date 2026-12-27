@@ -64,6 +64,7 @@ export type MissingFuelAsset = {
 
 export type MissingFuelLedgerPayload = {
   ok: boolean;
+  duplicate?: boolean;
   storages?: MissingFuelStorage[];
   assets?: MissingFuelAsset[];
   recentEvents?: unknown[];
@@ -614,6 +615,9 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
     setStep(issueSteps[stepIndex + 1]);
   }
 
+  const [duplicateKey,setDuplicateKey] = useState('');
+  const fillKey = JSON.stringify([assetId,draft,treatment]);
+  useEffect(() => { if (step !== 'balance') setDuplicateKey(''); }, [step]);
   async function saveEntry() {
     if (isSaving) return;
     if (!selectedAsset) { setStep('asset'); setError('Choose the asset that received the fuel.'); return; }
@@ -628,6 +632,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
     try {
       const payload = {
         ...(assetEntryUrl ? { storageId: storage.id } : {}),
+        confirmDuplicate: duplicateKey === fillKey,
         assetId: selectedAsset.id,
         historicalDisposalEntry: selectedAsset.disposed === true,
         issueDate: draft.issueDate,
@@ -647,7 +652,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
       if (edit) {
         const body = new FormData();
         body.set('movement', JSON.stringify({
-          action: 'edit', id: edit.id, revision: edit.revision, tankRevision: edit.tankRevision,
+          confirmDuplicate: payload.confirmDuplicate, action: 'edit', id: edit.id, revision: edit.revision, tankRevision: edit.tankRevision,
           current: edit.current, date: payload.issueDate, litres, total: edit.totalAmount,
           prior: payload.assetFuelPercentBefore, level: payload.assetFuelPercentAfter,
           metric: payload.usageMetric, reading: payload.usageReading, operator: payload.operatorName,
@@ -656,6 +661,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
         }));
         const response = await fetch('/api/fuel/storage/' + encodeURIComponent(storage.id) + '/movements', { method: 'POST', body });
         const result = await response.json();
+        if (result.duplicate) setDuplicateKey(fillKey);
         if (!response.ok || !result.ok) throw new Error(result.error || 'Could not update fuel use.');
         onLedgerUpdated(result);
         onDone();
@@ -666,6 +672,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
       });
       const data = await response.json() as MissingFuelLedgerPayload;
       if (!response.ok || !data.ok) {
+        if (data.duplicate) setDuplicateKey(fillKey);
         const page = data.field && issueFieldStep[data.field];
         if (page && data.field && data.error) {
           setStep(page);
@@ -725,7 +732,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
           }}>{beforeEdit ? 'Cancel edit' : 'Back'}</button>
           {step === 'balance' ? (
             <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={() => void saveEntry()}
-              disabled={isSaving || insufficient}>{isSaving ? 'Saving...' : edit ? 'Save changes' : 'Save entry'}</button>
+              disabled={isSaving || insufficient}>{isSaving ? 'Saving...' : duplicateKey === fillKey ? 'Save separate fill' : edit ? 'Save changes' : 'Save entry'}</button>
           ) : <button type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${guide.action}`} onClick={advance}>{beforeEdit ? 'Return to review' : 'Next'}</button>}
         </>}
       >

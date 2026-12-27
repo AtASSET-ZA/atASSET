@@ -9039,3 +9039,10 @@
   font: inherit;
   font-weight: 500;
 }
+
+.fuelReliability { display: block; margin-top: .65rem; color: #096348; }
+.fuelReliability[data-status="Check entries"] { color: #964500; }
+.fuelReliability[data-status="Insufficient information"] { color: #a32121; }
+.assetCapacity { margin-top: .75rem; }
+.assetCapacity summary { cursor: pointer; font-weight: 650; }
+.assetCapacity input { max-width: 9rem; padding: .55rem; margin: .55rem .5rem; border: 1px solid #779e92; border-radius: .65rem; color: inherit; background: transparent; }

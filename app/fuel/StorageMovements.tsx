@@ -226,7 +226,16 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
   useEffect(()=>{
     if (!focusId || !rows.length) return;
     const position=rows.findIndex(r=>r.id===focusId);
-    if(position>=0) setPage(1+Math.floor(position/6));
+    if(position>=0) {
+      setPage(1+Math.floor(position/6));
+      const url = new URL(window.location.href);
+      const row = rows[position];
+      if (url.searchParams.get('editFill')==='1' && editable(row) && row.eventType==='asset_issue') {
+        url.searchParams.delete('editFill');
+        window.history.replaceState(window.history.state,'',url);
+        setEdit({row});
+      }
+    }
   },[focusId,rows,tankId]);
   const chips: Array<[string,()=>void]>=[];
   if (term) chips.push(['Search: “'+query.trim()+'”',()=>search('')]);
@@ -322,7 +331,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
               {item.assetId && item.eventType==='asset_issue' && insights(item,id=>{
                 const target=rows.find(x=>x.id===id);
                 if (target && editable(target)) setEdit({row:target});
-                else window.location.assign('/fuel?'+new URLSearchParams({view:'storage',storageFill:id,fillAsset:item.assetId}));
+                else window.location.assign('/fuel?'+new URLSearchParams({view:'storage',storageFill:id,fillAsset:item.assetId,editFill:'1'}));
               })}
             </div>}
           </LedgerDetailsCard>;

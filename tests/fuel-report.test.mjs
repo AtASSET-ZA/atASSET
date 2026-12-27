@@ -387,7 +387,7 @@ test('price warnings compare only earlier completed purchases of the same grade 
 test('review identifies the affected slip and storage fills without inventing missing prices for open intervals', () => {
   const records = consumptionEvents([
     { sourceType: 'fuel_slip', fuelSlipId: 's1', fuelSlipDocumentDate: '2026-08-02', fuelSlipDocumentTime: '' },
-    {assetUsageReading:1000}, {assetUsageReading: null}, {totalAmount: 200}, {totalAmount: 0},
+    {assetUsageReading:1000,litres:11}, {assetUsageReading: null}, {totalAmount: 200}, {totalAmount: 0},
     {assetFuelPercentAfter: 50, totalAmount: null},
   ]);
   const {checks, metrics} = helpers.fuelAssetInsights(records);
@@ -416,7 +416,7 @@ test('review routes distinguish ambiguous times from missing readings for both m
   for (const metric of ['hours', 'km']) {
     const fills = consumptionEvents([
       {sourceType:'fuel_slip', fuelSlipId:'a', fuelSlipDocumentDate:'2026-08-02', fuelSlipDocumentTime:''},
-      {assetUsageReading:1000}, {assetUsageReading:null}, {litres:0}, {fuelSlipReviewRequired:true},
+      {assetUsageReading:1000,litres:11}, {assetUsageReading:null}, {litres:0}, {fuelSlipReviewRequired:true},
       {}, {totalAmount:0},
     ]).map((fill, i) => ({...fill, assetUsageMetric: metric, assetUsageReading: i >= 5 ? 1000 + i : fill.assetUsageReading}));
     const {checks} = helpers.fuelAssetInsights(fills);
@@ -513,3 +513,38 @@ test('date-only slips with an impossible daily span can be reviewed without ente
     assert.match(checks[0].reason,/too far apart/);
   }
 });
+
+for (const metric of ['hours','km']) {
+  test(metric + ': edits, deletions and backdated partial fills recalculate without reusing suspect readings',()=>{
+    const fill = (reading,litres=10,level=100)=>({assetUsageMetric:metric,assetUsageReading:reading,litres,assetFuelPercentAfter:level});
+    const scale = metric==='km'?100:1;
+    const insights = rows=>helpers.fuelAssetInsights(consumptionEvents(rows));
+    for (const bad of [99,100]) {
+      const result=insights([fill(100),fill(bad),fill(110)]);
+      assert.equal(result.status,'Insufficient information');
+      assert.match(result.fills[1].outcome,/Excluded/);
+      assert.equal(insights([fill(100),fill(bad),fill(110),fill(120)]).metrics[0].usage,10);
+    }
+    const entries=consumptionEvents([fill(100),{...fill(105,20,70),sourceType:'fuel_slip',fuelSlipId:'s1',
+      fuelSlipDocumentDate:'2026-08-02',fuelSlipDocumentTime:'12:00'},fill(110,60)]);
+    const result=helpers.fuelAssetInsights(entries.slice().reverse());
+    assert.equal(result.metrics[0].average,8*scale);
+    assert.equal(result.status,'Reliable');
+    assert.match(result.fills[0].outcome,/Starting/);
+    assert.match(result.fills[1].outcome,/Counted/);
+    assert.equal(helpers.fuelAssetInsights([entries[0],entries[2]]).metrics[0].average,6*scale);
+    entries[2].litres=65;
+    assert.equal(helpers.fuelAssetInsights(entries).metrics[0].average,8.5*scale);
+    entries[2].assetTankLitres=60;
+    assert.equal(helpers.fuelAssetInsights(entries).metrics.length,0);
+    assert.match(helpers.fuelAssetInsights(entries).checks.at(-1).reason,/capacity/);
+    const duplicate={...entries[1],id:'storage',sourceType:'desktop_late_entry',isLateEntry:true,issueTimeRecorded:false,issueDate:'2026-08-02'};
+    const pair=helpers.fuelAssetInsights([entries[0],entries[1],duplicate]);
+    assert.equal(pair.checks.filter(c=>c.reason.includes('duplicate')).length,2);
+    assert.equal(pair.metrics.length,0);
+    const low=insights([fill(100),fill(110),fill(120),fill(130),fill(140,3)]);
+    assert.equal(low.metrics[0].low,true);
+    assert.equal(low.status,'Check entries');
+    assert.equal(low.metrics[0].litres,33);
+  });
+}

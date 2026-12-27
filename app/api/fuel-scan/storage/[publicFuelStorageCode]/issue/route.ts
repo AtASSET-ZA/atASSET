@@ -3,7 +3,7 @@ import { getOwnerAppAccess, ownerAppCan } from '../../../../../../lib/owner-app-
 import { fuelScanSelectableAssets } from '../../../../../../lib/fuel-scan-assets';
 import { verifyOfflineReplayIdentity } from '../../../../../../lib/app-offline-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { authorizeFuelStorageScanAccess, listFuelAssetsForUser, listFuelEventsForReport, recordFuelAssetIssue } from '../../../../../../lib/fuel-ledger';
+import { FuelDuplicateError, authorizeFuelStorageScanAccess, listFuelAssetsForUser, listFuelEventsForReport, recordFuelAssetIssue } from '../../../../../../lib/fuel-ledger';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,6 +15,7 @@ type RouteContext = {
 };
 
 type FuelIssueRequest = {
+  confirmDuplicate?: boolean;
   assetId?: unknown;
   litres?: unknown;
   assetFuelPercentBefore?: unknown;
@@ -118,6 +119,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       userId: access.ownerUserId,
       storageId: access.storage.id,
       assetId,
+      confirmDuplicate: body.confirmDuplicate === true,
       litres: body.litres,
       assetFuelPercentBefore: body.assetFuelPercentBefore,
       assetFuelPercentAfter: body.assetFuelPercentAfter,
@@ -149,6 +151,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ...await projectManagerFuelScan(access, { storage: saved.storage, event: saved.event, assets: saved.assets, recentEvents }),
     });
   } catch (error) {
+    if (error instanceof FuelDuplicateError) return NextResponse.json({ok:false,duplicate:true,error:error.message},{status:409});
     return NextResponse.json(
       { ok: false, error: errorMessage(error, 'Failed to save fuel issue.') },
       { status: 400 },

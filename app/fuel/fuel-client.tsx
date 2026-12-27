@@ -2913,10 +2913,12 @@ export default function FuelClient({
     return () => cancelAnimationFrame(frame);
   }, [modalMode, fuelSlipFlow, fuelSlipFormPage]);
 
+  const [timeCorrection,setTimeCorrection] = useState('');
   function openFuelSlipReview(slip: FuelSlipRecord, correction?: CorrectionField) {
     if (!desktop.allow('editFuel')) return;
     slipGuide.reset();
     setFuelSlipReturnToManager(true);
+    setTimeCorrection(correction === 'documentTime' ? slip.id : '');
     const draft = buildFuelSlipDraftFromRecord(slip);
     if (costLedgerEntry?.assetId && costLedgerEntry.assetId !== slip.assetId) {
       draft.targetKey = `asset:${costLedgerEntry.assetId}`;
@@ -2931,7 +2933,7 @@ export default function FuelClient({
       const hours = metric === 'hours' || (metric === 'both' && slip.hourMeterReading != null && slip.odometerReading == null);
       const field = correction === 'reading' ? (hours ? 'hourMeterReading' : 'odometerReading')
         : correction === 'review' ? getFuelSlipMissingFields(draft, 'asset', metric, !!metric)[0] ?? 'supplierName'
-        : correction;
+        : correction === 'documentTime' ? 'documentDate' : correction;
       correctionFocus.current = field;
       setSectionStart(draft);
       setPaymentExpanded(false);
@@ -4057,6 +4059,11 @@ export default function FuelClient({
             <DateInput autoSlashes value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
             {slipGuide.hint('documentDate')}
           </label>
+          {timeCorrection && timeCorrection === fuelSlipDraft.id && <label>
+            <span className={styles.fuelEntryLabel}>Time on receipt</span>
+            <input type="time" value={fuelSlipDraft.documentTime.slice(0,5)}
+              onChange={event=>setFuelSlipField('documentTime',event.target.value)} />
+          </label>}
           <div className={styles.slipTypeField}>
             <span className={styles.fuelEntryLabel}>Fuel type</span>
             <FuelSlipTypeSelect value={fuelSlipDraft.fuelType} onChange={(value) => setFuelSlipField('fuelType', value)} guide={slipGuide} />
@@ -5531,12 +5538,12 @@ export default function FuelClient({
           {renderLevelWarning()}
           <dialog ref={duplicateDialog} className={styles.slipDiscard} aria-labelledby="duplicate-slip-title">
             <div className={styles.modalHeader}>
-              <h3 id="duplicate-slip-title">Possible duplicate fuel slip</h3>
+              <h3 id="duplicate-slip-title">Possible duplicate fuel entry</h3>
               <button type="button" data-modal-close="true" aria-label="Close duplicate warning"
                 onClick={() => duplicateDialog.current?.close()}><span aria-hidden="true">×</span></button>
             </div>
-            <p>A saved slip matches this supplier reference or the same asset, date, litres and total.</p>
-            <p>Save only if this is a separate purchase.</p>
+            <p>Check Fuel Slips and Fuel Storage for a matching fill or supplier reference.</p>
+            <p>Save only if this was a separate fill.</p>
             <div className={styles.deleteConfirmActions}>
               <button type="button" className={styles.secondaryButton} onClick={() => duplicateDialog.current?.close()}>Check slip</button>
               <button type="button" className={styles.primaryButton} onClick={() => duplicateDialog.current?.close('confirm')}>Save anyway</button>

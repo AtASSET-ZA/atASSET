@@ -704,8 +704,17 @@ test('bulk slips match owner serials, roll back all costs and replay once', asyn
     await assert.rejects(save([slip, {...slip,serial:asset}]), /Row 2.*Unknown/);
     await assert.rejects(save([slip, slip]), /Row 2.*matches/);
     assert.deepEqual(await counts(), {slips:0, costs:0});
+    await assert.rejects(api.saveAssetFuelCapacity('other',asset,90),/unavailable/);
+    await api.saveAssetFuelCapacity('owner',asset,90);
+    await assert.rejects(save([slip]),/capacity/);
+    await assert.rejects(api.recordFuelBatch({userId:'owner',storageId:tank},[row],'aaaaaaab-aaaa-4aaa-aaaa-aaaaaaaaaaaa'),/capacity/);
+    assert.deepEqual(await counts(), {slips:0,costs:0});
+    await api.saveAssetFuelCapacity('owner',asset,110);
     await save([slip]);
     await save([slip]);
+    assert.equal((await api.listAssetFuelHistory('owner',asset))[0].assetTankLitres,110);
+    await assert.rejects(api.recordFuelBatch({userId:'owner',storageId:tank},[row],'aaaaaaab-aaaa-4aaa-aaaa-aaaaaaaaaaaa'),api.FuelDuplicateError);
+    await api.saveAssetFuelCapacity('owner',asset,null);
     assert.deepEqual(await counts(), {slips:1, costs:1});
     const result = (await db.query('select asset_register_item_id, total_amount::int as amount, work_area_text from fuel_slips')).rows[0];
     assert.deepEqual(result, {asset_register_item_id:asset,amount:2150,work_area_text:'Barn'});

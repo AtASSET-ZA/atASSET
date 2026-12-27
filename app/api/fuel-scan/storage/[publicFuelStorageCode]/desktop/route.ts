@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  FUEL_SCAN_COOKIE_NAME, applyFuelStorageSessionCookie, authorizeFuelStorageScanAccess, FuelFieldError,
+  FUEL_SCAN_COOKIE_NAME, applyFuelStorageSessionCookie, authorizeFuelStorageScanAccess, FuelFieldError, FuelDuplicateError,
   listFuelAssetsForUser, reconcileFuelStorageBalance, recordMissingFuelAssetIssue,
   updateFuelStorage, verifyFuelStoragePin, type FuelLedgerStorage,
 } from '../../../../../../lib/fuel-ledger';
@@ -88,6 +88,7 @@ export async function POST(request: NextRequest, { params }: { params: { publicF
     return fail('Unknown tank action.');
   } catch (error) {
     if (error instanceof FuelFieldError) return NextResponse.json({ ok: false, field: error.field, error: error.message }, { status: 400 });
+    if (error instanceof FuelDuplicateError) return NextResponse.json({ok:false,duplicate:true,error:error.message},{status:409});
     const message = error instanceof Error ? error.message : '';
     if (message.startsWith('Too many')) return fail(message, 429);
     return fail(/^(Location|Choose |This |The |Enter |Name |Stock |Scan |Fuel |Refresh |A valid |Measured |Work |Asset |Usage |Current |Tank )/.test(message)

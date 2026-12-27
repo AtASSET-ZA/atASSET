@@ -740,7 +740,7 @@ export default function AdminDiscoveryClient({
         </div>
 
         <ListPagination label="Admin Discovery pages" itemCount={report.pagination.totalItems} itemLabel="asset" page={report.pagination.page} pageCount={report.pagination.totalPages}
-          disabled={loading} pageSize={filters.pageSize} pageSizeOptions={ADMIN_DISCOVERY_PAGE_SIZES}
+          sizeControl={AdminSelect} disabled={loading} pageSize={filters.pageSize} pageSizeOptions={ADMIN_DISCOVERY_PAGE_SIZES}
           onPageSizeChange={(size) => updateFilter('pageSize', size)}
           onPageChange={(page) => void loadReport({ ...filters, page, focusAssetId: '' })} />
       </section>

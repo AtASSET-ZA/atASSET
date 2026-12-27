@@ -94,7 +94,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      await page.click('footer [aria-live] button');
      await page.keyboard.type(String(number));
      await page.keyboard.press('Enter');
-   } else await action(label);
+   } else {
+     const selector = 'footer nav button[aria-label="' + label + '"]:enabled';
+     await page.waitForSelector(selector);
+     await page.$eval(selector, button => button.click());
+   }
    await page.waitForFunction(n=>document.querySelector('footer nav')?.dataset.page===String(n)&&document.querySelector('[aria-label="Shared links"]').ariaBusy==='false',{},number);
  };
  assert.equal(await page.$eval('footer [aria-live]',e=>e.textContent),'1–3 of 13 links');
@@ -114,6 +118,19 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForSelector('[aria-label="Previous page"]');
  for(const [width,height] of [[1152,680],[390,680],[320,568],[844,390],[667,375],[568,320],[1440,1000],[1024,600],[1280,720],[1920,1080]]){
    await page.setViewport({width,height});
+   // ResizeObserver recalculates how many whole cards fit before navigation.
+   await page.evaluate(async () => {
+     let previous = '', stable = 0;
+     for (let frame = 0; frame < 60; frame++) {
+       await new Promise(resolve => requestAnimationFrame(resolve));
+       const nav = document.querySelector('footer nav');
+       const layout = [nav.dataset.pages, nav.innerText, nav.parentElement.offsetHeight].join('/');
+       stable = layout === previous && !nav.querySelector('[aria-label="Next page"]').disabled ? stable + 1 : 0;
+       if (stable >= 4) return;
+       previous = layout;
+     }
+     throw Error('Sharing history did not settle after resize at ' + innerWidth);
+   });
    const seen=[];
    let pages=0;
    do {

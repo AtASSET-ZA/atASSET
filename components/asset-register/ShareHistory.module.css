@@ -225,3 +225,8 @@
   .panel[data-paged-links] .actions { gap:.2rem; }
   .panel[data-paged-links] .actions > * { padding-inline:.1rem; }
 }
+
+/* Keep the same capacity when a shorter last-page count would fit beside Share options. */
+@container history (max-width:26rem) {
+  .panel[data-paged-links] footer > nav { flex-basis:100%; }
+}

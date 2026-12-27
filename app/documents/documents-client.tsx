@@ -1706,10 +1706,10 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             aria-haspopup="dialog"
             disabled={loading || loadFailed || !hasDocumentsInView}
            data-tooltip={disposed ? 'Filter by disposed asset and document type.' : 'Filter by asset or general document, then by type.'} data-tooltip-style="description">
-            <Icon name="filter" /> Filter
+            <Icon name="filter" /> Filters
             {filter ? <span className={styles.activeFilterText}>1 active</span> : null}
           </button>
-          <DocumentUploadButton label="Upload documents" hint="Upload documents to your account and link them to assets."
+          <DocumentUploadButton
             onClick={openUploadModal} disabled={loading || loadFailed || view === 'recycle-bin' || busy} />
         </section>
 
@@ -1864,7 +1864,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
                   <span>Insurance</span>
                   <span>Licences &amp; permits</span>
                 </div>
-                <button type="button" className={styles.uploadButton} onClick={openUploadModal} data-tooltip="Upload documents to your account and link them to assets." data-tooltip-style="description"><Icon name="upload" /> Upload documents</button>
+                <DocumentUploadButton className={styles.uploadButton} onClick={openUploadModal} />
               </>
             ) : null}
           </section>

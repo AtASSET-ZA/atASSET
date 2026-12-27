@@ -7456,9 +7456,16 @@
 .slipLedgerActions .slipManageButton { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-width: 9.5rem; min-height: 3.1rem; padding: .7rem 1rem; color: #0b563f; border: 1px solid #6fc997; border-radius: 1rem; background: linear-gradient(#fff,#eaf8f1); font-size: .95rem; font-weight: 700; }
 .slipLedgerActions .slipManageButton:hover { background: #e4f5ec; border-color: #40a875; }
 .slipLedgerActions .fuelSlipManagerExpandButton svg { width: 1.05rem; height: 1.05rem; padding: .15rem; box-sizing: content-box; border: 1px solid #bbdafa; border-radius: 50%; background: #e5f3ff; }
-.slipManageBackdrop { background: var(--modal-backdrop-color);
+.fuelSlipSubModalBackdrop.slipManageBackdrop {
+  padding: clamp(1rem, calc(var(--website-design-vw, 1vw) * 3), 2rem);
+  background: var(--modal-backdrop-color);
   -webkit-backdrop-filter: var(--modal-backdrop-filter);
   backdrop-filter: var(--modal-backdrop-filter);
+}
+@media (max-width: 760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .fuelSlipSubModalBackdrop.slipManageBackdrop {
+    padding: .5rem;
+  }
 }
 .accountFuelModal.slipManageModal { width: min(var(--website-dialog-reference-width,100%),66rem) !important; align-self: center; max-height: calc(var(--website-visible-height,100dvh) - 3rem); overflow-y: auto; }
 .slipManageOptions { display: flex; flex-wrap: wrap; gap: 1rem; padding-top: 1.6rem; }

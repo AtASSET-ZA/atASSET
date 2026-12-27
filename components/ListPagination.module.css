@@ -21,7 +21,7 @@
 }
 .bar[data-compact] { padding:0; border:0; box-shadow:none; background:transparent; margin:0 0 0 auto; }
 .bar .sizes, .bar .summary { color:var(--app-muted, #526876); font:inherit; gap:1rem; }
-.navigation { margin-left:auto; min-width:0; }
+.navigation { margin-left:auto; min-width:0; flex-wrap:wrap; justify-content:flex-end; }
 .bar .button, .bar input {
   display: inline-flex;
   align-items: center;
@@ -30,7 +30,7 @@
   min-width: 3rem;
   min-height: 3rem;
   padding: .6rem .8rem;
-  border: 1px solid var(--app-info-line, #acc5d9);
+  border: 1px solid var(--app-success-line, #81b09f);
   border-radius: .9rem;
   background: var(--app-surface, #fff);
   color: inherit;
@@ -38,24 +38,48 @@
   text-decoration: none;
   cursor: pointer;
 }
-.sizes > [data-admin-select] { width: 5.5rem; }
+.bar .sizes { max-width: 100%; min-width: 0; }
+.sizes > [data-admin-select] { width: max-content; }
 .bar .sizes button[role="combobox"] {
   min-height:3rem;
-  padding:.6rem .85rem;
+  padding:.6rem 1rem;
+  gap:.75rem;
   font:inherit;
-  border-color:var(--app-info-line, #acc5d9);
+  font-weight:800;
+  color:var(--app-text, #074631);
+  background:linear-gradient(110deg, var(--app-surface-soft, #f4faf7), var(--app-success-soft, #e7f5ee));
+  border-color:var(--app-success-line, #78b69b);
+  border-radius:.9rem;
+}
+.bar .sizes button[role="combobox"] svg { stroke:currentColor; }
+.bar .listIcon, .bar .count svg {
+  flex:none;
+  width:1.15rem;
+  height:1.15rem;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2.6;
+  stroke-linecap:round;
+  stroke-linejoin:round;
 }
 .bar .count, .bar .jump { margin-right:.35rem; font-variant-numeric:tabular-nums; }
+.bar .count { min-width:0; overflow-wrap:anywhere; font-weight:800; }
 .bar .count button {
+  display:inline-flex;
+  align-items:center;
+  gap:.5rem;
+  text-align:start;
+  max-width:100%;
   font:inherit; color:inherit; cursor:pointer; padding:.5rem .25rem; min-height:2.75rem;
   background:transparent; border:0; box-shadow:none; border-radius:.5rem;
 }
 .bar .count button:hover:not(:disabled) { text-decoration:underline; text-underline-offset:.2rem; }
 .bar .button:hover:not(:disabled), .bar .sizes button:hover:not(:disabled) {
   border-color: #258361;
-  background-color: var(--app-surface-soft, #f2f8f4);
+  background: var(--app-surface-soft, #f2f8f4);
 }
 .bar :is(button,a,input,select):focus-visible { outline: 3px solid #258361; outline-offset: 2px; }
+.bar .button:disabled { border-color:var(--app-line,#aabdb6); }
 .bar :disabled { opacity:.45; cursor:default; }
 .button svg { width:1.25rem; height:1.25rem; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .bar .jump input { width:4.25rem; text-align:center; cursor:text; padding-inline:.25rem; }

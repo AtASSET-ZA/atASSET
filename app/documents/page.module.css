@@ -2728,6 +2728,7 @@
 }
 
 .resultsHeading {
+  scroll-margin-top: 7rem;
   align-items: center;
   margin: clamp(1.05rem, calc(var(--website-design-vw) * 1.35), 1.25rem) 0 0.82rem;
   padding: 0 0.15rem;

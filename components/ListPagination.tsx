@@ -56,8 +56,11 @@ export default function ListPagination<T extends number | 'all' = ListPageSize>(
 
   return <nav className={styles.bar} aria-label={label} data-compact={compact || undefined} data-page={current} data-pages={total}>
     {onPageSizeChange ? <span className={styles.sizes} title={sizeDescription}>
-      Show per page
       <AdminSelect compact narrow aria-label="Show per page" value={pageSize} disabled={disabled} aria-description={sizeDescription}
+        valueSuffix={pageSize === 'all' ? undefined : ' per page'}
+        leadingIcon={<svg className={styles.listIcon} viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 5h12M9 12h12M9 19h12M3 5h.1M3 12h.1M3 19h.1" />
+        </svg>}
         onChange={event => {
           const size = sizes.find(option => String(option) === event.target.value);
           if (size !== undefined) onPageSizeChange(size as T);
@@ -111,6 +114,9 @@ function PageJump({current, total, count, disabled, onPageChange, prefix}: {
 
   return <span className={styles.count} aria-live="polite" aria-atomic="true">
     {total === 1 ? count : <button ref={trigger} type="button" disabled={disabled} data-tooltip="Jump to page"
-      aria-label={`${count}. Page ${current} of ${total}. Jump to page`} onClick={() => setValue(String(current))}>{count}</button>}
+      aria-label={`${count}. Page ${current} of ${total}. Jump to page`} onClick={() => setValue(String(current))}>
+      {count}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    </button>}
   </span>;
 }

@@ -1,4 +1,5 @@
 'use client';
+import ListPagination, { type ListPageSize } from '../../components/ListPagination';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -814,14 +815,35 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     resultsLabel = [scopeLabel, getAccountDocumentTypeLabel(filter.documentType)].filter(Boolean).join(' · ');
   }
 
+  const [documentPage, setDocumentPage] = useState(1);
+  const [documentPageSize, setDocumentPageSize] = useState<ListPageSize>(6);
+  const resultsHeading = useRef<HTMLDivElement>(null);
+  const pageCount = documentPageSize === 'all' ? 1 : Math.max(1, Math.ceil(filteredDocuments.length / documentPageSize));
+  const currentPage = Math.min(documentPage, pageCount);
+
+  useEffect(() => { setDocumentPage(1); }, [search, filter, view, initialAssetId, disposedRegisterId]);
+  useEffect(() => {
+    if (documentPage > pageCount) setDocumentPage(pageCount);
+  }, [documentPage, pageCount]);
+
+  function changeDocumentPage(page: number) {
+    setOpenDocumentId(null);
+    setDocumentPage(page);
+    requestAnimationFrame(() => resultsHeading.current?.scrollIntoView({ block: 'start' }));
+  }
+
+  // Count individual files in category order, even when a folder spans two pages.
   const groupedDocuments = useMemo(() => {
-    return CATEGORY_OPTIONS
-      .map((option) => ({
-        ...option,
-        documents: filteredDocuments.filter((document) => document.category === option.value),
-      }))
-      .filter((group) => group.documents.length > 0);
-  }, [filteredDocuments]);
+    const start = documentPageSize === 'all' ? 0 : (currentPage - 1) * documentPageSize;
+    const end = documentPageSize === 'all' ? filteredDocuments.length : start + documentPageSize;
+    let offset = 0;
+    return CATEGORY_OPTIONS.flatMap(option => {
+      const files = filteredDocuments.filter(document => document.category === option.value);
+      const documents = files.slice(Math.max(0, start - offset), Math.max(0, end - offset));
+      offset += files.length;
+      return documents.length ? [{ ...option, documents }] : [];
+    });
+  }, [filteredDocuments, currentPage, documentPageSize]);
 
   const openCard = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -1767,7 +1789,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
         ) : null}
 
         {!loadFailed && hasDocumentsInView ? (
-          <div className={styles.resultsHeading}>
+          <div ref={resultsHeading} className={styles.resultsHeading}>
             <div>
               <span>{resultsLabel}</span>
               <strong>{filteredDocuments.length} {filteredDocuments.length === 1 ? 'document' : 'documents'}</strong>
@@ -1791,29 +1813,35 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
             <button type="button" className={styles.uploadButton} onClick={() => void loadDocuments(view)}><Icon name="refresh" /> Try again</button>
           </section>
         ) : groupedDocuments.length ? (
-          <div className={styles.categoryGroups}>
-            {groupedDocuments.map((group) => group.documents.length === 1 ? renderDocumentCard(group.documents[0]) : (
-              <details key={group.value} onToggle={event => {
-                      if (!event.currentTarget.open && event.currentTarget.contains(openCard.current)) setOpenDocumentId(null);
-                    }} className={styles.categoryGroup} aria-labelledby={`category-${group.value}`}>
-                <summary className={styles.categoryHeader}>
-                  <div className={styles.categoryHeadingGroup}>
-                    <div className={styles.categoryIcon}><Icon name="folder" /></div>
-                    <div>
-                      <h2 id={`category-${group.value}`}>{group.label}</h2>
-                      <p className={styles.whenClosed}>{group.documents[0].title} + {group.documents.length - 1} more</p>
-                      <p className={styles.whenOpen}>{categoryDescription(group.value)}</p>
+          <>
+            <div className={styles.categoryGroups}>
+              {groupedDocuments.map((group) => group.documents.length === 1 ? renderDocumentCard(group.documents[0]) : (
+                <details key={group.value} onToggle={event => {
+                        if (!event.currentTarget.open && event.currentTarget.contains(openCard.current)) setOpenDocumentId(null);
+                      }} className={styles.categoryGroup} aria-labelledby={`category-${group.value}`}>
+                  <summary className={styles.categoryHeader}>
+                    <div className={styles.categoryHeadingGroup}>
+                      <div className={styles.categoryIcon}><Icon name="folder" /></div>
+                      <div>
+                        <h2 id={`category-${group.value}`}>{group.label}</h2>
+                        <p className={styles.whenClosed}>{group.documents[0].title} + {group.documents.length - 1} more</p>
+                        <p className={styles.whenOpen}>{categoryDescription(group.value)}</p>
+                      </div>
                     </div>
-                  </div>
-                  <strong className={styles.categoryCount}>{group.documents.length} documents</strong>
-                  <span className={styles.disclosureAction}><Icon name="chevron-down" />
-                    <span className={styles.whenClosed}>Open</span><span className={styles.whenOpen}>Close</span>
-                  </span>
-                </summary>
-                <div className={styles.documentList}>{group.documents.map(renderDocumentCard)}</div>
-              </details>
-            ))}
-          </div>
+                    <strong className={styles.categoryCount}>{group.documents.length} documents</strong>
+                    <span className={styles.disclosureAction}><Icon name="chevron-down" />
+                      <span className={styles.whenClosed}>Open</span><span className={styles.whenOpen}>Close</span>
+                    </span>
+                  </summary>
+                  <div className={styles.documentList}>{group.documents.map(renderDocumentCard)}</div>
+                </details>
+              ))}
+            </div>
+            <ListPagination label="Documents pagination" itemLabel="document" itemCount={filteredDocuments.length}
+              page={currentPage} pageCount={pageCount} pageSize={documentPageSize}
+              onPageChange={changeDocumentPage}
+              onPageSizeChange={size => { setDocumentPageSize(size); changeDocumentPage(1); }} />
+          </>
         ) : (
           <section className={styles.emptyCard}>
             <div className={styles.emptyIcon}><Icon name={view === 'recycle-bin' ? 'trash' : 'archive'} /></div>

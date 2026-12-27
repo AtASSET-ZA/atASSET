@@ -26,12 +26,13 @@ type AdminSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   narrow?: boolean;
   leadingIcon?: ReactNode;
   triggerLabel?: string;
+  valueSuffix?: string;
   triggerClassName?: string;
 };
 
 /** Owner account styling with native form/change semantics and a keyboard-accessible popup. */
 export default function AdminSelect({
-  children, className, autoFocus, 'data-fuel-control': fuelControl, compact = false, narrow = false, leadingIcon, triggerLabel, triggerClassName, ...props
+  children, className, autoFocus, 'data-fuel-control': fuelControl, compact = false, narrow = false, leadingIcon, triggerLabel, valueSuffix, triggerClassName, ...props
 }: AdminSelectProps) {
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -188,7 +189,7 @@ export default function AdminSelect({
       onClick={() => open ? close() : show()} onKeyDown={event => { if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) { event.preventDefault(); show(); } }}>
       {leadingIcon}
       {triggerLabel && <span aria-hidden="true">{triggerLabel}</span>}
-      <span id={`${id}-value`} className={triggerLabel ? styles.srOnly : styles.value} title={selected?.label}>{selected?.label ?? "Choose an option"}</span>
+      <span id={`${id}-value`} className={triggerLabel ? styles.srOnly : styles.value} title={selected?.label}>{selected?.label ?? "Choose an option"}{valueSuffix}</span>
       {!triggerLabel && <svg className={owner.chevron} viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>}
     </button>
     {open && position && typeof document !== "undefined" ? createPortal(

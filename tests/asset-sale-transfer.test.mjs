@@ -119,7 +119,7 @@ test('portable asset history moves while seller-private financial data is reset'
   assert.match(transferSource, /is_insured = false/);
   assert.match(transferSource, /portableDocuments/);
   assert.doesNotMatch(transferSource, /update public\.asset_invoices set user_id/);
-  assert.match(transferPage, /Stays private[\s\S]*sender’s invoices, finance, insurance and account access/i);
+  assert.match(transferPage, /Stays private[\s\S]*sender’s invoices, finance, insurance, other documents and account access/i);
 });
 
 test('ownership updates use canonical specs JSON instead of a missing insurance column', () => {

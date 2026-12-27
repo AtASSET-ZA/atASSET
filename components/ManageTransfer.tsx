@@ -28,7 +28,7 @@ export function TransferExplanation({dealer}: {dealer: boolean}) {
     <div className={styles.comparison}>
       <section>
         <h3>{dealer ? 'The dealer or supplier receives' : 'The buyer receives'}</h3>
-        <ul>{['Asset details', 'Photos', 'Maintenance history', 'Eligible documents'].map(label =>
+        <ul>{['Asset details', 'Photos', 'Maintenance history', 'Warranty documents'].map(label =>
           <li key={label}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
             {label}
@@ -36,7 +36,7 @@ export function TransferExplanation({dealer}: {dealer: boolean}) {
       </section>
       <section>
         <h3>You keep</h3>
-        <ul>{['Disposal receipt', 'Private invoices', 'Insurance details', 'Finance details'].map(label =>
+        <ul>{['Disposal receipt', 'Invoices and licences', 'Insurance and finance details', 'All other documents'].map(label =>
           <li key={label}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>

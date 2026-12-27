@@ -8,17 +8,17 @@ import Link from 'next/link';
 import AccountLink from '../../../components/AccountLink';
 import {
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
 import SendDisposedAsset from '../../asset-register/SendDisposedAsset';
 import AppHeader from '../../../components/AppHeader';
-import DropdownOverlay from '../../../components/DropdownOverlay';
+import AddAssetRegisterPicker from '../../../components/asset-register/AddAssetRegisterPicker';
+import type { RegisterDetailsDraft } from '../../../components/asset-register/CreateAssetRegisterModal';
+import { summaryValueInclVat } from '../../../lib/register-vat';
 import launcherStyles from '../app-access-management.module.css';
 import styles from './page.module.css';
 
@@ -56,6 +56,7 @@ type ClaimRegister = {
   isPrimary: boolean;
   isSelected: boolean;
   assetCount: number;
+  totalValue: number;
 };
 type ClaimedTransfer = {
   assetId: string;
@@ -93,340 +94,6 @@ function manageableOutgoing(items: OutgoingTransfer[] | undefined): OutgoingTran
   return Array.isArray(items)
     ? items.filter((item) => item.status === 'pending' || item.status === 'expired')
     : [];
-}
-
-function primaryClaimRegisterId(registers: ClaimRegister[]): string {
-  return registers.find((register) => register.isPrimary)?.id ?? registers[0]?.id ?? '';
-}
-
-function claimRegisterTypeLabel(register: ClaimRegister): string {
-  return register.isPrimary ? 'Business Asset Register' : 'Client Asset Register';
-}
-
-function claimRegisterAssetCountLabel(register: ClaimRegister): string {
-  return `${register.assetCount} asset${register.assetCount === 1 ? '' : 's'}`;
-}
-
-function claimRegisterOptionLabel(register: ClaimRegister): string {
-  return [
-    register.businessName,
-    claimRegisterTypeLabel(register),
-    claimRegisterAssetCountLabel(register),
-    register.isPrimary ? 'Primary default register' : '',
-  ].filter(Boolean).join(' ');
-}
-
-function claimRegisterMatchesSearch(register: ClaimRegister, search: string): boolean {
-  const normalizedSearch = search.trim().toLocaleLowerCase('en-ZA');
-  if (!normalizedSearch) return true;
-  return claimRegisterOptionLabel(register)
-    .toLocaleLowerCase('en-ZA')
-    .includes(normalizedSearch);
-}
-
-function RegisterIcon({ isPrimary }: { isPrimary: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-      <path d="M5 5.5A2.5 2.5 0 0 1 7.5 3h9A2.5 2.5 0 0 1 19 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18.5v-13Z" />
-      <path d="M8.5 7.5h7M8.5 11.5h7M8.5 15.5h3" strokeLinecap="round" />
-      {isPrimary ? <path d="m14 16.5 1.4 1.4 2.6-3" strokeLinecap="round" strokeLinejoin="round" /> : null}
-    </svg>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-      <circle cx="10.8" cy="10.8" r="6.3" />
-      <path d="m15.5 15.5 4 4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function ChevronIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="m7 10 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-      <path d="m6.5 12.5 3.4 3.4 7.6-8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function ClaimRegisterPicker({
-  registers,
-  value,
-  loading,
-  onChange,
-}: {
-  registers: ClaimRegister[];
-  value: string;
-  loading: boolean;
-  onChange: (registerId: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [claimRegisterSearch, setClaimRegisterSearch] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const registerPickerRef = useRef<HTMLDivElement | null>(null);
-  const registerPickerButtonRef = useRef<HTMLButtonElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const labelId = useId();
-  const valueId = useId();
-  const helperId = useId();
-  const listboxId = useId();
-  const disabled = loading || !registers.length;
-  const selected = registers.find((register) => register.id === value) ?? null;
-  const visibleRegisters = useMemo(
-    () => registers.filter((register) => claimRegisterMatchesSearch(register, claimRegisterSearch)),
-    [claimRegisterSearch, registers],
-  );
-  const safeActiveIndex = visibleRegisters.length
-    ? Math.min(activeIndex, visibleRegisters.length - 1)
-    : 0;
-
-  function closePicker(restoreFocus = true) {
-    setOpen(false);
-    setClaimRegisterSearch('');
-    if (restoreFocus) {
-      window.requestAnimationFrame(() => registerPickerButtonRef.current?.focus());
-    }
-  }
-
-  function openPicker() {
-    if (disabled) return;
-    setClaimRegisterSearch('');
-    setOpen(true);
-  }
-
-  function closeAndMoveFocus(backward: boolean) {
-    const trigger = registerPickerButtonRef.current;
-    if (!trigger) {
-      closePicker();
-      return;
-    }
-    const focusable = Array.from(document.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    )).filter((element) => {
-      if (element.closest('[data-claim-register-picker-menu="true"]')) return false;
-      if (element.getAttribute('aria-hidden') === 'true') return false;
-      return element === trigger || element.getClientRects().length > 0;
-    });
-    const triggerIndex = focusable.indexOf(trigger);
-    const next = focusable[triggerIndex + (backward ? -1 : 1)] ?? trigger;
-    closePicker(false);
-    window.requestAnimationFrame(() => next.focus());
-  }
-
-  function chooseRegister(register: ClaimRegister) {
-    onChange(register.id);
-    closePicker();
-  }
-
-  function handleTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    if (
-      event.key === 'ArrowDown'
-      || event.key === 'ArrowUp'
-      || event.key === 'Enter'
-      || event.key === ' '
-    ) {
-      event.preventDefault();
-      openPicker();
-    }
-  }
-
-  function handleSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closePicker();
-      return;
-    }
-    if (event.key === 'Tab') {
-      if (!event.shiftKey && !visibleRegisters.length) return;
-      event.preventDefault();
-      closeAndMoveFocus(event.shiftKey);
-      return;
-    }
-    if (!visibleRegisters.length) return;
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      setActiveIndex((current) => (current + 1) % visibleRegisters.length);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setActiveIndex((current) => (current - 1 + visibleRegisters.length) % visibleRegisters.length);
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      setActiveIndex(0);
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      setActiveIndex(visibleRegisters.length - 1);
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      chooseRegister(visibleRegisters[safeActiveIndex] ?? visibleRegisters[0]);
-    }
-  }
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const focusFrame = window.requestAnimationFrame(() => {
-      searchInputRef.current?.focus({ preventScroll: true });
-    });
-
-    function handlePointerDown(event: PointerEvent) {
-      const pickerRoot = registerPickerRef.current;
-      if (pickerRoot && event.composedPath().includes(pickerRoot)) return;
-      const target = event.target;
-      if (target instanceof Element && target.closest('[data-claim-register-picker-menu="true"]')) return;
-      closePicker(false);
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener('pointerdown', handlePointerDown);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const selectedIndex = visibleRegisters.findIndex((register) => register.id === value);
-    setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
-  }, [open, value]);
-
-  useEffect(() => {
-    if (disabled && open) closePicker(false);
-  }, [disabled, open]);
-
-  useEffect(() => {
-    if (!open || !visibleRegisters.length) return;
-    document
-      .getElementById(`${listboxId}-option-${safeActiveIndex}`)
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [listboxId, open, safeActiveIndex, visibleRegisters.length]);
-
-  const helper = selected?.isPrimary
-    ? 'Your Business Asset Register is the safe default for incoming stock and trade-ins.'
-    : selected
-      ? `This asset will be allocated to ${selected.businessName}.`
-      : 'Choose the exact Asset Register that should receive this asset.';
-
-  return (
-    <div ref={registerPickerRef} className={styles.registerPicker}>
-      <span id={labelId} className={styles.registerPickerLabel}>Save asset to</span>
-      <button
-        ref={registerPickerButtonRef}
-        type="button"
-        className={`${styles.registerPickerTrigger} ${open ? styles.registerPickerTriggerOpen : ''}`}
-        data-modal-initial-focus
-        data-loading={loading ? 'true' : undefined}
-        disabled={disabled}
-        onClick={() => (open ? closePicker(false) : openPicker())}
-        onKeyDown={handleTriggerKeyDown}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listboxId : undefined}
-        aria-labelledby={`${labelId} ${valueId}`}
-        aria-describedby={helperId}
-      >
-        <span className={styles.registerPickerTriggerIcon}><RegisterIcon isPrimary={selected?.isPrimary ?? true} /></span>
-        <span id={valueId} className={styles.registerPickerTriggerCopy}>
-          <strong>{selected?.businessName ?? (loading ? 'Loading Asset Registers…' : 'No Asset Register available')}</strong>
-          {selected ? <small>{claimRegisterTypeLabel(selected)} · {claimRegisterAssetCountLabel(selected)}</small> : null}
-        </span>
-        <span className={styles.registerPickerChevron}><ChevronIcon /></span>
-      </button>
-      <small id={helperId} className={styles.registerPickerHelper}>{helper}</small>
-
-      {open ? <DropdownOverlay
-        anchorRef={registerPickerButtonRef}
-        id={listboxId}
-        className={styles.registerPickerMenu}
-        role="listbox"
-        aria-labelledby={labelId}
-        data-claim-register-picker-menu="true"
-        maxHeight={420}
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape') return;
-          event.preventDefault();
-          event.stopPropagation();
-          closePicker();
-        }}
-      >
-        <div className={styles.registerPickerSearchRow}>
-          <span><SearchIcon /></span>
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={claimRegisterSearch}
-            onChange={(event) => {
-              setClaimRegisterSearch(event.target.value);
-              setActiveIndex(0);
-            }}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="Search Asset Registers…"
-            autoComplete="off"
-            role="combobox"
-            aria-label="Search Asset Registers"
-            aria-autocomplete="list"
-            aria-expanded={open}
-            aria-controls={listboxId}
-            aria-activedescendant={visibleRegisters.length ? `${listboxId}-option-${safeActiveIndex}` : undefined}
-          />
-        </div>
-        <div className={styles.registerPickerOptions}>
-          {visibleRegisters.length ? visibleRegisters.map((register, index) => {
-            const isSelected = register.id === value;
-            const isActive = index === safeActiveIndex;
-            return (
-              <button
-                key={register.id}
-                id={`${listboxId}-option-${index}`}
-                type="button"
-                tabIndex={-1}
-                role="option"
-                aria-selected={isSelected}
-                className={`${styles.registerPickerOption} ${isSelected ? styles.registerPickerOptionSelected : ''} ${isActive ? styles.registerPickerOptionActive : ''}`}
-                onPointerMove={() => setActiveIndex(index)}
-                onClick={() => chooseRegister(register)}
-              >
-                <span className={styles.registerPickerOptionIcon}><RegisterIcon isPrimary={register.isPrimary} /></span>
-                <span className={styles.registerPickerOptionCopy}>
-                  <strong>{register.businessName}</strong>
-                  <small>{claimRegisterTypeLabel(register)} · {claimRegisterAssetCountLabel(register)}</small>
-                  {register.isPrimary ? <em>Default for incoming dealer or supplier stock</em> : null}
-                </span>
-                <span className={styles.registerPickerCheck} aria-hidden="true">{isSelected ? <CheckIcon /> : null}</span>
-              </button>
-            );
-          }) : <div className={styles.registerPickerNoResults}>
-            <span><SearchIcon /></span>
-            <strong>No Asset Registers found</strong>
-            <small>Try a business name, register type or asset count.</small>
-            <button type="button" onClick={() => {
-              setClaimRegisterSearch('');
-              setActiveIndex(0);
-              window.requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
-            }} onKeyDown={(event) => {
-              if (event.key !== 'Tab' || event.shiftKey) return;
-              event.preventDefault();
-              closeAndMoveFocus(false);
-            }}>Clear search</button>
-          </div>}
-        </div>
-        <div className={styles.registerPickerResultStatus} role="status" aria-live="polite">
-          {visibleRegisters.length
-            ? `${visibleRegisters.length} Asset Register${visibleRegisters.length === 1 ? '' : 's'} found`
-            : 'No Asset Registers found. Try a business name, register type or asset count.'}
-        </div>
-      </DropdownOverlay> : null}
-    </div>
-  );
 }
 
 function IncomingIcon() {
@@ -583,7 +250,9 @@ export default function AssetTransfersClient({
   const [transferCode, setTransferCode] = useState('');
   const [claimRegisters, setClaimRegisters] = useState<ClaimRegister[]>([]);
   const [claimRegisterId, setClaimRegisterId] = useState('');
-  const [claimRegistersLoading, setClaimRegistersLoading] = useState(isDealerAccount);
+  const [claimRegistersLoading, setClaimRegistersLoading] = useState(false);
+  const [creatingRegister, setCreatingRegister] = useState(false);
+  const destination = claimRegisters.find(r => r.id === claimRegisterId);
   const [claimRegistersError, setClaimRegistersError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState('');
@@ -593,7 +262,7 @@ export default function AssetTransfersClient({
 
   const [outgoingId, setOutgoingId] = useState('');
   const [pickerSearch, setPickerSearch] = useState('');
-  const item = outgoing.length === 1 ? outgoing[0] : outgoing.find(transfer=>transfer.id===outgoingId);
+  const item = outgoingId ? outgoing.find(transfer=>transfer.id===outgoingId) : outgoing.length === 1 ? outgoing[0] : undefined;
   const chooseOutgoing = activeFlow === 'outgoing' && !loading && !receipt && !item && outgoing.length > 1;
   const choices = useMemo(()=>{
     if (!chooseOutgoing) return [];
@@ -623,7 +292,8 @@ export default function AssetTransfersClient({
   }
 
   async function loadClaimRegisters() {
-    if (!isDealerAccount) return;
+    if (claimRegistersLoading) return;
+    setClaimRegisterId('');
     setClaimRegistersLoading(true);
     setClaimRegistersError('');
     try {
@@ -634,13 +304,8 @@ export default function AssetTransfersClient({
       const registers = Array.isArray(payload.registers)
         ? [...payload.registers].sort((left, right) => Number(right.isPrimary) - Number(left.isPrimary))
         : [];
-      if (!registers.length) throw new Error('No Asset Register is available for this Business account.');
       setClaimRegisters(registers);
-      setClaimRegisterId((current) => (
-        registers.some((register) => register.id === current)
-          ? current
-          : primaryClaimRegisterId(registers)
-      ));
+      setClaimRegisterId(registers.length === 1 ? registers[0].id : '');
     } catch (error) {
       setClaimRegisters([]);
       setClaimRegisterId('');
@@ -650,9 +315,30 @@ export default function AssetTransfersClient({
     }
   }
 
+  async function createRegister(details: RegisterDetailsDraft) {
+    setCreatingRegister(true);
+    try {
+      const response = await fetch('/api/asset-registers', {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(details),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok || !result.register?.id || !Array.isArray(result.registers)) {
+        throw new Error(result.error || 'Could not create the register.');
+      }
+      setClaimRegisters(result.registers);
+      setClaimRegisterId(result.register.id);
+    } finally {
+      setCreatingRegister(false);
+    }
+  }
+
   useEffect(() => {
+    const transferId = new URLSearchParams(window.location.search).get('transferId');
+    if (transferId) {
+      setOutgoingId(transferId);
+      setActiveFlow('outgoing');
+    }
     void loadOutgoing();
-    if (isDealerAccount) void loadClaimRegisters();
   }, []);
 
   async function post(body: Record<string, unknown>): Promise<TransferResponse> {
@@ -676,12 +362,7 @@ export default function AssetTransfersClient({
     setClaimed(null);
     setNotice(null);
     if (flow === 'outgoing' && !loading && !outgoing.length) void loadOutgoing();
-    if (flow === 'incoming' && isDealerAccount && claimRegisters.length) {
-      setClaimRegisterId(primaryClaimRegisterId(claimRegisters));
-    }
-    if (flow === 'incoming' && isDealerAccount && !claimRegistersLoading && !claimRegisters.length) {
-      void loadClaimRegisters();
-    }
+    if (flow === 'incoming') void loadClaimRegisters();
   }
 
   function closeFlow() {
@@ -694,6 +375,7 @@ export default function AssetTransfersClient({
 
   async function claim(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!destination || busyAction || claimRegistersLoading) return;
     setBusyAction('claim');
     setNotice(null);
     setClaimed(null);
@@ -702,7 +384,7 @@ export default function AssetTransfersClient({
         action: 'claim',
         assetIdentifier,
         transferCode,
-        ...(isDealerAccount ? { targetRegisterId: claimRegisterId } : {}),
+        targetRegisterId: claimRegisterId,
       });
       if (!payload.claimed) throw new Error('The transfer completed without an asset response.');
       setClaimed(payload.claimed);
@@ -803,17 +485,36 @@ export default function AssetTransfersClient({
         {notice && !activeFlow ? <div className={notice.tone === 'success' ? styles.successNotice : styles.errorNotice} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.message}</div> : null}
       </section>
 
+      {activeFlow === 'incoming' && !claimed && !destination && !claimRegistersLoading && !claimRegistersError && (
+        <AddAssetRegisterPicker advanceOnSelect description="Which register should receive this asset?"
+          busy={creatingRegister} onClose={closeFlow} onCreate={createRegister} onSelect={setClaimRegisterId}
+          initialSelectedId={claimRegisters.find(r => r.isSelected)?.id}
+          options={claimRegisters.map(r => ({
+            value: r.id, label: r.businessName, icon: 'folder',
+            description: r.assetCount + (r.assetCount === 1 ? ' asset' : ' assets'),
+            currentValueInclVat: summaryValueInclVat(r.totalValue),
+            searchText: isDealerAccount ? (r.isPrimary ? 'Business Asset Register' : 'Client Asset Register') : '',
+          }))} />
+      )}
+      <TransferModal open={activeFlow === 'incoming' && (claimRegistersLoading || !!claimRegistersError)}
+        title="Choose asset register" description="Which register should receive this asset?" onClose={closeFlow}
+        footer={<button type="button" className={styles.modalSecondaryAction} onClick={closeFlow}>Cancel</button>}>
+        {claimRegistersLoading ? <p role="status">Loading registers…</p> :
+          <div className={styles.registerError} role="alert">{claimRegistersError}
+            <button type="button" onClick={() => void loadClaimRegisters()}>Try again</button>
+          </div>}
+      </TransferModal>
       <TransferModal
-        open={activeFlow === 'incoming'}
+        open={activeFlow === 'incoming' && !claimRegistersLoading && Boolean(destination || claimed)}
         title="Receive an asset"
-        description={isDealerAccount ? 'Choose exactly which Asset Register should receive this asset.' : 'Enter the details from the sender to add this asset to your register.'}
+        description={claimed ? '' : 'Enter the details from the sender to add this asset to your register.'}
         closeDisabled={Boolean(busyAction)}
         onClose={closeFlow}
         footer={claimed ? <>
           <button type="button" className={styles.modalSecondaryAction} onClick={() => {
             setClaimed(null);
             setNotice(null);
-            if (isDealerAccount) setClaimRegisterId(primaryClaimRegisterId(claimRegisters));
+            void loadClaimRegisters();
           }}>Claim another asset</button>
           <Link className={`${styles.modalPrimaryAction} ${styles.footerLink}`} href={claimed.redirectTo}>Open asset</Link>
         </> : <>
@@ -822,7 +523,7 @@ export default function AssetTransfersClient({
             type="submit"
             form="asset-transfer-claim-form"
             className={styles.modalPrimaryAction}
-            disabled={busyAction === 'claim' || !assetIdentifier.trim() || !transferCode.trim() || (isDealerAccount && (!claimRegisterId || claimRegistersLoading))}
+            disabled={busyAction === 'claim' || !assetIdentifier.trim() || !transferCode.trim() || !destination || claimRegistersLoading}
           >{busyAction === 'claim' ? 'Claiming asset…' : 'Claim asset'}</button>
         </>}
       >
@@ -838,18 +539,11 @@ export default function AssetTransfersClient({
           </div>
         </section> : <section className={styles.modalPanel}>
           <form id="asset-transfer-claim-form" onSubmit={claim} className={styles.claimForm}>
-            {isDealerAccount ? <>
-              <ClaimRegisterPicker
-                registers={claimRegisters}
-                value={claimRegisterId}
-                loading={claimRegistersLoading}
-                onChange={setClaimRegisterId}
-              />
-              {claimRegistersError ? <div className={styles.registerError} role="alert">
-                <span>{claimRegistersError}</span>
-                <button className="appRedAction" type="button" onClick={() => void loadClaimRegisters()}>Try again</button>
-              </div> : null}
-            </> : null}
+            <div className={styles.destination}>
+              <strong>Save asset to {destination?.businessName}</strong>
+              {claimRegisters.length > 1 && <button type="button" disabled={Boolean(busyAction)}
+                onClick={() => {setClaimRegisterId(''); setNotice(null);}}>Change register</button>}
+            </div>
             <label><span>Serial number, VIN or atASSET ID</span><input data-modal-initial-focus disabled={Boolean(busyAction)} value={assetIdentifier} onChange={(event) => setAssetIdentifier(event.target.value)} placeholder="Enter asset identifier" autoComplete="off" required /></label>
             <TransferCodeInput value={transferCode} onChange={setTransferCode} disabled={Boolean(busyAction)} />
           </form>
@@ -859,14 +553,14 @@ export default function AssetTransfersClient({
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m7 12 3 3 7-7" /></svg>
                 Included
               </strong>
-              <p>Asset details, valuation, maintenance and scan history, photos and documents.</p>
+              <p>Asset details, photos, maintenance history and warranty documents only.</p>
             </div>
             <div>
               <strong>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="18" height="12" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3" /></svg>
                 Stays private
               </strong>
-              <p>The sender’s invoices, finance, insurance and account access.</p>
+              <p>The sender’s invoices, finance, insurance, other documents and account access.</p>
             </div>
           </div>
         </section>}
@@ -899,8 +593,9 @@ export default function AssetTransfersClient({
               <svg viewBox="0 0 48 48" aria-hidden="true">
                 <path d="m4 20 15-8 15 8v16l-15 8-15-8zM4 20l15 8 15-8M19 28v16M11.5 24l15-8M34 14 44 4M35 4h9v9" />
               </svg>
-              <strong>No pending transfers</strong>
-              <span>Assets you send will appear here until they’re claimed or cancelled.</span>
+              <strong>{outgoingId ? 'This transfer is no longer pending' : 'No pending transfers'}</strong>
+              {outgoing.length ? <button type="button" className={styles.modalSecondaryAction} onClick={()=>setOutgoingId('')}>View pending transfers</button> :
+                <span>Assets you send will appear here until they’re claimed or cancelled.</span>}
             </div>
           )}
         </section>

@@ -328,6 +328,7 @@ export async function listNotificationInbox(
       from public.user_notifications
       where user_id = $1
         and ($3::boolean or category <> 'cost_budget')
+        and (event_key not like 'transfer-expiry:%' or event_key = any($4::text[]))
         and (category <> 'asset_discovery' or event_key = any($4::text[]))
         and (category <> 'billing' or exists (select 1 from aim4price_billing_invoices i where ('billing-invoice:' || i.id::text)=event_key and i.status='issued'))
       order by
@@ -337,7 +338,7 @@ export async function listNotificationInbox(
         event_key desc
       limit $2
     `,
-    [stateKey, MAX_INBOX_HISTORY, input.includeCostBudgetNotifications !== false, currentNotifications.filter(item => item.category === 'asset_discovery').map(item => item.id)],
+    [stateKey, MAX_INBOX_HISTORY, input.includeCostBudgetNotifications !== false, currentNotifications.filter(item => item.category === 'asset_discovery' || item.category === 'asset_transfer').map(item => item.id)],
   );
 
   const currentKeys = new Set(currentNotifications.map((item) => item.id));

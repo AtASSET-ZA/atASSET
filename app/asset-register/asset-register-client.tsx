@@ -9027,6 +9027,21 @@ export default function AssetRegisterClient({
   }, [desktopAccess, isAssetModalOpen, editingAssetId, expandedAssetId, vaultDocumentsByAssetId, vaultDocumentsErrorByAssetId, vaultDocumentsLoadingByAssetId]);
 
   useEffect(() => {
+    if (!disposedMode || !receipts.length) return;
+    const url = new URL(window.location.href);
+    const receiptId = url.searchParams.get('receiptId');
+    if (!receiptId) return;
+    const receipt = receipts.find(row => row.eventId === receiptId);
+    if (!receipt) return;
+    setDeleteCandidateAsset({
+      id: receipt.assetId, title: receipt.title, saved: receipt,
+      summary: disposalDate(receipt) + ' · ' + disposalValue(receipt),
+    });
+    url.searchParams.delete('receiptId');
+    window.history.replaceState(window.history.state, '', url);
+  }, [disposedMode, receipts]);
+
+  useEffect(() => {
     if (assetFocusActionHandledRef.current || typeof window === 'undefined' || !assets.length) return;
 
     const params = new URLSearchParams(window.location.search);

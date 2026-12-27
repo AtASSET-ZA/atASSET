@@ -1,4 +1,6 @@
 'use client';
+import SuggestionInput from '../../components/SuggestionInput';
+import AtAssetSelect from '../../components/AdminSelect';
 import ListPagination from '../../components/ListPagination';
 import {useSheetDraft,useSheetHistory} from '../../components/SheetSession';
 
@@ -389,11 +391,6 @@ export default function BulkCosts({ draftScope, upload, load, save, onBack, onCl
           editing ? view.sheet : '',
         ].join(' ')}
       >
-        <datalist id="ledger-suppliers">
-          {suppliers.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
         <div className={parts.closeWrap}>
           <ShareModalCloseButton
             aria-label="Close bulk upload"
@@ -595,7 +592,7 @@ export default function BulkCosts({ draftScope, upload, load, save, onBack, onCl
                   <>
                     <div className={styles.toolbar + ' ' + parts.sheetToolbar}>
                       {sheets.length > 1 && (
-                        <select
+                        <AtAssetSelect
                           aria-label="Worksheet"
                           value={sheetIndex}
                           onChange={(e) => {
@@ -608,7 +605,7 @@ export default function BulkCosts({ draftScope, upload, load, save, onBack, onCl
                               {s.name}
                             </option>
                           ))}
-                        </select>
+                        </AtAssetSelect>
                       )}
                       <label>
                         <input
@@ -625,7 +622,7 @@ export default function BulkCosts({ draftScope, upload, load, save, onBack, onCl
                         <label key={i}>
                           <b>{(headers && sheet.rows[0][i]) || 'Column ' + (i + 1)}</b>
                           <small>{sheet.rows[Number(headers)]?.[i] || '—'}</small>
-                          <select
+                          <AtAssetSelect
                             value={field}
                             aria-label={'Column ' + (i + 1)}
                             onChange={(e) =>
@@ -638,7 +635,7 @@ export default function BulkCosts({ draftScope, upload, load, save, onBack, onCl
                                 {fieldName(k)}
                               </option>
                             ))}
-                          </select>
+                          </AtAssetSelect>
                         </label>
                       ))}
                     </div>
@@ -747,9 +744,9 @@ export default function BulkCosts({ draftScope, upload, load, save, onBack, onCl
                                     : undefined
                                 }
                               >
-                                <input
+                                <SuggestionInput
                                   {...props}
-                                  list={k === 'supplierName' ? 'ledger-suppliers' : undefined}
+                                  suggestions={k === 'supplierName' ? suppliers : undefined}
                                   value={
                                     focused === i + k
                                       ? value

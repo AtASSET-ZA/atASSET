@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../../../components/AdminSelect';
 import ExportFormatCards from '../../../../components/ExportFormatCards';
 import downloadStyles from "../../../../components/ReportDownload.module.css";
 
@@ -293,17 +294,17 @@ export default function OwnerAssetReportPicker({
           <>
             <label className={styles.field}>
               <span>Year</span>
-              <select value={year} onChange={(event) => { setYear(event.target.value); setMonth('all'); }}>
+              <AtAssetSelect value={year} onChange={(event) => { setYear(event.target.value); setMonth('all'); }}>
                 <option value="all">All years</option>
                 {years.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
+              </AtAssetSelect>
             </label>
             <label className={styles.field}>
               <span>Month</span>
-              <select aria-describedby={year === 'all' ? 'report-month-help' : undefined} value={month} disabled={year === 'all'} onChange={(event) => setMonth(event.target.value)}>
+              <AtAssetSelect aria-describedby={year === 'all' ? 'report-month-help' : undefined} value={month} disabled={year === 'all'} onChange={(event) => setMonth(event.target.value)}>
                 <option value="all">All months</option>
                 {months.map((label, index) => <option key={label} value={String(index + 1)}>{label}</option>)}
-              </select>
+              </AtAssetSelect>
               {year === 'all' ? <small id="report-month-help">Choose a year to filter by month.</small> : null}
             </label>
           </>
@@ -311,12 +312,12 @@ export default function OwnerAssetReportPicker({
         {selectedReport === 'maintenance' ? (
           <label className={`${styles.field} ${styles.fieldFull}`}>
             <span>Maintenance type</span>
-            <select value={maintenanceType} onChange={(event) => setMaintenanceType(event.target.value)}>
+            <AtAssetSelect value={maintenanceType} onChange={(event) => setMaintenanceType(event.target.value)}>
               <option value="all">All maintenance</option>
               <option value="checked">Checked</option>
               <option value="serviced">Service</option>
               <option value="repaired">Repair</option>
-            </select>
+            </AtAssetSelect>
           </label>
         ) : null}
       </div>

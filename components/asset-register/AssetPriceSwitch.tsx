@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../AdminSelect';
 import {useState} from 'react';
 import PricingVatToggle from '../PricingVatToggle';
 import {pricingVatAmount} from '../../lib/pricing-vat';
@@ -19,11 +20,11 @@ export default function AssetPriceSwitch({value,manual,view,onViewChange,replace
  const explanations={replacement:'The saved replacement price used for this asset. Includes extras where recorded in the replacement total. Check against a current supplier quotation; the accuracy of this input affects the valuation.',fair:manual?'Your manually entered value. It is not an atASSET calculation or a guaranteed selling price.':'Estimated atASSET Value based on replacement cost, age, usage and condition. Accuracy depends on the details supplied. Not a guaranteed selling price.',market:'An indicative asking price based on your selling circumstances. Buyer demand, location, timing and negotiation may affect the final selling price.'};
  const labels={replacement:'Replacement',fair:manual?'Manual value':'atASSET Value',market:'Realistic Market Value'};
  return <section className={styles.panel} data-view={view} aria-label="Asset valuation">
-  <select className={styles.basisSelect} aria-label="Value basis" value={view} title={explanations[view]} onChange={event=>{setShowInfo(false);onViewChange(event.target.value as AssetPriceView);}}>
+  <AtAssetSelect className={styles.basisSelect} aria-label="Value basis" value={view} title={explanations[view]} onChange={event=>{setShowInfo(false);onViewChange(event.target.value as AssetPriceView);}}>
    <option value="replacement">Replacement</option>
    <option value="fair">{manual?'Manual value':'atASSET Value'}</option>
    <option value="market">Realistic Market Value</option>
-  </select>
+  </AtAssetSelect>
   {amount!==undefined?<>
    <div className={styles.amountRow}><strong aria-live="polite">{money(amount)}</strong><PricingVatToggle included={included} onChange={onVatChange}/></div>
    {replacement&&replacementParts?<p className={styles.breakdown}>Asset {money(replacementParts.asset)} <span>+ Extras {money(replacementParts.extras)}</span></p>:null}

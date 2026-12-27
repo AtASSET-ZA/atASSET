@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../components/AdminSelect';
 import AssetPhotoNotice from '../../components/asset-register/AssetPhotoNotice';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { assetFinanceStatus, financeLabels, financeCardLabel, withoutActiveFinance, type AssetFinanceStatus } from '../../lib/asset-finance-status';
@@ -588,7 +589,7 @@ function LeadFilterDropdown({
     return (
       <label className={`${assetStyles.field} ${styles.leadFilterField} ${styles.leadFilterNativeField}`}>
         <span>{label}</span>
-        <select
+        <AtAssetSelect
           className={styles.leadFilterNativeSelect}
           value={value}
           onChange={(event) => {
@@ -602,7 +603,7 @@ function LeadFilterDropdown({
               {option.label}
             </option>
           ))}
-        </select>
+        </AtAssetSelect>
       </label>
     );
   }

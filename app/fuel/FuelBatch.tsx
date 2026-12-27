@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../components/AdminSelect';
 import { StepFeedback } from '../../components/asset-register/useAssetFlowTransition';
 
 import ListPagination from '../../components/ListPagination';
@@ -231,14 +232,14 @@ export default function FuelBatch({
       grid.current
         ?.querySelector<HTMLInputElement>(
           field
-            ? `tr[data-row="${i}"] td[data-key="${field}"] :is(input,select)`
+            ? `tr[data-row="${i}"] td[data-key="${field}"] :is(input,button[role=combobox])`
             : 'tr[data-row="' +
                 i +
                 '"] input[type=text],tr[data-row="' +
                 i +
                 '"] input:not([type]),tr[data-row="' +
                 i +
-                '"] select',
+                '"] button[role=combobox]',
         )
         ?.focus(),
     );
@@ -737,7 +738,7 @@ export default function FuelBatch({
                                   {review ? (
                                     row[key] || computed || '—'
                                   ) : list ? (
-                                    <select {...props}>
+                                    <AtAssetSelect {...props}>
                                       <option value="">Choose</option>
                                       {props.value && !list.includes(props.value) && (
                                         <option>{props.value}</option>
@@ -745,7 +746,7 @@ export default function FuelBatch({
                                       {list.map((v) => (
                                         <option key={v}>{v}</option>
                                       ))}
-                                    </select>
+                                    </AtAssetSelect>
                                   ) : (
                                     <input
                                       {...props}

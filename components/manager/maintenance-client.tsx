@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../AdminSelect';
 import { maintenanceUnit } from '../../lib/maintenance-units';
 import MaintenanceDetailsCard from '../MaintenanceDetailsCard';
 import { useLedgerCardFocus } from '../../lib/use-ledger-card-focus';
@@ -483,14 +484,14 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
               <form className={styles.maintenanceFormGrid} onSubmit={(event) => void createSchedule(event)}>
                 <label className={styles.maintenanceField}>
                   <span>Type</span>
-                  <select value={selectedType} onChange={(event) => update('maintenanceType', event.target.value as MaintenanceType)}>
+                  <AtAssetSelect value={selectedType} onChange={(event) => update('maintenanceType', event.target.value as MaintenanceType)}>
                     {availableTypes.map(type=><option key={type} value={type}>{maintenanceTypeLabel(type)}</option>)}
-                  </select>
+                  </AtAssetSelect>
                 </label>
 
                 <label className={styles.maintenanceField}>
                   <span>Based on</span>
-                  <select value={draft.combined?'both':draft.triggerType} onChange={(event) => event.target.value==='both' ? changeTriggerType('usage',true) : changeTriggerType(event.target.value as TriggerType)}>
+                  <AtAssetSelect value={draft.combined?'both':draft.triggerType} onChange={(event) => event.target.value==='both' ? changeTriggerType('usage',true) : changeTriggerType(event.target.value as TriggerType)}>
                     {asset.usageMode !== 'none' && <option value="both">Whichever comes first</option>}
                     {asset.usageMode === 'percent' ? (<>
                         <option value="date">Date</option>
@@ -499,7 +500,7 @@ export default function ManagerMaintenanceClient({ publicAssetCode = '', assetId
                         {asset.usageMode !== 'none' ? <option value="usage">Usage</option> : null}
                         <option value="date">Date</option>
                       </>)}
-                  </select>
+                  </AtAssetSelect>
                 </label>
 
                 {draft.combined && <>

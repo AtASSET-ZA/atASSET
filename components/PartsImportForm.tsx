@@ -1,4 +1,5 @@
 "use client";
+import SuggestionInput from './SuggestionInput';
 import ListPagination from './ListPagination';
 import {useSheetDraft,useSheetHistory} from './SheetSession';
 import {PartStockPhoto} from './PartStockPhoto';
@@ -587,7 +588,6 @@ export default function PartsImportForm({
                 {actions.map(a=><button key={a} type="button" onClick={()=>decide(matches,a)}>{a==='add'?'Add to all':a==='replace'?'Replace all':'Skip all'}</button>)}
                 <small>Apply to existing parts only. Blank fields keep saved details. Totals cover this sheet.</small>
               </div>}
-              <datalist id="parts-bins">{bins.map(bin=><option value={bin} key={bin}/>)}</datalist>
               <div ref={sheetRef} className={styles.editorWrap} role="region" aria-label="Parts spreadsheet" tabIndex={0}>
                 <table data-entry-grid="" className={`${styles.editorTable} ${styles.independentRows}`}>
                   <thead>
@@ -640,7 +640,7 @@ export default function PartsImportForm({
                           </td>
                           {orderedColumns.map(j => (
                             <td key={columnIds[j]} data-column={j} hidden={hiddenColumns.includes(j)} style={{ flex: '0 0 ' + widthOf(j) + 'px' }}>
-                              <input
+                              <SuggestionInput
                                 aria-label={`${labels[j]} ${i + 1}`}
                                 aria-invalid={Boolean(showError(i, j))}
                                 aria-describedby={
@@ -648,7 +648,7 @@ export default function PartsImportForm({
                                     ? `part-error-${i}-${j}`
                                     : undefined
                                 }
-                                list={extraFields[j-5]?.id==='location'?'parts-bins':undefined}
+                                suggestions={extraFields[j-5]?.id==='location' ? bins : undefined}
                                 onFocus={()=>setFocused(i+':'+j)}
                                 onBlur={()=>setFocused('')}
                                 value={focused===i+':'+j ? row[j]??'' : j===3?displayPartPrice(row[j]??''):display[j]??''}

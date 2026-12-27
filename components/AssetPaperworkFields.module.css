@@ -698,7 +698,8 @@ h3:has(+ .overviewHeader > .taskHeader),
 
 .recordedVatBasis { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .4rem; max-width:100%; }
 .recordedVatBasis:has([role=switch]) { flex-direction:column; align-items:flex-start; }
-.recordedVatBasis.recordedVatBasis select {
+.recordedVatBasis [data-admin-select] { width:auto; max-width:100%; }
+.recordedVatBasis.recordedVatBasis button[role="combobox"] {
   width:auto; max-width:100%; min-height:2rem; padding:.15rem .3rem; font:inherit;
   color:var(--app-text); background:var(--app-surface,#fff); border:1px solid var(--app-line,#bddbce); border-radius:.4rem;
 }

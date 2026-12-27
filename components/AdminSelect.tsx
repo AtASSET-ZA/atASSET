@@ -21,6 +21,7 @@ function readOptions(children: ReactNode, groupDisabled = false): Option[] {
 }
 
 type AdminSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
+  'data-fuel-control'?: string;
   compact?: boolean;
   narrow?: boolean;
   leadingIcon?: ReactNode;
@@ -30,7 +31,7 @@ type AdminSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
 
 /** Owner account styling with native form/change semantics and a keyboard-accessible popup. */
 export default function AdminSelect({
-  children, className, compact = false, narrow = false, leadingIcon, triggerLabel, triggerClassName, ...props
+  children, className, autoFocus, 'data-fuel-control': fuelControl, compact = false, narrow = false, leadingIcon, triggerLabel, triggerClassName, ...props
 }: AdminSelectProps) {
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -45,10 +46,19 @@ export default function AdminSelect({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<CSSProperties>();
-  const [uncontrolled, setUncontrolled] = useState(String(props.defaultValue ?? ""));
+  const [uncontrolled, setUncontrolled] = useState<string>();
+  const [invalid, setInvalid] = useState(false);
   const options = useMemo(() => readOptions(children), [children]);
-  const value = String(props.value ?? (uncontrolled || options[0]?.value) ?? "");
-  const selected = options.find(option => option.value === value);
+  const requested = props.value ?? uncontrolled ?? props.defaultValue;
+  const selected = options.find(option => option.value === String(requested)) ?? options.find(option => !option.disabled);
+  const value = selected?.value ?? "";
+  useEffect(() => {
+    const form = native.current?.form;
+    if (!form) return;
+    function reset() { setUncontrolled(undefined); setInvalid(false); setOpen(false); }
+    form.addEventListener('reset', reset);
+    return () => form.removeEventListener('reset', reset);
+  }, []);
   const visible = options.filter(option => option.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const searchable = options.length > 10;
 
@@ -71,6 +81,7 @@ export default function AdminSelect({
     if (option.disabled || !native.current) return;
     native.current.value = option.value;
     setUncontrolled(option.value);
+    native.current.dispatchEvent(new Event("input", { bubbles: true }));
     native.current.dispatchEvent(new Event("change", { bubbles: true }));
     close();
   }
@@ -160,10 +171,19 @@ export default function AdminSelect({
   }, []);
   useEffect(() => { if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: "nearest" }); }, [active, open, id]);
 
-  return <span ref={root} className={`${owner.ownerSelect} ${styles.root} ${className ?? ""}`} data-admin-select>
-    <select {...props} ref={native} className={styles.native} hidden aria-hidden="true" tabIndex={-1} onChange={event => { setUncontrolled(event.target.value); props.onChange?.(event); }}>{children}</select>
+  return <span ref={root} className={`${owner.ownerSelect} ${styles.root} ${className ?? ""}`} data-admin-select data-fuel-control={fuelControl}>
+    <select {...props} ref={native} className={styles.native} hidden aria-hidden="true" tabIndex={-1}
+      onInvalid={event => {
+        props.onInvalid?.(event);
+        event.preventDefault();
+        setInvalid(true);
+        trigger.current?.focus();
+      }}
+      onChange={event => { setInvalid(false); setUncontrolled(event.target.value); props.onChange?.(event); }}>{children}</select>
     <span id={`${id}-label`} className={styles.srOnly}>{label}</span>
-    <button ref={trigger} type="button" className={triggerClassName ?? `${owner.button} ${styles.trigger} ${open ? owner.buttonOpen : ""}`} disabled={props.disabled}
+    <button ref={trigger} type="button" autoFocus={autoFocus} title={props.title}
+      aria-required={props.required} aria-invalid={props['aria-invalid'] ?? (invalid && !value || undefined)}
+      aria-description={props['aria-description']} className={triggerClassName ?? `${owner.button} ${styles.trigger} ${open ? owner.buttonOpen : ""}`} disabled={props.disabled}
       role="combobox" aria-label={label} aria-labelledby={`${id}-label ${id}-value`} aria-expanded={open} aria-haspopup="listbox" aria-controls={open ? id : undefined} aria-describedby={props["aria-describedby"]}
       onClick={() => open ? close() : show()} onKeyDown={event => { if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) { event.preventDefault(); show(); } }}>
       {leadingIcon}
@@ -176,11 +196,11 @@ export default function AdminSelect({
         {searchable ? <input ref={search} className={styles.search} type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label={`Search ${label.toLocaleLowerCase()}`} placeholder="Search options" value={query} onChange={event => { setQuery(event.target.value); setActive(Math.max(0, options.filter(option => option.label.toLocaleLowerCase().includes(event.target.value.toLocaleLowerCase())).findIndex(option => !option.disabled))); }} aria-controls={id} aria-activedescendant={visible[active] ? `${id}-${active}` : undefined} /> : null}
         <div ref={listbox} id={id} tabIndex={-1} role="listbox" data-dropdown-overlay-contained="true" aria-label={label} aria-activedescendant={visible[active] ? `${id}-${active}` : undefined} className={styles.options}>
           {visible.map((option, index) => <button key={option.value} id={`${id}-${index}`} type="button" role="option" tabIndex={-1} aria-selected={option.value === value} disabled={option.disabled}
-            className={`${owner.option} ${styles.option} ${option.value === value ? owner.optionActive : ""} ${index === active ? styles.active : ""}`} onPointerMove={() => setActive(index)} onClick={() => choose(option)}>
+            className={`${owner.option} ${styles.option} ${option.value === value ? owner.optionActive : ""} ${index === active ? styles.active : ""}`} onPointerMove={() => setActive(index)} onClick={event => { event.stopPropagation(); choose(option); }}>
             <span>{option.label}</span><span className={owner.check} aria-hidden="true">✓</span>
           </button>)}
           {!visible.length ? <p className={styles.empty} role="status">No matching options</p> : null}
         </div>
-      </div>, document.body) : null}
+      </div>, trigger.current?.closest("dialog[open]") ?? document.body) : null}
   </span>;
 }

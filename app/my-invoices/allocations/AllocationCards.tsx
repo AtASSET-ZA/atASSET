@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from '../../../components/AdminSelect';
 import WholeRowGrid from '../../../components/WholeRowGrid';
 import DateInput from '../../../components/DateInput';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -158,14 +159,14 @@ export default function AllocationCards({rows, assets, status, money, dateLabel,
               <button type="button" className={styles.secondaryButtonSmall} onClick={()=>setStep('delete')}>Discard incoming cost</button>
               <label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> This is a separate cost. Keep both.</label>
             </section>}
-            {item.needsCategory && <div className={styles.formGrid}><label>Cost category<select name="category" defaultValue="" required><option value="" disabled>Choose category</option>{costCategories.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label></div>}</>}
+            {item.needsCategory && <div className={styles.formGrid}><label>Cost category<AtAssetSelect name="category" defaultValue="" required><option value="" disabled>Choose category</option>{costCategories.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</AtAssetSelect></label></div>}</>}
           {step==='edit' && <div className={styles.formGrid}>
             <label className={styles.field}>Supplier<input name="supplier" defaultValue={item.supplier} required maxLength={180}/></label>
             <label className={styles.field}>Invoice number<input name="invoice" defaultValue={item.invoice} required maxLength={120}/></label>
             <label className={styles.field}>Invoice date<DateInput name="date" required defaultValue={item.date} /></label>
             <label className={styles.field}>Total incl. VAT (R)<input type="number" step="0.01" min="0.01" name="total" required defaultValue={item.total}/></label>
             <label className={styles.field}>VAT included (R)<input type="number" step="0.01" min="0" name="vat" defaultValue={item.vat ?? ''}/></label>
-            <label className={styles.field}>Category<select name="category" required defaultValue={item.needsCategory ? '' : item.category}>{item.needsCategory && <option disabled value="">Choose category</option>}{costCategories.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+            <label className={styles.field}>Category<AtAssetSelect name="category" required defaultValue={item.needsCategory ? '' : item.category}>{item.needsCategory && <option disabled value="">Choose category</option>}{costCategories.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</AtAssetSelect></label>
             <label className={styles.field}>Description<textarea name="description" maxLength={5000} defaultValue={item.description}/></label>
           </div>}
           {step==='delete' && <p>Remove invoice {item.invoice} from Needs approval? Importing the same line again will keep it removed.</p>}

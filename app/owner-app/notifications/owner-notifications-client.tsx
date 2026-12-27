@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from '../../../components/AdminSelect';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DealerCostDecisionModal from '../../../components/DealerCostDecisionModal';
@@ -568,7 +569,7 @@ export default function OwnerNotificationsClient({ viewerId: _viewerId }: { view
 
           <label className={styles.notificationFilterSelect}>
             <span>Show</span>
-            <select
+            <AtAssetSelect
               value={categoryFilter}
               onChange={(event) => setCategoryFilter(event.target.value as NotificationCategoryFilter)}
               aria-label="Filter notifications by type"
@@ -576,7 +577,7 @@ export default function OwnerNotificationsClient({ viewerId: _viewerId }: { view
               {CATEGORY_FILTERS.map((filter) => (
                 <option key={filter.value} value={filter.value}>{filter.label}</option>
               ))}
-            </select>
+            </AtAssetSelect>
           </label>
 
           {activeView === 'active' && counts.new > 0 ? (

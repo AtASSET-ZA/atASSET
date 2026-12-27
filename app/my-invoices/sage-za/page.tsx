@@ -1,3 +1,4 @@
+import AtAssetSelect from '../../../components/AdminSelect';
 import DateInput from '../../../components/DateInput';
 import { categoryForLine } from '../../../lib/accounting-serial';
 import Link from 'next/link';
@@ -47,8 +48,8 @@ export default async function SagePage({searchParams}: {searchParams?: {preview?
           {current.sync_register ? <p>{current.sync_note || 'Paid bill imports enabled'}</p> :
             <form action={enablePaidBills}><h2>Import paid bills automatically</h2>
               <input type="hidden" name="connection" value={current.connection_id}/>
-              <label>Asset register<select name="register" required defaultValue=""><option value="" disabled>Choose register</option>
-                {registers.map(r=><option key={r.id} value={r.id}>{r.businessName}</option>)}</select></label>
+              <label>Asset register<AtAssetSelect name="register" required defaultValue=""><option value="" disabled>Choose register</option>
+                {registers.map(r=><option key={r.id} value={r.id}>{r.businessName}</option>)}</AtAssetSelect></label>
               <label>Include bills dated from<DateInput name="from" required /></label>
               <button>Enable paid bill imports</button></form>}
           <Link href={sagePage + '?preview=1'} prefetch={false}>Preview latest 10 supplier bills</Link></>

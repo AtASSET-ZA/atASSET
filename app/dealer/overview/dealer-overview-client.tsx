@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../../components/AdminSelect';
 import DateInput from '../../../components/DateInput';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -312,7 +313,7 @@ export default function DealerOverviewClient({ initialOverview }: { initialOverv
             <div className={dealerStyles.dealerAssignmentFields}>
               <label>
                 <span>Assign to</span>
-                <select
+                <AtAssetSelect
                   value={assignmentDraft.assignedStaffId}
                   onChange={(event) => setAssignmentDraft((current) => ({
                     ...current,
@@ -324,12 +325,12 @@ export default function DealerOverviewClient({ initialOverview }: { initialOverv
                   {overview.staff.map((staff) => (
                     <option key={staff.id} value={staff.id}>{staff.displayName} · {staff.roleLabel}</option>
                   ))}
-                </select>
+                </AtAssetSelect>
               </label>
 
               <label>
                 <span>Priority</span>
-                <select
+                <AtAssetSelect
                   value={assignmentDraft.priority}
                   onChange={(event) => setAssignmentDraft((current) => ({
                     ...current,
@@ -340,12 +341,12 @@ export default function DealerOverviewClient({ initialOverview }: { initialOverv
                   <option value="normal">Normal</option>
                   <option value="high">High</option>
                   <option value="urgent">Urgent</option>
-                </select>
+                </AtAssetSelect>
               </label>
 
               <label>
                 <span>Status</span>
-                <select
+                <AtAssetSelect
                   value={assignmentDraft.workflowStatus}
                   onChange={(event) => setAssignmentDraft((current) => ({
                     ...current,
@@ -357,7 +358,7 @@ export default function DealerOverviewClient({ initialOverview }: { initialOverv
                   <option value="in_progress">In progress</option>
                   <option value="waiting">Waiting</option>
                   <option value="resolved">Resolved</option>
-                </select>
+                </AtAssetSelect>
               </label>
 
               <label>

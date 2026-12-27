@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../components/AdminSelect';
 import { useEffect, useState } from 'react';
 import { TEAM_TEMPLATES, TEAM_PERMISSION_GROUPS, OWNER_TEAM_PERMISSIONS, normalizeTeamPermissions, updateTeamPermission, type TeamPermissions } from '../../lib/team-access-policy';
 import styles from './owner-login-sections.module.css';
@@ -35,9 +36,9 @@ export default function ManagerPermissionsPanel({ permissions, userId, documentA
     </details>)}
     <details style={{ border: '1px solid #d6e4dd', borderRadius: 14, padding: 16, marginBlock: 10 }}><summary>Document access</summary>
       <p>Only documents attached to permitted assets are available. Uploaded documents need approval.</p>
-      <select aria-label="Document access" value={docMode} disabled={busy} onChange={e=>{setDocMode(e.target.value as typeof docMode);onDirtyChange(true);}}>
+      <AtAssetSelect aria-label="Document access" value={docMode} disabled={busy} onChange={e=>{setDocMode(e.target.value as typeof docMode);onDirtyChange(true);}}>
         <option value="none">No documents</option><option value="selected">Selected documents</option><option value="all">All in-scope documents, except exclusions</option>
-      </select>
+      </AtAssetSelect>
       {docMode !== 'none' && <div>{docMode === 'all' && <p>Select any documents to exclude.</p>}{docs.map(doc=><label key={doc.id} style={{display:'flex',gap:10,paddingBlock:10}}><input type="checkbox" checked={(docMode==='all'?excludedDocs:selectedDocs).includes(doc.id)} disabled={busy} onChange={e=>{const list=docMode==='all'?excludedDocs:selectedDocs;const next=e.target.checked?[...list,doc.id]:list.filter(id=>id!==doc.id);if(docMode==='all')setExcludedDocs(next);else setSelectedDocs(next);onDirtyChange(true);}}/>{doc.title || doc.fileName}</label>)}</div>}
     </details>
     <details style={{ border: '1px solid #d6e4dd', borderRadius: 14, padding: 16, marginBlock: 10 }}><summary>Fuel tank access</summary>

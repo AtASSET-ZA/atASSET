@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from './AdminSelect';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ShareModalCloseButton from './asset-register/ShareModalCloseButton';
@@ -99,7 +100,7 @@ export default function EntrySheetTools<K extends string>({
           <>
             <label>
               Column
-              <select
+              <AtAssetSelect
                 aria-label="Column"
                 value={key}
                 onChange={(e) => {
@@ -112,17 +113,17 @@ export default function EntrySheetTools<K extends string>({
                     {labels[k]}
                   </option>
                 ))}
-              </select>
+              </AtAssetSelect>
             </label>
             <label>
               New value
               {options[key] ? (
-                <select aria-label="New value" value={value} onChange={(e) => setValue(e.target.value)}>
+                <AtAssetSelect aria-label="New value" value={value} onChange={(e) => setValue(e.target.value)}>
                   <option value="">Choose</option>
                   {options[key]?.map((v) => (
                     <option key={v}>{v}</option>
                   ))}
-                </select>
+                </AtAssetSelect>
               ) : (
                 <input
                   aria-label="New value"

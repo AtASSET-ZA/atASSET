@@ -1,4 +1,5 @@
 'use client';
+import SuggestionInput from './SuggestionInput';
 import { completionOptions, completedSnapshot, matchesWork, partKey } from '../lib/completed-work';
 import CompletionReview from './CompletionReview';
 import CheckResult, { type Finding } from './CheckResult';
@@ -10,7 +11,7 @@ import { sameAssetPart, type PartsData } from '../lib/asset-parts';
 import DateInput from './DateInput';
 import ServiceWorkItem, { type ServiceWorkDetail } from './ServiceWorkItem';
 
-import { useId, useEffect, useRef, useMemo, useState, type KeyboardEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useMemo, useState, type KeyboardEvent, type FormEvent } from 'react';
 import {
   buildMaintenanceCompletionNote,
   checkedOptionsForProfile,
@@ -192,7 +193,6 @@ export default function DesktopServiceModal({
   const today = todayInputValue();
   const [completedAt, setCompletedAt] = useState(pastIntervals ? '' : today);
   const [completedUsage, setCompletedUsage] = useState(pastIntervals || standalone || record.readingWarning || record.currentUsage === null ? '' : String(record.currentUsage));
-  const technicianList=useId();
   const [technicians,setTechnicians]=useState<string[]>([]);
   const [company, setCompany] = useState('');
   const companyTouched=useRef(false);
@@ -632,8 +632,7 @@ export default function DesktopServiceModal({
                 ) : null}
                 <label className={`${styles.field} ${inHouse ? styles.fieldWide : ''}`}>
                   <span>{mode === 'checked' ? 'Checked by' : inHouse ? 'Completed by' : 'Technician name'}</span>
-                  <input type="text" data-mechanic list={technicians.length ? technicianList : undefined} value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
-                  {technicians.length>0 && <datalist id={technicianList}>{technicians.map(name=><option key={name} value={name}/>)}</datalist>}
+                  <SuggestionInput type="text" data-mechanic suggestions={technicians} value={mechanic} onChange={(event) => setMechanic(event.target.value)} placeholder={mode === 'checked' ? 'Name of person who checked the asset' : 'Enter full name'} required />
                 </label>
 
               </div>

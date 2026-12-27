@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../AdminSelect';
 import {shareVisitId} from '../../lib/share-visit-id';
 
 import {useRouter} from 'next/navigation';
@@ -178,11 +179,9 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
     <header className={owner.registerHeader}>
     <div className={owner.registerTitleBlock+' '+owner.businessRegisterTitleBlock}><div className={owner.businessRegisterTitleCard}><h1>{title}</h1></div></div>
     <div className={owner.headerActions+' '+owner.sharedRegisterHeaderActions}>
-      {canSwitchView && <label className={viewStyles.selector+' '+owner.registerViewControl+' '+ui.viewPicker}>
+      {canSwitchView && <AtAssetSelect className={owner.registerViewControl} triggerClassName={viewStyles.selector} leadingIcon={
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span>{registerView === 'asset' ? 'Asset' : specialist} view</span>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-          <select aria-label="Register view" value={registerView} onChange={event => {
+        } aria-label="Register view" value={registerView} onChange={event => {
             const next = event.target.value === 'asset' ? 'asset' : 'finance';
             setRegisterView(next);
             onRegisterViewChange?.(next);
@@ -190,8 +189,7 @@ export default function SharedRegisterWorkspace({businessName, assets, messages 
           }}>
             <option value="finance">{specialist} view</option>
             <option value="asset">Asset view</option>
-          </select>
-        </label>}
+          </AtAssetSelect>}
         <div className={owner.assetFilterWrap}>
         <RegisterHeaderButton action="filters" onClick={() => setFiltersOpen(true)}
           filterCount={selected.length + (sort === 'shared' ? 0 : 1)}

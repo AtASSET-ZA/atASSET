@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../../../../../components/AdminSelect';
 import AssetNetAmountField from '../../../../../components/asset-register/AssetNetAmountField';
 
 import { useEffect, useState, type FormEvent } from 'react';
@@ -103,14 +104,14 @@ export default function OwnerManualAssetClient() {
           </label>
           <label className={styles.field}>
             <span>Register</span>
-            <select name="registerId" required defaultValue="">
+            <AtAssetSelect name="registerId" required defaultValue="">
               <option value="" disabled>Choose register</option>
               {registers.map((register) => <option key={register.id} value={register.id}>{register.businessName}</option>)}
-            </select>
+            </AtAssetSelect>
           </label>
           <label className={styles.field}>
             <span>Asset type</span>
-            <select name="kind" value={assetKind} onChange={event => setAssetKind(event.target.value)}>
+            <AtAssetSelect name="kind" value={assetKind} onChange={event => setAssetKind(event.target.value)}>
               <option value="tractor">Tractor</option>
               <option value="equipment">Equipment</option>
               <option value="vehicle">Vehicle</option>
@@ -120,7 +121,7 @@ export default function OwnerManualAssetClient() {
               <option value="stock">Stock</option>
               <option value="manual">Furniture, appliances &amp; electronics</option>
               <option value="other">Other</option>
-            </select>
+            </AtAssetSelect>
           </label>
           <MobileClassificationFields kind={assetKind} specs={classification} className={styles.field} onChange={(key,value)=>setClassification(current=>({...current,[key]:value}))} />
           <AssetContextFields kind={assetKind} subtype={readClassification(classification,subtypeKey(assetKind))} answers={answers} className={styles.field} onChange={setAnswers} />
@@ -132,18 +133,18 @@ export default function OwnerManualAssetClient() {
           {rules.replacement && <AssetNetAmountField className={styles.field} label={rules.replacementLabel} value={replacementPrice} onChange={setReplacementPrice} required={replacementRequired}/>}
           {rules.usage && <><label className={styles.field}>
             <span>Usage type</span>
-            <select name="usageMetric" value={usageMetric} onChange={(event) => setUsageMetric(event.target.value)}>
+            <AtAssetSelect name="usageMetric" value={usageMetric} onChange={(event) => setUsageMetric(event.target.value)}>
               <option value="hours">Hours</option>
               <option value="km">Kilometres</option>
               <option value="percentage">Percentage worked</option>
               <option value="not_applicable">Not applicable</option>
-            </select>
+            </AtAssetSelect>
           </label>
           <label className={styles.field}><span>{usageMetric === 'percentage' ? 'Percentage worked' : 'Current usage'}</span><input key={usageMetric} name="hours" required={usageMetric === 'percentage'} type="number" min="0" max={usageMetric === 'percentage' ? '100' : undefined} step="any" inputMode="decimal" disabled={usageMetric === 'not_applicable'} placeholder={usageMetric === 'not_applicable' ? 'Not applicable' : undefined} /></label>
           </>}
           {rules.condition && <label className={styles.field}>
             <span>Condition</span>
-            <select name={assetKind === 'stock' ? 'stockCondition' : 'condition'} defaultValue="">
+            <AtAssetSelect name={assetKind === 'stock' ? 'stockCondition' : 'condition'} defaultValue="">
               {assetKind === 'stock' || assetKind === 'property'
                 ? (assetKind === 'stock' ? stockConditionOptions : propertyConditionOptions).map(option=><option key={option.value} value={option.value}>{option.label}</option>)
                 : <><option value="">Not saved</option>
@@ -153,7 +154,7 @@ export default function OwnerManualAssetClient() {
               <option value="used">Used</option>
               <option value="serious">Serious</option>
             </>}
-            </select>
+            </AtAssetSelect>
           </label>}
           <label className={`${styles.field} ${styles.fieldFull}`}><span>Notes</span><textarea name="note" /></label>
         </div>

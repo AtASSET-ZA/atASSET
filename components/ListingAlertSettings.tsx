@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from './AdminSelect';
 import AssetNetAmountField from './asset-register/AssetNetAmountField';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -29,14 +30,14 @@ function Editor({app,initialFilters}:{app:PushApp;initialFilters?:ListingWatchFi
     {error?<p role="alert" className={form.error}>{error}</p>:null}
     {!loading?<>
       <p>Only new public listings matching your interests. Phone alerts follow your notification settings.</p>
-      <label>Sector<select value={watch.filters.sector} onChange={e=>filter('sector',e.target.value)}><option value="">Any sector</option>{[['agricultural','Agriculture'],['construction','Construction'],['industrial','Industrial'],['motor','Motor']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-      <label>Asset type<select value={watch.filters.family} onChange={e=>filter('family',e.target.value)} disabled={!watch.filters.sector}><option value="">Any asset type</option>{watch.filters.family&&!available.some(f=>listingMatchKey(f.familyKey)===listingMatchKey(watch.filters.family))?<option value={watch.filters.family}>{watch.filters.family.replace(/[_-]/g,' ')}</option>:null}{available.map(f=><option key={f.familyKey} value={listingMatchKey(f.familyKey)}>{f.familyLabel}</option>)}</select></label>
+      <label>Sector<AtAssetSelect value={watch.filters.sector} onChange={e=>filter('sector',e.target.value)}><option value="">Any sector</option>{[['agricultural','Agriculture'],['construction','Construction'],['industrial','Industrial'],['motor','Motor']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</AtAssetSelect></label>
+      <label>Asset type<AtAssetSelect value={watch.filters.family} onChange={e=>filter('family',e.target.value)} disabled={!watch.filters.sector}><option value="">Any asset type</option>{watch.filters.family&&!available.some(f=>listingMatchKey(f.familyKey)===listingMatchKey(watch.filters.family))?<option value={watch.filters.family}>{watch.filters.family.replace(/[_-]/g,' ')}</option>:null}{available.map(f=><option key={f.familyKey} value={listingMatchKey(f.familyKey)}>{f.familyLabel}</option>)}</AtAssetSelect></label>
       <label>Brand or model <span>(optional)</span><input maxLength={120} value={watch.filters.query} onChange={e=>filter('query',e.target.value)} placeholder="For example, John Deere" /></label>
-      <label>Location<select value={watch.filters.province} onChange={e=>filter('province',e.target.value)}><option value="">Nationwide</option>{provinces.map(p=><option key={p} value={p}>{p}</option>)}</select></label>
+      <label>Location<AtAssetSelect value={watch.filters.province} onChange={e=>filter('province',e.target.value)}><option value="">Nationwide</option>{provinces.map(p=><option key={p} value={p}>{p}</option>)}</AtAssetSelect></label>
       {(['minPrice','maxPrice'] as const).map(key=><AssetNetAmountField key={key} className={form.priceField}
         label={key==='minPrice' ? 'Minimum price' : 'Maximum price'} value={String(watch.filters[key] ?? '')}
         onChange={value=>filter(key,value==='' ? null : Number(value))}/>)}
-      <label>Phone delivery<select value={watch.delivery} onChange={e=>setWatch(w=>({...w,delivery:e.target.value as ListingWatch['delivery']}))}><option value="daily">Daily summary</option><option value="instant">As listings arrive</option></select></label>
+      <label>Phone delivery<AtAssetSelect value={watch.delivery} onChange={e=>setWatch(w=>({...w,delivery:e.target.value as ListingWatch['delivery']}))}><option value="daily">Daily summary</option><option value="instant">As listings arrive</option></AtAssetSelect></label>
       <button type="button" className={styles.button} disabled={busy} data-keyboard-action onClick={()=>void save(true)}>{busy?'Saving…':'Save listing alerts'}</button>
       {watch.enabled?<button type="button" className={styles.button} disabled={busy} onClick={()=>void save(false)}>Pause listing alerts</button>:null}
       <p role="status">{notice||(!watch.enabled?'Listing alerts are off.':'Listing alerts are on.')}</p>

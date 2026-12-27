@@ -1,4 +1,5 @@
 'use client';
+import AtAssetSelect from '../AdminSelect';
 import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react';
 import AssetAccessSettingsDialog from './AssetAccessSettingsDialog';
 import buttons from '../../app/asset-register/page.module.css';
@@ -138,10 +139,10 @@ export default function LicenceDocumentSelection({standalone,includeClaims,legac
           </div>
         </> : <p>No documents are linked to the selected assets.</p>}
         <div className={styles.actions}>
-          {onAdd && assets.length>1 && <select aria-label="Asset for new documents" value={target} onChange={e=>setTarget(e.target.value)}>
+          {onAdd && assets.length>1 && <AtAssetSelect aria-label="Asset for new documents" value={target} onChange={e=>setTarget(e.target.value)}>
             <option value="">Choose asset</option>
             {assets.map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
-          </select>}
+          </AtAssetSelect>}
           {onAdd && assets.length>0 && <button type="button" disabled={!asset} onClick={()=>asset && onAdd(asset)}>+ Add documents</button>}
           {selected.length>0 && <button type="button" onClick={()=>changeTopic('selected')}>Selected ({selected.length})</button>}
           {documents.size>0 && <button type="button" onClick={()=>changeTopic('all')}>All types</button>}

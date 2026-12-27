@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from './AdminSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PartsToolProps } from './PartsSheetTools';
@@ -214,9 +215,9 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
           })}</div>
           <div className={css.modes}>
             <label className={css.choice}><input type="checkbox" checked={trim} onChange={e=>setTrim(e.target.checked)}/>Trim surrounding spaces</label>
-            <label className={css.choice}>Case<select value={casing} onChange={e=>setCasing(e.target.value as NumberEdit['casing'])}>
+            <label className={css.choice}>Case<AtAssetSelect value={casing} onChange={e=>setCasing(e.target.value as NumberEdit['casing'])}>
               <option value="keep">Keep original</option><option value="upper">Uppercase</option><option value="lower">Lowercase</option>
-            </select></label>
+            </AtAssetSelect></label>
           </div>
           {plan.identityChanged && <p className={table.warning}>Photos stay with their original part numbers. Reattach them for new numbers.</p>}
         </> : <>

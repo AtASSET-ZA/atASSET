@@ -178,7 +178,7 @@ async function check(browser, url) {
       if (scope === 'group') await page.click('[aria-label="Share Asset umbrella"]');
       if (scope === 'asset') await page.$eval('#asset-card-normal',card =>
         [...card.querySelectorAll('button')].find(b=>b.textContent.trim()==='Share').click());
-      if (scope === 'register') await click('Share');
+      if (scope === 'register') { await click('Share'); await clickText('All Assets'); }
       if (width === 1440 && scope === 'asset') {
         await assertDesktopShareHeader('[role="dialog"] button[data-tone="link"]');
         await enableMouseHover();
@@ -253,7 +253,7 @@ async function check(browser, url) {
           }
           if (width === 390) await page.keyboard.press('Escape');
           else await clickText('Done');
-          if (scope==='register') await click('Share');
+          if (scope==='register') { await click('Share'); await clickText('All Assets'); }
           else await page.$eval('#asset-card-normal',card =>
             [...card.querySelectorAll('button')].find(b=>b.textContent.trim()==='Share').click());
           await clickText('Inside atASSET');

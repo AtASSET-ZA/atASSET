@@ -7112,6 +7112,7 @@ export default function AssetRegisterClient({
       [assetGroupShareTarget],
     );
   }, [assetGroupShareTarget, assets]);
+  const [scopeAction, setScopeAction] = useState<'share' | 'download' | null>(null);
   const [registerSelection, setRegisterSelection] = useState<RegisterSelection>({kind:'all'});
   // Only seller-owned records can be sent to the normal share endpoints.
   const reportRows = useMemo<RegisterAsset[]>(()=>!disposedMode || !receipts.length ? assets : [
@@ -7977,6 +7978,7 @@ export default function AssetRegisterClient({
     Boolean(saleabilityAsset) ||
     Boolean(pricingPreview) ||
     isQrModalOpen ||
+    scopeAction !== null ||
     audiencePickerOpen ||
     isRegisterShareModalOpen ||
     isExportModalOpen ||
@@ -8806,20 +8808,14 @@ export default function AssetRegisterClient({
   const activeExternalShareAssets = useMemo(() => isRegisterShareModalOpen && assetShareDestination === 'outside'
     ? externalRows.map(buildExternalShareAsset) : [], [externalRows, isRegisterShareModalOpen, assetShareDestination]);
   const hasResultsFilter = Boolean(searchTerm.trim() || assetFilters.length);
-  function startRegisterSelection() {
-    setRegisterSelection(hasResultsFilter ? {kind:'filtered', ids:filteredAssets.map(asset=>asset.id)} : {kind:'all'});
+  const shareMatches = filteredAssets.filter(asset => asset.disposal?.transferStatus !== 'claimed');
+  function chooseRegisterScope(selection: RegisterSelection) {
+    setRegisterSelection(selection);
+    setScopeAction(null);
+    if (scopeAction === 'share') setIsRegisterShareModalOpen(true);
+    else if (desktopAccess) openExportModal();
+    else setAudiencePickerOpen(true);
   }
-  const shareMatches=filteredAssets.filter(asset=>asset.disposal?.transferStatus!=='claimed');
-  const scopeControls = <RegisterScope rows={isRegisterShareModalOpen ? assets : reportRows} filtered={hasResultsFilter ? (isRegisterShareModalOpen ? shareMatches : filteredAssets) : undefined}
-    scope={registerSelection} change={next => {
-      setRegisterSelection(next);
-      setSelectedPdfAssetIds([]);
-      setPdfAssetSearchTerm('');
-      setExportError('');
-      if (isRegisterShareModalOpen) resetExternalShareDraft();
-    }}
-    search={(rows, term) => matchRegisterAssets(rows, registerQuery(normalizeRegisterSearchText(term)))}
-    detail={buildAssetMeta} disabled={isExporting || isSendingQuoteLead} />;
   const receiptChoices = useMemo(() => {
     if (!disposedMode || !receipts.length) return [];
     const matches = new Set(filteredAssets.map(asset=>asset.id));
@@ -14071,10 +14067,13 @@ export default function AssetRegisterClient({
     setNotice(null);
     setIsAssetFilterOpen(false);
     resetExternalShareDraft();
-    startRegisterSelection();
     setAssetGroupShareTarget(null);
     setAssetShareDestination('choice');
-    setIsRegisterShareModalOpen(true);
+    if (assets.length) setScopeAction('share');
+    else {
+      setRegisterSelection({kind:'all'});
+      setIsRegisterShareModalOpen(true);
+    }
   }
 
   function openAssetGroupShare(group: AssetGroup) {
@@ -15643,9 +15642,9 @@ export default function AssetRegisterClient({
               <RegisterHeaderButton
                 action="download"
                 ref={downloadTriggerRef}
-                onClick={() => { startRegisterSelection(); return desktopAccess ? openExportModal() : setAudiencePickerOpen(true); }}
+                onClick={() => setScopeAction('download')}
                 aria-haspopup="dialog"
-                aria-expanded={isExportModalOpen || audiencePickerOpen}
+                aria-expanded={isExportModalOpen || audiencePickerOpen || scopeAction === 'download'}
                 data-access-restricted={desktopAccess && !desktopAccess.data.permissions.exportAssets ? "true" : undefined}
                 disabled={!reportRows.length || isLoading || isExporting || Boolean(desktopAccess && !desktopAccess.data.permissions.exportAssets)}
               />
@@ -15852,8 +15851,11 @@ export default function AssetRegisterClient({
                   </div>
 
                   <div className={`${styles.heroSummaryFooter} ${styles.heroVatFooter}`}>
-                    <PricingVatToggle label="VAT display for all asset values" included={registerValueVatMode === 'included'}
-                      onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
+                    <span data-tooltip={registerValueVatMode === 'included'
+                      ? 'Show asset values excluding VAT' : 'Show asset values including VAT'} data-tooltip-style="description">
+                      <PricingVatToggle label="VAT display for all asset values" included={registerValueVatMode === 'included'}
+                        onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
+                    </span>
                   </div>
                 </div>
 
@@ -17379,6 +17381,14 @@ export default function AssetRegisterClient({
         </div>
       ) : null}
 
+      {scopeAction && <RegisterScope
+        rows={scopeAction === 'share' ? assets : reportRows}
+        filtered={hasResultsFilter ? (scopeAction === 'share' ? shareMatches : filteredAssets) : undefined}
+        search={(rows, term) => matchRegisterAssets(rows, registerQuery(normalizeRegisterSearchText(term)))}
+        detail={buildAssetMeta}
+        onClose={() => setScopeAction(null)}
+        onSelect={chooseRegisterScope}
+      />}
       {isRegisterShareModalOpen && assetShareDestination === 'choice' ? (
         <ShareDestinationDialog
           assetIds={activeShareAssets.map(asset => asset.id)}
@@ -17387,7 +17397,6 @@ export default function AssetRegisterClient({
           titleId="asset-register-share-title"
           subject={activeShareName}
           scopeControls={isAssetGroupShare ? undefined : <>
-            {assets.length > 0 && scopeControls}
             {receiptChoices.length > 0 && <label className={disposedStyles.receiptChoice}>
               Share a transferred asset’s receipt separately
               <select defaultValue="" onChange={event=>{
@@ -20899,7 +20908,7 @@ export default function AssetRegisterClient({
               <div className={exportStep === 'pdf-assets' ? pickerStyles.contents : styles.exportModalBody} data-download-body="true">
                 {exportStep === 'format' ? (
                   <>
-                    {isAttachingExternalReport ? <strong>{reportScopeLabel}</strong> : scopeControls}
+                    <strong>{reportScopeLabel}</strong>
                     {!disposedMode && exportAudience === 'Accountant' && registerSelection.kind !== 'selected' &&
                       <small>Asset counts exclude qualifying disposals added for the reporting date.</small>}
                     <label className={accountStyles.modalField}>

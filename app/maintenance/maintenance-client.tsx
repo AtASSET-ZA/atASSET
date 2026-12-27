@@ -1747,12 +1747,12 @@ export default function MaintenanceClient({
                 {slide==='Notes' && <OwnerScheduleSummary draft={draft} member={fieldManagers.find(m=>m.id===draft.assignedFieldManagerId)?.displayName}
                   workspace={!!desktop.workspace} editing={!!editingRecordId} />}
                 {slide==='Temporary PIN' ? (
-                  <TemporaryPinChoice external={draft.routing?.email==='custom'} maintenanceType={draft.maintenanceType} pin={draft.temporaryPin} choose={temporaryPin=>{
+                  <TemporaryPinChoice external={draft.routing?.email==='custom'} maintenanceType={draft.problemRepair?'repair':draft.maintenanceType} pin={draft.temporaryPin} choose={temporaryPin=>{
                     updateDraft({temporaryPin});
                     setScheduleStep(scheduleStep + 1);
                   }}/>
-                ) : slide==='Your temporary PIN' ? <TemporaryPinStep key={draft.temporaryPin} maintenanceType={draft.maintenanceType} pin={draft.temporaryPin!} change={temporaryPin=>updateDraft({temporaryPin})}/> : slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
-                  <ScheduleManager maintenanceType={draft.maintenanceType} slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
+                ) : slide==='Your temporary PIN' ? <TemporaryPinStep key={draft.temporaryPin} maintenanceType={draft.problemRepair?'repair':draft.maintenanceType} pin={draft.temporaryPin!} change={temporaryPin=>updateDraft({temporaryPin})}/> : slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
+                  <ScheduleManager maintenanceType={draft.problemRepair?'repair':draft.maintenanceType} slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
                     onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
                     assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
                     <MaintenanceDropdown person label="Assign to" value={draft.assignedFieldManagerId}

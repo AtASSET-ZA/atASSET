@@ -39,7 +39,7 @@ export function ScheduleChoiceIcon({kind}:{kind:'team'|'dealer'|'email'|'bell'})
 
 type Props = {
   slide:ManagerSlide;
-  maintenanceType:'service'|'checkup';
+  maintenanceType:'service'|'checkup'|'repair';
   onBack:()=>void;
   onAdvance:()=>void;
   onPending:(pending:boolean)=>void;
@@ -74,6 +74,7 @@ async function directory(_:unknown, query='') {
 
 export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
   const [picker,setPicker]=useState(slide==='Dealer' && !routing?.dealerId);
+  const [allowRecording,setAllowRecording]=useState(false);
   const [candidate,setCandidate]=useState<PartsBusiness|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -107,9 +108,10 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
       if(!active?.permissions.canViewMaintenanceReports && !active?.permissions.canCreateMaintenanceSchedules) {
         if(!consent) return;
         const permissions=active ? {...active.permissions,canViewMaintenanceReports:true} : {
-          canViewMaintenanceReports:true,canViewLoggedProblems:false,canViewCostOfOwnership:false,
+          canViewMaintenanceReports:true,canAddMaintenance:false,canViewLoggedProblems:false,canViewCostOfOwnership:false,
           canCreateMaintenanceSchedules:false,canUpdateSerial:false,canUpdateReplacementPrice:false
         };
+        if(allowRecording)permissions.canAddMaintenance=true;
         const result=await request(active?'/api/dealer-maintenance-access':'/api/asset-leads',{
           signal,method:active?'PATCH':'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(active?{assetId,accessId:active.id,permissions}:{
@@ -134,7 +136,7 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
     const contact=slide==='Contact method';
     const question = contact
       ? `How should we notify the dealer or supplier when the ${maintenanceType} is due?`
-      : maintenanceType === 'service' ? 'Who will service this asset?' : 'Who will perform this checkup?';
+      : maintenanceType === 'repair' ? 'Who will repair this asset?' : maintenanceType === 'service' ? 'Who will service this asset?' : 'Who will perform this checkup?';
     const options = contact
       ? [
           {manager:'dealer', icon:'dealer', label:'Inside atASSET', description:'Choose a dealer or supplier on atASSET.', selected:!workshop},
@@ -177,11 +179,12 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
         {routing?.dealerId ? assignedName+' · Change' : 'Choose inside atASSET'}
       </button></>}
     {picker && <PartsBusinessPicker maintenance name={title} count={1} network="dealer" api={directory}
-      selected={candidate?.userId||''} onSelect={setCandidate} onClose={()=>{setPicker(false);setCandidate(null);if(!routing?.dealerId)onBack();}}
+      selected={candidate?.userId||''} onSelect={partner=>{setAllowRecording(false);setCandidate(partner);}} onClose={()=>{setPicker(false);setCandidate(null);if(!routing?.dealerId)onBack();}}
       onContinue={()=>{setPicker(false);if(candidate)void connect(candidate);}} />}
     {!picker && candidate && <div className={styles.confirm}>
       {busy ? 'Checking maintenance access…' : <>
         <span>Share this asset’s details and maintenance history with <b>{candidate.business_name}</b>? Access starts immediately and stays active if you cancel this schedule.</span>
+        <label><input type="checkbox" checked={allowRecording} onChange={e=>setAllowRecording(e.target.checked)} /> Allow this business to record maintenance on this asset</label>
         <div className={styles.choices}>
           <button type="button" onClick={()=>{setCandidate(null);setError('');}}>Choose another business</button>
           <button type="button" onClick={()=>void connect(candidate,true)}>Share and continue</button>

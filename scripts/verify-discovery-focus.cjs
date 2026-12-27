@@ -327,7 +327,10 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.waitForSelector(pager+'[data-pages="7"] select:enabled');
    await page.waitForSelector(cards);
    const control = label => pager + ' button[aria-label="' + label + '"]';
-   const waitPage = n => page.waitForSelector(pager + '[data-page="' + n + '"] select:enabled');
+   const waitPage = async n => {
+     await page.waitForSelector(pager + '[data-page="' + n + '"] select:enabled');
+     await page.waitForSelector(cards);
+   };
    const jump = async n => {
      await page.click(pager+' [aria-live] button');
      await page.keyboard.type(String(n));
@@ -347,6 +350,7 @@ const evidence=path.join(root,'.next/discovery-focus-validation');
    await page.waitForFunction(selector=>document.querySelectorAll(selector).length===1,{},cards);
    assert.equal(await page.$eval(cards+' :is(h2,h3)', el=>el.textContent),'Toyota Hilux 1');
    await choose('Filter by open to','Open to');
+   await page.waitForSelector(pager + '[data-pages="7"] select:enabled');
    await waitPage(1);
    assert.equal(await page.$(cards+' :is(input,[role="switch"])'),null);
    if(!compact){

@@ -1,4 +1,5 @@
 'use client';
+import ListPagination from "./ListPagination";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './AdminCaptureAssistance.module.css';
 type Row = { id: string; owner_name: string; owner_email: string; actor_name: string; actor_email: string;
@@ -53,7 +54,7 @@ export default function AdminCaptureAssistance() {
           <td>{row.resolved_at ? <p>Followed up {date(row.resolved_at)}</p> : null}<button type="button" disabled={!!busy} onClick={() => void resolve(row)}>{busy === row.id ? 'Saving…' : row.resolved_at ? 'Reopen' : 'Mark followed up'}</button></td>
         </tr>)}
       </tbody></table></div>}
-      {total > 50 && pending !== null && !error && <div className={styles.pages}><button type="button" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous</button><span>{offset + 1}–{Math.min(offset + 50, total)} of {total}</span><button type="button" disabled={offset + 50 >= total} onClick={() => setOffset(offset + 50)}>Next</button></div>}
+      {total > 0 && pending !== null && !error && <ListPagination label="Capture assistance pages" itemLabel="record" itemCount={total} pageSize={50} page={Math.floor(offset / 50) + 1} pageCount={Math.ceil(total / 50)} onPageChange={page => setOffset((page - 1) * 50)} />}
     </div> : null}
   </section>;
 }

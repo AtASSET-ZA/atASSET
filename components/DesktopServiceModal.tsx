@@ -277,7 +277,9 @@ export default function DesktopServiceModal({
     setScheduleDecision(value);
     setError('');
   }
-  const actionName = record.problemRepair ? 'repair' : record.maintenanceType === 'checkup' ? 'checkup' : 'service';
+  const [manualRepair, setManualRepair] = useState(false);
+  const repair = record.problemRepair || (standalone && mode === 'serviced' && manualRepair);
+  const actionName = repair ? 'repair' : record.maintenanceType === 'checkup' ? 'checkup' : 'service';
   const metric = record.usageMetric ?? record.assetUsageMetric ?? 'hours';
   const unit = maintenanceUnit(metric);
   const isSeparateCompletion = scheduleDecision === 'separate';
@@ -488,7 +490,7 @@ export default function DesktopServiceModal({
           note: problems.join('\n'),
         });
       // Part numbers alone must never create a QR problem report.
-      const completedNotes = [summary, ...(mode==='checked' && !inHouse && company.trim() ? ['Company: '+company.trim()] : []), ...partNotes].join('\n');
+      const completedNotes = [repair ? summary.replace(/^Serviced\b/i, 'Repaired') : summary, ...(mode==='checked' && !inHouse && company.trim() ? ['Company: '+company.trim()] : []), ...partNotes].join('\n');
       if (completedNotes.length > 5000) { setStage(1); setError('This record is too long. Shorten the work notes or split it into separate records.'); return; }
       await onSubmit({
         completedAt,
@@ -535,6 +537,13 @@ export default function DesktopServiceModal({
           <div className={styles.body} ref={stageRef} tabIndex={-1} aria-label={`Step ${stage} of ${stageCount}`}>
             {stage===1 && record.brief?.instructions && <p style={{overflowWrap:'anywhere'}}><strong>Workshop instructions</strong> · {record.brief.instructions}</p>}
             {stage === 1 ? <section className={styles.section}>
+              {standalone && mode === 'serviced' && !record.problemRepair && (
+                <fieldset style={{display:'flex',gap:24,border:0,padding:0,margin:'0 0 1rem'}}>
+                  <legend style={{fontWeight:700,marginBottom:8}}>Type of work</legend>
+                  <label><input type="radio" name="workKind" checked={!manualRepair} onChange={()=>setManualRepair(false)} /> Service</label>
+                  <label><input type="radio" name="workKind" checked={manualRepair} onChange={()=>setManualRepair(true)} /> Repair</label>
+                </fieldset>
+              )}
               <div ref={backgroundRef} className={styles.workHeading}>
                 <h3>{mode === 'checked' ? 'What was checked?' : 'What work was done?'}</h3>
                 <div>

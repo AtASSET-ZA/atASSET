@@ -366,7 +366,7 @@ export default function DealerMaintenanceScheduleModal({
 
   if (step === 'maintenance-type') {
     return <MaintenanceEntryChoice step="type" timing="upcoming" existing={type=>{
-      const job=asset.openMaintenanceRecords.find(item=>item.maintenanceType===type);
+      const job=asset.openMaintenanceRecords.find(item=>!item.problemRepair && item.maintenanceType===type);
       if (!job) return;
       const missed=!!cardScheduleReview(job);
       const due=reminderDeadline(job);
@@ -376,7 +376,7 @@ export default function DealerMaintenanceScheduleModal({
         complete:!missed && asset.permissions.canAddMaintenance && onExistingWork ? ()=>onExistingWork(asset,job) : undefined,
         edit:!missed && onExistingEdit ? ()=>onExistingEdit(job) : undefined
       };
-    }} scheduledTypes={asset.openMaintenanceRecords.map(record => record.maintenanceType)} assetTitle={asset.assetTitle} assetDetails={selectedAssetLabel(asset)}
+    }} scheduledTypes={asset.openMaintenanceRecords.filter(item=>!item.problemRepair).map(record => record.maintenanceType)} assetTitle={asset.assetTitle} assetDetails={selectedAssetLabel(asset)}
       onClose={dismiss} onType={maintenanceType => { updateDraft({ maintenanceType }); setStep('trigger-type'); }} />;
 
   }

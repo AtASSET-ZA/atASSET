@@ -203,6 +203,18 @@ export async function GET(request: NextRequest) {
       : scopedRecords;
     const records = filterRecordsByPeriod(procedureRecords, reportYear, reportMonth);
     const selectedAsset = group ? null : findSelectedAsset(data.assets, filters);
+    if (!workspace.team && workspace.actorUserId===userId && profile.accountType==='owner') {
+      const includeCosts = request.nextUrl.searchParams.get('includeCosts')==='1';
+      const ids = records.filter(r=>r.problemRepair || (includeCosts && r.status==='done'))
+        .map(r=>r.id).filter(id=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id));
+      if (ids.length) {
+        const {reportLinks} = await import('../../../../lib/maintenance-links');
+        const {getDb} = await import('../../../../lib/db');
+        if (includeCosts) await (await import('../../../../lib/my-invoices')).ensureMyInvoiceTables();
+        const details = await reportLinks(getDb(),userId,ids,includeCosts);
+        for (const record of records) record.reportLinkDetails = details.get(record.id);
+      }
+    }
     const ownerDetails = buildAssetMaintenanceOwnerDetails(profile, session.user);
     const baseScopeLabel = reportScopeLabel(scope, selectedAsset);
     const periodLabel = reportYear

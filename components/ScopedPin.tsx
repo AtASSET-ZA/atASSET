@@ -36,7 +36,7 @@ export function PinIcon() {
 export function TemporaryPinChoice({
   maintenanceType, pin, choose, external,
 }: {
-  maintenanceType: "service" | "checkup";
+  maintenanceType: "service" | "checkup" | "repair";
   external?:boolean;
   pin?: string;
   choose: (value: string) => void;
@@ -71,7 +71,7 @@ export function TemporaryPinChoice({
 export function TemporaryPinStep({
   maintenanceType, pin, change,
 }: {
-  maintenanceType: "service" | "checkup";
+  maintenanceType: "service" | "checkup" | "repair";
   pin: string;
   change: (pin: string) => void;
 }) {

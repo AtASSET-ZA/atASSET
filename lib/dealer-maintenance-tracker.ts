@@ -1242,7 +1242,7 @@ export async function createDealerMaintenanceSchedule(input: {
   if (
     currentOpenMaintenance.some(
       (record) =>
-        record.status === 'upcoming'
+        record.status === 'upcoming' && !record.problemRepair
         && record.maintenanceType === maintenanceType,
     )
   ) {
@@ -1320,7 +1320,7 @@ export async function createDealerMaintenanceSchedule(input: {
     const existing = await client.query(
       `select id from public.asset_maintenance_records
        where user_id = $1 and asset_register_item_id = $2::uuid
-         and maintenance_type = $3 and status = 'upcoming' limit 1`,
+         and maintenance_type = $3 and status = 'upcoming' and linked_problem_id IS NULL limit 1`,
       [access.owner_user_id, access.asset_register_item_id, maintenanceType],
     );
     if (existing.rows[0]) throw new Error('MAINTENANCE_ALREADY_SCHEDULED');
@@ -2085,7 +2085,7 @@ function usageLabel(value: number | null, metric: AssetMaintenanceUsageMetric | 
 }
 
 function notificationBody(asset: DealerMaintenanceTrackedAsset, record: DealerMaintenanceRecordSummary): string {
-  const label = record.maintenanceType === 'checkup' ? 'checkup' : 'service';
+  const label = record.problemRepair ? 'repair' : record.maintenanceType === 'checkup' ? 'checkup' : 'service';
   if (record.calendarLimit && record.dueDate) return `${asset.assetTitle}: ${label} due on ${new Date(record.dueDate+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',dateStyle:'long'})} or at ${usageLabel(record.dueUsage,record.usageMetric)}, whichever comes first.`;
   if (record.estimatedUsage != null) return `${asset.assetTitle}: ${label} is ${record.computedStatus === 'due_soon' ? 'approaching' : 'estimated to be due'}. Confirm the actual meter reading.${record.estimatedDueDate ? ` Estimated ${label} date: ${record.estimatedDueDate}.` : ''}`;
   if (record.computedStatus === 'overdue') {

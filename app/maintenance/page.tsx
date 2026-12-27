@@ -6,6 +6,10 @@ import { getAccountProfile } from '../../lib/account-profile';
 import { normalizeInternalReturnPath, readSingleSearchParam } from '../../lib/internal-return-path';
 import { getDb } from '../../lib/db';
 import { listIssueNotesForAssets } from '../../lib/asset-issue-notes';
+import { ensureAssetMaintenanceTables } from '../../lib/asset-maintenance';
+import { openRepairId } from '../../lib/maintenance-links';
+import { getAssetRegisterItemById } from '../../lib/asset-register-db';
+import { listAssetRegisters } from '../../lib/asset-registers';
 import MaintenanceClient from './maintenance-client';
 
 export const runtime = 'nodejs';
@@ -38,18 +42,33 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
     email: session.user.email,
   });
 
-  if (profile.accountType !== 'owner') {
-    redirect('/account');
-  }
-
   const initialAssetId = readSingleSearchParam(searchParams?.assetId).slice(0, 120);
   const requestedAction = readSingleSearchParam(searchParams?.action).toLowerCase();
   const problemId = readSingleSearchParam(searchParams?.problemId);
+  // Business registers are held by the business. External shares must always
+  // use the independently permission-checked tracking flow.
+  let businessRegister: {id:string; source:'own'|'registers'} | undefined;
+  if (profile.accountType !== 'owner') {
+    if (profile.accountType !== 'dealer' || profile.accountStatus !== 'active') redirect('/account');
+    if (!initialAssetId) redirect('/tracking');
+    const owned = await getAssetRegisterItemById(session.user.id,initialAssetId);
+    const register = owned && (await listAssetRegisters(session.user.id)).find(r=>r.id===owned.registerId);
+    if (!register) redirect('/tracking');
+    businessRegister = {id:register.id,source:register.isPrimary?'own':'registers'};
+    if (!problemId && ['record','schedule','add'].includes(requestedAction)) {
+      redirect('/tracking?'+new URLSearchParams({entry:requestedAction,assetId:initialAssetId,
+        source:businessRegister.source,clientId:register.id}));
+    }
+    if (!problemId && requestedAction!=='checklists' && !searchParams?.maintenanceId) redirect('/tracking');
+  }
   let problem;
   if (requestedAction === 'schedule' && problemId) {
     const asset = await getDb().query('SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id::text=$2', [session.user.id, initialAssetId]);
     if (asset.rowCount) problem = (await listIssueNotesForAssets([initialAssetId])).find(item => item.id === problemId);
-    if (!problem) redirect('/asset-register');
+    if (!problem || problem.notedAtIso) redirect(businessRegister ? '/tracking' : '/asset-register');
+    await ensureAssetMaintenanceTables();
+    const existing = await openRepairId(getDb(),session.user.id,initialAssetId,problemId);
+    if (existing) redirect('/maintenance?'+new URLSearchParams({assetId:initialAssetId,maintenanceId:existing}));
   }
   const initialOpenAdd = Boolean(initialAssetId)
     && (readSingleSearchParam(searchParams?.add) === '1' || requestedAction === 'add' || requestedAction === 'record' || requestedAction === 'schedule');
@@ -57,6 +76,7 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
 
   return (
     <MaintenanceClient
+      businessRegister={businessRegister}
       savedCost={readSingleSearchParam(searchParams?.savedCost)}
       initialProblem={problem && {id:problem.id, note:problem.note, photoUrls:problem.photoUrls}}
       initialAssetId={initialAssetId}
@@ -64,7 +84,7 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
       initialOpenAdd={initialOpenAdd}
       initialEntryTiming={requestedAction === 'schedule' ? 'upcoming' : requestedAction === 'record' ? 'done' : undefined}
       initialOpenChecklists={Boolean(initialAssetId) && requestedAction === 'checklists'}
-      initialReturnTo={initialReturnTo}
+      initialReturnTo={businessRegister ? '/tracking' : initialReturnTo}
     />
   );
 }

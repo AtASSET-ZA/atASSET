@@ -85,7 +85,7 @@ export async function listMaintenanceChoices(context: Context): Promise<Maintena
   return [...inventory, ...shared].map(({ token, accessId, selection, ...item }) => item);
 }
 
-export async function resolveMaintenanceChoice(context: Context, assetId: string, clientId: string) {
+export async function resolveMaintenanceChoice(context: Context, assetId: string, clientId: string, registerOnly=false) {
   const { viewer } = context;
   const own = (await inventoryChoices(context)).find(item => item.assetId === assetId && item.registerId === clientId);
   if (own) {
@@ -99,6 +99,7 @@ export async function resolveMaintenanceChoice(context: Context, assetId: string
     });
     return getDealerTrackedAsset(viewer.id, access.id);
   }
+  if (registerOnly) return null;
   const item = (await sharedChoices(context, assetId)).find(a => a.assetId === assetId && (a.registerId ?? a.ownerUserId) === clientId);
   if (!item) return null;
   if (item.accessId) return getDealerTrackedAsset(viewer.id, item.accessId);

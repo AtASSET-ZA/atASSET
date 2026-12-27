@@ -66,8 +66,8 @@ export default function OwnerProblemDialog({ problem, busy, onClose, onResolve, 
     footer={<>
       {error && <span className={styles.error} role="alert">{error}</span>}
       <button type="button" className={actions.cancelAction} disabled={busy} onClick={onClose}>{problem.resolved ? 'Close' : completedRepair ? 'Not yet' : 'Cancel'}</button>
-      {!linked && <button type="button" className={actions.cancelAction} disabled={busy} onClick={() => {
-        const params = new URLSearchParams({ assetId: problem.assetId, problemId: problem.id, action: 'schedule', returnTo: '/asset-register' });
+      {!linked && !problem.resolved && <button type="button" className={actions.cancelAction} disabled={busy} onClick={() => {
+        const params = new URLSearchParams({ assetId: problem.assetId, problemId: problem.id, action: 'schedule', returnTo: window.location.pathname + window.location.search });
         window.location.assign('/maintenance?' + params);
       }}>Schedule repair</button>}
       {!problem.resolved && <button type="button" className={actions.primaryAction} disabled={busy} onClick={resolve}>

@@ -13,7 +13,7 @@ function load(name, imports={}) {
   new Function('exports','require',outputText)(out,key=>imports[key]);
   return out;
 }
-const {reserveProblemRepair,readLinks,changeCostLink} = load('maintenance-links',{'./asset-issue-notes':load('asset-issue-notes')});
+const {reserveProblemRepair,readLinks,changeCostLink,openRepairId,reportLinks} = load('maintenance-links',{'./asset-issue-notes':load('asset-issue-notes')});
 const {workKind} = load('maintenance-display');
 
 test('repair and cost links respect asset, owner, status and stale edits', async t=>{
@@ -38,6 +38,9 @@ test('repair and cost links respect asset, owner, status and stale edits', async
   await assert.rejects(reserveProblemRepair(db,'dealer',asset,report),/no longer available/);
   await db.query("INSERT INTO asset_maintenance_records VALUES ($1,'owner',$2,'upcoming',$3,NULL)",[job,asset,report]);
   await assert.rejects(reserveProblemRepair(db,'owner',asset,report),/already scheduled/);
+  assert.equal(await openRepairId(db,'owner',asset,report),job);
+  assert.equal(await openRepairId(db,'dealer',asset,report),undefined);
+  assert.equal(await openRepairId(db,'owner',other,report),undefined);
   assert.equal(await changeCostLink(db,'owner',job,null,invoice),false);
   await db.query("UPDATE asset_maintenance_records SET status='done' WHERE id=$1",[job]);
   assert.equal(workKind({problemRepair:true,maintenanceType:'service',status:'done',completedNotes:'Serviced'}),'repair');
@@ -52,6 +55,15 @@ test('repair and cost links respect asset, owner, status and stale edits', async
   assert.equal(await changeCostLink(db,'owner',job,null,invoice),true);
   assert.equal(await changeCostLink(db,'owner',job,null,null),false);
   assert.equal((await readLinks(db,'owner',job,false)).linked,invoice);
+  const second=randomUUID();
+  await db.query("INSERT INTO asset_maintenance_records VALUES ($1,'owner',$2,'done',NULL,NULL)",[second,asset]);
+  assert.equal((await readLinks(db,'owner',second,true)).costs[0].reused,true);
+  assert.equal((await readLinks(db,'owner',job,true)).costs[0].reused,false);
+  await db.query("UPDATE asset_invoices SET invoice_number='QA-PRIVATE',total_inc_vat=1 WHERE id=$1",[invoice]);
+  assert.match((await reportLinks(db,'owner',[job],true)).get(job),/QA-PRIVATE/);
+  assert.match((await reportLinks(db,'owner',[job],false)).get(job),/Broken belt/);
+  assert.doesNotMatch((await reportLinks(db,'owner',[job],false)).get(job),/QA-PRIVATE/);
+  assert.equal((await reportLinks(db,'dealer',[job],true)).size,0);
   assert.equal(await changeCostLink(db,'owner',job,invoice,null),true);
   assert.equal((await db.query('SELECT * FROM asset_invoices')).rows.length,4);
   assert.equal((await db.query('SELECT issue_noted_at FROM asset_scan_events')).rows[0].issue_noted_at,null);

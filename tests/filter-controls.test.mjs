@@ -109,3 +109,13 @@ test('quick export choices reuse the filter wording and exact option typography'
   assertNoWebsiteReflow(assetRegisterStyles);
 });
 
+
+test('disposed filter offers method and financial year alongside the two disposal dates', () => {
+  const dialog = read('../components/AssetFilterDialog.tsx');
+  const groups = assetRegister.slice(assetRegister.indexOf('disposalGroups.push('), assetRegister.indexOf('const registerFilterOptions ='));
+  assert.deepEqual([...groups.matchAll(/allLabel:'([^']+)'/g)].map(match => match[1]), ['All methods', 'All years']);
+  assert.doesNotMatch(groups, /missing-amount|missing-evidence|checkbox/);
+  assert.match(dialog, /Filter disposed assets/);
+  assert.match(dialog, /Disposed from/);
+  assert.match(dialog, /Disposed to/);
+});

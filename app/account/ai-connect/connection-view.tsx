@@ -2,6 +2,7 @@ import { AIM4PRICE_ADMIN_EMAIL } from '../../../lib/account-constants';
 import ConnectionEmptyState from '../ConnectionEmptyState';
 import AccountActionIcon from '../AccountActionIcon';
 import Link from 'next/link';
+import AccountLink from '../../../components/AccountLink';
 import VerifyAdminEmail from './verify-admin-email';
 import DisconnectButton from './disconnect-button';
 import AccountSetup from './account-setup';
@@ -169,7 +170,7 @@ export default function ConnectionView({ account, connections, resource, proof, 
   return (
     <main className={styles.page}>
       <div className={`${pageStyles.shell} ${styles.shell}`}>
-        <Link href={admin ? "/admin" : "/account"} className={pageStyles.backButton}>Back to {admin ? 'admin' : 'account'}</Link>
+        <AccountLink href={admin ? "/admin" : "/account"} className={pageStyles.backButton}>Back to {admin ? 'admin' : 'account'}</AccountLink>
         <section className={`${accessStyles.launcher} ${styles.launcher} ${accessStyles.accountTools}`} aria-labelledby="ai-connections-title">
           <div className={accessStyles.launcherIntro}>
             <h1 id="ai-connections-title">{admin ? 'Admin AI connections' : 'AI connections'}</h1>

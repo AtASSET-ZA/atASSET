@@ -6,7 +6,7 @@ import styles from './FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from './FilterFlow';
 
 export type FilterChoice<K extends string> = { value: K; label: string };
-export type FilterGroup<K extends string> = { label: string; section: 'status' | 'details' | 'disposal'; checkbox?:boolean; options: FilterChoice<K>[] };
+export type FilterGroup<K extends string> = { label: string; section: 'status' | 'details' | 'disposal'; allLabel?: string; options: FilterChoice<K>[] };
 
 export function replaceFilterGroup<K extends string>(current: K[], options: FilterChoice<K>[], value: K | ''): K[] {
   const remaining = current.filter((key) => !options.some((option) => option.value === key));
@@ -41,7 +41,7 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
   }
   const sorting = <FilterQuestion label="Sort by" value={draftSort} options={sortOptions} onChange={(value) => setDraftSort(value as K)} />;
   return <FilterFlow grouped dimOnOpen activeCount={countMatches ? draft.length : undefined}
-    applyLabel={count === undefined ? 'Show matching assets' : `Show ${count} ${count === 1 ? 'asset' : 'assets'}`} title="Filter assets" onClose={onClose} onClear={() => {
+    applyLabel={count === undefined ? 'Show matching assets' : `Show ${count} ${count === 1 ? 'asset' : 'assets'}`} title={groups.some(group => group.section === 'disposal') ? 'Filter disposed assets' : 'Filter assets'} onClose={onClose} onClear={() => {
     setDraft([]);
     setClearVersion(version => version + 1);
     setDraftSort(sortOptions[0].value);
@@ -59,14 +59,7 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
       return <section key={section}>
         <h3 className={styles.sectionTitle}>{section === 'disposal' ? 'Disposal details' : section === 'status' ? 'Asset status' : 'Asset details and sorting'}</h3>
         <div className={styles.overviewGrid}>
-          {fields.map((group) => group.checkbox && group.options.length===1 ?
-            <label className={styles.filterCheckbox} key={group.label}>
-              <input type="checkbox" checked={draft.includes(group.options[0].value)} onChange={event=>{
-                const value=event.target.checked ? group.options[0].value : '';
-                setDraft(current=>replaceFilterGroup(current,group.options,value));
-              }}/>
-              {group.options[0].label}
-            </label> : <FilterQuestion clearable={Boolean(countMatches)} key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
+          {fields.map((group) => <FilterQuestion clearable={Boolean(countMatches)} key={group.label} label={group.label} value={draft.find((value) => group.options.some((option) => option.value === value)) ?? ''} options={[{ value: '', label: group.allLabel ?? 'All' }, ...group.options]} onChange={(value) => setDraft((current) => replaceFilterGroup(current, group.options, value as K | ''))} />)}
           {section === 'disposal' && <>
             <div className={styles.question} key={'from'+clearVersion}>
               <label htmlFor="disposal-from">Disposed from</label>

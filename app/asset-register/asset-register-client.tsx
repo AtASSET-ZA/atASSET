@@ -8740,14 +8740,12 @@ export default function AssetRegisterClient({
         years.add(disposalYear(row.disposal.day, yearEnds.get(row.registerId ?? '')));
       }
       disposalGroups.push(
-        {label:'Disposal method', section:'disposal', options:[...methods].sort().map(reason => ({
+        {label:'Disposal method', section:'disposal', allLabel:'All methods', options:[...methods].sort().map(reason => ({
           value:`method:${reason}`, label:outcomeLabel(reason),
         }))},
-        {label:'Financial year ending in', section:'disposal', options:[...years].sort().reverse().map(year => ({
+        {label:'Financial year ending in', section:'disposal', allLabel:'All years', options:[...years].sort().reverse().map(year => ({
           value:`fy:${year}`, label:'Financial year ending in '+year,
         }))},
-        {label:'Missing amount', section:'disposal', checkbox:true, options:[{value:'missing-amount', label:'Missing disposal amount'}]},
-        {label:'Disposal documents', section:'disposal', checkbox:true, options:[{value:'missing-evidence',label:'Missing disposal documents'}]},
       );
     }
     return [registerTypeGroup(reportRows, false), property, ...disposalGroups, ...ASSET_FILTER_GROUPS.filter(group => !valuesRestricted || group.label !== 'Valuation')];
@@ -16964,7 +16962,9 @@ export default function AssetRegisterClient({
                                             setAssetDocumentListId(null);
                                             setReview({mode:'documents',assetId:asset.id,title:asset.title,disposal:asset.disposal});
                                           }}>Disposal documents</button>}
-                                          <Link href={`/documents?assetId=${encodeURIComponent(asset.id)}`} className={cardLayout.documentVaultLink}>Open Documents Vault</Link>
+                                          <Link href={disposedMode
+                                            ? '/disposed-assets/documents?' + new URLSearchParams({assetId:asset.id, ...(inGroupCombinedScope ? {scope:'combined'} : {registerId:activeRegisterId})})
+                                            : `/documents?assetId=${encodeURIComponent(asset.id)}`} className={cardLayout.documentVaultLink}>Open Documents Vault</Link>
                                           <AddDocumentButton onAdd={() => { setAssetDocumentListId(null); openAssetDocumentUpload(asset); }}/>
                                         </div> : undefined}>
                                         <div className={cardLayout.documentContents}>

@@ -7401,6 +7401,7 @@
 .slipLedgerAmount strong { margin: 0; color: #073b30; font-family: var(--font-heading, 'Montserrat'), var(--font-body, 'Inter'), sans-serif; font-size: clamp(1.42rem, calc(var(--website-design-vw, 1vw) * 1.9), 1.72rem); font-weight: 760; line-height: 1.08; letter-spacing: -.032em; overflow-wrap: anywhere; }
 .slipLedgerMeta { margin: 0; line-height: 1.45; color: #627386; font-size: .9rem; font-weight: 650; }
 .slipLedgerFuel { margin: 0; color: #536d63; font-size: .9rem; line-height: 1.5; }
+.slipPurchaseSummary { color: #073b30; font-weight: 650; }
 .slipLedgerPills { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .35rem; }
 .slipLedgerAsset, .slipLedgerPills .fuelSlipManagerStatusBadge { display: inline-flex; align-items: center; gap: .45rem; max-width: 100%; padding: .4rem .75rem; min-height: 2.15rem; border: 1px solid #acd9c3; border-radius: 1.5rem; background: #d8f2e5; color: #12573f; font-size: .8rem; font-weight: 700; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .slipLedgerAsset svg, .slipLedgerPills .fuelSlipManagerStatusBadge svg { width: .95rem; height: .95rem; flex-shrink: 0; }
@@ -7601,8 +7602,9 @@
 
 /* Match the quiet outline treatment used by cost ledger details. */
 .slipLedgerCard .fuelSlipDetailGrid { row-gap: .9rem; }
-.fuelSlipDetailGrid span { display: grid; gap: 4px; }
+.fuelSlipDetailGrid span { display: grid; gap: 4px; overflow-wrap: anywhere; }
 .slipLedgerCard .fuelSlipDetailGrid small { font-size: .85rem; line-height: 1.4; }
+.fuelSlipDetailGrid .storageFieldIcon,
 .fuelSlipDetailIcon { position: absolute; left: 0; top: .05rem; display: block; width: 1.15rem; height: 1.15rem; color: var(--app-muted, #648477); }
 
 /* Match Marketplace contact's inset icons and calm field surfaces. */

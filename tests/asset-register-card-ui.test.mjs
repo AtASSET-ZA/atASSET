@@ -25,7 +25,13 @@ test('quick add uses the searchable typed Documents Vault flow', () => {
   assert.match(row, /className=\{layout.addDocument\}/);
   assert.match(panel, /assetDocumentListId === asset.id/);
   assert.match(panel, /<AssetAccessSettingsDialog title="Documents"/);
-  assert.match(panel, /href=\{`\/documents\?assetId=/);
+  const vaultHref = panel.match(/<Link href=\{(disposedMode[^]*?)\} className=\{cardLayout.documentVaultLink\}>Open Documents Vault/);
+  assert.ok(vaultHref);
+  const openVault = new Function('disposedMode', 'inGroupCombinedScope', 'activeRegisterId', 'asset', 'return ' + vaultHref[1]);
+  const asset = {id:'one/two'};
+  assert.equal(openVault(false, false, 'farm', asset), '/documents?assetId=one%2Ftwo');
+  assert.equal(openVault(true, false, 'farm', asset), '/disposed-assets/documents?assetId=one%2Ftwo&registerId=farm');
+  assert.equal(openVault(true, true, '', asset), '/disposed-assets/documents?assetId=one%2Ftwo&scope=combined');
   assert.match(panel, /vaultDocuments\.map/);
   assert.match(panel, /detailDocuments\.map/);
   assert.match(panel, /vaultDocuments.length \+ detailDocuments.length/);

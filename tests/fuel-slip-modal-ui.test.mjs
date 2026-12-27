@@ -999,7 +999,7 @@ test('fuel history and specific reports share a searchable tank list', () => {
   assert.match(picker, /label="All storage units"[\s\S]*?choose\(null\)/);
   assert.match(picker, /label="Specific storage unit"[\s\S]*?setSpecific\(true\)/);
   assert.doesNotMatch(picker, /tanks.length >|All storage tanks/);
-  assert.match(picker, /type="search"[\s\S]*?styles.tankList[\s\S]*?choose\(tank\)/);
+  assert.match(picker, /type="search"[\s\S]*?registerPicker.registerRows[\s\S]*?choose\(tank\)/);
   const source = sliceBetween(client, 'function matchesSearch(', 'function fuelSlipAssetDetail(')
     + sliceBetween(client, 'function formatFuelType(', 'function formatCurrency(');
   const {outputText} = ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2020}});
@@ -1036,4 +1036,48 @@ test('delivery costs recalculate without changing litres and enforce tank capaci
     assert.ok(amounts(value,'totalAmount','',0,null).volumeError);
     assert.ok(amounts('500','totalAmount',value,0,null).costError);
   }
+});
+
+test('owner tank actions are grouped and restricted scan options stay separate', () => {
+  const source = sliceBetween(storage, 'export function ManageFuelStorageChoiceModal(', 'export function MissingFuelEntryModal(');
+  const context = {
+    exports:{}, React, useRef:()=>({current:null}), useEffect:()=>{}, WholeRowGrid:'div',
+    styles:{}, choice:{}, capture:{}, accountStyles:{}, dialog:{}, formatLitres:String,
+    GearIcon:'svg', FuelPumpIcon:'svg', GaugeIcon:'svg', IconBase:'svg',
+  };
+  vm.runInNewContext(ts.transpileModule(source, {
+    fileName:'tank.tsx', compilerOptions:{module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.React},
+  }).outputText,context);
+  const actions = [];
+  const record = name => () => actions.push(name);
+  const render = page => {
+    const menu = page ? {page,navigate:target=>actions.push(target),qr:record('qr'),pin:record('pin'),archive:record('confirm')} : undefined;
+    const element = context.exports.ManageFuelStorageChoiceModal({
+      storage:{name:'Main Tank',currentLitres:500,capacityLitres:1000}, menu, fuelTypeLabel:'Diesel',
+      onClose:record('close'),onManage:record('details'),onAdjust:record('adjust'),onMissingEntry:record('issue'),
+      ...(menu && {onDelivery:record('delivery'),onReport:record('report'),onHistory:record('history')}),
+    });
+    const labels = [];
+    function visit(node) {
+      if (!React.isValidElement(node)) return;
+      if (node.type==='button' && node.props['data-tone']) {
+        labels.push(node.props.children[1].props.children);
+        node.props.onClick();
+      }
+      React.Children.forEach(node.props.children,visit);
+    }
+    visit(element);
+    return labels;
+  };
+  assert.deepEqual(render('main'),['Manage Tank','Fuel History','QR & Access','Reports']);
+  assert.deepEqual(render('tank'),['Tank Details','Record Delivery','Adjust Stock','Archive Tank']);
+  assert.deepEqual(render('access'),['QR Code','QR PIN']);
+  assert.deepEqual(render(),['Tank Details','Record fuel use','Adjust Stock']);
+  assert.deepEqual(actions,['tank','history','access','report','details','delivery','adjust','confirm','qr','pin','details','issue','adjust']);
+});
+
+test('tank selection reuses the register layout and row styling for both paths', () => {
+  const picker = sliceBetween(client, 'function TankPicker(', 'function StorageViewIcon(');
+  for (const name of ['Choose Storage Tank','registerStyles.changeRegisterModal','registerStyles.changeRegisterSearchWrap',
+    'registerPicker.registerRows','<RegisterPickerRow','selected={lastTank===tank.id}']) assert.ok(picker.includes(name),name);
 });

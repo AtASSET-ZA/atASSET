@@ -37,6 +37,7 @@ export type AssetTransferReceipt = {
 };
 
 export type OutgoingAssetTransfer = {
+  registerName: string | null;
   id: string;
   assetId: string;
   assetTitle: string;
@@ -79,6 +80,7 @@ type TransferOfferRow = {
   asset_identifier_label: string;
   asset_identifier_normalized: string;
   code_hash: string;
+  register_name?: string | null;
   code_hint: string;
   transfer_reason: string;
   recipient_account_type: string;
@@ -569,6 +571,7 @@ function mapOutgoingTransfer(row: TransferOfferRow): OutgoingAssetTransfer {
     assetTitle: cleanText(row.asset_title) || 'Asset',
     assetIdentifier: cleanText(row.asset_identifier),
     assetIdentifierLabel: row.asset_identifier_label === 'Serial / VIN' ? 'Serial / VIN' : 'Asset ID',
+    registerName: cleanText(row.register_name) || null,
     codeHint: cleanText(row.code_hint),
     status: statusFromRow(row),
     expiresAtIso: row.expires_at,
@@ -582,13 +585,14 @@ function mapOutgoingTransfer(row: TransferOfferRow): OutgoingAssetTransfer {
 export async function listOutgoingAssetTransfers(sellerUserId: string): Promise<OutgoingAssetTransfer[]> {
   await ensureAssetTransferSchema();
   const result = await getDb().query<TransferOfferRow>(
-    `select id::text, asset_register_item_id::text, seller_user_id, buyer_user_id,
-            sale_event_id::text, asset_title, asset_identifier, asset_identifier_label,
-            asset_identifier_normalized, code_hash, code_hint, transfer_reason, recipient_account_type, transferable_upload_ids,
-            status, expires_at::text, created_at::text, claimed_at::text
-     from public.asset_transfer_offers
-     where seller_user_id = $1 and status = 'pending'
-     order by created_at desc, id`,
+    `select o.id::text, o.asset_register_item_id::text, o.asset_title, o.asset_identifier, o.asset_identifier_label,
+            o.code_hint, o.transfer_reason, o.recipient_account_type, o.status, o.expires_at::text,
+            o.created_at::text, o.claimed_at::text, r.business_name as register_name
+     from public.asset_transfer_offers o
+     left join public.asset_register_items a on a.id = o.asset_register_item_id and a.user_id = o.seller_user_id
+     left join public.asset_registers r on r.id = a.register_id and r.user_id = o.seller_user_id
+     where o.seller_user_id = $1 and o.status = 'pending'
+     order by o.created_at desc, o.id`,
     [sellerUserId],
   );
   return result.rows.map(mapOutgoingTransfer);

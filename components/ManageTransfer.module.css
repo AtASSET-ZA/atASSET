@@ -28,7 +28,6 @@
   background: #129432;
 }
 .dot[data-expired="true"] { background: #d38a24; }
-.identifier { overflow-wrap: anywhere; }
 .dialog button.info {
   display: inline-flex;
   align-items: center;
@@ -62,3 +61,47 @@
 .actions .danger { color: #9c2126; background: #fff1f1; border-color: #c95055; }
 .actions button:disabled { opacity: .65; cursor: wait; }
 .actions button:hover:enabled { filter: brightness(.95); }
+
+.infoDialog.infoDialog {
+  width: min(51rem, calc(var(--website-visible-width, 100vw) - 40px), var(--website-dialog-reference-width, 51rem));
+  --account-dialog-subtitle-size: 1.1rem;
+  --account-dialog-subtitle-color: var(--app-text, #12352d);
+}
+.infoDialog.infoDialog > div { display: block; }
+.dialog header p + p { overflow-wrap: anywhere; }
+.intro.intro { margin: 0 0 1rem; font-weight: 600; line-height: 1.5; }
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.comparison section, .warning {
+  --accent: #13814a;
+  background: color-mix(in srgb, var(--accent) 7%, var(--app-surface, white));
+  border: 1px solid color-mix(in srgb, var(--accent) 33%, transparent);
+  border-radius: 1rem;
+  padding: 1.15rem;
+  color: var(--app-text, #12352d);
+  line-height: 1.45;
+  font-weight: 600;
+}
+.comparison section:last-child { --accent: #196fc1; }
+.comparison h3 { margin: 0 0 .7rem; font-size: 1.23rem; font-weight: 800; line-height: 1.25; }
+.comparison ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; }
+.comparison li, .warning { display: flex; align-items: center; gap: .7rem; }
+.comparison svg, .warning svg {
+  width: 1.25rem;
+  flex: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.warning { --accent: #cc7b00; gap: 1rem; }
+.warning[data-cancel="true"] { --accent: #bd3137; }
+.warning svg { width: 2.2rem; stroke-width: 1.8; }
+.warning strong { display: block; font-weight: 800; }
+.actions .confirmCancel { background: #a52029; color: white; border-color: #a52029; }
+:global(html[data-app-theme='dark']) .warning svg,
+:global(html[data-app-theme='dark']) .comparison svg { stroke: color-mix(in srgb, var(--accent) 55%, white); }

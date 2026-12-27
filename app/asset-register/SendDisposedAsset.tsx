@@ -85,7 +85,7 @@ export default function SendDisposedAsset({eventId, onClose, onChanged, onManage
 
   const matches = choices?.filter(item => [item.title,item.serial,item.registerName].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   if (selected?.offerId) return <ManageTransfer key={selected.offerId} title={selected.title}
-    identifier={selected.serial || selected.registerName} status={transferLabel(selected)}
+    identifier={selected.registerName || selected.serial} status={transferLabel(selected)}
     created={selected.transferCreated ?? ''} expires={selected.transferExpiry ?? ''}
     codeHint={selected.codeHint ?? ''} dealer={dealer} busy={busy} error={error}
     onClose={eventId ? onClose : () => { select(undefined); setError(''); }}
@@ -103,7 +103,7 @@ export default function SendDisposedAsset({eventId, onClose, onChanged, onManage
         </button>
         {!eventId && <button type="button" disabled={busy} onClick={()=>{select(undefined);setError('');}}>Choose another asset</button>}
       </> : !choices ? !error && <p role="status">Loading assets…</p> : eventId ? <p>This disposal is no longer available for transfer.</p>
-        : !choices.length ? <p>No sales or trade-ins are ready to send. Check Outgoing assets for pending transfers.</p> : <>
+        : !choices.length ? <p>No sales or trade-ins are ready to send. Check Manage transfers for pending transfers.</p> : <>
           <label>Search by asset, serial number or register<input value={query} onChange={e=>setQuery(e.target.value)}/></label>
           {!matches?.length && <p>No matching assets.</p>}
           {matches?.map(item=><button type="button" key={item.eventId} className={styles.sendChoice} onClick={()=>select(item)}>

@@ -389,7 +389,7 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
       CREATE TABLE asset_transfer_offers(id uuid PRIMARY KEY, asset_register_item_id uuid, seller_user_id text, asset_title text,
         asset_identifier text,asset_identifier_label text,asset_identifier_normalized text,code_hash text,code_hint text,
         transfer_reason text,recipient_account_type text,transferable_upload_ids jsonb,status text,expires_at timestamptz,
-        created_at timestamptz,updated_at timestamptz,sale_event_id uuid,cancelled_at timestamptz);
+        created_at timestamptz,updated_at timestamptz,sale_event_id uuid,cancelled_at timestamptz,claimed_at timestamptz,buyer_user_id text);
       CREATE TABLE access_audit_events(owner_user_id text,actor_user_id text,event_type text,entity_type text,entity_id uuid,metadata_json jsonb,created_at timestamptz);`);
     await query("INSERT INTO asset_register_items VALUES($1,'seller',NULL,'disposed')",[asset]);
     await query(`INSERT INTO asset_lifecycle_events(id,owner_user_id,asset_register_item_id,event_type,reason,effective_date,amount_ex_vat,asset_snapshot_json)
@@ -406,6 +406,11 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     assert.deepEqual(await choices(),[]);
     const [pending] = await choices(event);
     assert.equal(pending.offerId,first.id);
+    await query("UPDATE asset_register_items SET register_id=$1 WHERE id=$2",[event,asset]);
+    await query("INSERT INTO asset_registers VALUES ($1,'seller','Test register'),($1,'other','Other register')",[event]);
+    const outgoing = await transfers.listOutgoingAssetTransfers('seller');
+    assert.deepEqual(outgoing.map(item=>item.registerName),['Test register']);
+    assert.deepEqual(await transfers.listOutgoingAssetTransfers('other'),[]);
     assert.equal(pending.codeHint,first.transferCode.slice(-4));
     assert.ok(Number.isFinite(Date.parse(pending.transferCreated)));
     await assert.rejects(send(pending.version),/STALE_DISPOSAL/);

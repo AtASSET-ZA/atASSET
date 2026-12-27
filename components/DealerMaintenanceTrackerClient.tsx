@@ -87,6 +87,7 @@ type TrackerResponse = {
 };
 
 type TrackerCompletionResponse = {
+  completed?: {newFindings?: Array<{id:string; label:string}>};
   nextRecord?: {id:string} | null;
   ok?: boolean;
   asset?: DealerMaintenanceTrackedAsset;
@@ -101,6 +102,8 @@ type DealerServiceTarget = {
 };
 
 type DealerServiceSuccess = {
+  findings?: Array<{id:string; label:string}>;
+  assetId?: string;
   assetTitle: string;
   actionLabel: string;
 };
@@ -668,7 +671,7 @@ function RecordCard({ record, asset }: { record: DealerMaintenanceRecordSummary;
     <article className={styles.recordCard}>
       <header>
         <div>
-          <span>{record.problemRepair ? 'Repair' : record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
+          <span>{workKind(record)==='repair' ? 'Repair' : record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
           <h4>{record.title}</h4>
         </div>
         <strong className={record.status === 'done' ? styles.recordDone : styles.recordOpen}>{record.computedStatus === 'due' && (record.triggerType === 'date' || record.dateLeads) ? 'Due today' : record.computedStatusLabel}</strong>
@@ -786,7 +789,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
   useEffect(() => setAssets(initialAssets), [initialAssets]);
 
   useEffect(() => {
-    if (!serviceSuccess) return;
+    if (!serviceSuccess || serviceSuccess.findings?.length) return;
     const returnTimer = window.setTimeout(() => setServiceSuccess(null), 2600);
     return () => window.clearTimeout(returnTimer);
   }, [serviceSuccess]);
@@ -960,6 +963,41 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       setScheduleAccessId(asset.accessId);
     }
   }
+  useEffect(() => {
+    if (dealerAppMode || window.location.pathname !== '/tracking') return;
+    const params = new URLSearchParams(window.location.search);
+    const entry = params.get('entry');
+    const assetId = params.get('assetId');
+    const clientId = params.get('clientId');
+    const source = params.get('source');
+    if (!assetId || !clientId || !entry || !['record','schedule','add'].includes(entry)
+      || (source!=='own' && source!=='registers')) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    async function launch() {
+      try {
+        const response = await fetch('/api/dealer/maintenance/choices?source='+source, {
+          method:'POST', headers:{'Content-Type':'application/json'}, signal,
+          body:JSON.stringify({assetId,clientId,registerOnly:true})
+        });
+        if (!response.ok) throw Error();
+        const {asset} = await response.json() as {asset:DealerMaintenanceTrackedAsset};
+        if (signal.aborted) return;
+        if (asset.assetId!==assetId || asset.dealerUserId!==asset.ownerUserId) throw Error();
+        setSelectedAsset(asset);
+        if (entry==='record' && asset.permissions.canAddMaintenance) setWorkChoiceAsset(asset);
+        else if (entry==='schedule' && asset.permissions.canCreateMaintenanceSchedules) {
+          setNewSchedule(true);
+          setScheduleAccessId(asset.accessId);
+        } else setTiming(asset);
+        window.history.replaceState(window.history.state,'','/tracking');
+      } catch {
+        if (!signal.aborted) setNotice({tone:'error',text:'Could not open this asset. Check access and try again.'});
+      }
+    }
+    void launch();
+    return ()=>controller.abort();
+  },[dealerAppMode]);
   const clients = useMemo(() => maintenanceClients(sourceAssets), [sourceAssets]);
   const { client, visibleClients, visibleAssets } = pickerResults(clients, pickerClientId, pickerSearch, source);
   const choosingClient = picker === 'add' && source !== 'own' && !client;
@@ -1078,7 +1116,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
 
   async function completeService(completion: DesktopServiceCompletion) {
     if (!serviceTarget || isSavingService) return;
-    const work = serviceTarget.record.problemRepair ? 'Repair' : serviceTarget.record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
+    const work = serviceTarget.record.problemRepair || /^Repaired\b/i.test(completion.completedNotes || '') ? 'Repair' : serviceTarget.record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
     setIsSavingService(true);
     setNotice(null);
     try {
@@ -1117,6 +1155,9 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       } else setServiceSuccess({
         assetTitle: serviceTarget.asset.assetTitle,
         actionLabel: work,
+        assetId: refreshedAsset.assetId,
+        findings: !dealerAppMode && refreshedAsset.ownerUserId===refreshedAsset.dealerUserId
+          ? payload.completed?.newFindings : undefined,
       });
       setServiceTarget(null);
     } catch (cause) {
@@ -1496,7 +1537,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       <h2 className={owner.invoiceTitle}>{asset.assetTitle}</h2>
                       <p className={styles.ownerName}>{asset.ownerName}</p>
                       {record && <p className={owner.ledgerMeta}>
-                        <strong>{record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</strong>
+                        <strong>{workKind(record)==='repair' ? 'Repair' : record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</strong>
                         {!isOpen && !historyAsset && (isCompletedCard ? (record.completedBy ? ' · Completed by ' + record.completedBy : ' · Technician not recorded') :
                           record.assignedName ? ' · Assigned to ' + record.assignedName : ' · Unassigned')}
                       </p>}
@@ -1611,7 +1652,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                                 aria-label={`Record ${asset.nextMaintenance.maintenanceType} for ${asset.assetTitle}`}
                               >
                                 <ServiceIcon className={assetStyles.buttonIcon} />
-                                <span>{asset.nextMaintenance.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
+                                <span>{asset.nextMaintenance.problemRepair ? 'Repair' : asset.nextMaintenance.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
                               </button>
                             ) : null}
                             <button
@@ -2206,7 +2247,10 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               <button type="button" data-modal-close="true" aria-label="Close dialog" onClick={() => setServiceSuccess(null)} />
             </div>
             <p>{serviceSuccess.actionLabel} saved successfully for <strong>{serviceSuccess.assetTitle}</strong>.</p>
-            <small>Returning to Maintenance…</small>
+            {serviceSuccess.findings?.length ? serviceSuccess.findings.map(f=>
+              <a key={f.id} href={'/maintenance?'+new URLSearchParams({assetId:serviceSuccess.assetId!,action:'schedule',problemId:f.id,returnTo:'/tracking'})}>
+                Schedule repair{serviceSuccess.findings!.length>1 ? ' · '+f.label : ''}
+              </a>) : <small>Returning to Maintenance…</small>}
             <button type="button" onClick={() => setServiceSuccess(null)}>Back to Maintenance</button>
           </section>
         </div>

@@ -4,7 +4,7 @@ import {useEffect, useState} from 'react';
 import OwnerProblemDialog from '../../components/asset-register/OwnerProblemDialog';
 import styles from './page.module.css';
 
-type Cost = {id:string; supplier:string|null; number:string|null; date:string|null; total:string};
+type Cost = {id:string; supplier:string|null; number:string|null; date:string|null; total:string; reused:boolean};
 type Links = {linked:string|null; costs:Cost[]; problem?:{id:string; note:string; photoUrls?:string[]; resolved:boolean}};
 type Item = {id:string; assetId:string; assetTitle:string; status:string};
 
@@ -83,7 +83,17 @@ export default function MaintenanceLinks({record, prompt, dismiss, suggested}:{
       {problem.resolved ? 'View resolved problem' : done ? 'Review reported problem' : 'View reported problem'}
     </button>}
     {done && (links.linked ? <>
-      {cost ? <a href={'/my-invoices?view=costs&invoiceId='+cost.id}>Linked cost · {label(cost)}</a> : <span>Linked cost unavailable</span>}
+      {cost ? <details>
+        <summary style={{cursor:'pointer'}}>Linked cost · {label(cost)}</summary>
+        <dl>
+          <dt>Supplier</dt><dd>{cost.supplier || '—'}</dd>
+          <dt>Invoice number</dt><dd>{cost.number || '—'}</dd>
+          <dt>Invoice date</dt><dd>{cost.date || '—'}</dd>
+          <dt>Total incl. VAT</dt><dd>{Number(cost.total).toLocaleString('en-ZA',{style:'currency',currency:'ZAR'})}</dd>
+        </dl>
+        {cost.reused && <p>Also linked to other work. Counted once in the Cost Ledger.</p>}
+        <a href={'/my-invoices?view=costs&invoiceId='+cost.id}>Manage cost</a>
+      </details> : <span>Linked cost unavailable</span>}
       <button type="button" disabled={busy} className={button} onClick={()=>link(null)}>Unlink cost</button>
     </> : choose ? <>
       {links.costs.length ? <>
@@ -91,6 +101,8 @@ export default function MaintenanceLinks({record, prompt, dismiss, suggested}:{
           <option value="">Choose an existing cost</option>
           {links.costs.map(item=><option key={item.id} value={item.id}>{label(item)}</option>)}
         </select>
+        {links.costs.some(item=>item.id===selected && item.reused) &&
+          <span role="status">Already linked to other work. Linking here keeps one ledger entry.</span>}
         <button type="button" className={styles.primaryButton} disabled={busy || !links.costs.some(item=>item.id===selected)} onClick={()=>link(selected)}>Link cost</button>
       </> : <span>No costs saved for this asset.</span>}
       <a className={button} href={add}>+ Add new cost</a>

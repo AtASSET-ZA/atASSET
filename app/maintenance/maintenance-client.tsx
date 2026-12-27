@@ -160,6 +160,7 @@ type MaintenanceSummary = {
 };
 
 type MaintenancePayload = {
+  completed?: {newFindings?: Finding[]};
   ok?: boolean;
   error?: string;
   nextRecord?: MaintenanceRecord | null;
@@ -169,7 +170,10 @@ type MaintenancePayload = {
   summary?: MaintenanceSummary;
 };
 
+type Finding = {id:string; label:string};
 type Notice = {
+  findings?: Finding[];
+  assetId?: string;
   type: 'success' | 'error';
   text: string;
 } | null;
@@ -182,6 +186,7 @@ type MaintenanceFilters = {
 };
 
 type MaintenanceClientProps = {
+  businessRegister?: {id:string; source:'own'|'registers'};
   initialProblem?: {id:string; note:string; photoUrls?:string[]};
   savedCost?:string;
   initialAssetId?: string;
@@ -632,7 +637,7 @@ function recordSearchText(record: MaintenanceRecord): string {
 }
 
 export default function MaintenanceClient({
-  initialProblem, savedCost,
+  initialProblem, savedCost, businessRegister,
   initialAssetId = '',
   initialMaintenanceId = '',
   initialOpenAdd = false,
@@ -924,7 +929,9 @@ export default function MaintenanceClient({
     [fieldManagers],
   );
 
-  function closeModal() {
+  function closeModal() { finishModal(false); }
+
+  function finishModal(stay:boolean) {
     setPartsAsset(null);
     const shouldReturn = quickLaunchActive && quickLaunchReturnTo;
     setModalMode(null);
@@ -936,7 +943,7 @@ export default function MaintenanceClient({
     setDraft(null);
     setQuickLaunchActive(false);
 
-    if (shouldReturn) {
+    if (shouldReturn && stay !== true) {
       window.location.assign(shouldReturn);
     }
   }
@@ -1015,8 +1022,9 @@ export default function MaintenanceClient({
       const payload = await response.json();
       if (!response.ok || payload.ok === false) throw new Error(payload.error || 'Could not save completed work.');
       await loadData(activeFilters, { silent: true });
-      closeModal();
-      setNotice({ type: 'success', text: 'Completed work saved to maintenance history.' });
+      const findings = !desktop.workspace && payload.record?.newFindings;
+      finishModal(Boolean(findings?.length));
+      setNotice({ type: 'success', text: 'Completed work saved to maintenance history.', findings, assetId:draft.assetId });
     } finally {
       completeRequestInFlight.current = false;
       setIsSaving(false);
@@ -1078,6 +1086,13 @@ export default function MaintenanceClient({
     try {
       const endpoint = editingRecordId ? `/api/maintenance/${editingRecordId}` : '/api/maintenance';
       const method = editingRecordId ? 'PATCH' : 'POST';
+      if (businessRegister && draft.problemRepair && !editingRecordId) {
+        const tracking = await fetch('/api/dealer/maintenance/choices?source='+businessRegister.source,{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({assetId:draft.assetId,clientId:businessRegister.id,registerOnly:true})
+        });
+        if (!tracking.ok) throw Error('Reopen the asset to check maintenance access.');
+      }
       const response = await desktop.request(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -1165,6 +1180,8 @@ export default function MaintenanceClient({
       applyPayload(payload);
       setNotice({
         type: 'success',
+        findings: desktop.workspace ? undefined : payload.completed?.newFindings,
+        assetId:record.assetId,
         text: completion.linkToScheduledMaintenance === false
           ? 'Maintenance saved. The scheduled maintenance remains open.'
           : record.recurringEnabled && payload.nextRecord
@@ -1173,7 +1190,7 @@ export default function MaintenanceClient({
           ? 'Maintenance saved. The recurring schedule has ended.'
           : 'Maintenance marked done.',
       });
-      if (!desktop.workspace && record.problemRepair && completion.linkToScheduledMaintenance!==false)
+      if (!desktop.workspace && !businessRegister && record.problemRepair && completion.linkToScheduledMaintenance!==false)
         setCompletedRepair({...record,status:'done'});
       if(reviewingPast && completion.linkToScheduledMaintenance!==false)
         resumeAfterCompletion(record,payload);
@@ -1244,7 +1261,7 @@ export default function MaintenanceClient({
           ? 'Maintenance marked completed. Future repeats have stopped.'
           : 'Maintenance marked completed.',
       });
-      if (!desktop.workspace && record.problemRepair) setCompletedRepair({...record,status:'done'});
+      if (!desktop.workspace && !businessRegister && record.problemRepair) setCompletedRepair({...record,status:'done'});
       closeModal();
     } catch (error) {
       setNotice({
@@ -1323,6 +1340,10 @@ export default function MaintenanceClient({
             aria-live={notice.type === 'error' ? 'assertive' : 'polite'}
           >
             {notice.text}
+            {notice.assetId && notice.findings?.map(finding=>
+              <a key={finding.id} className={styles.secondaryButtonSmall} href={'/maintenance?'+new URLSearchParams({
+                assetId:notice.assetId!,problemId:finding.id,action:'schedule',returnTo:initialReturnTo || '/maintenance'
+              })}>Schedule repair{notice.findings!.length>1 ? ' · '+finding.label : ''}</a>)}
           </div>
         ) : null}
 
@@ -1492,7 +1513,7 @@ export default function MaintenanceClient({
                         </dl>
                         <dl className={styles.ledgerDetailGroup}>
                           <div><dt><CostDetailIcon kind="maintenance" />Work</dt><dd>{maintenanceDisplayTitle(record)}</dd></div>
-                          <div><dt><CostDetailIcon kind="document" />Type</dt><dd>{record.problemRepair ? 'Repair' : typeLabel(record.maintenanceType)}</dd></div>
+                          <div><dt><CostDetailIcon kind="document" />Type</dt><dd>{workKind(record)==='repair' ? 'Repair' : typeLabel(record.maintenanceType)}</dd></div>
                           {isDone && record.completedBy && !record.completedNotes ? <div><dt><CostDetailIcon kind="person" />Completed by</dt><dd>{record.completedBy}</dd></div> : canComplete ? <div><dt><CostDetailIcon kind="person" />Assigned to</dt><dd>{record.assignedName || 'Unassigned'}</dd></div> : null}
                         </dl>
                         <dl className={styles.ledgerDetailGroup}>
@@ -1510,7 +1531,7 @@ export default function MaintenanceClient({
                       </div>
                       {record.notes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Notes</h4><p>{record.notes}</p></div> : null}
                       {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><MaintenanceCompletionFields notes={record.completedNotes} completedBy={record.completedBy}/></div> : null}
-                      {expanded && !desktop.workspace && (isDone || record.problemRepair) && /^[a-f0-9-]{36}$/i.test(record.id) &&
+                      {expanded && !desktop.workspace && !businessRegister && (isDone || record.problemRepair) && /^[a-f0-9-]{36}$/i.test(record.id) &&
                         <MaintenanceLinks key={record.id} record={record} suggested={initialMaintenanceId===record.id ? savedCost : undefined}/>}
                       <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
@@ -1959,11 +1980,13 @@ export default function MaintenanceClient({
 
       {modalMode === 'download' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Maintenance reports" allLabel="All maintenance" scopeKind="maintenance" assets={assets} years={records.flatMap(record=>[record.dueDate,record.completedAtIso].filter(Boolean).map(date=>String(date).slice(0,4)))}
         scopes={[{label:'Upcoming maintenance',description:'Open and overdue work.',field:'status',value:'upcoming'},{label:'Completed maintenance',description:'Completed services, repairs and checks.',field:'status',value:'done'}]}
-        fields={[{key:'status',label:'Maintenance status',initial:'all',options:[{value:'all',label:'All maintenance'},{value:'upcoming',label:'Upcoming maintenance'},{value:'done',label:'Completed maintenance'}]}]}
+        fields={[{key:'status',label:'Maintenance status',initial:'all',options:[{value:'all',label:'All maintenance'},{value:'upcoming',label:'Upcoming maintenance'},{value:'done',label:'Completed maintenance'}]},
+          ...(!desktop.workspace && !businessRegister ? [{key:'costs',label:'Include linked costs',initial:'no',options:[{value:'no',label:'No'},{value:'yes',label:'Yes'}]}] : [])]}
         onClose={closeModal} onDownload={async selection => {
           const scope = selection.fields.status === 'upcoming' ? 'upcoming' : selection.fields.status === 'done' ? 'done' : selection.assetId !== 'all' ? 'asset' : 'total';
           const url = new URL(buildReportUrl(scope, selection.format === 'pdf' ? 'html' : 'xlsx', {...EMPTY_FILTERS, assetId:selection.assetId}, selection.assetId), window.location.origin);
           if (desktop.workspace) url.searchParams.set('desktopMembershipId',desktop.workspace.membershipId);
+          if(selection.fields.costs==='yes') url.searchParams.set('includeCosts','1');
           if(selection.year !== 'all') url.searchParams.set('year', selection.year);
           if(selection.year !== 'all' && selection.month !== 'all') url.searchParams.set('month', selection.month);
           if(selection.format === 'xlsx') await downloadCanonicalReportFile(url.toString());

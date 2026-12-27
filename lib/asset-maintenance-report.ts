@@ -330,7 +330,12 @@ function groupRecords(records: AssetMaintenanceRecord[]): MaintenanceGroup[] {
 }
 
 function recordTitle(record: AssetMaintenanceRecord): string {
-  return asText(record.title) || `${formatType(record.maintenanceType)} - ${record.assetTitle}`;
+  return asText(record.title) || `${reportType(record)} - ${record.assetTitle}`;
+}
+
+function reportType(record: AssetMaintenanceRecord) {
+  return record.problemRepair || /^repaired\b/i.test(record.completedNotes || '') || record.title==='Repair'
+    ? 'Repair' : formatType(record.maintenanceType);
 }
 
 function renderRecord(record: AssetMaintenanceRecord): string {
@@ -355,6 +360,7 @@ function renderRecord(record: AssetMaintenanceRecord): string {
         { label: 'Notes', value: record.notes || '-' },
       ];
 
+  if (record.reportLinkDetails) details.push({label:'Linked details',value:record.reportLinkDetails});
   return `<article class="maintenanceCard ${completed ? 'maintenanceCardDone' : ''}">
     <div class="maintenanceCardHead">
       <div>
@@ -362,7 +368,7 @@ function renderRecord(record: AssetMaintenanceRecord): string {
         <h3>${escapeHtml(recordTitle(record))}</h3>
         <p>${escapeHtml(record.assetTitle)}${record.assetMeta ? ` - ${escapeHtml(record.assetMeta)}` : ''}</p>
       </div>
-      <div class="maintenanceType"><span>Type</span><strong>${escapeHtml(formatType(record.maintenanceType))}</strong><small>${escapeHtml(record.calendarLimit ? 'Whichever comes first' : record.triggerType === 'date' ? 'Date based' : 'Usage based')}</small></div>
+      <div class="maintenanceType"><span>Type</span><strong>${escapeHtml(reportType(record))}</strong><small>${escapeHtml(record.calendarLimit ? 'Whichever comes first' : record.triggerType === 'date' ? 'Date based' : 'Usage based')}</small></div>
     </div>
     <div class="maintenanceDetails">${details
       .map((detail) => `<div class="maintenanceDetail"><span>${escapeHtml(detail.label)}</span><strong>${escapeHtml(detail.value || '-')}</strong></div>`)
@@ -491,8 +497,8 @@ function linkedCell(value: unknown, hyperlink: string, style: XlsxCellStyle = 't
 function recordRow(record: AssetMaintenanceRecord): XlsxCellValue[] {
   return [
     cell(record.assetTitle, 'text'),
-    cell(record.title || formatType(record.maintenanceType), 'text'),
-    cell(formatType(record.maintenanceType), 'text'),
+    cell(record.title || reportType(record), 'text'),
+    cell(reportType(record), 'text'),
     cell(formatStatus(record.computedStatus), record.status === 'done' ? 'statusGood' : record.computedStatus === 'overdue' ? 'statusBad' : record.computedStatus === 'due' || record.computedStatus === 'due_soon' ? 'statusWarn' : 'statusInfo'),
     cell(record.calendarLimit ? 'Whichever comes first' : record.triggerType === 'date' ? 'Specific Date' : 'Usage', 'text'),
     cell(formatDue(record), 'text'),
@@ -505,7 +511,7 @@ function recordRow(record: AssetMaintenanceRecord): XlsxCellValue[] {
     cell(reportExcelDate(parseReportTimestamp(record.completedAtIso)?.toISOString()), 'dateTime'),
     cell(formatUsage(record.completedUsage, record.usageMetric ?? record.assetUsageMetric), 'text'),
     cell(record.completedBy || '-', 'text'),
-    cell(record.completedNotes || '-', 'note'),
+    cell([record.completedNotes, record.reportLinkDetails].filter(Boolean).join('\n') || '-', 'note'),
     cell(maintenanceSourceLabel(record), 'text'),
     linkedCell(maintenanceLocation(record), maintenanceMapUrl(record)),
     cell(record.sourceLatitude, 'decimal'),

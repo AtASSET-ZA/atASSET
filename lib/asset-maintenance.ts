@@ -67,6 +67,9 @@ export function calendarLimitFor(value: unknown, date: unknown, repeat: boolean)
 }
 
 export type AssetMaintenanceRecord = {
+  reportLinkDetails?: string;
+  // Present only on the response that first saved the findings.
+  newFindings?: Array<{id:string; label:string}>;
   problemRepair?: boolean;
   scheduleReviews?: ScheduleReview[];
   calendarLimit?: CalendarLimit | null;
@@ -1754,10 +1757,11 @@ async function recordCheckupFindings(client:PoolClient, record:AssetMaintenanceR
         [id, record.userId]);
       if (!upload.rows.length) throw Error('This photo is unavailable. Please attach it again.');
     }
-    await client.query(`INSERT INTO public.asset_scan_events
+    const finding = await client.query(`INSERT INTO public.asset_scan_events
       (id, asset_id, actor_type, operator_name, note, photo_urls, created_at)
-      VALUES (gen_random_uuid(),$1::uuid,'owner_session',$2,$3,$4::jsonb,now())`,
+      VALUES (gen_random_uuid(),$1::uuid,'owner_session',$2,$3,$4::jsonb,now()) RETURNING id`,
       [record.assetId, record.completedBy, 'Notes/Problems: Checkup — ' + item.label + ' — ' + item.problem, JSON.stringify(photos)]);
+    (record.newFindings ??= []).push({id:finding.rows[0].id, label:item.label});
   }
 }
 
@@ -2789,7 +2793,7 @@ function alertPriority(alert: AssetMaintenanceAlert): number {
 }
 
 export function buildAlertBody(record: AssetMaintenanceRecord): string {
-  const typeLabel = record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
+  const typeLabel = record.problemRepair ? 'Repair' : record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
   const metric = record.usageMetric ?? record.assetUsageMetric;
 
   if (record.calendarLimit && record.dueDate) {

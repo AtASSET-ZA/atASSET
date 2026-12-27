@@ -26,7 +26,7 @@ async function handle(request: Request) {
     if (!isTrustedRequestOrigin(request.headers.get('origin'), url.origin)) return denied();
     const body = await request.json().catch(() => null);
     if (typeof body?.assetId !== 'string' || typeof body.clientId !== 'string') return denied();
-    const asset = await resolveMaintenanceChoice({ viewer: session.user, source, inventory }, body.assetId, body.clientId);
+    const asset = await resolveMaintenanceChoice({ viewer: session.user, source, inventory }, body.assetId, body.clientId, body.registerOnly===true);
     if (!asset) return denied();
     return NextResponse.json({ asset });
   } catch (error) {

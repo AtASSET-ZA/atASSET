@@ -33,7 +33,7 @@ export function maintenanceMailCard(input:{
  const line='#d4dedb';
  const done=stage==='completed',assigned=stage==='assigned',date=r.triggerType==='date'||(stage==='overdue' && lateDate)||!!r.dateLeads;
  const badge=date&&stage==='due'&&(!r.calendarLimit||r.daysUntilDue===0)?'Due today':defaultBadge;
- const work=r.maintenanceType==='checkup'?'checkup':'service';
+ const work=r.problemRepair?'repair':r.maintenanceType==='checkup'?'checkup':'service';
  const view=done||assigned||stage==='soon';
  const action=view?'View details':'Record '+work;
  const primary=input.url+(!done&&view?'?view=details':'');
@@ -45,7 +45,7 @@ export function maintenanceMailCard(input:{
  ];
  const pin=done?'':input.pinSlot;
  const notice=input.reminderOnly?'Reminder only. Contact the scheduler to arrange this work.':pin?'Share this PIN separately. It expires when the '+work+' is complete.':'Share only with the person doing the work. A PIN or login is required.';
- const heading=(work==='service'?'Service':'Checkup')+' '+(assigned?'assigned to you':stage==='soon'?'due soon':badge==='Due today'?'due today':stage);
+ const heading=(work==='repair'?'Repair':work==='service'?'Service':'Checkup')+' '+(assigned?'assigned to you':stage==='soon'?'due soon':badge==='Due today'?'due today':stage);
  const clean=(s:string)=>s.replace(/[\r\n]+/g,' ').trim();
  const subject=heading+' – '+clean(r.assetTitle);
  const unit=r.usageMetric??r.assetUsageMetric;
@@ -74,7 +74,7 @@ export function maintenanceMailCard(input:{
  const greeting=input.name?'Hi '+input.name.trim().split(/\s+/)[0]+',':'Hello,';
  const hidden=r.triggerType==='usage' && r.dueUsage==null;
  const fields=hidden&&!done?[[ 'Usage','Not shared' ],['Status',badge]]:done?[[r.completedUsage!=null?'Completed at':'Completed on',r.completedUsage!=null?reading(r.completedUsage):actual],input.next?['Next '+work,formatScheduleValue(input.next)]:r.completedUsage!=null?['Completed on',actual]:['Completed by',input.actor]]:
-   [assigned||date?[work==='checkup'?'Checkup interval':'Service interval',interval]:['Current usage',reading(current)],[r.calendarLimit?'Whichever comes first':date?'Due on':'Due at',due]];
+   [assigned||date?[work==='repair'?'Repair interval':work==='checkup'?'Checkup interval':'Service interval',interval]:['Current usage',reading(current)],[r.calendarLimit?'Whichever comes first':date?'Due on':'Due at',due]];
  const subtitle=[r.assetMeta,!done&&r.readingWarning].filter(Boolean).join(' · ');
  let photo='';
  if(input.photo?.trim()&&!input.preview){

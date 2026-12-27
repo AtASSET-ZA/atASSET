@@ -121,6 +121,7 @@ export type AssetMaintenanceRecord = {
   recurringIntervalUnit: AssetMaintenanceIntervalUnit | null;
   generatedFromMaintenanceId: string | null;
   sourceScanEventId: string | null;
+  capturedViaScan?: boolean;
   completedAtIso: string | null;
   completedUsage: number | null;
   completedNotes: string;
@@ -870,6 +871,8 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     recurringIntervalUnit: row.recurring_interval_unit ? normalizeIntervalUnit(row.recurring_interval_unit, triggerType === 'date' ? 'months' : usageMetric ?? 'hours') : null,
     generatedFromMaintenanceId: asText(row.generated_from_maintenance_id) || null,
     sourceScanEventId: asText(row.source_scan_event_id) || null,
+    // Desktop submissions also store their retry key in source_scan_event_id. Only a joined event proves a scan.
+    capturedViaScan: row.source_captured_at != null,
     completedAtIso: toNullableIsoString(row.source_captured_at) ?? toNullableIsoString(row.completed_at),
     completedUsage: asNumber(row.completed_usage),
     completedNotes: asLongText(row.completed_notes),
@@ -1455,6 +1458,7 @@ function completedScanHistoryRecord(
     recurringIntervalUnit: null,
     generatedFromMaintenanceId: null,
     sourceScanEventId: event.id,
+    capturedViaScan: true,
     completedAtIso: event.createdAtIso,
     completedUsage: event.usageReading,
     completedNotes: event.sourceNote || event.summary || event.note,

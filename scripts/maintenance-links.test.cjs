@@ -70,3 +70,11 @@ test('repair and cost links respect asset, owner, status and stale edits', async
   await db.exec('UPDATE asset_scan_events SET issue_noted_at=now()');
   await assert.rejects(reserveProblemRepair(db,'owner',asset,report),/no longer available/);
 });
+
+test('PDF and Excel source labels distinguish desktop retry keys from scan events', () => {
+  const {maintenanceSourceLabel} = load('asset-maintenance-report');
+  const desktop = {sourceScanEventId:randomUUID(),status:'done',capturedViaScan:false};
+  assert.equal(maintenanceSourceLabel(desktop), 'Maintenance');
+  assert.equal(maintenanceSourceLabel({...desktop,capturedViaScan:true}), 'QR Scanner');
+  assert.equal(maintenanceSourceLabel({...desktop,status:'upcoming'}), 'Scheduled Maintenance');
+});

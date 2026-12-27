@@ -154,8 +154,9 @@ async function main() {
       await page.click('[aria-labelledby="scan-editor-title"] [class*="editorHeader"] button');
 
       savedPart=null;await clickText('Parts');
-      await page.waitForSelector('[aria-label="Manage"]');
-      await page.click('[aria-label="Manage"]');
+      await page.waitForSelector('[aria-label="Back to maintenance"]');
+      await page.waitForFunction(()=>document.body.innerText.includes('No parts saved yet'));
+      await clickText('+ Add your first part');
       await page.waitForFunction(()=>document.body.innerText.includes('Add single part'));
       await page.click('[aria-label="Add single part"]');await clickText('Oil filter');
       await page.type('input[placeholder="e.g. RE504836"]','001-APP');
@@ -194,11 +195,12 @@ async function main() {
     await clickText('Checklists');await page.waitForSelector('[aria-labelledby="maintenance-checklists-title"]');
     await page.click('[aria-label="Close maintenance checklists"]');
     savedPart=null;await clickText('Parts');
-      await page.waitForSelector('[aria-label="Manage"]');
-      await page.click('[aria-label="Manage"]');
+      await page.waitForSelector('[aria-label="Back to maintenance"]');
+      await page.waitForFunction(()=>document.body.innerText.includes('No parts saved yet'));
+      await clickText('+ Add your first part');
       await page.waitForFunction(()=>document.body.innerText.includes('Add single part'));
       await page.keyboard.press('Escape');
-      await page.waitForSelector('[aria-label="Manage"]');
+      await page.waitForFunction(()=>document.body.innerText.includes('No parts saved yet'));
       await page.keyboard.press('Escape');
     await clickText('Add maintenance');
     await page.waitForFunction(()=>document.body.textContent.includes('Select maintenance type'));

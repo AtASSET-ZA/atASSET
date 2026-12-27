@@ -477,6 +477,15 @@
     box-shadow 160ms ease;
 }
 
+.storageCard[data-stacked-actions] {
+  grid-template-columns: minmax(0, 1fr) clamp(14rem, 22%, 19rem);
+}
+
+.storageCard[data-stacked-actions] .unitActions {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+}
+
 .storageCard:hover {
   transform: translateY(-1px);
   border-color: rgba(151, 205, 181, 0.9);
@@ -8980,6 +8989,7 @@
 
 .tankMenu button[data-tone="red"] { --choice-accent: #b72332; }
 :global(html[data-app-theme="dark"]) .tankMenu button[data-tone="red"] { --choice-accent: #ff9da6; }
+.tankMenu, .tankEditor, .exclusionsModal, .missingEntryModal { position: relative; }
 .tankMenu h2:focus { outline: none; }
 
 .pageTitleBlock .tankHistoryTitle {

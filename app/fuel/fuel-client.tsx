@@ -1,4 +1,5 @@
 'use client';
+import { StepFeedback, useAssetFlowTransition } from '../../components/asset-register/useAssetFlowTransition';
 import { fuelPriceWarning } from '../../lib/fuel-price';
 import { FuelAssetInsights, StorageFillReview, type CorrectionField } from './FuelAssetInsights';
 import { fuelNext, useFuelGuidance, type FuelErrors, type FuelGuide } from '../../components/FuelGuidance';
@@ -912,6 +913,7 @@ function TankPicker({ tanks, downloading, choose, close, lastTank }: {
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [query, setQuery] = useState('');
+  const flow = useAssetFlowTransition(250);
   const [specific, setSpecific] = useState(false);
   const scope = downloading && !specific;
   const search = useRef<HTMLInputElement>(null);
@@ -935,7 +937,7 @@ function TankPicker({ tanks, downloading, choose, close, lastTank }: {
     {!scope && <div className={registerPicker.backdrop} onClick={close}/>}
     <div className={scope ? `${reportFlow.surface} ${downloadStyles.dialog}`
       : [registerStyles.modalCard, registerStyles.changeRegisterModal, registerStyles.assetEntryModal, accountStyles.modalTheme, registerPicker.addRegisterBody].join(' ')}
-      data-download-dialog={scope || undefined} data-scope-kind={scope ? 'fuelStorage' : undefined}
+      style={{position: 'relative'}} data-download-dialog={scope || undefined} data-scope-kind={scope ? 'fuelStorage' : undefined}
       role="dialog" aria-modal="true" aria-labelledby="tank-picker-title" aria-describedby="tank-picker-question"
       onKeyDown={event => {
         if (event.key === 'Escape') { event.stopPropagation(); close(); }
@@ -948,6 +950,7 @@ function TankPicker({ tanks, downloading, choose, close, lastTank }: {
           event.preventDefault(); controls[0].focus();
         }
       }}>
+      {flow.feedback}
       <header data-download-header={scope || undefined} className={scope ? undefined : registerStyles.modalHeader+' '+registerStyles.changeRegisterModalHeader}>
         <div className={scope ? undefined : registerStyles.modalHeaderText}>
           <Title id="tank-picker-title" ref={heading} tabIndex={-1}>{scope ? 'Download Fuel Storage Report' : 'Choose Storage Tank'}</Title>
@@ -963,7 +966,7 @@ function TankPicker({ tanks, downloading, choose, close, lastTank }: {
               icon={<IconBase><rect x="8" y="8" width="13" height="14" rx="1.5"/><path d="M16 8V2H3v14h5M12 12h5m-5 3h5m-5 3h5"/></IconBase>}
               onClick={() => choose(null)}/>
             <ScopeChoice colour="blue" icon={<StorageViewIcon/>} label="Specific storage unit"
-              description="Choose one tank for your report." onClick={() => setSpecific(true)}/>
+              description="Choose one tank for your report." onClick={() => flow.start(heading.current, 'Specific storage unit', () => setSpecific(true))}/>
           </WholeRowGrid>
         </div>
         <footer data-download-footer="true"><button type="button" onClick={close}>Cancel</button></footer>
@@ -979,7 +982,7 @@ function TankPicker({ tanks, downloading, choose, close, lastTank }: {
           {visible.map(tank => <RegisterPickerRow key={tank.id} disabled={false} selected={lastTank===tank.id}
             option={{value:tank.id, label:tank.name, icon:'tank', detailLabel:'Available', detailValue:formatLitres(tank.currentLitres),
               description:[formatFuelType(tank.fuelType), tank.locationLabel].filter(Boolean).join(' · ')}}
-            onSelect={() => choose(tank)}/>)}
+            onSelect={() => downloading ? choose(tank) : flow.start(search.current, tank.name, () => choose(tank))}/>)}
           {!visible.length && <p role="status" className={registerStyles.changeRegisterEmptyState}>No matching storage tanks.</p>}
         </div>
         {downloading && <footer className={registerPicker.footer}>
@@ -1933,7 +1936,8 @@ function AssetFuelChooser({ quickLaunchAsset, onTank, storages, pastFuel, choosi
     <div className={`${choiceStyles.page} ${choiceStyles.modalBackdrop} ${choiceStyles.maintenanceChoiceBackdrop}`}
       data-fuel-recording data-website-overlay style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="asset-add-fuel-title"
       ref={node => { dialog.current = node; }} tabIndex={-1}>
-      <section className={`${choiceStyles.formModal} ${choiceStyles.maintenanceStepModal} ${choiceStyles.schedulingDialog}`}>
+      <section style={{position:"relative"}} className={`${choiceStyles.formModal} ${choiceStyles.maintenanceStepModal} ${choiceStyles.schedulingDialog}`}>
+        {choosingStorage && <StepFeedback label="Choose fuel storage" />}
         <header className={choiceStyles.modalHeader}>
           <div>
             <h2 id="asset-add-fuel-title" className={styles.fuelChoiceHeading} ref={heading} tabIndex={-1}>{choosingStorage ? 'Choose fuel storage' : pastFuel ? 'Add old fuel record' : 'Add fuel'}</h2>
@@ -4693,7 +4697,7 @@ export default function FuelClient({
                 const hasStorageWarning = storageIsLow || Boolean(dipstickNoteText) || balanceNeedsChecking;
 
                 return (
-                  <article key={storage.id} className={`${styles.storageCard} ${hasStorageWarning ? styles.storageCardLow : ''}`}>
+                  <article key={storage.id} data-stacked-actions={canViewHistory || undefined} className={`${styles.storageCard} ${hasStorageWarning ? styles.storageCardLow : ''}`}>
                     <div className={styles.storageInfo}>
                       <div className={styles.storageHeadingRow}>
                         <div className={styles.storageTitleBlock}>
@@ -4918,6 +4922,8 @@ export default function FuelClient({
       {modalMode === 'exclusions' ? (
         <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay role="dialog" aria-modal="true" aria-label="Excluded Assets">
           <div className={`${styles.assetModal} ${styles.exclusionsModal} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${!isExclusionEditorOpen ? pickerStyles.modal : ''}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
+            <StepFeedback key={isExclusionEditorOpen ? 'confirm' : exclusionGroup ?? 'groups'}
+              label={isExclusionEditorOpen ? 'Confirm changes' : exclusionGroup === 'included' ? 'Included assets' : 'Excluded assets'} />
             <div className={styles.modalHeader} data-asset-choice-header="true">
               <div>
                 <h2>
@@ -5536,6 +5542,9 @@ export default function FuelClient({
       {modalMode === 'create-storage' || modalMode === 'edit-storage' ? (
         <div className={`${styles.modalOverlay} ${styles.accountFuelBackdrop} ${styles.storageEditorBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-labelledby="storage-editor-title" aria-describedby="storage-editor-description">
           <form className={`${styles.modalCard} ${styles.accountFuelModal} ${styles.storageEditor} ${styles.tankEditor} ${accountStyles.modalTheme}`} noValidate onSubmit={handleStorageSubmit}>
+            <StepFeedback key={adjustingStock ? adjustment.stage ?? 'reading' : tankSecondStep ? 'level' : 'details'}
+              label={adjustingStock ? ({reading:'Adjust Stock', reason:'Adjustment reason', person:'Operator', review:'Adjustment summary'}[adjustment.stage ?? 'reading'])
+                : tankSecondStep ? 'Tank balance' : 'Tank Details'} />
             <div className={styles.modalHeader}>
               <div>
                 <h2 id="storage-editor-title">{adjustingStock ? (adjustment.stage === 'review' ? 'Adjustment summary' : 'Adjust stock') : modalMode === 'create-storage' ? 'Add storage tank' : selectedStorage?.name ?? 'Manage Fuel Storage'}</h2>

@@ -1,4 +1,5 @@
 'use client';
+import { StepFeedback } from './asset-register/useAssetFlowTransition';
 import FuelReportOptions from './FuelReportOptions';
 import ExportFormatCards from './ExportFormatCards';
 import ScopeChoice from './ScopeChoice';
@@ -179,7 +180,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
       back={() => { setReturning(false); back(); }} close={onClose} exit={onExit} next={() => setStep('format')} />;
   }
   return <div className={`${styles.overlay} ${report.backdrop}`} data-website-overlay onClick={event => { if (event.target === event.currentTarget) back(); }}>
-    <div ref={dialog} className={`${styles.surface} ${step === 'asset' ? picker.modal : report.dialog} ${step === 'costs' ? costStep?.className : ''}`} data-maintenance-timeline={maintenanceTimeline || undefined} data-scope-kind={step === 'scope' ? scopeKind : undefined} data-cost-picker={step === 'costs' || undefined} data-compact-download={compactTimeline && step === 'timeline' ? "true" : undefined} data-download-dialog={step !== 'asset' ? 'true' : undefined} data-asset-choice-modal={step === 'asset' ? 'true' : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
+    <div ref={dialog} style={scopeKind === 'fuelStorage' ? {position:'relative'} : undefined} className={`${styles.surface} ${step === 'asset' ? picker.modal : report.dialog} ${step === 'costs' ? costStep?.className : ''}`} data-maintenance-timeline={maintenanceTimeline || undefined} data-scope-kind={step === 'scope' ? scopeKind : undefined} data-cost-picker={step === 'costs' || undefined} data-compact-download={compactTimeline && step === 'timeline' ? "true" : undefined} data-download-dialog={step !== 'asset' ? 'true' : undefined} data-asset-choice-modal={step === 'asset' ? 'true' : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); if (!busy) back(); }
       if (event.key !== 'Tab') return;
       const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]') || []).filter(item => item.getClientRects().length);
@@ -187,6 +188,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
       if (event.shiftKey && (document.activeElement === first || document.activeElement === heading.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
+      {scopeKind === 'fuelStorage' && <StepFeedback key={step} label={step === 'asset' ? 'Choose an asset' : step === 'format' ? formatHeading : title} />}
       <header data-download-header="true" data-asset-choice-header={step === 'asset' ? 'true' : undefined}><div><h2 id={titleId} ref={heading} tabIndex={-1}>{step === 'scope' ? title : step === 'asset' ? `Choose asset for ${title.replace(/ reports$/i, '').toLowerCase()}` : maintenanceTimeline ? 'Maintenance report' : step === 'timeline' ? budgetPeriods ? 'Budget report options' : 'Choose report timeline' : step === 'format' ? formatHeading : selectedAsset?.title || title}</h2><p>{step === 'results' ? 'Which costs should the report include?' : step === 'scope' ? copy.question : step === 'asset' ? 'Choose a saved asset.' : step === 'format' ? formatDescription : maintenanceTimeline ? maintenanceContext : `${selectedAsset?.title || allLabel} · ${periodLabel}`}</p></div><button type="button" disabled={busy} onClick={onExit ?? (costStep || step === 'format' ? onClose : back)} aria-label="Close download" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
       <div className={step === 'asset' ? picker.contents : styles.body} data-download-body={step !== 'asset' ? 'true' : undefined}>
         {step === 'results' && currentResults ? <WholeRowGrid data-download-grid="true">

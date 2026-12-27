@@ -410,13 +410,14 @@ function editBalance(row: FuelIssue, litres: number | null, treatment: TankBalan
   return Math.round((row.current + original - revised) * 1000) / 1000;
 }
 
-export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initialAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
+export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initialAssetId, historicalAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
   storage: MissingFuelStorage;
   fuelTypeLabel: string;
   edit?: FuelIssue;
   assetEntryUrl?: string;
   autoReturn?: boolean;
   initialAssetId?: string;
+  historicalAssetId?: string;
   workChoices?: import('../../lib/fuel-work-choice-options').FuelWorkChoice[];
   scanHeaders?: Record<string, string>;
   pinEndpoint?: string;
@@ -431,8 +432,10 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
   onReconcile?: () => void;
 }) {
   const eligibleAssets = useMemo(
-    () => edit ? assets.filter(asset => asset.id === edit.assetId) : assets.filter((asset) => asset.canReceiveFuel && (asset.isActive !== false || asset.disposed) && !asset.workUseExcluded),
-    [assets, edit],
+    () => edit ? assets.filter(asset => asset.id === edit.assetId) : assets.filter((asset) =>
+      asset.canReceiveFuel && !asset.workUseExcluded &&
+      (asset.disposed ? asset.id === historicalAssetId : asset.isActive !== false)),
+    [assets, edit, historicalAssetId],
   );
   const initialAsset = eligibleAssets.find(item => item.id === (edit?.assetId ?? initialAssetId));
   const [step, setStep] = useState<MissingEntryStep>(initialAsset ? 'details' : 'asset');
@@ -634,7 +637,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
         ...(assetEntryUrl ? { storageId: storage.id } : {}),
         confirmDuplicate: duplicateKey === fillKey,
         assetId: selectedAsset.id,
-        historicalDisposalEntry: selectedAsset.disposed === true,
+        historicalDisposalEntry: selectedAsset.disposed === true && selectedAsset.id === historicalAssetId,
         issueDate: draft.issueDate,
         issueTime: null, issueTimeRecorded: false,
         usageMetric: draft.usageMetric,

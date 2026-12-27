@@ -23,6 +23,16 @@ test('cost picker eligibility follows exact active write grants without removing
  assert.deepEqual(assets.filter(a=>a.canAddCosts).map(a=>a.id),[ids[0]],'read-only, revoked and other-dealer grants cannot enter the cost flow');
  assert.equal((await module.exports.getDealerCostAssetAccess('dealer',ids[0])).owner_user_id,'owner');
  for(const id of ids.slice(1))assert.equal(await module.exports.getDealerCostAssetAccess('dealer',id),null);
+ await db.exec("ALTER TABLE asset_register_items ADD COLUMN lifecycle_state text DEFAULT 'active'");
+ for (const state of ['disposed','transfer_pending']) {
+   await db.query('UPDATE asset_register_items SET lifecycle_state=$1 WHERE id=$2',[state,ids[0]]);
+   const history=await module.exports.listDealerCostAssets('dealer');
+   assert.equal(history.length,4);
+   assert.equal(history.some(asset=>asset.canAddCosts),false);
+   assert.equal(await module.exports.getDealerCostAssetAccess('dealer',ids[0]),null);
+ }
+ await db.exec("UPDATE asset_register_items SET lifecycle_state='active'");
+ assert.equal((await module.exports.listDealerCostAssets('dealer')).filter(a=>a.canAddCosts).length,1);
  await db.exec("UPDATE dealer_maintenance_access SET can_add_costs=false WHERE id='0'");
  assert.equal((await module.exports.listDealerCostAssets('dealer')).filter(a=>a.canAddCosts).length,0);
  } finally {await db.close();}

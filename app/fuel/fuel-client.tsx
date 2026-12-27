@@ -1829,7 +1829,7 @@ function fuelSlipAssetDetail(asset: FuelLedgerAsset): string {
 }
 
 function isIncludedFuelEntryAsset(asset: FuelLedgerAsset): boolean {
-  return asset.canReceiveFuel && asset.isActive !== false && !asset.workUseExcluded;
+  return !asset.disposed && asset.canReceiveFuel && asset.isActive !== false && !asset.workUseExcluded;
 }
 
 function matchesFuelSlipAsset(asset: FuelLedgerAsset, searchTerm: string): boolean {
@@ -2244,15 +2244,15 @@ export default function FuelClient({
     [assets, assetScan, initialAssetId],
   );
 
+  const pastFuel = Boolean(quickLaunchAssetId && quickLaunchAssetId === initialAssetId && initialReturnTo?.startsWith('/disposed-assets'));
   const historicalEntryAssets = useMemo(() => {
-    if (assetScan || scan || desktop.workspace) return includedFuelAssets;
-    return assets.filter(asset => isIncludedFuelEntryAsset(asset) ||
-      (asset.disposed && asset.canReceiveFuel && !asset.workUseExcluded));
-  }, [assetScan,scan,desktop.workspace,assets,includedFuelAssets]);
+    if (!pastFuel || assetScan || scan || desktop.workspace) return includedFuelAssets;
+    return assets.filter(asset => asset.id === initialAssetId && asset.disposed && asset.canReceiveFuel && !asset.workUseExcluded);
+  }, [pastFuel,initialAssetId,assetScan,scan,desktop.workspace,assets,includedFuelAssets]);
 
   const selectedExclusionAssets = useMemo(() => {
     const selectedIds = new Set(selectedExclusionAssetIds);
-    return assets.filter((asset) => selectedIds.has(asset.id));
+    return assets.filter((asset) => !asset.disposed && selectedIds.has(asset.id));
   }, [assets, selectedExclusionAssetIds]);
   const selectedExclusionAssetIdSet = useMemo(
     () => new Set(selectedExclusionAssetIds),
@@ -2263,14 +2263,13 @@ export default function FuelClient({
     reason: exclusionSelectionAction === 'exclude' && exclusionReason.trim().length < 2
       ? 'Enter a short reason for excluding the selected assets.' : undefined,
   });
-  const pastFuel = Boolean(quickLaunchAssetId && quickLaunchAssetId === initialAssetId && initialReturnTo?.startsWith('/disposed-assets'));
   const quickLaunchAsset = useMemo(
     () => quickLaunchAssetId ? assets.find((asset) => asset.id === quickLaunchAssetId) ?? null : null,
     [assets, quickLaunchAssetId],
   );
   const filteredExclusionAssets = useMemo(() => {
     const term = exclusionSearch.trim().toLowerCase();
-    return assets.filter((asset) => exclusionGroup !== null
+    return assets.filter((asset) => !asset.disposed && exclusionGroup !== null
       && Boolean(asset.workUseExcluded) === (exclusionGroup === 'excluded')
       && (!term || matchesFuelSlipAsset(asset, term)));
   }, [assets, exclusionSearch, exclusionGroup]);
@@ -4919,6 +4918,7 @@ export default function FuelClient({
           storage={selectedStorage}
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           initialAssetId={assetScan || pastFuel ? initialAssetId : scan?.assetId}
+          historicalAssetId={pastFuel ? initialAssetId : undefined}
           scanHeaders={scanHeaders}
           pinEndpoint={scan?.pinEndpoint}
           assetEntryUrl={entryUrl}
@@ -4982,13 +4982,13 @@ export default function FuelClient({
                   <span className={`${styles.exclusionChoiceIcon} ${tone.icon}`} aria-hidden="true"><IconBase><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></IconBase></span>
                   <strong>Included</strong>
                   <small>Assets counting towards work use.</small>
-                  <span className={styles.exclusionChoiceCount}>{assets.filter((asset) => !asset.workUseExcluded).length} assets</span>
+                  <span className={styles.exclusionChoiceCount}>{assets.filter((asset) => !asset.disposed && !asset.workUseExcluded).length} assets</span>
                 </button>
                 <button type="button" className={`${styles.exclusionChoiceCard} ${tone.card}`} data-tone="red" onClick={() => chooseExclusionGroup('excluded')}>
                   <span className={`${styles.exclusionChoiceIcon} ${tone.icon}`} aria-hidden="true"><ExclusionIcon /></span>
                   <strong>Excluded</strong>
                   <small>Assets outside work-use totals.</small>
-                  <span className={styles.exclusionChoiceCount}>{assets.filter((asset) => asset.workUseExcluded).length} assets</span>
+                  <span className={styles.exclusionChoiceCount}>{assets.filter((asset) => !asset.disposed && asset.workUseExcluded).length} assets</span>
                 </button>
               </div>
             ) : isExclusionEditorOpen ? (

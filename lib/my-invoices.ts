@@ -7,7 +7,7 @@ import type { WorkspaceWriteGuard } from './team-write-guard';
 import {installAssetHistoryTriggers} from './asset-history-schema';
 import type { PoolClient } from 'pg';
 import { getDb } from './db';
-import { getAssetRegisterItemsByRefs, requestedDisposedAsset, getAssetRegisterItemById, listAssetRegisterItems, type AssetRegisterItem } from './asset-register-db';
+import { requestedDisposedAsset, getAssetRegisterItemById, listAssetRegisterItems, type AssetRegisterItem } from './asset-register-db';
 import { listAssetRegisters } from './asset-registers';
 import { buildAssetRegisterUploadUrl, normalizeUploadId, resolveAssetRegisterUploadBytes } from './asset-register-uploads';
 
@@ -920,7 +920,7 @@ export async function ensureMyInvoiceTables(): Promise<void> {
   return myInvoiceTablesPromise;
 }
 
-export async function listMyInvoiceAssets(userId: string, requestedId?: string | null, includeDisposed = false): Promise<MyInvoiceAssetOption[]> {
+export async function listMyInvoiceAssets(userId: string, requestedId?: string | null): Promise<MyInvoiceAssetOption[]> {
   try {
     const registers = await listAssetRegisters(userId);
     const assetGroups = await Promise.all(
@@ -942,15 +942,7 @@ export async function listMyInvoiceAssets(userId: string, requestedId?: string |
       }
     }
 
-    if (includeDisposed) {
-      const disposedRefs = await getDb().query<{id:string}>(`select id from public.asset_register_items a
-        where user_id=$1 and to_jsonb(a)->>'lifecycle_state' in ('disposed','transfer_pending')`, [userId]);
-      const records = await getAssetRegisterItemsByRefs(disposedRefs.rows.map(({id}) => ({userId,assetId:id})), 'disposed');
-      for (const item of records) {
-        const option = mapMyInvoiceAssetOption(item);
-        assetOptionsById.set(item.id,{...option,title:option.title+' (disposed)'});
-      }
-    } else if (requestedId && !assetOptionsById.has(requestedId)) {
+    if (requestedId && !assetOptionsById.has(requestedId)) {
       const disposed = await requestedDisposedAsset(userId,requestedId);
       if (disposed) assetOptionsById.set(disposed.id,{...mapMyInvoiceAssetOption(disposed),title:disposed.title+' (disposed)'});
     }
@@ -1195,9 +1187,9 @@ export function calculateMyInvoiceSummary(invoices: MyInvoiceRecord[]): MyInvoic
   };
 }
 
-export async function listMyInvoicesData(userId: string, filters: MyInvoiceListFilters = {}, includeDisposed = false): Promise<MyInvoiceListResult> {
+export async function listMyInvoicesData(userId: string, filters: MyInvoiceListFilters = {}, disposedAssetId?: string | null): Promise<MyInvoiceListResult> {
   const [assets, invoices] = await Promise.all([
-    listMyInvoiceAssets(userId,filters.assetId,includeDisposed),
+    listMyInvoiceAssets(userId,disposedAssetId),
     listMyInvoices(userId, filters),
   ]);
 

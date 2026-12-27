@@ -118,7 +118,7 @@ async function listDealerCostAssetRefs(
             and cost_access.asset_register_item_id = shared.asset_register_item_id
             and cost_access.is_active = true
             and cost_access.can_add_costs = true
-        ) as can_add_costs
+        ) and coalesce(to_jsonb(asset)->>'lifecycle_state', 'active') = 'active' as can_add_costs
       from shared_assets shared
       inner join public.asset_register_items asset
         on asset.id = shared.asset_register_item_id
@@ -174,7 +174,7 @@ export async function getDealerCostAssetAccess(
 ): Promise<DealerCostAssetRef | null> {
   const refs = await listDealerCostAssetRefs(dealerUserId, assetId);
   const ref = refs[0];
-  if (!ref) return null;
+  if (!ref?.can_add_costs) return null;
   const grant = await getDb().query(`SELECT id FROM dealer_maintenance_access WHERE owner_user_id=$1 AND dealer_user_id=$2 AND asset_register_item_id=$3::uuid AND is_active=true AND can_add_costs=true`,[ref.owner_user_id,dealerUserId,assetId]);
   return grant.rows.length ? ref : null;
 }
@@ -253,7 +253,7 @@ export async function createDealerCost(
     {...actorContext(actor),ownerApproved:true},
     {
       before:async client=>{
-        const grant=await client.query(`SELECT a.id FROM dealer_maintenance_access a JOIN asset_register_items asset ON asset.id=a.asset_register_item_id AND asset.user_id=a.owner_user_id WHERE a.owner_user_id=$1 AND a.dealer_user_id=$2 AND a.asset_register_item_id=$3::uuid AND a.is_active=true AND a.can_add_costs=true FOR SHARE OF a,asset`,[access.owner_user_id,actor.dealerUserId,assetId]);
+        const grant=await client.query(`SELECT a.id FROM dealer_maintenance_access a JOIN asset_register_items asset ON asset.id=a.asset_register_item_id AND asset.user_id=a.owner_user_id WHERE a.owner_user_id=$1 AND a.dealer_user_id=$2 AND a.asset_register_item_id=$3::uuid AND a.is_active=true AND coalesce(to_jsonb(asset)->>'lifecycle_state','active')='active' AND a.can_add_costs=true FOR SHARE OF a,asset`,[access.owner_user_id,actor.dealerUserId,assetId]);
         if(!grant.rows.length)throw new Error('DEALER_COST_ASSET_FORBIDDEN');
       },
       after:async (client,invoiceId)=>{await recordSharingUsage({accountId:actor.dealerUserId,actorId:actor.dealerUserId,assetId,metric:'contribution',eventKey:`cost:${invoiceId}`},client);},

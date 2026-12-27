@@ -14,7 +14,7 @@ export class DisposalAttachmentError extends Error {}
 type Attachment = {file: File; fields: CreateAccountDocumentFields};
 type CreateAccountDocumentFields = Pick<CreateAccountDocumentInput, 'title' | 'documentType' | 'notes' | 'expiryDate'>;
 type Submission = {body: Record<string, unknown>; attachments?: Attachment[]; requestId?: string};
-type SaveResult = {ok: true; mode?: 'disposed' | 'deleted' | 'transfer_pending'; transfer?: AssetTransferReceipt; token?: string};
+type SaveResult = {ok: true; eventId?: string; mode?: 'disposed' | 'deleted' | 'transfer_pending'; transfer?: AssetTransferReceipt; token?: string};
 export type SaveDisposalDocuments = (client: PoolClient, eventId: string, assetId: string, result: SaveResult, claimed?: boolean) => Promise<void>;
 
 export async function readDisposalSubmission(request: Request): Promise<Submission> {

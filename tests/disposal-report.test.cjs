@@ -114,13 +114,14 @@ test('saved disposal history stays private, while late historical expenses updat
     assert.deepEqual(history.uploadIds,['photo','manual']);
     assert.deepEqual(history.vault.map(d=>d.title),['Receipt']);
     await pg.query("INSERT INTO asset_lifecycle_events VALUES($1,'owner',$2,'disposed',$3,80000,'2026-02-28','2026-02-28')",
-      [event,id,{history,value:150000,replacementPriceExVat:250000,meter:{metric:'km',value:1100}}]);
+      [event,id,{history,value:150000,idealValueExVat:100000,replacementPriceExVat:250000,meter:{metric:'km',value:1100}}]);
     await pg.exec(`DELETE FROM asset_paperwork_revisions;
       UPDATE asset_maintenance_records SET user_id='buyer';
       INSERT INTO asset_invoices(user_id,asset_register_item_id,invoice_date,cost_category,subtotal_ex_vat) VALUES
         ('owner','${id}','2026-02-14','service',550),('buyer','${id}','2026-02-15','fuel',1000),('owner','${id}','2026-03-01','service',700);`);
     const [row]=await lifetimeData('owner',[event]);
     assert.equal(row.facts.value,150000);
+    assert.equal(row.facts.idealValueExVat,100000);
     assert.equal(row.facts.replacement,250000);
     assert.equal(row.facts.insurer,'Policy A');
     assert.equal(row.facts.condition,'Good');
@@ -131,4 +132,25 @@ test('saved disposal history stays private, while late historical expenses updat
     assert.equal(lifetimeTotals({amount:80000},row).rate,20.55);
     assert.deepEqual(await lifetimeData('buyer',[event]),[]);
   }finally{await pg.close();}
+});
+
+test('sale performance compares cents to the frozen atASSET value only', async()=>{
+  const {disposalPerformance}=load('lib/disposal-report.ts');
+  const data={eventId:sale.eventId, facts:{idealValueExVat:500000,value:400000}, costs:{},undated:0};
+  const row={...sale,amount:475000,idealValueExVat:600000};
+  assert.deepEqual(disposalPerformance(row,data),{value:500000,price:475000,difference:-25000,percent:-5});
+  for(const [amount,percent] of [[0,-100],[500000,0],[525000,5]]){
+    assert.equal(disposalPerformance({...row,amount},data).percent,percent);
+  }
+  assert.equal(disposalPerformance({...row,amount:200.11},{facts:{idealValueExVat:200.10}}).difference,.01);
+  for(const idealValueExVat of [undefined,null,0,-1,NaN]){
+    assert.equal(disposalPerformance(row,{facts:{value:400000,idealValueExVat}}),null);
+  }
+  for(const patch of [{amount:null},{reason:'stolen'},{reason:'traded_in'},{groupDetails:{counted:false}}]){
+    assert.equal(disposalPerformance({...row,...patch},data),null);
+  }
+  const book=disposalWorkbook([row],[data]);
+  const saved=new (require('exceljs').Workbook)();
+  await saved.xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(saved.worksheets[0].getRow(2).values.slice(-3),[500000,-25000,-5]);
 });

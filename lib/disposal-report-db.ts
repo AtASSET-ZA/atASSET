@@ -22,6 +22,7 @@ export async function lifetimeData(owner:string, ids:string[]) {
   const result = await getDb().query<LifetimeData>(`
     SELECT e.id AS "eventId",
       jsonb_strip_nulls(jsonb_build_object(
+        'idealValueExVat',s->'idealValueExVat',
         'value',s->'value','replacement',s->'replacementPriceExVat','meter',s->'meter','financed',s->'isFinanced',
         'condition',h->'condition','insured',h->'insured','insuredValue',h->'insuredValue','insurer',h->'insurer',
         'outstanding',h->'outstanding','balanceDate',h->'balanceDate','recordedFor',h->'recordedFor',

@@ -36257,6 +36257,8 @@ button.documentOpenLink {
 }
 
 .assetTransferReceiptBody {
+  min-height: 0;
+  overflow-y: auto;
   display: grid !important;
   gap: 0.9rem !important;
   padding: 1.1rem 1.35rem 1.3rem !important;

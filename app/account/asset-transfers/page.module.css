@@ -1084,3 +1084,19 @@
   :global(:where(html:not(:has([data-website-canvas])))) .transferLauncher .transferGrid {grid-template-columns:1fr}
   :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button {min-height:6rem}
 }
+
+.transferFacts { margin:0 0 1rem; font-variant-numeric:tabular-nums; }
+.transferFacts div {
+  display:grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap:.75rem;
+  padding:.9rem 0;
+  border-bottom:1px solid var(--app-line,#d5e1de);
+}
+.transferFacts dt { font-weight:650; color:var(--app-muted,#49625c); }
+.transferFacts dd { font-weight:800; margin:0; }
+.transferFacts [data-pending]::before {
+  content:''; display:inline-block; background:var(--app-warning,#a56100);
+  width:.65rem; height:.65rem; border-radius:50%; margin-right:.5rem;
+}
+.transferFacts [data-pending="true"]::before { background:var(--app-success,#17804a); }

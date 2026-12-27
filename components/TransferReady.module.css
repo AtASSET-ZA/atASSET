@@ -1,0 +1,27 @@
+.dialog.dialog {
+  width:min(52rem, var(--website-dialog-reference-width, calc(100vw - 2.5rem)));
+  color:var(--app-text,#12352d);
+  container-type:inline-size;
+}
+.details { margin:0; display:grid; gap:1rem; }
+.details div { display:grid; grid-template-columns: 11rem minmax(0,1fr); gap:.5rem; }
+.details dt { font-weight:750; }
+.details dd { margin:0; font-weight:650; user-select:all; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.details div:last-child dd { font-weight:800; }
+.expiry { margin:1rem 0 0; color:var(--app-muted,#426157); font-weight:650; }
+.actions { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.actions a, .actions button {
+  background:transparent; border:0; padding:0; font:inherit; font-weight:750; color:var(--app-text,#124a39);
+  text-decoration:none; cursor:pointer; min-height:3.2rem; display:flex; align-items:center; justify-content:center;
+}
+.actions .copy { background:#11573f; color:white; border-radius:.95rem; padding:.75rem 1rem; gap:.6rem; width:52%; }
+.actions svg { width:1.25rem; height:1.25rem; flex:none; }
+.actions .copy:hover { background:#0c4834; }
+.actions > :first-child:hover { text-decoration:underline; }
+.manual { display:block; width:100%; min-height:8rem; font:inherit; color:inherit; background:var(--app-surface,#fff); }
+@container (max-width: 39rem) {
+  .details div { grid-template-columns:1fr; gap:.25rem; }
+  .details dd { font-size:clamp(.76rem,3.4cqw,1rem); }
+  .actions { flex-direction:column-reverse; gap:.25rem; }
+  .actions .copy { width:100%; }
+}

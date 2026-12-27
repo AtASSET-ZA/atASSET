@@ -1144,3 +1144,32 @@ test('Fuel slip details keep nine fields and show the recorded meter units', () 
   assert.equal(reading({}).value, 'Not recorded');
   assert.equal(reading({ usageNotApplicable: true, hourMeterReading: 1 }).value, 'N/A');
 });
+
+test('Storage history matches the slip summary and groups readings without losing tank information', () => {
+  const history = read('app/fuel/StorageMovements.tsx');
+  assert.match(history, /styles.slipLedgerFuel.*styles.slipPurchaseSummary/);
+  const source = sliceBetween(history, 'const names =', 'const today =')
+    + sliceBetween(history,'function reference(', 'function entrySource(')
+    + sliceBetween(history,'function MovementDetails(', 'function DeleteMovement(');
+  const context = {React, styles:{}, detailLayout:{detailGroup:'group'}, FuelSlipDetailIcon:()=>null, StorageFieldIcon:()=>null};
+  vm.runInNewContext(ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React}}).outputText,context);
+  const render = item => renderToStaticMarkup(React.createElement(context.MovementDetails, {
+    asset:'Tractor', item:{id:'b5804772',eventType:'asset_issue',...item},
+  }));
+  const hours = render({assetUsageMetric:'hours',assetUsageReading:8600,assetFuelPercentBefore:0,assetFuelPercentAfter:100,
+    operatorName:'Operator A',activityText:'Plough',workAreaText:'Main yard',tankBalanceTreatment:'already_reflected'});
+  const groups = hours.split('class="group"').slice(1);
+  assert.deepEqual(groups.map(group=>group.match(/<small>/g).length),[3,3,3]);
+  assert.match(groups[0], /Tractor.*Hours.*8\s600 hours.*0% → 100%/);
+  assert.match(groups[1], /Operator A.*Plough.*Main yard/);
+  assert.match(groups[2], /Already deducted.*B5804772.*Recorded/);
+  assert.match(render({assetUsageMetric:'km',assetUsageReading:0}),/Kilometres.*0 km.*Fuel levels.*Not recorded/);
+  assert.match(render({assetUsageMetric:'percentage',assetUsageReading:15}),/15%/);
+  const delivery = render({eventType:'stock_in',fuelSlipSupplierName:'Garage',storageLevelBefore:0,storageLevelAfter:50,totalAmount:0});
+  assert.match(delivery,/Garage.*0 L → 50 L.*R0,00/);
+  for (const eventType of ['opening_balance','dip','adjustment']) {
+    const html = render({eventType,storageLevelAfter:0,note:'Verified'});
+    assert.doesNotMatch(html,/Fuel levels|Operator|Kilometres/);
+    assert.match(html,/Tank balance.*0 L.*Verified/);
+  }
+});

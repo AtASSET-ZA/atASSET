@@ -6,7 +6,7 @@ import {useLeadDialog} from '../../components/leads/useLeadDialog';
 import accountStyles from '../account/page.module.css';
 import detailLayout from '../../components/CostDetailIcon.module.css';
 import FuelManageMenu from './FuelManageMenu';
-import {FuelSlipDetailIcon} from './recording-icons';
+import {FuelSlipDetailIcon, StorageFieldIcon} from './recording-icons';
 import DocumentFileLink from '../../components/DocumentFileLink';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
 import ListPagination, {type ListPageSize} from '../../components/ListPagination';
@@ -302,7 +302,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
               <div className={styles.slipLedgerIdentity}>
                 <h3>{title || names[item.eventType]}</h3>
                 <p className={styles.slipLedgerMeta}>Entry {reference(item)} · {formatFuelSlipDate(item.issueDate)}</p>
-                <p className={styles.slipLedgerFuel}>{details}</p>
+                <p className={styles.slipLedgerFuel+' '+styles.slipPurchaseSummary}>{details}</p>
                 <div className={styles.slipLedgerPills}>
                   {item.activityText && <span className={styles.slipLedgerAsset}>{icons.activity}<span>{item.activityText}</span></span>}
                   {source && source!==title && source!==caption && <span className={styles.fuelSlipManagerStatusBadge}>
@@ -331,7 +331,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
               </div>
             </div>
             {open && <div className={styles.fuelSlipManagerExpanded} id={'movement-'+item.id}>
-              <MovementDetails item={item} asset={asset} file={file} />
+              <MovementDetails item={item} asset={asset} />
               {item.assetId && item.eventType==='asset_issue' && insights(item,id=>{
                 const target=rows.find(x=>x.id===id);
                 if (target && editable(target)) setEdit({row:target});
@@ -407,35 +407,49 @@ function MovementMenu({row,close,open}:{row:Row;close:()=>void;open:(remove:bool
     close={close} dismiss={close} edit={()=>open(false)} remove={()=>open(true)} />;
 }
 
-function MovementDetails({item,asset,file}:{item:Row;asset?:string;file:string}) {
+function MovementDetails({item,asset}:{item:Row;asset?:string}) {
   const issue=item.eventType==='asset_issue';
   const delivery=item.eventType==='stock_in';
-  const field=(kind:ComponentProps<typeof FuelSlipDetailIcon>['kind'],label:string,value:ReactNode)=>
-    <span><small><FuelSlipDetailIcon kind={kind}/>{label}</small><strong>{value || 'Not recorded'}</strong></span>;
+  const field=(kind:ComponentProps<typeof FuelSlipDetailIcon>['kind']|'fuel'|'location',label:string,value:ReactNode)=>
+    <span><small>{kind==='fuel' || kind==='location' ? <StorageFieldIcon kind={kind}/> : <FuelSlipDetailIcon kind={kind}/>}{label}</small>
+      <strong>{value || 'Not recorded'}</strong></span>;
   const level=(value:number|null)=>value==null?'—':litres(value);
+  const percent=(value:number|null)=>value==null?'—':value+'%';
+  const fuelLevels=item.assetFuelPercentBefore==null && item.assetFuelPercentAfter==null ? ''
+    : percent(item.assetFuelPercentBefore)+' → '+percent(item.assetFuelPercentAfter);
+  const balance=item.storageLevelAfter==null ? '' : level(item.storageLevelBefore)+' → '+level(item.storageLevelAfter);
+  const decision=item.tankBalanceTreatment && ({
+    already_reflected:'Already deducted',not_sure:'Check balance',not_yet_reflected:'Deducted',
+  })[item.tankBalanceTreatment];
+  const readingLabel=item.assetUsageMetric==='km'?'Kilometres':item.assetUsageMetric==='hours'?'Hours':'Reading';
+  const location=item.workAreaText || item.locationText;
   return <>
     <h4 className={styles.slipLedgerDetailsTitle}>Fuel movement details</h4>
     <div className={styles.fuelSlipManagerSecondaryGrid+' '+styles.fuelSlipDetailGrid+' '+detailLayout.detailsGrid}>
       <div className={detailLayout.detailGroup}>
-        {issue && field('target','Asset',asset)}
-        {delivery ? field('supplier','Supplier',item.fuelSlipSupplierName || item.operatorName)
-          : field('operator',issue?'Operator':'Recorded by',item.operatorName || item.addedByName)}
-        {item.activityText && field('work','Activity',item.activityText)}
-        {(item.workAreaText || item.locationText) && field('target','Location',item.workAreaText || item.locationText)}
+        {issue ? <>
+          {field('target','Asset',asset)}
+          {field('gauge',readingLabel,reading(item))}
+          {field('fuel','Fuel levels',fuelLevels)}
+        </> : <>
+          {field('pump','Movement',names[item.eventType])}
+          {delivery && field('supplier','Supplier',item.fuelSlipSupplierName || item.operatorName)}
+          {field('operator','Recorded by',delivery ? item.addedByName : item.operatorName || item.addedByName)}
+        </>}
       </div>
       <div className={detailLayout.detailGroup}>
-        {field('pump','Movement',names[item.eventType])}
-        {issue && field('gauge','Reading',reading(item))}
-        {item.assetFuelPercentAfter!=null && field('gauge','Fuel levels',(item.assetFuelPercentBefore??'—')+'% → '+item.assetFuelPercentAfter+'%')}
-        {item.storageLevelAfter!=null && field('pump','Tank balance',level(item.storageLevelBefore)+' → '+level(item.storageLevelAfter))}
-        {item.tankBalanceTreatment && field('transaction','Tank decision',({already_reflected:'Already deducted',not_sure:'Check balance',not_yet_reflected:'Deducted'})[item.tankBalanceTreatment])}
+        {issue && field('operator','Operator',item.operatorName)}
+        {(issue || item.activityText) && field('work','Activity',item.activityText)}
+        {(issue || location) && field('location','Location',location)}
+        {!issue && field('fuel','Tank balance',balance)}
+        {!issue && decision && field('transaction','Tank decision',decision)}
         {item.totalAmount!=null && field('card','Total','R'+item.totalAmount.toFixed(2).replace('.',','))}
       </div>
       <div className={detailLayout.detailGroup}>
+        {issue && field('transaction',decision && !balance ? 'Tank decision' : 'Tank balance',[balance,decision].filter(Boolean).join(' · '))}
         {field('reference','Reference',reference(item))}
-        {item.entryAddedAtIso && field('updated','Recorded',new Date(item.entryAddedAtIso).toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'}))}
+        {field('updated','Recorded',item.entryAddedAtIso && new Date(item.entryAddedAtIso).toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'}))}
         {item.note && field('receipt','Notes',item.note)}
-        {file && field('attachment','Evidence',<DocumentFileLink href={file} fuelDocument={!item.evidenceFileUrl} fuelSource={file} target="_blank" rel="noreferrer">View document</DocumentFileLink>)}
       </div>
     </div>
   </>;

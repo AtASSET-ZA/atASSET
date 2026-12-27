@@ -8,7 +8,7 @@ import type {storageHistory} from '../../lib/fuel-ledger';
 import {formatFuelSlipDate} from '../../lib/fuel-recording';
 import DateInput from '../../components/DateInput';
 import {RecordingWizard} from './recording-wizard';
-import {RecordingProgress} from './recording-fields';
+import DeliveryWizard, {type Delivery} from './DeliveryWizard';
 import styles from './page.module.css';
 import view from './StorageMovements.module.css';
 
@@ -42,7 +42,6 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
   const delivery=!row;
   const [stage,go] = useState<'form'|'review'>('form');
   const [draft,set] = useState(()=>draftFor(row,row ? metric(row.assetId) : 'none'));
-  const [proof,attach] = useState<File>();
   const [busy,saving] = useState(false);
   const [message,error] = useState('');
   const [key] = useState(()=>crypto.randomUUID());
@@ -61,7 +60,7 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
   const change=unchanged ? 0 : ((remove ? measured ? row.storageLevelBefore ?? 0 : 0 : volume)-previous)*(issue?-1:1);
   const after=Math.round((current+change)*1000)/1000;
   const invalid=after<0 || tank.capacityLitres!=null && after>tank.capacityLitres;
-  const label=remove?'Delete movement':delivery?'Record delivery':'Edit movement';
+  const label=remove?'Delete movement':'Edit movement';
   const summary=stage==='review'||remove;
 
   function field(k:keyof typeof draft,label:string,type='text',required=false) {
@@ -73,9 +72,9 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
       step={type==='number'? k==='litres'?0.001:k==='level'||k==='prior'?1:0.01:undefined}
       onChange={e=>{error('');set({...draft,[k]:e.target.value});}}/></label>;
   }
-  async function submit() {
-    if (busy || invalid) return;
-    if (!remove && stage==='form') {
+  async function submit(deliveryData?:Delivery, proof?:File) {
+    if (busy || (delivery ? !deliveryData : invalid)) return;
+    if (!delivery && !remove && stage==='form') {
       if (!draft.date || draft.date>today()) return error('Choose today or an earlier date.');
       if (issue && Number(draft.level)<Number(draft.prior)) return error('Check the fuel levels before and after filling.');
       error('');go('review');return;
@@ -83,7 +82,7 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
     saving(true);error('');
     try {
       const data=new FormData();
-      data.set('movement',JSON.stringify({...draft,metric:draft.reading ? draft.metric : 'none',
+      data.set('movement',JSON.stringify({...draft,...deliveryData,metric:draft.reading ? draft.metric : 'none',
         action:remove?'delete':delivery?'delivery':'edit',id:row?.id,revision:row?.revision,tankRevision:row?.tankRevision,key,current}));
       if (proof) data.set('proof',proof);
       const response=await fetch(url,{method:'POST',body:data});
@@ -99,14 +98,16 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
     if(stage==='review') go('form');
     else back();
   }
+  if (delivery) return <DeliveryWizard tank={tank} today={today()} busy={busy} message={message}
+    back={back} close={close} save={submit}/>;
   return <RecordingWizard id="storage-movements" title={label} step={summary?'review':'details'}
     subtitle={tank.name+' · '+tank.fuelType+' · '+litres(current)+' available'} busy={busy}
     onClose={close} onSubmit={event=>{event.preventDefault();if (!remove) void submit();}}
-    progress={delivery?<RecordingProgress index={summary?1:0} count={2}/>:null}
+    progress={null}
     actions={<>
       <button type="button" className={styles.secondaryButton} disabled={busy} onClick={previousPage}>{remove?'Cancel':'Back'}</button>
         <button disabled={busy||invalid} type={remove?'button':'submit'} onClick={remove?()=>void submit():undefined}
-          className={remove?view.danger:styles.primaryButton}>{busy?'Saving…':remove?'Delete movement':summary?delivery?'Save delivery':'Save changes':'Review'}</button>
+          className={remove?view.danger:styles.primaryButton}>{busy?'Saving…':remove?'Delete movement':summary?'Save changes':'Review'}</button>
     </>}>
     {message && <p role="alert" className={styles.fuelSlipValidationNotice}>{message}
     </p>}
@@ -121,7 +122,7 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
           {!issue && draft.supplier && show(measured?'Recorded by':'Supplier',draft.supplier)}
           {draft.total && show('Total','R'+Number(draft.total).toFixed(2))}
           {draft.total && volume>0 && show('Price per litre','R'+(Number(draft.total)/volume).toFixed(2))}
-          {draft.note && show('Notes',draft.note)}{proof && show('Document',proof.name)}
+          {draft.note && show('Notes',draft.note)}
         </dl>
       </> : <div className={view.fields}>
         {field('date','Date','date',true)}{field('litres',measured?'Measured level (L)':'Litres','number',true)}
@@ -133,7 +134,6 @@ export default function StorageMovements({tank,row,remove=false,back,close,refre
           {draft.metric!=='none' && field('reading','Reading ('+draft.metric+') · optional','number')}
         </> : !measured && <>{field('supplier','Supplier (optional)')}{field('total','Total cost (R) · optional','number')}</>}
         {field('note','Notes (optional)')}
-        {delivery && <label>Photo or PDF (optional)<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={e=>attach(e.target.files?.[0])}/>{proof?.name}</label>}
       </div>}
       <p className={styles.pastHint} role="status">{invalid?'Check litres against available stock and capacity.':'Tank balance · '+litres(current)+' → '+litres(after)}
         {row?.anchored?' · A later stock measurement sets the balance.':unchanged?' · No deduction was recorded.':''}</p>

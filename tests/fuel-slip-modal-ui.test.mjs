@@ -1173,3 +1173,20 @@ test('Storage history matches the slip summary and groups readings without losin
     assert.match(html,/Tank balance.*0 L.*Verified/);
   }
 });
+
+test('the consumption explanation shows the recorded readings and the correct rate formula', () => {
+  const source = read('app/fuel/FuelAssetInsights.tsx');
+  const context = {React, styles:{}};
+  vm.runInNewContext(ts.transpileModule(sliceBetween(source,'const number =','type Check =') +
+    sliceBetween(source,'function ConsumptionHelp(', 'export function FuelAssetInsights'), {
+    compilerOptions:{target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React},
+  }).outputText,context);
+  for (const metric of ['hours','km']) {
+    const m = {metric,litres:5,usage:10,average:metric==='km'?50:0.5,cost:null,readings:[{startReading:120,endReading:130}]};
+    const html = renderToStaticMarkup(React.createElement(context.ConsumptionHelp,{data:{metrics:[m]},metric}));
+    assert.match(html,/120 → 130/);
+    assert.match(html,metric==='km'?/10 km × 100 ≈ 50,00 L\/100 km/:/10 hours ≈ 0,50 L\/hour/);
+    assert.match(html,/missing or zero/);
+    assert.doesNotMatch(html,/<details open/);
+  }
+});

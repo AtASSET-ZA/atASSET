@@ -281,9 +281,9 @@ test('recorded issue dates remain distinct without late-entry labels', () => {
   assert.match(html, /Paper log captured later/);
 });
 
-function consumptionEvents(rows) {
+function consumptionEvents(rows, daysApart = 1) {
   return rows.map((row, index) => fuelEvent({
-    id: `fill-${index}`, createdAtIso: `2026-08-${String(index + 1).padStart(2, '0')}T10:00:00Z`,
+    id: `fill-${index}`, createdAtIso: `2026-08-${String(index * daysApart + 1).padStart(2, '0')}T10:00:00Z`,
     assetUsageReading: 1000 + index * 100, litres: 10, ...row,
   }));
 }
@@ -358,7 +358,7 @@ test('asset rates include partial purchases and only fully priced intervals cont
 
 test('hourly rates require sufficient history for an alert and exclude invalid gaps', () => {
   const events = consumptionEvents([{}, {assetUsageReading:null}, {}, {litres:500,totalAmount:10000},
-    {assetFuelPercentAfter:75}]).map(e => ({...e,assetUsageMetric:'hours'}));
+    {assetFuelPercentAfter:75}], 5).map(e => ({...e,assetUsageMetric:'hours'}));
   const {metrics:[hours],issues} = helpers.fuelAssetInsights(events);
   assert.equal(hours.rate,5);
   assert.equal(hours.cost,100);
@@ -402,7 +402,7 @@ test('review identifies the affected slip and storage fills without inventing mi
 
 test('same full tanks use different consumption units for kilometres and hours', () => {
   for (const metric of ['km','hours']) {
-    const events = consumptionEvents([{}, {litres: 500, totalAmount: 10000}])
+    const events = consumptionEvents([{}, {litres: 500, totalAmount: 10000}], 5)
       .map(event => ({...event, assetUsageMetric: metric}));
     const {metrics: [result], checks} = helpers.fuelAssetInsights(events);
     assert.equal(result.average, metric === 'km' ? 500 : 5);
@@ -418,7 +418,7 @@ test('review routes distinguish ambiguous times from missing readings for both m
       {sourceType:'fuel_slip', fuelSlipId:'a', fuelSlipDocumentDate:'2026-08-02', fuelSlipDocumentTime:''},
       {assetUsageReading:1000}, {assetUsageReading:null}, {litres:0}, {fuelSlipReviewRequired:true},
       {}, {totalAmount:0},
-    ]).map(fill => ({...fill, assetUsageMetric: metric}));
+    ]).map((fill, i) => ({...fill, assetUsageMetric: metric, assetUsageReading: i >= 5 ? 1000 + i : fill.assetUsageReading}));
     const {checks} = helpers.fuelAssetInsights(fills);
     assert.deepEqual(checks.map(c => c.field), ['documentTime', 'reading', 'litres', 'review', 'totalAmount']);
     assert.ok(checks.every(c => c.metric === metric));
@@ -434,7 +434,7 @@ test('same-day review keeps recorded times for comparison without counting them 
   for (const assetUsageMetric of ['km', 'hours']) {
     const events = consumptionEvents(['', '10:02', '10:03', '11:02', '11:03'].map((time, index) => ({
       sourceType: 'fuel_slip', fuelSlipDocumentDate: '2026-12-19', fuelSlipDocumentTime: time,
-      fuelSlipId: String(index), assetUsageMetric, totalAmount: 100,
+      fuelSlipId: String(index), assetUsageMetric, totalAmount: 100, assetUsageReading: 100 + index * (assetUsageMetric === 'hours' ? 0.01 : 1),
     })));
     const review = helpers.fuelAssetInsights(events);
     assert.deepEqual(review.checks.map(c => c.slipId), ['0']);
@@ -447,5 +447,69 @@ test('same-day review keeps recorded times for comparison without counting them 
     const fixed = helpers.fuelAssetInsights(events);
     assert.deepEqual(fixed.checks, []);
     assert.equal(fixed.metrics[0].intervals, 4);
+  }
+});
+
+test('impossible meter jumps are reviewable but excluded from cards, prices and reports', () => {
+  for (const metric of ['hours','km']) for (const slip of [true,false]) {
+    const events = consumptionEvents([2999,8600,8610,8612].map((reading,i) => {
+      const date = '2026-07-' + (10 + i);
+      return {assetUsageMetric:metric,assetUsageReading:reading,litres:50,totalAmount:100,
+        ...(slip ? {sourceType:'fuel_slip',fuelSlipId:String(i),fuelSlipDocumentDate:date,fuelSlipDocumentTime:'10:00'}
+          : {createdAtIso:date+'T08:00:00Z'})};
+    }));
+    const bad = events.slice(0,2);
+    assert.deepEqual(helpers.calculateFuelConsumption(bad),[]);
+    const {checks,metrics} = helpers.fuelAssetInsights(events);
+    assert.equal(checks.length,1);
+    assert.equal(checks[0].field,'reading');
+    assert.equal(checks[0].slipId,slip?'1':null);
+    assert.match(checks[0].reason, metric==='km'?/200 km\/h/:/time between fills/);
+    assert.equal(metrics[0].usage,2);
+    assert.equal(metrics[0].cost,50);
+    assert.deepEqual(metrics[0].readings,[{startReading:8610,endReading:8612}]);
+    events[1].assetUsageReading=3004;
+    assert.equal(helpers.fuelAssetInsights(bad).metrics[0].usage,5);
+  }
+});
+
+test('same-day 2 999 to 8 600 hours and impossible partial fills never yield a rate', () => {
+  const events = consumptionEvents([2999,8600].map(assetUsageReading => ({
+    assetUsageMetric:'hours',assetUsageReading,litres:50,isLateEntry:true,issueDate:'2026-07-10',issueTimeRecorded:false,
+  })));
+  assert.deepEqual(helpers.fuelAssetInsights(events).metrics,[]);
+  assert.equal(helpers.fuelAssetInsights(events).checks[0].field,'reading');
+  events[1].assetUsageReading=3019;
+  assert.equal(helpers.fuelAssetInsights(events).metrics[0].usage,20);
+  const partial={...events[1],id:'partial',assetFuelPercentAfter:70};
+  events[1].assetUsageReading=3025;
+  assert.deepEqual(helpers.calculateFuelConsumption([events[0],partial,events[1]]),[]);
+});
+
+test('date-only mixed fills allow the full possible window while timed readings use elapsed time', () => {
+  for (const assetUsageMetric of ['hours','km']) {
+    const rate = assetUsageMetric==='hours'?1:200;
+    const events = consumptionEvents([
+      {sourceType:'fuel_slip',fuelSlipDocumentDate:'2026-08-01',fuelSlipDocumentTime:'',assetUsageReading:0},
+      {createdAtIso:'2026-08-02T00:00:00Z',assetUsageReading:26*rate},
+    ]).map(e=>({...e,assetUsageMetric}));
+    assert.equal(helpers.calculateFuelConsumption(events)[0].usage,26*rate);
+    events[0].fuelSlipDocumentTime='01:00';
+    assert.deepEqual(helpers.calculateFuelConsumption(events),[]);
+    events[1].assetUsageReading=25*rate;
+    assert.equal(helpers.calculateFuelConsumption(events)[0].usage,25*rate);
+  }
+});
+
+test('date-only slips with an impossible daily span can be reviewed without entering times', () => {
+  for (const assetUsageMetric of ['km','hours']) {
+    const fills = consumptionEvents([2999,8600].map((assetUsageReading,i)=>({
+      assetUsageMetric,assetUsageReading,sourceType:'fuel_slip',fuelSlipDocumentDate:'2026-07-10',
+      fuelSlipDocumentTime:'',fuelSlipId:String(i),
+    })));
+    const {checks,metrics} = helpers.fuelAssetInsights(fills);
+    assert.equal(metrics.length,0);
+    assert.deepEqual(checks.map(c=>c.field),['reading','reading']);
+    assert.match(checks[0].reason,/too far apart/);
   }
 });

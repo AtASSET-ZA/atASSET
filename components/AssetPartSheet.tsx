@@ -8,6 +8,10 @@ import EntrySheetTools, {type SheetTool} from './EntrySheetTools';
 import {RowActionsIcon} from './SheetColumnHeader';
 import shell from './MaintenanceChecklistBrowser.module.css';
 import dialog from './MaintenanceDialog.module.css';
+import register from '../app/asset-register/page.module.css';
+import frame from './asset-register/AssetSheetDialog.module.css';
+import bulk from '../app/my-invoices/bulk.module.css';
+import ShareModalCloseButton from './asset-register/ShareModalCloseButton';
 import methods from '../app/dealer/parts/parts.module.css';
 import css from './AssetPartSheet.module.css';
 
@@ -107,32 +111,41 @@ export default function AssetPartSheet({data,endpoint,assetTitle,onBack,onClose,
     }catch(e){fail(e);setBusy(false);}
   }
   const blocked=busy || !!invalid || !valid.length || data.parts.length+valid.length>maxAssetParts;
-  return <div className={shell.overlay} data-website-overlay onClick={e=>{e.stopPropagation();if(e.target===e.currentTarget)leave();}}
+  return <div className={choosing ? [register.modalOverlay,register.assetEntryOverlay,frame.overlay,bulk.overlay].join(' ') : shell.overlay} data-website-overlay onClick={e=>{e.stopPropagation();if(e.target===e.currentTarget)leave();}}
     onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(e.dataTransfer.files.length===1)void importFile(e.dataTransfer.files[0]);else setError('Drop one file at a time.');}}>
-    <section ref={ref} className={[shell.dialog,dialog.dialog,choosing?css.chooser:css.sheet].join(' ')} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
-      <header className={shell.header}>
-        <div><h2 id={id}>{choosing?'Bulk entry':discard?'Discard unsaved parts?':review?'Review parts':'Add asset parts'}</h2><p>{assetTitle}</p></div>
+    {choosing && <div className={register.modalBackdrop} data-website-overlay onClick={()=>leave()}/>}
+    <section ref={ref} data-dialog-initial-focus={choosing || undefined}
+      className={choosing ? [methods.modal,methods.entryModal,frame.dialog,bulk.bulk].join(' ') : [shell.dialog,dialog.dialog,css.sheet].join(' ')} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+      {choosing ? <>
+        <div className={methods.closeWrap}>
+          <ShareModalCloseButton aria-label="Close parts sheet" disabled={busy} onClick={()=>leave(true)}/>
+        </div>
+        <header className={methods.dialogHeader}><h2 id={id}>Bulk entry</h2><p>{assetTitle}</p></header>
+      </> : <header className={shell.header}>
+        <div><h2 id={id}>{discard?'Discard unsaved parts?':review?'Review parts':'Add asset parts'}</h2><p>{assetTitle}</p></div>
         <button className={dialog.close} aria-label="Close parts sheet" data-modal-close="true" disabled={busy} onClick={()=>leave(true)}>×</button>
-      </header>
+      </header>}
       <input ref={fileInput} type="file" accept=".xlsx,.csv" hidden aria-label="Choose spreadsheet" onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/>
       {choosing ? <>
-        <div className={dialog.body}>
-          <div className={[methods.shareChoices,methods.entryMethods,methods.partsIntent,css.methods].join(' ')}>
-            <button type="button" aria-label="Add in a sheet" data-tone="green" disabled={busy} onClick={()=>{setChoosing(false);setError('');focus(0);}}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 3h18v18H3z M3 9h18M3 15h18M9 3v18"/></svg>
-              <span><strong>Add in a sheet</strong><small>Type or paste multiple parts</small></span>
-            </button>
-            <button type="button" aria-label="Import file" data-tone="amber" disabled={busy} onClick={()=>fileInput.current?.click()}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7"/></svg>
-              <span><strong>Import file</strong><small>Upload CSV or Excel</small></span>
-            </button>
-          </div>
+        <div className={frame.choiceScroll}>
+          <fieldset className={frame.body} disabled={busy}>
+            <div className={[methods.shareChoices,methods.entryMethods,methods.partsIntent,frame.pair].join(' ')}>
+              <button type="button" aria-label="Add in a sheet" data-tone="green" disabled={busy} onClick={()=>{setChoosing(false);setError('');focus(0);}}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 3h18v18H3z M3 9h18M3 15h18M9 3v18"/></svg>
+                <span><strong>Add in a sheet</strong><small>Type or paste multiple parts</small></span>
+              </button>
+              <button type="button" aria-label="Import file" data-tone="amber" disabled={busy} onClick={()=>fileInput.current?.click()}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v7h16v-7"/></svg>
+                <span><strong>Import file</strong><small>Upload CSV or Excel</small></span>
+              </button>
+            </div>
+          </fieldset>
           {busy && <p role="status">Preparing spreadsheet…</p>}
           {error && <p role="alert" className={shell.error}>{error}</p>}
         </div>
-        <footer className={shell.footer}>
-          <button disabled={busy} onClick={onBack}>Back</button>
-          <button disabled={busy} onClick={()=>void downloadTemplate()}>Download Excel template</button>
+        <footer className={methods.entryFooter}>
+          <button type="button" disabled={busy} onClick={onBack}>Back</button>
+          <button type="button" disabled={busy} className={frame.template} onClick={()=>void downloadTemplate()}>Download Excel template</button>
         </footer>
       </> : discard?<footer className={shell.footer}><button onClick={()=>setDiscard(null)}>Keep editing</button>
         <button className={shell.danger} onClick={discard==='exit'?onClose:backToMethods}>Discard</button></footer>:<>

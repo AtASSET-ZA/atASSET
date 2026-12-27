@@ -1437,22 +1437,21 @@ export default function MaintenanceClient({
                         </div>
 
                         <div className={styles.rowActions}>
-                          <button
+                          {!reviewFirst && <button
                             className={`${styles.secondaryButtonSmall} ${styles.invoiceOpenButton} ${isDone ? styles.invoiceCompletedButton : ''}`}
                             type="button"
                             onClick={() => {
                               if (canComplete) openComplete(record);
                             }}
-                            disabled={!canComplete || reviewFirst || busyCompleteId !== null}
-                            title={reviewFirst ? "Use Review schedule to record this work." : undefined}
-                            data-tooltip={reviewFirst ? "Use Review schedule to record this work." : canComplete ? `Record completed work for this scheduled ${typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
+                            disabled={!canComplete || busyCompleteId !== null}
+                            data-tooltip={canComplete ? `Record completed work for this scheduled ${typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
                             data-tooltip-style="description"
                             aria-pressed={isDone}
                             aria-label={isDone ? `${record.assetTitle} ${workKind(record)} completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Complete ${record.maintenanceType} for ${record.assetTitle}`}
                           >
                             <CheckIcon />
                             <span>{busyCompleteId === record.id ? 'Saving...' : isDone ? 'Completed' : !canComplete ? 'Cancelled' : record.maintenanceType === 'checkup' ? 'Complete checkup' : 'Complete service'}</span>
-                          </button>
+                          </button>}
                           <button className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpandedRecordId(expanded ? null : record.id)}>
                             <ChevronDownIcon className={styles.detailsChevron} /><span>{expanded ? 'Hide details' : 'View details'}</span>
                           </button>

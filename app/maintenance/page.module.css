@@ -5014,6 +5014,11 @@
 .ledgerCard .invoiceValueBlock { align-content: start; min-width: 0; padding: 0; }
 .ledgerCard .rowActions { display: flex; flex-wrap: nowrap; gap: 0.72rem; margin: 0; }
 .ledgerCard .rowActions button { min-width: 150px; min-height: 3.1rem; padding: 0 1rem; border-radius: 1rem; font-size: 0.96rem; font-weight: 700; gap: 0.55rem; box-shadow: inset 0 1px 0 var(--app-shadow-colour, #fff), 0 8px 18px var(--app-shadow-colour, rgba(26,57,46,0.035)); white-space: nowrap; }
+/* A resumed review can keep the final interval open inside the footer. */
+.ledgerCard:has([data-kind="intervals"] button) .rowActions .invoiceOpenButton,
+[data-tracker-card]:has([data-kind="intervals"] button) .recordScheduledWork {
+  display: none;
+}
 .ledgerCard .invoiceOpenButton { color: var(--app-danger, #824013); border-color: var(--app-danger-line, #d59160); background: linear-gradient(180deg, var(--app-surface, #fff), var(--app-warning-soft, #fff4e9)); }
 .ledgerCard .invoiceOpenButton:hover:not(:disabled) { background: var(--app-warning-soft, #fff0df); border-color: var(--app-danger-line, #b86e39); color: var(--app-danger, #70320d); }
 .ledgerCard .invoiceCompletedButton { color: var(--app-text, #196344); border-color: var(--app-line, #b7d9c5); background: var(--app-surface-soft, #e6f5ec); }
@@ -5050,7 +5055,7 @@
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard :is(.invoiceTitle, .invoicePrice) { font-size: 1.35rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .rowActions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0.55rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .rowActions button { min-width: 0; font-size: 0.84rem; padding: 0 0.55rem; width: 100%; }
-  :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .rowActions > :first-child { grid-column: 1 / -1; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ledgerCard .rowActions > .invoiceOpenButton:first-child { grid-column: 1 / -1; }
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerDetailsGrid { grid-template-columns: 1fr; }
   :global(:where(html:not(:has([data-website-canvas])))) .ledgerManageActions { padding: 1.2rem 1.25rem 1.25rem; }
 }
@@ -5909,10 +5914,10 @@
   width: min(53rem, var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 2rem));
 }
 .maintenanceMenu [data-maintenance-action="edit"],
-.maintenanceMenu [data-manage-action="maintenanceSchedules"] {--menu-tone:#087248;--menu-light:#85e2b7}
+.maintenanceMenu [data-manage-action="maintenanceSchedules"] {--menu-tone:#185a9c;--menu-light:#9bcbff}
 .maintenanceMenu [data-maintenance-action="checklist"],
-.maintenanceMenu [data-manage-action="maintenance"] {--menu-tone:#185a9c;--menu-light:#9bcbff}
-.maintenanceMenu [data-maintenance-action="share"] {--menu-tone:#7035a4;--menu-light:#d5afff}
+.maintenanceMenu [data-manage-action="maintenance"] {--menu-tone:#7035a4;--menu-light:#d5afff}
+.maintenanceMenu [data-maintenance-action="share"] {--menu-tone:#087248;--menu-light:#85e2b7}
 .maintenanceMenu [data-maintenance-action="pin"] {--menu-tone:#974704;--menu-light:#ffca86}
 .maintenanceMenu [data-maintenance-action="delete"] {--menu-tone:#b21d39;--menu-light:#ffaabd}
 .maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenance"]) {

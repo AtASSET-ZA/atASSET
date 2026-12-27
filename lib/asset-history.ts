@@ -119,6 +119,10 @@ export async function listUnifiedAssetHistory(ownerId:string,assetId:string,opti
  // Combine old application activity and new transactional audit, using one stable pagination order.
  const rows=(await getDb().query(`WITH events AS (
  SELECT h.id,h.owner_id,h.asset_id,h.category,h.record_table,h.record_id,h.operation,h.actor_id,h.actor_name,h.source,h.before_data,h.after_data||coalesce((SELECT jsonb_build_object('reason',s.after_data->'reason') FROM shared_asset_activity s WHERE s.owner_id=h.owner_id AND s.asset_id=h.asset_id AND s.transaction_id=h.transaction_id AND s.after_data ? 'reason' LIMIT 1),'{}'::jsonb) AS after_data,h.created_at,(SELECT s.action FROM shared_asset_activity s WHERE s.owner_id=h.owner_id AND s.asset_id=h.asset_id AND s.transaction_id=h.transaction_id ORDER BY s.created_at DESC LIMIT 1) AS semantic_action,NULL::text AS legacy_action FROM asset_history_events h
+ WHERE NOT (h.source='Fuel deletion' AND (h.operation<>'DELETE' OR h.record_table NOT IN ('fuel_slips','fuel_storage_events')))
+ AND NOT (h.before_data='{}' AND h.after_data='{}' AND h.source<>'Fuel deletion'
+   AND h.record_table IN ('fuel_slips','fuel_storage_events','asset_invoices','asset_invoice_documents','asset_scan_events')
+   AND EXISTS (SELECT 1 FROM asset_history_events d WHERE d.owner_id=h.owner_id AND d.record_table=h.record_table AND d.record_id=h.record_id AND d.operation='DELETE' AND d.source='Fuel deletion'))
  UNION ALL SELECT id,owner_id,asset_id,CASE WHEN action LIKE 'Value %' THEN 'values' WHEN action ~* 'maintenance|problem' THEN 'maintenance' WHEN action ~* 'document|photo' THEN 'documents' ELSE 'details' END,'shared_asset_activity',id::text,'UPDATE',actor_id,actor_name,'Asset activity',before_data,after_data,created_at,NULL::text AS semantic_action,action FROM shared_asset_activity s WHERE NOT EXISTS(SELECT 1 FROM asset_history_events h WHERE h.owner_id=s.owner_id AND h.asset_id=s.asset_id AND h.transaction_id=s.transaction_id AND h.category=CASE WHEN s.action LIKE 'Value %' THEN 'values' WHEN s.action ~* 'maintenance|problem' THEN 'maintenance' WHEN s.action ~* 'document|photo' THEN 'documents' ELSE 'details' END)
  ${includeDisposals ? disposalEvents : ''}
  ) SELECT events.*,
@@ -148,7 +152,7 @@ export async function listUnifiedAssetHistory(ownerId:string,assetId:string,opti
   if(options.owner&&options.recordCorrections!==false&&row.latest_record_event&&['asset_invoices','fuel_slips','fuel_storage_events','asset_maintenance_records'].includes(row.record_table)){
    item.recordState=row.correction_state==='retracted'?'Retracted':undefined;
    if(row.correction_state==='retracted')item.recordAction=row.correction_title==='Undo completion'?'Restore completion':row.correction_title==='Retract schedule'?'Restore schedule':'Restore item';
-   else if(!row.record_removed&&row.operation!=='DELETE'&&row.after_data?.record_status!=='voided'&&row.after_data?.status!=='cancelled')item.recordAction=row.record_table==='asset_maintenance_records'?((row.after_data?.status==='done'||(row.operation==='RESTORE'&&row.correction_title==='Undo completion'))?'Undo completion':'Retract schedule'):row.record_table==='asset_invoices'?'Retract cost':row.record_table==='fuel_slips'?'Retract fuel entry':'Retract fuel movement';
+   else if(!['fuel_slips','fuel_storage_events'].includes(row.record_table)&&!row.record_removed&&row.operation!=='DELETE'&&row.after_data?.record_status!=='voided'&&row.after_data?.status!=='cancelled')item.recordAction=row.record_table==='asset_maintenance_records'?((row.after_data?.status==='done'||(row.operation==='RESTORE'&&row.correction_title==='Undo completion'))?'Undo completion':'Retract schedule'):'Retract cost';
   }
   item.valueRestorable=options.owner&&item.category==='values'&&Boolean(row.value_restorable);
   item.before=project(item.before,item.category);item.after=project(item.after,item.category);

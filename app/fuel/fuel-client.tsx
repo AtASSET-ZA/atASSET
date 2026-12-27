@@ -3730,14 +3730,14 @@ export default function FuelClient({
         method: 'DELETE',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'Voided from Fuel Ledger manager' }),
+        body: JSON.stringify({ permanent: true }),
       });
 
       const data = await applyLedgerResponse(response);
-      setNotice({ tone: 'success', message: data.message || 'Fuel slip voided. Its change history has been kept.' });
+      setNotice({ tone: 'success', message: data.message || 'Fuel slip permanently deleted.' });
       setDeleteCandidateFuelSlip(null);
     } catch (error) {
-      setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to void fuel slip.' });
+      setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to delete fuel slip.' });
     } finally {
       setBusyFuelSlipDeleteId(null);
     }
@@ -4535,7 +4535,7 @@ export default function FuelClient({
                             {ownerInsights && slip.assetId && <FuelAssetInsights
                               key={slip.id + slip.updatedAtIso} assetId={slip.assetId} title={slip.assetTitle}
                               metric={metric || (slip.hourMeterReading != null ? 'hours' : slip.odometerReading != null ? 'km' : '')}
-                              slips={recentFuelSlips} onEdit={openFuelSlipReview} />}
+                              slips={recentFuelSlips} />}
                           </div>
                         ) : null}
                       </LedgerDetailsCard>
@@ -4690,9 +4690,9 @@ export default function FuelClient({
               focusId={storageFillId || ''} refresh={()=>void loadLedger({silent:true})}
               icons={{search:<SearchIcon className={styles.searchIcon}/>,filter:<FilterIcon className={styles.buttonIcon}/>,manage:<SlipManageIcon/>,
                 file:<OpenFileIcon className={styles.buttonIcon}/>,expand:<ChevronDownIcon aria-hidden="true"/>,activity:<AssetPillIcon/>}}
-              insights={(item,correct) => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle || assets.find(asset => asset.id === item.assetId)?.title || item.assetSerialNumber || 'Linked asset'}
+              insights={item => <FuelAssetInsights key={item.id+item.tankRevision} assetId={item.assetId} title={item.assetTitle || assets.find(asset => asset.id === item.assetId)?.title || item.assetSerialNumber || 'Linked asset'}
                 metric={assets.find(asset => asset.id === item.assetId)?.usageMetric || item.assetUsageMetric}
-                slips={recentFuelSlips} onEdit={openFuelSlipReview} onCorrect={correct} />}
+                slips={recentFuelSlips} />}
             /> : isSlipsPage ? <section className={styles.fuelSlipTrackingPage} aria-label="Fuel slip tracking">{fuelSlipResults}</section> : (<>
             {storageFillId && fillAssetId && !scan && !assetScan && !desktop.workspace &&
               <StorageFillReview key={storageFillId + fillAssetId} id={storageFillId} assetId={fillAssetId}
@@ -5153,7 +5153,7 @@ export default function FuelClient({
                 </span>
                 <span className={styles.choiceTitleBlock}>
                   <strong>Manage fuel slips</strong>
-                  <small>Review, download or void saved slips.</small>
+                  <small>Review, download or delete saved slips.</small>
                 </span>
                 <span className={styles.fuelSlipChoiceArrow} aria-hidden="true">
                   <ChevronRightIcon />
@@ -5247,9 +5247,6 @@ export default function FuelClient({
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && managedFuelSlip ? (
         <FuelManageMenu dialogRef={fuelSlipManagerChildDialogRef}
-          asset={!desktop.workspace && !entryUrl && !scan && managedFuelSlip.assetId ? {
-            id:managedFuelSlip.assetId, title:managedFuelSlip.assetTitle, refresh:()=>void loadLedger({silent:true})
-          } : undefined}
           subtitle={(managedFuelSlip.supplierName || 'Fuel slip') + ' · ' + formatFuelSlipDate(managedFuelSlip.documentDate)}
           review={fuelSlipNeedsReview(managedFuelSlip)}
           dismiss={() => setManagedFuelSlip(null)} close={exitFuelFlow}
@@ -5327,7 +5324,7 @@ export default function FuelClient({
               {fuelHistoryEvents.map((event) => (
                 <article className={styles.fuelHistoryRow} key={event.id}>
                   <div>
-                    <strong>{event.action === 'created' ? 'Created' : event.action === 'updated' ? 'Corrected' : event.action === 'voided' ? 'Voided' : event.action}</strong>
+                    <strong>{event.action === 'created' ? 'Created' : event.action === 'updated' ? 'Corrected' : event.action === 'deleted' ? 'Deleted' : event.action === 'voided' ? 'Voided' : event.action}</strong>
                     <span>{formatFuelSlipDateTime(event.createdAtIso)}</span>
                   </div>
                   <p>{event.actorName || event.actorEmail || 'Account user'}{event.reason ? ` · ${event.reason}` : ''}</p>
@@ -5348,15 +5345,15 @@ export default function FuelClient({
               type="button"
               className={`${styles.deleteConfirmCloseButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
               onClick={exitFuelFlow}
-              aria-label="Close void fuel slip confirmation"
+              aria-label="Close delete fuel slip confirmation"
               disabled={busyFuelSlipDeleteId === deleteCandidateFuelSlip.id}
               data-modal-close="true"
             ><span aria-hidden="true">×</span></button>
 
             <div className={styles.deleteConfirmContent}>
-              <h3 id="fuel-slip-delete-title">Void this fuel slip?</h3>
+              <h3 id="fuel-slip-delete-title">Delete this fuel slip?</h3>
               <p id="fuel-slip-delete-copy">
-                The active posting will be reversed, but the original slip and who changed it remain in Change History.
+                This fuel slip will be permanently deleted. This action cannot be undone.
               </p>
 
               <div className={styles.deleteConfirmAsset}>
@@ -5373,7 +5370,7 @@ export default function FuelClient({
                 </button>
 
                 <button type="button" className={`${styles.primaryButton} ${styles.deleteConfirmButton}`} onClick={confirmVoidFuelSlip} disabled={busyFuelSlipDeleteId === deleteCandidateFuelSlip.id}>
-                  <span>{busyFuelSlipDeleteId === deleteCandidateFuelSlip.id ? 'Voiding...' : 'Yes, void slip'}</span>
+                  <span>{busyFuelSlipDeleteId === deleteCandidateFuelSlip.id ? 'Deleting…' : 'Yes, delete'}</span>
                 </button>
               </div>
             </div>

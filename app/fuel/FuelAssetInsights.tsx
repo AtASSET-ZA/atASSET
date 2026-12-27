@@ -1,5 +1,4 @@
-import ListPagination from '../../components/ListPagination';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { fuelAssetInsights } from '../../lib/fuel-report';
 import styles from './page.module.css';
 
@@ -9,116 +8,15 @@ const number = (value: number) => value.toLocaleString('en-ZA', { maximumFractio
 type Check = Insights['checks'][number];
 export type CorrectionField = Check['field'] | 'assetFuelPercentAfter';
 
-type LinkedSlip = { id: string; assetId: string; slipNumber: string; recordStatus: string; documentDate: string; assetFuelPercentAfter: number | null };
-type Props<T extends LinkedSlip> = {
-  assetId: string;
-  title: string;
-  metric: string;
-  slips: T[];
-  onCorrect?: (id:string)=>void;
-  onEdit: (slip: T, field: CorrectionField) => void;
-};
-
-const pageSize = 5;
+type Props = {assetId:string; title:string; metric:string; slips:readonly unknown[]};
 const dateOptions = { timeZone: 'Africa/Johannesburg', day: 'numeric', month: 'short', year: 'numeric' } as const;
 
-function ReviewFills<T extends LinkedSlip>({assetId, metric, slips, onEdit, onCorrect, data}: Props<T> & {data: Insights}) {
-  const [open, setOpen] = useState(false);
-  const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
-  const linked = new Map(slips.filter(s => s.assetId === assetId && s.recordStatus === 'active').map(s => [s.id, s]));
-  const meter = metric === 'hours' ? 'operating hours' : metric === 'km' ? 'kilometres' : 'kilometres or operating hours';
-  // A storage issue has no editable purchase price. Explain unavailable costs
-  // in the calculation instead of sending the owner to an unrelated form.
-  const checks = data.checks.filter(check => check.field !== 'totalAmount' || check.slipId);
-  const flagged = new Set(checks.map(check => check.id));
-  for (const metric of data.metrics) {
-    if (!metric.low && !metric.high) continue;
-    const ids = new Set(metric.latestFillIds);
-    for (const fill of data.fills) {
-      if (!ids.has(fill.id) || flagged.has(fill.id)) continue;
-      checks.push({id:fill.id, slipId:fill.slipId, time:fill.time, source:fill.source, recordedTime:'',
-        metric:metric.metric, field:'litres', reason:'Check the ' + fill.litres.toLocaleString('en-ZA') + ' L recorded for this fill.'});
-      flagged.add(fill.id);
-    }
-  }
-  function storageLink(check: {id:string}) {
-    const fill = data.fills.find(row=>row.id === check.id);
-    const params = new URLSearchParams({view: 'storage', storageFill: check.id, fillAsset: assetId});
-    if (fill?.storageId) {
-      params.set('tank',fill.storageId);
-      params.set('history','1');
-      params.set('editFill','1');
-    }
-    return '/fuel?' + params;
-  }
-  const excluded = data.checks?.some(check => check.field === 'documentTime');
-  const rows = checks.map(check => {
-    const unit = check.metric === 'hours' ? 'operating hours' : check.metric === 'km' ? 'kilometres' : meter;
-    const message = check.field === 'totalAmount' ? 'Check the missing or zero fuel amounts.'
-      : check.field === 'reading' && check.reason.startsWith('Record ') ? 'Enter the ' + unit + ' at the time of filling.'
-      : check.field === 'reading' && check.reason.startsWith('Check readings that did not increase') ? 'Check that the ' + unit + ' increased between fills.'
-      : check.reason;
-    return {message, check};
-  });
-  const count = checks.length;
-  const start = page * pageSize;
-  const pages = Math.ceil(count / pageSize);
-  async function edit(id: string, field: CorrectionField) {
-    setError(false);
-    const slip = linked.get(id);
-    if (slip) return onEdit(slip, field);
-    const controller = new AbortController();
-    pending.current = controller;
-    setLoading(true);
-    try {
-      const response = await fetch('/api/fuel?' + new URLSearchParams({insightsAsset: assetId, reviewSlip: id}),
-        {cache: 'no-store', signal: controller.signal});
-      if (!response.ok) throw Error();
-      const result: {slip: T} = await response.json();
-      if (result.slip.id !== id || result.slip.assetId !== assetId || result.slip.recordStatus !== 'active') throw Error();
-      if (!controller.signal.aborted) onEdit(result.slip, field);
-    } catch {
-      if (!controller.signal.aborted) setError(true);
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
-  }
+function ConsumptionSummary({data, metric}: {data: Insights; metric:string}) {
+  const canComplete = data.hasAnchor && !data.checks.some(check => check.field !== 'totalAmount');
   return <>
-    {excluded && <p className={styles.fuelWatch}>Same-day fills with an unclear order were excluded from consumption.</p>}
-    {!data.metrics.length && <p>{count
-      ? 'Check the flagged entries before calculating consumption.'
-      : 'Record two full tanks (100%) and the ' + meter + ' at each fill.'}</p>}
-    {data.metrics.length > 0 && data.waiting > 0 &&
-      <p>{data.waiting} partial {data.waiting === 1 ? 'refuel' : 'refuels'} awaiting the next full tank.</p>}
-    {count > 0 && <button type="button" className={styles.reviewToggle} aria-expanded={open} disabled={loading}
-      onClick={() => { setOpen(!open); setPage(0); setError(false); }}>
-      {open ? 'Hide review' : 'Review entries'}
-    </button>}
-    {open && count > 0 && <div className={styles.fillReview}>
-      <ul>
-        {rows.slice(start, start + pageSize).map(({message, check}) => {
-          const id = check.slipId;
-          const slip = id ? linked.get(id) : undefined;
-          return <li key={check.id}>
-            <div><strong>{check.source}{slip?.slipNumber && ' · ' + slip.slipNumber}</strong>
-              {check.time !== null && ' · ' + new Date(check.time).toLocaleDateString('en-GB', dateOptions)}
-            </div>
-            <div>{message}</div>
-            {id ? <button type="button" disabled={loading} className={styles.slipEditSection}
-              onClick={() => void edit(id, check.field)}>Edit slip</button>
-              : onCorrect ? <button type="button" className={styles.slipEditSection} onClick={()=>onCorrect(check.id)}>Edit fuel use</button>
-              : <a className={styles.slipEditSection} href={storageLink(check)}>Edit fuel use</a>}
-          </li>;
-        })}
-      </ul>
-      {error && <p role="alert">Couldn’t open this slip. Refresh the register and try again.</p>}
-      {pages > 1 && <ListPagination compact label="Fuel records to review" itemCount={count} itemLabel="record"
-        page={page + 1} pageCount={pages} pageSize={pageSize} disabled={loading} onPageChange={next => setPage(next - 1)} />}
-    </div>}
+    {!data.metrics.length && <p>{canComplete
+      ? 'Fill your tank to 100% again to calculate consumption.'
+      : 'Insufficient information to calculate consumption.'}</p>}
     <ConsumptionHelp data={data} metric={metric} />
   </>;
 }
@@ -143,24 +41,25 @@ function ConsumptionHelp({data, metric}: {data: Insights; metric: string}) {
         <dl>
           <div><dt>Meter readings</dt><dd>{ranges.map(({start,end},i)=>
             <span key={i}>{quantity(start)} → {quantity(end)} {unit}</span>)}</dd></div>
-          <div><dt>{ranges.length > 1 ? 'Fuel added between full tanks' : 'Fuel added after the first full tank'}</dt>
+          <div><dt>Fuel added between full tanks</dt>
             <dd>{volumes.length > 1 && volumes.length <= 4 && volumes.map(value=>quantity(value)+' L').join(' + ') + ' = '}
               {quantity(m.litres)} L</dd></div>
         </dl>
         <strong>{quantity(m.litres)} L ÷ {quantity(m.usage)} {unit}{km ? ' × 100' : ''} {rounded ? '≈' : '='} {number(m.average)} {km ? 'L/100 km' : 'L/hour'}</strong>
         {m.cost === null ? <p>Cost per {km ? 'km' : 'hour'} is unavailable because fuel costs are missing or zero.</p>
           : m.priced < m.intervals && <p>Cost uses {m.priced} of {m.intervals} intervals with complete prices.</p>}
+        {data.waiting > 0 && <p>The average covers completed fills. Partial fills count when the tank is full again.</p>}
       </div>;
     })}
     {!data.metrics.length && <div className={styles.consumptionBreakdown}>
-      <p>Count all fuel added after the first full tank through the next full tank, including partial refuels.</p>
+      <p>Record the meter reading at each fill. All fuel added between two full tanks counts, including partial fills and the final top-up.</p>
       {metric !== 'km' && <strong>Litres ÷ hours worked = L/hour</strong>}
       {metric !== 'hours' && <strong>Litres ÷ kilometres travelled × 100 = L/100 km</strong>}
     </div>}
   </details>;
 }
 
-export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric, slips, onEdit, onCorrect}: Props<T>) {
+export function FuelAssetInsights({assetId, title, metric, slips}: Props) {
   const [data, setData] = useState<Insights | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
@@ -199,12 +98,9 @@ export function FuelAssetInsights<T extends LinkedSlip>({assetId, title, metric,
               <dd>{m.usage.toLocaleString('en-ZA')} {m.metric}</dd></div>
             <div><dt>Fuel cost per {costUnit}</dt><dd>{m.cost === null ? 'Unavailable' : 'R' + number(m.cost)}</dd></div>
           </dl>
-          {m.low && <p className={styles.fuelWatch}>Lower consumption · {number(m.rate)} {unit} on the latest interval.
-            Check for a missed fill or lighter work. The recorded litres still count.</p>}
-          {m.high && <p className={styles.fuelWatch}>Check higher consumption · {number(m.rate)} {unit} on the latest fill interval.</p>}
         </div>;
       })}
-      <ReviewFills assetId={assetId} metric={metric} title={title} slips={slips} onEdit={onEdit} onCorrect={onCorrect} data={data} />
+      <ConsumptionSummary data={data} metric={metric} />
     </>}
   </section>;
 }

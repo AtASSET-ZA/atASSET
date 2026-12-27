@@ -31,6 +31,7 @@ import { audienceDisplayLabel, dealerOrSupplier } from '../../lib/asset-partner-
 import { financePaperworkLabel, readFinanceUseReason, type FinanceUseReason, assetFinanceStatus, parseFinanceMoney, financeLabels, financeCardLabel, withoutActiveFinance } from '../../lib/asset-finance-status';
 import RegisterGroupCard, {RegisterGroupList} from '../../components/asset-register/RegisterGroupCard';
 import AssetPriceRow, {SavedIdealValueRow} from '../../components/asset-register/AssetPriceRow';
+import FuelTankCapacity from '../../components/asset-register/FuelTankCapacity';
 import AssetUpdateSectionIcon from '../../components/asset-register/AssetUpdateSectionIcon';
 import RegisterHeaderButton from '../../components/asset-register/RegisterHeaderButton';
 import RegisterActionButton from '../../components/asset-register/RegisterActionButton';
@@ -17805,6 +17806,8 @@ export default function AssetRegisterClient({
                     <span><strong>Advanced settings</strong><small>Type, usage &amp; tracking</small></span>
                   </RegisterActionButton>
                 </WholeRowGrid>
+                {editingAsset && !desktopAccess && canAssetReceiveFuel(editingAsset) &&
+                  <FuelTankCapacity key={editingAsset.id} assetId={editingAsset.id} />}
               </div>
             ) : (
             <div className={`${styles.modalScrollBody} ${styles.manualStepScrollBody} ${useCompactAssetDialog ? updateStyles.pagedBody : ''} ${manualAssetStep === 1 ? styles.manualStepScrollBodyNoScroll : ''}`}>

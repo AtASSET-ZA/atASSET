@@ -89,6 +89,18 @@ export default function Page() { const [checklist,setChecklist]=useState(false);
     await click('+ Add part');
     await page.click('[aria-label="Bulk upload"]');
     await page.waitForSelector('[aria-label="Add in a sheet"]');
+    const methods = await page.$eval('[aria-label="Add in a sheet"]', button => {
+      const modal = button.closest('[role="dialog"]');
+      const header = modal.querySelector('header').getBoundingClientRect();
+      const footer = modal.querySelector('footer').getBoundingClientRect();
+      const style = getComputedStyle(button);
+      return {
+        aligned: Math.abs(header.left-footer.left)<1 && header.left>modal.getBoundingClientRect().left+5,
+        flatBorder: style.borderTopStyle==='solid' && style.borderLeftColor===style.borderRightColor,
+        paired: Math.abs(button.getBoundingClientRect().top-modal.querySelector('[aria-label="Import file"]').getBoundingClientRect().top)<1,
+      };
+    });
+    assert.deepEqual(methods,{aligned:true,flatBorder:true,paired:true});
     await page.screenshot({path:path.join(output,'bulk-parts-methods.png')});
     const downloads=await page.createCDPSession();
     await downloads.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:output});

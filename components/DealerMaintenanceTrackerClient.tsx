@@ -1517,7 +1517,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         <p>{asset.permissions.canCreateMaintenanceSchedules ? 'You can schedule work. Ask the owner for permission to record completed work.' : 'Ask the owner for permission to schedule or record work.'}</p>
                       </details>}
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
-                        {asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} disabled={reviewFirst} title={reviewFirst ? "Use Review schedule to record this work." : undefined} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
+                        {!reviewFirst && asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
                           <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record checkup' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
@@ -1601,11 +1601,10 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                           </div>
 
                           <div className={`${assetStyles.assetHeaderActions} ${leadStyles.leadAssetHeaderActions} ${styles.trackerHeaderActions}`}>
-                            {!isCompletedCard && asset.nextMaintenance && asset.permissions.canAddMaintenance ? (
+                            {!reviewFirst && !isCompletedCard && asset.nextMaintenance && asset.permissions.canAddMaintenance ? (
                               <button
                                 type="button"
-                                className={`${assetStyles.optionsButton} ${styles.serviceActionButton}`}
-                                disabled={reviewFirst} title={reviewFirst ? "Use Review schedule to record this work." : undefined}
+                                className={`${assetStyles.optionsButton} ${styles.serviceActionButton} ${owner.recordScheduledWork}`}
                                 onClick={() => setServiceTarget({ asset, record: asset.nextMaintenance as DealerMaintenanceRecordSummary })}
                                 aria-haspopup="dialog"
                                 aria-label={`Record ${asset.nextMaintenance.maintenanceType} for ${asset.assetTitle}`}

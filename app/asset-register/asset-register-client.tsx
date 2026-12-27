@@ -17389,7 +17389,9 @@ export default function AssetRegisterClient({
         rows={scopeAction === 'share' ? assets : reportRows}
         filtered={hasResultsFilter ? (scopeAction === 'share' ? shareMatches : filteredAssets) : undefined}
         search={(rows, term) => matchRegisterAssets(rows, registerQuery(normalizeRegisterSearchText(term)))}
-        detail={buildAssetMeta}
+        action={scopeAction}
+        detail={registerAssetDetailLine}
+        category={asset => `${asset.equipmentFamilyLabel || assetKindLabel(asset)} • ${methodLabel(asset.selectedMethod)}`}
         onClose={() => setScopeAction(null)}
         onSelect={chooseRegisterScope}
       />}

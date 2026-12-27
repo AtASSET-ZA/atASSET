@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import InsideShareDialog from './InsideShareDialog';
 import SavedAssetPicker from '../SavedAssetPicker';
+import AssetChooseIcon from '../AssetChooseIcon';
+import AssetPickerDetail from '../AssetPickerDetail';
 import AssetSerialNumber from '../AssetSerialNumber';
 import picker from '../AssetPicker.module.css';
 import base from './ShareDestinationDialog.module.css';
@@ -21,13 +23,15 @@ export function scopeLabel(scope: RegisterSelection, count: number) {
 }
 
 type Row = { id: string; title: string; serialNumber?: string | null };
-export default function RegisterScope<T extends Row>({ rows, filtered, onSelect, onClose, search, detail }: {
+export default function RegisterScope<T extends Row>({ rows, filtered, onSelect, onClose, search, detail, category, action }: {
   rows: T[];
   filtered?: T[];
   onSelect: (selection: RegisterSelection) => void;
   onClose: () => void;
   search: (rows: T[], term: string) => T[];
   detail: (row: T) => string;
+  category: (row: T) => string;
+  action: 'share' | 'download';
 }) {
   const [picking, setPicking] = useState(false);
   const [term, setTerm] = useState('');
@@ -62,22 +66,26 @@ export default function RegisterScope<T extends Row>({ rows, filtered, onSelect,
   }
   return <div className={base.overlay} data-website-overlay>
     <div className={base.backdrop} data-website-overlay onClick={back} />
-    <SavedAssetPicker className={styles.picker} titleId="register-specific-title" title="Choose an asset"
-      description="Select one asset to continue." searchLabel="Search assets" search={term} onSearch={setTerm}
+    <SavedAssetPicker className={styles.picker} titleId="register-specific-title" title="Choose Saved Asset"
+      description={action === 'share' ? 'Select an asset to share.' : 'Select an asset to download.'} searchLabel="Search assets" search={term} onSearch={setTerm}
       cancelLabel="Back" onCancel={back} onExit={onClose}
       selectionActions={filtered && filtered.length > 0 && <button type="button"
         onClick={() => onSelect({kind:'filtered', ids:filtered.map(row => row.id)})}>
         Use filtered assets ({filtered.length})
       </button>}>
-      {visible.length ? visible.map(row => <button type="button" data-asset-choice-row="true" key={row.id}
-        onClick={() => onSelect({kind:'selected', ids:[row.id]})}>
-        <span data-asset-choice-copy="true">
-          <strong>{row.title}</strong>
-          <small data-asset-choice-meta="true">{detail(row)}</small>
-          <AssetSerialNumber value={row.serialNumber} />
-        </span>
-        <span data-asset-choice-value="true"><span className={picker.select}><i aria-hidden="true" /><strong>Select</strong></span></span>
-      </button>) : <p className={picker.empty}>No assets match your search.</p>}
+      {visible.length ? visible.map(row => {
+        const meta = detail(row);
+        return <button type="button" data-asset-choice-row="true" key={row.id}
+          onClick={() => onSelect({kind:'selected', ids:[row.id]})}>
+          <span data-asset-choice-copy="true">
+            <strong>{row.title}</strong>
+            {meta && <small data-asset-choice-meta="true">{meta}</small>}
+            <AssetPickerDetail>{category(row)}</AssetPickerDetail>
+            <AssetSerialNumber value={row.serialNumber} />
+          </span>
+          <span data-asset-choice-value="true"><AssetChooseIcon /></span>
+        </button>;
+      }) : <p className={picker.empty}>No matching assets found.</p>}
     </SavedAssetPicker>
   </div>;
 }

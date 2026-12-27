@@ -1,3 +1,4 @@
+import { isAdminSupportSession } from '../../lib/auth-session';
 import { DisposedRegisters } from '../asset-registers/asset-registers-client';
 import { disposalRegisterSummaries } from '../../lib/disposed-register';
 import { BusinessDisposedTab } from '../../components/asset-register/BusinessRegisterDialog';
@@ -16,5 +17,5 @@ export default async function DisposedAssetsPage({searchParams}: {searchParams?:
   if (!searchParams?.registerId && !searchParams?.scope && !searchParams?.assetId && !searchParams?.editUmbrella) {
     return <DisposedRegisters registers={await disposalRegisterSummaries(session.user.id)} />;
   }
-  return <AssetRegisterClient registerManagementHref="/disposed-assets" disposedMode meterBusinessCredits={Boolean(access.profile.meteredBusiness)} />;
+  return <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)} registerManagementHref="/disposed-assets" disposedMode meterBusinessCredits={Boolean(access.profile.meteredBusiness)} />;
 }

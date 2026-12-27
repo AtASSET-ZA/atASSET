@@ -12,6 +12,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
+import SendDisposedAsset from '../../asset-register/SendDisposedAsset';
 import AppHeader from '../../../components/AppHeader';
 import DropdownOverlay from '../../../components/DropdownOverlay';
 import launcherStyles from '../app-access-management.module.css';
@@ -569,6 +570,7 @@ export default function AssetTransfersClient({
 }) {
   const isDealerContext = context === 'dealer';
   const isDealerAccount = isDealerAccountProp ?? isDealerContext;
+  const [sending, setSending] = useState(false);
   const [activeFlow, setActiveFlow] = useState<ActiveFlow>(null);
   const [outgoing, setOutgoing] = useState<OutgoingTransfer[]>([]);
   const [assetIdentifier, setAssetIdentifier] = useState('');
@@ -734,7 +736,7 @@ export default function AssetTransfersClient({
       `Transfer code: ${receipt.transferCode}`,
       receipt.transferReason === 'traded_in'
         ? 'Open Dealer or Supplier → My Inventory → Claim asset in atASSET.'
-        : 'Open Account → Asset transfers in atASSET and choose Receive an asset.',
+        : 'Open Account → Claim or send an asset → Receive an asset.',
     ].join('\n');
     try {
       await navigator.clipboard.writeText(message);
@@ -760,15 +762,24 @@ export default function AssetTransfersClient({
         <section className={`${launcherStyles.launcher} ${styles.transferLauncher}`} aria-labelledby="asset-transfers-title">
           <div className={launcherStyles.launcherIntro}>
             <PageHelpHeading topic="transfers"><h1 id="asset-transfers-title">{isDealerContext ? 'Inventory transfers' : 'Asset transfers'}</h1></PageHelpHeading>
-            <p>{isDealerContext ? 'Receive trade-ins or manage transfers.' : 'To send an asset, choose “Dispose or remove asset” in your register.'}</p>
+            <p>{isDealerContext ? 'Receive trade-ins or manage transfers.' : 'Send a sold or traded-in asset now or later from Disposed assets.'}</p>
           </div>
 
-          <div className={launcherStyles.actionGrid} aria-label="Choose an asset transfer direction">
+          <div className={`${launcherStyles.actionGrid} ${styles.transferGrid}`} aria-label="Choose an asset transfer direction">
             <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonNew} ${styles.actionButtonWithoutMeta}`} onClick={() => openFlow('incoming')}>
               <span className={launcherStyles.actionIcon}><IncomingIcon /></span>
               <span className={launcherStyles.actionCopy}>
                 <strong>Receive an asset</strong>
                 <small>{isDealerContext ? 'Claim a trade-in.' : 'Enter the asset ID and code.'}</small>
+              </span>
+            </button>
+
+            <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonManage} ${styles.actionButtonWithoutMeta}`}
+              onClick={()=>{setNotice(null);setSending(true);}}>
+              <span className={launcherStyles.actionIcon}><OutgoingIcon /></span>
+              <span className={launcherStyles.actionCopy}>
+                <strong>Send an asset</strong>
+                <small>Select a disposed asset.</small>
               </span>
             </button>
 
@@ -857,6 +868,7 @@ export default function AssetTransfersClient({
         </section>}
       </TransferModal>
 
+      {sending && <SendDisposedAsset onClose={()=>setSending(false)} onChanged={()=>void loadOutgoing()} />}
       <TransferModal
         open={activeFlow === 'outgoing'}
         title={outgoingModalTitle}

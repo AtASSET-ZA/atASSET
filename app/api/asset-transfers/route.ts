@@ -1,7 +1,10 @@
+import { transferChoices } from '../../../lib/disposed-register';
+import { isTrustedRequestOrigin } from '../../../lib/trusted-request-origin';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession, isAdminSupportSession, isDealerAppSession } from '../../../lib/auth-session';
 import { getAssetRegisterAccountAccess } from '../../../lib/asset-register-account-access';
 import {
+  sendDisposedAsset,
   cancelAssetTransfer,
   claimAssetTransfer,
   listOutgoingAssetTransfers,
@@ -100,6 +103,12 @@ function errorResponse(error: unknown) {
       { status: 400 },
     );
   }
+  if (code === 'STALE_DISPOSAL' || code === 'ASSET_TRANSFER_ALREADY_PENDING' || databaseCode === '23505') {
+    return NextResponse.json({ok:false,error:'This disposal changed. Reopen the asset to check its transfer status.'},{status:409});
+  }
+  if (code === 'ASSET_TRANSFER_IDENTIFIER_REQUIRED') {
+    return NextResponse.json({ok:false,error:'Add a serial number or VIN before sending this asset.'},{status:400});
+  }
   if (code === 'ASSET_TRANSFER_NOT_FOUND') {
     return NextResponse.json({ ok: false, error: 'This pending transfer was not found.' }, { status: 404 });
   }
@@ -114,10 +123,14 @@ function errorResponse(error: unknown) {
   return NextResponse.json({ ok: false, error: 'The asset transfer could not be completed.' }, { status: 500 });
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const access = await requireTransferSession();
   if ('response' in access) return access.response;
   try {
+    if (request.nextUrl.searchParams.has('send')) {
+      const choices = await transferChoices(access.session.user.id, request.nextUrl.searchParams.get('eventId'));
+      return NextResponse.json({ ok: true, choices });
+    }
     const outgoing = await listOutgoingAssetTransfers(access.session.user.id);
     return NextResponse.json({ ok: true, outgoing });
   } catch (error) {
@@ -133,6 +146,15 @@ export async function POST(request: NextRequest) {
   const action = String(body.action ?? '').trim().toLowerCase();
 
   try {
+    if (action === 'send') {
+      if (!isTrustedRequestOrigin(request.headers.get('origin'),request.nextUrl.origin)) return new Response(null,{status:403});
+      if (typeof body.eventId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.eventId)
+          || typeof body.version !== 'string' || !/^\d+$/.test(body.version)) {
+        return NextResponse.json({ok:false,error:'Select a disposed asset.'},{status:400});
+      }
+      const transfer = await sendDisposedAsset(access.session.user.id,body.eventId,body.version);
+      return NextResponse.json({ok:true,transfer});
+    }
     if (action === 'claim') {
       const claimed = await claimAssetTransfer({
         personalSession:access.session,

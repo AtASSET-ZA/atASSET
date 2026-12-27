@@ -1239,6 +1239,9 @@ export async function DELETE(request: NextRequest) {
   }
   const transferRequested = String(body.transferAction ?? '').trim().toLowerCase() === 'claim_code';
 
+  if (transferRequested && isAdminSupportSession(session)) {
+    return NextResponse.json({ok:false,error:'Exit admin support mode before transferring an asset.'},{status:403});
+  }
   try {
     const result = await withDisposalDocuments(submission, session.user.id, {kind:'asset', id:assetId}, Boolean(access.profile.meteredBusiness), async saveDocuments => {
       const outcome = await disposeOrDeleteAsset({

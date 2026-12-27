@@ -1,4 +1,5 @@
 'use client';
+import { StepFeedback } from './asset-register/useAssetFlowTransition';
 import AssetChooseIcon from './AssetChooseIcon';
 
 import { createContext, useContext, Children, isValidElement, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -21,8 +22,9 @@ export function FilterProgress({ step, total }: { step: number; total: number })
 }
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ stepFeedback, onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
   onBack?: () => void;
+  stepFeedback?: boolean;
   initialStep?: number;
   dimOnOpen?: boolean;
   activeCount?: number;
@@ -54,7 +56,7 @@ export default function FilterFlow({ onBack, initialStep = 0, dimOnOpen = false,
   const currentStep = Math.min(step, steps.length - 1);
   const finalStep = currentStep === steps.length - 1;
   const question = steps[currentStep];
-  const field = isValidElement<{assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string}>(question)
+  const field = isValidElement<{label?: string; assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string}>(question)
     && question.type === FilterQuestion ? question.props : undefined;
   const assetPicker = !field?.disabled ? field?.assetPicker : undefined;
   const singleChoice = !grouped && !field?.disabled && (assetPicker || field?.presentation ||
@@ -81,7 +83,7 @@ export default function FilterFlow({ onBack, initialStep = 0, dimOnOpen = false,
     <div className={styles.overlay} data-website-overlay onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${grouped ? styles.overviewDialog : styles.staged}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
+      <div style={stepFeedback ? {position:'relative'} : undefined} className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${grouped ? styles.overviewDialog : styles.staged}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
         rootRef.current = node;
         if (typeof dialogRef === 'function') dialogRef(node);
         else if (dialogRef) (dialogRef as { current: HTMLDivElement | null }).current = node;
@@ -95,6 +97,7 @@ export default function FilterFlow({ onBack, initialStep = 0, dimOnOpen = false,
         if (event.shiftKey && (document.activeElement === first || document.activeElement === bodyRef.current)) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }}>
+        {stepFeedback && <StepFeedback key={currentStep} label={field?.label || title} />}
         <header className={styles.header} data-asset-choice-header={assetPicker ? "true" : undefined}>
           <div>
             <h2 id={titleId}>{assetPicker?.title || title}</h2>

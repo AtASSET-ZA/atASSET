@@ -1041,13 +1041,15 @@ test('delivery costs recalculate without changing litres and enforce tank capaci
 test('owner tank actions are grouped and restricted scan options stay separate', () => {
   const source = sliceBetween(storage, 'export function ManageFuelStorageChoiceModal(', 'export function MissingFuelEntryModal(');
   const context = {
-    exports:{}, React, useRef:()=>({current:null}), useEffect:()=>{}, WholeRowGrid:'div',
+    exports:{}, React, useRef:()=>({current:null}), useEffect:()=>{},
+    useAssetFlowTransition:ms=>({start:(_,label,run)=>{assert.equal(ms,250); feedback.push(label); run();}}), WholeRowGrid:'div',
     styles:{}, choice:{}, capture:{}, accountStyles:{}, dialog:{}, formatLitres:String,
     GearIcon:'svg', FuelPumpIcon:'svg', GaugeIcon:'svg', IconBase:'svg',
   };
   vm.runInNewContext(ts.transpileModule(source, {
     fileName:'tank.tsx', compilerOptions:{module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.React},
   }).outputText,context);
+  const feedback = [];
   const actions = [];
   const record = name => () => actions.push(name);
   const render = page => {
@@ -1062,7 +1064,7 @@ test('owner tank actions are grouped and restricted scan options stay separate',
       if (!React.isValidElement(node)) return;
       if (node.type==='button' && node.props['data-tone']) {
         labels.push(node.props.children[1].props.children);
-        node.props.onClick();
+        node.props.onClick({currentTarget:{}});
       }
       React.Children.forEach(node.props.children,visit);
     }
@@ -1073,6 +1075,7 @@ test('owner tank actions are grouped and restricted scan options stay separate',
   assert.deepEqual(render('tank'),['Tank Details','Record Delivery','Adjust Stock','Archive Tank']);
   assert.deepEqual(render('access'),['QR Code','QR PIN']);
   assert.deepEqual(render(),['Tank Details','Record fuel use','Adjust Stock']);
+  assert.deepEqual(feedback,['Manage Tank','Fuel History','QR & Access','Archive Tank','QR Code','QR PIN']);
   assert.deepEqual(actions,['tank','history','access','report','details','delivery','adjust','confirm','qr','pin','details','issue','adjust']);
 });
 
@@ -1080,4 +1083,16 @@ test('tank selection reuses the register layout and row styling for both paths',
   const picker = sliceBetween(client, 'function TankPicker(', 'function StorageViewIcon(');
   for (const name of ['Choose Storage Tank','registerStyles.changeRegisterModal','registerStyles.changeRegisterSearchWrap',
     'registerPicker.registerRows','<RegisterPickerRow','selected={lastTank===tank.id}']) assert.ok(picker.includes(name),name);
+});
+
+test('storage card actions stack only in the two-button owner layout', () => {
+  assert.match(client, /data-stacked-actions=\{canViewHistory \|\| undefined\}/);
+  assert.match(styles, /\.storageCard\[data-stacked-actions\] \.unitActions\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-auto-rows: 1fr;/);
+});
+
+test('storage feedback follows the wizard step and stays out of fuel slips', () => {
+  assert.match(shell, /const storageStep = id === 'missing-fuel' \|\| id === 'storage-delivery' \|\| id === 'storage-movements'/);
+  assert.match(shell, /storageStep && <StepFeedback key=\{step\}/);
+  assert.match(read('app/fuel/FuelBatch.tsx'), /!slips && <StepFeedback key=\{stage\}/);
+  assert.match(read('components/FuelReportOptions.tsx'), /stepFeedback=\{!slips\}/);
 });

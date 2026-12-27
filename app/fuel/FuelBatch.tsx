@@ -1,4 +1,5 @@
 'use client';
+import { StepFeedback } from '../../components/asset-register/useAssetFlowTransition';
 
 import ListPagination from '../../components/ListPagination';
 import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from '../../components/SheetColumnHeader';
@@ -417,10 +418,12 @@ export default function FuelBatch({
         role="dialog"
         aria-modal="true"
         aria-labelledby="fuel-batch-title"
+        style={slips ? undefined : {position:'relative'}}
         className={[parts.modal, parts.entryModal, css.dialog, styles.bulk, sheet ? view.sheet : ''].join(
           ' ',
         )}
       >
+        {!slips && <StepFeedback key={stage} label={titles[stage]} />}
         <div className={parts.closeWrap}>
           <ShareModalCloseButton
             aria-label="Close fuel entries"

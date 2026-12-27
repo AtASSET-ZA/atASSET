@@ -1,4 +1,5 @@
 'use client';
+import { StepFeedback, useAssetFlowTransition } from '../../components/asset-register/useAssetFlowTransition';
 import { fuelNext, useFuelGuidance, type FuelErrors } from '../../components/FuelGuidance';
 import type { FuelErrorField } from '../../lib/fuel-ledger';
 import choice from '../maintenance/page.module.css';
@@ -298,6 +299,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   onHistory?: () => void;
   onReport?: () => void;
 }) {
+  const flow = useAssetFlowTransition(250);
   const page = menu?.page ?? 'main';
   const title = page === 'tank' ? 'Manage Tank' : page === 'access' ? 'QR & Access' : storage.name;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -307,31 +309,35 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (flow.pending) return;
       if (menu && page !== 'main') menu.navigate('main');
       else onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose,menu,page]);
+  }, [onClose,menu,page,flow.pending]);
 
-  function action(label:string, description:string, tone:string, icon:React.ReactNode, click?:()=>void) {
-    return click && <button type="button" className={choice.maintenanceChoiceCard} data-tone={tone} onClick={click}>
+  function action(label:string, description:string, tone:string, icon:React.ReactNode, click?:()=>void, feedback: 'menu' | 'destination' = 'menu') {
+    // Wizards show their own step indicator after validation. Never flash both.
+    return click && <button type="button" className={choice.maintenanceChoiceCard} data-tone={tone}
+      disabled={flow.pending} onClick={feedback === 'destination' ? click : event => flow.start(event.currentTarget, label, click)}>
       <span className={choice.maintenanceChoiceIcon}>{icon}</span>
       <strong>{label}</strong><small>{description}</small>
     </button>;
   }
   const qr = <IconBase><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4h-4M14 19v2M21 14h-1"/></IconBase>;
   const download = <IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></IconBase>;
-  const details = action('Tank Details','Edit settings and alerts.','blue',<GearIcon/>,onManage);
-  const adjust = action('Adjust Stock','Correct the fuel balance.','orange',<GaugeIcon/>,onAdjust);
+  const details = action('Tank Details','Edit settings and alerts.','blue',<GearIcon/>,onManage,'destination');
+  const adjust = action('Adjust Stock','Correct the fuel balance.','orange',<GaugeIcon/>,onAdjust,'destination');
   const history = action('Fuel History','View and correct fuel movements.','purple',
     <IconBase><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></IconBase>,onHistory);
   const delivery = action('Record Delivery','Add fuel received from a supplier.','green',
-    <IconBase><path d="M3 17V5h11v12H8m6-9h4l4 5v4h-2m-5 0h1"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></IconBase>,onDelivery);
+    <IconBase><path d="M3 17V5h11v12H8m6-9h4l4 5v4h-2m-5 0h1"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></IconBase>,onDelivery,'destination');
 
   return (
-    <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }} role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title">
-      <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={menu || (onReport && !onHistory) ? undefined : true}>
+    <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title" className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={menu || (onReport && !onHistory) ? undefined : true}>
+        {flow.feedback}
         <div className={choice.modalHeader}>
           <div>
             <h2 id="manage-storage-choice-title" tabIndex={-1} ref={heading}>{title}</h2>
@@ -349,16 +355,16 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
           <WholeRowGrid key={page} className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
             {!menu ? <>
               {details}{delivery}
-              {action('Record fuel use','Log fuel issued from this tank.','green',<FuelPumpIcon/>,onMissingEntry)}
+              {action('Record fuel use','Log fuel issued from this tank.','green',<FuelPumpIcon/>,onMissingEntry,'destination')}
               {history}{adjust}
-              {action('Download report','Export fuel records.','purple',download,onReport)}
+              {action('Download report','Export fuel records.','purple',download,onReport,'destination')}
             </> : page === 'main' ? <>
               {action('Manage Tank','Tank details, deliveries and stock.','green',
                 <IconBase><rect x="2" y="6" width="20" height="12" rx="5"/><path d="M6 18v2m12-2v2M12 6V3h4v3"/></IconBase>,
                 ()=>menu.navigate('tank'))}
               {history}
               {action('QR & Access','View the QR code or manage the PIN.','blue',qr,()=>menu.navigate('access'))}
-              {action('Reports','Download reports for this tank.','orange',download,onReport)}
+              {action('Reports','Download reports for this tank.','orange',download,onReport,'destination')}
             </> : page === 'tank' ? <>
               {details}{delivery}{adjust}
               {action('Archive Tank','Remove this tank from active storage.','red',
@@ -372,7 +378,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
         </div>
         {onReport && (
           <footer className={`${choice.modalFooter} ${styles.tankMenuFooter}`}>
-            <button type="button" className={dialog.cancelAction} onClick={menu && page !== 'main' ? ()=>menu.navigate('main') : onClose}>
+            <button type="button" className={dialog.cancelAction} onClick={menu && page !== 'main' ? event => flow.start(event.currentTarget, 'Going back…', () => menu.navigate('main')) : onClose}>
               {page === 'main' ? 'Cancel' : 'Back'}</button>
           </footer>
         )}
@@ -858,6 +864,7 @@ export function MissingFuelEntryModal({ assetEntryUrl, autoReturn, initialAssetI
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.desktopMissingEntryModal} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-labelledby="missing-fuel-title">
       <div className={`${styles.missingEntryModal} ${saved ? styles.missingEntrySuccessModal : ''} ${styles.accountFuelModal} ${accountStyles.modalTheme} ${step === 'asset' && !saved ? pickerStyles.modal : ''}`} data-asset-choice-modal={step === 'asset' && !saved ? 'true' : undefined}>
+        {!saved && step === 'asset' && <StepFeedback label="Choose an asset" />}
         <header className={styles.missingEntryHeader} data-asset-choice-header={step === 'asset' && !saved ? 'true' : undefined}>
           <div><h2 id="missing-fuel-title">Record fuel use</h2><p>{step === 'asset' ? 'Choose an asset' : selectedAsset?.title} • {storage.name}</p></div>
           <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onExit} disabled={isSaving} aria-label="Close fuel use" data-modal-close="true"><span aria-hidden="true">×</span></button>

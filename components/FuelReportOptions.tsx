@@ -34,7 +34,7 @@ export default function FuelReportOptions({ slips, options, selection, change, y
   const yearStep = Number(sourceChoices.length > 0) + Number(pickUnit);
   const returnStep = yearStep + Number(year !== 'all');
 
-  return <FilterFlow title={slips ? 'Fuel slip report options' : 'Fuel storage report options'}
+  return <FilterFlow stepFeedback={!slips} title={slips ? 'Fuel slip report options' : 'Fuel storage report options'}
     onBack={back} onClose={close} onExit={exit} onClear={() => {}} onApply={next}
     advanceOnLastChoice applyLabel="Next" initialStep={returning ? returnStep : 0}>
     {sourceChoices.length > 0 && <FilterQuestion presentation="cards" label={slips ? 'Which source or status?' : 'Which storage units should the report include?'}

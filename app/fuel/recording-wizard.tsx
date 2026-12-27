@@ -1,3 +1,4 @@
+import { StepFeedback } from '../../components/asset-register/useAssetFlowTransition';
 import { ActivityFooter, ActivityToolbar } from '../../components/FuelWorkField';
 import { useState, type FormEventHandler, type ReactNode, type Ref } from 'react';
 import wizardStyles from '../../components/AimWizardModal.module.css';
@@ -26,6 +27,12 @@ export function RecordingWizard({
 }: RecordingWizardProps) {
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const storageStep = id === 'missing-fuel' || id === 'storage-delivery' || id === 'storage-movements';
+  const labels: Record<string, string> = {
+    details: title, levels: 'Fuel levels', usage: 'Usage and operator', activity: 'Activity',
+    context: 'Location', balance: 'Tank balance', attachment: 'Supporting document',
+    confirm: title, review: id === 'storage-movements' ? 'Review movement' : title,
+  };
   const isSummary = step === 'confirm' || step === 'review';
   const isDecision = step === 'activity' || paymentOptions || isSummary || step === 'balance';
   return (
@@ -33,7 +40,9 @@ export function RecordingWizard({
       <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step} data-payment-options={paymentOptions || undefined}
         className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${isDecision ? styles.slipDecision : ''} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
         onSubmit={onSubmit ?? (event => event.preventDefault())}
+        style={storageStep ? {position: 'relative'} : undefined}
         role="dialog" aria-modal="true" aria-labelledby={id + '-title'} aria-describedby={id + '-step'}>
+        {storageStep && <StepFeedback key={step} label={labels[step] ?? title} />}
         <div className={`${styles.modalHeader} ${wizardStyles.header}`}>
           <div className={wizardStyles.headerText}>
             <h2 id={id + '-title'} tabIndex={-1}>{title}</h2>

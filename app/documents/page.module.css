@@ -4106,11 +4106,12 @@
   min-height: 0;
   align-self: start;
   gap: .3rem;
-  border-radius: .85rem;
-  background: #f0f8f4;
+  border: 0;
+  background: transparent;
+  color: var(--app-accent, #08694f);
   box-shadow: none;
 }
-.documentCard .fileMark span { font-size: .6rem; }
+.documentCard .fileMark span { color: inherit; font-size: .72rem; font-weight: 800; }
 .documentBody { gap: .9rem; align-content: start; }
 .documentTitleRow { flex-wrap: wrap; justify-content: flex-start; gap: .5rem 1rem; }
 .documentTitleRow h3 { flex: 1 1 16rem; font-size: 1.35rem; line-height: 1.3; letter-spacing: -.025em; }
@@ -4214,9 +4215,9 @@
 .documentCard .documentTitleRow { align-items: center; flex-wrap: nowrap; gap: 1.1rem; }
 .documentHeadingCopy { flex: 1; min-width: 0; }
 .documentHeadingCopy h3 { margin: 0; }
-.documentHeadingCopy p { margin: .4rem 0 0; color: var(--app-text-muted, #6b7d88); font-size: .88rem; font-weight: 650; }
+.documentHeadingCopy p { margin: .4rem 0 0; color: var(--app-text-muted, #455e58); font-size: .94rem; font-weight: 700; }
 .documentCard .fileMark { flex: 0 0 3.5rem; align-self: center; }
-.documentCard .fileMark svg { width: 1.5rem; height: 1.5rem; }
+.documentCard .fileMark svg { width: 1.8rem; height: 1.8rem; }
 .documentCard .documentFacts {
   grid-template-columns: minmax(0, 1fr);
   gap: .6rem;
@@ -4628,28 +4629,53 @@
   gap: 1rem;
 }
 
-/* Keep document identity, assignment and renewal visible before opening. */
+/* Expiry information lives in the expanded facts. */
 .documentCard .documentTitleRow:has(.cardDetail) {
   display: grid;
-  grid-template-columns: auto minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(10rem, .85fr) auto;
+  grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr) auto;
 }
 .cardDetail {
   display: grid;
+  min-width: 0;
+  justify-items: start;
   gap: .35rem;
   border-left: 1px solid var(--app-line, #d4e1dc);
   padding-left: 1.25rem;
   color: var(--app-text, #153d31);
 }
-.cardDetail > span { font-size: .85rem; color: var(--app-text-muted, #455e58); font-weight: 700; }
+.cardDetail > span:not(.assetReview) { font-size: .85rem; color: var(--app-text-muted, #455e58); font-weight: 700; }
 .cardDetail strong { display: flex; align-items: flex-start; gap: .45rem; min-width: 0; line-height: 1.35; }
 .cardDetail strong span { min-width: 0; overflow-wrap: anywhere; }
-.cardDetail svg { width: 1.25rem; height: 1.25rem; flex: none; }
-.cardDetail strong[data-tone="warning"] { color: #985600; }
-.cardDetail strong[data-tone="danger"] { color: #ae3030; }
+.cardDetail strong > svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.cardDetail strong small {
+  display: block;
+  margin-top: .25rem;
+  font-size: .9rem;
+  font-weight: 650;
+  color: var(--app-text-muted, #455e58);
+}
+.cardDetail .moreAssets {
+  max-width: 100%;
+  min-height: 3rem;
+  padding: .6rem 1rem;
+  gap: .65rem;
+  font-size: 1rem;
+  white-space: normal;
+  background: var(--app-success-soft, #f1fbf6);
+  border-color: var(--app-success-line, #96cbb7);
+}
+.cardDetail .moreAssets svg:first-child { width: 1.3rem; height: 1.3rem; }
+.documentTitleRow .disclosureAction { width: 11rem; }
 @container (max-width: 55rem) {
   .documentCard .documentTitleRow:has(.cardDetail) { grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; }
   .cardDetail { grid-column: 2 / -1; padding: 0; border: 0; }
   .documentTitleRow .disclosureAction { grid-area: 1 / 3; width: auto; }
+}
+
+@container (max-width: 32rem) {
+  .documentCard .documentTitleRow:has(.cardDetail) { grid-template-columns: auto minmax(0, 1fr); }
+  .documentTitleRow:has(.cardDetail) .disclosureAction { grid-area: auto / 1 / auto / -1; }
+  .cardDetail { grid-column: 1 / -1; }
 }
 
 /* One file navigator for selection and review. */
@@ -4785,7 +4811,7 @@
   padding: .24rem .5rem;
 }
 .moreAssets svg, .assetReview svg { width: 1rem; height: 1rem; }
-.moreAssets[aria-expanded="true"] svg { transform: rotate(180deg); }
+.moreAssets[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 .moreAssets:hover, .moreAssets[aria-expanded="true"], .reviewEdit:hover, .reviewHeading button:hover {
   background: color-mix(in srgb, #2ab87b 12%, var(--app-surface, white));
   border-color: #62ad91;

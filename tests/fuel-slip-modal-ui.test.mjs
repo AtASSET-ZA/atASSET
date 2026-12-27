@@ -126,7 +126,13 @@ test('fuel slip manager is compact, scalable and exposes secondary details on de
 test('fuel slip filters use the Cost Ledger modal language without limiting month-only filtering', () => {
   assert.match(filterModal, /<FilterFlow title="Filter fuel slips"/);
   assert.match(filterModal, /dialogRef=\{fuelSlipManagerChildDialogRef\}/);
-  assert.match(filterModal, /label="Which source or status\?"/);
+  assert.doesNotMatch(filterModal, /Which source or status|draftFuelSlipManagerFilters\.capture/);
+  assert.deepEqual([...filterModal.matchAll(/\slabel="([^"]+)"/g)].map(match => match[1]), ['Which asset?', 'Which year?', 'Which month?']);
+  assert.equal(filterModal.match(/<FilterQuestion/g).length, 3);
+  assert.match(filterModal, /label="Which asset\?"/);
+  assert.match(filterModal, /headerProgress=.*<RecordingProgress index=\{index\} count=\{count\}/);
+  assert.match(client, /incompleteSlipCount > 0 && fuelSlipManagerFilters.capture === 'all'/);
+  assert.match(client, /className=\{styles.incompleteSlips\}[^>]*?onClick=.*capture: 'needs_review'/);
   assert.match(filterModal, /year: value/);
   assert.match(filterModal, /month: value/);
   assert.doesNotMatch(filterModal, /disabled=\{draftFuelSlipManagerFilters\.year === 'all'\}/);

@@ -23,8 +23,9 @@ export function FilterProgress({ step, total }: { step: number; total: number })
 }
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ stepFeedback, onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ headerProgress, stepFeedback, onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
   onBack?: () => void;
+  headerProgress?: (index: number, count: number) => ReactNode;
   stepFeedback?: boolean;
   initialStep?: number;
   dimOnOpen?: boolean;
@@ -100,9 +101,9 @@ export default function FilterFlow({ stepFeedback, onBack, initialStep = 0, dimO
       }}>
         {stepFeedback && <StepFeedback key={currentStep} label={field?.label || title} />}
         <header className={styles.header} data-asset-choice-header={assetPicker ? "true" : undefined}>
-          <div>
+          <div className={headerProgress ? styles.splitHeading : undefined}>
             <h2 id={titleId}>{assetPicker?.title || title}</h2>
-            <FilterProgress step={currentStep + 1} total={steps.length} />
+            {headerProgress ? headerProgress(currentStep, steps.length) : <FilterProgress step={currentStep + 1} total={steps.length} />}
             {activeCount ? <span className={styles.filterCount}>{activeCount} active</span> : null}
           </div>
           <button className={styles.close} type="button" onClick={onExit ?? onClose} aria-label="Close filters" data-modal-close="true">×</button>

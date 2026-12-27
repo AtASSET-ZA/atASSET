@@ -37,7 +37,7 @@ export function RecordingWizard({
   const isDecision = step === 'activity' || paymentOptions || isSummary || step === 'balance';
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${wizardStyles.overlay} ${styles.accountFuelBackdrop}`} data-website-overlay data-page-scroll-lock data-fuel-recording>
-      <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-recording-step={step} data-payment-options={paymentOptions || undefined}
+      <form ref={formRef} data-activity-step={step === 'activity' ? true : undefined} data-fuel-slip={id === 'fuel-slip-manual' || id === 'fuel-slip-review' || undefined} data-recording-step={step} data-payment-options={paymentOptions || undefined}
         className={`${styles.formModal} ${styles.costFormModal} ${styles.fuelSlipCostFormModal} ${styles.fuelSlipWizardModal} ${styles.manualFuelSlipModal} ${isDecision ? styles.slipDecision : ''} ${wizardStyles.dialog} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}
         onSubmit={onSubmit ?? (event => event.preventDefault())}
         style={storageStep ? {position: 'relative'} : undefined}

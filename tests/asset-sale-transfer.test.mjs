@@ -158,7 +158,7 @@ test('outgoing management contains only pending or expired transfers', () => {
   const listStart = transferSource.indexOf('export async function listOutgoingAssetTransfers');
   const listEnd = transferSource.indexOf('async function recordClaimAttempt');
   const listSource = transferSource.slice(listStart, listEnd);
-  assert.match(listSource, /where seller_user_id = \$1 and status = 'pending'/);
+  assert.match(listSource, /where o\.seller_user_id = \$1 and o\.status = 'pending'/);
   assert.match(transferPage, /function manageableOutgoing/);
   assert.match(transferPage, /item\.status === 'pending' \|\| item\.status === 'expired'/);
   assert.match(transferPage, /filter\(\(item\) => item\.id !== transferId\)/);
@@ -180,7 +180,7 @@ test('Account exposes modal-based incoming and outgoing transfer management', as
   assert.match(transferPage, /activeFlow === 'incoming'/);
   assert.match(transferPage, /activeFlow === 'outgoing'/);
   assert.match(transferPage, />Receive an asset</);
-  assert.match(transferPage, />Outgoing assets</);
+  assert.match(transferPage, />Manage transfers</);
   assert.match(transferPage, /Enter the details from the sender/);
   assert.match(transferPage, /navigator\.clipboard\.readText\(\)/);
   assert.match(transferPage, /No pending transfers/);
@@ -188,8 +188,9 @@ test('Account exposes modal-based incoming and outgoing transfer management', as
   const manage = await read('components/ManageTransfer.tsx');
   assert.match(transferPage, /<ManageTransfer /);
   assert.match(await read('app/asset-register/SendDisposedAsset.tsx'), /<ManageTransfer /);
-  assert.match(manage, /Confirm replacement/);
-  assert.match(manage, /Confirm cancellation/);
+  assert.match(manage, /Keep current code/);
+  assert.match(manage, /Keep transfer/);
+  assert.match(manage, /onClick=\{cancel \? onCancel : onReplace\}/);
   assert.match(transferPage, /autoComplete="one-time-code"/);
   assert.doesNotMatch(transferPage, /TransferProgress|panelNumber/);
   assert.match(transferPage, /styles\.modalOverlay/);

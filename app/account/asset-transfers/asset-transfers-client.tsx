@@ -25,6 +25,7 @@ import styles from './page.module.css';
 type TransferStatus = 'pending' | 'claimed' | 'cancelled' | 'expired';
 type ActiveFlow = 'incoming' | 'outgoing' | null;
 type OutgoingTransfer = {
+  registerName: string | null;
   id: string;
   assetId: string;
   assetTitle: string;
@@ -437,11 +438,18 @@ function IncomingIcon() {
   );
 }
 
-function OutgoingIcon() {
+function SendIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-      <path d="M12 15V4m0 0 4 4m-4-4L8 8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" strokeLinecap="round" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+      <path d="M22 2 2 10l8 4 4 8 8-20ZM10 14 22 2" />
+    </svg>
+  );
+}
+
+function TransferHistoryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 11a9 9 0 1 1 2 7M1 8l2 4 4-2M12 7v5l4 2" />
     </svg>
   );
 }
@@ -758,10 +766,10 @@ export default function AssetTransfersClient({
         <section className={`${launcherStyles.launcher} ${styles.transferLauncher}`} aria-labelledby="asset-transfers-title">
           <div className={launcherStyles.launcherIntro}>
             <PageHelpHeading topic="transfers"><h1 id="asset-transfers-title">{isDealerContext ? 'Inventory transfers' : 'Asset transfers'}</h1></PageHelpHeading>
-            <p>{isDealerContext ? 'Receive trade-ins or manage transfers.' : 'Send a sold or traded-in asset now or later from Disposed assets.'}</p>
+            <p>{isDealerContext ? 'Receive trade-ins or manage transfers.' : 'Receive an asset, send one or manage an existing transfer.'}</p>
           </div>
 
-          <div className={`${launcherStyles.actionGrid} ${styles.transferGrid}`} aria-label="Choose an asset transfer direction">
+          <div className={`${launcherStyles.actionGrid} ${styles.transferGrid}`} aria-label="Choose a transfer action">
             <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonNew} ${styles.actionButtonWithoutMeta}`} onClick={() => openFlow('incoming')}>
               <span className={launcherStyles.actionIcon}><IncomingIcon /></span>
               <span className={launcherStyles.actionCopy}>
@@ -772,20 +780,20 @@ export default function AssetTransfersClient({
 
             <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonManage} ${styles.actionButtonWithoutMeta}`}
               onClick={()=>{setNotice(null);setSending(true);}}>
-              <span className={launcherStyles.actionIcon}><OutgoingIcon /></span>
+              <span className={launcherStyles.actionIcon}><SendIcon /></span>
               <span className={launcherStyles.actionCopy}>
                 <strong>Send an asset</strong>
-                <small>Select a disposed asset.</small>
+                <small>Choose a disposed asset.</small>
               </span>
             </button>
 
-            <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonManage}`} onClick={() => openFlow('outgoing')}>
-              <span className={launcherStyles.actionIcon}><OutgoingIcon /></span>
+            <button type="button" className={`${launcherStyles.actionButton} ${styles.manageCard}`} onClick={() => openFlow('outgoing')}>
+              <span className={launcherStyles.actionIcon}><TransferHistoryIcon /></span>
               <span className={launcherStyles.actionCopy}>
-                <strong>Outgoing assets</strong>
-                <small>Manage transfers and codes.</small>
+                <strong>Manage transfers</strong>
+                <small>Review outgoing transfers.</small>
               </span>
-              <span className={launcherStyles.actionMeta}>
+              <span className={styles.count}>
                 <span className={launcherStyles.countPill}>{loading ? '…' : outgoing.length}</span>
               </span>
             </button>
@@ -872,7 +880,7 @@ export default function AssetTransfersClient({
       {receipt && <TransferReady receipt={receipt} onClose={closeFlow} onManage={()=>manageTransfer(receipt.id)} />}
       {activeFlow === 'outgoing' && !receipt && !loading && item && (
         <ManageTransfer key={item.id} title={item.assetTitle} status={transferStatusLabel(item)}
-          identifier={item.assetIdentifierLabel + ': ' + item.assetIdentifier}
+          identifier={item.registerName || item.assetIdentifierLabel + ': ' + item.assetIdentifier}
           created={item.createdAtIso} expires={item.expiresAtIso} codeHint={item.codeHint}
           dealer={item.transferReason === 'traded_in'} busy={Boolean(busyAction)}
           error={notice?.tone === 'error' ? notice.message : undefined}
@@ -881,7 +889,7 @@ export default function AssetTransfersClient({
       )}
       <TransferModal
         open={activeFlow === 'outgoing' && !chooseOutgoing && !receipt && (loading || !item)}
-        title="Outgoing assets" description="" closeDisabled={Boolean(busyAction)} onClose={closeFlow}
+        title="Manage transfers" description="" closeDisabled={Boolean(busyAction)} onClose={closeFlow}
         footer={<button type="button" className={styles.modalPrimaryAction} disabled={Boolean(busyAction)} onClick={closeFlow}>Done</button>}
       >
         {notice?.tone === 'error' && <div className={styles.errorNotice} role="alert">{notice.message}</div>}

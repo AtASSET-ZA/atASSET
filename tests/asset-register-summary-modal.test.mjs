@@ -11,7 +11,9 @@ test('owner and shared registers have filters without the retired Summary flow',
     assert.match(source, /action="filters"/);
     assert.doesNotMatch(source, /action="summary"|SummaryDialog|\bPartnerSummary|openSummaryModal|SummaryJump|setDialog\('summary'\)|OwnerSummaryRecord/);
   }
-  assert.match(owner, /action="download"[\s\S]*?desktopAccess \? openExportModal\(\) : setAudiencePickerOpen\(true\)/);
+  assert.match(owner, /action="download"[\s\S]*?setScopeAction\('download'\)/);
+  assert.match(owner, /<RegisterScope[\s\S]*?onSelect=\{chooseRegisterScope\}/);
+  assert.match(owner, /function chooseRegisterScope[\s\S]*?setRegisterSelection\(selection\)[\s\S]*?if \(desktopAccess\) openExportModal\(\);\s*else setAudiencePickerOpen\(true\)/);
   assert.match(owner, /downloadTriggerRef.current\?\.focus/);
   assert.match(owner, /openExportModal\(audience\)/);
   assert.doesNotMatch(read('components/AssetPaperworkFields.tsx'), /onReturnToSummary|Back to summary/);

@@ -41,7 +41,7 @@ test('quick completion resets the positive switch and submits its value directly
   assert.match(client, /role="switch" checked=\{scheduleNext\}.*setScheduleNext\(event.target.checked\)/);
   assert.match(client, /quickComplete: true,\s+continueSchedule: scheduleNext/);
   assert.match(client, /recordPendingQuickClear.recurringEnabled && <label/);
-  assert.match(client, /Completed today at[\s\S]*?formatUsage\(recordPendingQuickClear.currentUsage/);
+  assert.match(client, /Last confirmed reading[\s\S]*?formatUsage\(recordPendingQuickClear.currentUsage/);
 });
 
 test('usage previews compare the target, current reading and reminder without rounding drift', () => {
@@ -59,16 +59,28 @@ test('usage previews compare the target, current reading and reminder without ro
 });
 
 test('repeat preview starts at the completion reading and handles missing readings and date schedules', () => {
-  const source = fs.readFileSync('app/maintenance/maintenance-client.tsx', 'utf8');
-  const helpers = source.slice(source.indexOf('function intervalUnitLabel('), source.indexOf('function maintenanceDueCaption('));
-  const {maintenanceUnit} = require('./helpers/load-ts.cjs')('lib/maintenance-units.ts');
-  const {formatUsage} = require('./helpers/load-ts.cjs')('app/maintenance/schedule-format.ts');
-  const summary = new Function('maintenanceUnit', 'numberText', 'formatUsage', ts.transpile(helpers) + ';return nextServiceSummary;')(maintenanceUnit, String, formatUsage);
-  const record = {triggerType: 'usage', currentUsage: 2802, dueUsage: 2850, recurringIntervalValue: 250, recurringIntervalUnit: 'hours', usageMetric: 'hours'};
-  assert.equal(summary(record), 'Every 250 machine hours · Next due at 3\u00a0052 machine hours');
-  assert.equal(summary({...record, currentUsage: 0}), 'Every 250 machine hours · Next due at 250 machine hours');
-  assert.equal(summary({...record, currentUsage: null}), 'Every 250 machine hours');
-  assert.equal(summary({...record, triggerType: 'date', recurringIntervalUnit: 'days'}), 'Every 250 days');
+  const {nextMaintenancePreview} = require('./helpers/load-ts.cjs')('lib/maintenance-units.ts');
+  const summary = (record, quickReading='', canUpdate=true) => {
+    const desktop={can:()=>canUpdate};
+    const client='app/maintenance/maintenance-client.tsx';
+    const quickReadingError=loadFunction(client,'function quickReadingError(', 'function quickPreview(', {quickReading,scheduleNext:true,desktop});
+    return loadFunction(
+      client, 'function quickPreview(', 'async function quickCompleteMaintenance(',
+      {quickReading, quickReadingError, desktop, nextMaintenancePreview, todayInputDate:()=> '2026-12-27', typeLabel:s=>s}
+    )(record);
+  };
+  for (const maintenanceType of ['service','checkup']) {
+    const record = {maintenanceType,triggerType:'usage',currentUsage:2802,dueUsage:2850,recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours',usageMetric:'hours'};
+    assert.equal(summary(record), `Next ${maintenanceType} due at 3\u00a0052 machine hours.`);
+    assert.equal(summary({...record,currentUsage:0}), `Next ${maintenanceType} due at 250 machine hours.`);
+    assert.match(summary({...record,currentUsage:null}), /Confirm/);
+    const stale={...record,readingWarning:'Unknown date'};
+    assert.match(summary(stale),/Confirm/);
+    assert.match(summary(stale,'3260',false),/Confirm/);
+    assert.match(summary(stale,'2700'),/Confirm/);
+    assert.equal(summary(stale,'3260'), `Next ${maintenanceType} due at 3\u00a0510 machine hours.`);
+    assert.equal(summary({...record,triggerType:'date',recurringIntervalValue:1,recurringIntervalUnit:'days'}), `Next ${maintenanceType} due on 28 December 2026.`);
+  }
 });
 
 test('calendar alerts and renewal previews use calendar months with end-of-month clamping',()=>{

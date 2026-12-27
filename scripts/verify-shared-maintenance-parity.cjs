@@ -128,6 +128,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.click('[data-manage-action=maintenance]');await page.waitForSelector('[data-manage-action=viewParts]');
  await page.waitForFunction(()=>[...document.querySelectorAll('[role=dialog]')].filter(node=>node.getClientRects().length).length===1);
  assert.deepEqual(await page.$$eval('[data-manage-actions] > button',nodes=>nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.manageAction)),['addMaintenance','viewParts','maintenanceSchedules','scheduledWork']);
+ const menuTone=action=>page.$eval('[data-manage-action="'+action+'"]',node=>getComputedStyle(node).getPropertyValue('--action-colour').trim());
+ assert.equal(await menuTone('viewParts'),'#347bc4');
+ assert.equal(await menuTone('addMaintenance'),'#c47b23');
+ assert.equal(await menuTone('maintenanceSchedules'),'#c47b23');
  await page.screenshot({path:'/tmp/shared-maintenance-menu.png'});
  await page.evaluate(()=>{
    const original=window.fetch;

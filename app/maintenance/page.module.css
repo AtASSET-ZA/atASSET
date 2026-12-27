@@ -5345,16 +5345,28 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
-.completionReadings dd { margin: 0; font-size: 1.15rem; text-align: right; }
-.completionReadings > div:first-child dd {
-  font-size: 1.4rem;
-  font-weight: 800;
-  color: var(--app-text, #103f32);
+.completionReadings dd { margin:0; font-size:1.15rem; font-weight:800; text-align:right; color:var(--app-text,#103f32); }
+.completionReadings .completionInput { align-items:center; flex-wrap:wrap; }
+.completionInput dd {
+  display:flex; align-items:center; gap:.5rem; width:min(100%,19rem); margin-left:auto;
+  border:1px solid var(--app-accent,#27755a); border-radius:.7rem; padding:.6rem .8rem;
+  background:var(--app-surface-soft,#ebf6ef); box-sizing:border-box;
 }
-.completionReadings + .repeatChoice {
-  border-top: 1px solid var(--app-line, #dce5e1);
-  margin-top: .4rem;
-  padding-top: 1.1rem;
+.completionInput dd:focus-within { outline:2px solid var(--app-accent,#27755a); }
+.maintenanceQuickClearModal .completionInput dd input {
+  flex:1; min-width:0; width:0; padding:0; background:transparent; color:inherit;
+  font:inherit; border:0; outline:none; box-shadow:none;
+}
+.completionInput dd input::placeholder { color:inherit; opacity:.8; }
+.completionInput dd span { font-size:.94rem; font-weight:650; }
+.maintenanceQuickClearModal .repeatChoice {
+  margin-top:.5rem; padding:1rem; border-radius:.85rem;
+  background:var(--app-surface-soft,#eaf5ee);
+}
+.maintenanceQuickClearModal .repeatChoice small { color:var(--app-text,#36574a); }
+.ledgerCard .invoiceOpenButton:disabled:not(.invoiceCompletedButton) {
+  opacity:1; cursor:not-allowed; color:var(--app-muted,#55665f);
+  background:var(--app-surface-soft,#f3f5f4); border-color:var(--app-line,#d5ded9); box-shadow:none;
 }
 .repeatChoice strong { font-size: 1.15rem; font-weight: 800; }
 .repeatChoice small { color: var(--app-muted, #526661); font-weight: 650; }

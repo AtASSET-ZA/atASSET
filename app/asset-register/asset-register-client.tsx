@@ -19873,18 +19873,18 @@ export default function AssetRegisterClient({
                   href={buildOwnerAssetPageHref('/maintenance', activeAsset.id, { checklists: true }, ownerCommandReturnLocation)}
                   className={`${styles.optionActionButton} ${styles.ownerCommandAction}`}
                 >
-                  <DocumentIcon className={styles.buttonIcon} /><span><strong>Maintenance checklists</strong><small>Choose checks and tasks.</small></span>
+                  <AssetActionIcon action="maintenanceChecklists" className={styles.buttonIcon} /><span><strong>Maintenance checklists</strong><small>Choose checks and tasks.</small></span>
                 </RegisterActionButton>
 
                 <RegisterActionButton data-manage-action="viewParts" type="button" className={`${styles.optionActionButton} ${styles.ownerCommandAction}`} onClick={() => setPartsOpen(true)}>
-                  <ManageIcon className={styles.buttonIcon} /><span><strong>Parts</strong><small>View and add parts.</small></span>
+                  <AssetActionIcon action="viewParts" className={styles.buttonIcon} /><span><strong>Parts</strong><small>View and add parts.</small></span>
                 </RegisterActionButton>
 
                 <RegisterActionButton data-manage-action="allMaintenance"
                   href={buildOwnerAssetPageHref('/maintenance', activeAsset.id, {}, ownerCommandReturnLocation)}
                   className={`${styles.optionActionButton} ${styles.ownerCommandAction}`}
                 >
-                  <ManageIcon className={styles.buttonIcon} />
+                  <AssetActionIcon action="history" className={styles.buttonIcon} />
                   <span>
                     <strong>All maintenance</strong>
                     <small>Records and schedules.</small>
@@ -19892,7 +19892,7 @@ export default function AssetRegisterClient({
                 </RegisterActionButton>
 
                 {activeAsset.kind !== 'property' && activeDealerTrackingByAssetId[activeAsset.id] === true ? (
-                  <RegisterActionButton data-manage-action="maintenanceSchedules"
+                  <RegisterActionButton data-manage-action="sharedMaintenance"
                     type="button"
                     className={`${styles.optionActionButton} ${styles.ownerCommandAction}`}
                     onClick={() => {

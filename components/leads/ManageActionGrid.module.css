@@ -9,6 +9,7 @@
   border: 2px solid var(--action-border) !important;
 }
 .grid > button[data-finance-tone='green'],
+.grid > :is(button, a)[data-manage-action='sharedMaintenance'],
 .grid > :is(button, a)[data-manage-action='location'] {
   --action-colour: #178361; --action-ink: #24614a;
 }
@@ -18,14 +19,14 @@
 .grid > :is(button, a)[data-manage-action='maintenance'],
 .grid > :is(button, a)[data-manage-action='addMaintenance'],
 .grid > :is(button, a)[data-manage-action='maintenanceSchedules'],
-.grid > :is(button, a)[data-manage-action='viewParts'],
-.grid > :is(button, a)[data-manage-action='addParts'] {
+.grid.maintenance > :is(button, a)[data-manage-action='scheduledWork'] {
   --action-colour: #c47b23; --action-ink: #826124;
 }
 .grid > :is(button, a)[data-manage-action='fuel'] {
   --action-colour: #be6558; --action-ink: #a34f45;
 }
 .grid > button[data-finance-tone='purple'],
+.grid > :is(button, a)[data-manage-action='maintenanceChecklists'],
 .grid > :is(button, a)[data-manage-action='budget'],
 .grid > :is(button, a)[data-manage-action='addCosts'],
 .grid > :is(button, a)[data-manage-action='costOfOwnership'] {
@@ -34,11 +35,6 @@
 .grid > :is(button, a)[data-manage-action] > svg { color: var(--action-ink) !important; }
 .grid > :is(button, a)[data-manage-action]:hover:not(:disabled) { box-shadow: 0 6px 18px #173b2f12; }
 .grid > :is(button, a)[data-manage-action]:focus-visible { outline: 3px solid var(--action-ink); outline-offset: 3px; }
-
-/* Submenus inherit the category colour of their parent Manage action. */
-.grid.maintenance > :is(button, a)[data-manage-action] {
-  --action-colour: #c47b23; --action-ink: #826124;
-}
 
 .grid:is(.maintenance, .pricing) > :is(button, a)[data-manage-action] > svg {
   background: var(--action-tint) !important;
@@ -51,6 +47,8 @@
 
 /* Pricing uses the same blue in owner and dealer menus. */
 .grid > button[data-finance-tone='blue'],
+.grid > :is(button, a)[data-manage-action='viewParts'],
+.grid > :is(button, a)[data-manage-action='addParts'],
 .grid > :is(button, a)[data-manage-action='suggestValue'],
 .grid > :is(button, a)[data-manage-action='replacementPrice'],
 .grid.pricing > :is(button, a)[data-manage-action],

@@ -387,13 +387,6 @@ function repeatInterval(record: MaintenanceRecord): string {
   return `Every ${numberText(value)}${label === '%' ? '%' : ' ' + (value === 1 ? label.replace(/s$/, '') : label)}`;
 }
 
-function nextServiceSummary(record: MaintenanceRecord): string {
-  const interval = repeatInterval(record);
-  if (record.calendarLimit || record.triggerType !== 'usage' || !interval || !record.recurringIntervalValue || record.currentUsage == null) return interval;
-  const next = Math.round((record.currentUsage + record.recurringIntervalValue) * 100) / 100;
-  return `${interval} · Next due at ${formatUsage(next, record.usageMetric ?? record.assetUsageMetric)}`;
-}
-
 function maintenanceDueCaption(record: MaintenanceRecord): string {
   if(record.calendarLimit)return 'Due at or by';
   return record.triggerType === 'date' ? 'Due Date' : 'Due Usage';
@@ -1178,14 +1171,21 @@ export default function MaintenanceClient({
   }
 
   function quickReadingError(record:MaintenanceRecord) {
-    if (!record.readingWarning || record.triggerType!=='usage') return '';
-    if (!quickReading.trim()) return scheduleNext && record.recurringEnabled
+    if (record.triggerType!=='usage') return '';
+    if (!quickReading.trim()) return (record.readingWarning || record.currentUsage == null) && scheduleNext && record.recurringEnabled
       ? desktop.can('updateUsage') ? 'Enter the actual reading to continue the schedule.' : 'Ask the owner to confirm the meter reading before continuing the schedule.'
       : '';
     const value=Number(quickReading);
     if ((record.usageMetric ?? record.assetUsageMetric) === 'percentage' && value > 100)
       return 'Enter a usage percentage between 0 and 100.';
     return Number.isFinite(value) && value>=(record.currentUsage??0) && value<1e12 && Number(value.toFixed(2))===value ? '' : 'Check the reading against the last confirmed value. Use up to two decimal places.';
+  }
+
+  function quickPreview(record: MaintenanceRecord) {
+    const reading = quickReading.trim() && desktop.can('updateUsage')
+      ? Number(quickReading) : record.readingWarning ? null : record.currentUsage;
+    const preview = nextMaintenancePreview(record, todayInputDate(), quickReadingError(record) ? null : reading);
+    return preview.replace(/^Next due /, `Next ${typeLabel(record.maintenanceType).toLowerCase()} due `);
   }
 
   async function quickCompleteMaintenance(record: MaintenanceRecord) {
@@ -1805,26 +1805,34 @@ export default function MaintenanceClient({
               )}
               <dl id="maintenance-quick-clear-description" className={styles.completionReadings}>
                 <div>
-                  <dt>{recordPendingQuickClear.readingWarning ? 'Last confirmed reading' : recordPendingQuickClear.triggerType === 'usage' ? 'Completed today at' : 'Completion date'}</dt>
+                  <dt>{recordPendingQuickClear.triggerType === 'usage' ? 'Last confirmed reading' : 'Completion date'}</dt>
                   <dd>{recordPendingQuickClear.triggerType === 'date' ? 'Today'
                     : recordPendingQuickClear.currentUsage == null ? 'Not recorded'
                     : formatUsage(recordPendingQuickClear.currentUsage, recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}</dd>
                 </div>
                 <div><dt>Scheduled for</dt><dd>{maintenanceDueValue(recordPendingQuickClear)}</dd></div>
+                {recordPendingQuickClear.triggerType === 'usage' && desktop.can('updateUsage') && (
+                  <div className={styles.completionInput}>
+                    <dt><label htmlFor="completion-reading">{recordPendingQuickClear.maintenanceType === 'checkup' ? 'Checked at' : 'Serviced at'}</label></dt>
+                    <dd data-maintenance-box>
+                      <input id="completion-reading" type="number" inputMode="decimal" step="0.01"
+                        min={recordPendingQuickClear.currentUsage ?? 0}
+                        max={(recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric) === 'percentage' ? 100 : undefined}
+                        placeholder={recordPendingQuickClear.readingWarning ? '' : String(recordPendingQuickClear.currentUsage ?? '')}
+                        aria-describedby="completion-unit" disabled={busyCompleteId === recordPendingQuickClear.id}
+                        value={quickReading} onChange={event=>{setQuickReading(event.target.value);setNotice(null);}} />
+                      <span id="completion-unit">{maintenanceUnit(recordPendingQuickClear.usageMetric ?? recordPendingQuickClear.assetUsageMetric)}</span>
+                    </dd>
+                  </div>
+                )}
               </dl>
-              {recordPendingQuickClear.readingWarning && <div className={styles.readingWarning}>
-                <strong>{recordPendingQuickClear.readingWarning}</strong>
-                {desktop.can('updateUsage') ? <label>Actual reading today ({maintenanceUnit(recordPendingQuickClear.usageMetric)})
-                  <input type="number" inputMode="decimal" min={recordPendingQuickClear.currentUsage??0} max={recordPendingQuickClear.usageMetric === 'percentage' ? 100 : undefined} step="0.01"
-                    value={quickReading} onChange={e=>{setQuickReading(e.target.value);setNotice(null);}} />
-                </label> : <span>Ask the owner to confirm the reading before repeating this job.</span>}
-              </div>}
+              {recordPendingQuickClear.triggerType === 'usage' && recordPendingQuickClear.readingWarning && !desktop.can('updateUsage') && (
+                <p>Ask the owner to confirm the reading before repeating this job.</p>
+              )}
               {desktop.can('scheduleMaintenance') && recordPendingQuickClear.recurringEnabled && <label className={styles.repeatChoice}>
                 <span>
                   <strong>Schedule next {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()}</strong>
-                  <small>{scheduleNext ? (recordPendingQuickClear.readingWarning || recordPendingQuickClear.calendarLimit || recordPendingQuickClear.triggerType==='date'
-                    ? nextMaintenancePreview(recordPendingQuickClear,todayInputDate(),recordPendingQuickClear.readingWarning ? quickReading.trim()?Number(quickReading):null : recordPendingQuickClear.currentUsage)
-                    : nextServiceSummary(recordPendingQuickClear)) : 'No further reminders will be scheduled.'}</small>
+                  <small aria-live="polite">{scheduleNext ? quickPreview(recordPendingQuickClear) : 'No further reminders will be scheduled.'}</small>
                 </span>
                 <input type="checkbox" role="switch" checked={scheduleNext} disabled={busyCompleteId === recordPendingQuickClear.id} onChange={(event) => {setScheduleNext(event.target.checked);setNotice(null);}} />
               </label>}

@@ -1096,31 +1096,3 @@ test('storage feedback follows the wizard step and stays out of fuel slips', () 
   assert.match(read('app/fuel/FuelBatch.tsx'), /!slips && <StepFeedback key=\{stage\}/);
   assert.match(read('components/FuelReportOptions.tsx'), /stepFeedback=\{!slips\}/);
 });
-
-test('storage history filters by asset, movement, year, month and inclusive dates', () => {
-  const history=read('app/fuel/StorageMovements.tsx');
-  const logic=sliceBetween(history,'function matchesMovement(', 'function HistoryFilters(');
-  const context={};
-  vm.runInNewContext(ts.transpileModule(logic,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
-  const row={assetId:'tractor',eventType:'asset_issue',issueDate:'2026-01-31'};
-  const filters={asset:'tractor',kind:'asset_issue',year:'2026',month:'1',from:'',to:''};
-  assert.equal(context.matchesMovement(row,filters),true);
-  for (const change of [{asset:'truck'},{kind:'stock_in'},{year:'2025'},{month:'12'},{from:'2026-02-01'},{to:'2026-01-30'}])
-    assert.equal(context.matchesMovement(row,{...filters,...change}),false);
-  const all={asset:'all',kind:'all',year:'all',month:'all',from:row.issueDate,to:row.issueDate};
-  assert.equal(context.matchesMovement({...row,assetId:'',eventType:'stock_in'},all),true);
-});
-
-test('history and slips share Manage and grouped details while storage requires permanent deletion confirmation',()=>{
-  const history=read('app/fuel/StorageMovements.tsx');
-  for (const source of [client,history]) {
-    assert.match(source,/<FuelManageMenu/);
-    assert.match(source,/detailLayout.detailsGrid/);
-    assert.match(source,/detailLayout.detailGroup/);
-    assert.match(source,/<FilterFlow/);
-  }
-  assert.match(history,/editable\(item\) && <button/);
-  assert.match(history,/role="alertdialog"/);
-  assert.match(history,/Yes, delete movement/);
-  assert.match(history,/preview:!remove/);
-});

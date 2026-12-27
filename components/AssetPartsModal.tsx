@@ -24,10 +24,8 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
 }) {
   const [data, setData] = useState<PartsData | null>(null);
   const [adding, setAdding] = useState(false);
-  type Page = 'home' | 'addMethods' | 'saved' | 'addFromSaved' | 'format' | 'pdf' | 'xlsx';
-  const [requestedPage, setPage] = useState<Page>(downloadOnly ? 'format' : 'home');
-  const hasParts = !!data?.canView && data.parts.length > 0;
-  const page = requestedPage === 'saved' && !hasParts ? (downloadOnly ? 'format' : 'home') : requestedPage;
+  type Page = 'home' | 'manage' | 'saved' | 'add' | 'format' | 'pdf' | 'xlsx';
+  const [page, setPage] = useState<Page>(downloadOnly ? 'format' : 'home');
   const [includeNotes, setIncludeNotes] = useState(true);
   const format = page === 'pdf' || page === 'xlsx' ? page : null;
   const formatName = format === 'xlsx' ? 'Excel' : 'PDF';
@@ -78,17 +76,17 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
   const [actionsFor, setActionsFor] = useState<string | null>(null);
   const renaming = management?.item && !management.deleting;
   const subtitle = assetSubtitle?.replace(/^Year(?: Model)?:[^·•]*[·•]\s*/i, '');
-  const addOnly = data?.canAdd && !data.canView && page === 'home';
-  const choosing = !adding && !management && data?.canAdd && (addOnly || page === 'addMethods' || page === 'addFromSaved');
-  const threeActions = page === 'home' && hasParts && data?.canAdd;
+  const hasParts = !!data?.canView && data.parts.length > 0;
+  const choosing = !adding && !management && data?.canAdd &&
+    (page === 'manage' || page === 'add' || (page === 'saved' && !hasParts));
   const savedList = !management && !adding && hasParts && (page === 'saved' || !!format);
-  const selecting = !adding && (page === 'home' || page === 'format' || choosing);
+  const selecting = page === 'home' || page === 'format' || choosing;
   function navigate(next: Page) {
     setActionsFor(null);
     setNotice('');
     setError('');
     setPage(next);
-    if (next === 'home' || next === 'addMethods') {
+    if (next === 'home' || next === 'manage') {
       setSearch('');
       setSelected(new Set());
       setIncludeNotes(true);
@@ -107,7 +105,8 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
     else if (adding) cancel();
     else if (!data || page === 'home' || (downloadOnly && page === 'format')) onBack();
     else if (format) navigate('format');
-    else if (page === 'addFromSaved' && hasParts) navigate('saved');
+    else if (page === 'add' && hasParts) navigate('saved');
+    else if (page === 'saved' && hasParts && data.canAdd) navigate('manage');
     else if (downloadOnly) navigate('format');
     else navigate('home');
   }
@@ -215,15 +214,15 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
       void load().catch(()=>setError('Parts saved. Reopen Parts to refresh the list.'));
     }}/>;
   return <div className={`${checklistStyles.overlay} ${styles.overlay}`} data-website-overlay onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) goBack(); }}>
-    <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-three-actions={!!threeActions} data-saved-list={!!savedList} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data && (savedList || management || (selecting || (!adding && data.canView && !data.parts.length)) || step > 0) ? `${id}-context` : undefined}>
+    <section ref={dialogRef} tabIndex={-1} className={`${checklistStyles.dialog} ${maintenanceStyles.dialog} ${styles.modal}`} data-saved-list={!!savedList} data-rename={!!renaming} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={data && (savedList || management || (selecting || (!adding && data.canView && !data.parts.length)) || step > 0) ? `${id}-context` : undefined}>
       <header className={checklistStyles.header}>
         <div>
-          <h2 id={`${id}-title`}>{savedList ? (format ? 'Select parts for ' + formatName : 'Saved parts') : choosing ? 'Add parts' : page === 'home' && !adding ? 'Parts' : page === 'format' ? 'Download parts list' : renaming ? 'Rename part' : assetTitle}</h2>
+          <h2 id={`${id}-title`}>{savedList ? (format ? 'Select parts for ' + formatName : 'Saved parts') : page === 'home' ? 'Parts' : page === 'format' ? 'Download parts list' : choosing ? 'Manage parts' : renaming ? 'Rename part' : assetTitle}</h2>
           {savedList ? (
             <p id={`${id}-context`}>{assetTitle}{subtitle && ` · ${subtitle.replace(/^Usage:\s*/i, '')}`}</p>
           ) : selecting ? <><p id={`${id}-context`}>{assetTitle}</p>{subtitle && <p>{subtitle}</p>}</> : renaming ? <p id={`${id}-context`}>{assetTitle}</p> : subtitle && <p>{subtitle}</p>}
         </div>
-        <button type="button" className={maintenanceStyles.close} onClick={management || adding || page === 'addFromSaved' ? goBack : onClose} disabled={busy} aria-label={management || (adding && (step > 0 || data?.canView)) ? "Back to previous step" : "Back to maintenance"} data-modal-close="true">×</button>
+        <button type="button" className={maintenanceStyles.close} onClick={management || adding || page === 'add' ? goBack : onClose} disabled={busy} aria-label={management || (adding && (step > 0 || data?.canView)) ? "Back to previous step" : "Back to maintenance"} data-modal-close="true">×</button>
       </header>
       <div className={`${maintenanceStyles.body} ${styles.body}`}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -236,36 +235,24 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
             <label>Brand (optional)<input placeholder="e.g. John Deere" maxLength={120} disabled={busy} value={editFields.brand} onChange={event => setEditFields(current => ({ ...current, brand: event.target.value }))}/></label>
             <label className={styles.full}>Notes (optional)<textarea placeholder="Add any fitting or replacement notes" maxLength={2000} rows={2} disabled={busy} value={editFields.notes} onChange={event => setEditFields(current => ({ ...current, notes: event.target.value }))}/></label></>}
           </>}
-        </form> : !data ? <p>{error ? 'Close and reopen Parts to try again.' : 'Loading parts…'}</p> : !adding && !choosing && !hasParts ? (
-          <div className={styles.first}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-              <path d="M12 2 22 7.5v10L12 23 2 17.5v-10ZM2 7.5 12 13l10-5.5M12 13v10M7 10.25v3.5M7 10.25 17 4.75"/>
-            </svg>
-            <h3>{data.canView ? 'No parts saved yet' : 'Parts viewing access required'}</h3>
-            {data.canView && data.canAdd && <>
-              <p>{page === 'format' ? 'Add parts to this asset to download your parts list.' : 'Save part numbers and brands here for future services.'}</p>
-              <button type="button" className={maintenanceStyles.primaryAction} onClick={()=>navigate('addMethods')}>+ Add your first part</button>
-            </>}
-          </div>
-        ) : page === 'home' && !addOnly && !adding ? (
+        </form> : !data ? <p>{error ? 'Close and reopen Parts to try again.' : 'Loading parts…'}</p> : page === 'home' ? (
           <div className={styles.methods}>
-            <button type="button" aria-label={data.canAdd ? 'Manage parts' : 'View parts'} onClick={()=>navigate('saved')}>
+            <button type="button" aria-label={data.canAdd ? 'Manage' : 'View parts'} disabled={!data.canAdd && !hasParts} onClick={()=>navigate(data.canAdd ? 'manage' : 'saved')}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.6 2.2 1.2 2.5-.7 2 3.5-1.9 1.9v3l1.9 1.9-2 3.5-2.5-.7-2.2 1.2L14 22h-4l-.6-2.6-2.2-1.2-2.5.7-2-3.5 1.9-1.9v-3L2.7 8.6l2-3.5 2.5.7 2.2-1.2Z"/><circle cx="12" cy="12" r="3.2"/></svg>
-              <strong>{data.canAdd ? 'Manage parts' : 'View parts'}</strong>
-              <span>{data.canAdd ? 'View, edit or remove saved parts.' : 'View saved parts.'}</span>
+              <strong>{data.canAdd ? 'Manage' : 'View parts'}</strong>
+              <span>{data.canAdd ? 'Add a single part or upload in bulk.' : hasParts ? 'View saved parts.' : 'No saved parts yet.'}</span>
             </button>
-            {data.canAdd && <button type="button" aria-label="Add parts" onClick={()=>navigate('addMethods')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11V6l-9-5-9 5v11l9 5 2-1M2 6l9 5 9-5M11 11v11M6.5 8.5l9-5M18 14v8m-4-4h8"/></svg>
-              <strong>Add parts</strong>
-              <span>Add a single part or upload in bulk.</span>
-            </button>}
-            <button type="button" aria-label="Download parts" onClick={()=>navigate('format')}>
+            <button type="button" aria-label="Download" disabled={!hasParts} onClick={()=>navigate('format')}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
-              <strong>Download parts</strong>
-              <span>Download as PDF or Excel.</span>
+              <strong>Download</strong>
+              <span>{!data.canView ? 'Parts viewing access required.' : hasParts ? 'Download a parts list as PDF or Excel.' : 'No saved parts yet.'}</span>
             </button>
           </div>
         ) : page === 'format' ? (
+          !hasParts ? <div className={styles.methods}>
+            <p role="status">{data.canView ? 'No saved parts yet.' : 'Parts viewing access required.'}</p>
+            {data.canAdd && <button type="button" className={styles.viewSaved} onClick={()=>navigate('manage')}>Manage parts</button>}
+          </div> :
           <div className={styles.methods}>
             <button type="button" aria-label="PDF" onClick={()=>navigate('pdf')}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6"/></svg>
@@ -275,7 +262,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM3 9h18M3 15h18M10 3v18"/></svg>
               <strong>Excel</strong><span>Download an editable spreadsheet.</span>
             </button>
-            {showManageShortcut && data.canAdd && <button className={styles.viewSaved} type="button" onClick={()=>navigate('saved')}>Manage parts</button>}
+            {showManageShortcut && data.canAdd && <button className={styles.viewSaved} type="button" onClick={()=>navigate('manage')}>Manage parts</button>}
           </div>
         ) : choosing ? (
           <div className={styles.methods}>
@@ -287,6 +274,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11V3H2v17h10M2 8h18M2 14h10M8 8v12M18 22V12m-4 4 4-4 4 4"/></svg>
               <strong>Bulk upload</strong><span>Upload a spreadsheet or paste from Excel.</span>
             </button>
+            {hasParts && page !== 'add' && <button className={styles.viewSaved} type="button" onClick={()=>navigate('saved')}>View saved parts ({data.parts.length})</button>}
           </div>
         ) : adding && data.canAdd ? <form id={`${id}-form`} onSubmit={event => { event.preventDefault(); if (!step || !draft) return;
           if (!draft.name.trim() || !draft.partNumber.trim()) { setError('Enter a name and part number.'); return; }
@@ -337,7 +325,14 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               <p className={`${styles.info} ${styles.full}`}>Check fitment against the model and serial number or VIN.<br/>Saving this part won’t record costs or completed work.</p>
             </>}
           </fieldset>
-        </form> : data.canView && <>
+        </form> : data.canView && (data.parts.length === 0 ? (
+          <div className={styles.first}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+              <path d="M12 2 22 7.5v10L12 23 2 17.5v-10ZM2 7.5 12 13l10-5.5M12 13v10M7 10.25v3.5M7 10.25 17 4.75"/>
+            </svg>
+            <h3 id={`${id}-context`}>No parts added yet</h3>
+          </div>
+        ) : <>
           <div className={styles.toolbar}>
             <label className={styles.filter}>
               <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -349,7 +344,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
             {format && data.parts.some(part=>part.notes) && <label className={styles.notesChoice}>
               <input type="checkbox" checked={includeNotes} disabled={busy} onChange={event=>setIncludeNotes(event.target.checked)}/> Include notes
             </label>}
-            {!format && data.canAdd && <button type="button" className={maintenanceStyles.primaryAction} disabled={busy} onClick={()=>{ setActionsFor(null); setPage('addFromSaved'); }}>+ Add part</button>}
+            {!format && data.canAdd && <button type="button" className={maintenanceStyles.primaryAction} disabled={busy} onClick={()=>{ setActionsFor(null); setPage('add'); }}>+ Add part</button>}
           </div>
           {parts.length ? <div className={styles.list} data-selectable={!!format} ref={listRef}>
             <table aria-label="Saved parts">
@@ -394,7 +389,7 @@ export default function AssetPartsModal({ endpoint, assetTitle, assetSubtitle, o
               ))}</tbody>
             </table>
           </div> : <p className={styles.empty}>No matching parts.</p>}
-        </>}
+        </>)}
       </div>{footer}
     </section>
   </div>;

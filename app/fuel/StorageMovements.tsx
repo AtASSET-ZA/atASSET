@@ -1,12 +1,6 @@
 'use client';
 
-import {useEffect, useMemo, useState, type ComponentProps, type ReactNode} from 'react';
-import FilterFlow, {FilterQuestion} from '../../components/FilterFlow';
-import {useLeadDialog} from '../../components/leads/useLeadDialog';
-import accountStyles from '../account/page.module.css';
-import detailLayout from '../../components/CostDetailIcon.module.css';
-import FuelManageMenu from './FuelManageMenu';
-import {FuelSlipDetailIcon} from './recording-icons';
+import {useEffect, useState, type ReactNode} from 'react';
 import DocumentFileLink from '../../components/DocumentFileLink';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
 import ListPagination, {type ListPageSize} from '../../components/ListPagination';
@@ -21,7 +15,7 @@ import view from './StorageMovements.module.css';
 type Row = Awaited<ReturnType<typeof storageHistory>>[number];
 type Props = {
   tank: {id:string; name:string; currentLitres:number; capacityLitres:number|null; fuelType:string};
-  row?:Row; remove?:boolean; preview?:boolean;
+  row?:Row; remove?:boolean;
   metric:(id:string)=>string;
 
   back:()=>void; close:()=>void; refresh:()=>void;
@@ -43,10 +37,10 @@ function draftFor(row?:Row, metric='none') {
 
 const show=(name:string,value:ReactNode)=><div><dt>{name}</dt><dd>{value}</dd></div>;
 
-export default function StorageMovements({tank,row,remove=false,preview=false,back,close,refresh,metric}:Props) {
+export default function StorageMovements({tank,row,remove=false,back,close,refresh,metric}:Props) {
   const url = '/api/fuel/storage/' + encodeURIComponent(tank.id) + '/movements';
   const delivery=!row;
-  const [stage,go] = useState<'preview'|'form'|'review'>(preview ? 'preview' : 'form');
+  const [stage,go] = useState<'form'|'review'>('form');
   const [draft,set] = useState(()=>draftFor(row,row ? metric(row.assetId) : 'none'));
   const [busy,saving] = useState(false);
   const [message,error] = useState('');
@@ -66,8 +60,8 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
   const change=unchanged ? 0 : ((remove ? measured ? row.storageLevelBefore ?? 0 : 0 : volume)-previous)*(issue?-1:1);
   const after=Math.round((current+change)*1000)/1000;
   const invalid=after<0 || tank.capacityLitres!=null && after>tank.capacityLitres;
-  const summary=stage!=='form';
-  const label=summary?'Review fuel movement':'Edit movement';
+  const label=remove?'Delete movement':'Edit movement';
+  const summary=stage==='review'||remove;
 
   function field(k:keyof typeof draft,label:string,type='text',required=false) {
     if (k==='date') return <label><span>{label}</span><DateInput aria-label={label} autoSlashes value={draft.date} max={today()}
@@ -80,7 +74,6 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
   }
   async function submit(deliveryData?:Delivery, proof?:File) {
     if (busy || (delivery ? !deliveryData : invalid)) return;
-    if (!remove && stage==='preview') { go('form'); return; }
     if (!delivery && !remove && stage==='form') {
       if (!draft.date || draft.date>today()) return error('Choose today or an earlier date.');
       if (issue && Number(draft.level)<Number(draft.prior)) return error('Check the fuel levels before and after filling.');
@@ -107,33 +100,27 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
   }
   if (delivery) return <DeliveryWizard tank={tank} today={today()} busy={busy} message={message}
     back={back} close={close} save={submit}/>;
-  if (remove) return <DeleteMovement row={row} invalid={invalid} busy={busy} close={close} confirm={()=>void submit()}
-    message={message || (invalid ? 'Check litres against available stock and capacity.' : '')}
-    balance={litres(current)+' → '+litres(after)} />;
   return <RecordingWizard id="storage-movements" title={label} step={summary?'review':'details'}
     subtitle={tank.name+' · '+tank.fuelType+' · '+litres(current)+' available'} busy={busy}
-    onClose={close} onSubmit={event=>{event.preventDefault();void submit();}}
+    onClose={close} onSubmit={event=>{event.preventDefault();if (!remove) void submit();}}
     progress={null}
     actions={<>
-      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={previousPage}>Back</button>
-      <button disabled={busy||(invalid && stage!=="preview")} type="submit" className={styles.primaryButton}>
-        {busy?'Saving…':stage==='preview'?'Edit details':summary?'Save changes':'Review'}
-      </button>
+      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={previousPage}>{remove?'Cancel':'Back'}</button>
+        <button disabled={busy||invalid} type={remove?'button':'submit'} onClick={remove?()=>void submit():undefined}
+          className={remove?view.danger:styles.primaryButton}>{busy?'Saving…':remove?'Delete movement':summary?'Save changes':'Review'}</button>
     </>}>
     {message && <p role="alert" className={styles.fuelSlipValidationNotice}>{message}
     </p>}
       {summary ? <>
-        <div className={styles.slipPurchase}>
-          <div><strong>{names[row.eventType]}</strong><span>{formatFuelSlipDate(draft.date)}</span></div>
-          <div><strong>{litres(volume)}</strong><span>{measured?'Measured level':tank.fuelType}</span></div>
-          <strong>{draft.total?'R'+Number(draft.total).toFixed(2).replace('.',','):''}</strong>
-          <button className={styles.slipEditSection} type="button" disabled={busy} onClick={()=>go('form')}>Edit</button>
-        </div>
+        {remove && <p role="alert">Delete this record and its supporting document? This cannot be undone.</p>}
         <dl className={styles.slipReviewGrid}>
+          {show('Movement',row?names[row.eventType]:'Delivery')}{show('Date',formatFuelSlipDate(draft.date))}
+          {show(measured?'Measured level':'Quantity',litres(volume))}
           {issue && show('Asset',row.assetTitle)}{issue && show('Reading',draft.reading?draft.reading+' '+draft.metric:'N/A')}
           {issue && show('Fuel levels',draft.prior+'% → '+draft.level+'%')}
           {issue && show('Operator',draft.operator)}{issue && show('Activity',draft.activity)}{issue && show('Location',draft.place)}
           {!issue && draft.supplier && show(measured?'Recorded by':'Supplier',draft.supplier)}
+          {draft.total && show('Total','R'+Number(draft.total).toFixed(2))}
           {draft.total && volume>0 && show('Price per litre','R'+(Number(draft.total)/volume).toFixed(2))}
           {draft.note && show('Notes',draft.note)}
         </dl>
@@ -157,8 +144,6 @@ type HistoryProps = Pick<Props,'metric'|'refresh'> & {
   tank:Props['tank'];
   fuelType:string;
   focusId:string;
-  assets: Array<{id:string; title:string; meta?:string; serialNumber?:string; selectedMethod?:string}>;
-  months: Array<{value:string; label:string}>;
   icons:{search:ReactNode;filter:ReactNode;manage:ReactNode;file:ReactNode;expand:ReactNode;activity:ReactNode};
   insights:(row:Row, correct:(id:string)=>void)=>ReactNode;
 };
@@ -186,32 +171,21 @@ function entrySource(item:Row) {
   return item.sourceLabel;
 }
 
-export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refresh,assets,months}:HistoryProps) {
+export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refresh}:HistoryProps) {
   const [rows,setRows]=useState<Row[]>([]);
   const [attempt,retry]=useState(0);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [query,search]=useState('');
-  const [filters,apply]=useState(allMovements);
-  const [draft,stage]=useState<typeof allMovements>();
-  const assetList=useMemo(()=>{
-    const byId=new Map(assets.map(asset=>[asset.id,asset]));
-    const used=new Map<string,HistoryProps['assets'][number]>();
-    for (const row of rows) {
-      if (!row.assetId || used.has(row.assetId)) continue;
-      used.set(row.assetId,byId.get(row.assetId) ?? {
-        id:row.assetId, title:row.assetTitle || row.assetSerialNumber || 'Linked asset',
-        serialNumber:row.assetSerialNumber,
-      });
-    }
-    return [...used.values()].sort((a,b)=>a.title.localeCompare(b.title));
-  },[assets,rows]);
-  const assetNames=useMemo(()=>new Map(assetList.map(asset=>[asset.id,asset.title])),[assetList]);
+  const [filters,toggle]=useState(false);
+  const [kind,setKind]=useState('');
+  const [from,setFrom]=useState('');
+  const [to,setTo]=useState('');
   const [page,setPage]=useState(1);
   const [size,setSize]=useState<ListPageSize>(6);
   const [expanded,expand]=useState(focusId);
-  const [manage,setManage]=useState<Row>();
-  const [edit,setEdit]=useState<{row:Row;remove?:boolean;preview?:boolean}>();
+  const [manage,setManage]=useState('');
+  const [edit,setEdit]=useState<{row:Row;remove?:boolean}>();
   const tankId=tank.id;
 
   useEffect(()=>{
@@ -226,10 +200,11 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
       .finally(()=>{if (!controller.signal.aborted) setLoading(false);});
     return ()=>controller.abort();
   },[attempt,tankId,tank]);
-  useEffect(()=>{setPage(1);setManage(undefined);},[query,filters,tankId,size]);
+  useEffect(()=>{setPage(1);setManage('');},[query,kind,tankId,from,to,size]);
   const term=query.trim().toLowerCase();
-  const list=rows.filter(item=>item.storageId===tankId && matchesMovement(item,filters)
-    && (!term || [names[item.eventType],item.storageName,item.assetTitle,assetNames.get(item.assetId),item.assetSerialNumber,item.operatorName,
+  const list=rows.filter(item=>item.storageId===tankId && (!kind || item.eventType===kind)
+    && (!from || item.issueDate>=from) && (!to || item.issueDate<=to)
+    && (!term || [names[item.eventType],item.storageName,item.assetTitle,item.assetSerialNumber,item.operatorName,
       reference(item),item.id,item.fuelSlipSupplierName,item.activityText,item.workAreaText,item.issueDate,
       formatFuelSlipDate(item.issueDate),item.issueDate.split('-').reverse().join('/'),item.note,item.litres]
       .join(' ').toLowerCase().includes(term)));
@@ -241,17 +216,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
     const position=rows.findIndex(r=>r.id===focusId);
     if(position>=0) setPage(1+Math.floor(position/6));
   },[focusId,rows,tankId]);
-  const chips: Array<[string,()=>void]>=[];
-  if (term) chips.push(['Search: “'+query.trim()+'”',()=>search('')]);
-  function chip(field:keyof typeof filters, label:string) {
-    if (filters[field]!==allMovements[field]) chips.push([label,()=>apply({...filters,[field]:allMovements[field]})]);
-  }
-  chip('asset','Asset: '+(assetNames.get(filters.asset) || 'Selected asset'));
-  chip('kind','Movement: '+movementOptions.find(o=>o.value===filters.kind)?.label);
-  chip('year','Year: '+filters.year);
-  chip('month','Month: '+months.find(o=>o.value===filters.month)?.label);
-  chip('from','From: '+filters.from);
-  chip('to','To: '+filters.to);
+  const filtered=kind || from || to;
   return <section className={styles.fuelSlipTrackingPage+" "+view.history} aria-label="Fuel history">
     <div className={styles.topActions}>
       <div className={styles.slipSearchRow}>
@@ -260,34 +225,26 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
             placeholder="Search by asset, operator or reference..." value={query} onChange={e=>search(e.target.value)}/>
           {query && <button type="button" className={styles.clearSearchButton} aria-label="Clear search" onClick={()=>search('')}>×</button>}
         </label>
-        <button type="button" className={styles.slipFilterButton} aria-haspopup="dialog" onClick={()=>stage(filters)}>
-          {icons.filter}<span>Filter</span>
+        <button type="button" className={styles.slipFilterButton} aria-expanded={filters} onClick={()=>toggle(!filters)}>
+          {icons.filter}<span>Filter{filtered?' •':''}</span>
         </button>
       </div>
+      {filters && <div className={view.fields}>
+        <label>Movement<select value={kind} onChange={e=>setKind(e.target.value)}>
+          <option value="">All movements</option>{Object.entries(names).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        </select></label>
+        <label>From<DateInput aria-label="From" autoSlashes value={from} onValueChange={setFrom}/></label>
+        <label>To<DateInput aria-label="To" autoSlashes value={to} onValueChange={setTo}/></label>
+        <button type="button" className={styles.secondaryButton} onClick={()=>{setKind('');setFrom('');setTo('');}}>Clear filters</button>
+      </div>}
     </div>
-    {chips.length>0 && <section className={styles.fuelSlipManagerContextBar} aria-label="Current fuel history view">
-      <div className={styles.fuelSlipManagerContextLead}>
-        <span className={styles.fuelSlipManagerContextIcon} aria-hidden="true">{icons.filter}</span>
-        <span className={styles.fuelSlipManagerContextCopy}>
-          <strong>Refined view</strong>
-          <small>{chips.length} active {chips.length===1?'search or filter':'searches and filters'}</small>
-        </span>
-      </div>
-      <div className={styles.fuelSlipManagerContextChips} role="group" aria-label="Active fuel history search and filters">
-        {chips.map(([label,clear])=><button type="button" key={label} title={label} onClick={clear} aria-label={'Remove '+label}>
-          <span>{label}</span><strong aria-hidden="true">×</strong>
-        </button>)}
-      </div>
-      <button type="button" onClick={()=>{apply(allMovements);search('');}}>Clear all</button>
-    </section>}
     <div className={styles.fuelSlipManagerPanel}>
       <div className={styles.fuelSlipManagerList}>
         {loading ? <p role="status">Loading movements…</p> : error ? <p role="alert">{error}
           <button type="button" className={styles.secondaryButton} onClick={()=>retry(n=>n+1)}>Try again</button></p>
         : !list.length ? <div className={styles.fuelSlipManagerEmptyState}>{rows.length?'No matching movements.':'No fuel movements yet.'}</div> :
         list.slice(index*limit,index*limit+limit).map(item=>{
-          const asset=item.assetTitle || assetNames.get(item.assetId) || item.assetSerialNumber;
-          const title=item.eventType==='asset_issue'?asset:item.eventType==='stock_in'
+          const title=item.eventType==='asset_issue'?item.assetTitle:item.eventType==='stock_in'
             ?item.fuelSlipSupplierName || item.operatorName:item.sourceLabel;
           const amount=quantity(item);
           const source=entrySource(item);
@@ -322,16 +279,32 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
                   </DocumentFileLink> : <button type="button" disabled className={styles.secondaryButton+' '+styles.fuelSlipManagerOpenButton}>
                     {icons.file}<span>No file</span>
                   </button>}
-                  <button type="button" className={styles.fuelSlipManagerExpandButton} aria-expanded={open} aria-controls={'movement-'+item.id} onClick={flip}>
+                  <button type="button" className={styles.fuelSlipManagerExpandButton} aria-expanded={open} onClick={flip}>
                     {icons.expand}<span>{open?'Hide details':'View details'}</span>
                   </button>
                   {editable(item) && <button type="button" className={styles.secondaryButton+' '+styles.slipManageButton}
-                    aria-haspopup="dialog" onClick={()=>setManage(item)}>{icons.manage}<span>Manage</span></button>}
+                    aria-expanded={manage===item.id} onClick={()=>setManage(manage===item.id?'':item.id)}>{icons.manage}<span>Manage</span></button>}
                 </div>
               </div>
             </div>
-            {open && <div className={styles.fuelSlipManagerExpanded} id={'movement-'+item.id}>
-              <MovementDetails item={item} asset={asset} file={file} />
+            {manage===item.id && <div className={styles.slipLedgerActions}>
+              <button type="button" className={styles.secondaryButton} onClick={()=>setEdit({row:item})}>Edit movement</button>
+              <button type="button" className={view.danger} onClick={()=>setEdit({row:item,remove:true})}>Delete movement</button>
+            </div>}
+            {open && <div className={styles.fuelSlipManagerExpanded}>
+            <dl className={styles.slipReviewGrid}>
+              {item.operatorName && show(item.eventType==='stock_in'?'Supplier':'Operator',item.operatorName)}
+              {item.activityText && show('Activity',item.activityText)}
+              {item.workAreaText && show('Location',item.workAreaText)}
+              {item.eventType==='asset_issue' && show('Reading',reading(item) || 'N/A')}
+              {item.assetFuelPercentAfter!=null && show('Fuel levels',(item.assetFuelPercentBefore??'—')+'% → '+item.assetFuelPercentAfter+'%')}
+              {item.storageLevelAfter!=null && show('Tank balance',litres(item.storageLevelBefore??0)+' → '+litres(item.storageLevelAfter))}
+              {item.tankBalanceTreatment && show('Tank decision',({already_reflected:'Already deducted',not_sure:'Check balance',not_yet_reflected:'Deducted'})[item.tankBalanceTreatment])}
+              {item.totalAmount!=null && show('Total','R'+item.totalAmount.toFixed(2))}
+              {item.note && show('Notes',item.note)}
+              {show('Reference',reference(item))}
+              {(item.evidenceFileUrl || item.documentFileUrl) && show('Evidence',<a href={item.evidenceFileUrl || item.documentFileUrl} target="_blank" rel="noreferrer">View document</a>)}
+            </dl>
               {item.assetId && item.eventType==='asset_issue' && insights(item,id=>{
                 const target=rows.find(x=>x.id===id);
                 if (target && editable(target)) setEdit({row:target});
@@ -344,130 +317,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,metric,insights,refr
       {!loading && !error && list.length>0 && <ListPagination label="Fuel history pagination" itemCount={list.length} itemLabel="movement" page={index+1} pageCount={pages}
         pageSize={size} onPageChange={setPage} onPageSizeChange={next => { setSize(next); setPage(1); }}/>}
     </div>
-    {draft && <HistoryFilters draft={draft} change={stage} assets={assetList} months={months}
-      close={()=>stage(undefined)} apply={value=>{apply(value);setPage(1);stage(undefined);}} />}
-    {manage && <MovementMenu row={manage} close={()=>setManage(undefined)}
-      open={remove=>{setEdit({row:manage,remove,preview:!remove});setManage(undefined);}} />}
     {edit && <StorageMovements {...edit} tank={tank} metric={metric} back={()=>setEdit(undefined)}
-      close={()=>setEdit(undefined)} refresh={()=>{setManage(undefined);retry(n=>n+1);refresh();}}/>}
+      close={()=>setEdit(undefined)} refresh={()=>{setManage('');retry(n=>n+1);refresh();}}/>}
   </section>;
-}
-
-const allMovements={asset:'all',kind:'all',year:'all',month:'all',from:'',to:''};
-const movementOptions=[{value:'all',label:'All movements'},...Object.entries(names).map(([value,label])=>({value,label}))];
-
-function matchesMovement(row:Row, filters:typeof allMovements) {
-  const {asset,kind,year,month,from,to}=filters;
-  return (asset==='all' || row.assetId===asset)
-    && (kind==='all' || row.eventType===kind)
-    && (year==='all' || row.issueDate.slice(0,4)===year)
-    && (month==='all' || Number(row.issueDate.slice(5,7))===Number(month))
-    && (!from || row.issueDate>=from) && (!to || row.issueDate<=to);
-}
-
-function HistoryFilters({draft,change,assets,months,close,apply}:Pick<HistoryProps,'assets'|'months'> & {
-  draft:typeof allMovements;
-  change:(value:typeof allMovements)=>void;
-  close:()=>void;
-  apply:(value:typeof allMovements)=>void;
-}) {
-  const [range,setRange]=useState(Boolean(draft.from || draft.to));
-  const invalid=range && draft.from && draft.to && draft.from>draft.to;
-  const update=(key:keyof typeof draft)=>(value:string)=>change({...draft,[key]:value});
-  return <FilterFlow stepFeedback title="Filter fuel history" onClose={close} onExit={close}
-    onClear={()=>apply(allMovements)} onApply={()=>{
-      if (!invalid) apply(range ? {...draft,year:'all',month:'all'} : {...draft,from:'',to:''});
-    }}>
-    <FilterQuestion label="Which asset?" value={draft.asset} onChange={update('asset')}
-      assetPicker={{title:'Choose asset for fuel history filters',assets}}
-      options={[{value:'all',label:'All assets'},...assets.map(a=>({value:a.id,label:a.title}))]}/>
-    <FilterQuestion label="Which movement?" presentation="cards" value={draft.kind}
-      options={movementOptions} onChange={update('kind')}/>
-    <FilterQuestion label="Which year?" presentation="year" value={draft.year}
-      options={[{value:'all',label:'All years'}]} onChange={value=>{setRange(false);update('year')(value);}}/>
-    <div>
-      {!range && <FilterQuestion label="Which month?" presentation="month" year={draft.year}
-        value={draft.month} options={months} onChange={update('month')}/>}
-      {range && <div className={view.fields}>
-        <label>From<DateInput aria-label="From" autoSlashes value={draft.from} onValueChange={update('from')}/></label>
-        <label>To<DateInput aria-label="To" autoSlashes value={draft.to} onValueChange={update('to')}/></label>
-        {invalid && <p role="alert">Choose an end date on or after the start date.</p>}
-      </div>}
-      <button type="button" className={styles.slipEditSection} onClick={()=>setRange(!range)}>
-        {range?'Use year and month':'Use a custom date range'}
-      </button>
-    </div>
-  </FilterFlow>;
-}
-
-function MovementMenu({row,close,open}:{row:Row;close:()=>void;open:(remove:boolean)=>void}) {
-  const dialog=useLeadDialog(close);
-  return <FuelManageMenu movement dialogRef={dialog}
-    subtitle={[row.assetTitle || row.fuelSlipSupplierName || names[row.eventType],formatFuelSlipDate(row.issueDate)].join(' · ')}
-    close={close} dismiss={close} edit={()=>open(false)} remove={()=>open(true)} />;
-}
-
-function MovementDetails({item,asset,file}:{item:Row;asset?:string;file:string}) {
-  const issue=item.eventType==='asset_issue';
-  const delivery=item.eventType==='stock_in';
-  const field=(kind:ComponentProps<typeof FuelSlipDetailIcon>['kind'],label:string,value:ReactNode)=>
-    <span><small><FuelSlipDetailIcon kind={kind}/>{label}</small><strong>{value || 'Not recorded'}</strong></span>;
-  const level=(value:number|null)=>value==null?'—':litres(value);
-  return <>
-    <h4 className={styles.slipLedgerDetailsTitle}>Fuel movement details</h4>
-    <div className={styles.fuelSlipManagerSecondaryGrid+' '+styles.fuelSlipDetailGrid+' '+detailLayout.detailsGrid}>
-      <div className={detailLayout.detailGroup}>
-        {issue && field('target','Asset',asset)}
-        {delivery ? field('supplier','Supplier',item.fuelSlipSupplierName || item.operatorName)
-          : field('operator',issue?'Operator':'Recorded by',item.operatorName || item.addedByName)}
-        {item.activityText && field('work','Activity',item.activityText)}
-        {(item.workAreaText || item.locationText) && field('target','Location',item.workAreaText || item.locationText)}
-      </div>
-      <div className={detailLayout.detailGroup}>
-        {field('pump','Movement',names[item.eventType])}
-        {issue && field('gauge','Reading',reading(item))}
-        {item.assetFuelPercentAfter!=null && field('gauge','Fuel levels',(item.assetFuelPercentBefore??'—')+'% → '+item.assetFuelPercentAfter+'%')}
-        {item.storageLevelAfter!=null && field('pump','Tank balance',level(item.storageLevelBefore)+' → '+level(item.storageLevelAfter))}
-        {item.tankBalanceTreatment && field('transaction','Tank decision',({already_reflected:'Already deducted',not_sure:'Check balance',not_yet_reflected:'Deducted'})[item.tankBalanceTreatment])}
-        {item.totalAmount!=null && field('card','Total','R'+item.totalAmount.toFixed(2).replace('.',','))}
-      </div>
-      <div className={detailLayout.detailGroup}>
-        {field('reference','Reference',reference(item))}
-        {item.entryAddedAtIso && field('updated','Recorded',new Date(item.entryAddedAtIso).toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'}))}
-        {item.note && field('receipt','Notes',item.note)}
-        {file && field('attachment','Evidence',<DocumentFileLink href={file} fuelDocument={!item.evidenceFileUrl} fuelSource={file} target="_blank" rel="noreferrer">View document</DocumentFileLink>)}
-      </div>
-    </div>
-  </>;
-}
-
-function DeleteMovement({row,invalid,busy,close,confirm,message,balance}:{
-  row:Row; invalid:boolean; busy:boolean; close:()=>void; confirm:()=>void; message:string; balance:string;
-}) {
-  const dialog=useLeadDialog(close,busy);
-  return <div className={[styles.modalOverlay,styles.confirmDeleteOverlay,styles.fuelSlipDeleteOverlay,styles.accountFuelBackdrop].join(' ')} data-website-overlay>
-    <section className={[styles.deleteConfirmModal,styles.accountFuelModal,accountStyles.modalTheme].join(' ')}
-      ref={dialog} role="alertdialog" aria-modal="true" aria-labelledby="movement-delete-title" aria-describedby="movement-delete-copy">
-      <button type="button" disabled={busy} onClick={close} aria-label="Close delete movement confirmation" data-modal-close="true"
-        className={[styles.deleteConfirmCloseButton,styles.accountFuelClose,accountStyles.modalCloseButton,accountStyles.passwordModalCloseButton].join(' ')}>
-        <span aria-hidden="true">×</span>
-      </button>
-      <div className={styles.deleteConfirmContent}>
-        <h3 id="movement-delete-title">Delete this fuel movement?</h3>
-        <p id="movement-delete-copy">This permanently deletes the movement and any supporting document. This cannot be undone.</p>
-        <div className={styles.deleteConfirmAsset}>
-          <span>{row.storageName} · {reference(row)}</span>
-          <strong>{names[row.eventType]} · {formatFuelSlipDate(row.issueDate)} · {litres(quantity(row))}</strong>
-          <small>Tank balance · {balance}{row.anchored?' · A later measurement sets the balance.':''}</small>
-        </div>
-        {message && <p role="alert">{message}</p>}
-        <div className={styles.deleteConfirmActions}>
-          <button type="button" className={styles.secondaryButton} onClick={close} disabled={busy}>Cancel</button>
-          <button type="button" className={styles.primaryButton+' '+styles.deleteConfirmButton} onClick={confirm} disabled={busy || invalid}>
-            <span>{busy?'Deleting…':'Yes, delete movement'}</span>
-          </button>
-        </div>
-      </div>
-    </section>
-  </div>;
 }

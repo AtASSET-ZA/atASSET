@@ -1,7 +1,7 @@
 'use client';
 import MaintenanceAssetPicker from '../../maintenance/MaintenanceAssetPicker';
 import TransferReady from '../../../components/TransferReady';
-import { transferDate } from '../../../lib/transfer-instructions';
+import ManageTransfer from '../../../components/ManageTransfer';
 import { PageHelpHeading } from '../../../components/PageHelp';
 
 import Link from 'next/link';
@@ -582,7 +582,6 @@ export default function AssetTransfersClient({
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [receipt, setReceipt] = useState<TransferReceipt | null>(null);
   const [claimed, setClaimed] = useState<ClaimedTransfer | null>(null);
-  const [confirmingCancelId, setConfirmingCancelId] = useState('');
 
   const [outgoingId, setOutgoingId] = useState('');
   const [pickerSearch, setPickerSearch] = useState('');
@@ -599,7 +598,6 @@ export default function AssetTransfersClient({
       }));
   },[chooseOutgoing,outgoing,pickerSearch]);
 
-  const cancelTransfer = useMemo(() => outgoing.find((item) => item.id === confirmingCancelId) || null, [confirmingCancelId, outgoing]);
 
   async function loadOutgoing() {
     setLoading(true);
@@ -668,7 +666,6 @@ export default function AssetTransfersClient({
     setActiveFlow(flow);
     setReceipt(null);
     setClaimed(null);
-    setConfirmingCancelId('');
     setNotice(null);
     if (flow === 'outgoing' && !loading && !outgoing.length) void loadOutgoing();
     if (flow === 'incoming' && isDealerAccount && claimRegisters.length) {
@@ -684,7 +681,6 @@ export default function AssetTransfersClient({
     setActiveFlow(null);
     setReceipt(null);
     setClaimed(null);
-    setConfirmingCancelId('');
     setNotice(null);
   }
 
@@ -734,7 +730,6 @@ export default function AssetTransfersClient({
     try {
       const payload = await post({ action: 'cancel', transferId });
       setOutgoing(manageableOutgoing(payload.outgoing).filter((item) => item.id !== transferId));
-      setConfirmingCancelId('');
       setActiveFlow(null);
       setNotice({ tone: 'success', message: 'Transfer cancelled. The asset stays in Disposed assets.' });
     } catch (error) {
@@ -875,42 +870,23 @@ export default function AssetTransfersClient({
         empty="No matching outgoing assets." closeModal={closeFlow} detail={asset=>asset.identifier}
         selectAsset={asset=>{setOutgoingId(asset.id);setNotice(null);}} />}
       {receipt && <TransferReady receipt={receipt} onClose={closeFlow} onManage={()=>manageTransfer(receipt.id)} />}
+      {activeFlow === 'outgoing' && !receipt && !loading && item && (
+        <ManageTransfer key={item.id} title={item.assetTitle} status={transferStatusLabel(item)}
+          identifier={item.assetIdentifierLabel + ': ' + item.assetIdentifier}
+          created={item.createdAtIso} expires={item.expiresAtIso} codeHint={item.codeHint}
+          dealer={item.transferReason === 'traded_in'} busy={Boolean(busyAction)}
+          error={notice?.tone === 'error' ? notice.message : undefined}
+          onClose={outgoing.length > 1 ? () => { setOutgoingId(''); setNotice(null); } : closeFlow}
+          onCancel={() => void cancel(item.id)} onReplace={() => void regenerate(item.id)} />
+      )}
       <TransferModal
-        key={cancelTransfer ? 'cancel' : item?.id || 'empty'}
-        open={activeFlow === 'outgoing' && !chooseOutgoing && !receipt}
-        title={cancelTransfer ? 'Cancel outgoing transfer?' : item ? 'Manage transfer' : 'Outgoing assets'}
-        description={cancelTransfer ? 'Review the asset before cancelling its one-time transfer code.' : item?.assetTitle || ''}
-        closeDisabled={Boolean(busyAction)}
-        onClose={closeFlow}
-        footer={cancelTransfer ? <>
-          <button type="button" className={styles.modalSecondaryAction} onClick={() => { setConfirmingCancelId(''); setNotice(null); }} disabled={Boolean(busyAction)}>Keep transfer</button>
-          <button type="button" className={`${styles.modalPrimaryAction} ${styles.footerDangerAction}`} onClick={() => void cancel(cancelTransfer.id)} disabled={Boolean(busyAction)}>{busyAction === `cancel:${cancelTransfer.id}` ? 'Archiving asset…' : 'Cancel & archive'}</button>
-        </> : <>
-          {item && outgoing.length>1 && <button type="button" className={styles.modalSecondaryAction} disabled={Boolean(busyAction)}
-            onClick={()=>{setOutgoingId('');setNotice(null);}}>Back</button>}
-          <button type="button" className={styles.modalPrimaryAction} disabled={Boolean(busyAction)} onClick={closeFlow}>Done</button>
-        </>}
+        open={activeFlow === 'outgoing' && !chooseOutgoing && !receipt && (loading || !item)}
+        title="Outgoing assets" description="" closeDisabled={Boolean(busyAction)} onClose={closeFlow}
+        footer={<button type="button" className={styles.modalPrimaryAction} disabled={Boolean(busyAction)} onClick={closeFlow}>Done</button>}
       >
-        {notice && <div className={notice.tone==='error' ? styles.errorNotice : styles.successNotice} role={notice.tone==='error' ? 'alert' : 'status'}>{notice.message}</div>}
-        {cancelTransfer ? <section className={`${styles.modalPanel} ${styles.cancelPanel}`}>
-          <div className={styles.modalPanelHeading}>
-            <h3>{cancelTransfer.assetTitle}</h3>
-            <p>The current one-time code will stop working and the asset will remain archived. This does not return it to the active register.</p>
-          </div>
-          <dl className={styles.cancelDetails}><div><dt>{cancelTransfer.assetIdentifierLabel}</dt><dd>{cancelTransfer.assetIdentifier}</dd></div><div><dt>Current status</dt><dd>{transferStatusLabel(cancelTransfer)}</dd></div></dl>
-        </section> : <section className={styles.modalPanel}>
-          {loading ? <div className={styles.emptyState}>Loading transfers…</div> : item ? <>
-              <dl className={styles.transferFacts}>
-                <div><dt>Status</dt><dd data-pending={item.status==='pending'}>{transferStatusLabel(item)}</dd></div>
-                <div><dt>Created</dt><dd>{transferDate(item.createdAtIso)}</dd></div>
-                <div><dt>{item.status==='expired'?'Code expired':'Code expires'}</dt><dd>{transferDate(item.expiresAtIso)}</dd></div>
-                <div><dt>Transfer code</dt><dd>Ends in {item.codeHint}</dd></div>
-              </dl>
-              <div className={styles.cardActions}>
-                <button type="button" className={styles.secondaryButton} onClick={() => void regenerate(item.id)} disabled={Boolean(busyAction)}>{busyAction === `regenerate:${item.id}` ? 'Creating code…' : item.status === 'expired' ? 'Create new code' : 'Replace code'}</button>
-                <button type="button" className={styles.archiveButton} onClick={() => { setConfirmingCancelId(item.id); setNotice(null); }} disabled={Boolean(busyAction)}>Cancel transfer</button>
-              </div>
-          </> : notice?.tone === 'error' ? null : (
+        {notice?.tone === 'error' && <div className={styles.errorNotice} role="alert">{notice.message}</div>}
+        <section className={styles.modalPanel}>
+          {loading ? <div className={styles.emptyState}>Loading transfers…</div> : notice?.tone === 'error' ? null : (
             <div className={styles.emptyState}>
               <svg viewBox="0 0 48 48" aria-hidden="true">
                 <path d="m4 20 15-8 15 8v16l-15 8-15-8zM4 20l15 8 15-8M19 28v16M11.5 24l15-8M34 14 44 4M35 4h9v9" />
@@ -919,7 +895,7 @@ export default function AssetTransfersClient({
               <span>Assets you send will appear here until they’re claimed or cancelled.</span>
             </div>
           )}
-        </section>}
+        </section>
       </TransferModal>
     </main>
   );

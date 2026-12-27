@@ -406,6 +406,8 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     assert.deepEqual(await choices(),[]);
     const [pending] = await choices(event);
     assert.equal(pending.offerId,first.id);
+    assert.equal(pending.codeHint,first.transferCode.slice(-4));
+    assert.ok(Number.isFinite(Date.parse(pending.transferCreated)));
     await assert.rejects(send(pending.version),/STALE_DISPOSAL/);
     await query("UPDATE asset_transfer_offers SET expires_at=now()-interval '1 day'");
     assert.equal((await choices())[0].offerId,first.id);

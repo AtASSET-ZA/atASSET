@@ -164,7 +164,7 @@ test('outgoing management contains only pending or expired transfers', () => {
   assert.match(transferPage, /filter\(\(item\) => item\.id !== transferId\)/);
 });
 
-test('Account exposes modal-based incoming and outgoing transfer management', () => {
+test('Account exposes modal-based incoming and outgoing transfer management', async () => {
   assert.match(accountClient, /Claim or send an asset/);
   assert.match(accountClient, /\/account\/asset-transfers/);
   assert.match(transferPage, /type ActiveFlow = 'incoming' \| 'outgoing' \| null/);
@@ -185,8 +185,11 @@ test('Account exposes modal-based incoming and outgoing transfer management', ()
   assert.match(transferPage, /navigator\.clipboard\.readText\(\)/);
   assert.match(transferPage, /No pending transfers/);
   assert.doesNotMatch(transferPage, /Sent assets|Enter the transfer details/);
-  assert.match(transferPage, /Replace code/);
-  assert.match(transferPage, /Cancel & archive/);
+  const manage = await read('components/ManageTransfer.tsx');
+  assert.match(transferPage, /<ManageTransfer /);
+  assert.match(await read('app/asset-register/SendDisposedAsset.tsx'), /<ManageTransfer /);
+  assert.match(manage, /Confirm replacement/);
+  assert.match(manage, /Confirm cancellation/);
   assert.match(transferPage, /autoComplete="one-time-code"/);
   assert.doesNotMatch(transferPage, /TransferProgress|panelNumber/);
   assert.match(transferPage, /styles\.modalOverlay/);

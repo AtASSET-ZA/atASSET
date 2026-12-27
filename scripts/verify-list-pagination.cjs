@@ -55,7 +55,7 @@ async function appearance(page, selector) {
     delete container.fontWeight;
     return [
       container, read(el.querySelector('[aria-live]')),
-      read(el.querySelector('[role="combobox"]')),
+      read(el.querySelector('select')),
       read(el.querySelector('button[aria-label="Next page"]')),
     ];
   });
@@ -117,18 +117,7 @@ async function appearance(page, selector) {
         assert.equal(await count(), 6, `${mode}: default page size`);
         const status = () => page.$eval(nav + ' [aria-live]', el => el.textContent);
         const size = async value => {
-          const trigger = nav + ' [role="combobox"]';
-          await page.$eval(trigger, el => el.scrollIntoView({block:'center',behavior:'instant'}));
-          await page.click(trigger);
-          const popup = '[role="listbox"][aria-label="Show per page"]';
-          await page.waitForSelector(popup);
-          const option = await page.$eval(popup, (el, value) => {
-            const box = el.getBoundingClientRect();
-            if (box.top < 0 || box.bottom > innerHeight + 1 || box.left < 0 || box.right > innerWidth + 1) throw Error('Page sizes outside viewport');
-            return [...el.querySelectorAll('[role="option"]')].find(o => o.textContent.replace('✓','').trim().toLowerCase() === value).id;
-          }, String(value));
-          await page.click('[id="' + option + '"]');
-          await page.waitForSelector(popup, {hidden:true});
+          await page.select(nav + ' select', String(value));
           await delay(180);
         };
         const next = async () => {

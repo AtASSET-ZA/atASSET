@@ -13,13 +13,6 @@ const module = { exports: {} };
 new Function('require', 'module', 'exports', output)((id) => {
   if (id.endsWith('.module.css')) return new Proxy({}, { get: (_, key) => key === '__esModule' ? false : String(key) });
   if (id === 'next/link') return ({ children, ...props }) => React.createElement('a', props, children);
-  if (id === './AdminSelect') {
-    const src = readFileSync(new URL('../components/AdminSelect.tsx', import.meta.url), 'utf8');
-    const compiled = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-    const exports = {};
-    new Function('require', 'exports', compiled)(name => name === 'react' || name === 'react/jsx-runtime' ? require(name) : {}, exports);
-    return exports;
-  }
   return require(id);
 }, module, module.exports);
 const Pagination = module.exports.default;
@@ -46,8 +39,7 @@ test('large totals, partial pages and groups use actual counts', () => {
 
 test('one dropdown preserves supported sizes and the selected option', () => {
   const standard = render({onPageSizeChange() {}});
-  assert.match(standard, /role="combobox" aria-label="Show per page"/);
-  assert.match(standard, /<select[^>]*hidden=""/);
+  assert.match(standard, /Show per page/);
   assert.match(standard, /<option value="all">All/);
   const discovery = render({pageSize:25, pageSizeOptions:[10,25,50], onPageSizeChange() {}});
   assert.match(discovery, /<option value="25" selected=""/);
@@ -68,5 +60,5 @@ test('server lists preserve hrefs and loading controls cannot navigate', () => {
   assert.doesNotMatch(html, /href="\/billing\?page=0"/);
   const loading = render({disabled:true, pageHrefPrefix:'/billing?page=', onPageSizeChange() {}});
   assert.doesNotMatch(loading, /href=/);
-  assert.equal((loading.match(/disabled=""/g) || []).length, 5);
+  assert.equal((loading.match(/disabled=""/g) || []).length, 4);
 });

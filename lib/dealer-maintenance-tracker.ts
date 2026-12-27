@@ -136,6 +136,7 @@ export type DealerMaintenanceLeadAccess = {
 };
 
 export type DealerMaintenanceRecordSummary = {
+  problemRepair?: boolean;
   calendarLimit?: CalendarLimit | null;
   job?: import('./workshop-job').WorkshopJob;
   brief?: import('./workshop-job').Brief;
@@ -436,6 +437,7 @@ function recordSummary(record: AssetMaintenanceRecord): DealerMaintenanceRecordS
     reminderRevision: record.reminderRevision, scheduleReviews: record.scheduleReviews,
     calendarLimit: record.calendarLimit, readingWarning:record.readingWarning, dateLeads:record.dateLeads,
     id: record.id,
+    problemRepair: record.problemRepair,
     maintenanceType: record.maintenanceType,
     triggerType: record.triggerType,
     status: record.status,

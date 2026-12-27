@@ -67,6 +67,7 @@ export function calendarLimitFor(value: unknown, date: unknown, repeat: boolean)
 }
 
 export type AssetMaintenanceRecord = {
+  problemRepair?: boolean;
   scheduleReviews?: ScheduleReview[];
   calendarLimit?: CalendarLimit | null;
   dateLeads?: boolean;
@@ -164,6 +165,7 @@ export type AssetMaintenanceListResult = {
 };
 
 export type AssetMaintenanceDraftInput = {
+  problemId?: unknown;
   review?: unknown;
   emailOwner?: boolean;
   calendarLimit?: unknown;
@@ -245,6 +247,7 @@ export type AssetMaintenanceAlert = {
 };
 
 type MaintenanceRow = {
+  linked_problem_id?: string | null;
   schedule_reviews?: ScheduleReview[];
   calendar_limit?: CalendarLimit | null;
   meter_confirmed_at?: string | Date | null;
@@ -843,6 +846,7 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     status,
     computedStatus: statusInfo.computedStatus,
     computedStatusLabel: statusLabel(statusInfo.computedStatus),
+    problemRepair: row.linked_problem_id ? true : undefined,
     title: asText(row.title),
     notes: asLongText(row.notes),
     reminderRevision: row.reminder_revision ? toIsoString(row.reminder_revision) : undefined,
@@ -949,6 +953,8 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
       recurring_interval_unit,
       generated_from_maintenance_id,
       source_scan_event_id,
+      linked_problem_id,
+      linked_cost_id,
       completed_at,
       completed_usage,
       completed_notes,
@@ -1004,6 +1010,10 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
   await db.query(`alter table public.asset_maintenance_records add column if not exists title text`);
   await db.query(`ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS calendar_limit jsonb;
 ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS schedule_reviews jsonb;
+ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS linked_problem_id text;
+ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS linked_cost_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS maintenance_open_problem ON public.asset_maintenance_records(user_id,linked_problem_id)
+  WHERE linked_problem_id IS NOT NULL AND status='upcoming';
 ALTER TABLE public.asset_register_items ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz;
 
 -- Runs before reconcile_tracking_usage_reading consumes the same-reading flag.
@@ -1336,6 +1346,7 @@ export async function listAssetMaintenanceRecords(userId: string, filters: Asset
 }
 
 export function assetMaintenanceRecordProcedureKind(record: AssetMaintenanceRecord): AssetMaintenanceProcedureKind | null {
+  if (record.problemRepair) return 'repaired';
   if (record.status !== 'done') return null;
 
   const savedKind = assetMaintenanceProcedureKindFromNote(record.completedNotes)
@@ -1507,9 +1518,9 @@ export async function listAssetMaintenanceData(
       ? (await getDb().query<{assetId:string; maintenanceType:string}>(`
           SELECT asset_register_item_id AS "assetId", maintenance_type AS "maintenanceType"
           FROM public.asset_maintenance_records
-          WHERE user_id=$1 AND coalesce(status,'upcoming')='upcoming'
+          WHERE user_id=$1 AND coalesce(status,'upcoming')='upcoming' AND linked_problem_id IS NULL
         `, [userId])).rows
-      : persistedRecords.filter(record => record.status === 'upcoming');
+      : persistedRecords.filter(record => record.status === 'upcoming' && !record.problemRepair);
     for (const record of open) {
       const types = openTypes.get(record.assetId) ?? new Set<AssetMaintenanceType>();
       types.add(normalizeMaintenanceType(record.maintenanceType));
@@ -2033,7 +2044,7 @@ async function reserveSchedule(db:MaintenanceQueryClient,userId:string,assetId:s
   const lock=await db.query('SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id=$2::uuid FOR UPDATE',[userId,assetId]);
   if (!lock.rows.length) throw Error('ASSET_NOT_FOUND');
   const open=await db.query(`SELECT id FROM public.asset_maintenance_records WHERE user_id=$1 AND asset_register_item_id=$2::uuid
-    AND maintenance_type=$3 AND status='upcoming' AND ($4::uuid IS NULL OR id<>$4::uuid) LIMIT 1`,[userId,assetId,type,except??null]);
+    AND maintenance_type=$3 AND status='upcoming' AND linked_problem_id IS NULL AND ($4::uuid IS NULL OR id<>$4::uuid) LIMIT 1`,[userId,assetId,type,except??null]);
   if (open.rows.length) throw Error('This asset already has an open '+type+'. Edit or complete it before scheduling another.');
 }
 
@@ -2053,7 +2064,14 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
   const assigned = routing ? await scheduleAssignment(db, userId, assetId, input, routing)
     : await resolveAssignedManager(userId, input.assignedFieldManagerId, input.assignedName);
   const draft = normalizeDraftForSave(userId, input, asset);
-  await reserveSchedule(db,userId,assetId,draft.maintenanceType);
+  const problemId = asText(input.problemId);
+  if (problemId) {
+    if (!guard.ownerRouting || draft.maintenanceType !== 'service' || draft.triggerType !== 'date' || draft.recurringEnabled)
+      throw Error('Select a one-off repair date.');
+    const { reserveProblemRepair } = await import('./maintenance-links');
+    await reserveProblemRepair(db,userId,assetId,problemId);
+    draft.title = 'Repair';
+  } else await reserveSchedule(db,userId,assetId,draft.maintenanceType);
   const result = await db.query<{ id: string }>(
     `
       insert into public.asset_maintenance_records (
@@ -2073,7 +2091,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
         alert_before_unit,
         recurring_enabled,
         recurring_interval_value,
-        recurring_interval_unit, calendar_limit,
+        recurring_interval_unit, calendar_limit, linked_problem_id,
         created_at,
         updated_at
       )
@@ -2094,7 +2112,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
         $13,
         $14,
         $15,
-        $16, $17::jsonb,
+        $16, $17::jsonb, $18,
         now(),
         now()
       )
@@ -2118,6 +2136,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
       draft.recurringIntervalValue,
       draft.recurringIntervalUnit,
       draft.calendarLimit,
+      problemId || null,
     ],
   );
 
@@ -2214,6 +2233,11 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
   const assigned = routing ? await scheduleAssignment(db, userId, assetId, input, routing)
     : await resolveAssignedManager(userId, input.assignedFieldManagerId ?? existing.assignedFieldManagerId, input.assignedName ?? existing.assignedName);
   const draft = normalizeDraftForSave(userId, { ...input, assetId }, asset, existing);
+  if (existing.problemRepair) {
+    if (assetId !== existing.assetId || draft.maintenanceType !== existing.maintenanceType || draft.recurringEnabled || draft.triggerType !== 'date')
+      throw Error('Keep the repair on this asset with a single due date.');
+    draft.title = 'Repair';
+  }
 
   await db.query(
     `
@@ -2557,7 +2581,8 @@ export async function completeAssetMaintenanceRecord(
       }
 
       const maintenanceWork = validateMaintenanceWork(input.maintenanceWork);
-      const completedNotes = asLongText(input.completedNotes);
+      const notes = asLongText(input.completedNotes);
+      const completedNotes = existing.problemRepair ? notes.replace(/^serviced\b/i,'Repaired') : notes;
       const completedBy = asText(input.completedBy);
       if (sourceScanEventId && !isAssetMaintenanceRecordId(sourceScanEventId)) {
         throw new Error('MAINTENANCE_SOURCE_EVENT_REQUIRED');

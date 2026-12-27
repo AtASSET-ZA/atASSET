@@ -48,6 +48,7 @@ export type DesktopServiceRecord = {
   assetYearModel?: number | null;
   assetCondition?: string | null;
   assetMeta?: string | null;
+  problemRepair?: boolean;
   maintenanceType: 'service' | 'checkup';
   readingWarning?:string;
   calendarLimit?: {months:number|null;alertDays:number}|null;
@@ -276,7 +277,7 @@ export default function DesktopServiceModal({
     setScheduleDecision(value);
     setError('');
   }
-  const actionName = record.maintenanceType === 'checkup' ? 'checkup' : 'service';
+  const actionName = record.problemRepair ? 'repair' : record.maintenanceType === 'checkup' ? 'checkup' : 'service';
   const metric = record.usageMetric ?? record.assetUsageMetric ?? 'hours';
   const unit = maintenanceUnit(metric);
   const isSeparateCompletion = scheduleDecision === 'separate';

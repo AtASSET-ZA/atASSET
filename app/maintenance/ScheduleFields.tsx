@@ -22,6 +22,7 @@ export type DropdownOption = {
 };
 
 export type ScheduleDraft = {
+  problemRepair?: boolean;
   combined?: boolean;
   calendarDays?: string;
   calendarMonths?: string;
@@ -311,7 +312,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   const remainingText = remaining == null ? '' : remaining === 0 ? 'Due now'
     : `${reading(Math.abs(remaining))} ${remaining < 0 ? 'overdue' : 'remaining'}`;
 
-  if (step === 4) return <ReviewNote title={typeLabel(work) + ' notes'} value={draft.notes}
+  if (step === 4) return <ReviewNote title={(draft.problemRepair ? 'Repair' : typeLabel(work)) + ' notes'} value={draft.notes}
     limit={notesLimit} onChange={notes => update({ notes })} />;
 
   if (step === 0 && byDate) return <ScheduleDatePicker value={draft.dueDate} onChange={dueDate => update({ dueDate })} />;
@@ -342,7 +343,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
         </label>
       ) : (
         <div className={styles.scheduleField}>
-          <span>{step === 0 ? 'Current reading' : `${typeLabel(work)} due ${byDate ? 'on' : 'at'}`}</span>
+          <span>{step === 0 ? 'Current reading' : `${draft.problemRepair ? 'Repair' : typeLabel(work)} due ${byDate ? 'on' : 'at'}`}</span>
           <strong>{step === 0 ? (current == null ? 'Not recorded' : reading(current)) : due}</strong>
           {step === 1 && calendarDue && <strong>or {calendarDue}</strong>}
           {step === 1 && remainingText && <small>{remainingText}</small>}
@@ -395,8 +396,6 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
           <CostDetailIcon kind="calendar" />
           <span>
             <strong>Include a due date</strong>
-            <small>{target == null ? 'Set a date as well as a usage limit.' :
-              <>{typeLabel(work)} is due at {due} or on the chosen date,{' '}<span className={styles.firstClause}>whichever comes first.</span></>}</small>
           </span>
           <span className={styles.scheduleSwitch}>
             <input type="checkbox" role="switch" aria-label="Include a due date" checked={!!draft.combined}

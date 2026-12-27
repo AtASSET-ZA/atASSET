@@ -18,10 +18,12 @@ export function availableLimits(
 }
 
 type JobDetails={
+  problemRepair?:boolean;
   maintenanceType:string; title:string; status:string; assignedName:string;
   completedBy:string; completedNotes:string;
 };
 export function workKind(job:JobDetails){
+  if(job.problemRepair)return 'repair';
   if(job.maintenanceType==='checkup')return 'checkup';
   if(job.status!=='done')return 'service';
   const marker=(job.completedNotes||'').trim().split(/\r?\n/)[0];

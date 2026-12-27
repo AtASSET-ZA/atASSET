@@ -668,13 +668,13 @@ function RecordCard({ record, asset }: { record: DealerMaintenanceRecordSummary;
     <article className={styles.recordCard}>
       <header>
         <div>
-          <span>{record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
+          <span>{record.problemRepair ? 'Repair' : record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</span>
           <h4>{record.title}</h4>
         </div>
         <strong className={record.status === 'done' ? styles.recordDone : styles.recordOpen}>{record.computedStatus === 'due' && (record.triggerType === 'date' || record.dateLeads) ? 'Due today' : record.computedStatusLabel}</strong>
       </header>
       <div className={styles.recordGrid}>
-        <div><span>{record.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{dueLabel(record, asset.usageMetric)}</strong></div>
+        <div><span>{record.problemRepair ? 'Repair due' : record.maintenanceType === 'checkup' ? 'Checkup due' : 'Service due'}</span><strong>{dueLabel(record, asset.usageMetric)}</strong></div>
         {record.usageMetric && <div><span>Last confirmed usage</span><strong>{formatUsage(record.currentUsage, record.usageMetric)}</strong></div>}
         {record.estimatedUsage != null && <div><span>Estimated usage</span><strong>{formatUsage(record.estimatedUsage,record.usageMetric || asset.usageMetric)}</strong></div>}
         {record.estimatedDueDate && <div><span>Estimated {record.maintenanceType === 'checkup' ? 'checkup' : 'service'} date</span><strong>{formatDate(record.estimatedDueDate)}</strong></div>}
@@ -1078,7 +1078,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
 
   async function completeService(completion: DesktopServiceCompletion) {
     if (!serviceTarget || isSavingService) return;
-    const work = serviceTarget.record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
+    const work = serviceTarget.record.problemRepair ? 'Repair' : serviceTarget.record.maintenanceType === 'checkup' ? 'Checkup' : 'Service';
     setIsSavingService(true);
     setNotice(null);
     try {
@@ -1116,7 +1116,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         setResumeReview(child.id);
       } else setServiceSuccess({
         assetTitle: serviceTarget.asset.assetTitle,
-        actionLabel: serviceTarget.record.maintenanceType === 'checkup' ? 'Checkup' : 'Service',
+        actionLabel: work,
       });
       setServiceTarget(null);
     } catch (cause) {
@@ -1519,7 +1519,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       </details>}
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
                         {!reviewFirst && asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
-                          <CheckIcon />{!isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record checkup' : 'Record service'}</button>}
+                          <CheckIcon />{!isCompletedCard && record?.problemRepair ? 'Record repair' : !isCompletedCard && record?.maintenanceType === 'checkup' ? 'Record checkup' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
                         {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} href={asset.inventoryRegisterId ? '/asset-register?registerId='+encodeURIComponent(asset.inventoryRegisterId)+'&assetId='+encodeURIComponent(asset.assetId) : asset.sharedLink ? '/leads?sharedMaintenance='+encodeURIComponent(asset.assetId) : '/leads?tracked='+encodeURIComponent(asset.accessId)}>

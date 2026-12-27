@@ -2673,7 +2673,9 @@ export default function MyInvoicesClient({
     resetCostFlow();
   }
 
-  function resetCostFlow() {
+  function resetCostFlow() { finishCostFlow(); }
+
+  function finishCostFlow(savedCost?:string) {
     dirtyRef.current = false;
     setConfirmDiscard(false);
     setOriginalInvoice(null);
@@ -2716,7 +2718,11 @@ export default function MyInvoicesClient({
     setQuickLaunchActive(false);
 
     if (shouldReturn) {
-      window.location.assign(shouldReturn);
+      const destination = new URL(shouldReturn, window.location.origin);
+      if (savedCost && destination.pathname === '/maintenance' && destination.searchParams.has('maintenanceId')) {
+        destination.searchParams.set('savedCost', savedCost);
+      }
+      window.location.assign(destination.href);
     }
   }
 
@@ -3277,7 +3283,7 @@ export default function MyInvoicesClient({
       await Promise.all([reloadData(), reloadBudgets()]);
       if (canManageBudgets) dispatchCostLedgerUpdated();
       const duplicateText = data.duplicateWarnings?.length ? ` ${data.duplicateWarnings.join(' ')}` : '';
-      resetCostFlow();
+      finishCostFlow(editingInvoiceId ? undefined : data.invoice?.id);
       setNotice({
         tone: 'success',
         message: dealerMode

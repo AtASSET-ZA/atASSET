@@ -8963,3 +8963,19 @@
 .fuelSlipFlowBackdrop .manualFuelSlipModal .fuelUsageGrid.issueDetails {
   grid-template-columns: repeat(auto-fit, minmax(min(13rem,100%),1fr));
 }
+
+.topActions .topHistoryButton[data-tone] {
+  color: var(--choice-ink);
+  border-color: var(--choice-line);
+  background: var(--choice-background);
+}
+.topActions .topHistoryButton[data-tone]:hover:not(:disabled) {
+  color: var(--choice-ink);
+  background: var(--choice-background);
+  border-color: var(--choice-ink);
+}
+.tankChoices > [data-tone="purple"] { grid-column: 1 / -1; }
+.tankChoices strong, .pageTitleBlock .tankHistoryTitle {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

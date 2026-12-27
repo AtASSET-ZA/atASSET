@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './AssetFlowTransition.module.css';
 
-function FlowFeedback({ label }: { label: string }) {
+function FlowFeedback({ label, passive }: { label: string; passive?: boolean }) {
   return (
-    <div className={styles.cover} role="status" aria-live="polite">
+    <div className={styles.cover} style={passive ? {pointerEvents: "none"} : undefined} role="status" aria-live="polite">
       <span className={styles.badge}><i aria-hidden="true" />{label}</span>
     </div>
   );
@@ -19,7 +19,7 @@ export function StepFeedback({ label }: { label: string }) {
     const timer = window.setTimeout(() => setVisible(false), 250);
     return () => window.clearTimeout(timer);
   }, []);
-  return visible ? <FlowFeedback label={label} /> : null;
+  return visible ? <FlowFeedback passive label={label} /> : null;
 }
 
 export function useAssetFlowTransition(duration = 500) {

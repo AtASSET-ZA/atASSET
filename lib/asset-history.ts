@@ -51,7 +51,14 @@ const disposalEvents = `
    'Asset register','{}'::jsonb,a.metadata_json,a.created_at,NULL::text,NULL::text
  FROM access_audit_events a
  WHERE a.owner_user_id=$1 AND a.entity_type='asset_register_item' AND a.entity_id=($2::uuid)::text
-   AND a.event_type IN ('asset_disposed','asset_disposal_edit','asset_disposal_restore','asset_transferred_in','asset_transferred_out')`;
+   AND a.event_type IN ('asset_disposed','asset_disposal_edit','asset_disposal_restore','asset_transferred_in','asset_transferred_out')
+   -- The ownership trigger already records receipt. Keep the audit fallback for older claims.
+   AND (a.event_type <> 'asset_transferred_in' OR NOT EXISTS (
+     SELECT 1 FROM asset_history_events h
+     WHERE h.owner_id=a.owner_user_id AND h.asset_id=$2::uuid
+       AND h.record_table='asset_register_items' AND h.operation='TRANSFERRED'
+       AND h.transaction_id % 4294967296 = a.xmin::text::bigint
+   ))`;
 
 function disposalEntry(row: any): HistoryItem {
  const data = row.after_data;

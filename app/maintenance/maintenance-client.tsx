@@ -274,6 +274,10 @@ function filtersForInitialAsset(assetId: string): MaintenanceFilters {
 function ScheduleIcon() {
   return <svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 2v6m10-6v6M3 10h18M7 14h3m4 0h3M7 17h3" /></svg>;
 }
+function PartsIcon({className}:{className:string}) {
+  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>;
+}
+
 function ChecklistIcon() {
   return (
     <svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -644,7 +648,7 @@ export default function MaintenanceClient({
   const [isSaving, setIsSaving] = useState(false);
   const [scheduleStep, setScheduleStep] = useState(0);
   const [choosingManager, setChoosingManager] = useState(false);
-  const [partsAsset,setPartsAsset]=useState<AssetOption|null>(null);
+  const [partsAsset,setPartsAsset]=useState<Pick<AssetOption,'id'|'title'|'meta'>|null>(null);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [search, setSearch] = useState('');
   const [scheduleView, setScheduleView] = useState<'all' | 'upcoming' | 'recurring'>('all');
@@ -1320,7 +1324,7 @@ export default function MaintenanceClient({
           </button>
           {!desktop.workspace && <button type="button" className={`${styles.toolbarButton} ${styles.toolbarSchedulesButton}`}
             onClick={()=>{setPickerSearch(''); setModalMode('parts-picker');}} data-tooltip="Manage saved parts for an asset.">
-            <svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+            <PartsIcon className={styles.buttonIcon}/>
             <span>Parts</span>
           </button>}
           <button className={`${styles.toolbarButton} ${styles.primaryButton} ${styles.toolbarDownloadButton}`} type="button" onClick={openDownload} data-tooltip="Download your maintenance records." data-tooltip-style="description">
@@ -1563,9 +1567,21 @@ export default function MaintenanceClient({
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
                 {pinEditor ? <PinSettings kind="job" id={managedRecord.id} back={()=>setPinEditor(false)}/> : <WholeRowGrid className={`${styles.maintenanceMenu} ${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
               {desktop.can('scheduleMaintenance') && (!desktop.workspace || managedRecord.status === 'upcoming') && <button data-maintenance-action="edit" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update maintenance details.</small></span></button>}
-              <button data-maintenance-action="checklist" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose PDF checklist items for this asset.</small></span></button>
+              <button data-maintenance-action="checklist" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose checklist items for a PDF.</small></span></button>
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="share" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setSharing(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><ShareIcon/></i><span><strong>Share</strong><small className={umbrellaStyles.menuOptionSubtitle}>WhatsApp, QR code or link.</small></span></button>}
+              {!desktop.workspace && managedRecord.assetId && (
+                <button data-maintenance-action="parts" type="button" aria-haspopup="dialog"
+                  className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`}
+                  onClick={() => {
+                    setPartsAsset({id:managedRecord.assetId, title:managedRecord.assetTitle, meta:managedRecord.assetMeta});
+                    setManagedRecord(null);
+                    setModalMode('parts');
+                  }}>
+                  <i className={umbrellaStyles.manageMenuIconTile} aria-hidden="true"><PartsIcon className={umbrellaStyles.manageMenuIconGlyph}/></i>
+                  <span><strong>Download parts list</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose saved parts for a PDF.</small></span>
+                </button>
+              )}
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="pin" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><PinIcon/></i><span><strong>Temporary PIN</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage access to this job.</small></span></button>}
               {!desktop.workspace && <button data-maintenance-action="delete" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Delete</strong><small className={umbrellaStyles.menuOptionSubtitle} style={{ whiteSpace: 'nowrap' }}>Remove here. Keep in reports.</small></span></button>}

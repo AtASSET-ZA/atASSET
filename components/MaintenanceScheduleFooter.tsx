@@ -162,7 +162,7 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
     <WarningIcon/>
     <div className={styles.copy}>
       <strong>{countText}</strong>
-      <span>{onAdvance ? `You can update the schedule now and add past ${work} records later.` : 'Check the maintenance history with the owner.'}</span>
+      {!onAdvance && <span>Check the maintenance history with the owner.</span>}
     </div>
     {onAdvance && <div className={styles.actions}>
       <button type="button" className={styles.review} onClick={()=>setStep('review')}>Review schedule</button>

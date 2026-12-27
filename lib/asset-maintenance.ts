@@ -1549,8 +1549,6 @@ export async function listAssetMaintenanceData(
         plan.start && record.currentUsage!=null ? {metric:'percentage',date:plan.start,value:record.currentUsage,
           days:0,count:1,daily:0,monthly:0,annual:0} : undefined);
       const allowForecast=plans.get(record.assetId)?.maintenance!==false;
-      if(allowForecast && !rate && needsEstimate.has(record.assetId) && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate)
-        record.forecastNote='Record a current meter reading to see a forecast.';
       if (allowForecast && rate && record.status==='upcoming' && record.triggerType==='usage' && !record.estimatedDueDate &&
           rate.metric===record.usageMetric && (record.computedStatus==='upcoming'||record.computedStatus==='due_soon')) {
         const prediction=forecast(rate,plans.get(record.assetId)?.plan,record.currentUsage,record.dueUsage,record.calendarLimit ? record.dueDate : null);

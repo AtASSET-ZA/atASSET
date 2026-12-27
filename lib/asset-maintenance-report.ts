@@ -134,8 +134,8 @@ function formatUsage(value: number | null | undefined, metric?: string | null): 
   return `${formatNumber(value)} ${maintenanceUnit(asText(metric), value) || 'usage'}`;
 }
 
-function maintenanceSourceLabel(record: AssetMaintenanceRecord): string {
-  return record.sourceScanEventId ? 'QR Scanner' : record.status === 'done' ? 'Maintenance' : 'Scheduled Maintenance';
+export function maintenanceSourceLabel(record: AssetMaintenanceRecord): string {
+  return record.capturedViaScan ? 'QR Scanner' : record.status === 'done' ? 'Maintenance' : 'Scheduled Maintenance';
 }
 
 function maintenanceLocation(record: AssetMaintenanceRecord): string {

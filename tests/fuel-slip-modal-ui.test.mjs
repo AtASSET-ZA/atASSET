@@ -993,3 +993,18 @@ test('tank cards use issue quantities, signed stock corrections and meter units'
   assert.equal(context.reference({id:'abcdefgh-1234',evidenceReference:'QA-1'}), 'QA-1');
   assert.equal(context.reference({id:'abcdefgh-1234'}), 'ABCDEFGH');
 });
+
+test('fuel history and specific reports share a searchable tank list', () => {
+  const picker = sliceBetween(client, 'function TankPicker(', 'function StorageViewIcon(');
+  assert.match(picker, /label="All storage units"[\s\S]*?choose\(null\)/);
+  assert.match(picker, /label="Specific storage unit"[\s\S]*?setSpecific\(true\)/);
+  assert.doesNotMatch(picker, /tanks.length >|All storage tanks/);
+  assert.match(picker, /type="search"[\s\S]*?styles.tankList[\s\S]*?choose\(tank\)/);
+  const source = sliceBetween(client, 'function matchesSearch(', 'function fuelSlipAssetDetail(')
+    + sliceBetween(client, 'function formatFuelType(', 'function formatCurrency(');
+  const {outputText} = ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2020}});
+  const tank = {name:'Bowser', locationLabel:'North Field', fuelType:'diesel', publicFuelStorageCode:'TK-99'};
+  for (const query of ['bowser', ' FIELD ', 'Diesel', 'tk-99', 'petrol']) {
+    assert.equal(vm.runInNewContext(outputText + 'matchesSearch(tank, query)', {tank, query}), query !== 'petrol');
+  }
+});

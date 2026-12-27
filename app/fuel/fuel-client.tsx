@@ -909,13 +909,21 @@ function TankPicker({ tanks, downloading, choose, close }: {
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [query, setQuery] = useState('');
-  const visible = tanks.filter(tank => matchesSearch(tank, query.trim()));
+  const [specific, setSpecific] = useState(false);
+  const scope = downloading && !specific;
+  const list = useRef<HTMLDivElement>(null);
+  const visible = tanks.filter(tank => matchesSearch(tank, query));
   useEffect(() => {
     const trigger = document.activeElement;
-    heading.current?.focus({preventScroll:true});
     return () => { if (trigger instanceof HTMLElement) trigger.focus({preventScroll:true}); };
   }, []);
 
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [query]);
+  useEffect(() => {
+    heading.current?.focus({preventScroll:true});
+  }, [scope]);
   return <div className={`${reportFlow.overlay} ${downloadStyles.backdrop}`} data-website-overlay data-page-scroll-lock
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <div className={`${reportFlow.surface} ${downloadStyles.dialog}`} data-download-dialog="true" data-scope-kind="fuelStorage"
@@ -933,27 +941,42 @@ function TankPicker({ tanks, downloading, choose, close }: {
       }}>
       <header data-download-header="true">
         <div>
-          <h2 id="tank-picker-title" ref={heading} tabIndex={-1}>{downloading ? 'Fuel storage reports' : 'Fuel history'}</h2>
-          <p id="tank-picker-question">{downloading ? 'Which storage tanks should the report include?' : 'Which storage tank would you like to view?'}</p>
+          <h2 id="tank-picker-title" ref={heading} tabIndex={-1}>{scope ? 'Download Fuel Storage Report' : downloading ? 'Choose a storage tank' : 'Fuel history'}</h2>
+          <p id="tank-picker-question">{scope ? 'Which storage units should the report include?'
+            : downloading ? 'Select a tank for your fuel storage report.' : 'Choose a storage tank to view its fuel history.'}</p>
         </div>
         <button type="button" onClick={close} aria-label="Close tank selection" data-modal-close="true"><span aria-hidden="true">×</span></button>
       </header>
-      <div className={reportFlow.body} data-download-body="true">
-        {tanks.length > 6 && <label className={styles.searchWrap}>
+      {scope ? <>
+        <div className={reportFlow.body} data-download-body="true">
+          <WholeRowGrid data-download-grid="true">
+            <ScopeChoice colour="green" label="All storage units" description="One combined report for all tanks."
+              icon={<IconBase><rect x="8" y="8" width="13" height="14" rx="1.5"/><path d="M16 8V2H3v14h5M12 12h5m-5 3h5m-5 3h5"/></IconBase>}
+              onClick={() => choose(null)}/>
+            <ScopeChoice colour="blue" icon={<StorageViewIcon/>} label="Specific storage unit"
+              description="Choose one tank for your report." onClick={() => setSpecific(true)}/>
+          </WholeRowGrid>
+        </div>
+        <footer data-download-footer="true"><button type="button" onClick={close}>Cancel</button></footer>
+      </> : <>
+        <label className={styles.searchWrap}>
           <SearchIcon className={styles.searchIcon}/>
-          <input type="search" className={styles.searchInput} aria-label="Search storage tanks" placeholder="Search storage tanks"
-            value={query} onChange={event=>setQuery(event.target.value)}/>
-        </label>}
-        <WholeRowGrid data-download-grid="true" className={styles.tankChoices}>
-          {downloading && !query.trim() && <ScopeChoice colour="purple" icon={<DownloadIcon/>} label="All storage tanks"
-            description="Combined report for all tanks." onClick={()=>choose(null)}/>}
-          {visible.map((tank,index)=><ScopeChoice key={tank.id} colour={index%2 ? 'blue' : 'green'} icon={<StorageViewIcon/>}
-            label={tank.name} description={formatFuelType(tank.fuelType)+' · '+formatLitres(tank.currentLitres)+' available'}
-            onClick={()=>choose(tank)}/>)}
-        </WholeRowGrid>
-        {!visible.length && <p role="status">No matching storage tanks.</p>}
-      </div>
-      <footer data-download-footer="true"><button type="button" onClick={close}>Cancel</button></footer>
+          <input type="search" className={styles.searchInput} aria-label="Search storage tanks"
+            placeholder="Search by tank name, fuel type or location..." value={query} onChange={event => setQuery(event.target.value)}/>
+        </label>
+        <div ref={list} className={styles.tankList}>
+          {visible.map(tank => <button type="button" className={styles.tankRow} key={tank.id} onClick={() => choose(tank)}>
+            <StorageViewIcon aria-hidden="true"/>
+            <span><strong>{tank.name}</strong>{[formatFuelType(tank.fuelType), tank.locationLabel].filter(Boolean).join(' · ')}</span>
+            <span>Available<strong>{formatLitres(tank.currentLitres)}</strong></span>
+          </button>)}
+          {!visible.length && <p role="status">No matching storage tanks.</p>}
+        </div>
+        {downloading && <footer data-download-footer="true"><button type="button" onClick={() => {
+          setQuery('');
+          setSpecific(false);
+        }}>Back</button></footer>}
+      </>}
     </div>
   </div>;
 }

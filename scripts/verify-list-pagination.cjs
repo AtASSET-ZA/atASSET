@@ -30,7 +30,13 @@ const budgets = assets.map((asset, i) => ({ id: asset.id, assetId: asset.id, ass
 const records = assets.map((asset, i) => ({ ...times, id: asset.id, userId: 'test', assetId: asset.id, assetTitle: name(i), assetKind: 'vehicle', assetCategoryLabel: '', assetYearModel: 2023, assetUsageReading: 100, assetUsageMetric: 'km', assetCondition: 'good', assetValue: 1000, assetMeta: '', maintenanceType: 'service', triggerType: 'date', status: 'upcoming', computedStatus: 'scheduled', computedStatusLabel: 'Scheduled', title: name(i), notes: '', assignedFieldManagerId: null, assignedName: '', dueDate: '2026-10-01', dueUsage: null, usageMetric: 'km', currentUsage: 100, remainingUsage: null, daysUntilDue: 16, alertBeforeValue: 7, alertBeforeUnit: 'days', recurringEnabled: false, recurringIntervalValue: null, recurringIntervalUnit: null, generatedFromMaintenanceId: null, completedAtIso: null, completedUsage: null, completedNotes: '', completedBy: '', alertNotedAtIso: null }));
 const storages = assets.map((asset, i) => ({ ...times, id: asset.id, name: name(i), fuelType: 'diesel', capacityLitres: 1000, currentLitres: 500, stockPercent: 50, reorderLevelLitres: 100, locationLabel: '', notes: '', dipstickNote: '', dipstickNoteUpdatedAtIso: null, status: 'active', publicFuelStorageCode: '', pinEnabled: false, hasPin: false, pinUpdatedAtIso: null }));
 const slips = assets.map((asset, i) => ({ ...times, id: asset.id, sourceType: 'fuel_slip', sourceLabel: 'Fuel Slip', targetType: 'asset', assetId: asset.id, assetTitle: name(i), storageId: '', storageName: '', supplierName: name(i), slipNumber: name(i), transactionNumber: '', documentDate: '2026-09-01', documentTime: '12:00', fuelType: 'diesel', litres: 10, pricePerLitre: 20, totalAmount: 200, vatAmount: 0, vatIncluded: true, vatRate: 15, paymentMethod: '', cardType: '', cardNumberMasked: '', cardLast4: '', operatorName: '', activityText: '', workAreaText: '', note: '', extractionStatus: 'manual', ocrConfidence: null, reviewRequired: false, rawExtractedText: '', extractionWarnings: [], workUseExcluded: false, workUseExclusionReason: '', recordStatus: 'active', voidedAtIso: null, voidedByName: '', voidReason: '' }));
+const documents = assets.map((asset, i) => ({
+  ...times, id: asset.id, title: name(i), category: i % 2 ? 'insurance' : 'other',
+  documentType: i % 2 ? 'insurance-policy' : 'other', notes: '', expiryDate: null,
+  fileName: name(i) + '.pdf', contentType: 'application/pdf', byteSize: 100, assetLinks: [asset], deletedAtIso: null,
+}));
 const scenarios = [
+  ['documents', 'Documents pagination', 'article:has([aria-controls^="document-details-"])', 'input[placeholder^="Search documents"]'],
   ['register', 'Asset register pagination', 'article[class*="assetCard"]', 'input[aria-label="Search asset register"]'],
   ['budgets', 'Budgets pagination', 'article[id^="cost-budget-"]', 'input[aria-label="Search budgets"]'],
   ['costs', 'Cost records pagination', 'article[class*="invoiceRow"]', 'input[aria-label="Search saved cost records"]'],
@@ -93,6 +99,7 @@ async function appearance(page, selector) {
         assert.equal(request.method(), 'GET', `Unexpected data mutation: ${request.url()}`);
         const body = { ok: true, signedIn: true, user: { id: 'test', accountType: 'owner', name: 'Test owner' },
           profile: { userId: 'test', accountType: 'owner', name: 'Test owner' }, assets,
+          ...(url.pathname === '/api/documents' ? {documents, summary:{totalDocuments:25,expiringSoon:0,linkedDocuments:25,storageBytes:2500}} : {}),
           items: url.pathname === '/api/asset-register' ? assets : [], invoices, records,
           budgets, requests: [], commitments: [], notifications: [], groups: [], registers: [],
           storages, recentEvents: [], recentFuelSlips: slips };
@@ -107,10 +114,10 @@ async function appearance(page, selector) {
     });
     for (const width of [1440, 430]) {
       await page.setViewport({ width, height: 1000 });
-      await page.goto('http://localhost:3036/pagination-validation?mode=reference', {waitUntil:'networkidle2', timeout:120000});
+      await page.goto('http://127.0.0.1:3036/pagination-validation?mode=reference', {waitUntil:'networkidle2', timeout:120000});
       const reference = await appearance(page, '[data-original-pagination] nav');
       for (const [mode, label, rows, search] of scenarios) {
-        await page.goto(`http://localhost:3036/pagination-validation?mode=${mode}`, { waitUntil: 'networkidle2', timeout: 120000 });
+        await page.goto(`http://127.0.0.1:3036/pagination-validation?mode=${mode}`, { waitUntil: 'networkidle2', timeout: 120000 });
         const nav = `nav[aria-label="${label}"]`;
         await page.waitForSelector(nav, {timeout: 30000});
         const count = () => page.$$eval(rows, elements => elements.length);
@@ -135,8 +142,10 @@ async function appearance(page, selector) {
           await page.$eval(nav + ' [aria-label="Next page"]', button => button.click());
           await delay(180);
         };
-        const noun = {register:'assets', budgets:'budgets', costs:'costs', maintenance:'records', fuel:'storage units', 'fuel&view=slips':'slips'}[mode];
+        const noun = {documents:'documents', register:'assets', budgets:'budgets', costs:'costs', maintenance:'records', fuel:'storage units', 'fuel&view=slips':'slips'}[mode];
         assert.deepEqual(await appearance(page, nav), reference, mode + ': footer styling');
+        assert.equal(await page.$eval(nav + ' [role="combobox"]', el => el.innerText.trim()), '6 per page');
+        assert.ok(await page.$(nav + ' [aria-live] button svg'));
         assert.equal(await status(), '1–6 of 25 ' + noun);
         await next();
         assert.equal(await status(), '7–12 of 25 ' + noun);
@@ -159,6 +168,7 @@ async function appearance(page, selector) {
         await size(18);
         assert.equal(await count(), 18);
         await size('all');
+        assert.equal(await page.$eval(nav + ' [role="combobox"]', el => el.innerText.trim()), 'All');
         assert.equal(await count(), 25);
         assert.equal(await status(), '1–25 of 25 ' + noun);
         await size(6);

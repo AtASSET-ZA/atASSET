@@ -46,6 +46,9 @@ test('large totals, partial pages and groups use actual counts', () => {
 
 test('one dropdown preserves supported sizes and the selected option', () => {
   const standard = render({onPageSizeChange() {}});
+  assert.match(standard, />6 per page</);
+  assert.match(standard, /Jump to page"[^>]*>1–6 of 23 assets<svg/);
+  assert.doesNotMatch(standard, />Show per page<[^>]*data-admin-select/);
   assert.match(standard, /role="combobox" aria-label="Show per page"/);
   assert.match(standard, /<select[^>]*hidden=""/);
   assert.match(standard, /<option value="all">All/);

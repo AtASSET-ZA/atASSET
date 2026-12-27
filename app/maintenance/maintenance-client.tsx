@@ -803,7 +803,6 @@ export default function MaintenanceClient({
         return;
       }
       setEditingRecordId(null);
-      setDraft(emptyDraftForAsset(requestedAsset));
       setPickerSearch('');
       setQuickLaunchActive(true);
       if (initialProblem) {
@@ -813,6 +812,7 @@ export default function MaintenanceClient({
         setModalMode('form');
         return;
       }
+      setDraft(emptyDraftForAsset(requestedAsset));
       if (initialEntryTiming) {
         setEntryTiming(initialEntryTiming);
         setModalMode('maintenance-type');
@@ -825,7 +825,7 @@ export default function MaintenanceClient({
     if (requestedAssetId) {
       setNotice({ type: 'error', text: 'This asset is not available for maintenance.' });
     }
-  }, [assets, initialProblem, initialAssetId, initialOpenChecklists, initialEntryTiming, initialLaunchHandled, isLoading]);
+  }, [assets, initialAssetId, initialProblem, initialOpenChecklists, initialEntryTiming, initialLaunchHandled, isLoading]);
 
   useEffect(() => {
     const refresh = () => {
@@ -1465,7 +1465,7 @@ export default function MaintenanceClient({
                               if (canComplete) openComplete(record);
                             }}
                             disabled={!canComplete || busyCompleteId !== null}
-                            data-tooltip={canComplete ? `Record completed work for this scheduled ${typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
+                            data-tooltip={canComplete ? `Record completed work for this scheduled ${record.problemRepair ? 'repair' : typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
                             data-tooltip-style="description"
                             aria-pressed={isDone}
                             aria-label={isDone ? `${record.assetTitle} ${workKind(record)} completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Complete ${record.problemRepair ? 'repair' : record.maintenanceType} for ${record.assetTitle}`}

@@ -119,7 +119,7 @@ test('quick launch selects the exact asset and intended timing without saving', 
     const calls = {};
     const asset = { id: 'selected-asset' };
     const context = { initialLaunchHandled: false, isLoading: false, initialAssetId: asset.id,
-      assets: [{ id: 'other-asset' }, asset], initialOpenChecklists: false, initialEntryTiming: timing,
+      assets: [{ id: 'other-asset' }, asset], initialOpenChecklists: false, initialEntryTiming: timing, initialProblem: undefined,
       emptyDraftForAsset: selected => ({ assetId: selected.id }),
     };
     for (const setter of ['setInitialLaunchHandled', 'setNotice', 'setChecklistAssetId', 'setQuickLaunchActive', 'setModalMode', 'setEditingRecordId', 'setDraft', 'setPickerSearch', 'setEntryTiming']) {
@@ -130,5 +130,13 @@ test('quick launch selects the exact asset and intended timing without saving', 
     assert.equal(calls.setQuickLaunchActive, true);
     assert.equal(calls.setModalMode, timing ? 'maintenance-type' : 'timing');
     assert.equal(calls.setEntryTiming, timing);
+    if (timing === 'upcoming') {
+      context.initialProblem = {id:'report',note:'Broken belt'};
+      context.setScheduleStep = value => { calls.step = value; };
+      new Function(...Object.keys(context), body)(...Object.values(context));
+      assert.deepEqual(calls.setDraft, {assetId:asset.id,problemRepair:true,title:'Repair'});
+      assert.equal(calls.setModalMode, 'form');
+      assert.equal(calls.step, 0);
+    }
   }
 });

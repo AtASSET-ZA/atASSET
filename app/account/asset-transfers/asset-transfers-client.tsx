@@ -14,6 +14,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import { confirmSupportTransfer, supportTransferHeaders, type SupportTarget } from '../../../lib/support-transfer';
 import SendDisposedAsset from '../../asset-register/SendDisposedAsset';
 import AppHeader from '../../../components/AppHeader';
 import AddAssetRegisterPicker from '../../../components/asset-register/AddAssetRegisterPicker';
@@ -235,9 +236,11 @@ function TransferModal({
 }
 
 export default function AssetTransfersClient({
+  supportTarget,
   context = 'account',
   isDealerAccount: isDealerAccountProp,
 }: {
+  supportTarget?: SupportTarget;
   context?: 'account' | 'dealer';
   isDealerAccount?: boolean;
 }) {
@@ -341,11 +344,11 @@ export default function AssetTransfersClient({
     void loadOutgoing();
   }, []);
 
-  async function post(body: Record<string, unknown>): Promise<TransferResponse> {
+  async function post(body: Record<string, unknown> & {action: 'claim' | 'regenerate' | 'cancel'}): Promise<TransferResponse> {
     const response = await fetch('/api/asset-transfers', {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...supportTransferHeaders(supportTarget, body.action) },
       body: JSON.stringify(body),
     });
     const payload = await response.json().catch(() => null) as TransferResponse | null;
@@ -376,6 +379,7 @@ export default function AssetTransfersClient({
   async function claim(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!destination || busyAction || claimRegistersLoading) return;
+    if (!confirmSupportTransfer(supportTarget, 'claim', assetIdentifier + ' → ' + destination.businessName)) return;
     setBusyAction('claim');
     setNotice(null);
     setClaimed(null);
@@ -399,6 +403,7 @@ export default function AssetTransfersClient({
   }
 
   async function regenerate(transferId: string) {
+    if (!confirmSupportTransfer(supportTarget, 'regenerate', item?.assetTitle || transferId)) return;
     setBusyAction(`regenerate:${transferId}`);
     setNotice(null);
     try {
@@ -415,6 +420,7 @@ export default function AssetTransfersClient({
   }
 
   async function cancel(transferId: string) {
+    if (!confirmSupportTransfer(supportTarget, 'cancel', item?.assetTitle || transferId)) return;
     setBusyAction(`cancel:${transferId}`);
     setNotice(null);
     try {
@@ -566,7 +572,7 @@ export default function AssetTransfersClient({
         </section>}
       </TransferModal>
 
-      {sending && <SendDisposedAsset onClose={()=>setSending(false)} onChanged={()=>void loadOutgoing()} onManage={manageTransfer} />}
+      {sending && <SendDisposedAsset supportTarget={supportTarget} onClose={()=>setSending(false)} onChanged={()=>void loadOutgoing()} onManage={manageTransfer} />}
       {chooseOutgoing && <MaintenanceAssetPicker title="Choose asset" subtitle="Select an outgoing transfer."
         pickerSearch={pickerSearch} setPickerSearch={setPickerSearch} filteredAssets={choices}
         empty="No matching outgoing assets." closeModal={closeFlow} detail={asset=>asset.identifier}

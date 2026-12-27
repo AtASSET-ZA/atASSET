@@ -469,7 +469,7 @@ async function prepareTransfer(client: PoolClient, input: {
 }
 
 // A late transfer must attach to the current disposal. Never create a second sale.
-export async function sendDisposedAsset(sellerUserId: string, eventId: string, version: string) {
+export async function sendDisposedAsset(sellerUserId: string, eventId: string, version: string, actorUserId = sellerUserId) {
   await ensureAssetTransferSchema();
   const client = await getDb().connect();
   try {
@@ -490,7 +490,7 @@ export async function sendDisposedAsset(sellerUserId: string, eventId: string, v
     const asset = await getAssetRegisterItemById(sellerUserId,event.asset_id,client);
     if (!asset) throw new Error('STALE_DISPOSAL');
     const transfer = await prepareTransfer(client, {
-      asset, sellerUserId, actorUserId:sellerUserId, transferReason:event.reason, aim4priceSaleInfluence:event.influence,
+      asset, sellerUserId, actorUserId, transferReason:event.reason, aim4priceSaleInfluence:event.influence,
     });
     await client.query(`UPDATE asset_lifecycle_events SET transfer_status='pending', transfer_offer_id=$2::uuid,
       original_owner_user_id=owner_user_id WHERE id=$1::uuid AND owner_user_id=$3`, [eventId,transfer.id,sellerUserId]);
@@ -906,6 +906,7 @@ export async function adminAllocateDisposedAsset(input: {
 }
 
 export async function claimAssetTransfer(input: {
+  actorUserId?: string;
   personalSession?:NonNullable<Awaited<ReturnType<typeof import('./auth-session').getServerSession>>>;
   buyerUserId: string;
   buyerName?: string | null;
@@ -1038,11 +1039,12 @@ export async function claimAssetTransfer(input: {
         `insert into public.access_audit_events
            (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
          values
-           ($1, $2, 'asset_transferred_out', 'asset_register_item', $3, $4::jsonb, now()),
-           ($2, $2, 'asset_transferred_in', 'asset_register_item', $3, $5::jsonb, now())`,
+           ($1, $6, 'asset_transferred_out', 'asset_register_item', $3, $4::jsonb, now()),
+           ($2, $6, 'asset_transferred_in', 'asset_register_item', $3, $5::jsonb, now())`,
         [offer.seller_user_id, input.buyerUserId, asset.id,
           JSON.stringify({ transferOfferId: offer.id, assetTitle: offer.asset_title, buyerUserId: input.buyerUserId, buyerRegisterId: buyerRegister.id }),
-          JSON.stringify({ transferOfferId: offer.id, assetTitle: offer.asset_title, sellerUserId: offer.seller_user_id, registerId: buyerRegister.id })],
+          JSON.stringify({ transferOfferId: offer.id, assetTitle: offer.asset_title, sellerUserId: offer.seller_user_id, registerId: buyerRegister.id }),
+          input.actorUserId ?? input.buyerUserId],
       );
       if (asset.register_id) {
         await client.query(`update public.asset_registers set updated_at = now() where id = $1::uuid and user_id = $2`, [asset.register_id, offer.seller_user_id]);
@@ -1077,21 +1079,27 @@ export async function claimAssetTransfer(input: {
   throw lastError;
 }
 
-export async function regenerateAssetTransferCode(input: { sellerUserId: string; transferId: string }): Promise<AssetTransferReceipt> {
+export async function regenerateAssetTransferCode(input: { sellerUserId: string; transferId: string; actorUserId?: string }): Promise<AssetTransferReceipt> {
   await ensureAssetTransferSchema();
   const transferCode = generateTransferCode();
   const codeHint = normalizeTransferCode(transferCode).slice(-4);
   const codeHash = hashTransferCode(input.transferId, transferCode);
   const result = await getDb().query<TransferOfferRow>(
-    `update public.asset_transfer_offers
+    `with changed as (update public.asset_transfer_offers
      set code_hash = $3, code_hint = $4, status = 'pending',
          expires_at = now() + ($5::text || ' days')::interval, updated_at = now()
      where id = $1::uuid and seller_user_id = $2 and status = 'pending'
      returning id::text, asset_register_item_id::text, seller_user_id, buyer_user_id,
                sale_event_id::text, asset_title, asset_identifier, asset_identifier_label,
                asset_identifier_normalized, code_hash, code_hint, transfer_reason, recipient_account_type, transferable_upload_ids,
-               status, expires_at::text, created_at::text, claimed_at::text`,
-    [input.transferId, input.sellerUserId, codeHash, codeHint, String(TRANSFER_VALID_DAYS)],
+               status, expires_at::text, created_at::text, claimed_at::text),
+     logged as (
+       insert into public.access_audit_events
+         (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+       select seller_user_id, $6, 'asset_transfer_code_replaced', 'asset_register_item',
+              asset_register_item_id::uuid, jsonb_build_object('transferOfferId', id), now() from changed
+     ) select * from changed`,
+    [input.transferId, input.sellerUserId, codeHash, codeHint, String(TRANSFER_VALID_DAYS), input.actorUserId ?? input.sellerUserId],
   );
   const row = result.rows[0];
   if (!row) throw new Error('ASSET_TRANSFER_NOT_FOUND');
@@ -1108,7 +1116,7 @@ export async function regenerateAssetTransferCode(input: { sellerUserId: string;
   };
 }
 
-export async function cancelAssetTransfer(input: { sellerUserId: string; transferId: string }): Promise<void> {
+export async function cancelAssetTransfer(input: { sellerUserId: string; transferId: string; actorUserId?: string }): Promise<void> {
   await ensureAssetTransferSchema();
   const client = await getDb().connect();
   try {
@@ -1130,6 +1138,13 @@ export async function cancelAssetTransfer(input: { sellerUserId: string; transfe
     if (row.sale_event_id) {
       await client.query(`update public.asset_lifecycle_events set transfer_status = 'cancelled' where id = $1::uuid`, [row.sale_event_id]);
     }
+    await client.query(
+      `insert into public.access_audit_events
+         (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+       values ($1, $2, 'asset_transfer_cancelled', 'asset_register_item', $3, $4::jsonb, now())`,
+      [input.sellerUserId, input.actorUserId ?? input.sellerUserId, row.asset_register_item_id,
+        JSON.stringify({transferOfferId:input.transferId})],
+    );
     await client.query('commit');
   } catch (error) {
     await client.query('rollback').catch(() => undefined);

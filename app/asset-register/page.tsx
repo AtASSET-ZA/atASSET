@@ -45,7 +45,7 @@ export default async function AssetRegisterPage({
       return (
         <OverviewActions>
           <AnnualReviewNotice />
-          <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)}
+          <AssetRegisterClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined}
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
             dealerRegisterMode="dealer"
             registerManagementHref="/asset-registers"
@@ -60,7 +60,7 @@ export default async function AssetRegisterPage({
       return (
         <OverviewActions>
           <AnnualReviewNotice />
-          <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)}
+          <AssetRegisterClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined}
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
             dealerRegisterMode="client"
             registerManagementHref="/asset-registers"
@@ -80,7 +80,7 @@ export default async function AssetRegisterPage({
       return (
         <OverviewActions>
           <AnnualReviewNotice />
-          <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)}
+          <AssetRegisterClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined}
             meterBusinessCredits={Boolean(profile.meteredBusiness)}
             dealerRegisterMode={dealerRegisterMode}
             registerManagementHref="/asset-registers"
@@ -101,7 +101,7 @@ export default async function AssetRegisterPage({
 
   return (
     <OverviewActions>
-      <AssetRegisterClient transfersBlocked={isAdminSupportSession(session)} />
+      <AssetRegisterClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined} />
       <ValuationSavedNotice assetId={searchParams?.convertedAssetId} />
       <AssetRegisterOverview />
     </OverviewActions>

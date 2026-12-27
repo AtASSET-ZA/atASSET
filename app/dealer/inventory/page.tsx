@@ -1,3 +1,4 @@
+import { isAdminSupportSession } from '../../../lib/auth-session';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import AssetRegisterClient from '../../asset-register/asset-register-client';
@@ -62,7 +63,7 @@ export default async function DealerInventoryPage({
           {registerMode === 'dealer' ? 'Claim or send asset' : 'Manage client registers'}
         </Link>
       </header>
-      <AssetRegisterClient
+      <AssetRegisterClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined}
             meterBusinessCredits={Boolean(access.profile.meteredBusiness)}
         showAppHeader={false}
         registerManagementHref="/dealer/inventory/registers"

@@ -1,4 +1,5 @@
 'use client';
+import { confirmSupportTransfer, supportTransferHeaders, type SupportTarget } from '../../lib/support-transfer';
 import ManageTransfer, {TransferExplanation} from '../../components/ManageTransfer';
 import TransferReady from '../../components/TransferReady';
 import {useDisposedNavigation} from '../../components/AccountLink';
@@ -26,7 +27,8 @@ export function transferLabel(item: Pick<Choice,'reason'|'transferStatus'|'trans
   return item.reason === 'traded_in' ? 'Waiting for dealer or supplier' : 'Waiting for buyer';
 }
 
-export default function SendDisposedAsset({eventId, onClose, onChanged, onManage}: {
+export default function SendDisposedAsset({supportTarget, eventId, onClose, onChanged, onManage}: {
+  supportTarget?: SupportTarget;
   eventId?: string;
   onManage?: (id:string)=>void;
   onClose: () => void;
@@ -58,6 +60,7 @@ export default function SendDisposedAsset({eventId, onClose, onChanged, onManage
 
   async function submit(action: 'cancel' | 'regenerate' | 'send') {
     if (!selected || busy) return;
+    if (!confirmSupportTransfer(supportTarget, action, [selected.title, selected.registerName].filter(Boolean).join(' · '))) return;
     setBusy(true);
     setError('');
     try {
@@ -65,7 +68,7 @@ export default function SendDisposedAsset({eventId, onClose, onChanged, onManage
         ? {action, transferId:selected.offerId}
         : {action:'send', eventId:selected.eventId, version:selected.version};
       const response = await fetch('/api/asset-transfers', {
-        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
+        method:'POST', headers:{'Content-Type':'application/json', ...supportTransferHeaders(supportTarget,action)}, body:JSON.stringify(body),
       });
       const result = await response.json();
       if (!response.ok || !result.ok) throw Error(result.error || 'Unable to update this transfer.');

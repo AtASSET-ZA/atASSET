@@ -32,9 +32,9 @@ export default function AppMaintenanceActions({ apiBase, assetTitle, onRecord, o
     return <>
       {record && <button type="button" data-manage-action="addMaintenance" className={card} onClick={record}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon}/><span><strong>Add maintenance</strong><small>Log checks, services or repairs.</small></span></button>}
       {canViewChecklist && <AppAssetChecklistButton endpoint={`${apiBase}/checklist`} className={card} manageAction="maintenance" onRecord={record} onSchedule={schedule}><AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>Checklists</strong><small>View checks and service tasks.</small></span></AppAssetChecklistButton>}
-      {canParts && <AppAssetPartsButton endpoint={`${apiBase}/parts`} assetTitle={assetTitle} className={card} manageAction="viewParts"><AssetActionIcon action="viewParts" className={assetStyles.buttonIcon}/><span>
+      {canParts && <AppAssetPartsButton endpoint={`${apiBase}/parts`} assetTitle={assetTitle} className={card} downloadOnly={showPartsDownload} manageAction="viewParts"><AssetActionIcon action="viewParts" className={assetStyles.buttonIcon}/><span>
         <strong>{showPartsDownload ? 'Download parts list' : 'Parts'}</strong>
-        <small>{showPartsDownload ? 'Choose saved parts for a PDF.' : 'View and add parts.'}</small>
+        <small>{showPartsDownload ? 'Download saved parts as PDF or Excel.' : 'View and add parts.'}</small>
       </span></AppAssetPartsButton>}
       {schedule && <button type="button" data-manage-action="maintenanceSchedules" className={card} onClick={schedule}><AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>{scheduleLabel}</strong><small>{scheduleLabel === 'Edit schedule' ? 'Update the schedule.' : 'Plan upcoming work.'}</small></span></button>}
     </>;

@@ -33,3 +33,7 @@ export function sameAssetPart(a: PartIdentity, b: PartIdentity) {
   return partNumberKey(a.partNumber) === partNumberKey(b.partNumber) &&
     (!brand(a.brand) || !brand(b.brand) || brand(a.brand) === brand(b.brand));
 }
+
+export function isPartsExport(format: string | null | undefined) {
+  return format === 'pdf' || format === 'xlsx';
+}

@@ -14,7 +14,7 @@ import { listAssetChecklistItems } from './asset-checklist-db';
 import { ensureAssetMaintenanceTables } from './asset-maintenance';
 import { ensureSharedAssetActivity, recordSharedAssetActivity } from './shared-asset-activity';
 import { ensureSharingFoundation, recordSharingUsage } from './sharing-foundation';
-import { sameAssetPart, validateAssetPart, maxAssetParts, type AssetPart } from './asset-parts';
+import { isPartsExport, sameAssetPart, validateAssetPart, maxAssetParts, type AssetPart } from './asset-parts';
 
 let ready: Promise<void> | undefined;
 export function ensureAssetParts() {
@@ -42,7 +42,9 @@ async function optionalScope(target: ContributionTarget, permission: 'viewParts'
 }
 export async function assetPartsRequest(request: NextRequest, target: ContributionTarget | { ownerAssetId: string } | { appScope: () => Promise<{ scope: AssetPartsScope; canView: boolean; canAdd: boolean; canReadMaintenance: boolean }> }) {
   try {
-    const exporting = request.nextUrl?.searchParams.get('format') === 'pdf';
+    const format = request.nextUrl?.searchParams.get('format');
+    const exporting = isPartsExport(format);
+    if (exporting && request.method !== 'POST') return businessJson({error:'Select parts to download.'},405);
     const writing = request.method === 'POST' && !exporting;
     if (request.method === 'POST') requireBusinessOrigin(request);
     let scope: AssetPartsScope;
@@ -117,10 +119,20 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
         const ids = new Set(body.partIds);
         const selected = result.parts.filter(part => ids.has(part.id));
         if (!selected.length || selected.length !== ids.size) throw new Error('This selection includes unavailable parts. Reopen Parts and try again.');
-        const { assetPartsPdfResponse } = await import('./asset-parts-pdf');
+        const rows = body.includeNotes === false ? selected.map(part => ({ ...part, notes: '' })) : selected;
         const header=scope.permissionSelection && !scope.permissionSelection.view.includes('identity')
           ? {title:asset.title, registerId:asset.registerId} : asset;
-        return assetPartsPdfResponse(request, scope.ownerId, header, selected, result.maintenance);
+        if (format === 'xlsx') {
+          const { partsWorkbook } = await import('./asset-parts-excel');
+          return new Response(await partsWorkbook(header, rows), { headers: {
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition': 'attachment; filename="asset-parts.xlsx"',
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
+          } });
+        }
+        const { assetPartsPdfResponse } = await import('./asset-parts-pdf');
+        return assetPartsPdfResponse(request, scope.ownerId, header, rows, result.maintenance);
       }
       return businessJson(result);
     }
@@ -132,7 +144,7 @@ export async function assetPartsRequest(request: NextRequest, target: Contributi
       const rows = body.rows.map(row => {
         if (!row || typeof row !== 'object' || typeof row.category !== 'string' || row.category.length > 160)
           throw new Error('Enter a valid part category.');
-        const input = validateAssetPart({requestId:row.requestId, itemKey:'other', name:row.name, partNumber:row.partNumber, brand:row.brand});
+        const input = validateAssetPart({requestId:row.requestId, itemKey:'other', name:row.name, partNumber:row.partNumber, brand:row.brand, notes:row.notes});
         return {input, category:row.category.trim()};
       });
       if (new Set(rows.map(row=>row.input.id.toLowerCase())).size !== rows.length)

@@ -153,15 +153,19 @@ async function main() {
       await page.waitForFunction(t=>document.body.textContent.includes(t),{},`${view} safety task`);
       await page.click('[aria-labelledby="scan-editor-title"] [class*="editorHeader"] button');
 
-      savedPart=null;await clickText('Parts');await page.waitForFunction(()=>document.body.innerText.includes('Add single part'));
+      savedPart=null;await clickText('Parts');
+      await page.waitForSelector('[aria-label="Manage"]');
+      await page.click('[aria-label="Manage"]');
+      await page.waitForFunction(()=>document.body.innerText.includes('Add single part'));
       await page.click('[aria-label="Add single part"]');await clickText('Oil filter');
       await page.type('input[placeholder="e.g. RE504836"]','001-APP');
       await clickText('Next');await clickText('Save part');
       await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent.includes('Part saved'));
-      await page.waitForSelector('table[aria-label="Saved parts"] tbody input');
+      await page.waitForSelector('table[aria-label="Saved parts"] tbody button');
       assert.equal(savedPart.partNumber,'001-APP');assert.equal(savedPart.itemKey,'oil_filter');
       await page.screenshot({path:path.join(output,`${view}-parts.png`)});
-      await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('[aria-label="Back to maintenance"]'));
+      await page.click('[aria-label="Back to maintenance"]');
+      await page.waitForFunction(()=>!document.querySelector('[aria-label="Back to maintenance"]'));
     }
     console.log('PASS Owner and Field Manager Parts entry, save and return on mobile');
     for (const view of ['app','field-manager']) {
@@ -189,7 +193,13 @@ async function main() {
     await page.waitForFunction(()=>[...document.querySelectorAll('button strong')].some(e=>e.textContent==='Add maintenance'));
     await clickText('Checklists');await page.waitForSelector('[aria-labelledby="maintenance-checklists-title"]');
     await page.click('[aria-label="Close maintenance checklists"]');
-    savedPart=null;await clickText('Parts');await page.waitForFunction(()=>document.body.innerText.includes('Add single part'));await page.keyboard.press('Escape');
+    savedPart=null;await clickText('Parts');
+      await page.waitForSelector('[aria-label="Manage"]');
+      await page.click('[aria-label="Manage"]');
+      await page.waitForFunction(()=>document.body.innerText.includes('Add single part'));
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[aria-label="Manage"]');
+      await page.keyboard.press('Escape');
     await clickText('Add maintenance');
     await page.waitForFunction(()=>document.body.textContent.includes('Select maintenance type'));
     const workChoices=await page.$$eval('[role="dialog"] button strong',els=>els.map(e=>e.textContent));

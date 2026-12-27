@@ -103,6 +103,7 @@
 .list :is(td,th) { box-sizing:border-box; padding:.2rem .4rem; text-align:left; height:3rem; overflow-wrap:anywhere; border-bottom:1px solid var(--app-line,#d6e4dd); }
 .list thead th { position:sticky; top:0; z-index:1; font-size:.88rem; background:var(--app-surface-soft,#e8f2ec); }
 .list thead th:first-child { width:2.7rem; border-radius:.6rem 0 0 .6rem; }
+.list:where([data-selectable=false]) thead th:first-child { width:1rem; }
 .list thead th:last-child { width:3.4rem; border-radius:0 .6rem .6rem 0; }
 .list [data-selected=true] { background:var(--app-surface-soft,#eff9f3); }
 .modal.modal .list input { display:block; appearance:auto; width:1.15rem; height:1.15rem; padding:0; margin:auto; accent-color:#14553f; cursor:pointer; }
@@ -134,3 +135,9 @@
   :global(:where(html:not(:has([data-website-canvas])))) .methods {grid-template-columns:1fr}
   :global(:where(html:not(:has([data-website-canvas])))) .modal .methods button {min-height:0;padding:1rem}
 }
+
+.modal .methods button:disabled { cursor:not-allowed; background:var(--app-surface-soft,#f5f7f6); color:var(--app-muted,#52645d); }
+.modal .methods button.viewSaved { grid-column:1/-1; min-height:3rem; padding:.7rem; justify-content:center; font-weight:700; }
+.notesChoice { display:flex; align-items:center; gap:.5rem; font-weight:600; white-space:nowrap; }
+.modal .notesChoice input { appearance:auto; width:1.1rem; height:1.1rem; padding:0; margin:0; accent-color:#14553f; }
+.methods > p { grid-column:1/-1; margin:0; text-align:center; font-weight:600; }

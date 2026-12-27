@@ -22,6 +22,7 @@ function readOptions(children: ReactNode, groupDisabled = false): Option[] {
 
 type AdminSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   compact?: boolean;
+  narrow?: boolean;
   leadingIcon?: ReactNode;
   triggerLabel?: string;
   triggerClassName?: string;
@@ -29,7 +30,7 @@ type AdminSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
 
 /** Owner account styling with native form/change semantics and a keyboard-accessible popup. */
 export default function AdminSelect({
-  children, className, compact = false, leadingIcon, triggerLabel, triggerClassName, ...props
+  children, className, compact = false, narrow = false, leadingIcon, triggerLabel, triggerClassName, ...props
 }: AdminSelectProps) {
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -120,11 +121,12 @@ export default function AdminSelect({
       if (!anchor) return;
       const rect = websiteLogicalRect(anchor.getBoundingClientRect());
       const viewport = websiteVisibleViewport();
-      const width = Math.min(Math.max(rect.width, compact ? 320 : 280), viewport.width - 24);
+      const width = Math.min(Math.max(rect.width, narrow ? 156 : compact ? 320 : 280), viewport.width - 24);
       const below = viewport.top + viewport.height - rect.bottom - 20;
       const above = rect.top - viewport.top - 20;
-      const aboveTrigger = below < (compact ? 112 : 220) && above > below;
-      const height = Math.min(400, options.length * 55 + (searchable ? 70 : 16), Math.max(64, aboveTrigger ? above : below));
+      const preferredHeight = narrow ? options.length * 50 + 14 : compact ? 112 : 220;
+      const aboveTrigger = below < preferredHeight && above > below;
+      const height = Math.min(400, narrow ? preferredHeight : options.length * 55 + (searchable ? 70 : 16), Math.max(64, aboveTrigger ? above : below));
       const anchorLeft = compact ? rect.left + (rect.width - width) / 2 : rect.left;
       setPosition({ width, maxHeight: height, left: Math.max(viewport.left + 12, Math.min(anchorLeft, viewport.left + viewport.width - width - 12)), top: aboveTrigger ? Math.max(viewport.top + 12, rect.top - height - 8) : rect.bottom + 8 });
     }
@@ -151,7 +153,7 @@ export default function AdminSelect({
       window.visualViewport?.removeEventListener("resize", queue);
       window.visualViewport?.removeEventListener("scroll", queue);
     };
-  }, [open, props.disabled, options.length, searchable, compact]);
+  }, [open, props.disabled, options.length, searchable, compact, narrow]);
   const mountPopup = useCallback((element: HTMLDivElement | null) => {
     popup.current = element;
     if (element) (search.current ?? listbox.current ?? element).focus({ preventScroll: true });

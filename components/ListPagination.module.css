@@ -22,7 +22,7 @@
 .bar[data-compact] { padding:0; border:0; box-shadow:none; background:transparent; margin:0 0 0 auto; }
 .bar .sizes, .bar .summary { color:var(--app-muted, #526876); font:inherit; gap:1rem; }
 .navigation { margin-left:auto; min-width:0; }
-.bar .button, .bar select, .bar input {
+.bar .button, .bar input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -38,12 +38,12 @@
   text-decoration: none;
   cursor: pointer;
 }
-.bar select { width:auto; padding-inline:.95rem 2.5rem; appearance:none; color:var(--app-text,#173d32); }
-.sizes { position:relative; }
-.sizes > [data-admin-select] { width: 6rem; }
-.sizes[data-native]::after {
-  content:''; position:absolute; right:1rem; top:50%; width:.45rem; height:.45rem;
-  border-right:2px solid; border-bottom:2px solid; transform:translateY(-70%) rotate(45deg); pointer-events:none;
+.sizes > [data-admin-select] { width: 5.5rem; }
+.bar .sizes button[role="combobox"] {
+  min-height:3rem;
+  padding:.6rem .85rem;
+  font:inherit;
+  border-color:var(--app-info-line, #acc5d9);
 }
 .bar .count, .bar .jump { margin-right:.35rem; font-variant-numeric:tabular-nums; }
 .bar .count button {
@@ -51,7 +51,7 @@
   background:transparent; border:0; box-shadow:none; border-radius:.5rem;
 }
 .bar .count button:hover:not(:disabled) { text-decoration:underline; text-underline-offset:.2rem; }
-.bar .button:hover:not(:disabled), .bar select:hover:not(:disabled) {
+.bar .button:hover:not(:disabled), .bar .sizes button:hover:not(:disabled) {
   border-color: #258361;
   background-color: var(--app-surface-soft, #f2f8f4);
 }

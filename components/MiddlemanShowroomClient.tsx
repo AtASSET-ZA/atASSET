@@ -26,7 +26,8 @@ import type { MiddlemanShowroom, PublicMiddlemanShowroomData } from '../lib/midd
 import styles from './MiddlemanShowroomClient.module.css';
 import dialogStyles from './AccountDialog.module.css';
 import managementStyles from '../app/account/owner-login-sections.module.css';
-import { PageHelpHeading } from './PageHelp';
+import PageHelp from './PageHelp';
+import workspaceStyles from './WorkspacePrimitives.module.css';
 
 type ManagerProps = {
   initialShowroom: MiddlemanShowroom;
@@ -466,7 +467,17 @@ export function MiddlemanShowroomManager({
   return (
     <div className={`${styles.managerPage} ${dealerAppMode ? styles.managerPageMobile : ''}`}>
       <div className={styles.managerTitle}>
-        <PageHelpHeading topic="showroom"><h1>My showroom <span>{listings.length} {listings.length === 1 ? 'advert' : 'adverts'}</span></h1></PageHelpHeading>
+        <section className={workspaceStyles.titlePanel}>
+          <div>
+            <h1>My showroom</h1>
+            <div className={styles.titleControls}>
+              {listings.length > 0 && (
+                <PricingVatToggle label="Showroom prices include VAT" included={showroomVatIncluded} onChange={setShowroomVatIncluded} />
+              )}
+              <PageHelp topic="showroom" />
+            </div>
+          </div>
+        </section>
       </div>
       <section className={styles.managerToolbar} aria-label="Showroom actions">
         <div className={styles.heroActions}>
@@ -497,7 +508,6 @@ export function MiddlemanShowroomManager({
         <section className={styles.inventorySection} aria-label="Your live adverts">
           {listings.length ? <div className={styles.inventoryTools}>
             <label className={styles.inventorySearch}><span className={styles.visuallyHidden}>Search adverts</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search adverts by asset or details" /></label>
-            <PricingVatToggle label="Showroom prices include VAT" included={showroomVatIncluded} onChange={setShowroomVatIncluded}/>
             <AssetModalSelect className={styles.inventorySort} label="Sort adverts" value={sort} onChange={setSort} usePortal={false} options={[{ value: 'newest', label: 'Newest first' }, { value: 'price-low', label: 'Price: low to high' }, { value: 'price-high', label: 'Price: high to low' }]} />
           </div> : null}
           {listings.length > 0 && !visibleListings.length ? <div className={styles.emptyStock}><h3>No matching adverts</h3><button type="button" className={styles.secondaryButton} onClick={() => setQuery('')}>Clear search</button></div> : null}

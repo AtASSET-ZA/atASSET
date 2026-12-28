@@ -291,6 +291,9 @@ export function FilterThresholdQuestion({ label, unit, value, presets, onChange 
 
 const localYear = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Africa/Johannesburg' });
 const symbols: Record<string, string> = {
+  asset_issue: 'M2 21h12M4 21V4h9v17M4 10h9M13 13h2q2 0 2 2v2a2 2 0 0 0 4 0v-4M16 7h6m-3-3 3 3-3 3',
+  stock_in: 'M2 16V6h12v10M2 16h2m4 0h8m4 0h2v-5l-3-3h-5M6 18a2 2 0 1 0 0-4 2 2 0 1 0 0 4M18 18a2 2 0 1 0 0-4 2 2 0 1 0 0 4',
+  stock_readings: 'M3 18a10 10 0 1 1 18 0H3ZM12 15l5-6M6 12h1m5-6v1m5 5h1',
   attention: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3v.1',
   shortfall: 'M3 5l7 7 4-4 7 10m-7 0h7v-7',
   manual: 'M4 20l4-1L21 6l-3-3L5 16zM15 6l3 3',

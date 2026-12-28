@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RecordingProgress } from '../app/fuel/recording-fields';
 import FilterFlow, { FilterQuestion } from './FilterFlow';
 import type { ReportSelection } from './ReportDownloadFlow';
 
@@ -6,7 +7,6 @@ type Option = { value: string; label: string };
 const months = [{ value: 'all', label: 'All months' }, ...Array.from({ length: 12 }, (_, index) => ({
   value: String(index + 1), label: new Date(2000, index).toLocaleString('en-ZA', { month: 'long' }),
 }))];
-const slipLabels: Record<string, string> = { manual: 'Manual', automatic: 'Uploaded' };
 
 export default function FuelReportOptions({ slips, options, selection, change, years, returning, back, close, exit, next }: {
   slips: boolean;
@@ -23,22 +23,20 @@ export default function FuelReportOptions({ slips, options, selection, change, y
   const { fields, year, month } = selection;
   const units = slips ? [] : options.filter(o => o.value !== 'all_storage_units');
   const [pickUnit, setPickUnit] = useState(() => units.some(o => o.value === fields.source));
-  const sourceChoices = slips
-    ? options.map(o => ({ ...o, label: slipLabels[o.value] ?? o.label }))
-    : [
-        ...options.filter(o => o.value === 'all_storage_units'),
-        ...(units.length ? [{ value: 'single_unit', label: 'One storage unit' }] : []),
-      ];
-  const field = slips ? 'capture' : 'source';
-  const choose = (value: string) => change({ ...selection, fields: { ...fields, [field]: value } });
+  const sourceChoices = slips ? [] : [
+    ...options.filter(o => o.value === 'all_storage_units'),
+    ...(units.length ? [{ value: 'single_unit', label: 'One storage unit' }] : []),
+  ];
+  const choose = (value: string) => change({ ...selection, fields: { ...fields, source: value } });
   const yearStep = Number(sourceChoices.length > 0) + Number(pickUnit);
   const returnStep = yearStep + Number(year !== 'all');
 
   return <FilterFlow stepFeedback={!slips} title={slips ? 'Fuel slip report options' : 'Fuel storage report options'}
+    headerProgress={(index, count) => <RecordingProgress index={index} count={count} />}
     onBack={back} onClose={close} onExit={exit} onClear={() => {}} onApply={next}
     advanceOnLastChoice applyLabel="Next" initialStep={returning ? returnStep : 0}>
-    {sourceChoices.length > 0 && <FilterQuestion presentation="cards" label={slips ? 'Which source or status?' : 'Which storage units should the report include?'}
-      options={sourceChoices} value={pickUnit ? 'single_unit' : fields[field]}
+    {sourceChoices.length > 0 && <FilterQuestion presentation="cards" label="Which storage units should the report include?"
+      options={sourceChoices} value={pickUnit ? 'single_unit' : fields.source}
       onChange={value => {
         setPickUnit(value === 'single_unit');
         if (value !== 'single_unit') choose(value);

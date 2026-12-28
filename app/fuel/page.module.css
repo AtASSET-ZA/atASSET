@@ -9039,14 +9039,13 @@
 }
 
 
-/* Keep Back and Next stationary across manual, uploaded and edited slips.
-   The existing viewport cap and scrollable body handle shorter screens. */
+/* Fit each slip step to its content. Keep the viewport cap for short screens. */
 .fuelSlipFlowBackdrop .accountFuelModal.manualFuelSlipModal[data-fuel-slip] {
   --fuel-recording-width: 68rem;
-  height: 35.5rem;
+  height: auto;
 }
 .manualFuelSlipModal[data-fuel-slip] > .formModalScrollBody {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 .incompleteSlips {
   display: flex;

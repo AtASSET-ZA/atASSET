@@ -14,6 +14,7 @@ import ListPagination, {type ListPageSize} from '../../components/ListPagination
 import type {storageHistory} from '../../lib/fuel-ledger';
 import {formatFuelSlipDate} from '../../lib/fuel-recording';
 import DateInput from '../../components/DateInput';
+import {RecordingProgress} from './recording-fields';
 import {RecordingWizard} from './recording-wizard';
 import DeliveryWizard, {type Delivery} from './DeliveryWizard';
 import styles from './page.module.css';
@@ -351,12 +352,19 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
 }
 
 const allMovements={asset:'all',kind:'all',year:'all',month:'all',from:'',to:''};
-const movementOptions=[{value:'all',label:'All movements'},...Object.entries(names).map(([value,label])=>({value,label}))];
+const movementOptions=[
+  {value:'all',label:'All movements'},
+  {value:'asset_issue',label:names.asset_issue},
+  {value:'stock_in',label:names.stock_in},
+  {value:'stock_readings',label:'Stock & readings'},
+];
 
 function matchesMovement(row:Row, filters:typeof allMovements) {
   const {asset,kind,year,month,from,to}=filters;
   return (asset==='all' || row.assetId===asset)
-    && (kind==='all' || row.eventType===kind)
+    && (kind==='all' || (kind==='stock_readings'
+      ? ['adjustment','dip','opening_balance'].includes(row.eventType)
+      : row.eventType===kind))
     && (year==='all' || row.issueDate.slice(0,4)===year)
     && (month==='all' || Number(row.issueDate.slice(5,7))===Number(month))
     && (!from || row.issueDate>=from) && (!to || row.issueDate<=to);
@@ -371,7 +379,8 @@ function HistoryFilters({draft,change,assets,months,close,apply}:Pick<HistoryPro
   const [range,setRange]=useState(Boolean(draft.from || draft.to));
   const invalid=range && draft.from && draft.to && draft.from>draft.to;
   const update=(key:keyof typeof draft)=>(value:string)=>change({...draft,[key]:value});
-  return <FilterFlow stepFeedback title="Filter fuel history" onClose={close} onExit={close}
+  return <FilterFlow stepFeedback title="Filter fuel history"
+    headerProgress={(index,count)=><RecordingProgress index={index} count={count}/>} onClose={close} onExit={close}
     onClear={()=>apply(allMovements)} onApply={()=>{
       if (!invalid) apply(range ? {...draft,year:'all',month:'all'} : {...draft,from:'',to:''});
     }}>

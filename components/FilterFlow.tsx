@@ -58,7 +58,7 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
   const currentStep = Math.min(step, steps.length - 1);
   const finalStep = currentStep === steps.length - 1;
   const question = steps[currentStep];
-  const field = isValidElement<{label?: string; assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string}>(question)
+  const field = isValidElement<{label?: string; assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string; dialogClassName?: string}>(question)
     && question.type === FilterQuestion ? question.props : undefined;
   const assetPicker = !field?.disabled ? field?.assetPicker : undefined;
   const heading = <h2 id={titleId}>{assetPicker?.title || title}</h2>;
@@ -86,7 +86,7 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
     <div className={styles.overlay} data-website-overlay onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div style={stepFeedback ? {position:'relative'} : undefined} className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${grouped ? styles.overviewDialog : styles.staged}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
+      <div style={stepFeedback ? {position:'relative'} : undefined} className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${grouped ? styles.overviewDialog : styles.staged} ${field?.dialogClassName ?? ''}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
         rootRef.current = node;
         if (typeof dialogRef === 'function') dialogRef(node);
         else if (dialogRef) (dialogRef as { current: HTMLDivElement | null }).current = node;
@@ -140,12 +140,14 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
   );
 }
 
-export function FilterQuestion({ presentation, year, yearRange, clearable, label, value, options, onChange, disabled = false, searchable = false, searchPlaceholder = 'Search options', noMatchesLabel = 'No matches found', menuClassName = '', disabledHint = 'Choose a specific option in the previous question to narrow this further, or continue with all.', assetPicker }: {
+export function FilterQuestion({ renderChoices, presentation, year, yearRange, clearable, label, value, options, onChange, disabled = false, searchable = false, searchPlaceholder = 'Search options', noMatchesLabel = 'No matches found', menuClassName = '', disabledHint = 'Choose a specific option in the previous question to narrow this further, or continue with all.', assetPicker }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  dialogClassName?: string;
+  renderChoices?: (choose: (value: string) => void) => ReactNode;
   presentation?: 'cards' | 'year' | 'month' | 'list';
   year?: string;
   yearRange?: [number, number];
@@ -197,6 +199,7 @@ export function FilterQuestion({ presentation, year, yearRange, clearable, label
   useEffect(() => {
     if (open) document.getElementById(`${menuId}-${activeIndex}`)?.scrollIntoView({ block: 'nearest' });
   }, [open, activeIndex, menuId]);
+  if (renderChoices && !disabled) return <div role="group" aria-label={label}>{renderChoices(chooseRow)}</div>;
   if (presentation === 'list') return <div className={styles.question} role="group" aria-labelledby={id}>
     <label id={id} htmlFor={menuId}>{label}</label>
     <input id={menuId} type="search" placeholder={searchPlaceholder} value={query} onChange={event => setQuery(event.target.value)} />

@@ -851,7 +851,7 @@ ${publicSiteUrl(publicHref(showroom.slug))}`)}`} target="_blank" rel="noreferrer
                     : `/asset-register?assetId=${encodeURIComponent(manageListingTarget.sourceAssetId)}&action=marketplace-edit`}
                 >
                   <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="edit" /></span>
-                  <span className={styles.listingManagerActionCopy}><strong>Edit advert</strong><small>Update price, description and seller details.</small></span>
+                  <span className={styles.listingManagerActionCopy}><strong>Edit advert</strong><small>Change price, details or seller info.</small></span>
                 </Link>
               ) : (
                 <button
@@ -871,16 +871,16 @@ ${publicSiteUrl(publicHref(showroom.slug))}`)}`} target="_blank" rel="noreferrer
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="download" /></span>
                 <span className={styles.listingManagerActionCopy}>
                   <strong>Preview &amp; download</strong>
-                  <small>Preview your advert or save it as a PNG.</small>
+                  <small>View the advert or save a PNG.</small>
                 </span>
               </button>
               <Link
                 href={`${dealerAppMode ? `${dealerAppRoot}/marketplace` : '/marketplace'}?listing=${encodeURIComponent(manageListingTarget.id)}&manage=1`}
               >
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="marketplace" /></span>
-                <span className={styles.listingManagerActionCopy}><strong>Open in Marketplace</strong><small>View your live advert.</small></span>
+                <span className={styles.listingManagerActionCopy}><strong>Open in Marketplace</strong><small>See what buyers see.</small></span>
               </Link>
-              <button type="button" onClick={() => setShareTarget(manageListingTarget)}><span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="share" /></span><span className={styles.listingManagerActionCopy}><strong>Share advert</strong><small>WhatsApp, Facebook or copy link.</small></span></button>
+              <button type="button" onClick={() => setShareTarget(manageListingTarget)}><span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="share" /></span><span className={styles.listingManagerActionCopy}><strong>Share advert</strong><small>Use WhatsApp, Facebook or a link.</small></span></button>
             </div>
             <div className={`${styles.listingManagerActions} ${styles.removeActions}`}>
               <button
@@ -891,7 +891,7 @@ ${publicSiteUrl(publicHref(showroom.slug))}`)}`} target="_blank" rel="noreferrer
                 }}
               >
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="remove" /></span>
-                <span className={styles.listingManagerActionCopy}><strong>Remove advert</strong><small>Record the outcome and withdraw the advert.</small></span>
+                <span className={styles.listingManagerActionCopy}><strong>Remove advert</strong><small>Record the outcome and take the advert down.</small></span>
               </button>
             </div>
 

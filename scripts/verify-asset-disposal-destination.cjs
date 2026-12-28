@@ -96,11 +96,11 @@ const AssetFlowProgress=require('components/asset-register/AssetFlowProgress').d
 ${helpers}
 const styles=require('app/asset-register/page.module.css'),accountStyles=require('app/account/page.module.css');
 const {requiresDisposalFeedback,amountForOutcome,disposalDateError,disposalDayLabel}=require('lib/disposal-rules');
-const {disposalAmountLabelWithVat}=require('lib/disposal-summary');
+const {outcomeLabel}=require('lib/disposal-summary');
 const lifecycleToday=()=>'2026-10-26';
 ${freshDraft}
 function Fixture({reason,editing,transfersBlocked}){
- const savedDisposal=editing ? {reason,day:'2026-10-26',influence:'yes',amount:5000,note:'Transferred to buyer'} : undefined;
+ const savedDisposal=editing ? {reason,transferStatus:editing==='pending'?'pending':null,day:'2026-10-26',influence:'yes',amount:5000,note:'Transferred to buyer'} : undefined;
  const [disposalEditError,setDisposalEditError]=React.useState('');
  const [deleteConfirmation,setDeleteConfirmation]=React.useState('');
  const replacingDisposalFile=React.useRef(null);
@@ -341,12 +341,25 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.match(await page.$eval('#asset-disposal-information-title',el=>el.textContent),/cannot restore it from Disposed Assets/);
  assert.equal(await page.$('[role="switch"]'),null);
  await click('Back');await page.waitForSelector('#asset-disposal-outcome-title');
+ for(const reason of ['sold','traded_in']){
+   await page.evaluate(r=>window.renderFixture(r,'pending'),reason);
+   await click('Edit disposal details');
+   assert(await page.$eval('button[aria-pressed="false"]',b=>b.disabled));
+   await click('Next');await click('Next');await click('Next');
+   const facts=await page.$eval('#asset-register-transfer-title',el=>el.textContent);
+   assert(facts.includes(reason==='sold'?'Sale date':'Trade-in date'));
+   assert(facts.includes('Disposal documents'));
+   assert.equal(await page.$('[role="switch"]'),null);
+   assert.match(await page.$eval('form',f=>f.textContent),/Transfer status · Pending/);
+   await click('Save changes');
+   assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'yes');
+ }
  await page.evaluate(()=>window.renderFixture('sold',true));
  const review=await page.$eval('[role="dialog"]',el=>el.innerText);
  for(const label of ['Asset disposal details','Disposed on 26 October 2026','Disposal method','Sold','R 5 000','Disposal notes','Transferred to buyer']) assert(review.includes(label),label);
  await click('Edit disposal details');
  await page.waitForSelector('#asset-disposal-outcome-title');
- assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Disposal details');
+ assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'What happened to this asset?');
  await click('Scrapped');await click('Next');
  assert.equal(await page.$('select'),null);
  assert(!await page.evaluate(()=>document.body.textContent.includes('Upload a document')));
@@ -373,6 +386,8 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.$('[aria-label="Preview remove.txt"]'),null);
  assert.equal(await page.evaluate(()=>window.saved),null);
  await click('Next');
+ assert(await page.$('#asset-register-transfer-title'));
+ assert.match(await page.$eval('form',el=>el.textContent),/Documents ready to save · invoice.txt/);
  assert(!await page.evaluate(()=>document.body.textContent.includes('Supporting invoice')));
  assert(await page.evaluate(()=>document.body.textContent.includes('This record is in Disposed Assets.')));
  await click('Save changes');

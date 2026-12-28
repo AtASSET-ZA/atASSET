@@ -981,10 +981,10 @@
   border-radius: .9rem;
   background: var(--app-surface-soft, #edf8f1);
 }
-.listingManagerSummary { grid-template-columns: 6rem minmax(0,1fr) minmax(0,auto); gap: .85rem; }
+.listingManagerSummary { grid-template-columns: 7rem minmax(0,1fr) minmax(0,auto); gap: 1rem; }
 .listingManagerSummary .advertPrice { text-align: right; }
-.listingManagerSummary .advertCopy strong { font-size: 1.1rem; }
-.listingManagerSummary span { font-size: .86rem; }
+.listingManagerSummary .advertCopy strong { font-size: 1.2rem; }
+.listingManagerSummary span { font-size: .95rem; }
 .showroomIdentity { display: flex; align-items: center; gap: 1rem; }
 .showroomIdentity img, .showroomIdentity svg { width: 3rem; height: 2.25rem; object-fit: contain; }
 .showroomIdentity strong { flex: 1; overflow-wrap: anywhere; font-size: 1.2rem; font-weight: 800; }
@@ -1012,7 +1012,7 @@
   text-decoration: none;
   cursor: pointer;
 }
-.listingManagerActions > :is(a,button):not(:disabled)::after {
+.settingsManager .listingManagerActions > :is(a,button):not(:disabled)::after {
   content: '';
   width: .48rem;
   height: .48rem;
@@ -1020,6 +1020,33 @@
   border-width: 2px 2px 0 0;
   transform: rotate(45deg);
   margin-right: .3rem;
+}
+.listingManagerDialog.managementDialog > .listingManagerHeader { align-items: center; }
+.listingManagerDialog .listingManagerActions {
+  grid-auto-rows: 1fr;
+}
+.listingManagerDialog .listingManagerActions > :is(a,button) {
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 1rem;
+  padding: .85rem 1rem;
+}
+.listingManagerDialog .listingManagerActions:not(.removeActions) > :is(a,button) {
+  min-height: 5.25rem;
+}
+.listingManagerDialog .listingManagerActionIcon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: .85rem;
+}
+.listingManagerDialog .listingManagerActionIcon svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.listingManagerDialog .listingManagerActionCopy strong { font-size: 1.15rem; }
+.listingManagerDialog .listingManagerActionCopy small {
+  color: var(--app-text, #12352d);
+  font-size: .95rem;
+  font-weight: 500;
 }
 .listingManagerActions > :is(a,button):hover:not(:disabled) { border-color: currentColor; }
 .listingManagerActions > :is(a,button):focus-visible { outline: 3px solid var(--app-accent, #187053); outline-offset: 2px; }
@@ -1048,7 +1075,7 @@
 @container (max-width: 43rem) {
   .listingManagerActions { grid-template-columns: minmax(0,1fr); }
   .listingManagerActions, .showroomIdentity, .listingManagerSummary { margin: .75rem; gap: .55rem; }
-  .listingManagerActions > :is(a,button) { padding: .65rem; gap: .6rem; }
+  .managementDialog .listingManagerActions > :is(a,button) { padding: .65rem; gap: .6rem; }
   .listingManagerSummary { grid-template-columns: 4.5rem minmax(0,1fr); }
   .listingManagerSummary img { grid-row: span 2; }
   .listingManagerSummary .advertPrice { display: flex; align-items: baseline; flex-wrap: wrap; text-align: left; }

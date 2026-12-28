@@ -9,6 +9,7 @@
 .record {max-width:54rem;margin:3rem auto;border-radius:1rem;}
 
 .restoreDialog {
+  --disposal-inset: 1.35rem;
   width: min(48rem, var(--website-dialog-reference-width, calc(100vw - 2.5rem)));
   max-height: calc(var(--website-visible-height, 100dvh) - 2.5rem);
   overflow-y: auto;
@@ -56,17 +57,13 @@
 .restoreDialog .danger { color: var(--app-danger, #a11020); font-weight: 800; }
 .restoreDialog .success { color: var(--app-success, #087647); font-weight: 800; }
 .restoreSummary {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
   margin-top: 1.25rem;
-  padding: .8rem 1.35rem;
+  padding: .8rem var(--disposal-inset);
   border-radius: .85rem;
   background: var(--app-surface-soft, #e5f0ec);
   line-height: 1.4;
   font-weight: 550;
 }
-.restoreSummary svg { width: 3rem; flex: none; }
 .restoreSummary strong { display: block; font-size: 1.25rem; font-weight: 800; }
 .notice, .previewStatus { margin: 1.1rem 0 0; font-weight: 550; line-height: 1.5; }
 .notice strong { display: block; font-weight: 800; }
@@ -96,6 +93,10 @@
 .consent input:focus-visible, .retryPreview:focus-visible { outline: 2px solid var(--app-accent, #187053); outline-offset: 2px; }
 
 .detailsList { margin: 0; color: var(--app-text, #12352d); line-height: 1.5; }
+.restoreDialog :is(.detailsList, .notice, .previewStatus, .consent) {
+  margin-inline: var(--disposal-inset);
+  min-width: 0;
+}
 .detailsList > div {
   display: grid;
   grid-template-columns: minmax(0, 30%) minmax(0, 1fr);

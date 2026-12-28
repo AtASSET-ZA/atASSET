@@ -92,7 +92,10 @@ test("password controls are compact on the dashboard and edit inside a modal", a
   const securityStart = source.indexOf("styles.securityCard");
   const dangerStart = source.indexOf("styles.accountDeleteCard", securityStart);
   const securityMarkup = source.slice(securityStart, dangerStart);
-  assert.match(securityMarkup, /Manage password[\s\S]*Manage general PIN/);
+  assert.match(securityMarkup, /Manage password[\s\S]*Manage general QR PIN/);
+  assert.match(source, /<h2 id="scan-pin-modal-title">Manage general QR PIN<\/h2>/);
+  assert.match(source, /aria-describedby="scan-pin-modal-description"/);
+  assert.match(source, /through their QR codes, including assets with their own PIN/);
   assert.doesNotMatch(securityMarkup, /<small>|handleSignOut/);
   assert.doesNotMatch(securityMarkup, />Use your current password</);
   assert.doesNotMatch(

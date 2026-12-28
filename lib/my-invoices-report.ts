@@ -19,6 +19,7 @@ export type MyInvoicesReportOptions = {
   ownerDetails: MyInvoicesOwnerDetails;
   logoUrl: string;
   dateRangeLabel: string;
+  filterRows?: KeyValueRow[];
   assetLabel: string;
   selectedAsset: MyInvoiceAssetOption | null;
   summary: MyInvoiceSummary;
@@ -420,6 +421,7 @@ function buildSummaryRows(options: MyInvoicesReportOptions): KeyValueRow[] {
   return [
     { label: 'Report Period', value: options.dateRangeLabel },
     { label: 'Asset Filter', value: options.assetLabel },
+    ...(options.filterRows ?? []),
     { label: 'External Fuel Costs', value: options.includeFuelSlipCosts ? 'Included' : 'Excluded' },
     { label: 'Invoices', value: options.summary.invoiceCount.toLocaleString('en-ZA') },
     { label: 'Total Spend', value: formatMoneyWithCents(options.summary.totalSpent) },
@@ -1368,7 +1370,8 @@ export function buildMyInvoicesWorkbook(options: MyInvoicesReportOptions): XlsxS
         [styled('Report scope', 'metaLabel'), styled('All selected assets', 'metaValue')],
         [styled('Asset filter', 'metaLabel'), styled(options.assetLabel, 'metaValue')],
       ];
-  const assetSectionRow = 15;
+  const filterRows = options.filterRows ?? [];
+  const assetSectionRow = 15 + filterRows.length;
   const summaryRows: XlsxCellValue[][] = [
     [styled(options.title, 'title'), '', '', '', '', '', ''],
     [styled(options.subtitle, 'subtitle'), '', '', '', '', '', ''],
@@ -1376,6 +1379,7 @@ export function buildMyInvoicesWorkbook(options: MyInvoicesReportOptions): XlsxS
     [styled('Generated', 'metaLabel'), styled(options.generatedAt, 'metaValue')],
     [styled('Period', 'metaLabel'), styled(options.dateRangeLabel, 'metaValue')],
     [styled('Asset Filter', 'metaLabel'), styled(options.assetLabel, 'metaValue')],
+    ...filterRows.map(row => [styled(row.label, 'metaLabel'), styled(row.value, 'metaValue')]),
     [styled('External fuel costs', 'metaLabel'), styled(options.includeFuelSlipCosts ? 'Included' : 'Excluded', 'metaValue')],
     [styled('Fuel slip records', 'metaLabel'), styled(options.includeFuelSlipCosts ? fuelInvoices.length : 'Excluded', options.includeFuelSlipCosts ? 'integer' : 'metaValue')],
     [styled('Fuel slip spend', 'metaLabel'), styled(options.includeFuelSlipCosts ? fuelSlipSpend(options) : 'Excluded', options.includeFuelSlipCosts ? 'currency' : 'metaValue')],
@@ -1491,6 +1495,7 @@ export function buildMyInvoicesWorkbook(options: MyInvoicesReportOptions): XlsxS
       merges: [
         { fromRow: 1, fromColumn: 1, toRow: 1, toColumn: 7 },
         { fromRow: 2, fromColumn: 1, toRow: 2, toColumn: 7 },
+        ...filterRows.map((_, index) => ({ fromRow: 7 + index, fromColumn: 2, toRow: 7 + index, toColumn: 7 })),
         { fromRow: assetSectionRow, fromColumn: 1, toRow: assetSectionRow, toColumn: 7 },
       ],
       orientation: 'portrait',

@@ -90,10 +90,11 @@ test('a single cost export uses only the selected visible invoice for its rows a
 
 test('current results only export authorised unchanged costs across pages and never fall back to all rows',async()=>{
   const rows=Array.from({length:12},(_,i)=>({id:'12345678-1234-4567-8901-'+String(i).padStart(12,'0'),
-    updatedAtIso:'2026-12-19T10:00:00Z',totalIncVat:i+1,assetId:'tractor'}));
+    updatedAtIso:'2026-12-19T10:00:00Z',totalIncVat:i+1,assetId:'tractor',supplierName:'Workshop',source:'automatic',costCategory:'repair'}));
   let report;
   const post=loadRoute(async()=>({ok:true,context:{ownerUserId:'owner'}}),{
     'owner-app-access':{getOwnerAppAccess:()=>null},
+    'cost-categories':{costCategory:key=>key==='repair'?{label:'Repairs'}:null},
     'my-invoices':{listMyInvoicesData:()=>({assets:[],invoices:rows}),
       calculateMyInvoiceSummary:items=>({totalSpent:items.reduce((sum,r)=>sum+r.totalIncVat,0)})},
     'owner-workspace-access':{filterCostLedgerForWorkspace:(_,data)=>({...data,invoices:data.invoices.slice(1)})},
@@ -104,16 +105,26 @@ test('current results only export authorised unchanged costs across pages and ne
     'simple-xlsx':{createXlsxWorkbook:()=>new Uint8Array()},'business-report-response':{meteredReport:r=>r},
   },'POST');
   const selection=rows.slice(2).map(r=>[r.id,r.updatedAtIso]);
-  const run=(list,format='html',origin='https://example.test')=>{
+  const run=(list,format='html',origin='https://example.test',filters)=>{
     const nextUrl=new URL('https://example.test/api/my-invoices/report?format='+format);
+    if(filters) nextUrl.search += '&ledger=1&year=2026&month=8';
     nextUrl.clone=()=>new URL(nextUrl);
-    return post({nextUrl,url:nextUrl.href,headers:{get:()=>origin},formData:async()=>({get:()=>JSON.stringify(list)})});
+    return post({nextUrl,url:nextUrl.href,headers:{get:()=>origin},formData:async()=>({get:key=>JSON.stringify(key==='results'?list:filters)})});
   };
   for(const format of ['html','xlsx']){
     assert.equal((await run(selection,format)).status,200);
     assert.deepEqual(report.invoices,rows.slice(2));
     assert.equal(report.summary.totalSpent,75);
     assert.equal(report.hideXlsx,true);
+    const filters={category:'repair',supplier:true,source:'automatic',from:'',to:'',search:'',budget:false};
+    assert.equal((await run(selection,format,undefined,filters)).status,200);
+    assert.equal(report.dateRangeLabel,'August 2026');
+    assert.equal(report.includeFuelSlipCosts,false);
+    assert.deepEqual(Object.fromEntries(report.filterRows.map(r=>[r.label,r.value])),
+      {'Cost category':'Repairs',Supplier:'Workshop',Source:'Uploaded'});
+    assert.equal((await run(selection,format,undefined,{...filters,category:'all',source:'all',from:'2026-08-01',to:'2026-08-31'})).status,200);
+    assert.equal(report.dateRangeLabel,'01/08/2026 – 31/08/2026');
+    assert.equal(report.includeFuelSlipCosts,true);
   }
   assert.equal((await run([])).status,400);
   assert.equal((await run([...selection,selection[0]])).status,400);

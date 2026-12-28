@@ -286,10 +286,10 @@ input.deleteInput.deleteInput {
 .feedback p { margin: 0; color: var(--app-muted, #55675f); font-weight: 650; }
 .feedback .answers button {
   display: grid; place-items: center; align-content: center; gap: .8rem;
-  min-height: clamp(6rem, 19vh, 10rem); padding: .65rem .2rem;
+  min-height: clamp(6rem, calc(var(--website-design-vh, 1vh) * 19), 10rem); padding: .65rem .2rem;
   border-radius: 1rem; border: 1px solid var(--app-line, #cddad4);
   background: var(--app-surface, white); color: var(--app-text, #12352d);
-  font: inherit; font-size: clamp(1rem, 2vw, 1.45rem); font-weight: 800; cursor: pointer;
+  font: inherit; font-size: clamp(1rem, calc(var(--website-design-vw, 1vw) * 2), 1.45rem); font-weight: 800; cursor: pointer;
 }
 .feedback .answers svg { width: 2.6rem; height: 2.6rem; }
 .feedback .answers button[aria-pressed=true] {
@@ -318,17 +318,17 @@ input.deleteInput.deleteInput {
     grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .dialog .reasonGrid .option,
-  .ownerGrid .option {
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerGrid .option {
     flex-direction: column; justify-content: center; text-align: center; position: relative;
     gap: .4rem; padding: .55rem .2rem; min-height: 5.5rem; border-radius: .85rem; min-width: 0;
   }
   :global(:where(html:not(:has([data-website-canvas])))) .dialog .reasonGrid .option strong,
-  .ownerGrid .option strong { font-size: clamp(.72rem, 3.45vw, .95rem); overflow-wrap: anywhere; line-height: 1.2; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerGrid .option strong { font-size: clamp(.72rem, 3.45vw, .95rem); overflow-wrap: anywhere; line-height: 1.2; }
   :global(:where(html:not(:has([data-website-canvas])))) .dialog .reasonGrid .tick,
-  .ownerGrid .tick { position: absolute; width: 1rem; right: .25rem; top: .25rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .ownerGrid .tick { position: absolute; width: 1rem; right: .25rem; top: .25rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .sharePanel .transferInfo { margin-left: 0; }
-  .transactionFacts { grid-template-columns: 1fr; }
-  .transactionFacts > div + div { border: 0; }
-  .transactionFacts > div { display: flex; justify-content: space-between; gap: .7rem; }
-  .transactionFacts dd { margin: 0; text-align: right; font-size: 1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .transactionFacts { grid-template-columns: 1fr; }
+  :global(:where(html:not(:has([data-website-canvas])))) .transactionFacts > div + div { border: 0; }
+  :global(:where(html:not(:has([data-website-canvas])))) .transactionFacts > div { display: flex; justify-content: space-between; gap: .7rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .transactionFacts dd { margin: 0; text-align: right; font-size: 1rem; }
 }

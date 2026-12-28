@@ -47,8 +47,10 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
   const steps = Children.toArray(children);
   const [step, setStep] = useState(initialStep);
   const [invalid, setInvalid] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [manual, setManual] = useState(false);
   function moveTo(index: number) {
+    setShowDetails(false);
     setManual(false);
     setInvalid(false);
     setStep(index);
@@ -58,8 +60,9 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
   const currentStep = Math.min(step, steps.length - 1);
   const finalStep = currentStep === steps.length - 1;
   const question = steps[currentStep];
-  const field = isValidElement<{label?: string; assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string; dialogClassName?: string}>(question)
+  const field = isValidElement<{label?: string; assetPicker?: FilterAssetPicker; disabled?: boolean; presentation?: string; dialogClassName?: string; overview?: ChoiceOverview; onChange: (value: string) => void}>(question)
     && question.type === FilterQuestion ? question.props : undefined;
+  const overview = !showDetails && !field?.disabled ? field?.overview : undefined;
   const assetPicker = !field?.disabled ? field?.assetPicker : undefined;
   const heading = <h2 id={titleId}>{assetPicker?.title || title}</h2>;
   const singleChoice = !grouped && !field?.disabled && (assetPicker || field?.presentation ||
@@ -80,13 +83,13 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
     return () => { if (overflow !== 'hidden') document.body.style.overflow = overflow; if (previous?.isConnected) previous.focus(); };
   }, []);
 
-  useEffect(() => { bodyRef.current?.focus(); }, [currentStep]);
+  useEffect(() => { bodyRef.current?.focus(); }, [currentStep, showDetails]);
 
   return (
     <div className={styles.overlay} data-website-overlay onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div style={stepFeedback ? {position:'relative'} : undefined} className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${grouped ? styles.overviewDialog : styles.staged} ${field?.dialogClassName ?? ''}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
+      <div style={stepFeedback ? {position:'relative'} : undefined} className={assetPicker ? `${styles.dialog} ${picker.modal}` : `${styles.dialog} ${grouped ? styles.overviewDialog : styles.staged} ${overview ? '' : field?.dialogClassName ?? ''}`} data-dim-on-open={dimOnOpen || undefined} data-register-filters={activeCount !== undefined || undefined} data-asset-choice-modal={assetPicker ? "true" : undefined} ref={(node) => {
         rootRef.current = node;
         if (typeof dialogRef === 'function') dialogRef(node);
         else if (dialogRef) (dialogRef as { current: HTMLDivElement | null }).current = node;
@@ -115,14 +118,17 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
         <div className={assetPicker ? picker.contents : styles.body} ref={bodyRef} tabIndex={-1} key={currentStep}>
           <SetInvalid.Provider value={setInvalid}>
             <ChoiceStep.Provider value={direct ? {advance, setManual} : null}>
-              {question}
+              {overview && field ? overview(value => {
+                field.onChange(value);
+                if (direct) advance();
+              }, () => setShowDetails(true)) : question}
             </ChoiceStep.Provider>
           </SetInvalid.Provider>
         </div>
         <footer className={styles.footer} data-asset-choice-footer={assetPicker ? "true" : undefined}>
           {footerStart}
           <button type="button" className={styles.clear} onClick={() => { onClear(); if (!grouped) onClose(); }}>{onBack ? 'Cancel' : 'Clear filters'}</button>
-          {(currentStep > 0 || onBack) && <button type="button" className={styles.back} onClick={() => currentStep ? moveTo(currentStep - 1) : onBack?.()}>Back</button>}
+          {(showDetails || currentStep > 0 || onBack) && <button type="button" className={styles.back} onClick={() => showDetails ? setShowDetails(false) : currentStep ? moveTo(currentStep - 1) : onBack?.()}>Back</button>}
           {(!direct || manual) && <button
             key={finalStep ? 'apply' : 'next'}
             type="button"
@@ -140,6 +146,8 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
   );
 }
 
+type ChoiceOverview = (choose: (value: string) => void, openDetails: () => void) => ReactNode;
+
 export function FilterQuestion({ renderChoices, presentation, year, yearRange, clearable, label, value, options, onChange, disabled = false, searchable = false, searchPlaceholder = 'Search options', noMatchesLabel = 'No matches found', menuClassName = '', disabledHint = 'Choose a specific option in the previous question to narrow this further, or continue with all.', assetPicker }: {
   label: string;
   value: string;
@@ -147,6 +155,7 @@ export function FilterQuestion({ renderChoices, presentation, year, yearRange, c
   onChange: (value: string) => void;
   disabled?: boolean;
   dialogClassName?: string;
+  overview?: ChoiceOverview;
   renderChoices?: (choose: (value: string) => void) => ReactNode;
   presentation?: 'cards' | 'year' | 'month' | 'list';
   year?: string;

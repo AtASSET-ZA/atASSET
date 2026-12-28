@@ -46,6 +46,7 @@ import { normalizeInternalReturnPath } from '../../lib/internal-return-path';
 import BudgetTracking from '../budgets/BudgetTracking';
 import { budgetAmountLabel, budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
 import { useRouter } from 'next/navigation';
+import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
 import costReviewStyles from './cost-review.module.css';
@@ -474,7 +475,8 @@ function matchesCostCategory(category: typeof costCategories[number], search: st
   return terms.every(term => text.includes(term));
 }
 
-function CostCategoryGrid({ visibleCategories, selectedCategory, chooseCostCategory }: {
+function CostCategoryGrid({ visibleCategories, selectedCategory, chooseCostCategory, filtering = false }: {
+  filtering?: boolean;
   visibleCategories: readonly (typeof costCategories)[number][];
   selectedCategory?: string | null;
   chooseCostCategory: (category: (typeof costCategories)[number]['value']) => void;
@@ -482,21 +484,54 @@ function CostCategoryGrid({ visibleCategories, selectedCategory, chooseCostCateg
   return visibleCategories.length ? <WholeRowGrid className={categoryStyles.cards}>
     {visibleCategories.map(category => (
       <button key={category.value} type="button" className={categoryStyles.card} data-category={category.value} aria-pressed={selectedCategory !== undefined ? category.value === selectedCategory : undefined} onClick={() => chooseCostCategory(category.value)}>
-        <span className={category.value === selectedCategory ? categoryStyles.selectionCheck : categoryStyles.icon} aria-hidden="true">
-          {category.value === selectedCategory ? '✓' : <RecurringFieldIcon kind={category.icon} />}
+        <span className={!filtering && category.value === selectedCategory ? categoryStyles.selectionCheck : categoryStyles.icon} aria-hidden="true">
+          {!filtering && category.value === selectedCategory ? '✓' : <RecurringFieldIcon kind={category.icon} />}
         </span>
         <span className={categoryStyles.copy}>
           <strong>{'shortLabel' in category ? category.shortLabel : category.label}</strong>
           <small>{category.subtitle}</small>
         </span>
+        {filtering && category.value === selectedCategory && <span className={styles.filterTick} aria-hidden="true">✓</span>}
       </button>
     ))}
   </WholeRowGrid> : <p className={categoryStyles.empty} role="status">No matching categories. Try another search.</p>;
 }
 
+function LedgerFilterOverview({ kind, all, choose, openDetails }: {
+  kind: 'category' | 'supplier';
+  all: boolean;
+  choose: (value: string) => void;
+  openDetails: () => void;
+}) {
+  const costs = kind === 'category';
+  const question = costs ? 'Which costs?' : 'Which suppliers?';
+  return <div role="group" aria-label={question}>
+    <div className={filterStyles.prompt}><h3>{question}</h3></div>
+    <div className={filterStyles.grid} data-count="2">
+      <button type="button" aria-pressed={all} onClick={() => choose(costs ? 'all' : '')}>
+        <span aria-hidden="true"><IconBase>
+          {costs ? <path d="M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h6" />
+            : <path d="M2 22h20M4 22V2h16v20M10 22v-6h4v6M8 6h1m5 0h1M8 11h1m5 0h1" />}
+        </IconBase></span>
+        {costs ? 'All costs' : 'All suppliers'}
+        <small className={styles.scopeCaption}>{costs ? 'Include all cost categories' : 'Include all suppliers'}</small>
+        {all && <i aria-hidden="true">✓</i>}
+      </button>
+      <button type="button" aria-pressed={!all} onClick={openDetails}>
+        <span aria-hidden="true">{costs
+          ? <IconBase><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" /></IconBase>
+          : <SearchIcon />}</span>
+        {costs ? 'Specific category' : 'Specific supplier'}
+        <small className={styles.scopeCaption}>{costs ? 'Choose a cost category' : 'Choose a supplier'}</small>
+        {!all && <i aria-hidden="true">✓</i>}
+      </button>
+    </div>
+  </div>;
+}
+
 function CostCategoryFilter({ value, choose }: { value: string; choose: (value: string) => void }) {
   const [search, setSearch] = useState('');
-  return <div className={categoryStyles.reportCategories}>
+  return <div className={`${categoryStyles.reportCategories} ${styles.categoryFilter}`}>
     <div className={categoryStyles.reportToolbar}>
       <h3>Which cost category?</h3>
       <div className={categoryStyles.search}>
@@ -505,9 +540,8 @@ function CostCategoryFilter({ value, choose }: { value: string; choose: (value: 
           value={search} onChange={event => setSearch(event.target.value)} />
         {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
       </div>
-      <button type="button" aria-pressed={value === 'all'} onClick={() => choose('all')}>All categories</button>
     </div>
-    <CostCategoryGrid visibleCategories={costCategories.filter(category => matchesCostCategory(category, search))}
+    <CostCategoryGrid filtering visibleCategories={costCategories.filter(category => matchesCostCategory(category, search))}
       selectedCategory={value} chooseCostCategory={choose} />
   </div>;
 }
@@ -519,26 +553,28 @@ function SupplierFilter({ options, value, choose }: {
 }) {
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
-  const visible = options.filter(option => !option.value || option.label.toLowerCase().includes(query));
+  const visible = options.filter(option => option.value && option.label.toLowerCase().includes(query));
 
   return <div className={styles.supplierFilter}>
-    <h3>Which supplier?</h3>
-    <div className={categoryStyles.search}>
-      <SearchIcon aria-hidden="true" />
-      <input type="search" aria-label="Search suppliers" placeholder="Search suppliers"
-        value={search} onChange={event => setSearch(event.target.value)} />
-      {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
+    <div className={categoryStyles.reportToolbar}>
+      <h3>Which supplier?</h3>
+      <div className={categoryStyles.search}>
+        <SearchIcon aria-hidden="true" />
+        <input type="search" aria-label="Search suppliers" placeholder="Search suppliers"
+          value={search} onChange={event => setSearch(event.target.value)} />
+        {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
+      </div>
     </div>
     <WholeRowGrid className={styles.supplierGrid} data-fit-grid="true">
       {visible.map(option => (
         <button key={option.value} type="button" aria-pressed={value === option.value}
           onClick={() => choose(option.value)}>
           {option.label}
-          {value === option.value && <span aria-hidden="true">✓</span>}
+          {value === option.value && <span className={styles.filterTick} aria-hidden="true">✓</span>}
         </button>
       ))}
     </WholeRowGrid>
-    {query && visible.length === 1 && <p role="status">No matching suppliers</p>}
+    {!visible.length && <p role="status">No matching suppliers</p>}
   </div>;
 }
 
@@ -1778,12 +1814,12 @@ export default function MyInvoicesClient({
   }, [assets, dealerMode, draftFilters.ownerId]);
 
   const yearFilterOptions = useMemo<FilterSelectOption[]>(() => [
-    { value: 'all', label: 'All invoice years' },
+    { value: 'all', label: 'All years' },
     ...yearOptions.map((year) => ({ value: String(year), label: String(year) })),
   ], [yearOptions]);
 
   const monthFilterOptions = useMemo<FilterSelectOption[]>(() => [
-    { value: 'all', label: 'All invoice months' },
+    { value: 'all', label: 'All months' },
     ...MONTH_OPTIONS.map((month, index) => ({ value: String(index + 1), label: month })),
   ], []);
 
@@ -1858,8 +1894,8 @@ export default function MyInvoicesClient({
       const label = invoice.supplierName?.trim();
       if (label) suppliers.set(supplierKey(label), label);
     }
-    return [{value:'', label:'All suppliers'}, ...Array.from(suppliers, ([value,label]) => ({value,label}))
-      .sort((a,b) => a.label.localeCompare(b.label))];
+    return Array.from(suppliers, ([value,label]) => ({value,label}))
+      .sort((a,b) => a.label.localeCompare(b.label));
   }, [draftFilters.supplier, history, invoices]);
   const [rangeError, setRangeError] = useState('');
   const otherCosts = useMemo(() => {
@@ -4910,10 +4946,12 @@ export default function MyInvoicesClient({
             disabled={dealerMode && draftFilters.ownerId === 'all'}
           />
           <FilterQuestion label="Which cost category?" presentation="cards" dialogClassName={categoryStyles.categoryDialog}
+            overview={(choose, openDetails) => <LedgerFilterOverview kind="category" all={draftFilters.category === 'all'} choose={choose} openDetails={openDetails} />}
             renderChoices={choose => <CostCategoryFilter value={draftFilters.category} choose={choose} />}
-            value={draftFilters.category} options={[{value:'all',label:'All categories'}, ...costCategories]}
+            value={draftFilters.category} options={costCategories}
             onChange={category=>setDraftFilters(current=>({...current,category}))} />
           <FilterQuestion label="Which supplier?" presentation="cards" dialogClassName={styles.supplierDialog}
+            overview={(choose, openDetails) => <LedgerFilterOverview kind="supplier" all={draftFilters.supplier === ''} choose={choose} openDetails={openDetails} />}
             renderChoices={choose => <SupplierFilter options={supplierOptions} value={draftFilters.supplier} choose={choose} />}
             value={draftFilters.supplier} options={supplierOptions}
             onChange={supplier=>setDraftFilters(current=>({...current,supplier}))} />
@@ -4925,26 +4963,27 @@ export default function MyInvoicesClient({
             }))}
             onChange={(value) => setDraftFilters((current) => ({ ...current, source: value as FilterSource }))}
           />
+          <FilterQuestion label="Which year?" presentation="year" yearRange={[2000, 2100]}
+            value={draftFilters.year} options={yearFilterOptions}
+            onChange={year => {
+              setRangeError('');
+              setDraftFilters(current => year === 'all' && current.range ? current
+                : { ...current, year, range: false, from: '', to: '' });
+            }} />
           <div className={styles.ledgerPeriod}>
-            <FilterQuestion label="Which dates?" presentation="cards" value={draftFilters.range ? 'range' : 'calendar'}
-              options={[{value:'calendar',label:'Year and month'}, {value:'range',label:'Custom dates'}]}
-              onChange={value=>{
-                setRangeError('');
-                setDraftFilters(current=>({...current,range:value==='range',year:'all',month:'all',from:'',to:''}));
-              }} />
             {draftFilters.range ? <>
               <label>From<DateInput aria-label="From" value={draftFilters.from}
                 onValueChange={from=>{setRangeError('');setDraftFilters(current=>({...current,from}));}} /></label>
               <label>To<DateInput aria-label="To" value={draftFilters.to}
                 onValueChange={to=>{setRangeError('');setDraftFilters(current=>({...current,to}));}} /></label>
               {rangeError && <p role="alert">{rangeError}</p>}
-            </> : <>
-              <FilterQuestion label="Which year?" value={draftFilters.year} options={yearFilterOptions}
-                onChange={year=>setDraftFilters(current=>({...current,year,month:'all'}))} />
-              <FilterQuestion label="Which month?" value={draftFilters.month} options={monthFilterOptions}
-                disabled={draftFilters.year==='all'}
-                onChange={month=>setDraftFilters(current=>({...current,month}))} />
-            </>}
+            </> : <FilterQuestion label="Which month?" presentation="month" year={draftFilters.year}
+              value={draftFilters.month} options={monthFilterOptions}
+              onChange={month => setDraftFilters(current => ({ ...current, month }))} />}
+            <button type="button" className={styles.dateMode} onClick={() => {
+              setRangeError('');
+              setDraftFilters(current => ({ ...current, range: !current.range, year: 'all', month: 'all' }));
+            }}>{draftFilters.range ? 'All months' : 'Custom dates'}</button>
           </div>
         </FilterFlow>
       ) : null}

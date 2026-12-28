@@ -48,6 +48,48 @@
   box-sizing: border-box;
 }
 
+.scopeCaption {
+  font-size: .93rem;
+  font-weight: 600;
+  color: var(--app-muted, #465c53);
+  margin-top: -.45rem;
+}
+
+.filterTick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: #137949;
+  color: white;
+  font-weight: 800;
+}
+
+.categoryFilter button[data-category][aria-pressed="true"] {
+  grid-template-columns: 2.85rem minmax(0, 1fr) auto;
+  border-color: #21945d;
+  background: color-mix(in srgb, #34d477 11%, var(--app-surface, white));
+  color: var(--app-text, #11392e);
+}
+
+.categoryFilter button[data-category][aria-pressed="true"] :is(strong, small) {
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dateMode {
+  justify-self: start;
+  border: 0;
+  background: transparent;
+  color: var(--app-accent, #156047);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .supplierFilter {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

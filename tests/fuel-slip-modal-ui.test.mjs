@@ -1115,6 +1115,11 @@ test('owner opens a tank with one action and sees its current balance above filt
   // A lift on hover causes repeated enter/leave events at the bottom edge.
   assert.doesNotMatch(styles, /\.storageCard(?:\[data-open-tank\])?:hover\s*\{[^}]*transform\s*:/);
   assert.match(styles, /\.openTank:focus-visible span/);
+  // The shared button tilt changes the containing block of the stretched target.
+  const openTank = styles.match(/\.storageCard\[data-open-tank\] \.unitActions \.openTank\s*\{([^}]+)\}/)?.[1] ?? '';
+  assert.match(openTank, /animation:\s*none;/);
+  assert.match(openTank, /--action-hover-shadow:\s*none;/);
+  assert.match(openTank, /--action-hover-outline:\s*transparent;/);
 });
 
 test('storage feedback follows the wizard step and stays out of fuel slips', () => {

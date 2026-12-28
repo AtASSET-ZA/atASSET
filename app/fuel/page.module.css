@@ -484,7 +484,11 @@
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 .storageCard[data-open-tank] .unitActions { grid-template-columns: 1fr; }
-.unitActions .openTank {
+.storageCard[data-open-tank] .unitActions .openTank {
+  /* A rotating button would contain ::after and shrink the card's hit area. */
+  animation: none;
+  --action-hover-shadow: none;
+  --action-hover-outline: transparent;
   position: static;
   display: flex;
   align-items: center;

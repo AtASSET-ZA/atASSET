@@ -542,7 +542,9 @@ test('public showroom presents clear business details in a white seller-scoped M
   assert.match(marketplaceCss, /\.showroomPage\s*\{[^}]*background:\s*#fff;[^}]*font-family: var\(--font-body, 'Montserrat'\)/);
   assert.match(marketplaceCss, /\.showroomPage \*\s*\{[\s\S]*?font-variant-caps:\s*normal/);
   assert.match(marketplaceCss, /\.showroomPage \.placeholderPill,[\s\S]*?text-transform:\s*none/);
-  assert.match(marketplaceCss, /\.showroomSidebar\s*\{[^}]*background:\s*#fff/);
+  assert.match(marketplaceCss, /\.showroomSidebar\s*\{[^}]*background:\s*var\(--app-surface, #fff\)/);
+  assert.match(marketplaceCss, /\.showroomShell,[^{]+\{[^}]*margin-inline-start: min\(0px, calc\(0px - var\(--website-canvas-left/);
+  assert.match(publicShowroom, /showroomHeader=\{[\s\S]*?Available equipment/);
   assert.match(marketplaceCss, /\.showroomResults \.listingCard\s*\{/);
   assert.match(marketplaceCss, /\.showroomEmptyState\s*\{[^}]*background:\s*#fff/);
   assert.match(marketplaceCss, /\.showroomEmptyShell/);

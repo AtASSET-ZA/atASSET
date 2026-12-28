@@ -743,7 +743,7 @@ test('fuel exits dismiss the whole flow while Back keeps its own navigation', ()
   assert.match(uploadModal, /onClick=\{exitFuelFlow\} aria-label="Close"/);
   assert.match(client, /<SavedAssetPicker[\s\S]*?onExit=\{exitFuelFlow\}/);
   assert.match(storage, /<RecordingWizard[\s\S]*?onClose=\{onExit\}/);
-  assert.match(client, /id="storage-editor-title"[\s\S]*?onClick=\{exitFuelFlow\}/);
+  assert.match(client, /id="storage-editor-title"[\s\S]*?onClick=\{historyPage \? dismissModal : exitFuelFlow\}/);
   const finish = sliceBetween(client, 'function closeFuelSlipFlow(', 'function clearSearch()');
   assert.match(finish, /fuelSlipExtractionRequestRef.current \+= 1;\s*setIsExtractingFuelSlip\(false\)/);
 });
@@ -974,14 +974,12 @@ test('storage history and downloads choose the tank once before opening the flow
       setModalMode: mode => calls.push(mode),
       setNotice: notice => calls.push(notice.tone),
     };
-    const code = sliceBetween(client, 'function openHistory()', 'function recordMovement(')
-      + sliceBetween(client, 'function openReportModal()', 'function openExclusionsModal(');
+    const code = sliceBetween(client, 'function openReportModal()', 'function openExclusionsModal(');
     vm.runInNewContext(code + action + '()', context);
     return calls;
   };
-  assert.deepEqual(run([], null, 'openHistory'), ['error']);
-  assert.deepEqual(run([first], null, 'openHistory'), ['one']);
-  assert.deepEqual(run([first, second], null, 'openHistory'), ['pick-history']);
+  assert.match(client, /onClick=\{\(\) => showHistory\(true, storage.id\)\}/);
+  assert.doesNotMatch(client, /onClick=\{openHistory\}/);
   assert.deepEqual(run([first], null, 'openReportModal'), ['one']);
   assert.deepEqual(run([first, second], null, 'openReportModal'), ['pick-report']);
   assert.deepEqual(run([first, second], second, 'openReportModal'), ['two']);
@@ -1063,11 +1061,10 @@ test('owner tank actions are grouped and restricted scan options stay separate',
   const actions = [];
   const record = name => () => actions.push(name);
   const render = page => {
-    const menu = page ? {page,navigate:target=>actions.push(target),qr:record('qr'),pin:record('pin'),archive:record('confirm')} : undefined;
+    const menu = page ? {reading:record('reading'),qr:record('qr'),pin:record('pin'),archive:record('confirm')} : undefined;
     const element = context.exports.ManageFuelStorageChoiceModal({
       storage:{name:'Main Tank',currentLitres:500,capacityLitres:1000}, menu, fuelTypeLabel:'Diesel',
       onClose:record('close'),onManage:record('details'),onAdjust:record('adjust'),onMissingEntry:record('issue'),
-      ...(menu && {onDelivery:record('delivery'),onReport:record('report'),onHistory:record('history')}),
     });
     const labels = [];
     function visit(node) {
@@ -1081,12 +1078,10 @@ test('owner tank actions are grouped and restricted scan options stay separate',
     visit(element);
     return labels;
   };
-  assert.deepEqual(render('main'),['Manage Tank','Fuel History','QR & Access','Reports']);
-  assert.deepEqual(render('tank'),['Tank Details','Record Delivery','Adjust Stock','Archive Tank']);
-  assert.deepEqual(render('access'),['QR Code','QR PIN']);
+  assert.deepEqual(render('main'),['Tank Details','Record Physical Reading','Adjust Stock','QR Code','QR PIN','Archive Tank']);
   assert.deepEqual(render(),['Tank Details','Record fuel use','Adjust Stock']);
-  assert.deepEqual(feedback,['Manage Tank','Fuel History','QR & Access','Archive Tank','QR Code','QR PIN']);
-  assert.deepEqual(actions,['tank','history','access','report','details','delivery','adjust','confirm','qr','pin','details','issue','adjust']);
+  assert.deepEqual(feedback,['QR Code','QR PIN','Archive Tank']);
+  assert.deepEqual(actions,['details','reading','adjust','qr','pin','confirm','details','issue','adjust']);
 });
 
 test('tank selection reuses the register layout and row styling for both paths', () => {
@@ -1095,9 +1090,17 @@ test('tank selection reuses the register layout and row styling for both paths',
     'registerPicker.registerRows','<RegisterPickerRow','selected={lastTank===tank.id}']) assert.ok(picker.includes(name),name);
 });
 
-test('storage card actions stack only in the two-button owner layout', () => {
-  assert.match(client, /data-stacked-actions=\{canViewHistory \|\| undefined\}/);
-  assert.match(styles, /\.storageCard\[data-stacked-actions\] \.unitActions\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-auto-rows: 1fr;/);
+test('owner opens a tank with one action and sees its current balance above filtered history', () => {
+  const card = sliceBetween(client,'{canViewHistory ? <button','</button> : <>');
+  assert.match(card, /styles.openTank/);
+  assert.doesNotMatch(card, /Record Fuel Use|Manage/);
+  assert.match(client, /<TankBalance storage=\{activeTank\} history/);
+  assert.doesNotMatch(client, /No low level set|Low at /);
+  const history = read('app/fuel/StorageMovements.tsx');
+  assert.match(history,/Search fuel history[\s\S]*?\{balance\}[\s\S]*?Current fuel history view/);
+  assert.match(history,/item.eventType==='stock_in' && .*evidenceFileUrl/);
+  assert.doesNotMatch(history,/No file/);
+  assert.match(styles,/\.unitActions \.openTank/);
 });
 
 test('storage feedback follows the wizard step and stays out of fuel slips', () => {

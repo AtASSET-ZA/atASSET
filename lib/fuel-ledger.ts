@@ -3640,6 +3640,7 @@ export async function recordFuelStorageStock(
     mode?: unknown;
     litres?: unknown;
     currentLitres?: unknown;
+    expectedCurrentLitres?: unknown;
     operatorName?: unknown;
     note?: unknown;
     latitude?: unknown;
@@ -3719,7 +3720,11 @@ export async function recordFuelStorageStock(
     }
 
     const before = storage.currentLitres;
-    const nextCurrentLitres = normalizeOptionalLitres(input.currentLitres);
+    const measured = mode === 'dip' && input.expectedCurrentLitres !== undefined;
+    if (measured && (storage.balanceNeedsChecking || normalizeMeasuredCurrentLitres(input.expectedCurrentLitres) !== before)) {
+      throw new Error('Tank balance changed. Refresh the page and check the current balance before recording a reading.');
+    }
+    const nextCurrentLitres = measured ? normalizeMeasuredCurrentLitres(input.currentLitres) : normalizeOptionalLitres(input.currentLitres);
     const litres = mode === 'stock_in' ? normalizePositiveLitres(input.litres) : Math.abs((nextCurrentLitres ?? before) - before);
     const after = mode === 'stock_in' ? roundLitres(before + litres) : (nextCurrentLitres ?? before);
     const eventType: FuelStorageEventType = mode === 'stock_in' ? 'stock_in' : 'dip';

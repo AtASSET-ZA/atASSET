@@ -70,7 +70,7 @@ import choiceTone from '../../components/AssetChoiceTone.module.css';
 import ScopeChoice from '../../components/ScopeChoice';
 import reportFlow from '../../components/ReportDownloadFlow.module.css';
 import StorageMovements, { StorageHistory } from './StorageMovements';
-import { FuelPumpIcon, ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
+import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
 import { formatFuelSlipDate, levelErrors, fuelPercent } from '../../lib/fuel-recording';
@@ -1110,16 +1110,6 @@ function EditIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function HistoryIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <IconBase {...props}>
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-      <path d="M3 3v5h5" />
-      <path d="M12 7v5l3 2" />
-    </IconBase>
-  );
-}
-
 function FuelSlipsIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <IconBase {...props}>
@@ -1793,9 +1783,24 @@ function getDipstickNote(storage: FuelLedgerStorage): string {
   return storage.dipstickNote.trim();
 }
 
-function getProgressPercent(storage: FuelLedgerStorage): number {
-  const rawPercent = storage.stockPercent ?? (storage.currentLitres > 0 ? 100 : 0);
-  return Math.max(0, Math.min(100, rawPercent));
+function TankBalance({storage, history = false}: {storage: FuelLedgerStorage; history?: boolean}) {
+  const percent = storage.stockPercent;
+  const capacityKnown = (storage.capacityLitres ?? 0) > 0;
+  const known = capacityKnown && percent != null && Number.isFinite(percent);
+  return <div className={history ? styles.historyBalance : styles.cardBalance}
+    data-low={isLowStorage(storage) || undefined} aria-label="Current fuel balance" role="group">
+    <div className={styles.storageDetails}>
+      <span>{formatFuelType(storage.fuelType)}</span>
+      <span>{formatLitres(storage.currentLitres)} available</span>
+      <span>{capacityKnown ? formatLitres(storage.capacityLitres) + ' capacity' : 'Capacity not set'}</span>
+    </div>
+    {known && <>
+      <div className={styles.progressTrack} aria-hidden="true">
+        <span style={{width: Math.max(0, Math.min(100, percent)) + '%'}} />
+      </div>
+      <strong>{formatPercent(percent)}</strong>
+    </>}
+  </div>;
 }
 
 function matchesSearch(storage: FuelLedgerStorage, searchTerm: string): boolean {
@@ -2086,12 +2091,6 @@ export default function FuelClient({
     window.history.pushState(null,'',url);
     closeModal();
     window.scrollTo({top:0});
-  }
-
-  function openHistory() {
-    if (storages.length === 1) showHistory(true,storages[0].id);
-    else if (storages.length) setModalMode('pick-history');
-    else setNotice({tone:'error',message:'Add a storage tank to start recording fuel history.'});
   }
 
   function recordMovement(action:'storage-delivery'|'fuel-batch') {
@@ -2546,7 +2545,7 @@ export default function FuelClient({
     if (assetPanelReady) onAssetReady?.(true);
   }, [assetPanelReady, onAssetReady]);
 
-  const [tankMenuPage,setTankMenuPage] = useState<'main'|'tank'|'access'>('main');
+
   const [scanMenu, setScanMenu] = useState(false);
   const [openedScan, setOpenedScan] = useState(false);
   const [finishingScan, setFinishingScan] = useState(false);
@@ -2769,7 +2768,6 @@ export default function FuelClient({
     if (!desktop.allow('manageFuelStorage')) return;
     tankGuide.reset();
     setScanMenu(false);
-    setTankMenuPage('main');
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
     setConfirmPin('');
@@ -2781,7 +2779,6 @@ export default function FuelClient({
   }
 
   function openManageStorageChoice(storage: FuelLedgerStorage, fromScan = false) {
-    setTankMenuPage('main');
     setScanMenu(fromScan);
     setSelectedStorageId(storage.id);
     setIsStorageFuelSelectOpen(false);
@@ -2807,6 +2804,53 @@ export default function FuelClient({
     setSelectedStorageId(storage.id);
     setNotice(null);
     setModalMode('missing-entry');
+  }
+
+  function storageWarnings(storage: FuelLedgerStorage) {
+    const storageIsLow = isLowStorage(storage);
+    const balanceNeedsChecking = storage.balanceNeedsChecking || storage.balanceVerificationStatus === 'needs_check';
+    const dipstickNoteText = getDipstickNote(storage);
+    if (!storageIsLow && !balanceNeedsChecking && !dipstickNoteText) return null;
+    return (
+      <div className={styles.storageWarningList}>
+        {storageIsLow ? (
+          <div className={styles.storageWarningNote}>
+            <div>
+              <strong>Storage below reorder level</strong>
+              <span>{formatLitres(storage.currentLitres)} remaining. Please reorder fuel.</span>
+            </div>
+          </div>
+        ) : null}
+
+        {balanceNeedsChecking ? (
+          <div className={`${styles.storageWarningNote} ${styles.balanceCheckWarning}`}>
+            <div>
+              <strong>Balance needs checking</strong>
+              <span>{storage.balanceCheckReason || 'Measure the tank physically and reconcile the recorded current litres.'}</span>
+            </div>
+            {historyPage ? <strong>Manage Tank → Record Physical Reading</strong> : (
+              <button type="button" className={styles.reconcileBalanceButton} onClick={() => openReconcileBalance(storage)} disabled={isSaving}>
+                Reconcile Balance
+              </button>
+            )}
+          </div>
+        ) : null}
+
+        {dipstickNoteText ? (
+          <div className={styles.storageWarningNote}>
+            <div>
+              <strong>Dipstick note</strong>
+              <span>{dipstickNoteText}</span>
+            </div>
+            {(
+              <button type="button" className={styles.clearDipstickButton} onClick={() => handleClearDipstickNote(storage)} disabled={isSaving}>
+                Clear note
+              </button>
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
   }
 
   function openReconcileBalance(storage: FuelLedgerStorage) {
@@ -3203,7 +3247,7 @@ export default function FuelClient({
     if (assetScan && modalMode === 'asset-storage-choice') { assetScan.back(); return; }
     if (modalMode === 'asset-storage-choice') { setModalMode('add-fuel-choice'); return; }
     if (canViewHistory && modalMode === 'missing-entry') { setModalMode('fuel-batch'); return; }
-    if (canViewHistory && modalMode === 'reconcile-balance') { closeModal(); return; }
+    if (canViewHistory && !historyPage && modalMode === 'reconcile-balance') { closeModal(); return; }
     if (selectedStorageId && ['edit-storage', 'missing-entry', 'reconcile-balance', 'pin', 'qr'].includes(modalMode || '')) {
       setModalMode('manage-storage-choice');
       return;
@@ -3234,7 +3278,6 @@ export default function FuelClient({
     setManagedFuelSlip(null);
     tankGuide.reset();
     setScanMenu(false);
-    setTankMenuPage('main');
     setSelectedStorageId(null);
     setStorageDraft(emptyStorageDraft);
     setConfirmPin('');
@@ -3952,7 +3995,8 @@ export default function FuelClient({
       const data = await applyLedgerResponse(response);
       setNotice({ tone: 'success', message: data.message || 'Fuel storage archived. Its ledger history has been kept.' });
       setDeleteCandidateStorage(null);
-      if (modalMode === 'manage-storage-choice') closeModal();
+      if (historyPage) showHistory(false);
+      else if (modalMode === 'manage-storage-choice') closeModal();
     } catch (error) {
       setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Failed to archive storage.' });
     } finally {
@@ -4628,7 +4672,7 @@ export default function FuelClient({
               </div>
 
               <div className={styles.topActions}>
-                <div className={styles.topActionButtons} data-four-actions={(canViewHistory && !historyPage) || undefined}>
+                <div className={styles.topActionButtons} data-four-actions={historyPage || undefined}>
                   {(
                     <button
                       type="button"
@@ -4639,12 +4683,6 @@ export default function FuelClient({
                       <span>{historyPage ? 'Record Fuel Use' : isSlipsPage ? 'Add Fuel Slip' : 'Add Storage Tank'}</span>
                     </button>
                   )}
-                  {canViewHistory && !historyPage && <button type="button"
-                    className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topHistoryButton} ${choiceTone.card}`} data-tone="purple"
-                    disabled={!hasLoadedLedger} onClick={openHistory}>
-                    <HistoryIcon className={styles.buttonIcon}/>
-                    <span>Fuel History</span>
-                  </button>}
                   {historyPage ? <button type="button"
                     className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topExclusionsButton}`}
                     disabled={isLoading} onClick={()=>recordMovement('storage-delivery')}>
@@ -4658,6 +4696,12 @@ export default function FuelClient({
                    data-tooltip="Choose which assets count towards fuel work-use totals." data-tooltip-style="description">
                     <ExclusionIcon className={styles.buttonIcon} />
                     <span>Excluded Assets</span>
+                  </button>}
+                  {activeTank && <button type="button"
+                    className={`${styles.secondaryButton} ${styles.topActionButton} ${styles.topHistoryButton} ${choiceTone.card}`} data-tone="purple"
+                    disabled={isLoading} onClick={() => openManageStorageChoice(activeTank)}>
+                    <GearIcon className={styles.buttonIcon} />
+                    <span>Manage Tank</span>
                   </button>}
                   <button
                     type="button"
@@ -4700,6 +4744,7 @@ export default function FuelClient({
             />}
 
             {activeTank ? <StorageHistory assets={reportAssets} issueAssets={assets}
+              balance={<><TankBalance storage={activeTank} history />{storageWarnings(activeTank)}</>}
               purchases={desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : purchases} months={fuelSlipManagerMonthOptions} key={activeTank.id} tank={activeTank} fuelType={formatFuelType(activeTank.fuelType)}
               focusId={storageFillId || ''} refresh={()=>void loadLedger({silent:true})}
               icons={{search:<SearchIcon className={styles.searchIcon}/>,filter:<FilterIcon className={styles.buttonIcon}/>,manage:<SlipManageIcon/>,
@@ -4738,55 +4783,35 @@ export default function FuelClient({
 
             <div className={styles.storageList}>
               {pagedStorages.map((storage) => {
-                const progress = getProgressPercent(storage);
                 const storageIsLow = isLowStorage(storage);
                 const dipstickNoteText = getDipstickNote(storage);
                 const balanceNeedsChecking = Boolean(storage.balanceNeedsChecking || storage.balanceVerificationStatus === 'needs_check');
                 const hasStorageWarning = storageIsLow || Boolean(dipstickNoteText) || balanceNeedsChecking;
 
                 return (
-                  <article key={storage.id} data-stacked-actions={canViewHistory || undefined} className={`${styles.storageCard} ${hasStorageWarning ? styles.storageCardLow : ''}`}>
+                  <article key={storage.id} data-open-tank={canViewHistory || undefined} className={`${styles.storageCard} ${hasStorageWarning ? styles.storageCardLow : ''}`}>
                     <div className={styles.storageInfo}>
                       <div className={styles.storageHeadingRow}>
                         <div className={styles.storageTitleBlock}>
                           <h2>{storage.name}</h2>
-                          <div className={styles.storageDetails}>
-                            <span>{formatFuelType(storage.fuelType)}</span>
-                            <span>{formatLitres(storage.currentLitres)} available</span>
-                            <span>{storage.capacityLitres === null ? 'Capacity not set' : `${formatLitres(storage.capacityLitres)} capacity`}</span>
-                          </div>
                         </div>
                       </div>
-
-                      <div className={styles.storageProgressBlock}>
-                        <div className={styles.progressTrack} aria-hidden="true">
-                          <span style={{ width: `${progress}%` }} />
-                        </div>
-                        <div className={styles.progressMeta}>
-                          <span>{storage.reorderLevelLitres === null ? 'No low level set' : `Low at ${formatLitres(storage.reorderLevelLitres)}`}</span>
-                          <span>{formatPercent(storage.stockPercent)}</span>
-                        </div>
-                      </div>
+                      <TankBalance storage={storage} />
                     </div>
 
                     <div className={styles.storageHeaderAside}>
                       <div className={styles.unitActions}>
-                        {canViewHistory ? <button type="button" className={`${styles.unitButton} ${styles.topAddButton}`}
-                          disabled={isSaving} onClick={() => {
-                            setSelectedStorageId(storage.id);
-                            setNotice(null);
-                            setModalMode('fuel-batch');
-                          }}>
-                          <FuelPumpIcon className={styles.buttonIcon}/>
-                          <span>Record Fuel Use</span>
-                        </button> : <button type="button" className={styles.unitButton} onClick={() => openQrModal(storage)} disabled={isSaving}>
+                        {canViewHistory ? <button type="button" className={`${styles.unitButton} ${styles.openTank}`}
+                          aria-label={`Open ${storage.name}`} disabled={isSaving} onClick={() => showHistory(true, storage.id)}>
+                          Open
+                        </button> : <>
+                        <button type="button" className={styles.unitButton} onClick={() => openQrModal(storage)} disabled={isSaving}>
                           <QrIcon className={styles.buttonIcon}/><span>QR Code</span>
-                        </button>}
+                        </button>
                         <button type="button" className={`${styles.unitButton} ${styles.manageUnitButton}`} onClick={() => openManageStorageChoice(storage)} disabled={isSaving} data-tooltip="Manage this tank, history, access and reports." data-tooltip-style="description">
                           <GearIcon className={styles.buttonIcon} />
                           <span>Manage</span>
                         </button>
-                        {!canViewHistory && <>
                         <button
                           type="button"
                           className={`${styles.unitButton} ${styles.changePinButton}`}
@@ -4804,46 +4829,11 @@ export default function FuelClient({
                       </div>
                     </div>
 
-                    {hasStorageWarning ? (
-                      <div className={styles.storageWarningList}>
-                        {storageIsLow ? (
-                          <div className={styles.storageWarningNote}>
-                            <div>
-                              <strong>Storage below reorder level</strong>
-                              <span>{formatLitres(storage.currentLitres)} remaining. Reorder at {formatLitres(storage.reorderLevelLitres)}.</span>
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {balanceNeedsChecking ? (
-                          <div className={`${styles.storageWarningNote} ${styles.balanceCheckWarning}`}>
-                            <div>
-                              <strong>Balance needs checking</strong>
-                              <span>{storage.balanceCheckReason || 'Measure the tank physically and reconcile the recorded current litres.'}</span>
-                            </div>
-                            {(
-                              <button type="button" className={styles.reconcileBalanceButton} onClick={() => openReconcileBalance(storage)} disabled={isSaving}>
-                                Reconcile Balance
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-
-                        {dipstickNoteText ? (
-                          <div className={styles.storageWarningNote}>
-                            <div>
-                              <strong>Dipstick note</strong>
-                              <span>{dipstickNoteText}</span>
-                            </div>
-                            {(
-                              <button type="button" className={styles.clearDipstickButton} onClick={() => handleClearDipstickNote(storage)} disabled={isSaving}>
-                                Clear note
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
+                    {hasStorageWarning && (canViewHistory
+                      ? <strong className={styles.warningSummary}>{[
+                          storageIsLow && 'Low fuel', balanceNeedsChecking && 'Balance needs checking', dipstickNoteText && 'Dipstick note',
+                        ].filter(Boolean).join(' · ')}</strong>
+                      : storageWarnings(storage))}
                   </article>
                 );
               })}
@@ -4865,15 +4855,15 @@ export default function FuelClient({
           {(
             <button type="button" className={styles.mobileQuickButton} disabled={historyPage && isLoading} onClick={historyPage ? () => recordMovement('fuel-batch') : isSlipsPage ? () => openFuelSlipModal(true) : openCreateStorage}>
               <PlusIcon className={styles.buttonIcon} />
-              <span>Add</span>
+              <span>{historyPage ? 'Record Fuel Use' : 'Add'}</span>
             </button>
           )}
           <button type="button" className={styles.mobileQuickButton} onClick={switchFuelView}>
             {isSlipsPage || historyPage ? <StorageViewIcon className={styles.buttonIcon} /> : <FuelSlipsIcon className={styles.buttonIcon} />}
             <span>{historyPage ? 'Back to Fuel Storage' : isSlipsPage ? 'Switch to Storage' : 'Switch to Fuel Slips'}</span>
           </button>
+          {activeTank && <button type="button" className={styles.mobileQuickButton} onClick={()=>openManageStorageChoice(activeTank)}>Manage Tank</button>}
           {historyPage ? <button type="button" className={styles.mobileQuickButton} onClick={()=>recordMovement('storage-delivery')}>Record Delivery</button>
-          : canViewHistory ? <button type="button" className={styles.mobileQuickButton} onClick={openHistory}>Fuel History</button>
           : <button type="button" className={styles.mobileQuickButton} onClick={openExclusionsModal} data-tooltip="Choose which assets count towards fuel work-use totals." data-tooltip-style="description">
             <ExclusionIcon className={styles.buttonIcon} />
             <span>Excluded Assets</span>
@@ -4889,7 +4879,7 @@ export default function FuelClient({
         <ManageFuelStorageChoiceModal
           storage={selectedStorage}
           menu={canViewHistory && !scanMenu ? {
-            page:tankMenuPage, navigate:setTankMenuPage,
+            reading:()=>openReconcileBalance(selectedStorage),
             qr:()=>openQrModal(selectedStorage),
             pin:()=>openPin(selectedStorage),
             archive:()=>setDeleteCandidateStorage(selectedStorage),
@@ -4898,10 +4888,8 @@ export default function FuelClient({
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           onManage={() => openEditStorage(selectedStorage)}
           onAdjust={() => openEditStorage(selectedStorage, 'adjust')}
-          onDelivery={scanMenu || scan || assetScan || desktop.workspace || entryUrl ? undefined : () => setModalMode('storage-delivery')}
-          onHistory={scanMenu || scan || assetScan || desktop.workspace || entryUrl ? undefined : () => showHistory(true,selectedStorage.id)}
           onMissingEntry={() => scan || assetScan || desktop.workspace ? openMissingFuelEntry(selectedStorage) : setModalMode('fuel-batch')}
-          onReport={scanMenu ? undefined : () => openStorageReport(selectedStorage)}
+          onReport={scanMenu || canViewHistory ? undefined : () => openStorageReport(selectedStorage)}
         />
       ) : null}
 
@@ -4944,7 +4932,7 @@ export default function FuelClient({
           addedByLabel={addedByLabel}
 
           onClose={dismissModal}
-          onExit={exitFuelFlow}
+          onExit={historyPage ? dismissModal : exitFuelFlow}
           onDone={assetScan?.saved ?? (scan || canViewHistory ? exitFuelFlow : dismissModal)}
           onLedgerUpdated={applyLedgerData}
           onReconcile={() => openReconcileBalance(selectedStorage)}
@@ -4958,11 +4946,12 @@ export default function FuelClient({
           storage={selectedStorage}
 
           onClose={dismissModal}
-          onExit={exitFuelFlow}
+          readingOnly={historyPage && !selectedStorage.balanceNeedsChecking && selectedStorage.balanceVerificationStatus !== 'needs_check'}
+          onExit={historyPage ? dismissModal : exitFuelFlow}
           onDone={scan || historyPage ? exitFuelFlow : dismissModal}
           onLedgerUpdated={(data: MissingFuelLedgerPayload) => {
             applyLedgerData(data);
-            setNotice({ tone: 'success', message: 'Tank balance reconciled.' });
+            setNotice({ tone: 'success', message: selectedStorage.balanceNeedsChecking ? 'Tank balance reconciled.' : 'Physical reading saved.' });
           }}
         />
       ) : null}
@@ -5591,7 +5580,7 @@ export default function FuelClient({
                     : tankSecondStep ? 'Set the opening balance and QR PIN.' : 'Enter the tank details.'}
                 </p>
               </div>
-              <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={exitFuelFlow} disabled={isSaving} data-modal-close="true" aria-label="Close dialog"><span aria-hidden="true">×</span></button>
+              <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={historyPage ? dismissModal : exitFuelFlow} disabled={isSaving} data-modal-close="true" aria-label="Close dialog"><span aria-hidden="true">×</span></button>
             </div>
 
             {tankSecondStep && modalMode === 'edit-storage' ? (
@@ -5694,7 +5683,7 @@ export default function FuelClient({
               <div>
                 <h2>{selectedStorage.name}</h2>
               </div>
-              <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={exitFuelFlow} disabled={isSaving} data-modal-close="true" aria-label="Close dialog"><span aria-hidden="true">×</span></button>
+              <button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={historyPage ? dismissModal : exitFuelFlow} disabled={isSaving} data-modal-close="true" aria-label="Close dialog"><span aria-hidden="true">×</span></button>
             </div>
             <label className={styles.pinField}>
               New PIN

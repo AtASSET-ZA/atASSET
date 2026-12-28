@@ -401,10 +401,16 @@ async function check(browser, url) {
   }
   await visit('/canvas-validation?page=cost-ledger',1920,870);
   await page.click('button[data-tooltip="Download your cost records."]');
-  const ledgerScope = '[role="dialog"][data-scope-kind="costLedger"]';
-  await page.waitForSelector(ledgerScope + ' [data-scope-choice][data-tone="blue"][aria-label="Specific asset"]', { visible: true });
-  await page.click(ledgerScope + ' [data-scope-choice][data-tone="green"][aria-label="All assets"]');
-  const costPicker = '[role="dialog"][data-cost-picker]';
+  const costPicker = '[role="dialog"]:has([data-category="repair"])';
+  async function ledgerStep(step, choice) {
+    await page.waitForFunction(n => document.querySelector('[role="dialog"] header small')?.textContent.trim() === 'Step ' + n + ' of 6', {}, step);
+    const selector = '[role="dialog"] ' + choice;
+    await page.waitForSelector(selector, { visible: true });
+    await page.click(selector);
+  }
+  await page.waitForSelector('[data-asset-choice-toolbar] input[aria-label="Search saved assets"]', {visible:true});
+  await ledgerStep(1, '[data-asset-choice-row]:first-child');
+  await ledgerStep(2, '[aria-label="Which costs?"] button:nth-child(2)');
   await page.waitForSelector(costPicker);
   for (const width of [1920, 430]) {
     await page.setViewport({width, height:870});
@@ -417,10 +423,18 @@ async function check(browser, url) {
         && dialog.scrollWidth <= dialog.clientWidth + 1 && getComputedStyle(grid).gridTemplateColumns.split(' ').length === 4;
     }, {timeout:5000}, costPicker);
   }
-  await page.click(costPicker + ' [data-category="repair"]');
-  await page.click(costPicker + ' [data-download-primary]');
+  await ledgerStep(2, '[data-category="repair"]');
+  await ledgerStep(3, '[aria-label="Which suppliers?"] button:first-child');
+  await ledgerStep(4, '[data-choice="all"]');
+  await ledgerStep(5, '[data-choice="all"]');
+  await ledgerStep(6, 'footer button:last-child');
   await page.waitForSelector('[aria-label="Report format"]');
-  console.log('PASS Cost Ledger download opens the full category grid on the website canvas');
+  const formats = await page.$eval('[aria-label="Report format"]', el => el.textContent);
+  assert.match(formats, /PDF report/);
+  assert.match(formats, /Excel workbook/);
+  await page.click('[data-export-back]');
+  await page.waitForSelector('[data-months="true"]', {visible:true});
+  console.log('PASS Cost Ledger download uses the full category grid, six filters and PDF or Excel');
   await visit('/canvas-validation?page=account',768);
   await page.click('[aria-label="Open manage menu"]');await page.waitForSelector('[class*="accountPopover"]');
   assert.ok(await page.$('[data-header-nav-viewport] a[href="/asset-register"]'));

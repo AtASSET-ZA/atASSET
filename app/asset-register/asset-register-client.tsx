@@ -12428,6 +12428,15 @@ export default function AssetRegisterClient({
       }
 
       const savedAsset = assets.find(asset => asset.id === assetId);
+      const sourceId = savedAsset?.registerId || activeRegister?.id || activeRegisterId;
+      if (savedAsset && sourceId) {
+        const removeFromSummary = (register: AssetRegisterSummary) => register.id === sourceId
+          ? { ...register, assetCount: Math.max(0, register.assetCount - 1) }
+          : register;
+        setAssetRegisters(current => current.map(removeFromSummary));
+        setActiveRegister(current => current && removeFromSummary(current));
+      }
+      window.dispatchEvent(new CustomEvent('aim4price:asset-removed', { detail: assetId }));
       const followUp: DisposalFollowUp = {
         title: savedAsset?.title || disposalCandidateAsset?.title || 'Asset',
         day: draft.disposalDate, reason: draft.reason,

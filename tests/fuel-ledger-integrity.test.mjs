@@ -318,11 +318,14 @@ function section(start, end) {
 // Run the same form guards as the wizard without using the host machine's time zone.
 const source = section('function johannesburgNow(', 'function useJohannesburgClock(') +
   section('function parseNumber(', 'export function ManageFuelStorageChoiceModal(') +
+  'function runValidation(page, selectedAsset, historicalAssetId) {' +
+  section('  const disposalDay = selectedAsset', '  const stepIndex = issueSteps') +
   section('  function validateStep(', '  const guide = useFuelGuidance(') +
+  'return validateStep(page); }' +
   'function reconciliation(readingOnly = false) {' +
   section('  const currentLitres = parseNumber(draft.currentLitres)', '  const guide = useFuelGuidance(errors)') +
   'return errors; }';
-const context = { litres: 10, storage: { capacityLitres: 1000 } };
+const context = { litres: 10, storage: { capacityLitres: 1000 }, formatFuelSlipDate: day => day };
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, context);
 
 test('Johannesburg midnight changes the day and permits earlier dates even with a late issue time', () => {
@@ -331,13 +334,25 @@ test('Johannesburg midnight changes the day and permits earlier dates even with 
   assert.equal(context.now.time, '00:01');
   function issues(issueDate, issueTime) {
     context.draft = { issueDate, issueTime, issueTimeRecorded: !!issueTime };
-    return Object.keys(context.validateStep('details'));
+    return Object.keys(context.runValidation('details'));
   }
   assert.deepEqual(issues('2026-12-15', '23:59'), []);
   assert.deepEqual(issues('2026-12-16', ''), []);
   assert.deepEqual(issues('2026-12-16', '00:01'), []);
   assert.deepEqual(issues('2026-12-16', '00:02'), []);
   assert.deepEqual(issues('2026-12-17', '00:00'), ['issueDate']);
+});
+
+test('past fuel issues accept the disposal day and reject later dates only for the selected historical asset', () => {
+  context.now = {date:'2026-12-28'};
+  const asset = {id:'test', disposalDay:'2026-12-26'};
+  for (const issueDate of ['2026-12-25', '2026-12-26']) {
+    context.draft = { issueDate };
+    assert.deepEqual(Object.keys(context.runValidation('details', asset, asset.id)), []);
+  }
+  context.draft = {issueDate:'2026-12-27'};
+  assert.match(context.runValidation('details', asset, asset.id).issueDate, /2026-12-26/);
+  assert.deepEqual(Object.keys(context.runValidation('details', {id:'active'})), []);
 });
 
 test('physical readings accept zero without a manual date and reject missing or negative amounts', () => {

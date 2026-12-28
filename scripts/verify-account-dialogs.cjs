@@ -333,9 +333,24 @@ async function main(){
         };
       });
       assert.ok(overview.count && overview.locked && overview.overflow <= 2, JSON.stringify(overview));
-      assert.equal(overview.heights.length, 4);
+      assert.equal(overview.heights.length, 3);
+      assert.equal(await page.$('dialog[open] a[href*="ad-studio"]'), null);
       assert.ok(Math.max(...overview.heights) - Math.min(...overview.heights) <= 1);
       assert.ok(overview.arrows.every(value => value === 'none' || value === 'normal'));
+      await clickText('Showroom details');
+      await capture(`showroom-details-${width}`, 'dialog[open] [aria-label="Close showroom details"]');
+      const detailsSelector = 'dialog[open] [data-editor="details"]';
+      const detailsLayout = await page.$eval(detailsSelector, el => {
+        const input = el.querySelector('textarea');
+        return [el.scrollWidth - el.clientWidth, input.maxLength, input.placeholder, input.offsetWidth / el.querySelector('footer').offsetWidth, el.querySelector('footer [data-keyboard-action]').disabled];
+      });
+      assert.ok(detailsLayout[0] <= 2 && detailsLayout[3] > .97, JSON.stringify(detailsLayout));
+      assert.equal(detailsLayout[1], 500);
+      assert.match(detailsLayout[2], /Tell buyers/);
+      assert.ok(detailsLayout[4]);
+      await page.type(detailsSelector + ' textarea', 'Farm');
+      assert.ok(await page.$eval(detailsSelector, el => el.textContent.includes('4 / 500') && !el.querySelector('footer [data-keyboard-action]').disabled));
+      await clickText('Back');
       await clickText('Public link');
       await capture(`showroom-link-${width}`, 'dialog[open] [aria-label="Close public showroom link"]');
       assert.ok(await page.$('dialog[open] #showroom-public-link'));
@@ -356,6 +371,15 @@ async function main(){
       await page.click('dialog[open] [aria-label="Close manage showroom"]');
       await clickText('Manage advert');
       await capture(`showroom-${width}`,'[aria-label="Close advert manager"]');
+      if (width === 1440) {
+        for (const role of ['dealer','middleman','restricted']) {
+          await visit('showroom-' + role);
+          await clickText('Manage showroom');
+          await page.waitForSelector('dialog[open] [data-editor="overview"]');
+          const links = await page.$eval('dialog[open] a', nodes => nodes.map(el => el.getAttribute('href')));
+          assert.deepEqual(links, role === 'restricted' ? [] : ['/' + role + '/ad-studio?mode=template']);
+        }
+      }
       console.log(`PASS real account dialogs at ${width}x${height}`);
     }
     // Cover the shared tracking card from phone to desktop. The four actions,

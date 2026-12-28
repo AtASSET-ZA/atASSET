@@ -593,6 +593,7 @@ export default function AccountClient({
   const [emailConfirmation, setEmailConfirmation] = useState("");
   const [emailChangeSent, setEmailChangeSent] = useState(false);
   const [isChangingEmail, setIsChangingEmail] = useState(false);
+  const [billingReadOnly, setBillingReadOnly] = useState(false);
   const [billingEmails, setBillingEmails] = useState<boolean | null>(null);
   const [savedBillingEmails, setSavedBillingEmails] = useState<boolean | null>(null);
   const [billingEmailNotice, setBillingEmailNotice] = useState<AccountNotice | null>(null);
@@ -988,7 +989,7 @@ export default function AccountClient({
 
     try {
       const useBusinessEmail = activeAccountModal === "business" && businessDetailsStep === 4 &&
-        canEditSignInSettings && billingEmails !== null && billingEmails !== savedBillingEmails
+        canEditSignInSettings && !billingReadOnly && billingEmails !== null && billingEmails !== savedBillingEmails
         ? billingEmails : undefined;
       // An unrelated profile save must never restore withdrawn consent.
       const shareArchivedAdverts = activeAccountModal === "marketplace" &&
@@ -1063,7 +1064,7 @@ export default function AccountClient({
       return;
     }
 
-    if (canEditSignInSettings && billingEmails && !profileDraft.marketplaceEmail.trim()) {
+    if (canEditSignInSettings && !billingReadOnly && billingEmails && !profileDraft.marketplaceEmail.trim()) {
       event.preventDefault();
       setBusinessDetailsStep(1);
       setActionModalNotice({ tone: "error", message: "Enter your business email for billing or turn off business email billing in step 4." });
@@ -1396,20 +1397,25 @@ export default function AccountClient({
     openActionModal("password");
   }
 
+  const showBilling = canEditSignInSettings || sharedAccount;
   const billingEditorOpen = activeAccountModal === "business" || activeAccountModal === "email";
   useEffect(() => {
-    if (!canEditSignInSettings || !billingEditorOpen) return;
+    if (!showBilling || !billingEditorOpen || !profile?.userId) return;
     let mounted = true;
     setBillingEmails(null);
     setBillingEmailNotice(null);
     fetch("/api/account-profile/billing-preferences", { cache: "no-store" })
       .then(async response => {
         const data = await response.json();
-        if (!response.ok || typeof data.useBusinessEmail !== "boolean") throw new Error("Billing email settings could not load.");
-        if (mounted) { setBillingEmails(data.useBusinessEmail); setSavedBillingEmails(data.useBusinessEmail); }
+        if (!response.ok || data.userId !== profile.userId || typeof data.useBusinessEmail !== "boolean") throw new Error("Billing email settings could not load.");
+        if (mounted) {
+          setBillingReadOnly(data.readOnly || !canEditSignInSettings);
+          setBillingEmails(data.useBusinessEmail);
+          setSavedBillingEmails(data.useBusinessEmail);
+        }
       }).catch(error => { if (mounted) setBillingEmailNotice({ tone: "error", message: error.message }); });
     return () => { mounted = false; };
-  }, [billingEditorOpen, canEditSignInSettings]);
+  }, [billingEditorOpen, canEditSignInSettings, showBilling, profile?.userId]);
 
   async function handleEmailChange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2164,14 +2170,14 @@ export default function AccountClient({
               <div className={`${styles.modalHeader} ${styles.progressHeader}`}>
                 <h2 id="business-details-modal-title">Business details</h2>
                 <p>{businessDetailsStep === 4
-                  ? (canEditSignInSettings ? "Check your sign-in and billing email addresses before saving." : "Check your sign-in email before saving.")
+                  ? (showBilling ? "Check your sign-in and billing email addresses before saving." : "Check your sign-in email before saving.")
                   : "Your business details are saved together on the final step."}</p>
                 <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close business details" data-modal-close="true">×</button>
                 <AccountFlowProgress
                   label="Business details progress"
                   currentStep={businessDetailsStep}
                   reviewedCount={reviewedAccountSteps}
-                  labels={["Contact info", "Business address", "Business logo", canEditSignInSettings ? "Account and billing" : "Account email"]}
+                  labels={["Contact info", "Business address", "Business logo", showBilling ? "Account and billing" : "Account email"]}
                 />
               </div>
 
@@ -2223,7 +2229,7 @@ export default function AccountClient({
                           </span>
                         </label>
                         {isPartnerAccount || sharedAccount ? (
-                          <label className={styles.field}>
+                          <label className={`${styles.field} ${styles.fullWidth}`}>
                             <span>Website link</span>
                             <span className={styles.settingsInput}>
                             <SettingsDetailIcon name="globe" />
@@ -2292,13 +2298,13 @@ export default function AccountClient({
                             <div className={styles.businessLogoCopy}>
                               <strong>{logoUrl ? (logoUrl === savedLogoUrl ? "Current logo" : "Logo ready to save") : "No logo uploaded yet"}</strong>
                               <p>JPG, PNG or WEBP. Maximum {formatUploadSize(MAX_LOGO_UPLOAD_BYTES)}.</p>
-                              <div className={styles.businessMediaControls}>
-                                <label className={styles.uploadButton}>
-                                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void handleLogoFileChange(event, "editor")} disabled={isReadingLogo || isSavingProfile} />
-                                  {isReadingLogo ? "Reading logo..." : logoUrl ? "Replace logo" : "Upload logo"}
-                                </label>
-                                {logoUrl ? <button type="button" className={styles.ghostButton} onClick={handleRemoveLogo} disabled={isSavingProfile || isReadingLogo}>Remove logo</button> : null}
-                              </div>
+                            </div>
+                            <div className={styles.businessMediaControls}>
+                              <label className={styles.uploadButton}>
+                                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void handleLogoFileChange(event, "editor")} disabled={isReadingLogo || isSavingProfile} />
+                                {isReadingLogo ? "Reading logo..." : logoUrl ? "Replace logo" : "Upload logo"}
+                              </label>
+                              {logoUrl ? <button type="button" className={styles.ghostButton} onClick={handleRemoveLogo} disabled={isSavingProfile || isReadingLogo}>Remove logo</button> : null}
                             </div>
                           </section>
                         </div>
@@ -2328,7 +2334,7 @@ export default function AccountClient({
                           </button>
                         ) : null}
                       </div>
-                      {canEditSignInSettings ? (
+                      {showBilling ? (
                         <>
                           <button
                             type="button"
@@ -2337,7 +2343,7 @@ export default function AccountClient({
                             aria-checked={billingEmails === true}
                             aria-labelledby="billing-email-title"
                             aria-describedby="billing-email-preview"
-                            disabled={billingEmails === null || isSavingProfile}
+                            disabled={billingReadOnly || billingEmails === null || isSavingProfile}
                             onClick={() => setBillingEmails(current => !current)}
                           >
                             <span className={styles.discoveryCopy}>
@@ -2348,6 +2354,7 @@ export default function AccountClient({
                                   : billingEmails && !profileDraft.marketplaceEmail.trim()
                                     ? "Add a business email in Contact info to receive invoices there."
                                     : `Invoices will go to ${billingEmails ? profileDraft.marketplaceEmail.trim() : profile?.email}`}
+                                {billingReadOnly && billingEmails !== null ? " · Read-only in admin support" : null}
                               </small>
                             </span>
                             <span className={styles.switchState} aria-hidden="true">

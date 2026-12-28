@@ -6,7 +6,7 @@ function load(file,deps){const code=ts.transpileModule(readFileSync(new URL('../
 test('billing preferences reject unauthenticated, cross-origin and malformed writes and use only the session owner',async()=>{
  let user=null;const writes=[];
  const route=load('app/api/account-profile/billing-preferences/route.ts',{
- '../../../../lib/auth':{auth:{api:{getSession:async()=>user?{user}:null}}},
+ '../../../../lib/auth-session':{getServerSession:async()=>user?{user}:null,isAdminSupportSession:()=>false},
  '../../../../lib/trusted-request-origin':load('lib/trusted-request-origin.ts',{}),
  '../../../../lib/billing-preferences':{getBillingEmailPreference:async()=>({businessEmail:"business@example.test"}),saveBillingEmailPreference:async(...args)=>writes.push(args)},
  });
@@ -69,4 +69,27 @@ test('business billing requires a destination while sign-in billing accepts an e
   assert.equal(validBillingChoice(true, 'invalid'), false);
   assert.equal(validBillingChoice('false', 'billing@example.test'), false);
   assert.equal(validBillingChoice(false, ''), true);
+});
+
+test('support previews the effective owner billing preference without write access', async () => {
+  const reads = [];
+  const route = load('app/api/account-profile/billing-preferences/route.ts', {
+    '../../../../lib/auth-session': {
+      getServerSession: async () => ({ user: { id: 'owner' }, adminSupport: { adminUserId: 'admin' } }),
+      isAdminSupportSession: session => Boolean(session.adminSupport),
+    },
+    '../../../../lib/trusted-request-origin': load('lib/trusted-request-origin.ts', {}),
+    '../../../../lib/billing-preferences': {
+      getBillingEmailPreference: async id => { reads.push(id); return { useBusinessEmail: true }; },
+      saveBillingEmailPreference: () => assert.fail('Support cannot write billing preferences'),
+    },
+  });
+  const result = await route.GET();
+  assert.deepEqual(await result.json(), { userId: 'owner', useBusinessEmail: true, readOnly: true });
+  assert.match(result.headers.get('cache-control'), /no-store/);
+  const response = await route.PUT(new Request('https://www.atasset.co.za/api/account-profile/billing-preferences', {
+    method: 'PUT', headers: { origin: 'https://www.atasset.co.za' }, body: JSON.stringify({ useBusinessEmail: false }),
+  }));
+  assert.equal(response.status, 403);
+  assert.deepEqual(reads, ['owner']);
 });

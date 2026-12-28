@@ -191,8 +191,10 @@
   cursor: pointer;
 }
 
+.destination { --record-inset: 1rem; --record-content-inset: calc(var(--record-inset) + 1px); }
+.transactionFacts + div, .destination > .reviewHint { padding-inline: var(--record-content-inset); overflow-wrap: anywhere; }
 .recordCard, .shareRow {
-  display: flex; align-items: center; gap: 1.25rem; padding: 1rem;
+  display: flex; align-items: center; gap: 1.25rem; padding: 1rem var(--record-inset);
   border: 1px solid var(--app-line, #cddad4); border-radius: 1rem;
   background: var(--app-surface, white); color: var(--app-text, #12352d);
 }
@@ -240,7 +242,7 @@
   composes: appRedActionStrong from global;
 }
 
-.confirmFacts { margin: 0; display: grid; gap: 6px; font-size: 14px; }
+.confirmFacts { margin: 0 var(--record-content-inset); min-width: 0; display: grid; gap: 6px; font-size: 14px; }
 .confirmFacts > div { display: flex; justify-content: space-between; gap: 12px; }
 .confirmFacts dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
 
@@ -305,10 +307,10 @@ input.deleteInput.deleteInput {
   display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr));
   margin: 0; padding: 1rem 0; row-gap: .7rem; background: var(--app-surface-soft, #eef4f1); border-radius: 1rem;
 }
-.transactionFacts > div { padding: 0 1.15rem; font-weight: 700; }
+.transactionFacts > div { padding: 0 var(--record-content-inset); font-weight: 700; }
 .transactionFacts > div + div { border-left: 1px solid var(--app-line, #cadbd4); }
 .transactionFacts dd { margin: .35rem 0 0; font-size: 1.12rem; font-weight: 800; overflow-wrap: anywhere; }
-.sharePanel { border-radius: 1rem; border: 1px solid var(--app-line, #cddad4); padding: 1rem; }
+.sharePanel { border-radius: 1rem; border: 1px solid var(--app-line, #cddad4); padding: var(--record-inset); }
 .sharePanel .shareRow { border: 0; padding: 0; background: transparent; }
 .sharePanel .transferInfo {
   display: block; margin: .4rem 0 0 4rem; padding: .2rem 0;

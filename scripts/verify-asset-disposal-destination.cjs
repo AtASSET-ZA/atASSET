@@ -355,6 +355,14 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'yes');
  }
  await page.evaluate(()=>window.renderFixture('sold',true));
+ const aligned = await page.$eval('[role="dialog"]', dialog=>{
+   const header=dialog.querySelector('header');
+   const summary=header.nextElementSibling.firstElementChild;
+   const title=summary.querySelector('strong').parentElement.getBoundingClientRect();
+   const details=dialog.querySelector('dl').getBoundingClientRect();
+   return !summary.querySelector('svg') && Math.abs(title.left-details.left)<1 && Math.abs(title.right-details.right)<1;
+ });
+ assert(aligned,'Disposal details should align with the text-only asset summary');
  const review=await page.$eval('[role="dialog"]',el=>el.innerText);
  for(const label of ['Asset disposal details','Disposed on 26 October 2026','Disposal method','Sold','R 5 000','Disposal notes','Transferred to buyer']) assert(review.includes(label),label);
  await click('Edit disposal details');
@@ -387,6 +395,13 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.evaluate(()=>window.saved),null);
  await click('Next');
  assert(await page.$('#asset-register-transfer-title'));
+ assert(await page.$eval('#asset-register-transfer-title',title=>{
+   const card=title.parentElement.parentElement;
+   const facts=card.nextElementSibling.getBoundingClientRect();
+   const bounds=card.getBoundingClientRect();
+   const inset=parseFloat(getComputedStyle(card).paddingLeft)+parseFloat(getComputedStyle(card).borderLeftWidth);
+   return Math.abs(facts.left-bounds.left-inset)<1 && Math.abs(bounds.right-facts.right-inset)<1;
+ }), 'Confirmation facts should follow both asset card insets');
  assert.match(await page.$eval('form',el=>el.textContent),/Documents ready to save · invoice.txt/);
  assert(!await page.evaluate(()=>document.body.textContent.includes('Supporting invoice')));
  assert(await page.evaluate(()=>document.body.textContent.includes('This record is in Disposed Assets.')));

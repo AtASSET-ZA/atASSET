@@ -126,7 +126,7 @@ function Fixture({reason,editing,transfersBlocked}){
  const setNotice=()=>{},setDisposalCandidateAsset=()=>setShowIntro(true);
  ${client.slice(client.indexOf('  function stageDisposalDocuments('),client.indexOf('  function openDisposalReview('))}
  window.stageFile=name=>ReactDOM.flushSync(()=>stageDisposalDocuments([{requestId:name,file:new File(['draft preview'],name,{type:'text/plain'}),documentType:'accounting-record'}]));
- function handleConfirmDisposal(event){event.preventDefault();window.saved={...disposalDraft};}
+ function handleConfirmDisposal(event){event.preventDefault();window.saved={...disposalDraft};if(window.closeAfterSave) closeDisposalDraft();}
  ${next}
  const deleteCandidateAsset={...disposalCandidateAsset,summary:'2022 · Good · R 50 000',saved:savedDisposal},handleConfirmDeleteAsset=()=>setShowIntro(false),closeDeleteConfirmDialog=()=>{};
  if(showIntro)return <main className={styles.page}>${intro}</main>;
@@ -277,11 +277,15 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    assert.equal(await page.$$eval('#disposal-feedback[data-unanswered] button',bs=>bs.length),3);
    assert(await page.$eval('footer button[type=submit]',b=>b.disabled));
    await click('No');await click('Next');await checkProgress(5);
-   if(label==='Scrapped'){
-     assert.equal(await page.$('[role="switch"]'),null);
-     await click('Save disposal');
-     assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');
-   }
+   if(label==='Scrapped') assert.equal(await page.$('[role="switch"]'),null);
+   // A successful save clears the draft, shrinking the flow from five steps to four.
+   await page.evaluate(()=>{window.closeAfterSave=true;});
+   await click(label==='Sold'?'Save sale':label==='Traded in'?'Save trade-in':'Save disposal');
+   await page.evaluate(()=>{window.closeAfterSave=false;});
+   assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');
+   await click('Choose outcome');
+   await checkProgress(1);
+   assert.equal(await page.evaluate(()=>window.disposalDraft.reason),'');
  }
  for(const reason of ['sold','traded_in']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');

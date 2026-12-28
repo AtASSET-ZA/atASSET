@@ -239,3 +239,12 @@ test("profile and password actions keep the overview easy to scan", async () => 
   assert.match(password, /awaitingResetCode \? [\s\S]*onClick=\{handleSendSelfResetEmail\}/);
   assert.match(password, /Email a reset link/);
 });
+
+test("Marketplace contact groups the four fields and keeps ended advert sharing opt-in", async () => {
+  const source = await read("app/account/account-client.tsx");
+  const editor = source.split('id="marketplace-contact-modal-title"')[1].split("</form>")[0];
+  assert.match(editor, /Seller name[\s\S]*Phone number[\s\S]*Business email[\s\S]*Location/);
+  assert.match(editor, /canEditSignInSettings &&[\s\S]*role="switch"[\s\S]*aria-checked=\{profileDraft.shareArchivedAdverts === true\}/);
+  assert.match(editor, /shareArchivedAdverts: !current.shareArchivedAdverts/);
+  assert.match(editor, /Save changes/);
+});

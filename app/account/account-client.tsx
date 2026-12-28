@@ -2392,7 +2392,7 @@ export default function AccountClient({
       ) : null}
 
       {activeAccountModal === "scanPin" ? (
-        <div className={`${styles.modalBackdrop} ${styles.scanPinBackdrop}`} data-website-overlay onClick={closeActionModal}>
+        <div className={`${styles.modalBackdrop} ${styles.blurredBackdrop}`} data-website-overlay onClick={closeActionModal}>
           <section
             ref={activeDialogRef}
             className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountActionModalCardNarrow} ${styles.accountScrollableModalCard} ${styles.scanPinModalCard}`}
@@ -2463,10 +2463,10 @@ export default function AccountClient({
       ) : null}
 
       {activeAccountModal === "marketplace" ? (
-        <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionModal}>
+        <div className={`${styles.modalBackdrop} ${styles.blurredBackdrop}`} data-website-overlay onClick={closeActionModal}>
           <section
             ref={activeDialogRef}
-            className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountScrollableModalCard} ${styles.marketplaceModalCard} ${styles.polishedSettingsModal}`}
+            className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountScrollableModalCard} ${styles.marketplaceEditor} ${styles.polishedSettingsModal}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="marketplace-contact-modal-title"
@@ -2477,8 +2477,7 @@ export default function AccountClient({
               <div className={styles.modalHeader}>
                 <h2 id="marketplace-contact-modal-title">Marketplace contact</h2>
                 <p>
-                  These details are shown when customers contact you from the
-                  marketplace.
+                  These are the contact details buyers see on your adverts.
                 </p>
                 <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close marketplace contact editor" data-modal-close="true">×</button>
               </div>
@@ -2510,11 +2509,11 @@ export default function AccountClient({
                 </label>
 
                 <label className={styles.field}>
-                  <span>Contact details</span>
+                  <span>Phone number</span>
                   <span className={styles.settingsInput}>
-                            <SettingsDetailIcon name="phone" />
+                            <SettingsDetailIcon name="handset" />
                             <input
-                    type="text"
+                    type="tel"
                     value={profileDraft.marketplacePhone}
                     onChange={(event) =>
                       setProfileDraft((current) => ({
@@ -2563,18 +2562,28 @@ export default function AccountClient({
                 </label>
 
                 {canEditSignInSettings && (
-                  <label className={styles.archiveConsent}>
-                    <input type="checkbox" checked={profileDraft.shareArchivedAdverts === true}
-                      disabled={isSavingProfile}
-                      onChange={event => {
-                        const checked = event.currentTarget.checked;
-                        setProfileDraft(current => ({ ...current, shareArchivedAdverts: checked }));
-                      }} />
-                    <span>
-                      <strong>Share photos and contact details on historical adverts</strong>
-                      <small>Eligible signed-in users can see the original photos and my current Marketplace phone, WhatsApp and email on all past and future ended adverts. I can turn this off anytime.</small>
+                  <button
+                    type="button"
+                    role="switch"
+                    className={`${styles.discoverySwitch} ${styles.archiveConsent}`}
+                    aria-checked={profileDraft.shareArchivedAdverts === true}
+                    aria-labelledby="archive-sharing-title"
+                    aria-describedby="archive-sharing-description"
+                    disabled={isSavingProfile}
+                    onClick={() => setProfileDraft(current => ({
+                      ...current,
+                      shareArchivedAdverts: !current.shareArchivedAdverts,
+                    }))}
+                  >
+                    <span className={styles.discoveryCopy}>
+                      <strong id="archive-sharing-title">Share photos and contact details on ended adverts</strong>
+                      <small id="archive-sharing-description">Eligible signed-in users can see the original photos and your current phone number, WhatsApp and email on all past and future ended adverts.</small>
                     </span>
-                  </label>
+                    <span className={styles.archiveState} aria-hidden="true">
+                      {profileDraft.shareArchivedAdverts ? "On" : "Off"}
+                      <span className={styles.archiveTrack} />
+                    </span>
+                  </button>
                 )}
 
                 <div className={styles.marketplaceActions}>
@@ -2591,7 +2600,7 @@ export default function AccountClient({
                     className={styles.primaryButton}
                     disabled={isSavingProfile || isReadingLogo}
                   >
-                    {isSavingProfile ? "Saving..." : "Save marketplace"}
+                    {isSavingProfile ? "Saving..." : "Save changes"}
                   </button>
                 </div>
               </form>

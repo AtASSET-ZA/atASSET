@@ -318,7 +318,43 @@ async function main(){
       assert.ok(await page.evaluate(()=>!document.body.textContent.includes('No matching records')));
       await capture(`tracker-history-empty-${width}`,'[aria-label="Close maintenance history"]');
       data.asset.loggedProblems=savedProblems;
-      await visit('showroom');await clickText('Manage advert');
+      await visit('showroom');
+      await clickText('Manage showroom');
+      await capture(`showroom-overview-${width}`, 'dialog[open] [aria-label="Close manage showroom"]');
+      const overview = await page.$eval('dialog[open] [data-editor="overview"]', section => {
+        const actions = [...section.querySelectorAll('button')];
+        const remove = actions.pop();
+        return {
+          count: section.textContent.match(/\d+ live adverts?/)?.[0],
+          heights: actions.map(button => button.offsetHeight),
+          arrows: actions.map(button => getComputedStyle(button, '::after').content),
+          locked: remove.disabled && getComputedStyle(remove).opacity === '1',
+          overflow: section.scrollWidth - section.clientWidth,
+        };
+      });
+      assert.ok(overview.count && overview.locked && overview.overflow <= 2, JSON.stringify(overview));
+      assert.equal(overview.heights.length, 4);
+      assert.ok(Math.max(...overview.heights) - Math.min(...overview.heights) <= 1);
+      assert.ok(overview.arrows.every(value => value === 'none' || value === 'normal'));
+      await clickText('Public link');
+      await capture(`showroom-link-${width}`, 'dialog[open] [aria-label="Close public showroom link"]');
+      assert.ok(await page.$('dialog[open] #showroom-public-link'));
+      await clickText('Back');
+      await clickText('Visibility');
+      await capture(`showroom-visibility-${width}`, 'dialog[open] [aria-label="Close showroom visibility"]');
+      const visibility = 'dialog[open] [role="switch"]';
+      const saveVisibility = 'dialog[open] footer [data-keyboard-action]';
+      const initial = await page.$eval(visibility, el => el.checked);
+      assert.ok(await page.$eval(saveVisibility, el => el.disabled));
+      await page.$eval(visibility, el => el.click());
+      await page.waitForFunction(sel => !document.querySelector(sel)?.disabled, {}, saveVisibility);
+      assert.equal(await page.$eval(visibility, el => el.checked), !initial);
+      assert.equal(await page.$eval('#showroom-visibility-description', el => el.textContent.includes('hidden')), initial);
+      await page.$eval(visibility, el => el.click());
+      await page.waitForFunction(sel => document.querySelector(sel)?.disabled, {}, saveVisibility);
+      await clickText('Back');
+      await page.click('dialog[open] [aria-label="Close manage showroom"]');
+      await clickText('Manage advert');
       await capture(`showroom-${width}`,'[aria-label="Close advert manager"]');
       console.log(`PASS real account dialogs at ${width}x${height}`);
     }

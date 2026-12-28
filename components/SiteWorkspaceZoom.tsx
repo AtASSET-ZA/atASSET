@@ -652,6 +652,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     <div className={styles.viewport} data-website-viewport data-phone-pan={isPhone && scale > automaticScale ? '' : undefined}>
       <AppViewportBackground />
       <div ref={canvasRef} className={styles.canvas} style={canvasStyle}
+        data-phone-orientation={phoneOrientation ?? undefined}
         data-phone-initial={!loaded ? '' : undefined}
         data-magnified={scale > automaticScale + .001 ? '' : undefined}
         data-website-canvas data-website-scale={scale}>

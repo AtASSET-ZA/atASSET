@@ -55,3 +55,49 @@
 [aria-label='Choose Asset Register view'] > button[aria-pressed='true'] > span:last-child {
   color: var(--app-accent, #5f8275) !important;
 }
+
+/* Disposed Manage reserves its last row for Send, Restore and Delete.
+   Split two remaining actions evenly, or spread four across two rows. */
+[data-disposed-register] [data-fit-phone-menu] [data-manage-actions]:has(> :is(:nth-child(10), :nth-child(11)):last-child) {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  & > [data-manage-action] { grid-column: span 2 !important; }
+  &:has(> :nth-child(11):last-child) > :is(:nth-child(7), :nth-child(8)),
+  &:has(> :nth-child(10):last-child) > :nth-child(n+4):nth-child(-n+7) {
+    grid-column: span 3 !important;
+  }
+}
+
+/* Keep the floating orientation control off the bottom row of open dialogs. */
+body[data-website-phone]:has([data-phone-orientation="landscape"] [data-disposed-register] [role="dialog"][aria-modal="true"]) [data-phone-actions] {
+  display: none !important;
+}
+
+body[data-website-phone] [data-phone-orientation="portrait"] main[data-disposed-register] {
+  & [id^="asset-card-"] div:has(> button[data-tooltip="Manage asset"]) {
+    width: 46rem !important;
+    & > button {
+      min-height: 9rem !important;
+      font-size: 1.65rem !important;
+      white-space: normal !important;
+    }
+  }
+  & [data-fit-phone-menu] > div:has(> [data-modal-close]) {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    & > [data-modal-close] { zoom: 3.5; }
+  }
+  & [data-fit-phone-menu] [data-download-footer] button {
+    min-height: 10rem !important;
+    min-width: 26rem !important;
+    font-size: 2.25rem !important;
+  }
+}
+
+/* Reuse the register action layout at the phone canvas scale. */
+@layer registerActionLayout {
+  body[data-website-phone] [data-phone-orientation="portrait"] [data-disposed-register] [data-fit-phone-menu] :is([data-manage-action], [data-download-option]) {
+    --action-height: 13rem;
+    --icon-slot: 4rem;
+    & > span > strong { font-size: 2.25rem !important; line-height: 1.15 !important; }
+    & > span > small { white-space: normal !important; font-size: 1.75rem !important; line-height: 1.2 !important; }
+  }
+}

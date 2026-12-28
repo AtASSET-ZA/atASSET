@@ -4,6 +4,7 @@ import { getServerSession, isDealerAppSession } from '../../../lib/auth-session'
 import { dealerRoleCan } from '../../../lib/dealer-app-access';
 import { listPublishedMarketplaceAssetListings } from '../../../lib/marketplace-db';
 import {
+  checkShowroomLink,
   deleteMiddlemanShowroomAndAdverts,
   getOrCreateMiddlemanShowroom,
   updateMiddlemanShowroom,
@@ -42,10 +43,15 @@ export async function DELETE() {
   }
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const context = await getMiddlemanContext();
     if (!context) return NextResponse.json({ ok: false, error: 'You must be signed in.' }, { status: 401 });
+    const candidate = request.nextUrl.searchParams.get('checkSlug');
+    if (candidate != null) {
+      const result = await checkShowroomLink(context.profile, candidate.slice(0, 60));
+      return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const showroom = await getOrCreateMiddlemanShowroom(context.profile);
     const listings = await listPublishedMarketplaceAssetListings({
       viewerUserId: context.session.user.id,

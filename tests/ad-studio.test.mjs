@@ -1197,3 +1197,28 @@ test('saved logo background preference is persisted for new and existing templat
   assert.match(writes[1].sql, /id = \$18::uuid/);
   assert.equal((await api.listAdBrandKits('owner'))[0].logoBackground, false);
 });
+
+test('showroom link checks use saved address rules without creating or modifying a showroom', async () => {
+  const lookups = [];
+  const db = { query: async (sql, params) => {
+    if (!params) return { rows: [] };
+    assert.match(sql, /select 1 from middleman_showrooms where slug = \$1 and user_id <> \$2/);
+    lookups.push(params);
+    return { rows: params[0] === 'taken' ? [{}] : [] };
+  } };
+  const { checkShowroomLink } = await loadTypeScriptModule('lib/middleman-showroom-db.ts', {
+    './account-profile': { ensureAccountProfileColumns: async () => {} },
+    './ad-studio': {},
+    './ad-studio-db': {},
+    './db': { getDb: () => db },
+    './showroom-logo-validation': {},
+  });
+  const owner = { userId: 'owner-a', accountType: 'owner', accountStatus: 'active' };
+  await assert.rejects(checkShowroomLink({ ...owner, accountStatus: 'inactive' }, 'abc'), /SHOWROOM_FORBIDDEN/);
+  for (const input of ['', 'AB', 'Admin', 'showroom']) {
+    assert.equal((await checkShowroomLink(owner, input)).status, 'invalid');
+  }
+  assert.equal((await checkShowroomLink(owner, 'Taken')).status, 'taken');
+  assert.deepEqual(await checkShowroomLink(owner, 'Farm & Fleet'), { status: 'available', slug: 'farm-and-fleet' });
+  assert.deepEqual(lookups, [['taken', 'owner-a'], ['farm-and-fleet', 'owner-a']]);
+});

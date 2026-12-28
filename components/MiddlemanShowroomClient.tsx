@@ -73,6 +73,39 @@ function ShowroomDialog({ title, subtitle, children, onClose, wide = false, over
   </dialog>;
 }
 
+type LinkCheck = { input: string; blocked: boolean; hint: string };
+
+function useLinkCheck(input: string | null) {
+  const [check, setCheck] = useState<LinkCheck | null>(null);
+  useEffect(() => {
+    if (input === null) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/middleman-showroom?checkSlug=' + encodeURIComponent(input), {
+          signal: controller.signal, cache: 'no-store',
+        });
+        if (!response.ok) throw new Error();
+        const result = await response.json() as { status: string; slug?: string };
+        if (controller.signal.aborted) return;
+        if (result.status === 'available' && result.slug) {
+          setCheck({ input, blocked: false, hint: result.slug === input
+            ? 'Link available. Save changes before copying.'
+            : `Available. Your link will end in /${result.slug}.` });
+        } else if (result.status === 'taken' || result.status === 'invalid') {
+          setCheck({ input, blocked: true, hint: result.status === 'taken'
+            ? 'This link is already in use. Choose another.'
+            : 'Choose another address with at least 3 letters or numbers.' });
+        } else throw new Error();
+      } catch {
+        if (!controller.signal.aborted) setCheck({ input, blocked: false, hint: 'We’ll check availability when you save.' });
+      }
+    }, 400);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [input]);
+  return input !== null && check?.input === input ? check : null;
+}
+
 function publicHref(slug: string): string {
   return `/showroom/${encodeURIComponent(slug)}`;
 }
@@ -257,6 +290,11 @@ export function MiddlemanShowroomManager({
 
   const detailsChanged = bio !== showroom.bio || showroomLogoUrl !== showroom.showroomLogoUrl;
   const linkChanged = slug !== showroom.slug;
+  const editingLink = settingsSection === 'link';
+  const linkCheck = useLinkCheck(settingsOpen && editingLink && linkChanged ? slug : null);
+  const linkHint = linkChanged
+    ? linkCheck?.hint ?? 'Checking availability…'
+    : showroom.isPublic ? 'You can change the last part of your link.' : 'Make your showroom public to copy the link.';
   const visibilityChanged = isPublic !== showroom.isPublic;
   const sectionChanged = settingsSection === 'details' ? detailsChanged : settingsSection === 'link' ? linkChanged : settingsSection === 'visibility' && visibilityChanged;
 
@@ -541,7 +579,7 @@ export function MiddlemanShowroomManager({
         </section>
       </div>
 
-      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public link', template: 'Advert template', visibility: 'Visibility' })[settingsSection]} subtitle={settingsSection === 'overview' ? undefined : showroom.name} overview={settingsSection === 'overview'} wide={settingsSection === 'details' || settingsSection === 'template'} onClose={() => setSettingsOpen(false)}>
+      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', template: 'Advert template', visibility: 'Visibility' })[settingsSection]} subtitle={settingsSection === 'overview' || editingLink ? undefined : showroom.name} overview={settingsSection === 'overview'} wide={settingsSection === 'details' || settingsSection === 'template'} onClose={() => setSettingsOpen(false)}>
         <section data-editor={settingsSection} className={`${styles.settingsCard} ${styles.settingsManager} ${managementStyles.manager} ${managementStyles.ownerManager}`}>
           {settingsSection === 'overview' ? <>
             <div className={styles.showroomIdentity}>
@@ -576,10 +614,18 @@ export function MiddlemanShowroomManager({
               </button>
             </div>
           </> : <>
-            <div className={styles.settingsToolbar}>
+            {editingLink ? (
+              <div className={styles.linkIdentity}>
+                {showroom.showroomLogoUrl || showroom.inheritedLogoUrl
+                  ? <img src={showroom.showroomLogoUrl || showroom.inheritedLogoUrl} alt="" />
+                  : <ShowroomManageActionIcon name="marketplace" />}
+                <strong>{showroom.name}</strong>
+                <span data-active={showroom.isPublic}>{showroom.isPublic ? 'Public' : 'Private'}</span>
+              </div>
+            ) : <div className={styles.settingsToolbar}>
               <button type="button" disabled={saving || readingLogo} onClick={() => { setMessage(''); setSettingsSection('overview'); }}>Back</button>
               <span className={managementStyles.status} data-active={showroom.isPublic}>{showroom.isPublic ? 'Public' : 'Private'}</span>
-            </div>
+            </div>}
             <div className={`${styles.settingsEditor} ${settingsSection === 'details' ? styles.detailsEditor : ''}`}>
               {settingsSection === 'details' ? <>
           <div
@@ -680,36 +726,47 @@ export function MiddlemanShowroomManager({
             <small>{bio.length} of 500 characters</small>
           </label>
               </> : null}
-              {settingsSection === 'link' ? <>
-          <div className={styles.publicLinkField}>
-            <label htmlFor="showroom-public-link">Showroom address</label>
-            <div className={styles.slugField}>
-              <span className={styles.slugPrefix}>www.atasset.co.za/showroom/</span>
-              <input
-                id="showroom-public-link"
-                value={slug}
-                onChange={(event) => setSlug(event.target.value)}
-                maxLength={60}
-                spellCheck={false}
-                autoCapitalize="none"
-                aria-label="Public showroom address"
-              />
-              <button
-                className={styles.copyLinkButton}
-                type="button"
-                onClick={copyPublicLink}
-                disabled={!showroom.isPublic || linkChanged || saving}
-                title={linkChanged ? 'Save your changes before copying the public link.' : undefined}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="8" y="8" width="11" height="11" rx="2" />
-                  <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-                </svg>
-                Copy link
-              </button>
-            </div>
-          </div>
-              </> : null}
+              {editingLink ? (
+                <div className={styles.publicLinkField}>
+                  <label htmlFor="showroom-public-link">Showroom address</label>
+                  <div className={styles.linkRow}>
+                    <div className={styles.slugField}>
+                      <span className={styles.slugPrefix}>www.atasset.co.za/showroom/</span>
+                      <input
+                        id="showroom-public-link"
+                        value={slug}
+                        onChange={event => { setSlug(event.target.value); setMessage(''); }}
+                        disabled={saving}
+                        maxLength={60}
+                        spellCheck={false}
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        aria-describedby="showroom-link-hint"
+                        aria-invalid={linkCheck?.blocked}
+                      />
+                      <label className={styles.linkPencil} htmlFor="showroom-public-link" aria-hidden="true">
+                        <ShowroomManageActionIcon name="edit" />
+                      </label>
+                    </div>
+                    <button
+                      className={styles.copyLinkButton}
+                      type="button"
+                      onClick={copyPublicLink}
+                      disabled={!showroom.isPublic || linkChanged || saving}
+                      title={linkChanged ? 'Save your changes before copying the public link.' : undefined}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="8" y="8" width="11" height="11" rx="2" />
+                        <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                      </svg>
+                      Copy link
+                    </button>
+                  </div>
+                  <p id="showroom-link-hint" role="status" data-error={linkCheck?.blocked || Boolean(message && linkChanged)}>
+                    {message || linkHint}
+                  </p>
+                </div>
+              ) : null}
               {settingsSection === 'template' ? <>
           <p className={styles.editorHint}>The design used when you download your adverts.</p>
           <div className={styles.advertDesignField}>
@@ -742,11 +799,13 @@ export function MiddlemanShowroomManager({
               </> : null}
             </div>
             {settingsSection !== 'template' ? <footer className={`${styles.settingsActions} ${styles.editorActions}`}>
-              <span className={styles.saveHint}>{sectionChanged ? 'Unsaved changes' : 'No changes to save'}</span>
-              <button className={`${styles.primaryButton} ${managementStyles.primary}`} type="button" data-keyboard-action onClick={saveShowroom} disabled={saving || readingLogo || !sectionChanged}>{saving ? 'Saving...' : readingLogo ? 'Reading logo...' : 'Save changes'}</button>
+              {editingLink ? (
+                <button type="button" disabled={saving} onClick={() => { setMessage(''); setSettingsSection('overview'); }}>Back</button>
+              ) : <span className={styles.saveHint}>{sectionChanged ? 'Unsaved changes' : 'No changes to save'}</span>}
+              <button className={`${styles.primaryButton} ${managementStyles.primary}`} type="button" data-keyboard-action onClick={saveShowroom} disabled={saving || readingLogo || !sectionChanged || linkCheck?.blocked}>{saving ? 'Saving...' : readingLogo ? 'Reading logo...' : 'Save changes'}</button>
             </footer> : null}
           </>}
-          {message ? <p className={styles.feedback} role="status">{message}</p> : null}
+          {message && !editingLink ? <p className={styles.feedback} role="status">{message}</p> : null}
         </section>
       </ShowroomDialog> : null}
       {shareShowroomOpen ? <ShowroomDialog title="Share showroom" subtitle="One link to all your live adverts." onClose={() => setShareShowroomOpen(false)}>

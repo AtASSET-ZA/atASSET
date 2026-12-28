@@ -112,10 +112,95 @@
 .settingsCard textarea { min-height: 6.35rem; padding: .85rem .95rem; line-height: 1.55; resize: vertical; }
 .settingsCard input:focus, .settingsCard textarea:focus { border-color: var(--app-accent, var(--green)); box-shadow: 0 0 0 4px var(--app-shadow-colour, rgba(22,95,73,.1)); }
 .settingsCard label > small { justify-self: end; color: var(--app-muted, #7b8d87); font-size: .68rem; }
-.slugField { display: grid; grid-template-columns: auto minmax(4rem,1fr) auto; align-items: center; min-width: 0; overflow: hidden; border: 1px solid var(--app-line, #cddbd5); border-radius: 12px; color: var(--app-muted, #4f6960); background: var(--app-surface, #fbfdfc); font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif; font-size: .78rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; }
-.slugField:focus-within { border-color: var(--app-accent, var(--green)); box-shadow: 0 0 0 4px var(--app-shadow-colour, rgba(22,95,73,.1)); }
-.slugPrefix { padding-left: .95rem; color: inherit; font: inherit; white-space: nowrap; }
-.slugField input { --typing-input-fill: transparent; min-width: 0; width: 100%; min-height: 3.15rem; border: 0; border-radius: 0; padding: 0 .65rem 0 0; color: inherit; background: transparent; font: inherit; letter-spacing: inherit; box-shadow: none !important; }
+.nativeDialog:has(.linkIdentity) {
+  width: min(49rem, calc(100% - 2rem));
+  container-type: inline-size;
+}
+.nativeDialog .settingsManager[data-editor='link'] {
+  --link-white: #fff;
+  --typing-field-surface: var(--link-white);
+  --typing-field-focus: var(--link-white);
+  background: var(--link-white);
+}
+:global(html[data-app-theme='dark']) .nativeDialog .settingsManager[data-editor='link'] {
+  --link-white: var(--app-surface, #252b30);
+}
+.linkIdentity {
+  display: flex;
+  gap: .85rem;
+  align-items: center;
+  padding: .85rem 1rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid var(--app-line, #cddbd5);
+  border-radius: 1rem;
+}
+.linkIdentity > :is(img,svg) { width: 2.75rem; height: 2.75rem; object-fit: contain; flex: none; }
+.linkIdentity strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 1.2rem; }
+.linkIdentity span { font-weight: 750; }
+.linkIdentity span[data-active='true'] { color: var(--app-accent, #165f49); }
+.linkIdentity span::before {
+  content: '';
+  display: inline-block;
+  width: .58rem;
+  height: .58rem;
+  margin-right: .5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.settingsEditor .publicLinkField { min-width: 0; margin: 0; grid-template-columns: minmax(0,1fr); }
+.settingsEditor .publicLinkField > label { font-size: 1rem; }
+.linkRow { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .8rem; }
+.slugField {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--app-line, #cddbd5);
+  border-radius: .85rem;
+  background: var(--link-white);
+  font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+  font-size: .95rem;
+  font-weight: 600;
+}
+.slugField:focus-within { outline: 2px solid var(--app-accent, #165f49); outline-offset: 2px; }
+.slugPrefix { padding: .45rem .8rem; font: inherit; border-right: 1px solid var(--app-line, #cddbd5); }
+.linkRow .slugField input {
+  --typing-input-fill: var(--link-white);
+  background: var(--link-white);
+  color: inherit;
+  min-width: 0;
+  width: 100%;
+  min-height: 3.35rem;
+  padding: 0 .75rem;
+  font: inherit;
+  font-weight: 800;
+  border: 0;
+  box-shadow: none !important;
+}
+.linkPencil { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; cursor: text; }
+.linkPencil svg { width: 1.2rem; height: 1.2rem; color: var(--app-accent, #165f49); }
+.settingsManager .linkRow .copyLinkButton { background: var(--link-white); font-size: .95rem; min-height: 3rem; }
+.publicLinkField p { margin: .25rem 0 0; line-height: 1.45; font-size: .9rem; overflow-wrap: anywhere; }
+.publicLinkField p[data-error='true'] { color: var(--app-danger, #962424); }
+.settingsManager[data-editor='link'] .editorActions { display: grid; grid-template-columns: 1fr 2fr; }
+.settingsManager[data-editor='link'] .editorActions button { width: 100%; font-weight: 750; padding-inline: .5rem; }
+.settingsManager[data-editor='link'] .editorActions button:first-child { background: var(--link-white); }
+.settingsManager[data-editor='link'] .primaryButton:disabled {
+  background: var(--link-white);
+  color: var(--app-muted, #526960);
+  border: 1px solid var(--app-line, #cddbd5);
+  opacity: 1;
+  box-shadow: none;
+}
+@container (max-width: 42rem) {
+  .linkRow { grid-template-columns: minmax(0,1fr); }
+}
+@container (max-width: 32rem) {
+  .linkRow .slugField { grid-template-columns: minmax(0,1fr) auto; }
+  .slugPrefix { grid-column: 1/-1; border: 0; border-bottom: 1px solid var(--app-line, #cddbd5); overflow-wrap: anywhere; }
+  .linkIdentity { flex-wrap: wrap; padding: .7rem; gap: .55rem; }
+  .linkIdentity strong { flex-basis: 8rem; font-size: 1rem; }
+}
 .copyLinkButton { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.55rem; margin-right: .32rem; border: 1px solid var(--app-line, #cadbd4); border-radius: 9px; padding: 0 .72rem; color: var(--app-text, var(--green)); background: var(--app-surface, #fff); font-size: .68rem; font-weight: 800; white-space: nowrap; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
 .copyLinkButton:hover:not(:disabled) { border-color: var(--app-line, #a9c7bb); background: var(--app-surface-soft, #f1f8f5); }
 .copyLinkButton:disabled { color: var(--app-muted, #86958f); background: var(--app-surface-soft, #f5f7f6); cursor: not-allowed; }
@@ -255,9 +340,6 @@
   :global(:where(html:not(:has([data-website-canvas])))) .sectionHeading p { display: none; }
   :global(:where(html:not(:has([data-website-canvas])))) .advertDesignField { align-items: stretch; flex-direction: column; }
   :global(:where(html:not(:has([data-website-canvas])))) .advertDesignButton { width: 100%; }
-  :global(:where(html:not(:has([data-website-canvas])))) .slugField { grid-template-columns: minmax(0,1fr) auto; }
-  :global(:where(html:not(:has([data-website-canvas])))) .slugPrefix { grid-column: 1/-1; padding: .72rem .85rem 0; }
-  :global(:where(html:not(:has([data-website-canvas])))) .slugField input { padding: 0 .85rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .dangerZone { align-items: stretch; flex-direction: column; }
   :global(:where(html:not(:has([data-website-canvas])))) .dangerZone button { width: 100%; }
   :global(:where(html:not(:has([data-website-canvas])))) .publicHero { padding: .65rem; }
@@ -328,9 +410,6 @@
 .listingActions button { min-height: 2.85rem; font-size: .82rem; background: var(--app-surface-soft, #edf6f2); }
 .showroomLogoCopy span, .advertDesignField span { font-size: .8rem; }
 .publicLinkField > label, .settingsCard > label > span:first-child { font-size: .85rem; }
-.slugField { grid-template-columns: minmax(0,1fr) auto; }
-.slugPrefix { grid-column: 1 / -1; padding: .7rem .95rem 0; font-size: .75rem; }
-.slugField input { padding-left: .95rem; font-size: .88rem; }
 .copyLinkButton, .showroomLogoButton { font-size: .78rem; }
 
 .createAdvertActions { padding-top: 1.25rem; }
@@ -339,7 +418,6 @@
 .settingsCard .showroomLogoField,
 .settingsCard .advertDesignField,
 .settingsCard .switchRow,
-.settingsCard .slugField,
 .settingsCard .statusText { background: #f7f8f9; }
 .settingsCard :is(.showroomLogoCopy strong, .advertDesignField strong, .publicLinkField > label, .switchRow strong) { font-size: .9rem; font-weight: 800; }
 .settingsCard > label > span:first-child { font-size: .9rem; }
@@ -351,7 +429,7 @@
 .settingsCard .showroomLogoCopy span { max-width: none; }
 .settingsCard .showroomLogoCopy > small, .settingsCard label > small { font-size: .75rem; }
 :global(html[data-app-theme='dark']) .settingsCard { --typing-field-surface: #252b30; --typing-field-focus: #30383e; }
-:global(html[data-app-theme='dark']) .settingsCard :is(.showroomLogoField, .advertDesignField, .switchRow, .slugField, .statusText) { background: #252b30; }
+:global(html[data-app-theme='dark']) .settingsCard :is(.showroomLogoField, .advertDesignField, .switchRow, .statusText) { background: #252b30; }
 
 /* A quieter card hierarchy keeps long advert names and actions easy to scan. */
 .settingsCard, .stockCard { min-width: 0; }
@@ -489,8 +567,6 @@
 .nativeDialog .showroomLogoButton { min-height: 2.5rem; padding: .55rem .85rem; }
 .nativeDialog .settingsCard .advertDesignField { margin: 0; padding: .8rem; gap: .65rem; }
 .nativeDialog .settingsCard .publicLinkField { gap: .45rem; }
-.nativeDialog .slugPrefix { padding: .55rem .85rem .15rem; }
-.nativeDialog .slugField input { min-height: 2.75rem; }
 .nativeDialog .settingsCard .introductionField { display: grid; gap: .45rem; margin: 0; min-width: 0; }
 .introductionField > span { font-size: .9rem; font-weight: 800; }
 .nativeDialog .settingsCard textarea { min-height: 5rem; height: 5rem; padding: .6rem .85rem; }
@@ -512,9 +588,6 @@
 .inventoryTools > label { font-size: 1rem; }
 .inventoryTools .inventorySort > span { font-size: 1rem; }
 .inventoryTools input { font-size: 1rem; font-weight: 500; border-radius: 1.08rem; }
-.nativeDialog .slugField { overflow: visible; padding: .45rem; gap: .25rem .5rem; }
-.nativeDialog .slugPrefix { padding: .15rem .4rem; }
-.nativeDialog .slugField input { padding-inline: .4rem; border-radius: .5rem; }
 .nativeDialog .copyLinkButton { margin: 0; min-height: 2.5rem; }
 .nativeDialog .settingsCard > .switchRow { grid-column: 1 / -1; }
 .nativeDialog .settingsFooter { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; padding-top: 1rem; border-top: 1px solid var(--app-line, #d6e4de); }

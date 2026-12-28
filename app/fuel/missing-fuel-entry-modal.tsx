@@ -57,6 +57,7 @@ export type MissingFuelAsset = {
   canReceiveFuel: boolean;
   isActive?: boolean;
   disposed?: boolean;
+  disposalDay?: string;
   usageMetric: 'hours' | 'km' | 'both' | 'percentage' | 'none';
   lifeWorkedPercent: number | null;
   workUseExcluded: boolean;
@@ -432,7 +433,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
   const [step, setStep] = useState<MissingEntryStep>(initialAsset ? 'details' : 'asset');
   const [assetId, setAssetId] = useState(initialAsset?.id || '');
   const [search, setSearch] = useState('');
-  const [draft, setDraft] = useState<MissingEntryDraft>(() => edit && initialAsset ? draftFromIssue(edit, initialAsset) : initialAsset ? { ...emptyDraft(), usageMetric: defaultMetric(initialAsset) } : emptyDraft());
+  const [draft, setDraft] = useState<MissingEntryDraft>(() => edit && initialAsset ? draftFromIssue(edit, initialAsset) : initialAsset ? { ...emptyDraft(), ...(initialAsset.disposalDay ? {issueDate: ''} : {}), usageMetric: defaultMetric(initialAsset) } : emptyDraft());
   const now = useJohannesburgClock();
   const [treatment, setTreatment] = useState<TankBalanceTreatment>(edit ? edit.tankBalanceTreatment || 'not_yet_reflected' : '');
   const [isSaving, setIsSaving] = useState(false);
@@ -548,6 +549,8 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
     window.requestAnimationFrame(() => usageButtonRef.current?.focus());
   }
 
+  const disposalDay = selectedAsset?.id === historicalAssetId ? selectedAsset?.disposalDay : undefined;
+  const latestIssueDay = disposalDay && disposalDay < now.date ? disposalDay : now.date;
   const stepIndex = issueSteps.indexOf(step);
   const rate = purchases && step === 'review'
     ? tankIssueRate(purchases, storage.id, draft.issueDate, '')
@@ -557,7 +560,8 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
   function validateStep(page: MissingEntryStep): FuelErrors {
     const errors: FuelErrors = {};
     if (page === 'details') {
-      if (!draft.issueDate || draft.issueDate > now.date) errors.issueDate = 'Choose today or an earlier date.';
+      if (!draft.issueDate || draft.issueDate > latestIssueDay) errors.issueDate = disposalDay
+        ? 'Choose a date on or before ' + formatFuelSlipDate(latestIssueDay) + '.' : 'Choose today or an earlier date.';
       if (litres === null || litres <= 0) errors.litres = 'Enter more than 0 litres.';
     }
     if (page === 'levels') return levelErrors(draft);
@@ -736,7 +740,8 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
             <div className={`${styles.formGrid} ${styles.fuelUsageGrid} ${styles.issueDetails}`}>
               <label>
                 <span className={styles.fuelEntryLabel}>Date issued</span>
-                <DateInput {...guide.field('issueDate')} aria-label="Date issued" value={draft.issueDate} max={now.date}
+                {disposalDay && <small>On or before {formatFuelSlipDate(disposalDay)} (disposal date)</small>}
+                <DateInput {...guide.field('issueDate')} aria-label="Date issued" value={draft.issueDate} max={latestIssueDay}
                   onValueChange={issueDate => { guide.clearRejection('issueDate', 'usageReading'); setDraft({ ...draft, issueDate }); }} />
                 {guide.hint('issueDate')}
               </label>

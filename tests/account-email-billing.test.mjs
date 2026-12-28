@@ -33,3 +33,40 @@ test('email changes require the exact phrase before reaching the authentication 
  assert.match(auth,/updateEmailWithoutVerification:\s*false/);
  assert.match(auth,/sendChangeEmailConfirmation/);
 });
+
+test('business details and invoice destination commit together or roll back together', async () => {
+  const calls = [];
+  let fail = false;
+  const client = {
+    async query(sql, values) {
+      if (sql.startsWith('insert into aim4price_billing_preferences')) {
+        calls.push(values);
+        if (fail) throw new Error('Billing failed');
+      } else calls.push(sql);
+    },
+    release() { calls.push('release'); },
+  };
+  const billing = load('lib/billing-preferences.ts', {
+    './db': { getDb: () => ({ query: async () => {}, connect: async () => client }) },
+  });
+  const save = async db => {
+    assert.equal(db, client);
+    await db.query('profile');
+    return 'saved';
+  };
+  assert.equal(await billing.saveProfileWithBilling('user', true, save), 'saved');
+  assert.deepEqual(calls, ['BEGIN', 'profile', ['user', true], 'COMMIT', 'release']);
+  calls.length = 0;
+  fail = true;
+  await assert.rejects(billing.saveProfileWithBilling('user', false, save), /Billing failed/);
+  assert.deepEqual(calls, ['BEGIN', 'profile', ['user', false], 'ROLLBACK', 'release']);
+});
+
+test('business billing requires a destination while sign-in billing accepts an empty business email', () => {
+  const { validBillingChoice } = load('lib/billing-preferences.ts', { './db': {} });
+  assert.equal(validBillingChoice(true, 'billing@example.test'), true);
+  assert.equal(validBillingChoice(true, '  '), false);
+  assert.equal(validBillingChoice(true, 'invalid'), false);
+  assert.equal(validBillingChoice('false', 'billing@example.test'), false);
+  assert.equal(validBillingChoice(false, ''), true);
+});

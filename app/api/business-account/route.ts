@@ -13,7 +13,15 @@ export async function PATCH(request: NextRequest) {
         const body = await businessBody(request, 3_100_000);
         if (body.shareArchivedAdverts !== undefined && isAdminSupportSession(session))
             return businessJson({ error: 'Only the advertiser can change archive sharing.' }, 403);
-        await saveBusinessDetails(session.user.id, body);
+        const { useBusinessEmail } = body;
+        if (useBusinessEmail !== undefined) {
+            if (isAdminSupportSession(session))
+                return businessJson({ error: 'Only the account holder can change billing.' }, 403);
+            const { validBillingChoice } = await import('../../../lib/billing-preferences');
+            if (body.editProfile !== true || !validBillingChoice(useBusinessEmail, body.marketplaceEmail))
+                return businessJson({ error: 'Choose a valid billing email.' }, 400);
+        }
+        await saveBusinessDetails(session.user.id, body, useBusinessEmail);
         return businessJson({ ok: true, profile: await getAccountProfile(session.user) });
     }
     catch (e) {

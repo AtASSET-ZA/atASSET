@@ -4,6 +4,10 @@ import { REPORT_THEME_CSS, REPORT_TOOLBAR_CSS } from './report-theme';
 import type { XlsxSheet } from './simple-xlsx';
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const money = (value: number) => `R ${value.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Fuel slips must pass both the category and source conditions in invoiceMatch.
+function includesFuelSlips(budget: TrackedBudget) {
+  return budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel'));
+}
 function includeForecast(budget: TrackedBudget, override?: boolean) {
   return budget.expected !== undefined && (override ?? budget.includeRecurringCosts ?? true);
 }
@@ -27,7 +31,7 @@ function budgetSection(b: TrackedBudget, recurringOverride?: boolean) {
     <dl><div><dt>Recorded spending</dt><dd>${money(b.spent)}</dd></div><div><dt>Budget</dt><dd>${money(b.amount)}</dd></div>
     <div><dt>${position.available < 0 ? position.label : position.incomplete ? 'Before unallocated costs' : 'Available to spend'}</dt><dd>${money(Math.abs(position.available))}</dd></div></dl>
     <div class="track"><div class="fill ${escape(position.status)}" style="width:${Math.max(0, Math.min(100, b.percentUsed))}%"></div></div>
-    <p>${escape(budgetUsageLabel(b.percentUsed))} · Alert at ${b.warningPercent}% · Fuel ${b.includeFuelSlipCosts ? 'included' : 'excluded'}</p>
+    <p>${escape(budgetUsageLabel(b.percentUsed))} · Alert at ${b.warningPercent}% · Fuel slips ${includesFuelSlips(b) ? 'included' : 'excluded'}</p>
     ${members.length ? `<section><h3>Group assets</h3><table class="assetReportTable"><thead><tr><th>Asset</th><th>Recorded spending</th></tr></thead><tbody>
       ${members.map(member => `<tr><td>${escape(member.title)}</td><td>${money(member.spent)}</td></tr>`).join('')}
       </tbody></table></section>` : ''}
@@ -78,8 +82,8 @@ export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string,
     [{ value: 'Budget Tracking Report', style: 'title' }],
     [{ value: `Generated ${generated} · ${filterLabel}`, style: 'subtitle' }],
     [{ value: 'Budgets may overlap. Do not add their totals together.', style: 'note' }],
-    ['Asset scope','Period','Budget period','Budget','Recorded spending','Before reserves','Over budget','Used','Alert at','Fuel included','Status','Categories','VAT basis',...(withForecast ? ['Expected recurring costs','Available after recurring costs'] : [])].map(value => ({ value, style: 'tableHeader' })),
-    ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },{ value: b.warningPercent / 100, style: 'percent' as const },b.includeFuelSlipCosts,budgetStatusLabel(b, recurringOverride),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',
+    ['Asset scope','Period','Budget period','Budget','Recorded spending','Before reserves','Over budget','Used','Alert at','Fuel slips included','Status','Categories','VAT basis',...(withForecast ? ['Expected recurring costs','Available after recurring costs'] : [])].map(value => ({ value, style: 'tableHeader' })),
+    ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },{ value: b.warningPercent / 100, style: 'percent' as const },includesFuelSlips(b),budgetStatusLabel(b, recurringOverride),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',
       ...(withForecast ? includeForecast(b, recurringOverride) ? [b.expected ?? 0, availableBudget(b, true)].map(value => ({value,style:'currency' as const})) : [null,null] : [])]),
   ] }];
   const memberRows = budgets.flatMap(budget => (budget.members ?? []).map(member => [

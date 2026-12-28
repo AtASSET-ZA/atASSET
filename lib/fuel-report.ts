@@ -107,8 +107,9 @@ function safeReportText(value: unknown): string {
   return maskReportCardLikeText(normalizeSpaces(value));
 }
 
-function formatDate(value = new Date()): string {
+function formatDate(value: Date): string {
   return new Intl.DateTimeFormat('en-ZA', {
+    timeZone: 'Africa/Johannesburg',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -240,6 +241,14 @@ function eventActivityLabel(event: FuelLedgerEvent): string {
   if (event.eventType === 'asset_issue') return 'Asset filled';
   if (event.eventType === 'dip') return 'Tank dip / stock count';
   return 'Manual correction';
+}
+
+// Reconciliations store an absolute volume. Use the same signed change as tank history.
+function eventRecordedLitres(event: FuelLedgerEvent): number {
+  if (event.eventType === 'adjustment' && event.storageLevelBefore != null && event.storageLevelAfter != null) {
+    return roundLitres(event.storageLevelAfter - event.storageLevelBefore);
+  }
+  return roundLitres(event.litres);
 }
 
 function eventDirectionLabel(event: FuelLedgerEvent): string {
@@ -572,7 +581,7 @@ function renderFuelEventTable(events: FuelReportEvent[], baseUrl?: string): stri
           <td>${escapeHtml(eventIssuedDateTime(event))}</td>
           <td>${activity}</td>
           <td>${escapeHtml(eventTargetLabel(event))}</td>
-          <td><strong>${escapeHtml(formatLitres(event.litres))}</strong></td>
+          <td><strong>${escapeHtml(formatLitres(eventRecordedLitres(event)))}</strong></td>
           <td>${escapeHtml(eventUsageLabel(event))}</td>
           <td>${escapeHtml(eventStorageBalanceLabel(event))}</td>
           <td>${escapeHtml(eventFuelGaugeLabel(event))}</td>
@@ -1842,7 +1851,7 @@ export function buildFuelWorkbook(options: FuelReportOptions): XlsxSheet[] {
         styled(directionLabel, directionLabel === 'Out' ? 'statusWarn' : directionLabel === 'In' ? 'statusGood' : 'statusInfo'),
         styled(event.storageName || '', 'text'),
         styled(eventTargetLabel(event), 'text'),
-        styled(roundLitres(event.litres), 'decimal'),
+        styled(eventRecordedLitres(event), 'decimal'),
         {
           value: calculateAssetDieselBeforeFill(event),
           formula: assetDieselBeforeFillFormula(rowNumber),

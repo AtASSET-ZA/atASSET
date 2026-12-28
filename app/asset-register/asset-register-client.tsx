@@ -12475,6 +12475,7 @@ export default function AssetRegisterClient({
   }
 
   function closeDisposalDraft() {
+    setDisposalWizardStep(1);
     setDeleteConfirmation('');
     setDisposalCandidateAsset(null);
     setDisposalUploadFiles(null);

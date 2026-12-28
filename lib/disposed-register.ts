@@ -16,10 +16,10 @@ const summaryColumns = `e.id AS "eventId", e.disposal_group_name AS "groupName",
 
 const heldDisposalsFrom = `FROM asset_register_items a
   JOIN asset_lifecycle_events e ON e.asset_register_item_id=a.id AND e.owner_user_id=a.user_id
-  WHERE a.user_id=$1 AND a.lifecycle_state IN ('disposed','transfer_pending') AND e.event_type='disposed' AND e.transfer_status IS DISTINCT FROM 'claimed'`;
+  WHERE a.user_id=$1 AND a.lifecycle_state IN ('disposed','transfer_pending') AND e.event_type='disposed' AND (e.transfer_status IS DISTINCT FROM 'claimed' OR e.asset_snapshot_json->>'sellerCopy'='true')`;
 
 const claimedDisposalsFrom = `FROM asset_lifecycle_events e
-  WHERE e.owner_user_id=$1 AND e.event_type='disposed' AND e.transfer_status='claimed'`;
+  WHERE e.owner_user_id=$1 AND e.event_type='disposed' AND e.transfer_status='claimed' AND e.asset_snapshot_json->>'sellerCopy' IS DISTINCT FROM 'true'`;
 
 // Older registers follow the existing primary business / secondary client convention.
 export async function disposedRegisterOptions(owner: string) {

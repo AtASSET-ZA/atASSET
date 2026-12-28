@@ -1,6 +1,6 @@
 import {Workbook} from 'exceljs';
 import {costCategories} from './cost-categories';
-import {disposalPerformance, disposalMethod, disposalMetrics, lifetimeTotals, type DisposalRow, type LifetimeData} from './disposal-report';
+import {disposalMethod, disposalMetrics, lifetimeTotals, type DisposalRow, type LifetimeData} from './disposal-report';
 
 export function disposalTable(rows: DisposalRow[], lifetime?:LifetimeData[]) {
   const data = new Map(lifetime?.map(d=>[d.eventId,d]));
@@ -8,7 +8,7 @@ export function disposalTable(rows: DisposalRow[], lifetime?:LifetimeData[]) {
     'Included in proceeds total','Transfer status','Disposal documents','Reference','Group'];
   if (lifetime) labels.push('Acquisition date','Purchase (R)','Ledger (R)','Net cost (R)','Usage','Unit','Cost per unit (R)',
     'Opening meter','Closing meter','Review',...costCategories.map(c=>c.label+' (R)'),
-    'Last atASSET value (R excl. VAT)', 'Sale price difference (R excl. VAT)', 'Sale price difference (%)', 'Asset documents at disposal');
+    'Last atASSET value (R excl. VAT)', 'Asset documents at disposal');
   const records: (string|number|null)[][] = [];
   for (const row of rows) {
     const cells: (string|number|null)[] = [row.title,row.serial,row.assetType,disposalMethod(row),row.day,
@@ -17,13 +17,12 @@ export function disposalTable(rows: DisposalRow[], lifetime?:LifetimeData[]) {
       const d=data.get(row.eventId);
       if (!d) throw Error('A disposal has changed. Refresh the register and try again.');
       const t=lifetimeTotals(row,d);
-      const comparison = row.counted ? disposalPerformance(row, d) : null;
       const issues = [d.purchase==null && 'Purchase missing',row.amount==null && 'Proceeds missing',
         d.undated>0 && 'Undated costs excluded',!Object.keys(d.costs).length && 'No ledger entries',
         !t.usage && 'No comparable readings'].filter(Boolean);
       cells.push(d.acquired,d.purchase,t.ledger,t.net,t.usage,d.unit,t.rate,d.opening,d.closing,issues.join(' • '),
         ...costCategories.map(c=>d.costs[c.value] ?? null),
-        comparison?.value ?? null, comparison?.difference ?? null, comparison?.percent ?? null,d.facts?.documents ?? null);
+        d.facts?.idealValueExVat ?? null,d.facts?.documents ?? null);
     }
     records.push(cells);
   }
@@ -51,7 +50,6 @@ export function disposalWorkbook(rows: DisposalRow[], lifetime?:LifetimeData[]) 
     ['Scope','All matching records across pages, including seller receipts.']]);
   if(lifetime) info.addRows([
     ['Basis','Rand excluding VAT. Purchase plus recorded Cost Ledger expenses less proceeds.'],
-    ['Disposal performance','For sales, proceeds minus the saved atASSET valuation, as rand and a percentage of that valuation. Blank when no comparison is available.'],
     ['Period','Dated ledger entries from acquisition through disposal. Without an acquisition date, all earlier entries are shown.'],
     ['Completeness','Check for missing costs. A blank net cost means purchase, proceeds or invoice dates are missing.'],
     ['Usage','Closing minus opening meter where both saved readings use the same unit. Estimates are excluded.'],

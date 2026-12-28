@@ -15,6 +15,7 @@ import register from './page.module.css';
 export type DisposalAction = 'edit'|'restore'|'delete'|'share';
 export function DisposalTiles({onSelect,onSend,disposal,blocked}:{blocked:boolean;disposal?:DisposalSummary|null;onSend:()=>void;onSelect:(action:'edit'|'restore'|'delete')=>void}) {
   const status = disposal && transferLabel(disposal);
+  const claimed = disposal?.transferStatus==='claimed';
   const eligible = disposal && ['sold','traded_in'].includes(disposal.reason) && disposal.transferStatus!=='claimed';
   const actionClass = register.optionActionButton+' '+register.ownerCommandAction;
   return <>
@@ -27,14 +28,14 @@ export function DisposalTiles({onSelect,onSend,disposal,blocked}:{blocked:boolea
         <path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
       </svg>
       <span><strong>{status==='Code expired' ? 'Send again' : disposal?.pendingTransfer ? 'Manage transfer' : 'Send asset'}</strong>
-      <small>{blocked ? 'Sign in directly to send.' : !eligible ? 'Sales and trade-ins only.' : status || (disposal?.reason==='traded_in' ? 'Send to a dealer or supplier.' : 'Send to the buyer.')}</small></span>
+      <small>{claimed ? 'Transfer completed.' : blocked ? 'Sign in directly to send.' : !eligible ? 'Sales and trade-ins only.' : status || (disposal?.reason==='traded_in' ? 'Send to a dealer or supplier.' : 'Send to the buyer.')}</small></span>
     </RegisterActionButton>
-    <RegisterActionButton type="button" data-manage-action="restore" className={actionClass} onClick={()=>onSelect('restore')}>
-      <AssetActionIcon action="history" className={register.buttonIcon}/><span><strong>Restore asset</strong><small>Restore to register.</small></span>
+    <RegisterActionButton type="button" data-manage-action="restore" disabled={claimed} className={actionClass} onClick={()=>onSelect('restore')}>
+      <AssetActionIcon action="history" className={register.buttonIcon}/><span><strong>Restore asset</strong><small>{claimed?'Already transferred.':'Restore to register.'}</small></span>
     </RegisterActionButton>
     <RegisterActionButton type="button" data-manage-action="delete" className={[register.optionActionButton,register.ownerCommandAction,register.ownerCommandDangerAction,register.optionDangerButton].join(' ')} onClick={()=>onSelect('delete')}>
       <svg className={register.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
-      <span><strong>Permanently delete asset</strong><small>Delete this asset permanently.</small></span>
+      <span><strong>Permanently delete asset</strong><small>{claimed?'Delete your copy only.':'Delete this asset permanently.'}</small></span>
     </RegisterActionButton></>;
 }
 
@@ -211,6 +212,7 @@ function PermanentDeleteDialog({title,disposal,onClose,onSaved}:{
     busy={deleting} ready={!!preview} onClose={onClose} onConfirm={remove}>
     {preview ? <p className={styles.notice}>
       <strong>Fuel records, costs and budgets will be kept.</strong>
+      {disposal.transferStatus==='claimed' && <>Only your historical copy will be deleted. The buyer’s asset is unaffected. </>}
       Other asset records and files will be permanently deleted. Files saved separately in Documents will be kept.
     </p> : message ? <div className={styles.previewStatus}>
       <span role="alert">{message}</span>

@@ -113,12 +113,12 @@ test('claim completion opens the exact asset in the desktop Asset Register', () 
 
 test('portable asset history moves while seller-private financial data is reset', () => {
   assert.match(transferSource, /asset_maintenance_records/);
-  assert.match(transferSource, /asset_depreciation_snapshots/);
+  assert.doesNotMatch(transferSource, /update public\.asset_depreciation_snapshots set user_id/i);
   assert.doesNotMatch(transferSource, /update public\.asset_lifecycle_events\s+set owner_user_id/i);
   assert.match(transferSource, /asset_register_uploads/);
   assert.match(transferSource, /asset_register_bucket_uploads/);
-  assert.match(transferSource, /is_financed = false/);
-  assert.match(transferSource, /is_insured = false/);
+  assert.match(transferSource, /is_financed:false/);
+  assert.match(transferSource, /is_insured:false/);
   assert.match(transferSource, /portableDocuments/);
   assert.doesNotMatch(transferSource, /update public\.asset_invoices set user_id/);
   assert.match(transferPage, /Stays private[\s\S]*sender’s invoices, finance, insurance, other documents and account access/i);
@@ -127,7 +127,7 @@ test('portable asset history moves while seller-private financial data is reset'
 test('ownership updates use canonical specs JSON instead of a missing insurance column', () => {
   assert.match(transferSource, /SELLER_PRIVATE_ASSET_SPEC_KEYS/);
   assert.match(transferSource, /function portableAssetSpecs/);
-  assert.match(transferSource, /documents = \$5::jsonb, specs_json = \$6::jsonb/);
+  assert.match(transferSource, /documents:warranties,specs_json:portableAssetSpecs/);
   assert.match(transferSource, /portableAssetSpecs\(asset\.specs_json\)/);
   assert.doesNotMatch(transferSource, /insured_value_ex_vat\s*=\s*null/);
 });
@@ -140,10 +140,9 @@ test('claim detaches seller-private capture links before changing asset ownershi
   const claimEnd = transferSource.indexOf('export async function regenerateAssetTransferCode');
   const claimSource = transferSource.slice(claimStart, claimEnd);
   const cleanupIndex = claimSource.indexOf('await clearSellerOnlyRelationships');
-  const ownershipUpdateIndex = claimSource.indexOf('update public.asset_register_items');
-  assert.ok(cleanupIndex >= 0, 'claim must clear seller-only relationships');
-  assert.ok(ownershipUpdateIndex > cleanupIndex, 'seller-only links must be cleared before changing asset ownership');
-  assert.match(claimSource, /set original_owner_user_id = owner_user_id/);
+  assert.ok(cleanupIndex >= 0);
+  assert.match(claimSource,/const buyerAssetId = await transferPortableHistory/);
+  assert.doesNotMatch(claimSource,/update public\.asset_register_items\s+set user_id/i);
 });
 
 test('claim retries transient database contention and returns an actionable busy response', () => {

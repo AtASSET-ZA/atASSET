@@ -284,7 +284,7 @@ test('Manage uses concise update copy and a dedicated recalculate icon', () => {
   assert.match(client, /function RecalculateIcon[\s\S]*?<path d="M3 3v5h5" \/>/);
 });
 
-test('Manage routes every asset to the focused map for location setup', () => {
+test('Manage opens location history for disposals and the focused map for active assets', () => {
   const coordinateGuard = client.slice(
     client.indexOf('function hasAssetGpsCoordinates'),
     client.indexOf('function formatAssetSettingsLastScanned'),
@@ -306,7 +306,8 @@ test('Manage routes every asset to the focused map for location setup', () => {
   assert.match(ownerManage, /window\.location\.assign\(desktopUrl\(buildFocusedAssetMapHref\(activeAsset\),\s*desktopAccess\?\.membership\)\)/);
   assert.doesNotMatch(ownerManage, /rememberAssetModalReturn\(asset, 'manage', 'manage-map-location'/);
   assert.doesNotMatch(ownerManage, /openAssetSettingsModalForAsset\(asset, 'location'\)/);
-  assert.match(ownerManage, /Map, storage &amp; tracking/);
+  assert.match(ownerManage, /Map, storage & tracking/);
+  assert.match(ownerManage,/disposedMode \? setPastLocations\(activeAsset\)/);
   const returnActions = settingsCloseFlow.match(/\[([^\]]+)\]\.includes\(assetModalReturnRef/)?.[1];
   assert.ok(returnActions, 'settings close flow must check the recorded return action');
   for (const action of ['status-mapped', 'manage-map-location', 'detail-usage']) {

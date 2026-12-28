@@ -37,7 +37,7 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
       try {
         await client.query('BEGIN');
         // A claimed record belongs to the seller as a historical receipt. Never lock or edit the buyer's asset.
-        const receipt = await client.query("SELECT *,xmin::text AS version,asset_register_item_id AS asset_id FROM asset_lifecycle_events WHERE id=$1 AND owner_user_id=$2 AND event_type='disposed' AND transfer_status='claimed' FOR UPDATE",[params.eventId,owner]);
+        const receipt = await client.query("SELECT *,xmin::text AS version,asset_register_item_id AS asset_id FROM asset_lifecycle_events WHERE id=$1 AND owner_user_id=$2 AND event_type='disposed' AND transfer_status='claimed' AND asset_snapshot_json->>'sellerCopy' IS DISTINCT FROM 'true' FOR UPDATE",[params.eventId,owner]);
         const result = receipt.rows.length ? receipt : await client.query(`SELECT e.*, e.xmin::text AS version, a.id AS asset_id FROM asset_lifecycle_events e
           JOIN asset_register_items a ON a.id=e.asset_register_item_id AND a.user_id=e.owner_user_id
           WHERE e.id=$1 AND e.owner_user_id=$2 AND e.event_type='disposed' AND a.lifecycle_state IN ('disposed','transfer_pending')
@@ -47,7 +47,7 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
         if (!event) throw new ValidationError('This asset is no longer in your disposed register.');
         let token: string | undefined;
         if (body.action==='delete-preview' || body.action==='delete') {
-          if (event.transfer_status==='claimed') throw new ValidationError('This asset belongs to another account.');
+          if (receipt.rows.length) throw new ValidationError('Open your historical copy before deleting it.');
           if (body.version !== event.version) throw new ValidationError('This disposal changed. Reopen Manage to review it.');
           const deleting = body.action==='delete';
           if (deleting && body.typedConfirmation !== 'DELETE') throw new ValidationError('Type DELETE to confirm deletion.');
@@ -58,6 +58,10 @@ export async function POST(request:NextRequest,{params}:{params:{eventId:string}
             return {ok:true as const, preview:result.preview};
           }
           if (!result.deleted) throw new ValidationError('The records or files changed. Reopen the confirmation.');
+        } else if (body.action==='retain') {
+          if (!receipt.rows.length || event.version!==body.version) throw new ValidationError('Refresh the register and open this asset again.');
+          const {retainSellerSnapshot}=await import('../../../../lib/retained-disposal');
+          event.asset_id=await retainSellerSnapshot(client,owner,event);
         } else if (body.action==='restore') {
           if (body.typedConfirmation !== 'RESTORE') throw new ValidationError('Type RESTORE to confirm restoration.');
           if (event.transfer_status==='claimed') throw new ValidationError('The asset has been transferred to another account.');

@@ -80,7 +80,7 @@ export async function disposedAssetDeletion(client: PoolClient, target: DeleteTa
   await client.query('DELETE FROM asset_scan_events WHERE asset_id=$1',[asset]);
   // Claimed receipts can belong to an earlier sale, even when an owner reacquires the same asset.
   await client.query(`DELETE FROM asset_lifecycle_events WHERE owner_user_id=$1 AND asset_register_item_id=$2
-    AND transfer_status IS DISTINCT FROM 'claimed'`,[owner,asset]);
+    AND (transfer_status IS DISTINCT FROM 'claimed' OR asset_snapshot_json->>'sellerCopy'='true')`,[owner,asset]);
   const deleted = await client.query(`DELETE FROM asset_register_items WHERE id=$2 AND user_id=$1
     AND lifecycle_state IN ('disposed','transfer_pending') RETURNING id`,[owner,asset]);
   if (!deleted.rows.length) throw new Error('Asset ownership changed during deletion.');

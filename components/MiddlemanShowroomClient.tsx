@@ -244,7 +244,7 @@ export function MiddlemanShowroomManager({
 }: ManagerProps) {
   const dealerAppRoot = useDealerAppRoot();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'overview' | 'details' | 'link' | 'template' | 'visibility'>('overview');
+  const [settingsSection, setSettingsSection] = useState<'overview' | 'details' | 'link' | 'visibility'>('overview');
 
   const [shareShowroomOpen, setShareShowroomOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<MarketplaceListing | null>(null);
@@ -584,7 +584,7 @@ export function MiddlemanShowroomManager({
         </section>
       </div>
 
-      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', template: 'Advert template', visibility: 'Showroom visibility' })[settingsSection]} subtitle={settingsSection === 'overview' || editingLink || editingVisibility ? undefined : showroom.name} overview={settingsSection === 'overview'} wide={settingsSection === 'details' || settingsSection === 'template'} onClose={() => setSettingsOpen(false)}>
+      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', visibility: 'Showroom visibility' })[settingsSection]} overview={settingsSection === 'overview'} onClose={() => setSettingsOpen(false)}>
         <section data-editor={settingsSection} className={`${styles.settingsCard} ${styles.settingsManager} ${managementStyles.manager} ${managementStyles.ownerManager}`}>
           {settingsSection === 'overview' ? <>
             <div className={styles.showroomIdentity}>
@@ -599,12 +599,20 @@ export function MiddlemanShowroomManager({
               {([
                 { key: 'details', icon: 'marketplace', title: 'Showroom details', text: 'Edit your logo and introduction.', changed: detailsChanged },
                 { key: 'link', icon: 'link', title: 'Public link', text: 'Edit or copy your link.', changed: linkChanged },
-                { key: 'template', icon: 'template', title: 'Advert template', text: usesSavedBrandDesign ? 'Preview your saved design.' : 'Preview the Marketplace design.', changed: false },
                 { key: 'visibility', icon: 'eye', title: 'Visibility', text: 'Choose who can see your showroom.', changed: visibilityChanged },
               ] as const).map(item => <button type="button" key={item.key} onClick={() => { setMessage(''); setSettingsSection(item.key); }}>
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name={item.icon} /></span>
                 <span className={styles.listingManagerActionCopy}><strong>{item.title}</strong><small>{item.changed ? 'Unsaved changes' : item.text}</small></span>
               </button>)}
+              {!ownerAccount && advertDesignHref ? (
+                <Link href={advertDesignHref} target={hasUnsavedShowroomChanges ? '_blank' : undefined} rel="noopener">
+                  <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="template" /></span>
+                  <span className={styles.listingManagerActionCopy}>
+                    <strong>Advert template</strong>
+                    <small>{hasUnsavedShowroomChanges ? 'Open the editor in a new tab.' : 'Edit your design in Advert Studio.'}</small>
+                  </span>
+                </Link>
+              ) : null}
             </div>
             <div className={`${styles.listingManagerActions} ${styles.removeActions}`}>
               <button type="button" className={`${styles.listingManagerRemove} ${listings.length ? '' : 'appRedAction'}`}
@@ -628,10 +636,7 @@ export function MiddlemanShowroomManager({
                 <strong>{showroom.name}</strong>
                 <span data-active={showroom.isPublic}>{showroom.isPublic ? 'Public' : 'Private'}</span>
               </div>
-            ) : editingVisibility ? null : <div className={styles.settingsToolbar}>
-              <button type="button" disabled={saving || readingLogo} onClick={() => { setMessage(''); setSettingsSection('overview'); }}>Back</button>
-              <span className={managementStyles.status} data-active={showroom.isPublic}>{showroom.isPublic ? 'Public' : 'Private'}</span>
-            </div>}
+            ) : null}
             <div className={`${styles.settingsEditor} ${settingsSection === 'details' ? styles.detailsEditor : ''}`}>
               {settingsSection === 'details' ? <>
           <div
@@ -660,7 +665,7 @@ export function MiddlemanShowroomManager({
               {logoDragActive ? <small>Drop logo</small> : null}
             </div>
             <div className={styles.showroomLogoCopy}>
-              <strong>Showroom logo</strong>
+              <strong>{showroom.name}</strong>
               <span>
                 {showroomLogoUrl
                   ? 'Custom showroom logo.'
@@ -705,6 +710,7 @@ export function MiddlemanShowroomManager({
                 disabled={saving || readingLogo}
                 aria-describedby={logoFeedback ? 'showroom-logo-help showroom-logo-feedback' : 'showroom-logo-help'}
               >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg>
                 {readingLogo ? 'Reading logo...' : logoPreviewUrl ? 'Replace logo' : 'Upload logo'}
               </button>
               <input
@@ -721,15 +727,16 @@ export function MiddlemanShowroomManager({
             </div>
           </div>
           <label className={styles.introductionField}>
-            <span>Short introduction</span>
+            <span><strong>Short introduction</strong><small aria-hidden="true">{bio.length} / 500</small></span>
             <textarea
               value={bio}
               onChange={(event) => setBio(event.target.value)}
               maxLength={500}
               rows={3}
-              placeholder="Tell customers which machinery, regions or services you specialise in."
+              aria-describedby="showroom-intro-count"
+              placeholder={ownerAccount ? 'Tell buyers what you’re selling and where you’re based.' : 'Tell customers which machinery, regions or services you specialise in.'}
             />
-            <small>{bio.length} of 500 characters</small>
+            <span id="showroom-intro-count" className={styles.visuallyHidden}>{bio.length} of 500 characters</span>
           </label>
               </> : null}
               {editingLink ? (
@@ -773,27 +780,6 @@ export function MiddlemanShowroomManager({
                   </p>
                 </div>
               ) : null}
-              {settingsSection === 'template' ? <>
-          <p className={styles.editorHint}>The design used when you download your adverts.</p>
-          <div className={styles.advertDesignField}>
-            <span className={styles.templateIcon} aria-hidden="true"><ShowroomManageActionIcon name="edit" /></span>
-            <div>
-              <strong>{usesSavedBrandDesign ? 'My advert template' : 'atASSET Marketplace'}</strong>
-              <span>
-                {usesSavedBrandDesign
-                  ? 'Your saved colours, logo and advert styling.'
-                  : 'Your adverts use the standard atASSET design.'}
-              </span>
-            </div>
-            <span className={styles.designBadge}>Current design</span>
-          </div>
-          {advertDesignHref ? <div className={styles.templateActions}>
-            <p className={styles.editorHint}>Opens Advert Studio. Save any showroom changes before leaving.</p>
-            {advertDesignHref ? (
-              <Link className={styles.advertDesignButton} href={advertDesignHref}>Edit advert template</Link>
-            ) : null}
-          </div> : null}
-              </> : null}
               {editingVisibility ? (
                 <div className={styles.visibilityPanel}>
                   <div className={styles.visibilityHeader}>
@@ -817,12 +803,10 @@ export function MiddlemanShowroomManager({
                 </div>
               ) : null}
             </div>
-            {settingsSection !== 'template' ? <footer className={`${styles.settingsActions} ${styles.editorActions}`}>
-              {editingLink || editingVisibility ? (
-                <button type="button" disabled={saving} onClick={() => { setMessage(''); setSettingsSection('overview'); }}>Back</button>
-              ) : <span className={styles.saveHint}>{sectionChanged ? 'Unsaved changes' : 'No changes to save'}</span>}
+            <footer className={`${styles.settingsActions} ${styles.editorActions}`}>
+              <button type="button" disabled={saving || readingLogo} onClick={() => { setMessage(''); setSettingsSection('overview'); }}>Back</button>
               <button className={`${styles.primaryButton} ${managementStyles.primary}`} type="button" data-keyboard-action onClick={saveShowroom} disabled={saving || readingLogo || !sectionChanged || linkCheck?.blocked}>{saving ? 'Saving...' : readingLogo ? 'Reading logo...' : 'Save changes'}</button>
-            </footer> : null}
+            </footer>
           </>}
           {message && !editingLink ? <p className={styles.feedback} role="status">{message}</p> : null}
         </section>

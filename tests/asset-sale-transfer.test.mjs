@@ -42,7 +42,7 @@ const [
 
 test('owner removal is a four-step flow with a deliberate sold transfer choice', () => {
   assert.match(ownerClient, /DISPOSAL_WIZARD_STEPS/);
-  assert.match(ownerClient, /feedback=\{supportsDisposalFeedback\(disposalDraft.reason\)/);
+  assert.match(ownerClient, /supportsDisposalFeedback\(disposalDraft.reason\)[\s\S]*?<DisposalFeedback/);
 
   assert.match(ownerClient, /DisposalConfirmation/);
   assert.match(ownerClient, /'buyer'/);
@@ -53,10 +53,10 @@ test('owner removal is a four-step flow with a deliberate sold transfer choice',
 });
 
 test('desktop Asset Register includes a separate documents step after details', () => {
-  assert.match(desktopClient, /id: 'details'[^\n]*\n\s*\{ id: 'documents'[^\n]*\n\s*\{ id: 'information'/);
+  assert.match(desktopClient, /id: 'details'[^\n]*\n\s*\{ id: 'documents'[^\n]*\n\s*\{ id: 'feedback'[^\n]*\n\s*\{ id: 'information'/);
   assert.doesNotMatch(desktopClient, /disposalStepId === 'impact'/);
   assert.doesNotMatch(desktopClient, /disposalInformationView|Next, confirm the move/);
-  assert.match(desktopClient, /feedback=\{supportsDisposalFeedback\(disposalDraft.reason\)/);
+  assert.match(desktopClient, /supportsDisposalFeedback\(disposalDraft.reason\)[\s\S]*?<DisposalFeedback/);
   assert.match(desktopClient, /Trade-in allowance/);
   assert.match(desktopClient, /DisposalConfirmation/);
   assert.match(desktopClient, /'buyer'/);

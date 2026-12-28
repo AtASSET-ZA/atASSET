@@ -70,7 +70,7 @@ export async function POST(request: NextRequest, { params }: { params: { publicF
       if (!access.ok) return fail(access.error, access.status);
       if (access.accessMode !== 'scan_pin' || !access.storage.pinUpdatedAtIso) return fail('Enter the tank PIN again.', 403);
       storage = access.storage;
-      pinRevision = storage.pinUpdatedAtIso;
+      pinRevision = access.storage.pinUpdatedAtIso;
     }
     const ownerUserId = storage.userId;
     const permissions = workspace?.team?.grant.permissions;

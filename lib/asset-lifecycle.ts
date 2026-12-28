@@ -364,7 +364,9 @@ async function recordDisposal(input: DisposalInput, batch?: {
   const deleteRecord = ['mistake_duplicate', 'created_in_error', 'import_error', 'test_record'].includes(input.reason);
   const eventType = deleteRecord ? 'deleted_duplicate' : 'disposed';
 
-  if (deleteRecord) {
+  // Added by mistake is confirmed with DELETE by both register endpoints.
+  // Archiving keeps financial history linked without making the asset restorable.
+  if (deleteRecord && input.reason !== 'mistake_duplicate') {
     const dependencyResult = await getDb().query<{ has_dependencies: boolean }>(
       `select
          exists (select 1 from public.asset_accounting_values where owner_user_id = $1 and asset_register_item_id = $2::uuid)

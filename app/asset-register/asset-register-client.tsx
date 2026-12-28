@@ -397,8 +397,8 @@ const DISPOSAL_WIZARD_STEPS = [
   { id: 'information', label: 'Information' },
 ] as const;
 
-function disposalImpactRequired(reason: DisposalDraft['reason']): boolean {
-  return reason === 'sold' || reason === 'traded_in' || reason === 'scrapped';
+function supportsDisposalFeedback(reason: DisposalDraft['reason']): boolean {
+  return reason === 'sold' || reason === 'traded_in';
 }
 
 function disposalTransferAvailable(reason: DisposalDraft['reason']): boolean {
@@ -12388,7 +12388,7 @@ export default function AssetRegisterClient({
             documentId: draft.documentId,
             disposalAmountExVat: draft.disposalAmountExVat,
             note: draft.note,
-            aim4priceOutcomeInfluence: ['sold', 'traded_in', 'scrapped'].includes(draft.reason)
+            aim4priceOutcomeInfluence: supportsDisposalFeedback(draft.reason)
               ? draft.aim4priceOutcomeInfluence
               : undefined,
             transferAction: disposalTransferAvailable(draft.reason) ? draft.transferAction : undefined,
@@ -20892,7 +20892,7 @@ export default function AssetRegisterClient({
                     documents: current.reason === value ? current.documents : [],
                     documentId: current.reason === value ? current.documentId : '',
                     reason: value,
-                    aim4priceOutcomeInfluence: disposalImpactRequired(value) ? current.aim4priceOutcomeInfluence : '',
+                    aim4priceOutcomeInfluence: current.reason === value ? current.aim4priceOutcomeInfluence : '',
                     transferAction: current.reason === value ? current.transferAction : 'archive',
                   }));
                     if (value === 'mistake_duplicate') setDisposalWizardStep(2);
@@ -20978,7 +20978,7 @@ export default function AssetRegisterClient({
                 This permanently deletes the asset. You cannot restore it from Disposed Assets.
               </p>
                 <label className={disposalStyles.textField}><span>Type DELETE to confirm</span>
-                  <input autoComplete="off" value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} />
+                  <input className={disposalLayout.deleteInput} autoComplete="off" value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} />
                 </label>
               </section>}
 
@@ -20988,6 +20988,10 @@ export default function AssetRegisterClient({
                 documents={disposalDraft.documents.length + disposalDocuments.length}
                 title={disposalCandidateAsset.title} photo={disposalCandidateAsset.photo}
                 recipient={transfersBlocked ? undefined : disposalDraft.reason === 'traded_in' ? 'dealer' : disposalDraft.reason === 'sold' ? 'buyer' : undefined}
+                feedback={supportsDisposalFeedback(disposalDraft.reason) ? {
+                  value: disposalDraft.aim4priceOutcomeInfluence,
+                  onChange: value => setDisposalDraft(current => ({ ...current, aim4priceOutcomeInfluence: value })),
+                } : undefined}
                 sharing={disposalDraft.transferAction === 'claim_code'} disabled={busyDeleteId === disposalCandidateAsset.id}
                 onShare={enabled => setDisposalDraft(current => ({ ...current, transferAction: enabled ? 'claim_code' : 'archive' }))}
               />}

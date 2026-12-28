@@ -7,6 +7,7 @@ import { maintenanceUnit } from '../../../../lib/maintenance-units';
 import AssetNetAmountField from '../../../../components/asset-register/AssetNetAmountField';
 import CardVatToggle from '../../../../components/CardVatToggle';
 import PricingVatToggle from '../../../../components/PricingVatToggle';
+import disposalLayout from '../../../../components/asset-register/AssetDisposal.module.css';
 import DisposalConfirmation from '../../../../components/asset-register/DisposalConfirmation';
 import { ATASSET_CONTACT_EMAIL } from '../../../../lib/email-brand';
 import { financeCardLabel, financeLabels, normalizeFinanceStatusChoice } from '../../../../lib/asset-finance-status';
@@ -152,8 +153,8 @@ function createDisposalDraft(): DisposalDraft {
 
 const DISPOSAL_WIZARD_STEPS = ['Outcome', 'Details', 'Review'] as const;
 
-function disposalImpactRequired(reason: DisposalDraft['reason']): boolean {
-  return reason === 'sold' || reason === 'traded_in' || reason === 'scrapped';
+function supportsDisposalFeedback(reason: DisposalDraft['reason']): boolean {
+  return reason === 'sold' || reason === 'traded_in';
 }
 
 function disposalReasonLabel(reason: DisposalDraft['reason']): string {
@@ -1582,7 +1583,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
 
         {disposalWizardStep === 1 ? <div className={styles.disposalStep}>
           <div className={styles.disposalStepHeader}><strong>What happened to this asset?</strong><span>Choose the closest outcome.</span></div>
-          <div className={styles.choiceRow} role="group" aria-label="What happened to this asset?">{DISPOSAL_REASONS.map((reason) => <button key={reason.value} type="button" className={disposalDraft.reason === reason.value ? styles.choiceActive : ''} aria-pressed={disposalDraft.reason === reason.value} onClick={() => { setDeleteConfirmation(''); setDisposalDraft((current) => ({ ...current, disposalAmountExVat: amountForOutcome(current, reason.value), reason: reason.value, aim4priceOutcomeInfluence: disposalImpactRequired(reason.value) ? current.aim4priceOutcomeInfluence : '', transferAction: current.reason === reason.value ? current.transferAction : 'archive' })); if (reason.value === 'mistake_duplicate') setDisposalWizardStep(3); }} disabled={Boolean(actionBusy)}>{reason.label}</button>)}</div>
+          <div className={styles.choiceRow} role="group" aria-label="What happened to this asset?">{DISPOSAL_REASONS.map((reason) => <button key={reason.value} type="button" className={disposalDraft.reason === reason.value ? styles.choiceActive : ''} aria-pressed={disposalDraft.reason === reason.value} onClick={() => { setDeleteConfirmation(''); setDisposalDraft((current) => ({ ...current, disposalAmountExVat: amountForOutcome(current, reason.value), reason: reason.value, aim4priceOutcomeInfluence: current.reason === reason.value ? current.aim4priceOutcomeInfluence : '', transferAction: current.reason === reason.value ? current.transferAction : 'archive' })); if (reason.value === 'mistake_duplicate') setDisposalWizardStep(3); }} disabled={Boolean(actionBusy)}>{reason.label}</button>)}</div>
         </div> : null}
 
         {disposalWizardStep === 2 ? <div className={styles.disposalStep}>
@@ -1598,10 +1599,14 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
           {disposalDraft.reason === 'mistake_duplicate' ? <>
             <p className={styles.disposalInformationDanger}>This permanently deletes the asset. You cannot restore it from Disposed Assets.</p>
             <label className={styles.field}>Type DELETE to confirm
-              <input autoComplete="off" value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} />
+              <input className={disposalLayout.deleteInput} autoComplete="off" value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} />
             </label>
           </> : <DisposalConfirmation included={amountIncluded} method={disposalReasonLabel(disposalDraft.reason)} day={disposalDraft.disposalDate} amount={disposalDraft.disposalAmountExVat} title={[draft.yearModel, draft.brandName, draft.modelName || draft.typedModelName].filter(Boolean).join(' ') || draft.title}
             photo={draft.photos[0]} recipient={disposalDraft.reason === 'traded_in' ? 'dealer' : disposalDraft.reason === 'sold' ? 'buyer' : undefined}
+            feedback={supportsDisposalFeedback(disposalDraft.reason) ? {
+              value: disposalDraft.aim4priceOutcomeInfluence,
+              onChange: value => setDisposalDraft(current => ({ ...current, aim4priceOutcomeInfluence: value })),
+            } : undefined}
             sharing={disposalDraft.transferAction === 'claim_code'} disabled={Boolean(actionBusy)}
             onShare={enabled => setDisposalDraft(current => ({ ...current, transferAction: enabled ? 'claim_code' : 'archive' }))} />}
 

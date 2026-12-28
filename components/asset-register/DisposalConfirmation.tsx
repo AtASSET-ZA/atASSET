@@ -9,7 +9,11 @@ import { disposalDayLabel } from '../../lib/disposal-rules';
 import {disposalAmountLabelWithVat} from '../../lib/disposal-summary';
 import styles from './AssetDisposal.module.css';
 
+type Feedback = 'yes' | 'no' | 'unsure' | '';
+const answers = [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']] as const;
+
 type Props = {
+  feedback?: { value: Feedback; onChange: (value: Feedback) => void };
   title: string;
   method: string;
   day: string;
@@ -23,7 +27,7 @@ type Props = {
   disabled?: boolean;
 };
 
-export default function DisposalConfirmation({ title, method, day, amount, included, documents, photo, recipient, sharing, onShare, disabled }: Props) {
+export default function DisposalConfirmation({ title, method, day, amount, included, documents, photo, recipient, feedback, sharing, onShare, disabled }: Props) {
   const [showInfo, setShowInfo] = useState(false);
   const back = () => setShowInfo(false);
   return <section className={styles.destination} aria-label="Confirm disposal">
@@ -42,6 +46,15 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
       {documents !== undefined && <div><dt>Disposal documents</dt><dd>{documents}</dd></div>}
       {recipient && <div><dt>Transfer code</dt><dd>{sharing ? 'Yes' : 'No'}</dd></div>}
     </dl>
+    {feedback && <div className={styles.feedback}>
+      <strong id="disposal-feedback">Did atASSET help with this outcome? <small>Optional</small></strong>
+      <div role="group" aria-labelledby="disposal-feedback" className={styles.answers}>
+        {answers.map(([value, label]) => <button key={value} type="button" disabled={disabled}
+          aria-pressed={feedback.value === value} onClick={() => feedback.onChange(feedback.value === value ? '' : value)}>
+          {label}
+        </button>)}
+      </div>
+    </div>}
     {recipient && <button type="button" role="switch" aria-checked={sharing} disabled={disabled}
       aria-labelledby="disposal-share-label" aria-describedby="disposal-share-help"
       className={styles.shareRow} onClick={() => onShare(!sharing)}>

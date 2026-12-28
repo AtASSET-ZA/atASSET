@@ -177,7 +177,7 @@ test('Account exposes modal-based incoming and outgoing transfer management', as
   assert.match(transferPage, /openFlow\('outgoing'\)/);
   assert.doesNotMatch(transferPage, /launcherStyles\.actionArrow/);
   assert.match(transferPage, /launcherStyles\.countPill/);
-  assert.match(transferPage, /styles\.actionButtonWithoutMeta/);
+  assert.match(transferPage, /launcherStyles\.accountTools/);
   assert.match(transferPage, /activeFlow === 'incoming'/);
   assert.match(transferPage, /activeFlow === 'outgoing'/);
   assert.match(transferPage, />Receive an asset</);

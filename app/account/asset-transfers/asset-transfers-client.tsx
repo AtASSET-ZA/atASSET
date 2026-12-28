@@ -21,6 +21,7 @@ import AddAssetRegisterPicker from '../../../components/asset-register/AddAssetR
 import type { RegisterDetailsDraft } from '../../../components/asset-register/CreateAssetRegisterModal';
 import { summaryValueInclVat } from '../../../lib/register-vat';
 import launcherStyles from '../app-access-management.module.css';
+import accountStyles from '../dealer-app/page.module.css';
 import styles from './page.module.css';
 
 type TransferStatus = 'pending' | 'claimed' | 'cancelled' | 'expired';
@@ -458,16 +459,17 @@ export default function AssetTransfersClient({
   return (
     <main className={styles.page}>
       {!isDealerContext ? <AppHeader active="none" /> : null}
-      <section className={styles.shell}>
-        <AccountLink className={styles.backButton} href={isDealerContext ? '/dealer/inventory' : '/account'}>{isDealerContext ? '← Back to inventory' : 'Back to account'}</AccountLink>
+      <section className={accountStyles.shell}>
+        <AccountLink className={accountStyles.backButton} href={isDealerContext ? '/dealer/inventory' : '/account'}>{isDealerContext ? '← Back to inventory' : 'Back to account'}</AccountLink>
 
-        <section className={`${launcherStyles.launcher} ${styles.transferLauncher}`} aria-labelledby="asset-transfers-title">
+        <section className={`${launcherStyles.launcher} ${launcherStyles.accountTools}`} aria-labelledby="asset-transfers-title">
           <div className={launcherStyles.launcherIntro}>
             <PageHelpHeading topic="transfers"><h1 id="asset-transfers-title">{isDealerContext ? 'Inventory transfers' : 'Asset transfers'}</h1></PageHelpHeading>
+            <p>{isDealerContext ? 'Receive trade-ins or manage transfers.' : 'Receive an asset, send one or manage your outgoing transfers.'}</p>
           </div>
 
-          <div className={`${launcherStyles.actionGrid} ${styles.transferGrid}`} aria-label="Choose a transfer action">
-            <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonNew} ${styles.actionButtonWithoutMeta}`} onClick={() => openFlow('incoming')}>
+          <div className={launcherStyles.actionGrid} aria-label="Choose a transfer action">
+            <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonNew}`} onClick={() => openFlow('incoming')}>
               <span className={launcherStyles.actionIcon}><IncomingIcon /></span>
               <span className={launcherStyles.actionCopy}>
                 <strong>Receive an asset</strong>
@@ -475,7 +477,7 @@ export default function AssetTransfersClient({
               </span>
             </button>
 
-            <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonManage} ${styles.actionButtonWithoutMeta}`}
+            <button type="button" className={`${launcherStyles.actionButton} ${launcherStyles.actionButtonManage}`}
               onClick={()=>{setNotice(null);setSending(true);}}>
               <span className={launcherStyles.actionIcon}><SendIcon /></span>
               <span className={launcherStyles.actionCopy}>
@@ -490,7 +492,7 @@ export default function AssetTransfersClient({
                 <strong>Manage transfers</strong>
                 <small>Review outgoing transfers.</small>
               </span>
-              <span className={styles.count}>
+              <span className={launcherStyles.actionMeta}>
                 <span className={launcherStyles.countPill}>{loading ? '…' : outgoing.length}</span>
               </span>
             </button>

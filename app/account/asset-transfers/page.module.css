@@ -7,57 +7,6 @@
     linear-gradient(180deg, var(--app-surface, #f7faf8) 0%, var(--app-surface-soft, #eef4f1) 52%, var(--app-surface, #fbfcfb) 100%);
 }
 
-.shell {
-  width: var(--website-page-width, min(1220px, calc(100% - 2rem)));
-  margin: 0 auto;
-  padding: 1.25rem 0 3rem;
-  display: grid;
-  gap: 1.4rem;
-}
-
-.backButton {
-  width: fit-content;
-  min-height: 2.75rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--app-line, rgba(18, 72, 54, 0.11));
-  border-radius: 0.95rem;
-  color: var(--app-text, #173f34);
-  background: var(--app-surface, rgba(255, 255, 255, 0.9));
-  padding: 0 1rem;
-  box-shadow: 0 10px 24px var(--app-shadow-colour, rgba(17, 58, 45, 0.055));
-  font-size: 0.88rem;
-  font-weight: 850;
-  text-decoration: none;
-  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
-}
-
-.backButton:hover {
-  transform: translateY(-1px);
-  border-color: var(--app-line, rgba(31, 138, 102, 0.24));
-  box-shadow: 0 14px 28px var(--app-shadow-colour, rgba(17, 58, 45, 0.08));
-}
-
-.transferLauncher {
-  min-height: 0;
-}
-
-.transferLauncher h1 {
-  font-size: clamp(2rem, calc(var(--website-design-vw, 1vw) * 4), 3.15rem);
-  letter-spacing: -.035em;
-  line-height: 1.06;
-}
-
-.transferLauncher button strong {
-  letter-spacing: -.035em;
-  font-weight: 850;
-}
-
-.transferLauncher .actionButtonWithoutMeta {
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
 .successNotice,
 .errorNotice {
   margin-top: 1rem;
@@ -538,10 +487,6 @@
 }
 
 @media (max-width: 760px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .shell {
-    width: min(100% - 1rem, 1220px);
-  }
-
   :global(:where(html:not(:has([data-website-canvas])))) .claimForm {
     grid-template-columns: 1fr;
   }
@@ -559,10 +504,6 @@
 }
 
 @media (max-width: 560px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .backButton {
-    width: 100%;
-  }
-
   :global(:where(html:not(:has([data-website-canvas])))) .transferTitle {
     align-items: flex-start;
     flex-direction: column;
@@ -576,12 +517,6 @@
 
   :global(:where(html:not(:has([data-website-canvas])))) .claimResult {
     padding: 0.95rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .backButton {
-    transition: none;
   }
 }
 
@@ -726,63 +661,21 @@
   composes: appRedActionStrong from global;
 }
 
-.transferGrid > button {
-  min-height: 8.25rem;
-  padding: 1.4rem 1.8rem;
-  gap: 1.5rem;
-  border-color: color-mix(in srgb, var(--card-accent) 28%, transparent);
-  background: linear-gradient(150deg, var(--app-surface, white), color-mix(in srgb, var(--card-accent) 10%, var(--app-surface, white)));
-  --card-accent: #138051;
-}
-.transferGrid > button:nth-child(2) { --card-accent: #1965af; }
-.transferGrid > .manageCard {
-  --card-accent: #6335ad;
+.manageCard {
   grid-column: 1 / -1;
+  --transfer-purple: #6335ad;
+  --transfer-tint: color-mix(in srgb, var(--transfer-purple) 10%, var(--app-surface, white));
+  background:
+    radial-gradient(circle at 100% 0, var(--transfer-tint), transparent 45%),
+    linear-gradient(180deg, var(--app-surface, white), var(--transfer-tint));
 }
-.transferGrid > button > span:first-child,
-.transferGrid .count > span {
-  color: var(--card-accent);
-  border-color: color-mix(in srgb, var(--card-accent) 32%, transparent);
-}
-.transferGrid > button > span:first-child {
-  width: 4rem;
-  height: 4rem;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.transferGrid > button svg { width: 100%; height: 100%; }
-.transferGrid > button strong { font-size: 1.8rem; line-height: 1.2; }
-.transferGrid > button small {
-  max-width: none;
-  color: var(--app-text, #23453e);
-  font-size: 1.15rem;
-}
-.transferGrid .count > span {
-  min-width: 2.6rem;
-  min-height: 2.6rem;
-  padding: 0 .55rem;
-  font-size: 1.2rem;
-  border-color: currentColor;
-}
-.transferGrid > button:hover { border-color: var(--card-accent); }
-:global(html[data-app-theme='dark']) .transferGrid > button { --card-accent: #80dbb2; }
-:global(html[data-app-theme='dark']) .transferGrid > button:nth-child(2) { --card-accent: #9dcaff; }
-:global(html[data-app-theme='dark']) .transferGrid > .manageCard { --card-accent: #ceafff; }
 
-@media (max-width: 900px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .transferLauncher .transferGrid {
-    grid-template-columns: 1fr;
-  }
-  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button {
-    min-height: 6rem;
-    padding: 1rem;
-    gap: .8rem;
-  }
-  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button > span:first-child {
-    width: 2.5rem;
-    height: 2.5rem;
-  }
-  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button strong { font-size: 1.2rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button small { font-size: .95rem; }
+.manageCard > span:first-child,
+.manageCard > span:last-child > span {
+  color: var(--transfer-purple);
+  border-color: color-mix(in srgb, var(--transfer-purple) 32%, transparent);
 }
+
+.manageCard > span:last-child { justify-content: center; }
+
+:global(html[data-app-theme='dark']) .manageCard { --transfer-purple: #ceafff; }

@@ -560,10 +560,9 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
       onClick={(event) => { if (event.target === event.currentTarget) setShowZoom(false); }}>
       <div className={styles.zoomPanel}>
         <div className={styles.zoomHeading}>
-          <h2 id="website-zoom-title">Page size</h2>
+          <h2 id="website-zoom-title">Adjust page size</h2>
           <button type="button" className={styles.zoomClose} data-modal-close="true" aria-label="Close page size" onClick={() => setShowZoom(false)}>×</button>
         </div>
-        <label className={styles.sliderLabel} htmlFor="website-zoom-slider">Adjust page size</label>
         <div className={styles.zoomStepper} role="group" aria-label="Adjust page size">
           <button type="button" className={styles.stepButton} onClick={() => changeScale(-WEBSITE_SCALE_STEP)}
             disabled={scale <= WEBSITE_MIN_MANUAL_SCALE} aria-label="Decrease page size">−</button>
@@ -572,10 +571,17 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
             disabled={scale >= WEBSITE_MAX_MANUAL_SCALE} aria-label="Increase page size">+</button>
         </div>
         <input id="website-zoom-slider" className={styles.zoomSlider} type="range"
+          aria-labelledby="website-zoom-title"
+          style={{ '--zoom-fill': `${100 * (percentage / 100 - WEBSITE_MIN_MANUAL_SCALE) / (WEBSITE_MAX_MANUAL_SCALE - WEBSITE_MIN_MANUAL_SCALE)}%` } as CSSProperties}
           min={WEBSITE_MIN_MANUAL_SCALE * 100} max={WEBSITE_MAX_MANUAL_SCALE * 100} step="1"
           value={percentage} aria-valuetext={`${percentage} percent`}
           onChange={(event) => setPreference({ mode: 'manual', scale: Number(event.target.value) / 100 })} />
-        <button type="button" className={styles.fitButton} onClick={fitToScreen}>Fit to screen</button>
+        <button type="button" className={styles.fitButton} onClick={fitToScreen}>
+          <svg aria-hidden="true" width="1.2em" height="1.2em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />
+          </svg>
+          Fit to screen
+        </button>
         {isPhone && <div className={styles.phoneOptions}>
           <button type="button" className={styles.replayGuide} onClick={() => playPinchGuide(true)}>
             Replay zoom guide

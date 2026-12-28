@@ -95,7 +95,7 @@ const DisposalIcon=require('components/asset-register/DisposalIcon').default;
 const AssetFlowProgress=require('components/asset-register/AssetFlowProgress').default;
 ${helpers}
 const styles=require('app/asset-register/page.module.css'),accountStyles=require('app/account/page.module.css');
-const {amountForOutcome,disposalDateError,disposalDayLabel}=require('lib/disposal-rules');
+const {requiresDisposalFeedback,amountForOutcome,disposalDateError,disposalDayLabel}=require('lib/disposal-rules');
 const {disposalAmountLabelWithVat}=require('lib/disposal-summary');
 const lifecycleToday=()=>'2026-10-26';
 ${freshDraft}
@@ -113,7 +113,7 @@ function Fixture({reason,editing,transfersBlocked}){
  ]};
  const assetVaultDocumentDownloadUrl=()=>'/api/documents/receipt/download';
  const [showIntro,setShowIntro]=React.useState(!reason || editing);
- const [disposalWizardStep,setDisposalWizardStep]=React.useState(reason && !editing ? (reason==='mistake_duplicate' ? 2 : supportsDisposalFeedback(reason) ? 5 : 4) : 1);
+ const [disposalWizardStep,setDisposalWizardStep]=React.useState(reason && !editing ? (reason==='mistake_duplicate' ? 2 : requiresDisposalFeedback(reason) ? 5 : 4) : 1);
  const [disposalDraft,setDisposalDraft]=React.useState(()=>reason ? {...createDisposalDraft(),reason,disposalAmountExVat:'5000',aim4priceOutcomeInfluence:'yes'} : createDisposalDraft());
  ${client.slice(client.indexOf('  const disposalTransaction ='),client.indexOf('  const disposalBodyRef ='))}
  window.disposalDraft=disposalDraft;
@@ -161,7 +161,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
        }),
      };
    });
-   const labels = ['Outcome', 'Details', 'Documents', ...(await page.evaluate(()=>['sold','traded_in'].includes(window.disposalDraft.reason)) ? ['Feedback'] : []), 'Information'];
+   const labels = ['Outcome', 'Details', 'Documents', ...(await page.evaluate(()=>['sold','traded_in','scrapped'].includes(window.disposalDraft.reason)) ? ['Feedback'] : []), 'Information'];
    assert.deepEqual(bar, { step, label: labels[step - 1] + ', section ' + step + ' of ' + labels.length, current: step,
      reviewed: labels.map((_, i) => i < step - 1), slimRow: true });
  }
@@ -223,7 +223,13 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    await click('Next');await checkProgress(4);
    assert.ok(await page.$('#disposal-feedback'));
    await page.screenshot({path:'/tmp/disposal-design-feedback-'+width+'.png'});
+   assert(await page.$eval('footer button[type=submit]',b=>b.disabled));
+   await page.$eval('form',form=>form.requestSubmit());
+   await checkProgress(4);
+   await click('Not sure');
+   assert.equal(await page.$('#disposal-feedback[data-unanswered]'), null);
    await click('Next');await checkProgress(5);
+   assert.equal(await page.$('dl + div svg'),null);
    await page.screenshot({path:'/tmp/disposal-design-confirm-'+width+'.png'});
    assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'false');
    assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Confirm trade-in');
@@ -233,7 +239,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.setViewport({width,height:900});
  for(const reason of ['sold','traded_in','scrapped','written_off','other','donated','stolen','transferred']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
- const hasFeedback=['sold','traded_in'].includes(reason);
+ const hasFeedback=['sold','traded_in','scrapped'].includes(reason);
  assert.equal(await page.$('#disposal-feedback'),null);
  if(hasFeedback){await click('Back');assert.ok(await page.$('#disposal-feedback'));}
  await click('Back');await click('Back');await page.waitForSelector('#asset-disposal-amount');
@@ -263,11 +269,25 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    assert.equal(await page.evaluate(()=>window.disposalDraft.disposalAmountExVat),'');
  }
  }
+ for(const label of ['Sold','Traded in','Scrapped']){
+   await page.evaluate(()=>window.renderFixture());
+   await click('Choose outcome');await click(label);
+   await click('Next');await click('Next');await click('Next');
+   await checkProgress(4);
+   assert.equal(await page.$$eval('#disposal-feedback[data-unanswered] button',bs=>bs.length),3);
+   assert(await page.$eval('footer button[type=submit]',b=>b.disabled));
+   await click('No');await click('Next');await checkProgress(5);
+   if(label==='Scrapped'){
+     assert.equal(await page.$('[role="switch"]'),null);
+     await click('Save disposal');
+     assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');
+   }
+ }
  for(const reason of ['sold','traded_in']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
  assert.equal(await page.$('#asset-disposal-information-title'),null);await checkProgress(5);assert.equal(await page.evaluate(()=>window.saved),null);await click('Back');
  const feedback='#disposal-feedback button';
- for (const [index,value] of [[0,''],[1,'no'],[2,'unsure'],[0,'yes'],[1,'no']]) {
+ for (const [index,value] of [[0,'yes'],[1,'no'],[2,'unsure'],[0,'yes'],[1,'no']]) {
    await (await page.$$(feedback))[index].click();
    assert.equal(await page.evaluate(()=>window.disposalDraft.aim4priceOutcomeInfluence),value);
  }

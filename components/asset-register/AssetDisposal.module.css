@@ -292,6 +292,10 @@ input.deleteInput.deleteInput {
   font: inherit; font-size: clamp(1rem, calc(var(--website-design-vw, 1vw) * 2), 1.45rem); font-weight: 800; cursor: pointer;
 }
 .feedback .answers svg { width: 2.6rem; height: 2.6rem; }
+.feedback[data-unanswered] .answers button {
+  background: var(--app-danger-soft, #fff1f1);
+  border-color: var(--app-danger-line, #df9a9a);
+}
 .feedback .answers button[aria-pressed=true] {
   background: var(--app-success-soft, #e2f5e9);
   border-color: var(--app-accent, #18684e);
@@ -304,8 +308,6 @@ input.deleteInput.deleteInput {
 .transactionFacts > div { padding: 0 1.15rem; font-weight: 700; }
 .transactionFacts > div + div { border-left: 1px solid var(--app-line, #cadbd4); }
 .transactionFacts dd { margin: .35rem 0 0; font-size: 1.12rem; font-weight: 800; overflow-wrap: anywhere; }
-.moveNotice { display: flex; align-items: center; gap: .75rem; }
-.moveNotice svg { width: 1.6rem; flex: none; color: var(--app-accent, #18684e); }
 .sharePanel { border-radius: 1rem; border: 1px solid var(--app-line, #cddad4); padding: 1rem; }
 .sharePanel .shareRow { border: 0; padding: 0; background: transparent; }
 .sharePanel .transferInfo {

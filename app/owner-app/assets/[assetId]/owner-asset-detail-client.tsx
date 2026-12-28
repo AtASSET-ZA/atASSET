@@ -1,7 +1,7 @@
 'use client';
 import AtAssetSelect from '../../../../components/AdminSelect';
 import TransferReady from '../../../../components/TransferReady';
-import { amountForOutcome, disposalDateError, disposalToday, removalError } from '../../../../lib/disposal-rules';
+import { amountForOutcome, disposalDateError, disposalToday, removalError, requiresDisposalFeedback } from '../../../../lib/disposal-rules';
 import AssetPhotoNotice from '../../../../components/asset-register/AssetPhotoNotice';
 import { maintenanceUnit } from '../../../../lib/maintenance-units';
 import AssetNetAmountField from '../../../../components/asset-register/AssetNetAmountField';
@@ -153,10 +153,6 @@ function createDisposalDraft(): DisposalDraft {
 }
 
 const DISPOSAL_WIZARD_STEPS = ['Outcome', 'Details', 'Feedback', 'Review'] as const;
-
-function supportsDisposalFeedback(reason: DisposalDraft['reason']): boolean {
-  return reason === 'sold' || reason === 'traded_in';
-}
 
 function disposalReasonLabel(reason: DisposalDraft['reason']): string {
   return DISPOSAL_REASONS.find((item) => item.value === reason)?.label || 'Not selected';
@@ -410,7 +406,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
   const disposalTransaction = disposalDraft.reason === 'sold' ? 'Sale' : disposalDraft.reason === 'traded_in' ? 'Trade-in' : undefined;
   const disposalSteps = DISPOSAL_WIZARD_STEPS.filter(step => disposalDraft.reason === 'mistake_duplicate'
     ? step === 'Outcome' || step === 'Review'
-    : step !== 'Feedback' || supportsDisposalFeedback(disposalDraft.reason));
+    : step !== 'Feedback' || requiresDisposalFeedback(disposalDraft.reason));
   const disposalStage = disposalSteps[disposalWizardStep - 1];
   const [transferReceipt, setTransferReceipt] = useState<TransferReceipt | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
@@ -857,6 +853,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
   }
 
   function advanceDisposalWizard() {
+    if (disposalStage === 'Feedback' && !disposalDraft.aim4priceOutcomeInfluence) return;
     if (disposalWizardStep === 1 && !disposalDraft.reason) {
       setNotice({ tone: 'error', message: 'Choose what happened to the asset.' });
       return;
@@ -1629,7 +1626,7 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
 
         </div> : null}
 
-        <div className={styles.actions}>{disposalWizardStep > 1 ? <button type="button" className={styles.secondaryButton} onClick={() => { setDeleteConfirmation(''); setDisposalWizardStep((current) => (disposalDraft.reason === 'mistake_duplicate' ? 1 : Math.max(1, current - 1)) as DisposalWizardStep); }} disabled={Boolean(actionBusy)}>Back</button> : null}{disposalStage !== 'Review' ? <button type="button" className={styles.primaryButton} onClick={advanceDisposalWizard} disabled={Boolean(actionBusy) || (disposalWizardStep === 1 && !disposalDraft.reason)}>Next</button> : <button type="button" className={disposalDraft.reason === 'mistake_duplicate' ? styles.dangerButton + ' appRedActionStrong' : styles.primaryButton} onClick={() => void deleteAsset()} disabled={Boolean(actionBusy) || (disposalDraft.reason === 'mistake_duplicate' && deleteConfirmation !== 'DELETE')}>{actionBusy === 'delete' ? 'Saving…' : disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset' : disposalDraft.transferAction === 'claim_code' ? 'Save & generate code' : disposalDraft.reason === 'traded_in' ? 'Save trade-in' : disposalDraft.reason === 'sold' ? 'Save sale' : 'Save disposal'}</button>}</div>
+        <div className={styles.actions}>{disposalWizardStep > 1 ? <button type="button" className={styles.secondaryButton} onClick={() => { setDeleteConfirmation(''); setDisposalWizardStep((current) => (disposalDraft.reason === 'mistake_duplicate' ? 1 : Math.max(1, current - 1)) as DisposalWizardStep); }} disabled={Boolean(actionBusy)}>Back</button> : null}{disposalStage !== 'Review' ? <button type="button" className={styles.primaryButton} onClick={advanceDisposalWizard} disabled={Boolean(actionBusy) || (disposalWizardStep === 1 && !disposalDraft.reason) || (disposalStage === 'Feedback' && !disposalDraft.aim4priceOutcomeInfluence)}>Next</button> : <button type="button" className={disposalDraft.reason === 'mistake_duplicate' ? styles.dangerButton + ' appRedActionStrong' : styles.primaryButton} onClick={() => void deleteAsset()} disabled={Boolean(actionBusy) || (disposalDraft.reason === 'mistake_duplicate' && deleteConfirmation !== 'DELETE')}>{actionBusy === 'delete' ? 'Saving…' : disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset' : disposalDraft.transferAction === 'claim_code' ? 'Save & generate code' : disposalDraft.reason === 'traded_in' ? 'Save trade-in' : disposalDraft.reason === 'sold' ? 'Save sale' : 'Save disposal'}</button>}</div>
       </section> : null}
 
       {transferReceipt && <TransferReady receipt={transferReceipt} manageHref="/account/asset-transfers"

@@ -4264,7 +4264,8 @@
 }
 .documentCard .documentActions:has(.shareButton) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .documentCard .documentActions .restoreButton { grid-column: auto; }
-.documentCard .documentActions .sharedDocumentNote { grid-column: 3 / -1; }
+.documentCard .documentActions:has(.manageVaultButton) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.documentCard .documentActions .manageVaultButton { text-decoration: none; text-align: center; }
 .documentCard .documentActions :is(.actionButton, .restoreButton, .trashButton) {
   height: 3.1rem;
   min-height: 3.1rem;
@@ -4293,6 +4294,7 @@
   outline-offset: 3px;
 }
 @container (max-width: 47rem) {
+  .documentCard .documentActions:has(.manageVaultButton),
   .documentCard .documentActions, .documentCard .documentActions:has(.shareButton) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4323,6 +4325,8 @@
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentFacts > div { grid-template-columns: 6rem minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions > :nth-child(n) { grid-column: auto; }
+  :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions:has(.manageVaultButton) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions > .manageVaultButton:last-child { grid-column: 1 / -1; }
 }
 
 .documentTypeTrigger {

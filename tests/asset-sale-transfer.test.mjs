@@ -42,8 +42,8 @@ const [
 
 test('owner removal is a four-step flow with a deliberate sold transfer choice', () => {
   assert.match(ownerClient, /DISPOSAL_WIZARD_STEPS/);
-  assert.doesNotMatch(ownerClient, /Did atASSET help with this outcome in any way\?/);
-  assert.match(ownerClient, /reason === 'sold'[\s\S]*reason === 'traded_in'[\s\S]*reason === 'scrapped'/);
+  assert.match(ownerClient, /feedback=\{supportsDisposalFeedback\(disposalDraft.reason\)/);
+
   assert.match(ownerClient, /DisposalConfirmation/);
   assert.match(ownerClient, /'buyer'/);
   assert.match(ownerClient, /aim4priceOutcomeInfluence/);
@@ -56,7 +56,7 @@ test('desktop Asset Register includes a separate documents step after details', 
   assert.match(desktopClient, /id: 'details'[^\n]*\n\s*\{ id: 'documents'[^\n]*\n\s*\{ id: 'information'/);
   assert.doesNotMatch(desktopClient, /disposalStepId === 'impact'/);
   assert.doesNotMatch(desktopClient, /disposalInformationView|Next, confirm the move/);
-  assert.doesNotMatch(desktopClient, /Did atASSET help with this outcome in any way\?/);
+  assert.match(desktopClient, /feedback=\{supportsDisposalFeedback\(disposalDraft.reason\)/);
   assert.match(desktopClient, /Trade-in allowance/);
   assert.match(desktopClient, /DisposalConfirmation/);
   assert.match(desktopClient, /'buyer'/);
@@ -248,4 +248,13 @@ test('migration supports repeatable sold and transfer deployment', () => {
   assert.match(transferSource, /'40P01', '40001'/);
   assert.match(outcomeInfluenceMigration, /add column if not exists aim4price_outcome_influence/);
   assert.match(outcomeInfluenceMigration, /add column if not exists original_owner_user_id/);
+});
+
+test('Added by mistake preserves the archive path and requires typed confirmation on both endpoints', async () => {
+  const lifecycle = await read('lib/asset-lifecycle.ts');
+  assert.match(lifecycle, /if \(deleteRecord && input.reason !== 'mistake_duplicate'\) \{\s*const dependencyResult/);
+  assert.match(lifecycle, /deleteRecord \? 'archived' : 'disposed'/);
+  for (const route of [desktopRoute, ownerRoute]) {
+    assert.match(route, /removalError\(reason, body.disposalDate, body.deleteConfirmation\)/);
+  }
 });

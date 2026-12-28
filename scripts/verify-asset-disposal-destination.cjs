@@ -217,7 +217,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    await checkProgress(2);
    await click('Next');
    await click('Next');await checkProgress(4);
-   assert.equal(await page.$('[aria-label^="Did atASSET help"]'),null);
+   assert.ok(await page.$('#disposal-feedback'));
    assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'false');
    assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Confirm trade-in');
  }
@@ -226,7 +226,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.setViewport({width,height:900});
  for(const reason of ['sold','traded_in','scrapped','written_off','other','donated','stolen','transferred']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
- assert.equal(Boolean(await page.$('[aria-label^="Did atASSET help"]')),false);
+ assert.equal(Boolean(await page.$('#disposal-feedback')),['sold','traded_in'].includes(reason));
  await click('Back');await click('Back');await page.waitForSelector('#asset-disposal-amount');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 000');
  await setVat(page,'Amount VAT basis',true);assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 750');
@@ -255,6 +255,11 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  for(const reason of ['sold','traded_in']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
  assert.equal(await page.$('#asset-disposal-information-title'),null);await checkProgress(4);assert.equal(await page.evaluate(()=>window.saved),null);
+ const feedback='[aria-labelledby="disposal-feedback"] button';
+ for (const [index,value] of [[0,''],[1,'no'],[2,'unsure'],[0,'yes'],[1,'no']]) {
+   await (await page.$$(feedback))[index].click();
+   assert.equal(await page.evaluate(()=>window.disposalDraft.aim4priceOutcomeInfluence),value);
+ }
  const save=reason==='sold'?'Save sale':'Save trade-in';
  assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'false');
  assert(await page.$('img'));
@@ -264,15 +269,15 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.click('[aria-label="Back to confirmation"]');
  assert.equal(await page.evaluate(()=>window.saved),null);
  await page.screenshot({path:'/tmp/disposal-destination-'+reason+'-'+width+'.png'});
- await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
+ await click(save);assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
  await page.click('[role="switch"]');
  await click('Back');await click('Next');
  assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'true');
- await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'claim_code');
+ await click(save);assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');assert.equal(await page.evaluate(()=>window.saved.transferAction),'claim_code');
  await page.evaluate(reason=>window.renderFixture(reason,false,true),reason);
  await page.waitForSelector('#asset-register-transfer-title');
  assert.equal(await page.$('[role="switch"]'),null,'Support cannot generate a transfer code');
- await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
+ await click(save);assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'yes');assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
  }
  await page.evaluate(()=>window.renderFixture('sold'));
  await click('Back'); await click('Back'); await click('Back');
@@ -293,6 +298,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.waitForSelector('#asset-disposal-information-title');
  assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Delete asset?');
  assert(await page.$eval('footer button[type=submit]',button=>button.disabled));
+ assert(await page.$eval('label input', el => parseFloat(getComputedStyle(el).paddingLeft) >= 12), 'DELETE needs space before the caret');
  await page.type('label input','DELETE');
  assert(!await page.$eval('footer button[type=submit]',button=>button.disabled));
  assert.deepEqual(await page.$eval('footer button[type=submit]',buttonAppearance),chooseAppearance);
@@ -335,7 +341,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert(await page.evaluate(()=>document.body.textContent.includes('This record is in Disposed Assets.')));
  await click('Save changes');
  assert.equal(await page.evaluate(()=>window.saved.reason),'scrapped');
- assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'yes');
+ assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'');
  assert.equal(await page.evaluate(()=>window.saved.documents.length),1);
  await page.evaluate(()=>window.renderFixture('sold'));
  await click('Back');
@@ -350,7 +356,12 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.evaluate(()=>window.saved),null);
  for(const reason of ['scrapped','written_off','mistake_duplicate','other']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector(reason==='mistake_duplicate'?'#asset-disposal-information-title':'#asset-register-transfer-title');
- if(reason==='mistake_duplicate')await page.type('label input','DELETE');await click(reason==='mistake_duplicate'?'Delete asset':'Save disposal');assert.equal(await page.evaluate(()=>window.saved.reason),reason);
+ if(reason==='mistake_duplicate'){
+   assert(await page.$eval('label input',el=>parseFloat(getComputedStyle(el).paddingInlineStart)>=12));
+ assert(await page.$eval('label input', el => parseFloat(getComputedStyle(el).paddingLeft) >= 12), 'DELETE needs space before the caret');
+   await page.type('label input','DELETE');
+ }
+ await click(reason==='mistake_duplicate'?'Delete asset':'Save disposal');assert.equal(await page.evaluate(()=>window.saved.reason),reason);
  }
  }
  assert.deepEqual(errors,[]);console.log('PASS VAT conversion, repeated toggles, blank amounts and back navigation; single confirmation and privacy explanation, dedicated optional Documents stage, preserved choices, save gating, non-transfer outcomes and desktop/mobile footer spacing');

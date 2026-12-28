@@ -262,6 +262,6 @@
 .progress [role="progressbar"] { gap: .3rem; }
 .progress [data-current] { background: currentColor; }
 @media (max-width: 560px) {
-  .dialog .header { column-gap: .45rem; }
-  .progress { width: 5.5rem; font-size: .8rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .dialog .header { column-gap: .45rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .progress { width: 5.5rem; font-size: .8rem; }
 }

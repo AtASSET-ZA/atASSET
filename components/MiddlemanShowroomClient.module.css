@@ -873,15 +873,17 @@
 }
 
 /* Inventory and the advert dialog share one asset summary. */
-.managerTitle {
-  display: flex;
-  align-items: center;
+.managerTitle > section > div {
   flex-wrap: wrap;
   gap: 1rem;
-  margin-bottom: 1rem;
 }
-.managerTitle h1 { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem; margin: 0; font-size: clamp(1.65rem, calc(var(--website-design-vw, 1vw) * 2.4), 2.2rem); letter-spacing: -.035em; }
-.managerTitle h1 > span, .showroomIdentity > span {
+.titleControls {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-inline-start: auto;
+}
+.showroomIdentity > span {
   padding: .4rem .9rem;
   letter-spacing: normal;
   border-radius: 2rem;

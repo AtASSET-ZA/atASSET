@@ -656,7 +656,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  container-type: inline-size;
   scrollbar-width: thin;
   scrollbar-color: #aaa transparent;
   padding: 1.5rem 2rem;
@@ -727,19 +726,10 @@
   composes: appRedActionStrong from global;
 }
 
-.transferLauncher .transferGrid {grid-template-columns:repeat(3,minmax(0,1fr))}
-.transferGrid > button {padding:1rem;gap:.75rem}
-.transferGrid > button strong {line-height:1.2}
-@media(max-width:900px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .transferLauncher .transferGrid {grid-template-columns:1fr}
-  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button {min-height:6rem}
-}
-
-.transferLauncher > div:first-child p,
-.transferGrid > button small { color: var(--app-text, #23453e); }
 .transferGrid > button {
-  position: relative;
-  container-type: inline-size;
+  min-height: 8.25rem;
+  padding: 1.4rem 1.8rem;
+  gap: 1.5rem;
   border-color: color-mix(in srgb, var(--card-accent) 28%, transparent);
   background: linear-gradient(150deg, var(--app-surface, white), color-mix(in srgb, var(--card-accent) 10%, var(--app-surface, white)));
   --card-accent: #138051;
@@ -747,7 +737,7 @@
 .transferGrid > button:nth-child(2) { --card-accent: #1965af; }
 .transferGrid > .manageCard {
   --card-accent: #6335ad;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-column: 1 / -1;
 }
 .transferGrid > button > span:first-child,
 .transferGrid .count > span {
@@ -755,16 +745,44 @@
   border-color: color-mix(in srgb, var(--card-accent) 32%, transparent);
 }
 .transferGrid > button > span:first-child {
-  width: 21cqw;
-  height: 21cqw;
-  max-width: 4.8rem;
-  max-height: 4.8rem;
+  width: 4rem;
+  height: 4rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
-.transferGrid > button strong { font-size: clamp(1rem, 6.3cqw, 1.6rem); }
-.transferGrid > button small { font-size: clamp(.82rem, 4.25cqw, 1rem); }
-.count { position: absolute; right: .85rem; top: .75rem; }
-.transferGrid .count > span { min-height: 2rem; min-width: 2rem; padding: 0 .5rem; }
+.transferGrid > button svg { width: 100%; height: 100%; }
+.transferGrid > button strong { font-size: 1.8rem; line-height: 1.2; }
+.transferGrid > button small {
+  max-width: none;
+  color: var(--app-text, #23453e);
+  font-size: 1.15rem;
+}
+.transferGrid .count > span {
+  min-width: 2.6rem;
+  min-height: 2.6rem;
+  padding: 0 .55rem;
+  font-size: 1.2rem;
+  border-color: currentColor;
+}
 .transferGrid > button:hover { border-color: var(--card-accent); }
 :global(html[data-app-theme='dark']) .transferGrid > button { --card-accent: #80dbb2; }
 :global(html[data-app-theme='dark']) .transferGrid > button:nth-child(2) { --card-accent: #9dcaff; }
 :global(html[data-app-theme='dark']) .transferGrid > .manageCard { --card-accent: #ceafff; }
+
+@media (max-width: 900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .transferLauncher .transferGrid {
+    grid-template-columns: 1fr;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button {
+    min-height: 6rem;
+    padding: 1rem;
+    gap: .8rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button > span:first-child {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button strong { font-size: 1.2rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .transferGrid > button small { font-size: .95rem; }
+}

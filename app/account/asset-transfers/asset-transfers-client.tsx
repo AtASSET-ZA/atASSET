@@ -464,7 +464,6 @@ export default function AssetTransfersClient({
         <section className={`${launcherStyles.launcher} ${styles.transferLauncher}`} aria-labelledby="asset-transfers-title">
           <div className={launcherStyles.launcherIntro}>
             <PageHelpHeading topic="transfers"><h1 id="asset-transfers-title">{isDealerContext ? 'Inventory transfers' : 'Asset transfers'}</h1></PageHelpHeading>
-            <p>{isDealerContext ? 'Receive trade-ins or manage transfers.' : 'Receive an asset, send one or manage an existing transfer.'}</p>
           </div>
 
           <div className={`${launcherStyles.actionGrid} ${styles.transferGrid}`} aria-label="Choose a transfer action">
@@ -472,7 +471,7 @@ export default function AssetTransfersClient({
               <span className={launcherStyles.actionIcon}><IncomingIcon /></span>
               <span className={launcherStyles.actionCopy}>
                 <strong>Receive an asset</strong>
-                <small>{isDealerContext ? 'Claim a trade-in.' : 'Enter the asset ID and code.'}</small>
+                <small>{isDealerContext ? 'Claim a trade-in.' : 'Enter the asset ID and transfer code.'}</small>
               </span>
             </button>
 
@@ -481,7 +480,7 @@ export default function AssetTransfersClient({
               <span className={launcherStyles.actionIcon}><SendIcon /></span>
               <span className={launcherStyles.actionCopy}>
                 <strong>Send an asset</strong>
-                <small>Choose a disposed asset.</small>
+                <small>Select a disposed asset to transfer.</small>
               </span>
             </button>
 

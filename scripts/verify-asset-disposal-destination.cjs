@@ -86,6 +86,7 @@ const {DocumentIcon}=require('components/asset-register/ShareRecipientIcons');
 const {disposalDocumentLabels}=require('lib/disposal-document-options');
 const {getAccountDocumentTypeLabel}=require('lib/account-document-taxonomy');
 const cardLayout=require('components/asset-register/AssetCardDetails.module.css');
+const {DisposalFeedback}=require('components/asset-register/DisposalConfirmation');
 const DisposalConfirmation=require('components/asset-register/DisposalConfirmation').default;
 const DateInput=require('components/DateInput').default;
 const PricingVatToggle=require('components/PricingVatToggle').default;
@@ -112,10 +113,9 @@ function Fixture({reason,editing,transfersBlocked}){
  ]};
  const assetVaultDocumentDownloadUrl=()=>'/api/documents/receipt/download';
  const [showIntro,setShowIntro]=React.useState(!reason || editing);
- const [disposalWizardStep,setDisposalWizardStep]=React.useState(reason && !editing ? (reason==='mistake_duplicate' ? 2 : 4) : 1);
+ const [disposalWizardStep,setDisposalWizardStep]=React.useState(reason && !editing ? (reason==='mistake_duplicate' ? 2 : supportsDisposalFeedback(reason) ? 5 : 4) : 1);
  const [disposalDraft,setDisposalDraft]=React.useState(()=>reason ? {...createDisposalDraft(),reason,disposalAmountExVat:'5000',aim4priceOutcomeInfluence:'yes'} : createDisposalDraft());
- const disposalSteps=disposalDraft.reason==='mistake_duplicate' ? DISPOSAL_WIZARD_STEPS.filter(s=>s.id==='outcome'||s.id==='information') : DISPOSAL_WIZARD_STEPS;
- const disposalStepId=disposalSteps[disposalWizardStep-1].id;
+ ${client.slice(client.indexOf('  const disposalTransaction ='),client.indexOf('  const disposalBodyRef ='))}
  window.disposalDraft=disposalDraft;
  const disposalBodyRef=React.useRef(null),disposalCandidateAsset={id:'fixture',title:'2022 John Deere 6135B',photo:'data:image/png;base64,${fs.readFileSync(path.join(root,'public/brand/Tractor.png')).toString('base64')}'},busyDeleteId=null;
  ${client.slice(client.indexOf('  const disposalDocuments = disposalCandidateAsset'), client.indexOf('  const editorVaultDocuments ='))}
@@ -161,8 +161,8 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
        }),
      };
    });
-   const labels = ['Outcome', 'Details', 'Documents', 'Information'];
-   assert.deepEqual(bar, { step, label: labels[step - 1] + ', section ' + step + ' of 4', current: step,
+   const labels = ['Outcome', 'Details', 'Documents', ...(await page.evaluate(()=>['sold','traded_in'].includes(window.disposalDraft.reason)) ? ['Feedback'] : []), 'Information'];
+   assert.deepEqual(bar, { step, label: labels[step - 1] + ', section ' + step + ' of ' + labels.length, current: step,
      reviewed: labels.map((_, i) => i < step - 1), slimRow: true });
  }
  for(const [width,height,themeName] of [[1440,660,'light'],[390,667,'light'],[1280,720,'dark']]){
@@ -172,7 +172,7 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    const launch=await page.$eval('[role="alertdialog"] > :last-child button:last-child span',s=>{const cs=getComputedStyle(s.closest('button'));return [cs.backgroundColor,cs.backgroundImage,s.textContent];});
    assert.deepEqual(launch,['rgb(170, 48, 56)','none','Choose outcome']);
    await click('Choose outcome');
-   const reasons='[aria-label="Reason for removing asset"] button';
+   const reasons='[aria-label="Reason for removing asset"] button:not([data-removal])';
    await page.waitForSelector(reasons);
    await checkProgress(1);
    const neutral=themeName==='light'?'rgb(255, 255, 255)':'rgb(32, 56, 47)';
@@ -188,7 +188,11 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
          getComputedStyle(b).backgroundColor === (b.getAttribute('aria-pressed') === 'true' ? selected : neutral));
      }, {timeout: 3000}, selector, selected, neutral);
    }
+   assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'What happened to this asset?');
+   assert.equal(await page.$eval('[data-removal]:last-child',el=>el.textContent),'Added by mistake');
    await click('Sold');
+   assert(await page.$eval('[data-removal]', el => el.getBoundingClientRect().bottom <= document.querySelector('footer').getBoundingClientRect().top), 'All outcomes must fit above the footer');
+   await page.screenshot({path:'/tmp/disposal-design-grid-'+width+'.png'});
    await checkChoiceColors(reasons);
    await click('Traded in');
    await checkChoiceColors(reasons);
@@ -218,6 +222,9 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    await click('Next');
    await click('Next');await checkProgress(4);
    assert.ok(await page.$('#disposal-feedback'));
+   await page.screenshot({path:'/tmp/disposal-design-feedback-'+width+'.png'});
+   await click('Next');await checkProgress(5);
+   await page.screenshot({path:'/tmp/disposal-design-confirm-'+width+'.png'});
    assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'false');
    assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Confirm trade-in');
  }
@@ -226,7 +233,9 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.setViewport({width,height:900});
  for(const reason of ['sold','traded_in','scrapped','written_off','other','donated','stolen','transferred']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
- assert.equal(Boolean(await page.$('#disposal-feedback')),['sold','traded_in'].includes(reason));
+ const hasFeedback=['sold','traded_in'].includes(reason);
+ assert.equal(await page.$('#disposal-feedback'),null);
+ if(hasFeedback){await click('Back');assert.ok(await page.$('#disposal-feedback'));}
  await click('Back');await click('Back');await page.waitForSelector('#asset-disposal-amount');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 000');
  await setVat(page,'Amount VAT basis',true);assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 750');
@@ -239,7 +248,9 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.$eval('[aria-label="Amount VAT basis"] span',track=>getComputedStyle(track).backgroundColor),'rgb(25, 94, 71)');
  await page.screenshot({path:'/tmp/disposal-vat-'+reason+'-'+width+'.png'});
  await click('Next');await click('Next');
- assert.match(await page.$$eval('dl > div',rows=>rows.find(row=>row.querySelector('dt')?.textContent==='Amount').querySelector('dd').textContent),/^R 115[.,]23 incl[.] VAT$/,'Review must show a rounded amount and explicit VAT basis');
+ if(hasFeedback)await click('Next');
+ assert.match(await page.$$eval('dl > div',rows=>rows.find(row=>/amount$/i.test(row.querySelector('dt')?.textContent)).querySelector('dd').textContent),/^R 115[.,]23 incl[.] VAT$/,'Review must show a rounded amount and explicit VAT basis');
+ if(hasFeedback)await click('Back');
  await click('Back');await click('Back');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'115.23','Back navigation preserves amount and VAT basis');
  await page.focus('#asset-disposal-amount');await page.keyboard.down('Control');await page.keyboard.press('A');await page.keyboard.up('Control');await page.keyboard.press('Backspace');
@@ -254,15 +265,16 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  }
  for(const reason of ['sold','traded_in']){
  await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
- assert.equal(await page.$('#asset-disposal-information-title'),null);await checkProgress(4);assert.equal(await page.evaluate(()=>window.saved),null);
- const feedback='[aria-labelledby="disposal-feedback"] button';
+ assert.equal(await page.$('#asset-disposal-information-title'),null);await checkProgress(5);assert.equal(await page.evaluate(()=>window.saved),null);await click('Back');
+ const feedback='#disposal-feedback button';
  for (const [index,value] of [[0,''],[1,'no'],[2,'unsure'],[0,'yes'],[1,'no']]) {
    await (await page.$$(feedback))[index].click();
    assert.equal(await page.evaluate(()=>window.disposalDraft.aim4priceOutcomeInfluence),value);
  }
+ await click('Next');
  const save=reason==='sold'?'Save sale':'Save trade-in';
  assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'false');
- assert(await page.$('img'));
+ assert.ok(await page.$('#asset-register-transfer-title'));
  await click('What gets transferred?');
  await page.waitForSelector('[aria-label="Back to confirmation"]');
  assert(await page.evaluate(()=>document.body.innerText.includes('Warranty documents')));
@@ -273,14 +285,14 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.click('[role="switch"]');
  await click('Back');await click('Next');
  assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'true');
- await click(save);assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');assert.equal(await page.evaluate(()=>window.saved.transferAction),'claim_code');
+ await click('Save & generate code');assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');assert.equal(await page.evaluate(()=>window.saved.transferAction),'claim_code');
  await page.evaluate(reason=>window.renderFixture(reason,false,true),reason);
  await page.waitForSelector('#asset-register-transfer-title');
  assert.equal(await page.$('[role="switch"]'),null,'Support cannot generate a transfer code');
  await click(save);assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'yes');assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
  }
  await page.evaluate(()=>window.renderFixture('sold'));
- await click('Back'); await click('Back'); await click('Back');
+ await click('Back'); await click('Back'); await click('Back'); await click('Back');
  await click('Stolen'); await click('Next');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'','Sale amount must not become a recovery');
  const dateInput = '[data-asset-outcome-dialog] input[placeholder="DD/MM/YYYY"]';

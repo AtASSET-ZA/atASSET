@@ -638,11 +638,19 @@ export default function AssetRegisterOverview() {
   useEffect(() => {
     void loadOverview();
     const refreshOnFocus = () => void loadOverview();
+    const removeAsset = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      setAssets(current => current.filter(asset => asset.id !== id));
+      // Replace a pending pre-disposal response before it can restore the old count.
+      if (overviewRequest.current) void loadOverview();
+    };
+    window.addEventListener('aim4price:asset-removed', removeAsset);
     window.addEventListener('focus', refreshOnFocus);
     window.addEventListener('aim4price:asset-register-updated', refreshOnFocus);
     window.addEventListener('aim4price:asset-register-refreshed', refreshOnFocus);
     return () => {
       overviewRequest.current?.abort();
+      window.removeEventListener('aim4price:asset-removed', removeAsset);
       window.removeEventListener('focus', refreshOnFocus);
       window.removeEventListener('aim4price:asset-register-updated', refreshOnFocus);
       window.removeEventListener('aim4price:asset-register-refreshed', refreshOnFocus);

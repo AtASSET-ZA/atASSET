@@ -1,8 +1,10 @@
+import { resolveOwnerWorkspaceContext, getWorkspaceAssetIds, type OwnerWorkspaceContext } from '../../../../../../lib/owner-workspace-access';
+import { teamWriteGuard } from '../../../../../../lib/team-write-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   FUEL_SCAN_COOKIE_NAME, applyFuelStorageSessionCookie, authorizeFuelStorageScanAccess, FuelFieldError, FuelDuplicateError,
-  listFuelAssetsForUser, reconcileFuelStorageBalance, recordMissingFuelAssetIssue,
-  updateFuelStorage, verifyFuelStoragePin, type FuelLedgerStorage,
+  listFuelAssetsForUser, recordScannedReading, recordMissingFuelAssetIssue,
+  getFuelStorageByPublicCode, verifyFuelStoragePin, type FuelLedgerStorage,
 } from '../../../../../../lib/fuel-ledger';
 import { fuelScanSelectableAssets } from '../../../../../../lib/fuel-scan-assets';
 import { getFuelWorkChoices } from '../../../../../../lib/fuel-work-choices';
@@ -17,12 +19,8 @@ function fail(error: string, status = 400) {
   return NextResponse.json({ ok: false, error }, { status });
 }
 
-// Only the fields displayed by the tank editor and balance wizard.
-function tankView(tank: FuelLedgerStorage) {
-  const { id, name, fuelType, capacityLitres, currentLitres, stockPercent, reorderLevelLitres,
-    locationLabel, notes, status, balanceNeedsChecking, balanceVerificationStatus } = tank;
-  return { id, name, fuelType, capacityLitres, currentLitres, stockPercent, reorderLevelLitres,
-    locationLabel, notes, status, balanceNeedsChecking, balanceVerificationStatus };
+function tankView({ id, name, fuelType, status, updatedAtIso }: FuelLedgerStorage) {
+  return { id, name, fuelType, status, updatedAtIso };
 }
 
 export async function POST(request: NextRequest, { params }: { params: { publicFuelStorageCode: string } }) {
@@ -51,41 +49,60 @@ export async function POST(request: NextRequest, { params }: { params: { publicF
       return response;
     }
 
-    // Never infer account access from a PIN, or accept a caller-supplied tank or owner.
-    const access = await authorizeFuelStorageScanAccess(request, code, { desktopTank: true });
-    if (!access.ok) return fail(access.error, access.status);
-    if (access.accessMode !== 'scan_pin' || !access.storage.pinUpdatedAtIso) return fail('Enter the tank PIN again.', 403);
-    const { storage, ownerUserId } = access;
-    const scan = { location, pinRevision: access.storage.pinUpdatedAtIso };
-    const actor = { userId: ownerUserId, storageId: storage.id, addedByName: 'Tank PIN', addedByEmail: '' };
-
+    let workspace: OwnerWorkspaceContext | undefined;
+    let storage: FuelLedgerStorage;
+    let pinRevision: string | undefined;
+    if (request.headers.get('x-tank-access') === 'account') {
+      // Use the same workspace and tank scope as the signed-in fuel list.
+      const tank = await getFuelStorageByPublicCode(code);
+      if (!tank || tank.status !== 'active') return fail('Tank unavailable.', 404);
+      const url = new URL('/api/fuel', request.url);
+      url.searchParams.set('storageId', tank.id);
+      const resolved = await resolveOwnerWorkspaceContext(new Request(url, { headers: request.headers }), { ledger: 'fuel' });
+      if (!resolved.ok) return resolved.response;
+      workspace = resolved.context;
+      if (workspace.ownerUserId !== tank.userId || (workspace.team && !workspace.team.grant.permissions.viewFuelStorage)) {
+        return fail('Tank unavailable.', 403);
+      }
+      storage = tank;
+    } else {
+      const access = await authorizeFuelStorageScanAccess(request, code, { desktopTank: true });
+      if (!access.ok) return fail(access.error, access.status);
+      if (access.accessMode !== 'scan_pin' || !access.storage.pinUpdatedAtIso) return fail('Enter the tank PIN again.', 403);
+      storage = access.storage;
+      pinRevision = access.storage.pinUpdatedAtIso;
+    }
+    const ownerUserId = storage.userId;
+    const permissions = workspace?.team?.grant.permissions;
+    const actor = { userId: ownerUserId, storageId: storage.id,
+      addedByName: workspace ? workspace.actorName || 'Signed-in operator' : 'Tank PIN', addedByEmail: workspace?.actorEmail || '' };
+    async function selectableAssets() {
+      const allowed = workspace ? await getWorkspaceAssetIds(workspace) : null;
+      const eligible = await fuelScanSelectableAssets({ ownerUserId, accessMode: workspace ? 'account' : 'scan_pin' },
+        await listFuelAssetsForUser(ownerUserId));
+      return allowed ? eligible.filter(asset => allowed.has(asset.id)) : eligible;
+    }
     if (action === 'load') {
-      const [assets, work] = await Promise.all([listFuelAssetsForUser(ownerUserId), getFuelWorkChoices(ownerUserId)]);
-      const eligible = await fuelScanSelectableAssets(access, assets);
+      if (permissions && !permissions.recordFuelIssues && !permissions.refillFuel) return fail('No tank actions available.', 403);
+      const [eligible, work] = await Promise.all([permissions && !permissions.recordFuelIssues ? [] : selectableAssets(), getFuelWorkChoices(ownerUserId)]);
       return NextResponse.json({ ok: true, storages: [tankView(storage)], workChoices: work.choices,
         assets: eligible.map(({ currentValue, selectedMethod, condition, workUseExclusionReason, ...asset }) => asset) });
     }
+    if (action !== 'missing-entry' && action !== 'reading') return fail('Unavailable through tank QR access.', 403);
     const body = await businessBody(request, 16000);
-    if (action === 'update') {
-      const { name, fuelType, capacityLitres, currentLitres, expectedCurrentLitres, reorderLevelLitres, locationLabel, notes, auditReason } = body;
-      if (currentLitres != null && expectedCurrentLitres == null) return fail('Refresh the tank before adjusting stock.');
-      const updated = await updateFuelStorage(ownerUserId, storage.id, { name, fuelType, capacityLitres, currentLitres,
-        expectedCurrentLitres, reorderLevelLitres, locationLabel, notes, auditReason,
-        adjustmentPerson: body.adjustmentPerson, adjustmentNote: body.adjustmentNote, adjustmentAt: body.adjustmentAt,
-        auditActorName: actor.addedByName }, scan);
-      return NextResponse.json({ ok: true, storages: [tankView(updated)] });
-    }
-    if (action === 'missing-entry') {
-      const eligible = await fuelScanSelectableAssets(access, await listFuelAssetsForUser(ownerUserId));
-      if (!eligible.some(asset => asset.id === body.assetId)) return fail('Choose an available asset.', 403);
-      const result = await recordMissingFuelAssetIssue({ ...body, ...actor, evidenceFile: null }, scan);
-      return NextResponse.json({ ok: true, storages: [tankView(result.storage)], event: { id: result.event.id } });
-    }
-    if (action === 'reconcile') {
-      const result = await reconcileFuelStorageBalance({ ...body, ...actor }, scan);
+    const permission = action === 'reading' ? 'refillFuel' : 'recordFuelIssues';
+    if (permissions && !permissions[permission]) return fail('This action is unavailable for this login.', 403);
+    const guard = workspace ? teamWriteGuard(workspace, permission, { storageId: storage.id,
+      assetId: action === 'missing-entry' ? String(body.assetId) : undefined }) : undefined;
+    const scan = { location, pinRevision, guard };
+    if (action === 'reading') {
+      const result = await recordScannedReading(storage, { ...actor, currentLitres: body.currentLitres,
+        note: body.note, clientEventId: body.clientEventId, revision: body.revision }, scan);
       return NextResponse.json({ ok: true, storages: [tankView(result.storage)] });
     }
-    return fail('Unknown tank action.');
+    if (!(await selectableAssets()).some(asset => asset.id === body.assetId)) return fail('Choose an available asset.', 403);
+    const result = await recordMissingFuelAssetIssue({ ...body, ...actor, historicalDisposalEntry: false, evidenceFile: null }, scan);
+    return NextResponse.json({ ok: true, storages: [tankView(result.storage)], event: { id: result.event.id } });
   } catch (error) {
     if (error instanceof FuelFieldError) return NextResponse.json({ ok: false, field: error.field, error: error.message }, { status: 400 });
     if (error instanceof FuelDuplicateError) return NextResponse.json({ok:false,duplicate:true,error:error.message},{status:409});

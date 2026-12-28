@@ -68,6 +68,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     ownerAppHint: isOwnerAppHint,
   });
 
+  // Legacy operations belong to the authenticated Manager app only.
+  if (!isOwnerAppHint || (access.ok && access.accessMode !== 'owner_session')) {
+    return NextResponse.json({ ok: false, error: 'Reopen the tank QR code.' }, { status: 403 });
+  }
   if (!access.ok) {
     return NextResponse.json(
       {
@@ -109,11 +113,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!availableAssets.some(asset => asset.id === assetId)) {
       return NextResponse.json({ ok: false, error: 'This asset is no longer available for fuel entry. Refresh and choose an included asset.' }, { status: 403 });
     }
-    const operatorName = access.accessMode === 'field_manager'
-      ? access.fieldManagerDisplayName ?? 'Field Manager'
-      : access.accessMode === 'owner_session'
-        ? access.ownerAppDisplayName ?? 'Owner'
-        : body.operatorName;
+    const operatorName = access.ownerAppDisplayName ?? 'Owner';
 
     const saved = await recordFuelAssetIssue({
       userId: access.ownerUserId,

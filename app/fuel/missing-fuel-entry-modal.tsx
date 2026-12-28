@@ -26,6 +26,7 @@ import { formatFuelSlipDate, levelErrors, tankIssueRate, type TankPurchase } fro
 import accountStyles from '../account/page.module.css';
 
 export type MissingFuelStorage = {
+  updatedAtIso?: string;
   id: string;
   name: string;
   fuelType: string;
@@ -282,7 +283,8 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, onManage, onAdjust, onMissingEntry, onReport, menu }: {
+export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, onManage, onAdjust, onMissingEntry, onReport, menu, scanActions }: {
+  scanActions?: { issue: boolean; reading?: () => void };
   menu?: {
     reading:()=>void;
     qr:()=>void;
@@ -328,7 +330,7 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   const adjust = action('Adjust Stock','Correct the fuel balance.','orange',<GaugeIcon/>,onAdjust,'destination');
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title" className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-owner-menu={menu ? true : undefined} data-three-choices={menu || onReport ? undefined : true}>
+      <section role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title" className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-owner-menu={menu ? true : undefined} data-three-choices={scanActions || menu || onReport ? undefined : true}>
         {flow.feedback}
         <div className={choice.modalHeader}>
           <div>
@@ -336,8 +338,8 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
             <p className={styles.tankSummary}>
               {menu && <span>{storage.name}</span>}
               <span>{fuelTypeLabel}</span>
-              <strong>{formatLitres(storage.currentLitres)} available</strong>
-              {storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
+              {!scanActions && <strong>{formatLitres(storage.currentLitres)} available</strong>}
+              {!scanActions && storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
             </p>
           </div>
           <button type="button" className={`${styles.closeButton} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onClose} aria-label="Close storage options" data-modal-close="true"><span aria-hidden="true">×</span></button>
@@ -345,7 +347,11 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
           <Grid className={`${choice.maintenanceChoiceGrid} ${capture.cards} ${menu ? styles.ownerTankGrid : ''}`}>
-            {!menu ? <>
+            {scanActions ? <>
+              {scanActions.issue && action('Record Fuel Use','Log fuel issued from this tank.','green',<FuelPumpIcon/>,onMissingEntry,'destination')}
+              {action('Record Physical Reading','Enter the measured fuel level.','blue',
+                <IconBase><path d="M7 3h10v18H7zM7 7h5M7 11h3M7 15h5"/></IconBase>,scanActions.reading,'destination')}
+            </> : !menu ? <>
               {details}
               {action('Record fuel use','Log fuel issued from this tank.','green',<FuelPumpIcon/>,onMissingEntry,'destination')}
               {adjust}
@@ -395,7 +401,7 @@ function editBalance(row: FuelIssue, litres: number | null, treatment: TankBalan
   return Math.round((row.current + original - revised) * 1000) / 1000;
 }
 
-export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initialAssetId, historicalAssetId, workChoices, scanHeaders, pinEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
+export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initialAssetId, historicalAssetId, workChoices, scanHeaders, tankEndpoint, storage, fuelTypeLabel, purchases, assets, addedByLabel, onClose, onExit, onDone = onClose, onLedgerUpdated, onReconcile }: {
   storage: MissingFuelStorage;
   fuelTypeLabel: string;
   edit?: FuelIssue;
@@ -405,7 +411,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
   historicalAssetId?: string;
   workChoices?: import('../../lib/fuel-work-choice-options').FuelWorkChoice[];
   scanHeaders?: Record<string, string>;
-  pinEndpoint?: string;
+  tankEndpoint?: string;
   purchases?: TankPurchase[];
   assets: MissingFuelAsset[];
   addedByLabel?: string;
@@ -453,7 +459,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
   }, []);
   const selectedUsageOption = usageOptions.find((option) => option.value === draft.usageMetric) ?? usageOptions[0];
   const litres = parseNumber(draft.litres);
-  const currentAfterDeduction = edit ? editBalance(edit, litres, treatment) : treatment === 'not_yet_reflected' && litres !== null ? storage.currentLitres - litres : storage.currentLitres;
+  const currentAfterDeduction = tankEndpoint ? 0 : edit ? editBalance(edit, litres, treatment) : treatment === 'not_yet_reflected' && litres !== null ? storage.currentLitres - litres : storage.currentLitres;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -655,7 +661,7 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
         onDone();
         return;
       }
-      const response = await fetch(assetEntryUrl ? assetEntryUrl + '&action=save' : pinEndpoint ? pinEndpoint + '?action=missing-entry' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/missing-entry`, {
+      const response = await fetch(assetEntryUrl ? assetEntryUrl + '&action=save' : tankEndpoint ? tankEndpoint + '?action=missing-entry' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/missing-entry`, {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...scanHeaders }, body: JSON.stringify(payload),
       });
       const data = await response.json() as MissingFuelLedgerPayload;
@@ -746,8 +752,8 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
                 <span className={styles.fuelEntryInput}><StorageFieldIcon kind="fuel" /><input readOnly value={fuelTypeLabel} /></span>
               </label>
             </div>
-            <p className={styles.pastHint} role="status">{formatLitres(storage.currentLitres)} available
-              {!edit && litres !== null && litres > storage.currentLitres && ' · Not enough to deduct now. Check the litres or confirm whether this was already deducted.'}</p>
+            {!tankEndpoint && <p className={styles.pastHint} role="status">{formatLitres(storage.currentLitres)} available
+              {!edit && litres !== null && litres > storage.currentLitres && ' · Not enough to deduct now. Check the litres or confirm whether this was already deducted.'}</p>}
           </section>
         ) : null}
         {step === 'levels' && <section className={styles.invoiceFormCard}>
@@ -853,8 +859,8 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
             <div className={styles.slipPurchase}>
               <div><strong>{storage.name}</strong><span>{formatFuelSlipDate(draft.issueDate)}</span></div>
               <div><strong>{formatLitres(litres)} {fuelTypeLabel}</strong>
-                <span>{edit ? (insufficient ? 'Check tank balance' : formatLitres(currentAfterDeduction) + ' after edit') : litres != null && litres <= storage.currentLitres ? formatLitres(storage.currentLitres - litres) + ' if deducted' : 'Insufficient stock to deduct'}</span></div>
-              <strong>{formatLitres(storage.currentLitres)} available</strong>
+                {!tankEndpoint && <span>{edit ? (insufficient ? 'Check tank balance' : formatLitres(currentAfterDeduction) + ' after edit') : litres != null && litres <= storage.currentLitres ? formatLitres(storage.currentLitres - litres) + ' if deducted' : 'Insufficient stock to deduct'}</span>}</div>
+              {!tankEndpoint && <strong>{formatLitres(storage.currentLitres)} available</strong>}
               {editSection('details','date and litres')}
             </div>
             <dl className={styles.slipReviewGrid}>
@@ -877,12 +883,12 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
             </div>
             {guide.hint('treatment')}
             <div aria-live="polite">
-              <div className={styles.tankPreview}>
+              {!tankEndpoint && <div className={styles.tankPreview}>
                 <svg viewBox="0 0 64 40" aria-hidden="true"><rect x="3" y="7" width="58" height="27" rx="13"/><path d="M16 7v27M48 7v27M28 7V3h8v4M16 34v4M48 34v4"/></svg>
                 <div>Current balance<strong>{formatLitres(storage.currentLitres)}</strong></div>
                 <span aria-hidden="true">⟶</span>
                 <div>New balance<strong>{!treatment || insufficient ? '—' : formatLitres(currentAfterDeduction)}</strong></div>
-              </div>
+              </div>}
               {edit?.anchored && <p>A later tank reading fixes the current balance.</p>}
               {edit && !edit.anchored && <p>This replaces the original {formatLitres(edit.litres)} entry.</p>}
               {treatment === 'not_sure' && !edit && <p>The tank balance will stay unchanged and be flagged for a balance check.</p>}
@@ -955,11 +961,11 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
   );
 }
 
-export function ReconcileFuelBalanceModal({ readingOnly = false, fuelTypeLabel, scanHeaders, pinEndpoint, storage, onClose, onExit, onDone = onClose, onLedgerUpdated }: {
+export function ReconcileFuelBalanceModal({ readingOnly = false, fuelTypeLabel, scanHeaders, tankEndpoint, storage, onClose, onExit, onDone = onClose, onLedgerUpdated }: {
   readingOnly?: boolean;
   fuelTypeLabel?: string;
   scanHeaders?: Record<string, string>;
-  pinEndpoint?: string;
+  tankEndpoint?: string;
   storage: MissingFuelStorage;
 
   onClose: () => void;
@@ -983,7 +989,7 @@ export function ReconcileFuelBalanceModal({ readingOnly = false, fuelTypeLabel, 
   const currentLitres = parseNumber(draft.currentLitres);
   const errors: FuelErrors = {};
   if (currentLitres === null || currentLitres < 0) errors.currentLitres = 'Enter the measured litres, including zero if empty.';
-  else if (storage.capacityLitres !== null && currentLitres > storage.capacityLitres) errors.currentLitres = `Enter no more than ${formatLitres(storage.capacityLitres)}.`;
+  else if (storage.capacityLitres != null && currentLitres > storage.capacityLitres) errors.currentLitres = `Enter no more than ${formatLitres(storage.capacityLitres)}.`;
   if (!readingOnly) {
     if (!draft.measurementDate || draft.measurementDate > now.date) errors.measurementDate = 'Choose today or an earlier date.';
     if (!draft.measurementTime) errors.measurementTime = 'Enter the measurement time.';
@@ -996,9 +1002,11 @@ export function ReconcileFuelBalanceModal({ readingOnly = false, fuelTypeLabel, 
     setIsSaving(true); setError('');
     try {
       const endpoint = '/api/fuel/storage/' + encodeURIComponent(storage.id);
-      const response = await fetch(readingOnly ? endpoint + '/stock' : pinEndpoint ? pinEndpoint + '?action=reconcile' : endpoint + '/reconcile', {
+      const response = await fetch(tankEndpoint ? tankEndpoint + '?action=reading' : readingOnly ? endpoint + '/stock' : endpoint + '/reconcile', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...scanHeaders },
-        body: JSON.stringify(readingOnly
+        body: JSON.stringify(tankEndpoint
+          ? { currentLitres, revision: storage.updatedAtIso, note: draft.note, clientEventId: idempotencyKey }
+          : readingOnly
           ? { mode: 'dip', currentLitres, expectedCurrentLitres: openingLitres, note: draft.note, clientEventId: idempotencyKey }
           : { currentLitres, measurementDate: draft.measurementDate, measurementTime: draft.measurementTime, note: draft.note, idempotencyKey }),
       });
@@ -1026,8 +1034,8 @@ export function ReconcileFuelBalanceModal({ readingOnly = false, fuelTypeLabel, 
               <p className={styles.tankSummary}>
                 <span>{storage.name}</span>
                 <span>{fuelTypeLabel ?? storage.fuelType}</span>
-                <strong>{formatLitres(storage.currentLitres)} available</strong>
-                {storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
+                {!tankEndpoint && <strong>{formatLitres(storage.currentLitres)} available</strong>}
+                {!tankEndpoint && storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
               </p>
             ) : <p>{storage.name}</p>}
           </div>

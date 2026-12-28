@@ -104,7 +104,7 @@ export default function TankScan({ code, tankId, name, account, pinEnabled, star
 
   if (mode === 'account' || mode === 'operator') {
     const fuel = <FuelClient key={mode} addedByLabel={mode === 'account' ? account : 'Tank PIN'}
-      scan={{ tankId, tankName: name, onFinish: finish, assetId: asset, pinEndpoint: mode === 'operator' ? endpoint : undefined,
+      scan={{ tankId, tankName: name, onFinish: finish, assetId: asset, endpoint, account: mode === 'account',
         onAccessChange: changeAccess }} />;
     return mode === 'operator' ? <DesktopWorkspaceProvider workspace={null}>{fuel}</DesktopWorkspaceProvider> : fuel;
   }

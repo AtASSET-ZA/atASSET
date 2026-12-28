@@ -1269,3 +1269,23 @@ test('fuel consumption shows the calculation without a fill browser and keeps qu
   assert.doesNotMatch(gaps,/100 → 600/);
   assert.match(gaps,/300 km × 100 ≈ 0,67 L\/100 km/);
 });
+
+test('stock review shows the signed change between balances and keeps notes after the three details', () => {
+  const source = sliceBetween(client, 'function formatTankNumber(', 'function LitresField(')
+    + sliceBetween(client, 'function stockDifference(', 'function adjustmentErrors(')
+    + sliceBetween(client, 'function adjustmentTime(', 'function TankPicker(');
+  const context = { React, styles: {} };
+  vm.runInNewContext(ts.transpileModule(source, {
+    fileName: 'stock.tsx', compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+  }).outputText, context);
+  for (const [reading, direction, difference] of [['6000','decrease','−1 000 L'], ['7500','increase','+500 L']]) {
+    const html = renderToStaticMarkup(context.TankLevels({
+      draft: {currentLitres: '7000', capacityLitres: '8000'},
+      adjustment: {stage:'review', reading, reason:'Other', explanation:'Test note', person:'QA', measuredAt:'2026-12-28T05:36:00Z'},
+    }));
+    assert.ok(html.includes('data-direction="' + direction + '"'));
+    assert.ok(html.includes(difference));
+    assert.match(html, /Current stock.*7 000 L.*Adjustment.*New stock.*Reason.*Other.*Person responsible.*QA.*Date and time.*Notes.*Test note/);
+    assert.doesNotMatch(html, /<svg/);
+  }
+});

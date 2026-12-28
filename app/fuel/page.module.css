@@ -8111,8 +8111,8 @@
 .tankDelta {
   box-sizing: border-box;
   height: 3rem !important;
-  font-size: 1.16rem !important;
-  font-weight: 700 !important;
+  font-size: 1rem !important;
+  font-weight: 600 !important;
   font-variant-numeric: tabular-nums;
 }
 .tankDelta, .adjustExplanation input {
@@ -8134,8 +8134,12 @@
   margin: 0;
   padding: 0;
 }
+.accountFuelModal.storageEditor.tankEditor:has(.adjustReasons) {
+  --fuel-recording-width: 78rem;
+}
+.tankLevels:has(.adjustReasons) { gap: 1.15rem; }
 .adjustReasons legend { margin-bottom: 1rem; }
-.adjustReasons > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
+.adjustReasons > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .85rem; }
 .adjustReasons label { position: relative; cursor: pointer; min-width: 0; }
 .accountFuelModal .adjustReasons label > input[type="radio"] {
   min-height: 0 !important;
@@ -8151,9 +8155,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: .6rem;
+  gap: .9rem;
   height: 100%;
-  padding: 1.25rem .45rem .85rem;
+  justify-content: center;
+  padding: 1.3rem .45rem;
   border: 1px solid var(--app-line, #bfcac7);
   border-radius: 1rem;
   background: var(--app-surface, white);
@@ -8162,17 +8167,25 @@
   line-height: 1.25;
   font-weight: 800;
   text-align: center;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
+.adjustReasons [data-reason="Physical dip reading"] { --reason-color: #08854b; }
+.adjustReasons [data-reason="Meter correction"] { --reason-color: #1763ca; }
+.adjustReasons [data-reason="Recording error"] { --reason-color: #7935c7; }
+.adjustReasons [data-reason="Spillage or loss"] { --reason-color: #bc6303; }
+.adjustReasons [data-reason="Other"] { --reason-color: #28617a; }
 .adjustReasons svg {
   box-sizing: border-box;
-  width: 3.85rem;
-  height: 3.85rem;
-  padding: .75rem;
-  border-radius: .9rem;
-  background: var(--app-success-soft, #e2f6e8);
-  color: var(--app-success, #10623c);
+  width: 4rem;
+  height: 4rem;
+  padding: .62rem;
+  border-radius: 1rem;
+  color: var(--reason-color);
+  background: color-mix(in srgb, currentColor 9%, var(--app-surface, white));
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+}
+:global(html[data-app-theme="dark"]) .adjustReasons svg {
+  color: color-mix(in srgb, var(--reason-color) 45%, white);
 }
 .adjustReasons label:hover span, .adjustReasons input:checked + span {
   background: var(--app-surface-soft, #f1fbf6);
@@ -8199,34 +8212,44 @@
   background: var(--app-success-soft, #e7f5ed);
   border-radius: 1rem;
   padding: 1rem 0;
-  text-align: center;
 }
-.stockTotals > div { padding: 0 .5rem; }
-.stockTotals > div + div { border-left: 1px solid var(--app-line, #b6d5c6); }
+.stockTotals > div, .stockDetails > div { min-width: 0; padding: 0 1.15rem; }
+.stockTotals > div + div, .stockDetails > div + div:not(.stockNote) { border-left: 1px solid var(--app-line, #b6d5c6); }
 .stockTotals dt, .stockDetails dt { color: var(--app-muted, #565f63); }
 .stockTotals dd, .stockDetails dd { margin: 0; color: var(--app-text, #114633); overflow-wrap: anywhere; }
 .stockTotals dd { margin-top: .3rem; font-size: 1.55rem; font-weight: 800; }
-.stockDetails { gap: 1rem; margin-block: .5rem; }
-.stockDetails > div { display: flex; justify-content: space-between; gap: 1rem; }
-.stockDetails dt { flex: none; }
-.stockDetails dd { text-align: right; }
+.stockTotals dd[data-direction="decrease"] { color: #995000; }
+.stockTotals dd[data-direction="increase"] { color: #067346; }
+:global(html[data-app-theme="dark"]) .stockTotals dd[data-direction="decrease"] { color: #ffbe73; }
+:global(html[data-app-theme="dark"]) .stockTotals dd[data-direction="increase"] { color: #79ddb4; }
+.stockDetails { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 1rem; margin-block: .5rem; }
+.stockDetails dd { margin-top: .35rem; font-size: 1.08rem; }
+.stockNote { grid-column: 1 / -1; }
+@container (max-width: 44rem) {
+  .stockDetails { grid-template-columns: 1fr; }
+  .stockDetails > div + div:not(.stockNote) { border: 0; }
+  .stockTotals > div { padding: 0 .55rem; }
+}
 @container (max-width: 34rem) {
   .stockTotals { grid-template-columns: 1fr; padding: .6rem; }
-  .stockTotals > div, .stockDetails > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
-  .stockTotals > div { align-items: center; padding: .35rem; }
+  .stockTotals > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; align-items: center; padding: .35rem; }
   .stockTotals > div + div { border: 0; }
   .stockTotals dd { margin: 0; font-size: 1.1rem; }
   .adjustReasons label > span { padding: .65rem .4rem; font-size: .92rem; }
   .adjustReasons svg { width: 2.6rem; height: 2.6rem; padding: .45rem; }
-  .tankLevels time.tankDelta { font-size: .95rem !important; }
 }
-@container (max-width: 49rem) {
+@container (max-width: 67rem) {
+  .adjustReasons label > span { font-size: clamp(.85rem, 1.5cqi, 1rem); }
+}
+@container (max-width: 58rem) {
   .adjustReasons > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .adjustReasons label:last-child { grid-column: 1 / -1; }
 
 }
 @container (max-width: 34rem) {
   .adjustFields { margin-block: .2rem; }
+  .adjustReasons > div { grid-template-columns: 1fr; }
+  .adjustReasons label > span { flex-direction: row; justify-content: flex-start; gap: .7rem; }
 }
 
 .tankEditor .setupNotes { align-self: end; min-height: 2.65rem; }
@@ -9111,7 +9134,9 @@
   padding-block: 1.35rem !important;
 }
 .accountFuelModal[data-tank-reading] .missingEntryScrollBody {
-  padding-block: 1rem !important;
+  /* Give the focus ring space inside the scrollport without moving the fields. */
+  padding: 1rem !important;
+  margin-inline: -1rem !important;
   scrollbar-gutter: auto;
 }
 .accountFuelModal[data-tank-reading] .missingFormGrid {

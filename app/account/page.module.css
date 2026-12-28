@@ -4359,7 +4359,25 @@ button.dangerZoneButton:focus-visible {
  :global(:where(html:not(:has([data-website-canvas])))) .businessDetailsModalCard.polishedSettingsModal .wizardActions { padding: .8rem 1.1rem !important; }
 }
 
-.businessDetailsModalCard.polishedSettingsModal[data-business-step="1"] .wizardFieldGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.businessDetailsModalCard .billingEmailRow:disabled { cursor: default; opacity: 1; }
+.businessDetailsModalCard .businessLogoPanel {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  background: var(--app-surface-soft, #f4f8f6);
+}
+.businessDetailsModalCard .businessLogoPreview { grid-row: auto; }
+.businessDetailsModalCard .businessLogoCopy > p {
+  color: var(--app-text, #234b3d);
+  font-size: .92rem;
+}
+.businessDetailsModalCard .businessMediaControls > * { min-width: 10rem; }
+@media (max-width: 760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .businessDetailsModalCard .businessLogoPanel {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .businessDetailsModalCard .businessMediaControls {
+    grid-column: 1 / -1;
+  }
+}
 .emailChangeForm { display: grid !important; grid-template-columns: 1fr !important; gap: 1.1rem; }
 .emailChangeForm > * { grid-column: 1 / -1; }
 @media (max-width: 640px) {

@@ -45,7 +45,7 @@ test("business details keeps contact, address and logo compact and reviews accou
   assert.match(source, /<AssetFlowProgress\s/);
   assert.match(source, /<AccountFlowProgress\s+label="Business details progress"/);
   const modal = source.slice(source.indexOf('data-business-step='), source.indexOf('{activeAccountModal === "scanPin" ? ('));
-  assert.match(modal, /labels=\{\["Contact info", "Business address", "Business logo", canEditSignInSettings \? "Account and billing" : "Account email"\]\}/);
+  assert.match(modal, /labels=\{\["Contact info", "Business address", "Business logo", showBilling \? "Account and billing" : "Account email"\]\}/);
   assert.doesNotMatch(modal.slice(0, modal.indexOf("businessDetailsStep === 4 ? (\n")), /styles\.(?:accountEmailRow|billingEmailRow)/);
   assert.match(modal, /businessDetailsStep === 4 \? \(\s*<section[\s\S]*?styles\.accountEmailRow[\s\S]*?styles\.billingEmailRow/);
   assert.doesNotMatch(modal, /AccountModalScroller/);

@@ -35,6 +35,7 @@ import registerStyles from '../asset-register/page.module.css';
 import { useLedgerCardFocus } from '../../lib/use-ledger-card-focus';
 import focusStyles from '../../components/LedgerCardFocus.module.css';
 import { downloadCanonicalReportFile } from '../../lib/report-open';
+import SuggestionInput from '../../components/SuggestionInput';
 import OwnershipReportCategories from '../../components/OwnershipReportCategories';
 import ReportDownloadFlow from '../../components/ReportDownloadFlow';
 import budgetModalStyles from '../../components/BudgetModal.module.css';
@@ -1191,7 +1192,7 @@ function buildReportUrl(
   includeFuelSlipCosts: boolean,
   categories: readonly string[],
 ): string {
-  const params = new URLSearchParams({ format, includeFuelSlipCosts: includeFuelSlipCosts ? 'true' : 'false' });
+  const params = new URLSearchParams({ format, ledger: '1', includeFuelSlipCosts: includeFuelSlipCosts ? 'true' : 'false' });
 
   if (filters.assetId !== 'all') params.set('assetId', filters.assetId);
   if (filters.year !== 'all') params.set('year', filters.year);
@@ -1916,6 +1917,15 @@ export default function MyInvoicesClient({
     return Array.from(suppliers, ([value,label]) => ({value,label}))
       .sort((a,b) => a.label.localeCompare(b.label));
   }, [draftFilters.supplier, history, invoices]);
+  const supplierSuggestions = useMemo(() => {
+    if (sharedFlow || !draft.supplierName.trim()) return [];
+    const names = new Map<string, string>();
+    for (const row of history?.invoices ?? invoices) {
+      const name = row.supplierName?.trim();
+      if (name && !names.has(supplierKey(name))) names.set(supplierKey(name), name);
+    }
+    return Array.from(names.values()).sort((a, b) => a.localeCompare(b));
+  }, [history, invoices, sharedFlow, draft.supplierName]);
   const [rangeError, setRangeError] = useState('');
   const otherCosts = useMemo(() => {
     if (!formOpen || !selectedAsset || sharedFlow) return [];
@@ -2799,13 +2809,17 @@ export default function MyInvoicesClient({
   function closeModal() {
     if (isSaving || isExtracting) return;
     if (flow === 'category') {
-      if (recurringBudget || manualOnly) finishModal();
-      else setFlow('source-choice');
+      if (manualOnly || (recurringBudget && assetLockedForFlow)) finishModal();
+      else if (assetLockedForFlow) setFlow('source-choice');
+      else if (captureMethod === 'recurring') {
+        setRecurringWizardStep(1);
+        setFlow('recurring');
+      } else setFlow(captureMethod === 'automatic' ? 'asset-automatic' : 'asset-manual');
       return;
     }
-    if (flow === 'upload') { setFlow(assetLockedForFlow ? 'category' : 'asset-automatic'); return; }
+    if (flow === 'upload') { setFlow('category'); return; }
     if (flow === 'asset-first') { finishModal(); return; }
-    if (flow === 'asset-manual' || flow === 'asset-automatic') { setFlow('category'); return; }
+    if (flow === 'asset-manual' || flow === 'asset-automatic') { setFlow('source-choice'); return; }
     finishModal();
   }
 
@@ -2899,13 +2913,19 @@ export default function MyInvoicesClient({
     setManualCostWizardError('');
     setAssetLockedForFlow(Boolean(normalizedAssetId));
     setDraft(buildEmptyDraft('manual', dealerMode ? dealerDefaults.supplierName : ''));
+    setCaptureMethod('manual');
     setFlow(manualOnly ? 'category' : dealerMode && !normalizedAssetId ? 'asset-first' : 'source-choice');
   }
 
   function chooseCaptureMethod(method: typeof captureMethod) {
     if (desktop.workspace && method !== 'manual') { desktop.unavailable(); return; }
     setCaptureMethod(method);
-    setFlow('category');
+    if (assetLockedForFlow) { setFlow('category'); return; }
+    if (method === 'recurring') {
+      startRecurringCommitment('');
+      return;
+    }
+    setFlow(method === 'automatic' ? 'asset-automatic' : 'asset-manual');
   }
 
   function returnToCostForm() {
@@ -2945,7 +2965,6 @@ export default function MyInvoicesClient({
     derivedAmount.current = null;
     setReviewReturn(false);
     setDraft(nextDraft);
-    setAssetLockedForFlow(Boolean(presetAssetId));
     setFlow(presetAssetId
       ? source === 'manual' ? 'manual-form' : 'upload'
       : source === 'manual' ? 'asset-manual' : 'asset-automatic');
@@ -2964,19 +2983,22 @@ export default function MyInvoicesClient({
     setRecurringBudget(budget);
     setSelectedAssetId(budget.assetId || '');
     setAssetLockedForFlow(Boolean(budget.assetId));
-    chooseCaptureMethod('recurring');
+    setCaptureMethod('recurring');
+    if (budget.assetId) setFlow('category');
+    else startRecurringCommitment('');
   }
 
   function startRecurringCommitment(category: string) {
     if (desktop.workspace) { desktop.unavailable(); return; }
     recurringGuide.reset();
     if (recurringDraftStartedRef.current) {
-      setRecurringDraft(current => ({ ...current, category }));
+      if (category) setRecurringDraft(current => ({ ...current, category }));
+      setRecurringWizardStep(category ? 3 : 1);
       setFlow('recurring');
       return;
     }
     recurringDraftStartedRef.current = true;
-    const presetAssetIds = selectedAssetId && recurringAssets.some((asset) => asset.id === selectedAssetId)
+    const presetAssetIds = category && selectedAssetId && recurringAssets.some((asset) => asset.id === selectedAssetId)
       ? [selectedAssetId]
       : [];
     setNotice(null);
@@ -3014,7 +3036,7 @@ export default function MyInvoicesClient({
     setRecurringError('');
     setRecurringAssetPickerOpen(false);
     setRecurringAssetSearch('');
-    setRecurringWizardStep(3);
+    setFlow('category');
   }
 
   function toggleRecurringAsset(assetId: string) {
@@ -3058,7 +3080,7 @@ export default function MyInvoicesClient({
       return;
     }
     if (recurringWizardStep === 1) {
-      setRecurringWizardStep(3);
+      setFlow('category');
       return;
     }
     setRecurringWizardStep((current) => Math.min(6, current + 1) as RecurringWizardStep);
@@ -3067,11 +3089,16 @@ export default function MyInvoicesClient({
   function goBackRecurringWizard() {
     setRecurringError('');
     recurringGuide.reset();
-    if (recurringWizardStep === 1 || (recurringWizardStep === 3 && assetLockedForFlow)) {
+    if (recurringWizardStep === 1) {
+      if (recurringBudget) finishModal();
+      else setFlow('source-choice');
+      return;
+    }
+    if (recurringWizardStep === 3) {
       setFlow('category');
       return;
     }
-    setRecurringWizardStep(current => current === 3 ? 1 : (current - 1) as RecurringWizardStep);
+    setRecurringWizardStep(current => (current - 1) as RecurringWizardStep);
   }
 
   async function submitRecurringCommitment(event: FormEvent<HTMLFormElement>) {
@@ -3189,7 +3216,7 @@ export default function MyInvoicesClient({
       finishModal();
       return;
     }
-    setFlow(assetLockedForFlow ? 'category' : 'asset-manual');
+    setFlow('category');
   }
 
   function selectAssetAndContinue(assetId: string) {
@@ -3219,17 +3246,15 @@ export default function MyInvoicesClient({
       return;
     }
 
-    if (flow === 'asset-automatic') {
-      setDraft(buildDraftForAsset('automatic', assetId));
-      setFlow('upload');
-      return;
+    if (assetId !== selectedAssetId) {
+      // Retain invoice fields when revisiting the picker, never carry a meter reading across assets.
+      const metric = defaultUsageMetricForAsset(assetId);
+      sourceDraftsRef.current = {};
+      const nextDraft = { ...draft, usageMetric: metric, usageReading: '' };
+      sourceDraftsRef.current[draft.source] = { assetId, draft: nextDraft };
+      setDraft(nextDraft);
     }
-
-    const metric = defaultUsageMetricForAsset(assetId);
-    setDraft(current => current.source === 'manual' && !editingInvoiceId
-      ? { ...current, usageMetric: metric, usageReading: current.usageMetric === metric ? current.usageReading : '' }
-      : buildDraftForAsset('manual', assetId));
-    setFlow('manual-form');
+    setFlow('category');
   }
 
   function openFilterPanel() {
@@ -4547,7 +4572,7 @@ export default function MyInvoicesClient({
               <button type="button" onClick={finishModal} aria-label="Close cost categories" data-modal-close="true">×</button>
             </header>
             <CostCategoryGrid visibleCategories={visibleCategories} selectedCategory={changingCategory ? selectedCategory : undefined} chooseCostCategory={chooseCostCategory} />
-            <footer data-download-footer="true"><button type="button" onClick={changingCategory ? returnToCostForm : closeModal}>{recurringBudget ? 'Cancel' : 'Back'}</button></footer>
+            <footer data-download-footer="true"><button type="button" onClick={changingCategory ? returnToCostForm : closeModal}>{recurringBudget && assetLockedForFlow ? 'Cancel' : 'Back'}</button></footer>
           </section>
         </div>
       ) : null}
@@ -5041,11 +5066,21 @@ export default function MyInvoicesClient({
         onFormatBack={() => { setDownloadRows(null); setDownloadError(''); setDownloadStage('return'); }}
         onClose={closeDownloadModal} onDownload={async selection => {
           if (!downloadRows?.length) throw new Error('No matching costs.');
-          const url = accountScopedUrl(buildReportUrl(draftFilters, selection.format === 'pdf' ? 'html' : 'xlsx', true, ['all']));
+          const includeSlips = ['all', 'fuel_slip'].includes(draftFilters.source)
+            && ['all', 'fuel'].includes(draftFilters.category)
+            && (!includeLedgerContext || !focusedBudget || (focusedBudget.includeFuelSlipCosts
+              && (!focusedBudget.categories?.length || focusedBudget.categories.includes('fuel'))));
+          const url = accountScopedUrl(buildReportUrl(draftFilters, selection.format === 'pdf' ? 'html' : 'xlsx', includeSlips, ['all']));
           // Keep the standard budget report for scopes the report endpoint supports directly.
           const needsRows = draftFilters.category !== 'all' || draftFilters.source !== 'all' ||
             draftFilters.supplier || draftFilters.range || (includeLedgerContext && (hasInvoiceSearch || focusedBudget));
           const body = needsRows ? new FormData() : undefined;
+          body?.set('ledgerFilters', JSON.stringify({
+            category: draftFilters.category, supplier: Boolean(draftFilters.supplier), source: draftFilters.source,
+            from: draftFilters.range ? draftFilters.from : '', to: draftFilters.range ? draftFilters.to : '',
+            search: includeLedgerContext ? invoiceSearch.trim() : '',
+            budget: includeLedgerContext && Boolean(focusedBudget),
+          }));
           body?.set('results', JSON.stringify(downloadRows.map(({id,updatedAtIso}) => [id,updatedAtIso])));
           if (selection.format === 'xlsx') await downloadCanonicalReportFile(url, document, body);
           else if (!openCanonicalReportUrl(url, undefined, body)) throw new Error('Allow pop-ups to open your report.');
@@ -5256,7 +5291,7 @@ export default function MyInvoicesClient({
                 {identityVisible && <>
                   <label>
                     <span className={fuelStyles.fuelEntryLabel}>Supplier name</span>
-                    <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="supplier" /><input {...costGuide.field('supplierName')} aria-required="true" value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
+                    <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="supplier" /><SuggestionInput suggestions={supplierSuggestions} {...costGuide.field('supplierName')} aria-required="true" value={draft.supplierName} onChange={(event) => setDraftField('supplierName', event.target.value)} placeholder="Supplier name" /></span>
                     {costGuide.hint('supplierName')}
                   </label>
                   <label>

@@ -90,6 +90,7 @@ function dateRangeLabel(filters: MyInvoiceListFilters): string {
   }
 
   if (filters.year) return String(filters.year);
+  if (filters.month) return MONTH_LABELS[filters.month - 1] + ' (all years)';
   return 'All available entries';
 }
 
@@ -127,6 +128,29 @@ function findSelectedAsset(assets: MyInvoiceAssetOption[], filters: MyInvoiceLis
   return assets.find((asset) => asset.id === filters.assetId) ?? null;
 }
 
+type LedgerFilters = {
+  category: string;
+  supplier: boolean;
+  source: 'all' | 'manual' | 'automatic' | 'fuel_slip';
+  from: string;
+  to: string;
+  search: string;
+  budget: boolean;
+};
+
+function readLedgerFilters(raw: FormDataEntryValue | null): LedgerFilters | undefined {
+  if (raw === null) return undefined;
+  if (typeof raw !== 'string') throw new Error();
+  const f = JSON.parse(raw);
+  const validDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
+    && new Date(s).toISOString().slice(0,10) === s;
+  if (!f || typeof f.category !== 'string' || (f.category !== 'all' && !costCategory(f.category))
+      || !['all','manual','automatic','fuel_slip'].includes(f.source)
+      || typeof f.supplier !== 'boolean' || typeof f.search !== 'string' || typeof f.budget !== 'boolean'
+      || ((f.from !== '' || f.to !== '') && (!validDate(f.from) || !validDate(f.to) || f.from > f.to))) throw new Error();
+  return f;
+}
+
 export async function GET(request: NextRequest) {
   return buildReport(request);
 }
@@ -140,9 +164,12 @@ export async function POST(request: NextRequest) {
       ['shareToken','source','groupId','accessId','invoiceId'].some(key => params.has(key))) {
     return NextResponse.json({error:'Choose one ledger workspace.'},{status:403});
   }
+  let ledger: LedgerFilters | undefined;
   const results = new Map<string, string>();
   try {
-    const raw = (await request.formData()).get('results');
+    const form = await request.formData();
+    if (params.get('ledger') === '1') ledger = readLedgerFilters(form.get('ledgerFilters'));
+    const raw = form.get('results');
     if (typeof raw !== 'string') throw new Error();
     const rows: unknown = JSON.parse(raw);
     if (!Array.isArray(rows) || !rows.length) throw new Error();
@@ -154,10 +181,10 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({error:'Choose valid ledger results.'},{status:400});
   }
-  return buildReport(request, results);
+  return buildReport(request, results, ledger);
 }
 
-async function buildReport(request: NextRequest, results?: Map<string,string>) {
+async function buildReport(request: NextRequest, results?: Map<string,string>, ledger?: LedgerFilters) {
   try {
     const params = request.nextUrl.searchParams;
     const invoiceId = params.get('invoiceId');
@@ -301,6 +328,18 @@ async function buildReport(request: NextRequest, results?: Map<string,string>) {
     const selectedAsset = entry ? data.assets.find(asset => asset.id === entry.assetId) ?? null : group ? null : findSelectedAsset(data.assets, filters);
     const ownerDetails = buildMyInvoicesOwnerDetails(profile, ownerFallbackUser);
     const assetLabel = group?.name ?? selectedAsset?.title ?? 'All selected assets';
+    const guided = params.get('ledger') === '1' && !entry && !sharedScope && !group && !dealer;
+    const sourceLabels = { all: 'All sources', manual: 'Manual', automatic: 'Uploaded', fuel_slip: 'Fuel Slip costs' };
+    const period = ledger?.from
+      ? [ledger.from, ledger.to].map(day => day.split('-').reverse().join('/')).join(' – ')
+      : dateRangeLabel(filters);
+    const filterRows = guided ? [
+      { label: 'Cost category', value: ledger && ledger.category !== 'all' ? costCategory(ledger.category)?.label || ledger.category : 'All categories' },
+      { label: 'Supplier', value: ledger?.supplier ? data.invoices[0]?.supplierName?.trim() || 'Unspecified' : 'All suppliers' },
+      { label: 'Source', value: sourceLabels[ledger?.source ?? 'all'] },
+      ...(ledger?.search ? [{ label: 'Search', value: ledger.search }] : []),
+      ...(ledger?.budget ? [{ label: 'Budget', value: 'Selected budget only' }] : []),
+    ] : undefined;
     const options = {
       title: entry ? 'Cost record' : group ? `${group.name} - ${REPORT_NAME}` : REPORT_NAME,
       subtitle: entry ? 'atASSET Cost Ledger' : group ? 'atASSET asset group report' : 'atASSET asset register',
@@ -308,14 +347,16 @@ async function buildReport(request: NextRequest, results?: Map<string,string>) {
       ownerEmail: ownerDetails.businessEmail || String(ownerFallbackUser.email ?? ''),
       ownerDetails,
       logoUrl,
-      dateRangeLabel: results ? `Filtered ledger · ${results.size} ${results.size === 1 ? 'cost' : 'costs'}` : entry ? [entry.supplierName, entry.invoiceNumber, entry.invoiceDate].filter(Boolean).join(' · ') : [dateRangeLabel(filters), categorySummary(filters.costCategories)].filter(Boolean).join(' · '),
+      filterRows,
+      dateRangeLabel: guided ? period : results ? `Filtered ledger · ${results.size} ${results.size === 1 ? 'cost' : 'costs'}` : entry ? [entry.supplierName, entry.invoiceNumber, entry.invoiceDate].filter(Boolean).join(' · ') : [dateRangeLabel(filters), categorySummary(filters.costCategories)].filter(Boolean).join(' · '),
       assetLabel,
       selectedAsset,
       summary: entry ? calculateMyInvoiceSummary([entry]) : data.summary,
       invoices: entry ? [entry] : data.invoices,
       budgets: expandOwnershipBudgetHistory(budgetInvoices, reportBudgets),
       budgetInvoices,
-      includeFuelSlipCosts: filters.includeFuelSlipCosts !== false,
+      includeFuelSlipCosts: entry ? entry.source === 'fuel_slip' : filters.includeFuelSlipCosts !== false
+        && (!ledger || (['all','fuel_slip'].includes(ledger.source) && ['all','fuel'].includes(ledger.category))),
       xlsxUrl: buildFormatUrl(request, 'xlsx'),
       hideXlsx: Boolean(results) || ownerAppMode || Boolean(workspace.team),
       hideValues: Boolean((selection && !selection.view.includes('values')) || (workspace.team && !workspace.team.grant.permissions.viewValues)),

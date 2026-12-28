@@ -41,6 +41,7 @@ type Props = {
   amount: string;
   included?: boolean;
   documents?: number;
+  note?: string;
   photo?: string | null;
   recipient?: 'buyer' | 'dealer';
   sharing: boolean;
@@ -48,7 +49,7 @@ type Props = {
   disabled?: boolean;
 };
 
-export default function DisposalConfirmation({ title, method, day, amount, included, documents, photo, recipient, existing, transaction, sharing, onShare, disabled }: Props) {
+export default function DisposalConfirmation({ title, method, day, amount, included, documents, note, photo, recipient, existing, transaction, sharing, onShare, disabled }: Props) {
   const [showInfo, setShowInfo] = useState(false);
   const back = () => setShowInfo(false);
   return <section className={styles.destination} aria-label="Confirm disposal">
@@ -75,6 +76,9 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
       {documents !== undefined && <div><dt>Disposal documents</dt><dd>{documents}</dd></div>}
     </dl>
     </>}
+    {note?.trim() && <dl className={styles.confirmFacts}>
+      <div><dt>Reference or note</dt><dd style={{ whiteSpace: 'pre-wrap', minWidth: 0 }}>{note.trim()}</dd></div>
+    </dl>}
     {existing?.transferStatus && <div className={styles.sharePanel}>
       <strong>Transfer status</strong> · {existing.transferStatus}
     </div>}

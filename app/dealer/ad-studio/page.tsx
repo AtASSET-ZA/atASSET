@@ -10,7 +10,7 @@ import styles from '../dealer.module.css';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export default async function DealerAdStudioPage() {
+export default async function DealerAdStudioPage({ searchParams }: { searchParams?: { mode?: string } }) {
   const session = await getServerSession({ allowDealerApp: true });
   if (!session?.user?.id) redirect('/dealer/login');
 
@@ -29,6 +29,8 @@ export default async function DealerAdStudioPage() {
   return (
     <div className={`${styles.module} ${styles.compactWorkspace}`}>
       <AdStudioClient
+        key={searchParams?.mode}
+        initialMode={searchParams?.mode === 'template' ? 'style' : 'home'}
         dealerAppMode
         middlemanMode={isMiddlemanAccountSubtype(profile.accountSubtype)}
       />

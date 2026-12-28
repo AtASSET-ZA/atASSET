@@ -282,10 +282,9 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, onManage, onAdjust, onMissingEntry, onDelivery, onHistory, onReport, menu }: {
+export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, onManage, onAdjust, onMissingEntry, onReport, menu }: {
   menu?: {
-    page:'main'|'tank'|'access';
-    navigate:(page:'main'|'tank'|'access')=>void;
+    reading:()=>void;
     qr:()=>void;
     pin:()=>void;
     archive:()=>void;
@@ -296,27 +295,23 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   onManage: () => void;
   onAdjust: () => void;
   onMissingEntry: () => void;
-  onDelivery?: () => void;
-  onHistory?: () => void;
   onReport?: () => void;
 }) {
   const flow = useAssetFlowTransition(250);
-  const page = menu?.page ?? 'main';
-  const title = page === 'tank' ? 'Manage Tank' : page === 'access' ? 'QR & Access' : storage.name;
+  const title = menu ? 'Manage Tank' : storage.name;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({preventScroll:true});
-  }, [page]);
+  }, []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (flow.pending) return;
-      if (menu && page !== 'main') menu.navigate('main');
-      else onClose();
+      onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose,menu,page,flow.pending]);
+  }, [onClose,flow.pending]);
 
   function action(label:string, description:string, tone:string, icon:React.ReactNode, click?:()=>void, feedback: 'menu' | 'destination' = 'menu') {
     // Wizards show their own step indicator after validation. Never flash both.
@@ -330,20 +325,15 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
   const download = <IconBase><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></IconBase>;
   const details = action('Tank Details','Edit settings and alerts.','blue',<GearIcon/>,onManage,'destination');
   const adjust = action('Adjust Stock','Correct the fuel balance.','orange',<GaugeIcon/>,onAdjust,'destination');
-  const history = action('Fuel History','View and correct fuel movements.','purple',
-    <IconBase><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></IconBase>,onHistory);
-  const delivery = action('Record Delivery','Add fuel received from a supplier.','green',
-    <IconBase><path d="M3 17V5h11v12H8m6-9h4l4 5v4h-2m-5 0h1"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></IconBase>,onDelivery,'destination');
-
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay data-compact-phone-actions style={{ zIndex: 26000 }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title" className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={menu || (onReport && !onHistory) ? undefined : true}>
+      <section role="dialog" aria-modal="true" aria-labelledby="manage-storage-choice-title" className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${capture.captureDialog} ${styles.tankMenu}`} data-three-choices={menu || onReport ? undefined : true}>
         {flow.feedback}
         <div className={choice.modalHeader}>
           <div>
             <h2 id="manage-storage-choice-title" tabIndex={-1} ref={heading}>{title}</h2>
             <p className={styles.tankSummary}>
-              {page !== 'main' && <span>{storage.name}</span>}
+              {menu && <span>{storage.name}</span>}
               <span>{fuelTypeLabel}</span>
               <strong>{formatLitres(storage.currentLitres)} available</strong>
               {storage.capacityLitres !== null && <span>{formatLitres(storage.capacityLitres)} capacity</span>}
@@ -353,34 +343,28 @@ export function ManageFuelStorageChoiceModal({ storage, fuelTypeLabel, onClose, 
         </div>
         <div className={choice.modalDivider} />
         <div className={choice.maintenanceChoiceBody}>
-          <WholeRowGrid key={page} className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
+          <WholeRowGrid className={`${choice.maintenanceChoiceGrid} ${capture.cards}`}>
             {!menu ? <>
-              {details}{delivery}
+              {details}
               {action('Record fuel use','Log fuel issued from this tank.','green',<FuelPumpIcon/>,onMissingEntry,'destination')}
-              {history}{adjust}
+              {adjust}
               {action('Download report','Export fuel records.','purple',download,onReport,'destination')}
-            </> : page === 'main' ? <>
-              {action('Manage Tank','Tank details, deliveries and stock.','green',
-                <IconBase><rect x="2" y="6" width="20" height="12" rx="5"/><path d="M6 18v2m12-2v2M12 6V3h4v3"/></IconBase>,
-                ()=>menu.navigate('tank'))}
-              {history}
-              {action('QR & Access','View the QR code or manage the PIN.','blue',qr,()=>menu.navigate('access'))}
-              {action('Reports','Download reports for this tank.','orange',download,onReport,'destination')}
-            </> : page === 'tank' ? <>
-              {details}{delivery}{adjust}
-              {action('Archive Tank','Remove this tank from active storage.','red',
-                <IconBase><path d="M3 4h18v4H3zM5 8v12h14V8m-9 4h4"/></IconBase>,menu.archive)}
             </> : <>
+              {details}
+              {action('Record Physical Reading','Enter the measured fuel level.','green',
+                <IconBase><path d="M7 3h10v18H7zM7 7h5M7 11h3M7 15h5"/></IconBase>,menu.reading,'destination')}
+              {adjust}
               {action('QR Code','View, print or download the QR code.','blue',qr,menu.qr)}
               {action('QR PIN','Change the PIN for this tank.','green',
                 <IconBase><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></IconBase>,menu.pin)}
+              {action('Archive Tank','Remove from active storage and keep history.','red',
+                <IconBase><path d="M3 4h18v4H3zM5 8v12h14V8m-9 4h4"/></IconBase>,menu.archive)}
             </>}
           </WholeRowGrid>
         </div>
-        {onReport && (
+        {(menu || onReport) && (
           <footer className={`${choice.modalFooter} ${styles.tankMenuFooter}`}>
-            <button type="button" className={dialog.cancelAction} onClick={menu && page !== 'main' ? event => flow.start(event.currentTarget, 'Going back…', () => menu.navigate('main')) : onClose}>
-              {page === 'main' ? 'Cancel' : 'Back'}</button>
+            <button type="button" className={dialog.cancelAction} onClick={onClose}>Cancel</button>
           </footer>
         )}
       </section>
@@ -970,7 +954,8 @@ export function MissingFuelEntryModal({ edit, assetEntryUrl, autoReturn, initial
   );
 }
 
-export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, onClose, onExit, onDone = onClose, onLedgerUpdated }: {
+export function ReconcileFuelBalanceModal({ readingOnly = false, scanHeaders, pinEndpoint, storage, onClose, onExit, onDone = onClose, onLedgerUpdated }: {
+  readingOnly?: boolean;
   scanHeaders?: Record<string, string>;
   pinEndpoint?: string;
   storage: MissingFuelStorage;
@@ -984,7 +969,8 @@ export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, o
   const [draft, setDraft] = useState<ReconcileDraft>({ currentLitres: '', measurementDate: now.date, measurementTime: '', note: '' });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
-  const [idempotencyKey] = useState(() => createIdempotencyKey('fuel-reconciliation'));
+  const [idempotencyKey] = useState(() => createIdempotencyKey(readingOnly ? 'fuel-dip' : 'fuel-reconciliation'));
+  const [openingLitres] = useState(storage.currentLitres);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !isSaving) onClose(); };
@@ -996,18 +982,23 @@ export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, o
   const errors: FuelErrors = {};
   if (currentLitres === null || currentLitres < 0) errors.currentLitres = 'Enter the measured litres, including zero if empty.';
   else if (storage.capacityLitres !== null && currentLitres > storage.capacityLitres) errors.currentLitres = `Enter no more than ${formatLitres(storage.capacityLitres)}.`;
-  if (!draft.measurementDate || draft.measurementDate > now.date) errors.measurementDate = 'Choose today or an earlier date.';
-  if (!draft.measurementTime) errors.measurementTime = 'Enter the measurement time.';
-  else if (draft.measurementDate === now.date && draft.measurementTime > now.time) errors.measurementTime = 'Choose the current time or an earlier measurement time.';
+  if (!readingOnly) {
+    if (!draft.measurementDate || draft.measurementDate > now.date) errors.measurementDate = 'Choose today or an earlier date.';
+    if (!draft.measurementTime) errors.measurementTime = 'Enter the measurement time.';
+    else if (draft.measurementDate === now.date && draft.measurementTime > now.time) errors.measurementTime = 'Choose the current time or an earlier measurement time.';
+  }
   const guide = useFuelGuidance(errors);
 
   async function save() {
     if (isSaving || !guide.validate()) return;
     setIsSaving(true); setError('');
     try {
-      const response = await fetch(pinEndpoint ? pinEndpoint + '?action=reconcile' : `/api/fuel/storage/${encodeURIComponent(storage.id)}/reconcile`, {
+      const endpoint = '/api/fuel/storage/' + encodeURIComponent(storage.id);
+      const response = await fetch(readingOnly ? endpoint + '/stock' : pinEndpoint ? pinEndpoint + '?action=reconcile' : endpoint + '/reconcile', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...scanHeaders },
-        body: JSON.stringify({ currentLitres, measurementDate: draft.measurementDate, measurementTime: draft.measurementTime, note: draft.note, idempotencyKey }),
+        body: JSON.stringify(readingOnly
+          ? { mode: 'dip', currentLitres, expectedCurrentLitres: openingLitres, note: draft.note, clientEventId: idempotencyKey }
+          : { currentLitres, measurementDate: draft.measurementDate, measurementTime: draft.measurementTime, note: draft.note, idempotencyKey }),
       });
       const data = await response.json() as MissingFuelLedgerPayload;
       if (!response.ok || !data.ok) {
@@ -1025,22 +1016,23 @@ export function ReconcileFuelBalanceModal({ scanHeaders, pinEndpoint, storage, o
   return (
     <div className={`${styles.fuelSlipFlowBackdrop} ${styles.accountFuelBackdrop}`} data-fuel-recording data-website-overlay role="dialog" aria-modal="true" aria-labelledby="reconcile-fuel-title">
       <div className={`${styles.reconcileBalanceModal} ${styles.accountFuelModal} ${accountStyles.modalTheme}`}>
-        <header className={styles.missingEntryHeader}><div><span className={styles.missingEntryEyebrow}>Physical reconciliation</span><h2 id="reconcile-fuel-title">Reconcile Balance</h2><p>{storage.name}</p></div><button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onExit} disabled={isSaving} aria-label="Close reconciliation" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
+        <header className={styles.missingEntryHeader}><div><span className={styles.missingEntryEyebrow}>{readingOnly ? 'Fuel storage' : 'Physical reconciliation'}</span><h2 id="reconcile-fuel-title">{readingOnly ? 'Record physical reading' : 'Reconcile Balance'}</h2><p>{storage.name}</p></div><button type="button" className={`${styles.closeButton} ${styles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={onExit} disabled={isSaving} aria-label="Close reconciliation" data-modal-close="true"><span aria-hidden="true">×</span></button></header>
         <div className={styles.missingEntryScrollBody}>
-          <div className={styles.balanceWarningBox}><WarningIcon /><div><strong>Balance needs checking</strong><span>{storage.balanceCheckReason || 'Measure the tank physically before replacing the recorded current balance.'}</span></div></div>
+          {!readingOnly && <div className={styles.balanceWarningBox}><WarningIcon /><div><strong>Balance needs checking</strong><span>{storage.balanceCheckReason || 'Measure the tank physically before replacing the recorded current balance.'}</span></div></div>}
           {error ? <div className={styles.missingEntryError} role="alert">{error}</div> : null}
           <div className={styles.reconcileCurrentCard}><span>Current book balance</span><strong>{formatLitres(storage.currentLitres)}</strong><small>Fixed capacity: {formatLitres(storage.capacityLitres)}</small></div>
           <div className={styles.missingFormGrid}>
             <label><span>Physically measured current litres *</span><div className={styles.inputWithSuffix}><input {...guide.field('currentLitres')} type="number" min="0" max={storage.capacityLitres ?? undefined} step="0.001" value={draft.currentLitres} onChange={(event) => setDraft({ ...draft, currentLitres: event.target.value })} /><em>L</em></div>{guide.hint('currentLitres')}</label>
-            <label><span>Measurement date *</span><DateInput {...guide.field('measurementDate')} max={now.date} value={draft.measurementDate}
+            {!readingOnly && <><label><span>Measurement date *</span><DateInput {...guide.field('measurementDate')} max={now.date} value={draft.measurementDate}
               onValueChange={measurementDate => { guide.clearRejection('measurementDate', 'measurementTime'); setDraft({ ...draft, measurementDate }); }} />{guide.hint('measurementDate')}</label>
             <label><span>Measurement time *</span><input {...guide.field('measurementTime')} type="time" max={draft.measurementDate === now.date ? now.time : undefined}
-              value={draft.measurementTime} onChange={(event) => setDraft({ ...draft, measurementTime: event.target.value })} />{guide.hint('measurementTime')}</label>
-            <label className={styles.fullWidthField}><span>Reconciliation note</span><textarea {...guide.field('note')} rows={3} value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} placeholder="Optional measurement or reconciliation note" /></label>
+              value={draft.measurementTime} onChange={(event) => setDraft({ ...draft, measurementTime: event.target.value })} />{guide.hint('measurementTime')}</label></>}
+            <label className={styles.fullWidthField}><span>{readingOnly ? 'Notes (optional)' : 'Reconciliation note'}</span><textarea {...guide.field('note')} rows={3} value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} placeholder="Optional measurement note" /></label>
           </div>
-          <div className={styles.lateEntryAuditNotice}><strong>Separate audit event</strong><span>Saving creates a present-day reconciliation record with the previous and new current litres. It does not create or count another fuel issue.</span></div>
+          {readingOnly ? <div className={styles.lateEntryAuditNotice}>Saving updates the tank balance to this reading and records it at the current time.</div>
+            : <div className={styles.lateEntryAuditNotice}><strong>Separate audit event</strong><span>Saving creates a present-day reconciliation record with the previous and new current litres. It does not create or count another fuel issue.</span></div>}
         </div>
-        <div className={styles.missingEntryFooter}><button type="button" className={styles.secondaryButton} onClick={onClose} disabled={isSaving}>Cancel</button><button type="button" className={`${styles.primaryButton} ${styles.backtrackPrimaryButton} ${guide.action}`} onClick={() => void save()} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save Reconciliation'}</button></div>
+        <div className={styles.missingEntryFooter}><button type="button" className={styles.secondaryButton} onClick={onClose} disabled={isSaving}>Cancel</button><button type="button" className={`${styles.primaryButton} ${styles.backtrackPrimaryButton} ${guide.action}`} onClick={() => void save()} disabled={isSaving}>{isSaving ? 'Saving...' : readingOnly ? 'Save reading' : 'Save Reconciliation'}</button></div>
       </div>
     </div>
   );

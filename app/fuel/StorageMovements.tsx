@@ -141,6 +141,7 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
 
 type HistoryProps = Pick<Props,'refresh'> & {
   tank:Props['tank'];
+  balance:ReactNode;
   fuelType:string;
   focusId:string;
   assets: Array<{id:string; title:string; meta?:string; serialNumber?:string; selectedMethod?:string}>;
@@ -174,7 +175,7 @@ function entrySource(item:Row) {
   return item.sourceLabel;
 }
 
-export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,assets,months,issueAssets,purchases}:HistoryProps) {
+export function StorageHistory({tank,balance,fuelType,focusId,icons,insights,refresh,assets,months,issueAssets,purchases}:HistoryProps) {
   const [rows,setRows]=useState<Row[]>([]);
   const [attempt,retry]=useState(0);
   const [loading,setLoading]=useState(true);
@@ -262,6 +263,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
         </button>
       </div>
     </div>
+    {balance}
     {chips.length>0 && <section className={styles.fuelSlipManagerContextBar} aria-label="Current fuel history view">
       <div className={styles.fuelSlipManagerContextLead}>
         <span className={styles.fuelSlipManagerContextIcon} aria-hidden="true">{icons.filter}</span>
@@ -288,7 +290,7 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
             ?item.fuelSlipSupplierName || item.operatorName:item.sourceLabel;
           const amount=quantity(item);
           const source=entrySource(item);
-          const file=item.evidenceFileUrl || item.documentFileUrl;
+          const file=item.eventType==='stock_in' && (item.evidenceFileUrl || item.documentFileUrl);
           const details=[fuelType,item.eventType!=='stock_in' && item.operatorName,reading(item)].filter(Boolean).join(' · ');
           const caption=names[item.eventType];
           const open=expanded===item.id;
@@ -313,12 +315,10 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
                   <span>{caption}</span>
                 </div>
                 <div className={styles.slipLedgerActions}>
-                  {file ? <DocumentFileLink className={styles.secondaryButton+' '+styles.fuelSlipManagerOpenButton}
+                  {file && <DocumentFileLink className={styles.secondaryButton+' '+styles.fuelSlipManagerOpenButton}
                     href={file} fuelDocument={!item.evidenceFileUrl} fuelSource={file} target="_blank" rel="noreferrer">
-                    {icons.file}<span>Open file</span>
-                  </DocumentFileLink> : <button type="button" disabled className={styles.secondaryButton+' '+styles.fuelSlipManagerOpenButton}>
-                    {icons.file}<span>No file</span>
-                  </button>}
+                    {icons.file}<span>View file</span>
+                  </DocumentFileLink>}
                   <button type="button" className={styles.fuelSlipManagerExpandButton} aria-expanded={open} aria-controls={'movement-'+item.id} onClick={flip}>
                     {icons.expand}<span>{open?'Hide details':'View details'}</span>
                   </button>
@@ -329,6 +329,10 @@ export function StorageHistory({tank,fuelType,focusId,icons,insights,refresh,ass
             </div>
             {open && <div className={styles.fuelSlipManagerExpanded} id={'movement-'+item.id}>
               <MovementDetails item={item} asset={asset} />
+              {item.eventType==='asset_issue' && item.evidenceFileUrl &&
+                <DocumentFileLink href={item.evidenceFileUrl} fuelSource={item.evidenceFileUrl} target="_blank" rel="noreferrer">
+                  Supporting document
+                </DocumentFileLink>}
               {item.assetId && item.eventType==='asset_issue' && insights(item)}
             </div>}
           </LedgerDetailsCard>;

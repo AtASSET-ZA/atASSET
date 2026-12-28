@@ -319,7 +319,7 @@ function section(start, end) {
 const source = section('function johannesburgNow(', 'function useJohannesburgClock(') +
   section('function parseNumber(', 'export function ManageFuelStorageChoiceModal(') +
   section('  function validateStep(', '  const guide = useFuelGuidance(') +
-  'function reconciliation() {' +
+  'function reconciliation(readingOnly = false) {' +
   section('  const currentLitres = parseNumber(draft.currentLitres)', '  const guide = useFuelGuidance(errors)') +
   'return errors; }';
 const context = { litres: 10, storage: { capacityLitres: 1000 } };
@@ -338,6 +338,17 @@ test('Johannesburg midnight changes the day and permits earlier dates even with 
   assert.deepEqual(issues('2026-12-16', '00:01'), []);
   assert.deepEqual(issues('2026-12-16', '00:02'), []);
   assert.deepEqual(issues('2026-12-17', '00:00'), ['issueDate']);
+});
+
+test('physical readings accept zero without a manual date and reject missing or negative amounts', () => {
+  for (const value of ['0', '640']) {
+    context.draft = {currentLitres:value};
+    assert.deepEqual(Object.keys(context.reconciliation(true)), []);
+  }
+  for (const value of ['', '-1']) {
+    context.draft = {currentLitres:value};
+    assert.deepEqual(Object.keys(context.reconciliation(true)), ['currentLitres']);
+  }
 });
 
 test('reconciliation requires a time and rejects future measurements before saving', () => {
@@ -662,6 +673,13 @@ test('bulk fuel matches only serials, rolls back invalid batches and replays saf
     assert.equal(deletionLog[0].after_snapshot,null);
     await db.exec("insert into asset_register_items(id,user_id,serial_number) values(gen_random_uuid(),'owner','001-B')");
     await assert.rejects(save([row]), /Ambiguous/);
+    const dip = {mode:'dip',expectedCurrentLitres:650,currentLitres:640,clientEventId:'reading-1'};
+    await assert.rejects(api.recordFuelStorageStock('owner',tank,{...dip,expectedCurrentLitres:600}), /balance changed/);
+    assert.equal(await balance(),650);
+    await api.recordFuelStorageStock('owner',tank,dip);
+    await api.recordFuelStorageStock('owner',tank,dip);
+    assert.equal(await balance(),640);
+    assert.equal((await history()).filter(e=>e.eventType==='dip' && e.storageLevelAfter===640).length,1);
   } finally { await db.close(); }
 });
 test('bulk slips match owner serials, roll back all costs and replay once', async () => {

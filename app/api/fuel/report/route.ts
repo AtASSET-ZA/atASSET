@@ -1,3 +1,4 @@
+import {matchesMovement, names} from '../../../../lib/fuel-history-filters';
 import { meteredReport } from '../../../../lib/business-report-response';
 import { teamFuelEventVisible, projectTeamFuelEvent } from '../../../../lib/team-workspace-policy';
 import { NextRequest, NextResponse } from 'next/server';
@@ -30,15 +31,29 @@ export async function GET(request: NextRequest) {
   const format = parseReportFormat(asText(params.get('format')));
   // Only the separate Asset Register fuel report opts into combined consumption.
   const includeFuelSlips = Boolean(assetId) && !storageId && params.get('includeFuelSlips') === 'true';
+  const history = params.get('history') === '1';
+  const kind = params.get('kind') || 'all';
+  const from = params.get('from') || '';
+  const to = params.get('to') || '';
+  const term = (params.get('q') || '').trim().toLowerCase();
+  const historyMonth = parseReportMonth(asText(params.get('month')));
+  if (history && (!storageId || !['all','stock_readings','asset_issue','stock_in'].includes(kind)
+    || (params.has('year') && !year) || (params.has('month') && !historyMonth)
+    || [from,to].some(date => date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) || (from && to && from > to))) {
+    return NextResponse.json({ok:false,error:'Invalid fuel history filters.'},{status:400});
+  }
   const dateRange = buildReportDateRange(year, month);
+  const movement = kind === 'stock_readings' ? 'Stock & readings' : kind === 'asset_issue' || kind === 'stock_in' ? names[kind] : '';
+  const period = history ? [dateRange.label, !year && historyMonth && 'Month '+historyMonth,
+    from && 'From '+from, to && 'To '+to, movement, term && 'Search results'].filter(Boolean).join(' · ') : dateRange.label;
 
   try {
     const [unfilteredLedger, unfilteredEvents, storage, workspaceAssetIds] = await Promise.all([
       listFuelLedger(workspace.ownerUserId),
       listFuelEventsForReport(workspace.ownerUserId, {
         storageId: storageId || undefined,
-        fromIso: dateRange.fromIso,
-        toIso: dateRange.toIso,
+        fromIso: history ? undefined : dateRange.fromIso,
+        toIso: history ? undefined : dateRange.toIso,
         includeFuelSlips,
       }),
       storageId ? getFuelStorageById(workspace.ownerUserId, storageId) : Promise.resolve(null),
@@ -51,7 +66,11 @@ export async function GET(request: NextRequest) {
 
     const selectedAsset = assetId ? ledger.assets.find(asset=>asset.id === assetId) : null;
     if (assetId && !selectedAsset) return NextResponse.json({ ok: false, error: 'Asset not found.' }, { status: 404 });
-    const events = assetId ? accessibleEvents.filter(event=>event.assetId === assetId) : accessibleEvents;
+    const filters = {asset:assetId || 'all',kind,year:String(year || 'all'),month:String(historyMonth || 'all'),from,to};
+    const assetNames = new Map(ledger.assets.map(asset=>[asset.id,asset.title] as const));
+    const events = history ? accessibleEvents.filter(event=>event.storageId === storageId
+      && event.adjustmentKind !== 'late_entry_balance_correction' && matchesMovement(event,filters,term,assetNames))
+      : assetId ? accessibleEvents.filter(event=>event.assetId === assetId) : accessibleEvents;
 
     if (storageId && (!storage || (workspace.team && !workspace.team.grant.permissions.viewFuelStorage))) {
       return NextResponse.json({ ok: false, error: 'Fuel storage not found.' }, { status: 404 });
@@ -88,9 +107,9 @@ export async function GET(request: NextRequest) {
     const storageFuelType = storage ? storage.fuelType.toUpperCase() : 'All fuel types';
     const storageCode = storage ? (workspace.team ? '' : storage.publicFuelStorageCode) : includeFuelSlips ? 'All storage QR codes + slips' : 'All storage QR codes';
     const title = selectedAsset ? `${selectedAsset.title} Fuel Report` : storage ? `${storage.name} Fuel Report` : 'Fuel Storage Report';
-    const subtitle = selectedAsset ? `${selectedAsset.title} · ${dateRange.label}. Fuel issued to this asset; storage balances do not apply.` : storage
-      ? `${storage.fuelType.toUpperCase()} storage report for ${dateRange.label}.`
-      : `All fuel storage transactions for ${dateRange.label}.`;
+    const subtitle = selectedAsset ? `${selectedAsset.title} · ${period}. Fuel issued to this asset; storage balances do not apply.` : storage
+      ? `${storage.fuelType.toUpperCase()} storage report for ${period}.`
+      : `All fuel storage transactions for ${period}.`;
     const rawLogoUrl = await getAssetRegisterReportLogoUrl(workspace.ownerUserId, '', assetId).catch(() => '');
     const logoUrl = await resolveReportLogoUrlForHtml(rawLogoUrl, request.url);
     const reportOptions: FuelReportOptions = {
@@ -103,7 +122,7 @@ export async function GET(request: NextRequest) {
       ownerEmail,
       ownerDetails,
       logoUrl,
-      dateRangeLabel: dateRange.label,
+      dateRangeLabel: period,
       storageName,
       storageCode,
       storageFuelType,

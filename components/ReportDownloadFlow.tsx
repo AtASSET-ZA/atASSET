@@ -54,7 +54,7 @@ type Props = {
   scopeKind?: keyof typeof scopeCopy;
   assets: Array<{ id: string; title: string; serialNumber?: string; meta?: string; selectedMethod?: string; categoryLabel?: string }>;
   downloadDisabled?: boolean;
-  currentResults?: { description: string; download: (format: 'pdf' | 'xlsx') => Promise<void> };
+  currentResults?: { description: string; empty?: boolean; download: (format: 'pdf' | 'xlsx') => Promise<void> };
   initialYear?: string; initialMonth?: string;
   renderTimeline?: (selection: ReportSelection, change: (selection: ReportSelection) => void, back: () => void, next: () => void, returning: boolean) => ReactNode;
   formatOptions?: (selection: ReportSelection) => ReactNode;
@@ -99,8 +99,9 @@ function ReportOption({ kind, label, description, coloured, pressed, onClick }: 
 export default function ReportDownloadFlow({ currentResults: initialResults, downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
   // Keep the displayed count and submitted rows together while the ledger refreshes.
   const [currentResults] = useState(initialResults);
-  const [currentOnly, setCurrentOnly] = useState(false);
-  const [step, setStep] = useState<'results' | 'scope' | 'asset' | 'costs' | 'timeline' | 'format'>(lockedAssetId ? (costStep ? 'costs' : skipTimeline ? 'format' : 'timeline') : currentResults ? 'results' : 'scope');
+  const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
+  const [currentOnly, setCurrentOnly] = useState(Boolean(fuelReport && currentResults));
+  const [step, setStep] = useState<'results' | 'scope' | 'asset' | 'costs' | 'timeline' | 'format'>(lockedAssetId ? (costStep ? 'costs' : skipTimeline ? 'format' : 'timeline') : currentOnly ? 'format' : currentResults ? 'results' : 'scope');
   const [selection, setSelection] = useState<ReportSelection>({ assetId: lockedAssetId || 'all', year: initialYear, month: initialMonth, format: 'pdf', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) });
   const [returning, setReturning] = useState(false);
   const [search, setSearch] = useState('');
@@ -137,8 +138,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
     ? selectedAsset.meta || allLabel
     : selectedAsset?.title || (budgetPeriods && lockedAssetId ? title : allLabel);
   const periodLabel = budgetPeriods ? 'Current budget periods' : selection.year === 'all' ? 'All dates' : `${selection.month === 'all' ? '' : new Date(2000, Number(selection.month)-1).toLocaleString('en-ZA',{month:'long'})+' '}${selection.year}`;
-  const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
-  const formatDescription = currentOnly && currentResults ? currentResults.description : fuelReport
+  const formatDescription = currentOnly && currentResults ? (currentResults.empty ? 'No matching records. Change your filters or choose a custom download.' : currentResults.description) : fuelReport
     ? [formatContext, periodLabel].join(' · ')
     : formatContext;
   async function submit(format: 'pdf' | 'xlsx') {
@@ -155,8 +155,9 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
   function back() {
     if (busy) return;
     if (currentResults && (currentOnly || step === 'scope')) {
-      setCurrentOnly(false);
-      setStep('results');
+      setError('');
+      setCurrentOnly(fuelReport && !currentOnly);
+      setStep(fuelReport ? (currentOnly ? 'scope' : 'format') : 'results');
     }
     else if (costStep && step === 'timeline') setStep('format');
     else if (costStep && step === 'format') setStep('costs');
@@ -247,7 +248,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
         </div> : <>
           {formatOptions?.(selection)}
           <ExportFormatCards className={busy ? undefined : nextClassName} pdfOnly={pdfOnly}
-            disabled={busy || downloadDisabled}
+            disabled={busy || downloadDisabled || (currentOnly && currentResults?.empty)}
             onChoose={format => {
               if (currentOnly || !costStep) return void submit(format);
               setSelection(s => ({...s, format}));
@@ -258,7 +259,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
       </div>
       {(scopeKind !== 'maintenance' || step !== 'scope') && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
         {step !== 'results' && (step !== 'scope' || currentResults) && !(lockedAssetId && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
-          <button type="button" disabled={busy} data-export-back onClick={back}>Back</button>}
+          <button type="button" disabled={busy} data-export-back onClick={back}>{fuelReport && currentOnly ? 'Custom download' : 'Back'}</button>}
         {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || fuelReport || step === 'format' ? onClose : back}>Cancel</button>}
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}

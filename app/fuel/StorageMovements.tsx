@@ -1,7 +1,7 @@
 'use client';
 
 import {MissingFuelEntryModal, type MissingFuelAsset} from './missing-fuel-entry-modal';
-import {useEffect, useMemo, useState, type ComponentProps, type ReactNode} from 'react';
+import {useImperativeHandle, type Ref, useEffect, useMemo, useState, type ComponentProps, type ReactNode} from 'react';
 import FilterFlow, {FilterQuestion} from '../../components/FilterFlow';
 import {useLeadDialog} from '../../components/leads/useLeadDialog';
 import accountStyles from '../account/page.module.css';
@@ -27,7 +27,7 @@ type Props = {
 
   back:()=>void; close:()=>void; refresh:()=>void;
 };
-const names = {asset_issue:'Fuel issued',stock_in:'Fuel received',adjustment:'Stock adjustment',dip:'Physical reading',opening_balance:'Opening balance'};
+import {allMovements, matchesMovement, names} from '../../lib/fuel-history-filters';
 const litres = (value:number) => value.toLocaleString('en-ZA',{maximumFractionDigits:3}) + ' L';
 const today = () => new Date(Date.now()+7200000).toISOString().slice(0,10);
 const editable = (row:Row) => row.eventType !== 'opening_balance' && !row.fuelSlipId && row.sourceType !== 'fuel_slip';
@@ -139,7 +139,16 @@ export default function StorageMovements({tank,row,remove=false,preview=false,ba
   </RecordingWizard>;
 }
 
+export type StorageReportScope = {
+  tankId:string;
+  filters:typeof allMovements;
+  query:string;
+  description:string;
+  empty:boolean;
+};
+
 type HistoryProps = Pick<Props,'refresh'> & {
+  reportRef?:Ref<StorageReportScope>;
   tank:Props['tank'];
   balance:ReactNode;
   fuelType:string;
@@ -175,7 +184,7 @@ function entrySource(item:Row) {
   return item.sourceLabel;
 }
 
-export function StorageHistory({tank,balance,fuelType,focusId,icons,insights,refresh,assets,months,issueAssets,purchases}:HistoryProps) {
+export function StorageHistory({reportRef,tank,balance,fuelType,focusId,icons,insights,refresh,assets,months,issueAssets,purchases}:HistoryProps) {
   const [rows,setRows]=useState<Row[]>([]);
   const [attempt,retry]=useState(0);
   const [loading,setLoading]=useState(true);
@@ -217,11 +226,7 @@ export function StorageHistory({tank,balance,fuelType,focusId,icons,insights,ref
   },[attempt,tankId,tank]);
   useEffect(()=>{setPage(1);setManage(undefined);},[query,filters,tankId,size]);
   const term=query.trim().toLowerCase();
-  const list=rows.filter(item=>item.storageId===tankId && matchesMovement(item,filters)
-    && (!term || [names[item.eventType],item.storageName,item.assetTitle,assetNames.get(item.assetId),item.assetSerialNumber,item.operatorName,
-      reference(item),item.id,item.fuelSlipSupplierName,item.activityText,item.workAreaText,item.issueDate,
-      formatFuelSlipDate(item.issueDate),item.issueDate.split('-').reverse().join('/'),item.note,item.litres]
-      .join(' ').toLowerCase().includes(term)));
+  const list=rows.filter(item=>item.storageId===tankId && matchesMovement(item,filters,term,assetNames));
   const limit=size==='all'?Math.max(1,list.length):size;
   const pages=Math.max(1,Math.ceil(list.length/limit));
   const index=Math.min(page,pages)-1;
@@ -250,6 +255,10 @@ export function StorageHistory({tank,balance,fuelType,focusId,icons,insights,ref
   chip('month','Month: '+months.find(o=>o.value===filters.month)?.label);
   chip('from','From: '+filters.from);
   chip('to','To: '+filters.to);
+  useImperativeHandle(reportRef,()=>({
+    tankId, filters, query:query.trim(), description:chips.map(([label])=>label).join(' · '),
+    empty:loading || Boolean(error) || !list.length,
+  }));
   return <section className={styles.fuelSlipTrackingPage+" "+view.history} aria-label="Fuel history">
     <div className={styles.topActions}>
       <div className={styles.slipSearchRow}>
@@ -355,24 +364,12 @@ export function StorageHistory({tank,balance,fuelType,focusId,icons,insights,ref
   </section>;
 }
 
-const allMovements={asset:'all',kind:'all',year:'all',month:'all',from:'',to:''};
 const movementOptions=[
   {value:'all',label:'All movements'},
   {value:'asset_issue',label:names.asset_issue},
   {value:'stock_in',label:names.stock_in},
   {value:'stock_readings',label:'Stock & readings'},
 ];
-
-function matchesMovement(row:Row, filters:typeof allMovements) {
-  const {asset,kind,year,month,from,to}=filters;
-  return (asset==='all' || row.assetId===asset)
-    && (kind==='all' || (kind==='stock_readings'
-      ? ['adjustment','dip','opening_balance'].includes(row.eventType)
-      : row.eventType===kind))
-    && (year==='all' || row.issueDate.slice(0,4)===year)
-    && (month==='all' || Number(row.issueDate.slice(5,7))===Number(month))
-    && (!from || row.issueDate>=from) && (!to || row.issueDate<=to);
-}
 
 function HistoryFilters({draft,change,assets,months,close,apply}:Pick<HistoryProps,'assets'|'months'> & {
   draft:typeof allMovements;

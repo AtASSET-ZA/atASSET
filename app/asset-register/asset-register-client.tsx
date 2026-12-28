@@ -261,7 +261,7 @@ import { confirmSupportTransfer, supportTransferHeaders, type SupportTarget } fr
 import SendDisposedAsset, {transferLabel} from './SendDisposedAsset';
 import AssetLocationHistoryDialog from '../../components/asset-register/AssetLocationHistoryDialog';
 import { DisposalDetailsDialog, DisposalDialog, DisposalTiles, type DisposalAction } from './DisposedActions';
-import { disposalAmountLabelWithVat, disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
+import { disposalDate, disposalMoney, disposalShowsAmount, disposalValue, outcomeLabel, type DisposalSummary } from '../../lib/disposal-summary';
 import futureStyles from './future-value.module.css';
 import revalueStyles from './recalculate-value.module.css';
 import actionColours from '../../components/leads/ManageActionGrid.module.css';
@@ -12493,14 +12493,14 @@ export default function AssetRegisterClient({
     setDisposalEditError('');
   }
 
-  function openDisposalReview(id:string,title:string,saved:DisposalSummary) {
+  function openDisposalReview(id:string,title:string,saved:DisposalSummary,photo?:string|null) {
     setDisposalDraft({...createDisposalDraft(),reason:saved.reason as DisposalReason,disposalDate:saved.day,
       documentId:saved.documentId,disposalAmountExVat:saved.amount?.toString() ?? '',amountVatIncluded:false,note:saved.note,
       aim4priceOutcomeInfluence:saved.influence ?? ''});
     setDisposalEditError('');
     setDisposalWizardStep(1);
     void loadVaultDocuments(id);
-    setDisposalCandidateAsset({id,title,saved});
+    setDisposalCandidateAsset({id,title,saved,photo});
   }
 
   function handleDeleteFromDialog(asset: RegisterAsset) {
@@ -12510,7 +12510,7 @@ export default function AssetRegisterClient({
   async function handleConfirmDeleteAsset() {
     if (!deleteCandidateAsset) return;
     if (deleteCandidateAsset.saved) {
-      openDisposalReview(deleteCandidateAsset.id, deleteCandidateAsset.title, deleteCandidateAsset.saved);
+      openDisposalReview(deleteCandidateAsset.id, deleteCandidateAsset.title, deleteCandidateAsset.saved, deleteCandidateAsset.photo);
       return;
     }
     setDisposalEditError('');
@@ -20855,8 +20855,8 @@ export default function AssetRegisterClient({
             }}>
               <header className={`${disposalStyles.header} ${disposalLayout.header}`}>
                 <div className={disposalLayout.headerCopy}>
-                  <h2 id="disposal-title">{savedDisposal ? 'Disposal details' : disposalStepId === 'information' && disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset?' : disposalStepId === 'information' ? (disposalDraft.reason === 'traded_in' ? 'Confirm trade-in' : disposalDraft.reason === 'sold' ? 'Confirm sale' : 'Confirm disposal') : disposalStepId === 'outcome' ? 'What happened to this asset?' : disposalStepId === 'feedback' ? 'Did atASSET help with this outcome?' : disposalStepId === 'details' ? (disposalTransaction ? disposalTransaction + ' details' : 'Disposal details') : 'Sell or remove this asset'}</h2>
-                  {(disposalStepId !== 'information' || savedDisposal || disposalTransaction || disposalDraft.reason === 'mistake_duplicate') && <p>{disposalCandidateAsset.title}{disposalStepId === 'feedback' && ' · ' + disposalReasonLabel(disposalDraft.reason)}</p>}
+                  <h2 id="disposal-title">{disposalStepId === 'information' && disposalDraft.reason === 'mistake_duplicate' ? 'Delete asset?' : disposalStepId === 'information' ? (disposalDraft.reason === 'traded_in' ? 'Confirm trade-in' : disposalDraft.reason === 'sold' ? 'Confirm sale' : 'Confirm disposal') : disposalStepId === 'outcome' ? 'What happened to this asset?' : disposalStepId === 'feedback' ? 'Did atASSET help with this outcome?' : disposalStepId === 'details' ? (disposalTransaction ? disposalTransaction + ' details' : 'Disposal details') : savedDisposal ? 'Disposal documents' : 'Sell or remove this asset'}</h2>
+                  {(disposalStepId !== 'information' || disposalTransaction || disposalDraft.reason === 'mistake_duplicate') && <p>{disposalCandidateAsset.title}{disposalStepId === 'feedback' && ' · ' + disposalReasonLabel(disposalDraft.reason)}</p>}
                 </div>
                 <div className={disposalLayout.progress}>
                   Step {disposalWizardStep} of {disposalSteps.length}
@@ -20971,18 +20971,6 @@ export default function AssetRegisterClient({
                 </div>}
               </section>}
 
-              {disposalStepId === 'information' && savedDisposal && disposalDraft.reason !== 'mistake_duplicate' ? <section className={`${disposalStyles.step} ${disposalLayout.step}`} aria-labelledby="asset-disposal-information-title">
-                <div className={`${disposalStyles.stepHeader} ${disposalLayout.stepHeader}`}>
-                    <strong id="asset-disposal-information-title" tabIndex={-1} data-disposal-heading>Review the outcome</strong>
-                    <small>Check the details before saving.</small>
-                </div>
-                <dl className={`${disposalStyles.summary} ${disposalLayout.summary}`}><div><dt>Outcome</dt><dd>{disposalReasonLabel(disposalDraft.reason)}</dd></div><div><dt>Date</dt><dd>{disposalDayLabel(disposalDraft.disposalDate)}</dd></div><div><dt>Amount</dt><dd>{disposalAmountLabelWithVat(disposalDraft.disposalAmountExVat, disposalDraft.amountVatIncluded)}</dd></div>{savedDisposal?.transferStatus && <div><dt>Asset record</dt><dd>Transfer · {outcomeLabel(savedDisposal.transferStatus)}</dd></div>}</dl>
-                {disposalDraft.documents.length > 0 && <p className={disposalLayout.reviewHint}>
-                  <strong>Documents ready to save</strong> · {disposalDraft.documents.map(doc => doc.file.name).join(', ')}
-                </p>}
-                <p className={disposalLayout.reviewHint}>This record is in Disposed Assets.</p>
-              </section> : null}
-
               {disposalStepId === 'information' && disposalDraft.reason === 'mistake_duplicate' && <section className={disposalStyles.step}><p id="asset-disposal-information-title" tabIndex={-1} data-disposal-heading className={disposalLayout.notice}>
                 This permanently deletes the asset. You cannot restore it from Disposed Assets.
               </p>
@@ -20991,12 +20979,16 @@ export default function AssetRegisterClient({
                 </label>
               </section>}
 
-              {disposalStepId === 'information' && !savedDisposal && disposalDraft.reason !== 'mistake_duplicate' && <DisposalConfirmation
+              {disposalStepId === 'information' && disposalDraft.reason !== 'mistake_duplicate' && <DisposalConfirmation
                 method={disposalReasonLabel(disposalDraft.reason)} day={disposalDraft.disposalDate}
                 amount={disposalDraft.disposalAmountExVat} included={disposalDraft.amountVatIncluded}
                 documents={disposalDraft.documents.length + disposalDocuments.length}
                 title={disposalCandidateAsset.title} photo={disposalCandidateAsset.photo}
-                recipient={transfersBlocked ? undefined : disposalDraft.reason === 'traded_in' ? 'dealer' : disposalDraft.reason === 'sold' ? 'buyer' : undefined}
+                existing={savedDisposal ? {
+                  transferStatus: savedDisposal.transferStatus ? outcomeLabel(savedDisposal.transferStatus) : undefined,
+                  pendingFiles: disposalDraft.documents.map(doc => doc.file.name),
+                } : undefined}
+                recipient={savedDisposal || transfersBlocked ? undefined : disposalDraft.reason === 'traded_in' ? 'dealer' : disposalDraft.reason === 'sold' ? 'buyer' : undefined}
                 transaction={disposalTransaction}
                 sharing={disposalDraft.transferAction === 'claim_code'} disabled={busyDeleteId === disposalCandidateAsset.id}
                 onShare={enabled => setDisposalDraft(current => ({ ...current, transferAction: enabled ? 'claim_code' : 'archive' }))}

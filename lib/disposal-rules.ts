@@ -26,3 +26,7 @@ export function disposalDayLabel(day:string) {
   const date = new Date(day + 'T00:00:00Z');
   return Number.isFinite(+date) ? longDate.format(date) : day;
 }
+
+export function requiresDisposalFeedback(reason: string): boolean {
+  return reason === 'sold' || reason === 'traded_in' || reason === 'scrapped';
+}

@@ -42,7 +42,7 @@ const [
 
 test('owner removal is a four-step flow with a deliberate sold transfer choice', () => {
   assert.match(ownerClient, /DISPOSAL_WIZARD_STEPS/);
-  assert.match(ownerClient, /supportsDisposalFeedback\(disposalDraft.reason\)[\s\S]*?<DisposalFeedback/);
+  assert.match(ownerClient, /requiresDisposalFeedback\(disposalDraft.reason\)[\s\S]*?<DisposalFeedback/);
 
   assert.match(ownerClient, /DisposalConfirmation/);
   assert.match(ownerClient, /'buyer'/);
@@ -56,7 +56,7 @@ test('desktop Asset Register includes a separate documents step after details', 
   assert.match(desktopClient, /id: 'details'[^\n]*\n\s*\{ id: 'documents'[^\n]*\n\s*\{ id: 'feedback'[^\n]*\n\s*\{ id: 'information'/);
   assert.doesNotMatch(desktopClient, /disposalStepId === 'impact'/);
   assert.doesNotMatch(desktopClient, /disposalInformationView|Next, confirm the move/);
-  assert.match(desktopClient, /supportsDisposalFeedback\(disposalDraft.reason\)[\s\S]*?<DisposalFeedback/);
+  assert.match(desktopClient, /requiresDisposalFeedback\(disposalDraft.reason\)[\s\S]*?<DisposalFeedback/);
   assert.match(desktopClient, /Trade-in allowance/);
   assert.match(desktopClient, /DisposalConfirmation/);
   assert.match(desktopClient, /'buyer'/);
@@ -256,5 +256,14 @@ test('Added by mistake preserves the archive path and requires typed confirmatio
   assert.match(lifecycle, /deleteRecord \? 'archived' : 'disposed'/);
   for (const route of [desktopRoute, ownerRoute]) {
     assert.match(route, /removalError\(reason, body.disposalDate, body.deleteConfirmation\)/);
+  }
+});
+
+test('both disposal endpoints require a recognised answer for sales, trade-ins and scrapping', async () => {
+  const rules = await read('lib/disposal-rules.ts');
+  assert.match(rules, /requiresDisposalFeedback[^}]*'sold'[^}]*'traded_in'[^}]*'scrapped'/);
+  for (const route of [desktopRoute, ownerRoute]) {
+    assert.match(route, /impactQuestionRequired = requiresDisposalFeedback\(reason\)/);
+    assert.match(route, /if \(impactQuestionRequired && !\['yes', 'no', 'unsure'\]\.includes\(aim4priceOutcomeInfluence\)\)/);
   }
 });

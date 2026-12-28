@@ -1,4 +1,4 @@
-import { removalError } from '../../../lib/disposal-rules';
+import { removalError, requiresDisposalFeedback } from '../../../lib/disposal-rules';
 import { REGISTER_BATCH } from '../../../lib/register-pages';
 import {readDisposalSubmission, withDisposalDocuments, DisposalAttachmentError} from '../../../lib/disposal-attachment-save';
 import { isRegisterTypeChoice } from '../../../lib/valued-asset-type';
@@ -1235,8 +1235,8 @@ export async function DELETE(request: NextRequest) {
   const removalIssue = removalError(reason, body.disposalDate, body.deleteConfirmation);
   if (removalIssue) return NextResponse.json({ok:false, error:removalIssue}, {status:400});
   const aim4priceOutcomeInfluence = String(body.aim4priceOutcomeInfluence ?? body.aim4priceSaleInfluence ?? '').trim().toLowerCase();
-  const impactQuestionRequired = ['sold', 'traded_in', 'scrapped'].includes(reason);
-  if (impactQuestionRequired && aim4priceOutcomeInfluence && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
+  const impactQuestionRequired = requiresDisposalFeedback(reason);
+  if (impactQuestionRequired && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
     return NextResponse.json({ ok: false, error: 'Tell us whether atASSET helped with this outcome.' }, { status: 400 });
   }
   const transferRequested = String(body.transferAction ?? '').trim().toLowerCase() === 'claim_code';

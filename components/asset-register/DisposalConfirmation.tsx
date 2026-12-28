@@ -17,10 +17,10 @@ export function DisposalFeedback({ value, onChange, disabled }: {
   onChange: (value: Feedback) => void;
   disabled: boolean;
 }) {
-  return <section className={styles.feedback} id="disposal-feedback" data-disposal-heading tabIndex={-1} aria-label="Optional feedback">
+  return <section className={styles.feedback} id="disposal-feedback" data-disposal-heading tabIndex={-1} aria-label="Required feedback" data-unanswered={!value || undefined}>
     <div role="group" aria-label="Did atASSET help with this outcome?" className={styles.answers}>
       {answers.map(([answer, label]) => <button key={answer} type="button" disabled={disabled}
-        aria-pressed={value === answer} onClick={() => onChange(value === answer ? '' : answer)}>
+        aria-pressed={value === answer} onClick={() => onChange(answer)}>
         <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="16" cy="16" r="14" />
           <path d={answer === 'yes' ? 'm9 16 5 5 9-10' : answer === 'no' ? 'M11 11l10 10m0-10L11 21' : 'M12 12a4 4 0 1 1 6 3.5Q16 17 16 19M16 23h.01'} />
@@ -28,7 +28,7 @@ export function DisposalFeedback({ value, onChange, disabled }: {
         {label}
       </button>)}
     </div>
-    <p>Optional. You can continue without answering.</p>
+    <p>Choose one option to continue.</p>
   </section>;
 }
 
@@ -57,10 +57,7 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
         <div><dt>{transaction} amount</dt><dd>{disposalAmountLabelWithVat(amount, included)}</dd></div>
         {documents !== undefined && <div><dt>Disposal documents</dt><dd>{documents}</dd></div>}
       </dl>
-      <div className={styles.moveNotice}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M2 5h8l3 3h9v12H2z"/></svg>
-        <span>This asset will move to <b>Disposed Assets</b>.</span>
-      </div>
+      <div>This asset will move to <b>Disposed Assets</b>.</div>
     </> : <>
     <div className={styles.recordCard}>
       {photo && <img src={photo} className={styles.recordPhoto} alt="" />}

@@ -1,4 +1,4 @@
-import { removalError } from '../../../../../lib/disposal-rules';
+import { removalError, requiresDisposalFeedback } from '../../../../../lib/disposal-rules';
 import { editReplacementPrice } from '../../../../../lib/asset-edit-replacement';
 import { loadTeamScope, teamDocuments } from '../../../../../lib/team-access';
 import { projectManagerAsset, projectManagerMaintenance } from '../../../../../lib/manager-permissions';
@@ -298,8 +298,8 @@ export async function DELETE(request: NextRequest, { params }: { params: { asset
     const removalIssue = removalError(reason, body.disposalDate, body.deleteConfirmation);
     if (removalIssue) return NextResponse.json({ok:false, error:removalIssue}, {status:400});
     const aim4priceOutcomeInfluence = text(body.aim4priceOutcomeInfluence ?? body.aim4priceSaleInfluence).toLowerCase();
-    const impactQuestionRequired = ['sold', 'traded_in', 'scrapped'].includes(reason);
-    if (impactQuestionRequired && aim4priceOutcomeInfluence && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
+    const impactQuestionRequired = requiresDisposalFeedback(reason);
+    if (impactQuestionRequired && !['yes', 'no', 'unsure'].includes(aim4priceOutcomeInfluence)) {
       return NextResponse.json({ ok: false, error: 'Tell us whether atASSET helped with this outcome.' }, { status: 400 });
     }
     const transferRequested = text(body.transferAction).toLowerCase() === 'claim_code';

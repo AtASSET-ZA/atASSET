@@ -5039,15 +5039,15 @@ export default function MyInvoicesClient({
           : `${downloadRows.length} ${downloadRows.length === 1 ? 'cost' : 'costs'} · ${formatReviewMoney(ledgerTotal(downloadRows))} incl. VAT`)}
         downloadDisabled={!downloadRows?.length}
         onFormatBack={() => { setDownloadRows(null); setDownloadError(''); setDownloadStage('return'); }}
-        onClose={closeDownloadModal} onDownload={async ({format}) => {
+        onClose={closeDownloadModal} onDownload={async selection => {
           if (!downloadRows?.length) throw new Error('No matching costs.');
-          const url = accountScopedUrl(buildReportUrl(draftFilters, format === 'pdf' ? 'html' : 'xlsx', true, ['all']));
+          const url = accountScopedUrl(buildReportUrl(draftFilters, selection.format === 'pdf' ? 'html' : 'xlsx', true, ['all']));
           // Keep the standard budget report for scopes the report endpoint supports directly.
           const needsRows = draftFilters.category !== 'all' || draftFilters.source !== 'all' ||
             draftFilters.supplier || draftFilters.range || (includeLedgerContext && (hasInvoiceSearch || focusedBudget));
           const body = needsRows ? new FormData() : undefined;
           body?.set('results', JSON.stringify(downloadRows.map(({id,updatedAtIso}) => [id,updatedAtIso])));
-          if (format === 'xlsx') await downloadCanonicalReportFile(url, document, body);
+          if (selection.format === 'xlsx') await downloadCanonicalReportFile(url, document, body);
           else if (!openCanonicalReportUrl(url, undefined, body)) throw new Error('Allow pop-ups to open your report.');
         }} /> : null}
 

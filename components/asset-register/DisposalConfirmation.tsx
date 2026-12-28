@@ -33,6 +33,7 @@ export function DisposalFeedback({ value, onChange, disabled }: {
 }
 
 type Props = {
+  existing?: { transferStatus?: string; pendingFiles: string[] };
   transaction?: 'Sale' | 'Trade-in';
   title: string;
   method: string;
@@ -47,7 +48,7 @@ type Props = {
   disabled?: boolean;
 };
 
-export default function DisposalConfirmation({ title, method, day, amount, included, documents, photo, recipient, transaction, sharing, onShare, disabled }: Props) {
+export default function DisposalConfirmation({ title, method, day, amount, included, documents, photo, recipient, existing, transaction, sharing, onShare, disabled }: Props) {
   const [showInfo, setShowInfo] = useState(false);
   const back = () => setShowInfo(false);
   return <section className={styles.destination} aria-label="Confirm disposal">
@@ -57,14 +58,14 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
         <div><dt>{transaction} amount</dt><dd>{disposalAmountLabelWithVat(amount, included)}</dd></div>
         {documents !== undefined && <div><dt>Disposal documents</dt><dd>{documents}</dd></div>}
       </dl>
-      <div>This asset will move to <b>Disposed Assets</b>.</div>
+      <div>{existing ? <>This record is in <b>Disposed Assets</b>.</> : <>This asset will move to <b>Disposed Assets</b>.</>}</div>
     </> : <>
     <div className={styles.recordCard}>
       {photo && <img src={photo} className={styles.recordPhoto} alt="" />}
       <div className={styles.recordCopy}>
         <strong id="asset-register-transfer-title" tabIndex={-1} data-disposal-heading>{title}</strong>
-        <p>Move from Asset Register to <b>Disposed Assets</b></p>
-        <small>Your asset history and documents will be available there.</small>
+        <p>{existing ? <>This record is in <b>Disposed Assets</b>.</> : <>Move from Asset Register to <b>Disposed Assets</b></>}</p>
+        <small>Your asset history and documents {existing ? 'are' : 'will be'} available there.</small>
       </div>
     </div>
     <dl className={styles.confirmFacts}>
@@ -74,6 +75,12 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
       {documents !== undefined && <div><dt>Disposal documents</dt><dd>{documents}</dd></div>}
     </dl>
     </>}
+    {existing?.transferStatus && <div className={styles.sharePanel}>
+      <strong>Transfer status</strong> · {existing.transferStatus}
+    </div>}
+    {existing && existing.pendingFiles.length > 0 && <p className={styles.reviewHint}>
+      <strong>Documents ready to save</strong> · {existing.pendingFiles.join(', ')}
+    </p>}
     {recipient && <div className={styles.sharePanel}>
     <button type="button" role="switch" aria-checked={sharing} disabled={disabled}
       aria-labelledby="disposal-share-label" aria-describedby="disposal-share-help"

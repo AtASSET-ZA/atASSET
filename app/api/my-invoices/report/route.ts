@@ -134,8 +134,9 @@ export async function GET(request: NextRequest) {
 // Filtered reports can contain thousands of rows. Keep identifiers out of the URL
 // and re-read every amount through the same workspace permissions as a custom report.
 export async function POST(request: NextRequest) {
+  const { isTrustedRequestOrigin } = await import('../../../../lib/trusted-request-origin');
   const params = request.nextUrl.searchParams;
-  if (request.headers.get('origin') !== request.nextUrl.origin ||
+  if (!isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin) ||
       ['shareToken','source','groupId','accessId','invoiceId'].some(key => params.has(key))) {
     return NextResponse.json({error:'Choose one ledger workspace.'},{status:403});
   }

@@ -45,7 +45,7 @@ test('asset-choice search, rows, selection and mobile behavior share one contrac
 });
 
 test('Cost Tracking System renames only the workspace title', () => {
-  assert.match(costClient, /<h1>COST TRACKING SYSTEM<\/h1>/);
+  assert.match(costClient, /<h1>COST LEDGER<\/h1>/);
   assert.doesNotMatch(costClient, /<h1>COST LEDGER<\/h1>/);
   assert.match(header, /href:\s*'\/my-invoices',\s*label:\s*'Cost Ledger'/);
   assert.match(costClient, /aria-label="Cost Ledger actions"/);

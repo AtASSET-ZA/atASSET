@@ -1,4 +1,5 @@
 'use client';
+import { completeAmounts, paymentShares, type SplitMode } from '../../lib/cost-ledger-math';
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
 import { duplicateCost, formatCostDate, ledgerTotal, meterNeighbours, readingConflict } from './ledger-checks';
 import WholeRowGrid from '../../components/WholeRowGrid';
@@ -1177,6 +1178,8 @@ export default function MyInvoicesClient({
   const recurringSaved = useRef<(() => void) | null>(null);
   const recurringBudgetTrigger = useRef<HTMLElement | null>(null);
   const [recurringDraft, setRecurringDraft] = useState<RecurringCommitmentDraft>(buildRecurringCommitmentDraft);
+  const [splitMode, setSplitMode] = useState<SplitMode>('unallocated');
+  const [shareAmounts, setShareAmounts] = useState<Record<string, string>>({});
   const [recurringAssetIds, setRecurringAssetIds] = useState<string[]>([]);
   const [recurringPickerAssetIds, setRecurringPickerAssetIds] = useState<string[]>([]);
   const [recurringAssetPickerOpen, setRecurringAssetPickerOpen] = useState(false);
@@ -1526,6 +1529,14 @@ export default function MyInvoicesClient({
   const allFilteredRecurringAssetsSelected = filteredRecurringAssets.length > 0
     && filteredRecurringAssets.every((asset) => recurringPickerAssetIds.includes(asset.id));
   const recurringAmountValue = Number(recurringDraft.amount.replace(/\s/g, '').replace(',', '.'));
+  let shares: number[] | null = null;
+  let shareError = '';
+  try {
+    shares = paymentShares(recurringAssetIds, recurringAmountValue, splitMode, shareAmounts);
+  } catch (error) {
+    shareError = error instanceof Error ? error.message : 'Check the asset shares.';
+  }
+  const shareById = new Map(recurringAssetIds.map((id, i) => [id, (shares?.[i] ?? 0) / 100]));
   const recurringCategoryLabel = RECURRING_CATEGORY_OPTIONS.find(
     (option) => option.value === recurringDraft.category,
   )?.label ?? 'Other';
@@ -1797,6 +1808,8 @@ export default function MyInvoicesClient({
   const previousMeter = useMemo(() => usageStep && selectedAsset && !historicalReading && (!needsHistory || history)
     ? meterNeighbours(otherCosts, selectedAsset.id, draft.invoiceDate, assetMetric).before : undefined,
     [usageStep, selectedAsset, historicalReading, needsHistory, history, otherCosts, draft.invoiceDate, assetMetric]);
+  const previousInvoice = previousMeter && otherCosts.find(row => row.assetId === selectedAsset?.id &&
+    row.invoiceDate === previousMeter.date && row.usageMetric === assetMetric && row.usageReading === previousMeter.value);
   const usageWarning = useMemo(() => selectedAsset && draft.usageReading.trim()
     ? readingConflict(otherCosts, selectedAsset, draft.invoiceDate, draft.usageMetric,
       Number(draft.usageReading.replace(/\s/g, '')), new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }))
@@ -1834,6 +1847,15 @@ export default function MyInvoicesClient({
   const { className: categoryCue, ...categoryControl } = costGuide.field('category', categoryStyles.card);
   // Keep validation active while the owner types, but show a single correction once they pause or leave the field.
   type InvoiceAmount = 'subtotalExVat' | 'vatAmount' | 'totalIncVat';
+  const derivedAmount = useRef<InvoiceAmount | null>(null);
+  const [reviewReturn, setReviewReturn] = useState(false);
+  function updateAmount(key: InvoiceAmount, raw: string) {
+    const value = formatInvoiceMoneyInput(raw);
+    const {target, value: calculated} = completeAmounts({...draft, [key]: value}, key, derivedAmount.current);
+    derivedAmount.current = target;
+    setManualCostWizardError('');
+    setDraft(current => ({...current, [key]: value, ...(target ? {[target]: calculated} : {})}));
+  }
   const [editingAmount, setEditingAmount] = useState<InvoiceAmount | null>(null);
   function amountDisplay(key: InvoiceAmount) {
     const raw = draft[key];
@@ -2678,6 +2700,8 @@ export default function MyInvoicesClient({
   function resetCostFlow() { finishCostFlow(); }
 
   function finishCostFlow(savedCost?:string) {
+    derivedAmount.current = null;
+    setReviewReturn(false);
     dirtyRef.current = false;
     setConfirmDiscard(false);
     setOriginalInvoice(null);
@@ -2795,6 +2819,8 @@ export default function MyInvoicesClient({
       ? saved.draft
       : presetAssetId ? buildDraftForAsset(source, presetAssetId) : buildEmptyDraft(source, dealerMode ? dealerDefaults.supplierName : '');
     sourceDraftsRef.current[source] = { assetId: presetAssetId, draft: nextDraft };
+    derivedAmount.current = null;
+    setReviewReturn(false);
     setDraft(nextDraft);
     setAssetLockedForFlow(Boolean(presetAssetId));
     setFlow(presetAssetId
@@ -2833,6 +2859,8 @@ export default function MyInvoicesClient({
     setNotice(null);
     const initial = { ...buildRecurringCommitmentDraft(), category };
     setInitialRecurring(initial);
+    setSplitMode('unallocated');
+    setShareAmounts({});
     setRecurringDraft(initial);
     setRecurringAssetIds(presetAssetIds);
     setRecurringPickerAssetIds(presetAssetIds);
@@ -2902,6 +2930,10 @@ export default function MyInvoicesClient({
   function continueRecurringWizard() {
     setRecurringError('');
     if (!recurringGuide.validate()) return;
+    if (recurringWizardStep === 3 && shareError) {
+      setRecurringError(shareError);
+      return;
+    }
     if (recurringWizardStep === 1) {
       setRecurringWizardStep(3);
       return;
@@ -2931,7 +2963,7 @@ export default function MyInvoicesClient({
       setRecurringError('Choose at least one saved asset.');
       return;
     }
-    const validationError = recurringDetailsError();
+    const validationError = recurringDetailsError() || shareError;
     if (validationError) {
       setRecurringWizardStep(3);
       setRecurringError(validationError);
@@ -2952,6 +2984,8 @@ export default function MyInvoicesClient({
           ...recurringDraft,
           amount: recurringDraft.amount.replace(/\s/g, '').replace(',', '.'),
           assetIds: recurringAssetIds,
+          splitMode,
+          shareAmounts: splitMode === 'individual' ? Object.fromEntries(recurringAssetIds.map(id => [id, shareAmounts[id]])) : undefined,
           status: 'active',
         }),
       });
@@ -3001,15 +3035,27 @@ export default function MyInvoicesClient({
     return '';
   }
 
+  function reviewEdit(step: ManualCostWizardStep, label: string) {
+    if (!manualSteps.includes(step)) return null;
+    return <button type="button" className={costReviewStyles.edit} disabled={isSaving}
+      aria-label={'Edit ' + label} onClick={() => {
+        setManualCostWizardError('');
+        setReviewReturn(true);
+        setManualCostWizardStep(step);
+      }}>Edit</button>;
+  }
+
   function continueManualCostWizard() {
     setManualCostWizardError('');
     if (!costGuide.validate()) return;
-    const next = manualSteps[manualIndex + 1];
+    const next = reviewReturn ? 'confirm' : manualSteps[manualIndex + 1];
+    setReviewReturn(false);
     if (next) setManualCostWizardStep(next);
   }
 
   function goBackManualCostWizard() {
     setManualCostWizardError('');
+    setReviewReturn(false);
     const previous = manualSteps[manualIndex - 1];
     if (previous) setManualCostWizardStep(previous);
   }
@@ -3345,6 +3391,8 @@ export default function MyInvoicesClient({
     setManualCostWizardStep('details');
     setManualCostWizardError('');
     setSelectedCategory(invoice.costCategory ?? '');
+    derivedAmount.current = null;
+    setReviewReturn(false);
     setDraft(draftFromInvoice(invoice, asset));
     setFlow(invoice.source === 'automatic' ? 'review' : 'manual-form');
   }
@@ -3513,7 +3561,7 @@ export default function MyInvoicesClient({
         ) : (
           <section className={styles.pageTitleBlock}>
             <div>
-              <PageHelpHeading topic="costs"><h1>COST TRACKING SYSTEM</h1></PageHelpHeading>
+              <PageHelpHeading topic="costs"><h1>COST LEDGER</h1></PageHelpHeading>
               {canManageBudgets ? <WorkspaceViewSwitch label="Switch to Budgets" onClick={openBudgetManager} buttonRef={budgetManagerTriggerRef} count={budgetAttentionCount} /> : null}
             </div>
           </section>
@@ -3537,19 +3585,21 @@ export default function MyInvoicesClient({
               <button
                 type="button"
                 className={`${styles.secondaryButton} ${styles.costActionButton} ${styles.costActionContribution}`}
+                disabled={approvalRestricted}
                 onClick={() => setApprovalsOpen((open) => !open)}
                 aria-pressed={approvalsOpen}
                 data-tooltip={approvalsOpen ? 'Show all costs' : 'Show costs awaiting your approval'}
                 data-tooltip-style="description"
               >
                 <ReportFileIcon />
-                <span>Needs approval</span>{approvalCount > 0 && <span className={styles.approvalCount}>{approvalCount}</span>}
+                <span>{approvalRestricted ? 'Approvals (owner only)' : 'Needs approval'}</span>{approvalCount > 0 && <span className={styles.approvalCount}>{approvalCount}</span>}
               </button>
             ) : null}
 
             <button
               type="button"
               className={`${styles.primaryButton} ${styles.costActionButton} ${styles.costActionDownload}`}
+              disabled={isLoading}
               onClick={openDownloadModal}
              data-tooltip="Download your cost records." data-tooltip-style="description">
               <DownloadIcon />
@@ -3690,9 +3740,7 @@ export default function MyInvoicesClient({
                           <DocumentFileLink className={`${styles.secondaryButtonSmall} ${styles.invoiceOpenButton}`} href={accountScopedUrl(invoice.document.uploadUrl)} target="_blank" rel="noreferrer">
                             <OpenFileIcon className={styles.buttonIcon} /><span>Open file</span>
                           </DocumentFileLink>
-                        ) : (
-                          <button type="button" className={`${styles.secondaryButtonSmall} ${styles.invoiceOpenButton}`} disabled title="No file attached to this cost"><OpenFileIcon className={styles.buttonIcon} /><span>No file</span></button>
-                        )}
+                        ) : null}
                         <button type="button" className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} aria-expanded={expanded} aria-controls={detailsId} onClick={(event) => { if (invoice.source === 'fuel_slip') { manageCostTriggerRef.current = event.currentTarget; setConfirmingCostAsset(false); setFuelCostInvoiceId(invoice.id); } else setExpandedInvoiceId(expanded ? null : invoice.id); }}>
                           <ChevronDownIcon className={styles.invoiceDetailsChevron} /><span>{expanded ? 'Hide details' : 'View details'}</span>
                         </button>
@@ -4603,6 +4651,29 @@ export default function MyInvoicesClient({
                       </label>
                     </div>
 
+                    {recurringSelectedAssets.length > 1 && (
+                      <fieldset className={costReviewStyles.split} disabled={isSaving}>
+                        <legend>How should this payment be shared?</legend>
+                        <div>
+                          {(['unallocated','equal','individual'] as const).map(mode => (
+                            <button key={mode} type="button" aria-pressed={mode === splitMode}
+                              onClick={() => { setSplitMode(mode); setRecurringError(''); }}>
+                              {mode === 'equal' ? 'Split equally' : mode === 'individual' ? 'Enter amounts' : 'Leave unallocated'}
+                            </button>
+                          ))}
+                        </div>
+                        {splitMode === 'individual' && recurringSelectedAssets.map(asset => (
+                          <label key={asset.id}>{asset.title}
+                            <input inputMode="decimal" placeholder="Amount (R)" value={shareAmounts[asset.id] ?? ''}
+                              onChange={event => {
+                                const value = formatInvoiceMoneyInput(event.target.value);
+                                setShareAmounts(prev => ({...prev, [asset.id]: value}));
+                                setRecurringError('');
+                              }} />
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
                     <details className={recurringStyles.optionalFields}>
                       <summary><RecurringFieldIcon kind="note" className={recurringStyles.fieldIcon} /><span>Reference &amp; note <small>(optional)</small></span><ChevronDownIcon className={recurringStyles.optionalChevron} /></summary>
                       <div className={`${fuelStyles.formGrid} ${fuelStyles.fuelUsageGrid}`}>
@@ -4715,7 +4786,13 @@ export default function MyInvoicesClient({
                         <dd>{recurringDraft.note.trim() || 'None'}</dd>
                       </div>
                     </dl>
-                    <p className={styles.recurringReviewNotice}>{recurringSelectedAssets.length > 1 && <>One payment covers all {recurringSelectedAssets.length} assets. Individual shares are unallocated. </>}Actual paid invoices remain separate in the Cost Ledger.</p>
+                    {shares && <div className={costReviewStyles.split}>
+                      <strong>Per payment · {splitMode === 'equal' ? 'Split equally' : 'Individual amounts'}</strong>
+                      {recurringSelectedAssets.map(asset => <div key={asset.id}>
+                        <span>{asset.title}</span><strong>{formatReviewMoney(shareById.get(asset.id))}</strong>
+                      </div>)}
+                    </div>}
+                    <p className={styles.recurringReviewNotice}>{recurringSelectedAssets.length > 1 && <>One payment covers all {recurringSelectedAssets.length} assets. {!shares && 'Individual shares are unallocated. '}</>}Actual paid invoices remain separate in the Cost Ledger.</p>
                   </section>
                 ) : null}
 
@@ -4825,7 +4902,8 @@ export default function MyInvoicesClient({
           else if (!openCanonicalReportUrl(url)) throw new Error('Allow pop-ups to open your report.');
         }} />}
       {!dealerMode && downloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Download Cost Ledger" scopeKind="costLedger" allLabel="All assets" assets={assets}
-        currentResults={filteredLedger && !isLoading && visibleInvoices.length ? {
+        currentResults={filteredLedger ? {
+          empty: visibleInvoices.length === 0,
           description: `${visibleInvoices.length} ${visibleInvoices.length === 1 ? 'cost' : 'costs'} across all pages · ${formatReviewMoney(matchingTotal)} incl. VAT`,
           download: async format => {
             const body = new FormData();
@@ -5018,15 +5096,15 @@ export default function MyInvoicesClient({
           onClose={finishModal}
           onSubmit={handleInvoiceFormSubmit}
           actions={<>
-            <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
+            {!reviewReturn && <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
               onClick={() => {
                 if (!manualCostWizardOpen) finishModal();
                 else if (manualCostWizardStep === 'details') leaveManualCostWizard();
                 else goBackManualCostWizard();
-              }} disabled={isSaving}>Back</button>
+              }} disabled={isSaving}>Back</button>}
             {manualCostWizardOpen && manualCostWizardStep !== 'confirm' ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
-                {(usageStep && !draft.usageReading.trim()) ||
+                {reviewReturn ? 'Return to review' : (usageStep && !draft.usageReading.trim()) ||
                   (manualCostWizardStep === 'attachment' && !manualAttachment && !draft.invoiceDocumentId) ? 'Skip for now' : 'Next'}
               </button>
             ) : manualCostWizardOpen ? (
@@ -5078,7 +5156,7 @@ export default function MyInvoicesClient({
                         type="text"
                         inputMode="decimal"
                         {...costGuide.field('subtotalExVat')} {...amountDisplay('subtotalExVat')}
-                        onChange={(event) => setDraftField('subtotalExVat', formatInvoiceMoneyInput(event.target.value))}
+                        onChange={(event) => updateAmount('subtotalExVat', event.target.value)}
                         placeholder="0.00"
                       />
                     </div>
@@ -5091,7 +5169,7 @@ export default function MyInvoicesClient({
                         type="text"
                         inputMode="decimal"
                         {...costGuide.field('vatAmount')} {...amountDisplay('vatAmount')}
-                        onChange={(event) => setDraftField('vatAmount', formatInvoiceMoneyInput(event.target.value))}
+                        onChange={(event) => updateAmount('vatAmount', event.target.value)}
                         placeholder="0.00"
                       />
                     </div>
@@ -5108,7 +5186,7 @@ export default function MyInvoicesClient({
                         type="text"
                         inputMode="decimal"
                         {...amountDisplay('totalIncVat')}
-                        onChange={(event) => setDraftField('totalIncVat', formatInvoiceMoneyInput(event.target.value))}
+                        onChange={(event) => updateAmount('totalIncVat', event.target.value)}
                         placeholder="Required"
                       />
                     </div>
@@ -5126,7 +5204,7 @@ export default function MyInvoicesClient({
                   </div>
                   {manualCostWizardOpen && discrepancy === 0 ? <span>Enter a positive total.</span> : (
                     <button type="button" disabled={isSaving} onClick={() => {
-                      setDraftField('totalIncVat', formatInvoiceMoneyInput(discrepancy.toFixed(2)));
+                      updateAmount('totalIncVat', discrepancy.toFixed(2));
                       costFormRef.current?.querySelector<HTMLInputElement>('[data-fuel-control="' + totalControl['data-fuel-control'] + '"]')?.focus();
                     }}>Use {formatReviewMoney(discrepancy)}</button>
                   )}
@@ -5160,10 +5238,15 @@ export default function MyInvoicesClient({
                 ) : <span>Reading removed.</span>}
                 {usageStep && !historicalReading && !sharedFlow && (assetMetric === 'hours' || assetMetric === 'km') && (
                   <div className={costReviewStyles.previous} aria-live="polite">
-                    <span>Previous reading</span>
+                    <span>Previous ledger reading</span>
                     {previousMeter ? <>
                       <strong>{ledgerNumber(previousMeter.value)} {assetMetric}</strong>
                       <time dateTime={previousMeter.date}>{formatCostDate(previousMeter.date)}</time>
+                      {previousInvoice && <span>{[previousInvoice.supplierName, previousInvoice.invoiceNumber].filter(Boolean).join(' · ')}</span>}
+                      {selectedAsset?.usageReading != null && <>
+                        <span>Asset Register · {ledgerNumber(selectedAsset.usageReading)} {assetMetric}</span>
+                        {previousMeter.value > selectedAsset.usageReading && <span role="status">The register reading is lower. Check the meter before continuing.</span>}
+                      </>}
                     </> : <span>{needsHistory && !history ? 'Reading unavailable' : 'No earlier ledger reading'}</span>}
                   </div>
                 )}
@@ -5233,6 +5316,7 @@ export default function MyInvoicesClient({
                 <section className={costReviewStyles.group} aria-labelledby="cost-review-invoice-title">
                   <div className={costReviewStyles.heading}>
                     <h3 id="cost-review-invoice-title">Invoice details</h3>
+                    {reviewEdit('details', 'invoice details')}
                   </div>
                   <dl className={costReviewStyles.rows}>
                     {draft.supplierName.trim() && <div><dt>Supplier</dt><dd>{draft.supplierName.trim()}</dd></div>}
@@ -5241,7 +5325,7 @@ export default function MyInvoicesClient({
                     <div><dt>Cost category</dt><dd>{categorySummary([selectedCategory])}</dd></div>
                     {hasUsage && (
                       <div>
-                        <dt>{usageTitle}</dt>
+                        <dt>{usageTitle} {reviewEdit('usage', 'usage')}</dt>
                         <dd>{draft.usageReading.trim() ? usageLabels[draft.usageMetric] + ' · ' + draft.usageReading : 'Not entered'}</dd>
                       </div>
                     )}
@@ -5250,6 +5334,7 @@ export default function MyInvoicesClient({
                 <section className={costReviewStyles.summary} aria-labelledby="cost-review-amounts-title">
                   <div className={costReviewStyles.heading}>
                     <h3 id="cost-review-amounts-title">Cost summary</h3>
+                    {reviewEdit('details', 'amounts')}
                   </div>
                   <dl className={costReviewStyles.rows}>
                     <div>
@@ -5274,11 +5359,11 @@ export default function MyInvoicesClient({
                       <span>Subtotal and VAT add up to {formatReviewMoney(discrepancy)}. Check the total.</span>
                     </div>
                   )}
-                  {!manualOnly && (manualAttachment || (uploadedDocument && uploadedDocument.id === draft.invoiceDocumentId)) ? (
-                    <dl className={costReviewStyles.rows}>
-                      <div><dt>Attachment</dt><dd>{manualAttachment?.name ?? uploadedDocument?.fileName}</dd></div>
-                    </dl>
-                  ) : null}
+                  {!manualOnly && <div className={costReviewStyles.heading}>
+                    <span>Attachment · {manualAttachment?.name ?? uploadedDocument?.fileName ?? 'None'}</span>
+                    {reviewEdit('attachment', 'attachment')}
+                  </div>}
+                  <div className={costReviewStyles.heading}>
                   {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (
                     <details className={costReviewStyles.workDetails}>
                       <summary>Work details</summary>
@@ -5301,7 +5386,9 @@ export default function MyInvoicesClient({
                           </div> : null}
                       </dl>
                     </details>
-                  ) : null}
+                  ) : <span>Work details · None</span>}
+                  {reviewEdit('work', 'work details')}
+                  </div>
                 </section>
               </div>
             </div>

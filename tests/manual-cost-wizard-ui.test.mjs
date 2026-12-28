@@ -33,7 +33,7 @@ test('manual wizard validates the total and saves only from review', () => {
   assert.match(client, /function invoiceTotalError\(\)/);
   assert.match(client, /manualCostTotalValue <= 0/);
   assert.match(client, /Enter the total amount including VAT before continuing/);
-  assert.match(client, /if \(!costGuide\.validate\(\)\) return;\s*const next = manualSteps/);
+  assert.match(client, /if \(!costGuide\.validate\(\)\) return;\s*const next = reviewReturn \? 'confirm' : manualSteps/);
   assert.match(client, /function handleInvoiceFormSubmit\(event: FormEvent<HTMLFormElement>\) \{\s*event\.preventDefault\(\);\s*if \(manualCostWizardOpen\) \{\s*if \(manualCostWizardStep !== 'confirm'\) continueManualCostWizard\(\);\s*return;\s*\}\s*if \(costGuide\.validate\(\)\) void saveInvoiceDraft\(\);/);
   assert.match(client, /async function saveInvoiceDraft\(\)[\s\S]*?if \(flow === 'manual-form' && manualCostWizardStep !== 'confirm'\)[\s\S]*?Review the cost record before saving/);
   assert.match(costFormModal, /usageStep && !draft.usageReading.trim\(\)/);
@@ -48,7 +48,6 @@ test('review preserves manual cost details with an optional attachment', () => {
     'Supplier',
     'Invoice number',
     'Invoice date',
-    '{usageTitle}',
     'Subtotal excl. VAT',
     'VAT amount',
     'Total incl. VAT',
@@ -62,7 +61,9 @@ test('review preserves manual cost details with an optional attachment', () => {
   assert.match(costFormModal, /costReviewStyles\.visuallyHidden}>Asset<\/span>/);
   assert.doesNotMatch(costFormModal.slice(costFormModal.indexOf('<dl className={costReviewStyles.grid}>')), /<CostReviewIcon|<BudgetDetailIcon/);
   assert.match(costFormModal, /ManualCostAttachment/);
-  assert.match(costFormModal, /<dt>Attachment<\/dt>/);
+  assert.ok(costFormModal.includes("<dt>{usageTitle} {reviewEdit('usage'"));
+  assert.ok(costFormModal.includes("reviewEdit('attachment', 'attachment')"));
+  assert.ok(costFormModal.includes('manualAttachment?.name ?? uploadedDocument?.fileName'));
   assert.match(client, /maintenanceWorkDone: draft\.maintenanceWorkDone/);
   assert.match(client, /partsSupplied: draft\.partsSupplied/);
   assert.match(client, /repairWorkDone: draft\.repairWorkDone/);
@@ -128,11 +129,13 @@ test('manual costs use the responsive fuel field layout and a scrollable review 
 });
 
 
-test('review keeps Back and Change asset without section edit shortcuts', () => {
+test('review keeps Back and Change asset with section edit shortcuts', () => {
   const review = costFormModal.slice(costFormModal.indexOf('className={costReviewStyles.stack}'));
   assert.doesNotMatch(review, /LinkedAssetIcon|assetIcon/);
   assert.match(review, /canChangeReviewAsset &&[\s\S]*?type="button"[^>]*onClick=\{chooseReviewAsset\}/);
-  assert.doesNotMatch(review, /reviewEditButton|>\s*Edit\s*<|Edit (invoice|cost|usage|work|attachment)/);
+  for (const step of ['details', 'usage', 'work', 'attachment']) assert.ok(review.includes(`reviewEdit('${step}'`));
+  assert.ok(client.includes("reviewReturn ? 'confirm'"));
+
   assert.match(costFormModal, /goBackManualCostWizard\(\)[\s\S]*?>Back<\/button>/);
   assert.match(review, /formatCostDate\(draft.invoiceDate\)/);
   assert.match(review, /<summary>Work details<\/summary>/);

@@ -131,7 +131,7 @@ test('owner Cost Ledger presents cost actions and a header budget switch', () =>
   const actionGrid = costClient.slice(actionGridStart, toolbarStart);
 
   assert.ok(actionGridStart >= 0 && toolbarStart > actionGridStart, 'owner action grid should precede the search toolbar');
-  assert.match(costClient, /<h1>COST TRACKING SYSTEM<\/h1>/);
+  assert.match(costClient, /<h1>COST LEDGER<\/h1>/);
   assert.match(costClient, /\{!dealerMode \? \(\s*<section[\s\S]*?styles\.costActionGrid/);
   assert.match(actionGrid, /aria-label="Cost Ledger actions"/);
 

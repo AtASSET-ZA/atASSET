@@ -1,3 +1,4 @@
+import { paymentShares } from './cost-ledger-math';
 import { getDb } from './db';
 import { getAssetRegisterItemById, listAssetRegisterItems } from './asset-register-db';
 import { getAssetRegisterForUser } from './asset-registers';
@@ -283,31 +284,41 @@ export async function saveRecurringCommitment(input: {
   const assets = await listAssetRegisterItems(input.ownerUserId, input.registerId || undefined);
   const allowedAssetIds = new Set(assets.map((asset) => asset.id));
   if (assetIds.some((assetId) => !allowedAssetIds.has(assetId))) throw new Error('RECURRING_COMMITMENT_ASSET_INVALID');
-  const created = await getDb().query<{ id: string }>(
-    `insert into public.asset_recurring_commitments
-       (owner_user_id, description, category, amount, frequency, start_date, end_date, renewal_date,
-        status, source_reference, note, created_by_user_id, updated_by_user_id, created_at, updated_at)
-     values ($1, $2, $3, $4, $5, $6::date, $7::date, $8::date, $9, $10, $11, $12, $12, now(), now())
-     returning id::text`,
-    [input.ownerUserId, description, text(input.body.category) || 'other', amount, frequency,
-      dateOrNull(input.body.startDate), dateOrNull(input.body.endDate), dateOrNull(input.body.renewalDate), status,
-      text(input.body.sourceReference) || null, text(input.body.note) || null, input.actorUserId],
-  );
-  const commitmentId = created.rows[0]?.id;
-  if (!commitmentId) throw new Error('RECURRING_COMMITMENT_NOT_SAVED');
-  for (const assetId of assetIds) {
-    await getDb().query(
-      `insert into public.asset_recurring_commitment_assets
-         (owner_user_id, recurring_commitment_id, asset_register_item_id, created_at)
-       values ($1, $2::uuid, $3::uuid, now())`,
-      [input.ownerUserId, commitmentId, assetId],
+  const shares = paymentShares(assetIds, amount, input.body.splitMode, input.body.shareAmounts);
+  const client = await getDb().connect();
+  try {
+    await client.query('BEGIN');
+    const created = await client.query<{ id: string }>(
+      `insert into public.asset_recurring_commitments
+         (owner_user_id, description, category, amount, frequency, start_date, end_date, renewal_date,
+          status, source_reference, note, created_by_user_id, updated_by_user_id, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6::date, $7::date, $8::date, $9, $10, $11, $12, $12, now(), now())
+       returning id::text`,
+      [input.ownerUserId, description, text(input.body.category) || 'other', amount, frequency,
+        dateOrNull(input.body.startDate), dateOrNull(input.body.endDate), dateOrNull(input.body.renewalDate), status,
+        text(input.body.sourceReference) || null, text(input.body.note) || null, input.actorUserId],
     );
+    const commitmentId = created.rows[0]?.id;
+    if (!commitmentId) throw new Error('RECURRING_COMMITMENT_NOT_SAVED');
+    await client.query(
+      `insert into public.asset_recurring_commitment_assets
+         (owner_user_id, recurring_commitment_id, asset_register_item_id, annual_allocation, created_at)
+       select $1, $2::uuid, entry.asset, entry.allocation, now()
+       from unnest($3::uuid[], $4::numeric[]) as entry(asset, allocation)`,
+      [input.ownerUserId, commitmentId, assetIds, shares?.map(value => annualise(value / 100, frequency)) ?? null],
+    );
+    await client.query(
+      `insert into public.access_audit_events
+         (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+       values ($1, $2, 'recurring_commitment_created', 'asset_recurring_commitment', $3, $4::jsonb, now())`,
+      [input.ownerUserId, input.actorUserId, commitmentId, JSON.stringify({ description, assetIds, amount, frequency })],
+    );
+    await client.query('COMMIT');
+    return commitmentId;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  await getDb().query(
-    `insert into public.access_audit_events
-       (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-     values ($1, $2, 'recurring_commitment_created', 'asset_recurring_commitment', $3, $4::jsonb, now())`,
-    [input.ownerUserId, input.actorUserId, commitmentId, JSON.stringify({ description, assetIds, amount, frequency })],
-  );
-  return commitmentId;
 }

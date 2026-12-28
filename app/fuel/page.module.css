@@ -9088,7 +9088,8 @@
   --fuel-recording-width: 84rem;
   --choice-edge: 2rem;
 }
-.tankMenu[data-owner-menu] .ownerTankGrid {
+/* Outrank the shared two-column scheduling grid in either CSS bundle order. */
+.accountFuelBackdrop[data-fuel-recording] .tankMenu[data-owner-menu] .ownerTankGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.1rem;

@@ -580,8 +580,7 @@ fs.mkdirSync(output, { recursive: true });
     await page.evaluate(()=>document.exitFullscreen());
     await waitPaint();
     console.log('PASS independent modal pan, keyboard resize, focus, field values and backdrop protection');
-    // The real tank menu puts role="dialog" on the flex backdrop, not the
-    // panel. Mount its actual grid and buttons to catch squeezed columns.
+    // Exercise both owner and restricted menus with their actual cards.
     const tankStyles = await page.addStyleTag({content:['app/maintenance/page.module.css', 'components/CaptureChoiceModal.module.css',
       'components/MaintenanceDialog.module.css', 'app/fuel/page.module.css', 'components/WholeRowGrid.module.css']
       .map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n')
@@ -604,14 +603,37 @@ fs.mkdirSync(output, { recursive: true });
       host.id = 'tank-probe';
       document.querySelector('[data-website-canvas]').append(host);
       window.tankRoot = ReactDOM.createRoot(host);
-      window.tankRoot.render(React.createElement(fuel.ManageFuelStorageChoiceModal, {
+      window.renderTank = menu => window.tankRoot.render(React.createElement(fuel.ManageFuelStorageChoiceModal, {
+        menu,
         storage:{id:'test',name:'Main Diesel Tank',currentLitres:7000,capacityLitres:8000},
         fuelTypeLabel:'Diesel', onClose:()=>window.tankRoot.unmount(),
         onManage:()=>{}, onAdjust:()=>{}, onMissingEntry:()=>{}, onReport:()=>{},
       }));
+      window.renderTank({reading:()=>{},qr:()=>{},pin:()=>{},archive:()=>{}});
     },{transition:compile('components/asset-register/useAssetFlowTransition.tsx'), grid:compile('components/WholeRowGrid.tsx'), tank:compile('app/fuel/missing-fuel-entry-modal.tsx')});
     await page.waitForSelector('#manage-storage-choice-title',{timeout:4000});
     await page.evaluate(()=>document.fonts.ready);
+    // The shared scheduling stylesheet can load last in production.
+    await setViewport({width:390,height:844,isMobile:true,hasTouch:true});
+    await waitScale(390/1440);
+    const checkOwnerGrid = async () => {
+      await waitPaint();
+      const layout = await page.$eval('#tank-probe .ownerTankGrid', grid => {
+        const cards = Array.from(grid.children);
+        const body = grid.parentElement;
+        return [cards.length, new Set(cards.map(card=>card.offsetLeft)).size,
+          new Set(cards.map(card=>card.offsetTop)).size, body.scrollHeight-body.clientHeight,
+          body.scrollWidth-body.clientWidth];
+      });
+      assert.deepEqual(layout,[6,3,2,0,0],'Owner tank actions must fit three across in two rows without scrolling');
+    };
+    await checkOwnerGrid();
+    const lateSharedStyles = await page.addStyleTag({content:fs.readFileSync(path.join(root,'app/maintenance/page.module.css'),'utf8')});
+    await checkOwnerGrid();
+    await lateSharedStyles.evaluate(el=>el.remove());
+    await page.evaluate(()=>window.renderTank());
+    await page.waitForSelector('#tank-probe .modalFooter button',{timeout:4000});
+    await page.evaluate(()=>{delete window.renderTank;});
     const tankMetrics = () => page.$eval('#tank-probe [data-website-overlay]',overlay=>{
       const panel=overlay.firstElementChild;
       const scale=Number(document.querySelector('[data-website-canvas]').dataset.websiteScale);

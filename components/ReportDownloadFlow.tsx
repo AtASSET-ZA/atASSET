@@ -137,9 +137,9 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
     ? selectedAsset.meta || allLabel
     : selectedAsset?.title || (budgetPeriods && lockedAssetId ? title : allLabel);
   const periodLabel = budgetPeriods ? 'Current budget periods' : selection.year === 'all' ? 'All dates' : `${selection.month === 'all' ? '' : new Date(2000, Number(selection.month)-1).toLocaleString('en-ZA',{month:'long'})+' '}${selection.year}`;
-  const formatDescription = currentOnly && currentResults ? currentResults.description : scopeKind === 'fuelSlips'
-    ? [formatContext, periodLabel, fields.find(field => field.key === 'capture')?.options
-        .find(option => option.value === selection.fields.capture)?.label].filter(Boolean).join(' · ')
+  const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
+  const formatDescription = currentOnly && currentResults ? currentResults.description : fuelReport
+    ? [formatContext, periodLabel].join(' · ')
     : formatContext;
   async function submit(format: 'pdf' | 'xlsx') {
     if (busy) return;
@@ -175,7 +175,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
   }
   if (step === 'timeline' && (scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage')) {
     const slips = scopeKind === 'fuelSlips';
-    return <FuelReportOptions slips={slips} options={fields.find(f => f.key === (slips ? 'capture' : 'source'))?.options ?? []}
+    return <FuelReportOptions slips={slips} options={fields.find(f => f.key === 'source')?.options ?? []}
       selection={selection} change={setSelection} years={years} returning={returning}
       back={() => { setReturning(false); back(); }} close={onClose} exit={onExit} next={() => setStep('format')} />;
   }
@@ -259,7 +259,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
       {(scopeKind !== 'maintenance' || step !== 'scope') && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
         {step !== 'results' && (step !== 'scope' || currentResults) && !(lockedAssetId && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
           <button type="button" disabled={busy} data-export-back onClick={back}>Back</button>}
-        {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || step === 'format' ? onClose : back}>Cancel</button>}
+        {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || fuelReport || step === 'format' ? onClose : back}>Cancel</button>}
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}
         {step === 'timeline' && <button type="button" className={nextClassName} disabled={busy} data-download-primary="true"

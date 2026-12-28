@@ -54,11 +54,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     const root=ReactDOM.createRoot(document.getElementById('app'));let sequence=0;
     window.render=(storage=false,tank=false,pdfOnly=false)=>{
      window.calls=[];window.closeCount=0;window.fail=false;
-     const capture={key:'capture',initial:'all',options:['all','manual','automatic','needs_review'].map(value=>({value,label:value}))};
      const source={key:'source',initial:'all_storage_units',options:['all_storage_units','North','South'].map(value=>({value,label:value}))};
      ReactDOM.flushSync(()=>root.render(React.createElement(Flow,{key:++sequence,title:storage?'Fuel storage reports':'Fuel slip reports',
       scopeKind:storage?'fuelStorage':'fuelSlips',allLabel:storage?'All storage records':'All fuel slips',assets:[{id:'a',title:'Tractor'}],
-      pdfOnly,instantDownload:true,compactTimeline:true,fields:tank?[]:[storage?source:capture],
+      pdfOnly,instantDownload:true,compactTimeline:true,fields:storage&&!tank?[source]:[],
       onDownload:async selection=>{window.calls.push(selection);if(window.fail)throw Error('Please try again');},onClose:()=>window.closeCount++})));
     };
    `});
@@ -77,15 +76,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     await page.evaluate(s=>window.render(s),storage);
     await press('[data-scope-choice][data-tone="'+(specific?'blue':'green')+'"]');
     if(specific)await press('[data-asset-choice-row]');
-    const source=storage?(specific?'single_unit':'all_storage_units'):(specific?'automatic':'manual');
-    await page.waitForSelector('[data-choice="'+source+'"]');
+    const source=specific?'single_unit':'all_storage_units';
+    await page.waitForSelector('[data-choice="'+(storage?source:'custom')+'"]');
+    assert.ok(await page.$eval('header',h=>h.querySelector('small').getBoundingClientRect().right <= h.querySelector('[data-modal-close]').getBoundingClientRect().left));
     await checkLayout();
     if(storage){
      assert.deepEqual(await page.$$eval('[data-choice]',bs=>bs.map(b=>b.dataset.choice)),['all_storage_units','single_unit']);
      assert.equal(await page.$eval('[data-choice=all_storage_units]',b=>b.getAttribute('aria-pressed')),'true');
      assert.ok(await page.$$eval('[data-choice]',bs=>bs.every(b=>b.offsetWidth>b.parentElement.clientWidth*0.45)));
     }
-    await pick(source);
+    if(storage)await pick(source);
     if(storage&&specific){
      await page.waitForSelector('input[type=search]');
      await page.type('input[type=search]','South');
@@ -107,16 +107,16 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
     await checkLayout();
     if (!storage) {
       const description = await page.$eval('[data-download-header] p', el => el.textContent);
-      assert.ok(description.includes('September 2024') && description.includes(source), description);
+      assert.ok(description.includes('September 2024') && !/Manual|Uploaded|Not completed/.test(description), description);
     }
     assert.equal(await page.$eval('h2',el=>el.textContent),storage?'Download fuel storage report':'Download fuel slip report');
     assert.deepEqual(await page.$$eval('[data-export-formats] button',bs=>bs.map(b=>[b.dataset.tone,b.getAttribute('aria-pressed')])),[['red',null],['green',null]]);
     await press('[data-export-formats] [data-tone="'+(specific?'green':'red')+'"]');
     await page.waitForFunction(()=>window.calls.length===1&&window.closeCount===1);
-    assert.deepEqual(await page.evaluate(()=>window.calls[0]),{assetId:specific?'a':'all',format:specific?'xlsx':'pdf',year:'2024',month:'9',fields:storage?{source:specific?'South':source}:{capture:source}});
+    assert.deepEqual(await page.evaluate(()=>window.calls[0]),{assetId:specific?'a':'all',format:specific?'xlsx':'pdf',year:'2024',month:'9',fields:storage?{source:specific?'South':source}:{}});
    }
    await page.evaluate(()=>window.render(false));
-   await press('[data-scope-choice][data-tone=green]');await pick('needs_review');
+   await press('[data-scope-choice][data-tone=green]');
    await pick('custom');await page.waitForSelector('input[placeholder=YYYY]');
    await page.type('input[placeholder=YYYY]','2020');await action('Next');await pick('11');
    await press('[data-export-back]');await page.waitForSelector('[data-choice="11"]');await action('Back');
@@ -125,7 +125,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(await page.$eval('[data-choice="11"]',b=>b.getAttribute('aria-pressed')),'false');
    await action('Back');await pick('all');await press('[data-export-formats] button');
    await page.waitForFunction(()=>window.calls.length===1);
-   assert.deepEqual(await page.evaluate(()=>window.calls[0]),{assetId:'all',format:'pdf',year:'all',month:'all',fields:{capture:'needs_review'}});
+   assert.deepEqual(await page.evaluate(()=>window.calls[0]),{assetId:'all',format:'pdf',year:'all',month:'all',fields:{}});
    await page.evaluate(()=>window.render(true,true,true));
    await press('[data-scope-choice][data-tone=green]');
    await pick('all');await press('[data-export-back]');await pick('all');
@@ -135,7 +135,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(await page.evaluate(()=>window.closeCount),0);
    assert.equal(await page.evaluate(()=>window.calls[0].month),'all');
    await page.evaluate(()=>window.render(false));
-   await press('[data-scope-choice][data-tone=green]');await pick('manual');
+   await press('[data-scope-choice][data-tone=green]');
    await action('Cancel');await page.waitForFunction(()=>window.closeCount===1);
    assert.equal(await page.evaluate(()=>window.calls.length),0);
    await page.close();console.log('PASS staged fuel downloads '+width+'px');

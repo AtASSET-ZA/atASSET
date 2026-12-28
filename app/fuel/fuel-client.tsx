@@ -626,13 +626,6 @@ function getFuelSlipMissingFieldPage(field: FuelSlipMissingFieldKey): FuelSlipFo
     : field === 'activityText' ? 'activity' : field === 'workAreaText' ? 'context' : 'extra';
 }
 
-const FUEL_SLIP_CAPTURE_FILTER_OPTIONS: ReportSelectOption[] = [
-  { value: 'all', label: 'All fuel slips' },
-  { value: 'manual', label: 'Manual fuel slips' },
-  { value: 'automatic', label: 'Uploaded fuel slips' },
-  { value: 'needs_review', label: 'Not completed' },
-];
-
 function IconBase(props: SVGProps<SVGSVGElement>) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props} />;
 }
@@ -3218,6 +3211,11 @@ export default function FuelClient({
     closeModal();
   }
 
+  function closeStorageReport() {
+    if (selectedStorage && reportStorage && !historyPage) openManageStorageChoice(reportStorage);
+    else closeModal();
+  }
+
   function closeModal() {
     if (isSaving || isUploadingFuelEvidence || busyExclusionAssetId) return;
     if (assetScan) { assetScan.exit(); return; }
@@ -5279,7 +5277,7 @@ export default function FuelClient({
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && fuelSlipManagerFilterOpen ? (
         <FilterFlow title="Filter fuel slips"
           headerProgress={(index, count) => <RecordingProgress index={index} count={count} />}
-          onClose={closeFuelSlipManagerFilterPanel} onExit={exitFuelFlow} onClear={clearFuelSlipManagerFilters} onApply={applyFuelSlipManagerFilters} dialogRef={fuelSlipManagerChildDialogRef}>
+          onClose={closeFuelSlipManagerFilterPanel} onClear={clearFuelSlipManagerFilters} onApply={applyFuelSlipManagerFilters} dialogRef={fuelSlipManagerChildDialogRef}>
           <FilterQuestion
             assetPicker={{title: "Choose asset for fuel slip filters", assets: reportAssets.map(asset=>({...asset,id:`asset:${asset.id}`}))}}
             label="Which asset?"
@@ -5306,9 +5304,8 @@ export default function FuelClient({
       ) : null}
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && fuelSlipDownloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title="Fuel slip reports" allLabel="All fuel slips" scopeKind="fuelSlips" assets={reportAssets}
-        fields={[{key:'capture',label:'Source / status',initial:'all',options:FUEL_SLIP_CAPTURE_FILTER_OPTIONS}]}
-        onExit={exitFuelFlow} onClose={closeFuelSlipDownloadPanel} onDownload={async selection => {
-          const response = await desktop.request(scopedApiUrl('/api/fuel/slips/export'), {method:'POST',credentials:'include',headers:{'Content-Type':'application/json','x-aim4price-client-realm':appRealmForPath(window.location.pathname) ?? 'website'},body:JSON.stringify({format:selection.format,filters:{assetId:selection.assetId,year:selection.year,month:selection.month,capture:selection.fields.capture}})});
+        onExit={closeFuelSlipDownloadPanel} onClose={closeFuelSlipDownloadPanel} onDownload={async selection => {
+          const response = await desktop.request(scopedApiUrl('/api/fuel/slips/export'), {method:'POST',credentials:'include',headers:{'Content-Type':'application/json','x-aim4price-client-realm':appRealmForPath(window.location.pathname) ?? 'website'},body:JSON.stringify({format:selection.format,filters:{assetId:selection.assetId,year:selection.year,month:selection.month,capture:'all'}})});
           if(!response.ok) { const payload = await response.json(); throw new Error(payload.error || 'Unable to download fuel slips.'); }
           const assetName = assets.find(asset=>asset.id === selection.assetId)?.title || 'all';
           const filename = assetName.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -5732,7 +5729,7 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'report' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title={reportStorage ? `${reportStorage.name} report` : "Fuel storage reports"} scopeKind="fuelStorage" allLabel="All storage records" assets={reportAssets} years={yearOptions}
-        onExit={exitFuelFlow} onClose={() => selectedStorage && reportStorage && !historyPage ? openManageStorageChoice(reportStorage) : closeModal()} onDownload={async selection => {
+        onExit={closeStorageReport} onClose={closeStorageReport} onDownload={async selection => {
           const url = new URL(buildReportUrl(reportStorage?.id ?? REPORT_SOURCE_ALL_STORAGE_UNITS,selection.year,selection.month,selection.format,),window.location.origin);
           if (desktop.workspace) url.searchParams.set('desktopMembershipId', desktop.workspace.membershipId);
           if(selection.assetId !== 'all') url.searchParams.set('assetId',selection.assetId);

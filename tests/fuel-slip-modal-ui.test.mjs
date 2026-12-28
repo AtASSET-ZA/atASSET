@@ -144,6 +144,8 @@ test('pagination limits rendering while exports send independent filters to the 
   const downloadHandler = sliceBetween(client, '<ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title="Fuel slip reports"', 'historyFuelSlip ?');
   assert.match(downloadHandler, /scopedApiUrl\('\/api\/fuel\/slips\/export'\)/);
   assert.match(downloadHandler, /filters:\{assetId:selection\.assetId,year:selection\.year,month:selection\.month/);
+  assert.match(downloadHandler, /capture:'all'/);
+  assert.doesNotMatch(downloadHandler, /Source \/ status|selection.fields.capture/);
   assert.doesNotMatch(downloadHandler, /paginatedFuelSlipManagerSlips|recentFuelSlips|fuelSlipManagerSearchTerm/);
   assert.match(client, /setCurrentFuelSlipManagerPage\(1\);[\s\S]*?\}, \[fuelSlipManagerFilters, fuelSlipManagerSearch\]\)/);
   assert.match(client, /fuelSlipManagerListRef\.current\.scrollTop = 0/);
@@ -277,7 +279,7 @@ vm.runInNewContext(ts.transpileModule(read('lib/fuel-recording.ts'), {
 
 const stepExports = {};
 const stepSource = sliceBetween(client, 'function getFuelSlipFormPages(', 'const FUEL_SLIP_PAGE_COPY') +
-  sliceBetween(client, 'function getFuelSlipMissingFieldPage(', 'const FUEL_SLIP_CAPTURE_FILTER_OPTIONS');
+  sliceBetween(client, 'function getFuelSlipMissingFieldPage(', 'function IconBase');
 vm.runInNewContext(ts.transpileModule(stepSource + '\nexports.pages = getFuelSlipFormPages; exports.pageForField = getFuelSlipMissingFieldPage;', {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, { exports: stepExports });
@@ -1117,6 +1119,10 @@ test('storage history filters by asset, movement, year, month and inclusive date
     assert.equal(context.matchesMovement(row,{...filters,...change}),false);
   const all={asset:'all',kind:'all',year:'all',month:'all',from:row.issueDate,to:row.issueDate};
   assert.equal(context.matchesMovement({...row,assetId:'',eventType:'stock_in'},all),true);
+  for (const eventType of ['asset_issue','stock_in','adjustment','dip','opening_balance']) {
+    const stock={...all,kind:'stock_readings'};
+    assert.equal(context.matchesMovement({...row,eventType},stock),['adjustment','dip','opening_balance'].includes(eventType));
+  }
 });
 
 test('history and slips share Manage and grouped details while storage requires permanent deletion confirmation',()=>{

@@ -223,3 +223,43 @@ test('manual duplicate guidance matches serials in the destination register only
   assert.equal(match(rows,'fleet','abc1'), undefined);
   assert.equal(match(rows,'fleet',' '), undefined);
 });
+
+test('confirmed removals update the full Assets count and source register without a reload', async () => {
+  const {default: ts} = await import('typescript');
+  const client = read('app/asset-register/asset-register-client.tsx');
+  const handler = client.slice(client.indexOf('  async function handleDeleteAsset('), client.indexOf('  function stageDisposalDocuments('));
+  const listener = overview.slice(overview.indexOf('    const removeAsset ='), overview.indexOf("    window.addEventListener('focus'"));
+  const compile = source => ts.transpile(source, {target:ts.ScriptTarget.ES2022});
+  const window = new EventTarget();
+  let rows = [{id:'one', registerId:'A'}, {id:'two', registerId:'A'}, {id:'three', registerId:'B'}];
+  let all = [...rows];
+  let registers = [{id:'A',assetCount:2},{id:'B',assetCount:1}];
+  const overviewRequest = {current:null};
+  let reloads = 0;
+  new Function('window','setAssets','overviewRequest','loadOverview',compile(listener))(
+    window, update => {all = update(all);}, overviewRequest, () => reloads++);
+  const noop = () => {};
+  const run = async (id, ok, mode) => {
+    const scope = {
+      window, assets:rows, setAssets:update => {rows = update(rows);},
+      setAssetRegisters:update => {registers = update(registers);}, setActiveRegister:noop,
+      disposalCandidateAsset:null, editingAssetId:null, activeAsset:null, projectionAsset:null, deleteConfirmation:'DELETE',
+      disposalTransferAvailable:()=>false, requiresDisposalFeedback:()=>false, disposalSaveBody:()=>({}),
+      ownerFetch:async()=>({ok,json:async()=>({ok,mode})}), setBusyDeleteId:noop,
+      setDisposalEditError:noop, setNotice:noop, setDisposalSuccess:noop,
+    };
+    const remove = new Function(...Object.keys(scope), compile(handler)+';return handleDeleteAsset;')(...Object.values(scope));
+    return remove(id,{reason:mode==='deleted'?'mistake_duplicate':'scrapped',documents:[]});
+  };
+  assert.equal(await run('one',false,'disposed'),false);
+  assert.equal(all.length,3);
+  assert.equal(await run('one',true,'disposed'),true);
+  assert.deepEqual(all.map(asset=>asset.id),['two','three']);
+  assert.deepEqual(registers.map(r=>r.assetCount),[1,1]);
+  assert.equal(reloads,0);
+  overviewRequest.current = {};
+  assert.equal(await run('two',true,'deleted'),true);
+  assert.deepEqual(all.map(asset=>asset.id),['three']);
+  assert.deepEqual(registers.map(r=>r.assetCount),[0,1]);
+  assert.equal(reloads,1);
+});

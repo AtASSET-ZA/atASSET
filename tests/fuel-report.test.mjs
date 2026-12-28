@@ -1,3 +1,4 @@
+import loadTs from './helpers/load-ts.cjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -548,3 +549,28 @@ for (const metric of ['hours','km']) {
     assert.equal(low.metrics[0].litres,33);
   });
 }
+
+test('date-only slip PDFs keep the South African calendar date across month and year boundaries', () => {
+  for (const [fuelSlipDocumentDate, expected] of [
+    ['2026-08-30', '30 Aug 2026'], ['2026-03-06', '6 Mar 2026'], ['2026-01-01', '1 Jan 2026'],
+  ]) {
+    const event = fuelEvent({ sourceType:'fuel_slip', fuelSlipDocumentDate, fuelSlipDocumentTime:'' });
+    assert.equal(helpers.eventIssuedDateTime(event).replace(/^0/, ''), expected);
+  }
+});
+
+test('PDF and Excel show signed stock adjustments and preserve ordinary issue volumes', () => {
+  const {buildFuelWorkbook} = loadTs('lib/fuel-report.ts', {
+    './report-theme.ts': reportTheme, './simple-xlsx.ts': {reportExcelDate: () => 0},
+  });
+  for (const [eventType, before, after, litres, expected] of [
+    ['adjustment', 7092, 7000, 92, -92], ['adjustment', 7000, 7000, 0, 0],
+    ['adjustment', 6990, 7000, 10, 10], ['asset_issue', 7060, 7000, 60, 60],
+    ['adjustment', null, null, 4, 4],
+  ]) {
+    const event = fuelEvent({eventType, storageLevelBefore:before, storageLevelAfter:after, litres});
+    assert.ok(helpers.renderFuelEventTable([event]).includes('<strong>'+expected+' L</strong>'));
+    const sheets = buildFuelWorkbook({events:[event], ownerDetails:{}, storageOnly:true});
+    assert.equal(sheets[1].rows.at(-1)[5].value, expected);
+  }
+});

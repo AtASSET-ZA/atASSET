@@ -67,6 +67,7 @@ export type AssetSheetPayload = {
 };
 
 export type AssetRegisterSummaryRow = {
+  disposal?: { method: string; date: string; proceeds?: string; transfer: string };
   countsInRegisterTotal?: boolean;
   realisticSellingPrice?: string;
   asset: string;
@@ -2629,6 +2630,12 @@ function renderFullRegisterAssetRows(rows: AssetRegisterSummaryRow[], emptyMessa
               </div>
 
               <div class="fullRegisterAssetStatus">
+                ${row.disposal ? `
+                  <div><span>Disposal method</span><strong>${escapeHtml(row.disposal.method)}</strong></div>
+                  <div><span>Disposal date</span><strong>${escapeHtml(row.disposal.date)}</strong></div>
+                  ${row.disposal.proceeds !== undefined ? `<div><span>Proceeds</span><strong>${escapeHtml(row.disposal.proceeds)}</strong></div>` : ''}
+                  <div><span>Transfer status</span><strong>${escapeHtml(row.disposal.transfer)}</strong></div>
+                ` : ''}
                 <div><span>Insured</span><strong>${escapeHtml(insured)}</strong></div>
                 ${insuredValue !== '-' ? `<div><span>Insured value</span><strong>${escapeHtml(insuredValue)}</strong></div>` : ''}
                 <div><span>Financed</span><strong>${escapeHtml(financed)}</strong></div>

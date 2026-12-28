@@ -5915,8 +5915,8 @@ export default function AssetRegisterClient({
   const detailTouchStartXRef = useRef<number | null>(null);
   const detailTouchDidSwipeRef = useRef(false);
   const [busyDeleteId, setBusyDeleteId] = useState<string | null>(null);
-  const [disposalIntro, setDisposalIntro] = useState<{id:string;title:string;summary:string;photo?:string|null;modelTitle?:string;saved?:DisposalSummary} | null>(null);
-  const [disposalCandidateAsset, setDisposalCandidateAsset] = useState<{id:string;title:string;photo?:string|null;modelTitle?:string;saved?:DisposalSummary} | null>(null);
+  const [disposalIntro, setDisposalIntro] = useState<{id:string;title:string;summary:string;photo?:string|null;saved?:DisposalSummary} | null>(null);
+  const [disposalCandidateAsset, setDisposalCandidateAsset] = useState<{id:string;title:string;photo?:string|null;saved?:DisposalSummary} | null>(null);
   // The wizard temporarily replaces its introduction. Only a completed save
   // or closing the introduction itself removes it from the navigation path.
   const deleteCandidateAsset = disposalCandidateAsset ? null : disposalIntro;
@@ -9222,7 +9222,7 @@ export default function AssetRegisterClient({
 
 
     const primaryId = assetRegisters.find(register => register.isPrimary)?.id;
-    const currentRegisterId = String((!isDealerAccountRegister && primaryId) || activeRegister?.id || activeRegisterId || '').trim();
+    const currentRegisterId = String(activeRegister?.id || (activeRegisterId !== COMBINED_REGISTER_ID && activeRegisterId) || primaryId || '').trim();
     setAddAssetTargetRegisterId(
       addAssetRegisterOptions.some((option) => option.value === currentRegisterId)
         ? currentRegisterId
@@ -11281,7 +11281,7 @@ export default function AssetRegisterClient({
   }
 
   function openDeleteConfirmDialog(asset: RegisterAsset, saved?: DisposalSummary) {
-    setDisposalIntro({id:asset.id, title:asset.title, photo:assetPreviewImage(asset), modelTitle:[asset.yearModel,asset.brandName,asset.modelName].filter(Boolean).join(' '), summary:saved ? disposalValue(saved)+(disposalShowsAmount(saved) ? ' Excl. VAT' : '') : `${buildAssetMeta(asset)} · ${money(asset.value)} excl. VAT`, saved});
+    setDisposalIntro({id:asset.id, title:asset.title, photo:assetPreviewImage(asset), summary:saved ? disposalValue(saved)+(disposalShowsAmount(saved) ? ' Excl. VAT' : '') : `${buildAssetMeta(asset)} · ${money(asset.value)} excl. VAT`, saved});
   }
 
   function closeDeleteConfirmDialog() {
@@ -14684,7 +14684,7 @@ export default function AssetRegisterClient({
       logoUrl: reportLogoUrl,
       generatedAt: formatDate(new Date().toISOString()),
       reportTitle: `${reportName} - ${reportOption.label} Report`,
-      reportSubtitle: 'atASSET asset register',
+      reportSubtitle: disposedMode ? 'atASSET disposed assets' : 'atASSET asset register',
       valueLabel: 'Ideal value',
       assetSectionTitle: reportOption.sectionTitle,
       emptyStateMessage: reportOption.emptyLabel,
@@ -14733,7 +14733,15 @@ export default function AssetRegisterClient({
             ? `${asset.registerName || 'Asset Register'} · ${assetKindLabel(asset)}`
             : assetKindLabel(asset),
           method: methodLabel(asset.selectedMethod),
-          detail: [asset.disposal && disposalDate(asset.disposal)+' · '+disposalValue(asset.disposal),groupDetail, buildExportDetail(asset)].filter(Boolean).join(' · '),
+          detail: [groupDetail, buildExportDetail(asset)].filter(Boolean).join(' · '),
+          disposal: disposedMode && asset.disposal && !externalShareReportScope ? {
+            method: outcomeLabel(asset.disposal.reason),
+            date: disposalDayLabel(asset.disposal.day),
+            proceeds: valuesRestricted ? undefined : asset.disposal.amount == null
+              ? 'Not recorded' : disposalMoney(asset.disposal.amount, false) + ' excl. VAT',
+            transfer: transferLabel(asset.disposal) || (asset.disposal.transferStatus
+              ? outcomeLabel(asset.disposal.transferStatus) : 'None'),
+          } : undefined,
           value: money(asset.value),
           realisticSellingPrice: (()=>{const assessment=reportSellingAssessment(asset,savedSaleability[asset.id]);return assessment ? `${money(assessment.priceExVat)}${assessment.needsReview ? ' · Update needed' : ''}` : 'N/A';})(),
           replacementPrice: readAssetReplacementPriceExVat(asset) !== null ? money(readAssetReplacementPriceExVat(asset) ?? 0) : 'Not set',
@@ -20978,7 +20986,7 @@ export default function AssetRegisterClient({
                 method={disposalReasonLabel(disposalDraft.reason)} day={disposalDraft.disposalDate}
                 amount={disposalDraft.disposalAmountExVat} included={disposalDraft.amountVatIncluded}
                 documents={disposalDraft.documents.length + disposalDocuments.length}
-                title={disposalCandidateAsset.modelTitle || disposalCandidateAsset.title} photo={disposalCandidateAsset.photo}
+                title={disposalCandidateAsset.title} photo={disposalCandidateAsset.photo}
                 recipient={transfersBlocked ? undefined : disposalDraft.reason === 'traded_in' ? 'dealer' : disposalDraft.reason === 'sold' ? 'buyer' : undefined}
                 sharing={disposalDraft.transferAction === 'claim_code'} disabled={busyDeleteId === disposalCandidateAsset.id}
                 onShare={enabled => setDisposalDraft(current => ({ ...current, transferAction: enabled ? 'claim_code' : 'archive' }))}

@@ -318,7 +318,36 @@ async function main(){
       assert.ok(await page.evaluate(()=>!document.body.textContent.includes('No matching records')));
       await capture(`tracker-history-empty-${width}`,'[aria-label="Close maintenance history"]');
       data.asset.loggedProblems=savedProblems;
+      await visit('public-showroom');
+      await page.waitForSelector('#showroom-inventory-title');
+      await page.evaluate(()=>document.fonts.ready);
+      await page.screenshot({path:path.join(output,'showroom-public-'+width+'.png'),fullPage:false});
+      if (width === 1440) {
+        const layout = await page.evaluate(() => {
+          const title = document.querySelector('#showroom-inventory-title');
+          const rail = document.querySelector('[aria-label="Showroom filters"]').getBoundingClientRect();
+          const results = title.closest('section');
+          const cards = [...results.querySelectorAll('article')].map(card => card.getBoundingClientRect());
+          return {left:rail.left, right:rail.right, heading:title.getBoundingClientRect().left,
+            widths:cards.map(card => card.width / results.getBoundingClientRect().width)};
+        });
+        assert.ok(Math.abs(layout.left) <= 2 && layout.right <= layout.heading, JSON.stringify(layout));
+        assert.ok(layout.widths.length === 2 && layout.widths.every(w => w > 0 && w < .35), JSON.stringify(layout));
+      }
       await visit('showroom');
+      await clickText('Open showroom');
+      const introClose = '[aria-label="Close showroom introduction"]';
+      await capture('showroom-intro-'+width, introClose);
+      await page.$eval(introClose, close => {
+        Object.defineProperty(navigator, 'clipboard', {configurable:true,value:{
+          writeText: async url => { window.copiedShowroom = url; }
+        }});
+        const dialog = close.closest('[role="dialog"]');
+        [...dialog.querySelectorAll('button')].find(b=>b.textContent.trim()==='Copy link').click();
+      });
+      await page.waitForFunction(()=>window.copiedShowroom?.endsWith('/showroom/example'));
+      await clickText('Keep managing');
+      await page.waitForSelector(introClose, {hidden:true});
       await clickText('Manage showroom');
       await capture(`showroom-overview-${width}`, 'dialog[open] [aria-label="Close manage showroom"]');
       const overview = await page.$eval('dialog[open] [data-editor="overview"]', section => {

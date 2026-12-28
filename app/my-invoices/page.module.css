@@ -38,7 +38,7 @@
   padding-inline: var(--ledger-panel-inset);
 }
 
-.page .shell:has(> .pageTitleBlock) {
+.page .shell:has(> .pageTitleBlock, > [data-budget-tracking]) {
   padding-top: 1.35rem;
 }
 
@@ -7719,3 +7719,17 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
 }
 .ledgerPeriod label { display: grid; gap: .5rem; }
 .ledgerPeriod [role="alert"] { margin: 0; color: var(--app-danger, #9b2f2f); }
+
+.page [data-budget-header] {
+  display: flex !important;
+  align-items: center !important;
+  gap: 1rem;
+}
+.page [data-budget-header] > :first-child { min-width: 0; flex: 1 1 auto; }
+.page [data-budget-header] > :nth-child(2) { flex: none; margin-left: auto; }
+.page .budgetWizardBody { min-height: 0; scroll-padding-block: .65rem; }
+.page .budgetWizardBody :is(input,button) { scroll-margin: .4rem; }
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .page [data-budget-header] { gap: .5rem; flex-wrap: wrap; }
+  :global(:where(html:not(:has([data-website-canvas])))) .page [data-budget-header] > :first-child { flex-basis: 100%; }
+}

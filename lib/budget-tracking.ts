@@ -80,3 +80,14 @@ export function budgetMemberBreakdown(budget: Pick<TrackedBudget, 'members' | 's
   }));
   return { rows, hasCredits };
 }
+
+export function budgetFilterLabel(filters: BudgetFilters, search = '') {
+  const statuses: Record<string, string> = {on_track:'Within budget', attention:'Alerts', warning:'Warnings', over_budget:'Limit reached or exceeded'};
+  const month = Number(filters.month);
+  const date = !filters.year ? 'Current periods' : [
+    month >= 1 && month <= 12 && new Date(2000, month - 1).toLocaleString('en-ZA', {month:'long'}),
+    filters.year === 'all' ? 'All years' : filters.year
+  ].filter(Boolean).join(' ');
+  return [filters.period === 'monthly' ? 'Monthly' : filters.period === 'annual' ? 'Annual' : 'All periods',
+    statuses[filters.status], date, search.trim() && 'Search “' + search.trim() + '”'].filter(Boolean).join(' · ');
+}

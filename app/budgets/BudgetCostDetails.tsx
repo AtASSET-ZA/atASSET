@@ -25,11 +25,13 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
     : reserved && available === 0 ? 'Scheduled payments use the rest of this budget.'
     : budget.includeRecurringCosts === false && budget.expected ? 'Scheduled payments are excluded from this balance.'
     : '';
+  const reserveWidth = budget.amount > 0 ? Math.max(0, Math.min(100 - percent, reserved / budget.amount * 100)) : 0;
   const track = (
     <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-      aria-valuetext={budget.overBy > 0 ? `${used}, ${money(budget.overBy)} over budget` : used}>
+      aria-valuetext={[used, reserved > 0 && money(reserved) + ' reserved', summary].filter(Boolean).join(', ')}>
       <span style={{ width: `${percent}%` }} />
+      {reserveWidth > 0 && <b aria-hidden="true" style={{ left: percent + '%', width: reserveWidth + '%' }} />}
       <i style={{ left: `${budget.warningPercent}%` }} aria-hidden="true" />
     </div>
   );
@@ -37,6 +39,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
     {track}
     <div className={styles.progressLabels}>
       <span>{used} of {limit}</span>
+      {reserved > 0 && <span className={styles.reserved}>{money(reserved)} reserved</span>}
       <strong>{summary}{overdue ? ' · ' + overdue + ' overdue' : ''}</strong>
     </div>
   </>;
@@ -48,7 +51,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
     <dl className={styles.metrics} data-wide-amounts={wideAmounts || undefined} data-reserved={reserved > 0 || undefined}>
       <div><dt>{budget.period === 'monthly' ? 'Monthly' : 'Annual'} budget</dt><dd>{limit}</dd></div>
       <div><dt>Spent</dt><dd>{spent}</dd></div>
-      {reserved > 0 && <div><dt>Set aside for payments</dt><dd>{reserve}</dd></div>}
+      {reserved > 0 && <div><dt><span className={styles.reserved}>Reserved for payments</span></dt><dd>{reserve}</dd></div>}
       <div className={styles.balance} data-shortfall={available < 0 || undefined}>
         <dt>{available < 0 ? label : incomplete ? 'Before unallocated costs' : 'Available to spend'}</dt>
         <dd>{balance}</dd>

@@ -101,7 +101,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
   // Keep the displayed count and submitted rows together while the ledger refreshes.
   const [currentResults] = useState(initialResults);
   const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
-  const preferCurrent = fuelReport || scopeKind === 'costLedger';
+  const preferCurrent = fuelReport || scopeKind === 'costLedger' || scopeKind === 'budgets';
   const [currentOnly, setCurrentOnly] = useState(Boolean(preferCurrent && currentResults));
   const [step, setStep] = useState<'results' | 'scope' | 'asset' | 'costs' | 'timeline' | 'format'>(lockedAssetId ? (costStep ? 'costs' : skipTimeline ? 'format' : 'timeline') : currentOnly ? 'format' : currentResults ? 'results' : 'scope');
   const [selection, setSelection] = useState<ReportSelection>({ assetId: lockedAssetId || 'all', year: initialYear, month: initialMonth, format: 'pdf', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) });
@@ -249,9 +249,9 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
           )}
           {fields.filter(field=>field !== statusField && (!field.allAssetsOnly || selection.assetId === 'all')).map(field=><FilterQuestion menuClassName={budgetPeriods ? `${styles.timelineMenu} ${styles.budgetMenu}` : styles.timelineMenu} key={field.key} label={field.label} value={selection.fields[field.key]} options={field.options} onChange={value=>setSelection(s=>({...s,fields:{...s.fields,[field.key]:value}}))} />)}
         </div> : <>
-          {formatOptions?.(selection)}
+          {!(currentOnly && scopeKind === 'budgets') && formatOptions?.(selection)}
           <ExportFormatCards className={busy ? undefined : nextClassName} pdfOnly={pdfOnly}
-            disabled={busy || downloadDisabled || (currentOnly && currentResults?.empty)}
+            disabled={busy || (downloadDisabled && !currentOnly) || (currentOnly && currentResults?.empty)}
             onChoose={format => {
               if (currentOnly || !costStep) return void submit(format);
               setSelection(s => ({...s, format}));

@@ -15636,6 +15636,29 @@ export default function AssetRegisterClient({
       ? 'Business Asset Register'
       : savedRegisterTitle;
 
+  const valueTile = (
+    <div className={`${styles.summaryTile} ${styles.registerValueTile} ${styles.heroSummaryTile} ${styles.heroRegisterTile}`}>
+      <div className={styles.heroSummaryHead}>
+        <span className={styles.heroSummaryTitle}>{disposedMode ? 'Disposal proceeds' : 'Register value'}</span>
+      </div>
+
+      <div className={styles.heroSummaryValueRow}>
+        <strong className={`${styles.heroSummaryValue} ${styles.heroRegisterValue}`}>
+          {valuesRestricted ? hiddenValue : disposedMode ? (missingProceeds ? 'Not recorded' : disposalMoney(totalValue, registerValueVatMode === 'included')) : money(displayedRegisterValue)}
+          {!missingProceeds && registerValueVatMode === 'excluded' ? <span className={styles.heroRegisterVatSuffix}> + VAT</span> : null}
+        </strong>
+      </div>
+
+      <div className={`${styles.heroSummaryFooter} ${styles.heroVatFooter}`}>
+        <span data-tooltip={registerValueVatMode === 'included'
+          ? 'Show asset values excluding VAT' : 'Show asset values including VAT'} data-tooltip-style="description">
+          <PricingVatToggle label="VAT display for all asset values" included={registerValueVatMode === 'included'}
+            onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
+        </span>
+      </div>
+    </div>
+  );
+
   return (
     <main data-disposed-register={disposedMode || undefined} data-page-scroll-lock={anyModalOpen || undefined} className={`${styles.page} ${desktopAccess ? styles.delegatedRegister : ""}`} onClickCapture={event => { if (desktopAccess && (event.target as HTMLElement).closest('[data-access-restricted="true"]')) {event.preventDefault(); event.stopPropagation(); desktop.unavailable(); return;} captureRegisterOrigin(event); }}>
       {desktop.dialog}
@@ -15896,27 +15919,7 @@ export default function AssetRegisterClient({
           {isCreatingRegisterFromMove && assetRegisterMoveAsset ? <CreateAssetRegisterModal draft={moveRegisterDraft} onChange={setMoveRegisterDraft} onSubmit={createRegisterFromMove} onClose={() => { if (!isSavingMoveRegister) setIsCreatingRegisterFromMove(false); }} busy={isSavingMoveRegister} error={moveRegisterCreateError} /> : null}
 
           {disposedMode ? <section className={disposedStyles.totals} aria-label="Disposed asset summary">
-                <div className={`${styles.summaryTile} ${styles.registerValueTile} ${styles.heroSummaryTile} ${styles.heroRegisterTile}`}>
-                  <div className={styles.heroSummaryHead}>
-                    <span className={styles.heroSummaryTitle}>Disposal proceeds</span>
-                  </div>
-
-                  <div className={styles.heroSummaryValueRow}>
-                    <strong className={`${styles.heroSummaryValue} ${styles.heroRegisterValue}`}>
-                      {valuesRestricted ? hiddenValue : disposedMode ? (missingProceeds ? 'Not recorded' : disposalMoney(totalValue, registerValueVatMode === 'included')) : money(displayedRegisterValue)}
-                      {!missingProceeds && registerValueVatMode === 'excluded' ? <span className={styles.heroRegisterVatSuffix}> + VAT</span> : null}
-                    </strong>
-                  </div>
-
-                  <div className={`${styles.heroSummaryFooter} ${styles.heroVatFooter}`}>
-                    <span data-tooltip={registerValueVatMode === 'included'
-                      ? 'Show asset values excluding VAT' : 'Show asset values including VAT'} data-tooltip-style="description">
-                      <PricingVatToggle label="VAT display for all asset values" included={registerValueVatMode === 'included'}
-                        onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
-                    </span>
-                  </div>
-                </div>
-
+                {valueTile}
                 <div className={`${styles.summaryTile} ${styles.metricSummaryTile} ${styles.heroSummaryTile}`}>
                   <div className={styles.heroSummaryHead}>
                     <span className={styles.heroSummaryTitle}>Value at disposal</span>
@@ -15968,27 +15971,7 @@ export default function AssetRegisterClient({
               aria-label="Scrollable asset register summary cards"
             >
               <div className={`${styles.summaryRow} ${styles.heroSummaryRow} ${styles.assetSummaryTrack}`}>
-                <div className={`${styles.summaryTile} ${styles.registerValueTile} ${styles.heroSummaryTile} ${styles.heroRegisterTile}`}>
-                  <div className={styles.heroSummaryHead}>
-                    <span className={styles.heroSummaryTitle}>{disposedMode ? 'Disposal proceeds' : 'Register value'}</span>
-                  </div>
-
-                  <div className={styles.heroSummaryValueRow}>
-                    <strong className={`${styles.heroSummaryValue} ${styles.heroRegisterValue}`}>
-                      {valuesRestricted ? hiddenValue : disposedMode ? (missingProceeds ? 'Not recorded' : disposalMoney(totalValue, registerValueVatMode === 'included')) : money(displayedRegisterValue)}
-                      {!missingProceeds && registerValueVatMode === 'excluded' ? <span className={styles.heroRegisterVatSuffix}> + VAT</span> : null}
-                    </strong>
-                  </div>
-
-                  <div className={`${styles.heroSummaryFooter} ${styles.heroVatFooter}`}>
-                    <span data-tooltip={registerValueVatMode === 'included'
-                      ? 'Show asset values excluding VAT' : 'Show asset values including VAT'} data-tooltip-style="description">
-                      <PricingVatToggle label="VAT display for all asset values" included={registerValueVatMode === 'included'}
-                        onChange={included => handleRegisterValueVatModeChange(included ? 'included' : 'excluded')}/>
-                    </span>
-                  </div>
-                </div>
-
+                {valueTile}
                 <div className={`${styles.summaryTile} ${styles.metricSummaryTile} ${styles.heroSummaryTile}`}>
                   <div className={styles.heroSummaryHead}>
                     <span className={styles.heroSummaryTitle}>atASSET valued equipment</span>

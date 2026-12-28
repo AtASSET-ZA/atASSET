@@ -129,11 +129,13 @@ test('normal dealers open the desktop register while dealer staff keep an author
   assert.match(desktopRegisterPage, /AssetRegisterClient/);
 });
 
-test('portable history moves without private financial documents', () => {
+test('buyer receives an independent asset without private financial documents', () => {
   assert.match(transfers, /category === 'warranty'/);
-  assert.match(transfers, /documents = \$5::jsonb/);
-  assert.match(transfers, /is_financed = false/);
-  assert.match(transfers, /is_insured = false/);
+  assert.match(transfers, /id:buyerAssetId,user_id:buyerUserId,register_id:buyerRegisterId/);
+  assert.match(transfers, /documents:warranties/);
+  assert.doesNotMatch(transfers, /update public\.asset_register_items\s+set user_id/i);
+  assert.match(transfers, /is_financed:false/);
+  assert.match(transfers, /is_insured:false/);
   assert.doesNotMatch(transfers, /update public\.asset_invoices set user_id/);
 });
 

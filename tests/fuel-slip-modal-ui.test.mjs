@@ -1112,6 +1112,9 @@ test('owner opens a tank with one action and sees its current balance above filt
   assert.match(history,/item.eventType==='stock_in' && .*evidenceFileUrl/);
   assert.doesNotMatch(history,/No file/);
   assert.match(styles,/\.unitActions \.openTank/);
+  // A lift on hover causes repeated enter/leave events at the bottom edge.
+  assert.doesNotMatch(styles, /\.storageCard(?:\[data-open-tank\])?:hover\s*\{[^}]*transform\s*:/);
+  assert.match(styles, /\.openTank:focus-visible span/);
 });
 
 test('storage feedback follows the wizard step and stays out of fuel slips', () => {

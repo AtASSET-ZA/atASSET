@@ -478,8 +478,10 @@
 }
 
 .storageCard[data-open-tank] {
+  /* Keep the hit area stationary even at the bottom pixel of the card. */
   position: relative;
   grid-template-columns: minmax(0, 1fr) 10rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 .storageCard[data-open-tank] .unitActions { grid-template-columns: 1fr; }
 .unitActions .openTank {
@@ -514,22 +516,37 @@
   color: #09553f;
   background: #e1f6eb;
 }
-.storageCard[data-open-tank]:is(:hover,:focus-within):not(.storageCardLow) {
-  border-color: #26885c;
-  background: linear-gradient(105deg,#f5fff9,#eaf8ef);
+.storageCard[data-open-tank]:not(.storageCardLow)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: #29c476;
+  opacity: 0;
+  transition: opacity 140ms ease;
 }
-.storageCard[data-open-tank]:focus-within { outline: 3px solid #258965; outline-offset: 2px; }
+.storageCard[data-open-tank]:has(.openTank:focus-visible) {
+  outline: 3px solid #258965;
+  outline-offset: 2px;
+}
+.storageCard[data-open-tank]:has(.openTank:focus-visible) .openTank { outline: none; }
 @media (hover: hover) and (pointer: fine) {
-  .storageCard[data-open-tank]:not(:hover):not(:focus-within) .openTank span { opacity: 0; }
+  .openTank span { opacity: 0; transition: opacity 120ms ease; }
+  .storageCard[data-open-tank]:hover .openTank span,
+  .openTank:focus-visible span { opacity: 1; }
+  .storageCard[data-open-tank]:hover:not(.storageCardLow) { border-color: #26885c; }
+  .storageCard[data-open-tank]:hover::before { opacity: 0.07; }
 }
-:global(html[data-app-theme="dark"]) .storageCard[data-open-tank]:is(:hover,:focus-within):not(.storageCardLow) {
-  background: #11382d;
+@media (prefers-reduced-motion: reduce) {
+  .storageCard[data-open-tank], .storageCard[data-open-tank]:not(.storageCardLow)::before,
+  .openTank span { transition: none; }
 }
 :global(html[data-app-theme="dark"]) .openTank { color: #bcf7db; }
 .warningSummary { grid-column: 1 / -1; color: var(--app-danger, #ab3636); }
 
+.storageCard:not([data-open-tank]):hover { transform: translateY(-1px); }
 .storageCard:hover {
-  transform: translateY(-1px);
   border-color: rgba(151, 205, 181, 0.9);
   box-shadow:
     0 18px 34px rgba(20, 43, 43, 0.07),

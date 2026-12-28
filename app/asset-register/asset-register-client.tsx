@@ -6073,6 +6073,32 @@ export default function AssetRegisterClient({
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const documentInputRef = useRef<HTMLInputElement | null>(null);
   const assetMapActionHandledRef = useRef(false);
+  const [disposedReturnId, setDisposedReturnId] = useState('');
+  function rememberDisposedList(id: string) {
+    if (!disposedMode) return;
+    try {
+      sessionStorage.setItem('disposed-list-return', JSON.stringify({
+        id, register: readRegisterIdFromLocation(), searchTerm, assetFilters, assetSort,
+        pageSize, selectedOwnerView, registerValueVatMode, expanded: [...expandedAssetGroupIds],
+      }));
+    } catch { /* Private browsing can disable storage. The asset ID still works. */ }
+  }
+
+  function restoreDisposedList(id: string) {
+    setDisposedReturnId(id);
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('disposed-list-return') || 'null');
+      sessionStorage.removeItem('disposed-list-return');
+      if (saved?.id !== id || saved.register !== readRegisterIdFromLocation()) return;
+      if (typeof saved.searchTerm === 'string') setSearchTerm(saved.searchTerm);
+      if (Array.isArray(saved.assetFilters)) setAssetFilters(saved.assetFilters);
+      if (typeof saved.assetSort === 'string') setAssetSort(saved.assetSort as AssetFilterKey);
+      if (saved.pageSize === 'all' || PAGE_SIZE_OPTIONS.includes(saved.pageSize)) setPageSize(saved.pageSize);
+      if (saved.selectedOwnerView) setSelectedOwnerView(saved.selectedOwnerView);
+      if (saved.registerValueVatMode === 'included') handleRegisterValueVatModeChange('included');
+      if (Array.isArray(saved.expanded)) setExpandedAssetGroupIds(new Set<string>(saved.expanded));
+    } catch { /* Ignore unavailable or invalid tab state. */ }
+  }
   const assetFocusActionHandledRef = useRef(false);
   const assetAutosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const assetAutosaveBaselineRef = useRef('');
@@ -7931,8 +7957,12 @@ export default function AssetRegisterClient({
     if (!targetAsset) return;
 
     assetMapActionHandledRef.current = true;
-    setExpandedAssetId(targetAsset.id);
-    scrollToAssetCard(targetAsset.id);
+    if (disposedMode && action === 'manage') {
+      restoreDisposedList(targetAsset.id);
+    } else {
+      setExpandedAssetId(targetAsset.id);
+      scrollToAssetCard(targetAsset.id);
+    }
 
     if (action === 'options') {
       openAssetQuoteOptions(targetAsset);
@@ -9051,6 +9081,23 @@ export default function AssetRegisterClient({
       setExpandedAssetId(null);
     }
   }, [expandedAssetId, visibleAssets]);
+
+  // Resolve the page after the restored filters have reset pagination.
+  useEffect(() => {
+    if (!disposedReturnId || isLoading || isRefreshingRegister) return;
+    const page = paginationPages.findIndex(entries =>
+      entries.some(entry => entry.assets.some(asset => asset.id === disposedReturnId)));
+    if (page < 0 && (searchTerm || assetFilters.length)) {
+      setSearchTerm('');
+      setAssetFilters([]);
+      return;
+    }
+    setDisposedReturnId('');
+    if (page < 0) return;
+    setCurrentPage(page + 1);
+    setExpandedAssetId(disposedReturnId);
+    scrollToAssetCard(disposedReturnId, true);
+  }, [disposedReturnId, isLoading, isRefreshingRegister, paginationPages, searchTerm, assetFilters]);
 
   useEffect(() => {
     const assetId = isAssetModalOpen && editingAssetId ? editingAssetId : expandedAssetId;
@@ -17528,6 +17575,7 @@ export default function AssetRegisterClient({
       ) : null}
 
       {scopeAction && <RegisterScope
+        showFiltered={disposedMode}
         rows={scopeAction === 'share' ? assets : reportRows}
         filtered={hasResultsFilter ? (scopeAction === 'share' ? shareMatches : filteredAssets) : undefined}
         search={(rows, term) => matchRegisterAssets(rows, registerQuery(normalizeRegisterSearchText(term)))}
@@ -19789,7 +19837,12 @@ export default function AssetRegisterClient({
       {null}
 
       {activeAsset && !pastLocations && !disposalIntro && !disposalAction && !sendEvent && !isAssetReportModalOpen ? (
-        <div className={`${styles.modalOverlay} ${styles.ownerCommandOverlay}`} data-website-overlay data-account-asset-modal>
+        <div className={`${styles.modalOverlay} ${styles.ownerCommandOverlay}`} data-website-overlay data-account-asset-modal
+          onClickCapture={event => {
+            if (event.target instanceof Element && event.target.closest('a[href], [data-manage-action="budget"]')) {
+              rememberDisposedList(activeAsset.id);
+            }
+          }}>
           <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionDialog} />
 
           <div className={`${styles.optionsModal} ${styles.ownerCommandModal} ${styles.managementAccountModal} ${accountStyles.modalTheme}`} role="dialog" aria-modal="true" data-hide-scrollbars data-fit-desktop-menu data-fit-phone-menu={disposedMode || undefined} aria-labelledby="asset-manage-title">
@@ -19992,7 +20045,10 @@ export default function AssetRegisterClient({
       {activeAsset && partsOpen && createPortal(<AssetPartsModal endpoint={`/api/asset-register/${activeAsset.id}/parts`} assetTitle={activeAsset.title} assetSubtitle={buildAssetMeta(activeAsset)} onClose={() => setPartsOpen(false)} />, document.body)}
 
       {activeAsset && ownerAssetCommandPanel && !partsOpen && !isDealerTrackingSettingsOpen ? (
-        <div className={`${styles.modalOverlay} ${styles.subModalOverlay} ${styles.ownerCommandChoiceOverlay}`} data-website-overlay data-account-asset-modal>
+        <div className={`${styles.modalOverlay} ${styles.subModalOverlay} ${styles.ownerCommandChoiceOverlay}`} data-website-overlay data-account-asset-modal
+          onClickCapture={event => {
+            if (event.target instanceof Element && event.target.closest('a[href]')) rememberDisposedList(activeAsset.id);
+          }}>
           <div className={styles.modalBackdrop} data-website-overlay onClick={() => setOwnerAssetCommandPanel(null)} />
 
           <div
@@ -20982,6 +21038,7 @@ export default function AssetRegisterClient({
               {disposalStepId === 'information' && disposalDraft.reason !== 'mistake_duplicate' && <DisposalConfirmation
                 method={disposalReasonLabel(disposalDraft.reason)} day={disposalDraft.disposalDate}
                 amount={disposalDraft.disposalAmountExVat} included={disposalDraft.amountVatIncluded}
+                note={disposalDraft.note}
                 documents={disposalDraft.documents.length + disposalDocuments.length}
                 title={disposalCandidateAsset.title} photo={disposalCandidateAsset.photo}
                 existing={savedDisposal ? {

@@ -4513,7 +4513,7 @@ export default function MyInvoicesClient({
           subtitle={dealerMode && selectedAsset ? selectedAsset.title : 'How would you like to capture this cost?'}
           onManual={() => chooseCaptureMethod('manual')}
           onBulk={!dealerMode && !sharedFlow && !quickLaunchActive && !assetLockedForFlow ? () => setFlow('bulk') : undefined}
-          onRecurring={!dealerMode && !sharedFlow ? () => chooseCaptureMethod('recurring') : undefined}
+          onRecurring={!pastExpense && !dealerMode && !sharedFlow ? () => chooseCaptureMethod('recurring') : undefined}
           onUpload={() => chooseCaptureMethod('automatic')}
           onBack={dealerMode && !quickLaunchActive ? () => setFlow('asset-first') : undefined}
           backLabel="Change asset"

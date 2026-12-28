@@ -23,7 +23,7 @@ export function scopeLabel(scope: RegisterSelection, count: number) {
 }
 
 type Row = { id: string; title: string; serialNumber?: string | null };
-export default function RegisterScope<T extends Row>({ rows, filtered, onSelect, onClose, search, detail, category, action, initialPicker = false }: {
+export default function RegisterScope<T extends Row>({ rows, filtered, onSelect, onClose, search, detail, category, action, showFiltered = false, initialPicker = false }: {
   rows: T[];
   filtered?: T[];
   onSelect: (selection: RegisterSelection) => void;
@@ -33,12 +33,23 @@ export default function RegisterScope<T extends Row>({ rows, filtered, onSelect,
   category: (row: T) => string;
   action: 'share' | 'download';
   initialPicker?: boolean;
+  showFiltered?: boolean;
 }) {
   const [picking, setPicking] = useState(initialPicker);
   const [term, setTerm] = useState('');
+  const matching = showFiltered && filtered?.length ? filtered : undefined;
   if (!picking) return <InsideShareDialog titleId="register-scope-title" title="Choose assets"
     subtitle="" closeLabel="Close asset selection" onClose={onClose}
+    columns={matching ? 3 : 2}
     options={[
+      ...(matching ? [{
+        id: 'filtered', title: `Filtered assets (${matching.length})`,
+        description: 'Include matching assets across all pages.',
+        icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+          <path d="M3 4h18l-7 8v6l-4 2v-8z" />
+        </svg>,
+        onSelect: () => onSelect({kind:'filtered', ids:matching.map(row => row.id)}),
+      }] : []),
       {
         id: 'all', title: 'All Assets',
         description: rows.length === 1 ? 'Include the only asset in this register.' : `Include all ${rows.length} assets in this register.`,

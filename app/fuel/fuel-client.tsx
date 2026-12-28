@@ -163,6 +163,7 @@ type FuelLedgerAsset = {
   canReceiveFuel: boolean;
   isActive?: boolean;
   disposed?: boolean;
+  disposalDay?: string;
   usageMetric: 'hours' | 'km' | 'both' | 'percentage' | 'none';
   lifeWorkedPercent: number | null;
   workUseExcluded: boolean;
@@ -2326,6 +2327,7 @@ export default function FuelClient({
     () => getFuelSlipMissingFields(fuelSlipDraft, selectedFuelSlipTargetType, selectedFuelSlipUsageMetric, selectedFuelSlipAssetResolved),
     [fuelSlipDraft, selectedFuelSlipAssetResolved, selectedFuelSlipTargetType, selectedFuelSlipUsageMetric],
   );
+  const disposalDay = pastFuel ? quickLaunchAsset?.disposalDay : undefined;
   const slipErrors: FuelErrors = {};
   if (fuelSlipFlow === 'upload') {
     if (!fuelSlipUploadFile) slipErrors.file = 'Choose a fuel slip photo or PDF.';
@@ -2351,6 +2353,10 @@ export default function FuelClient({
     }
   }
 
+  if (disposalDay && fuelSlipFormPage === 'details' && fuelSlipFlow !== 'upload' &&
+      (!fuelSlipDraft.documentDate || fuelSlipDraft.documentDate > disposalDay)) {
+    slipErrors.documentDate = 'Enter a slip date on or before ' + formatFuelSlipDate(disposalDay) + '.';
+  }
   const prompts: Record<string, boolean> = {};
   if (fuelSlipFlow !== 'upload') {
     if (fuelSlipFormPage === 'details') {
@@ -4139,7 +4145,8 @@ export default function FuelClient({
           </label>
           <label>
             <span className={styles.fuelEntryLabel}>Slip date</span>
-            <DateInput autoSlashes value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
+            {disposalDay && <small>On or before {formatFuelSlipDate(disposalDay)} (disposal date)</small>}
+            <DateInput autoSlashes max={disposalDay} value={fuelSlipDraft.documentDate} onValueChange={(value) => setFuelSlipField('documentDate', value)} {...slipGuide.field('documentDate')} data-fuel-slip-field="documentDate" />
             {slipGuide.hint('documentDate')}
           </label>
           {timeCorrection && timeCorrection === fuelSlipDraft.id && <label>

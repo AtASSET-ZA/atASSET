@@ -530,6 +530,7 @@ export function MiddlemanShowroomManager({
             <button type="button" className={`${styles.secondaryButton} ${styles.openShowroomButton} ${showroomIntroSeen ? '' : styles.showroomPulse}`} aria-haspopup="dialog" onClick={(event) => {
               manageTriggerRef.current = event.currentTarget;
               setShowroomIntroSeen(true);
+              setMessage('');
               setShowroomIntroOpen(true);
             }} data-tooltip={ownerAccount ? 'View your showroom as customers see it.' : undefined} data-tooltip-style="description">
               <ShowroomManageActionIcon name="marketplace" /> Open showroom
@@ -837,22 +838,31 @@ ${publicSiteUrl(publicHref(showroom.slug))}`)}`} target="_blank" rel="noreferrer
           <section ref={manageDialogRef} className={`${styles.listingManagerDialog} ${styles.showroomIntroDialog} ${dialogStyles.surface}`} role="dialog" aria-modal="true" aria-labelledby="showroom-intro-title" aria-describedby="showroom-intro-description" tabIndex={-1}>
             <header className={`${styles.listingManagerHeader} ${dialogStyles.header}`}>
               <div>
-                <h2 id="showroom-intro-title">Your advert showroom</h2>
-                <p id="showroom-intro-description">Hosted by atASSET. Ready to share.</p>
+                <h2 id="showroom-intro-title">Your showroom</h2>
+                <p id="showroom-intro-description">Share one link so buyers can see all your live adverts.</p>
               </div>
               <button type="button" className={dialogStyles.close} aria-label="Close showroom introduction" onClick={() => setShowroomIntroOpen(false)} data-modal-close="true">×</button>
             </header>
             <div className={styles.showroomIntroBody}>
-              <div className={styles.showroomBenefits}>
-                <div data-tone="details"><span className={styles.showroomChoiceIcon}><ShowroomManageActionIcon name="marketplace" /></span><div><strong>All your adverts</strong><p>Your live machinery listings in one place.</p></div></div>
-                <div data-tone="link"><span className={styles.showroomChoiceIcon}><ShowroomManageActionIcon name="link" /></span><div><strong>One link to share</strong><p>Send it on WhatsApp, social media or email.</p></div></div>
-                <div data-tone="visibility"><span className={styles.showroomChoiceIcon}><ShowroomManageActionIcon name="controls" /></span><div><strong>You stay in control</strong><p>Update adverts and manage visibility.</p></div></div>
+              <h3 className={styles.introLinkTitle}>Your showroom link</h3>
+              <div className={styles.showroomAddress}>
+                <ShowroomManageActionIcon name="link" />
+                <strong>www.atasset.co.za/showroom/{showroom.slug}</strong>
+                <button type="button" className={styles.copyLinkButton} onClick={copyPublicLink} disabled={!showroom.isPublic}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="8" y="8" width="11" height="11" rx="2" />
+                    <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                  </svg>
+                  Copy link
+                </button>
               </div>
-              <div className={styles.showroomAddress}><span>Your showroom link</span><strong>www.atasset.co.za/showroom/{showroom.slug}</strong></div>
+              {message ? <p className={styles.showroomIntroNote} role="status">{message}</p> : null}
               {hasUnsavedShowroomChanges ? <p className={styles.showroomIntroNote}>This opens your saved showroom. Save your changes here to update the public page.</p> : null}
               <div className={styles.showroomIntroActions}>
                 <button type="button" className={styles.secondaryButton} onClick={() => setShowroomIntroOpen(false)}>Keep managing</button>
-                <Link className={styles.primaryButton} href={publicHref(showroom.slug)} target="_blank" rel="noreferrer" onClick={() => setShowroomIntroOpen(false)} aria-label="Open showroom (opens in a new tab)">Open showroom</Link>
+                <Link className={styles.primaryButton} href={publicHref(showroom.slug)} target="_blank" rel="noreferrer" onClick={() => setShowroomIntroOpen(false)} aria-label="Open showroom (opens in a new tab)">Open showroom
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5" /></svg>
+                </Link>
               </div>
             </div>
           </section>
@@ -1049,17 +1059,6 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
       </section>
 
       <section className={styles.marketplaceInventory} aria-labelledby="showroom-inventory-title">
-        <div className={styles.inventoryIntro}>
-          <div>
-            <h2 id="showroom-inventory-title">Available equipment</h2>
-            <p>Browse equipment listed by {showroom.name} and contact the seller directly.</p>
-          </div>
-          {showroom.phone ? (
-            <a className={styles.publicWhatsappContact} href={whatsappHref(showroom.phone)} target="_blank" rel="noreferrer" aria-label={`Chat with ${showroom.name} on WhatsApp`}>
-              <ShowroomDetailIcon name="whatsapp" />Chat on WhatsApp
-            </a>
-          ) : null}
-        </div>
         <MarketplaceClient
           initialFilters={{ brand: '', model: '', drive: '', type: '' }}
           initialListings={listings}
@@ -1068,6 +1067,19 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
           embeddedMode
           showroomMode
           exposeSellerContact
+          showroomHeader={
+            <div className={styles.inventoryIntro}>
+              <div>
+                <h2 id="showroom-inventory-title">Available equipment</h2>
+                <p>Browse equipment listed by {showroom.name} and contact the seller directly.</p>
+              </div>
+              {showroom.phone ? (
+                <a className={styles.publicWhatsappContact} href={whatsappHref(showroom.phone)} target="_blank" rel="noreferrer" aria-label={`Chat with ${showroom.name} on WhatsApp`}>
+                  <ShowroomDetailIcon name="whatsapp" />Chat on WhatsApp
+                </a>
+              ) : null}
+            </div>
+          }
         />
       </section>
 

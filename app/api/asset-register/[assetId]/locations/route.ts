@@ -23,6 +23,8 @@ export async function GET(request:NextRequest,{params}:{params:{assetId:string}}
   if(format&&!['pdf','xlsx'].includes(format))return businessJson({error:'Choose PDF or Excel.'},400);
   await ensureLocationHistorySchema();
   const snapshotAt=new Date().toISOString();
+  const before=request.nextUrl.searchParams.get('before');
+  if(before && (format || !/^[a-f0-9-]{36}$/i.test(before)))return businessJson({error:'Invalid history cursor.'},400);
   const result=await getDb().query(`SELECT e.id,e.latitude,e.longitude,e.location_text AS note,e.operator_name AS actor,e.actor_type,e.activity_text,e.note AS event_note,e.gps_accuracy_meters AS accuracy,e.created_at AS recorded_at,e.client_captured_at AS captured_at
    FROM public.asset_scan_events e JOIN public.asset_register_items a ON a.id=e.asset_id
    WHERE a.user_id=$1 AND a.id=$2::uuid AND e.location_history_deleted_at IS NULL AND e.latitude BETWEEN -90 AND 90 AND e.longitude BETWEEN -180 AND 180
@@ -30,10 +32,16 @@ export async function GET(request:NextRequest,{params}:{params:{assetId:string}}
    AND ($4::date IS NULL OR e.created_at < (($4::date+1)::timestamp AT TIME ZONE 'Africa/Johannesburg'))
    AND ($5::text IS NULL OR e.id::text=$5)
    AND e.created_at <= $6::timestamptz
-   ORDER BY e.created_at DESC,e.id DESC LIMIT 2001`,[session.user.id,asset.id,from||null,to||null,entryId||null,snapshotAt]);
+   AND ($7::uuid IS NULL OR (e.created_at,e.id) < (SELECT older.created_at,older.id FROM asset_scan_events older
+     WHERE older.asset_id=a.id AND older.id=$7::uuid))
+   ORDER BY e.created_at DESC,e.id DESC LIMIT 2001`,[session.user.id,asset.id,from||null,to||null,entryId||null,snapshotAt,before||null]);
   const items=result.rows.slice(0,2000).map(row=>({id:row.id,latitude:Number(row.latitude),longitude:Number(row.longitude),note:row.note||'',actor:row.actor||'Not recorded',accuracy:row.accuracy===null?null:Number(row.accuracy),recordedAt:row.recorded_at,capturedAt:row.captured_at,source:/manually/i.test(row.activity_text||'')?'Manual pin':/device GPS/i.test(row.event_note||'')?'Device GPS':'Recorded location (source unverified)'}));
   if(entryId&&!items.length)return businessJson({error:'Location record unavailable.'},404);
   const truncated=result.rows.length>2000;
+  if(!format && request.nextUrl.searchParams.get('historical')==='1'){
+    const {readAssetSite}=await import('../../../../../lib/asset-site-db');
+    return businessJson({items,truncated,snapshotAt,site:before?undefined:await readAssetSite(session.user.id,asset.id)});
+  }
   if(!format)return businessJson({items,truncated,snapshotAt});
   if(truncated)return businessJson({error:'Narrow the date range to 2 000 records or fewer for a complete report.'},409);
   const {buildLocationHistoryHtml,buildLocationHistoryWorkbook}=await import('../../../../../lib/asset-location-history-report');

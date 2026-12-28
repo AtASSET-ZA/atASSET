@@ -30,6 +30,8 @@ export function disposalMetrics(rows: DisposalRow[]) {
   const included = rows.filter(row => row.counted);
   const sum = (list: DisposalRow[]) => list.reduce((n,row) => n + Math.round((row.amount ?? 0)*100),0)/100;
   return {
+    savedTotal: included.some(row=>row.savedValue!=null)
+      ? included.reduce((sum,row)=>sum+Math.round((row.savedValue ?? 0)*100),0)/100 : null,
     total: sum(included), missing: rows.filter(row => row.amount === null).length,
     recovered: sum(included.filter(row => ['stolen','written_off'].includes(row.reason))),
     counts: {'Total assets':rows.length, Sold:count('sold'), 'Traded in':count('traded_in'),
@@ -50,19 +52,6 @@ export type LifetimeData = {
   eventId:string; purchase:number|null; acquired:string|null; costs: Record<string,number>;
   opening:number|null; closing:number|null; unit:string|null; undated:number;
 };
-// Use only the seller's frozen atASSET valuation. Register values may be manually
-// set, and a legacy record may display a newer valuation elsewhere in the UI.
-export function disposalPerformance(row: Pick<DisposalSummary, 'reason'|'amount'|'groupDetails'>, data: LifetimeData) {
-  const value = data.facts?.idealValueExVat;
-  if (row.reason !== 'sold' || row.groupDetails?.counted === false ||
-      value == null || !Number.isFinite(value) || row.amount == null || !Number.isFinite(row.amount)) return null;
-  const baseline = Math.round(value * 100);
-  const price = Math.round(row.amount * 100);
-  if (baseline <= 0 || price < 0) return null;
-  const delta = price - baseline;
-  return {value: baseline / 100, price: price / 100, difference: delta / 100, percent: delta * 100 / baseline};
-}
-
 export function lifetimeTotals(row: Pick<DisposalRow, 'amount'>, data: LifetimeData) {
   const ledger = Object.values(data.costs).reduce((sum,n)=>sum+Math.round(n*100),0);
   const net = data.purchase == null || row.amount == null || data.undated > 0 ? null :

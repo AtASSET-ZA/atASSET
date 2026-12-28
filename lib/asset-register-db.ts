@@ -2683,7 +2683,7 @@ export async function readRegisterPage(userId: string, registerIds: string[], li
 export async function createManualAssetRegisterItem(
   userId: string,
   input: CreateManualAssetInput,
-  batch?: {client: import('pg').PoolClient; register: import('./asset-registers').AssetRegisterSummary},
+  batch?: {client: import('pg').PoolClient; register: import('./asset-registers').AssetRegisterSummary; historicalCopy?:boolean},
 ): Promise<AssetRegisterItem> {
   const activeRegister = batch?.register ?? (input.registerId
     ? await getAssetRegisterForUser(userId, input.registerId)
@@ -2715,6 +2715,7 @@ export async function createManualAssetRegisterItem(
   const nextLifeWorkedPercent = percentFromSpecs(nextSpecsJson);
   const fields: SqlField[] = [];
 
+  if (batch?.historicalCopy) pushField(fields,schema,['lifecycle_state'],'disposed');
   pushField(fields, schema, ['user_id'], userId);
   pushField(fields, schema, ['register_id'], activeRegister.id);
   pushField(fields, schema, ['valuation_run_id', 'run_id'], null);
@@ -2778,6 +2779,7 @@ export async function createManualAssetRegisterItem(
   }
 
   const item = mapAssetRegisterRow(row);
+  if (batch?.historicalCopy) return item;
   if (batch) await spendBusinessCredit(batch.client,userId,'Added an asset','asset:'+item.id);
   if (!batch || nextValue > 0) await captureAssetDepreciationLogEntry({
     transaction:batch?.client,

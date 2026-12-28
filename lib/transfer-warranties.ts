@@ -3,7 +3,7 @@ import { createAssetRegisterUpload, resolveAssetRegisterUploadBytes } from './as
 
 // Vault files may belong to several assets. Give the recipient an independent
 // file, with no seller notes, disposal links or links to unrelated equipment.
-export async function stageWarranties(client: PoolClient, seller: string, buyer: string, asset: string, staged: string[]) {
+export async function stageWarranties(client: PoolClient, seller: string, buyer: string, asset: string, staged: string[], destination=asset) {
   const {rows} = await client.query<{
     upload_id:string; file_name:string; expiry_date:string|null;
   }>(`SELECT d.upload_id, d.file_name, d.expiry_date::text
@@ -28,7 +28,7 @@ export async function stageWarranties(client: PoolClient, seller: string, buyer:
       VALUES (gen_random_uuid(),$1,$2,'Warranty certificate','warranty','warranty-certificate',$3::date,$4,$5,$6)
       RETURNING id)
       INSERT INTO public.account_document_asset_links(document_id,asset_id)
-        SELECT id,$7 FROM created`, [buyer,copy.id,doc.expiry_date,copy.fileName,copy.contentType,copy.byteSize,asset]);
+        SELECT id,$7 FROM created`, [buyer,copy.id,doc.expiry_date,copy.fileName,copy.contentType,copy.byteSize,destination]);
   }
 }
 

@@ -141,23 +141,13 @@ test('saved disposal history stays private, while late historical expenses updat
   }finally{await pg.close();}
 });
 
-test('sale performance compares cents to the frozen atASSET value only', async()=>{
-  const {disposalPerformance}=load('lib/disposal-report.ts');
+test('retain reference valuation and ownership cost without grading the sale', async()=>{
   const data={eventId:sale.eventId, facts:{idealValueExVat:500000,value:400000}, costs:{},undated:0};
   const row={...sale,amount:475000,idealValueExVat:600000};
-  assert.deepEqual(disposalPerformance(row,data),{value:500000,price:475000,difference:-25000,percent:-5});
-  for(const [amount,percent] of [[0,-100],[500000,0],[525000,5]]){
-    assert.equal(disposalPerformance({...row,amount},data).percent,percent);
-  }
-  assert.equal(disposalPerformance({...row,amount:200.11},{facts:{idealValueExVat:200.10}}).difference,.01);
-  for(const idealValueExVat of [undefined,null,0,-1,NaN]){
-    assert.equal(disposalPerformance(row,{facts:{value:400000,idealValueExVat}}),null);
-  }
-  for(const patch of [{amount:null},{reason:'stolen'},{reason:'traded_in'},{groupDetails:{counted:false}}]){
-    assert.equal(disposalPerformance({...row,...patch},data),null);
-  }
   const book=disposalWorkbook([row],[data]);
   const saved=new (require('exceljs').Workbook)();
   await saved.xlsx.load(await book.xlsx.writeBuffer());
-  assert.deepEqual(saved.worksheets[0].getRow(2).values.slice(-3),[500000,-25000,-5]);
+  assert.ok(saved.worksheets[0].getRow(2).values.includes(500000));
+  assert.doesNotMatch(JSON.stringify(saved.worksheets.map(sheet=>sheet.getSheetValues())),/difference|disposal performance/i);
+  assert.equal(disposalMetrics([{...row,savedValue:10},{...row,counted:false,savedValue:5}]).savedTotal,10);
 });

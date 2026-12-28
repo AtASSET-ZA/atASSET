@@ -1828,6 +1828,8 @@ export async function recordStandaloneAssetMaintenanceCompletion(
   try {
     await client.query('begin');
     await options.before?.(client);
+    const {checkCostDate}=await import('./financial-asset-history');
+    await checkCostDate(client,userId,assetId,completionDateOnly(completedAtIso));
 
     const existing = await getAssetMaintenanceRecordBySourceScanEventIdWithClient(
       client,
@@ -2049,7 +2051,7 @@ async function scheduleAssignment(db: import('pg').PoolClient, userId: string, a
 
 // The dealer scheduler takes the same asset lock before checking for open work.
 async function reserveSchedule(db:MaintenanceQueryClient,userId:string,assetId:string,type:string,except?:string) {
-  const lock=await db.query('SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id=$2::uuid FOR UPDATE',[userId,assetId]);
+  const lock=await db.query("SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id=$2::uuid AND coalesce(to_jsonb(asset_register_items)->>'lifecycle_state','active')='active' FOR UPDATE",[userId,assetId]);
   if (!lock.rows.length) throw Error('ASSET_NOT_FOUND');
   const open=await db.query(`SELECT id FROM public.asset_maintenance_records WHERE user_id=$1 AND asset_register_item_id=$2::uuid
     AND maintenance_type=$3 AND status='upcoming' AND linked_problem_id IS NULL AND ($4::uuid IS NULL OR id<>$4::uuid) LIMIT 1`,[userId,assetId,type,except??null]);

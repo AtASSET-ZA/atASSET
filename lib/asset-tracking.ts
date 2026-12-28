@@ -52,7 +52,7 @@ export async function createPairing(ownerId: string, assetId: string) {
   try {
     await client.query("BEGIN");
     const owned = await client.query(
-      "SELECT id,fixed_location FROM public.asset_register_items WHERE id=$1 AND user_id=$2 FOR UPDATE",
+      "SELECT id,fixed_location FROM public.asset_register_items WHERE id=$1 AND user_id=$2 AND coalesce(to_jsonb(asset_register_items)->>'lifecycle_state','active')='active' FOR UPDATE",
       [assetId, ownerId],
     );
     if (!owned.rowCount) throw Error("ASSET_UNAVAILABLE");
@@ -90,7 +90,7 @@ export async function pairDevice(code: string, name: string) {
       [lookup.rows[0].asset_id],
     );
     const found = await client.query(
-      `SELECT d.*,a.title FROM public.asset_tracking_devices d JOIN public.asset_register_items a ON a.id=d.asset_id AND a.user_id=d.owner_id WHERE pair_hash=$1 AND pair_expires_at>now() AND revoked_at IS NULL FOR UPDATE OF d`,
+      `SELECT d.*,a.title FROM public.asset_tracking_devices d JOIN public.asset_register_items a ON a.id=d.asset_id AND a.user_id=d.owner_id AND coalesce(to_jsonb(a)->>'lifecycle_state','active')='active' WHERE pair_hash=$1 AND pair_expires_at>now() AND revoked_at IS NULL FOR UPDATE OF d`,
       [hashToken(code)],
     );
     if (!found.rowCount) throw Error("INVALID_PAIRING");
@@ -198,7 +198,7 @@ export async function ingestTracking(
     const locked = await client.query('SELECT id FROM public.asset_register_items WHERE id=$1 AND user_id=$2 FOR UPDATE', [lookup.rows[0].asset_id, lookup.rows[0].owner_id]);
     if (!locked.rowCount) throw Error("DEVICE_REVOKED");
     const result = await client.query(
-      `SELECT d.* FROM public.asset_tracking_devices d JOIN public.asset_register_items a ON a.id=d.asset_id AND a.user_id=d.owner_id WHERE token_hash=$1 AND revoked_at IS NULL FOR UPDATE OF d`,
+      `SELECT d.* FROM public.asset_tracking_devices d JOIN public.asset_register_items a ON a.id=d.asset_id AND a.user_id=d.owner_id AND coalesce(to_jsonb(a)->>'lifecycle_state','active')='active' WHERE token_hash=$1 AND revoked_at IS NULL FOR UPDATE OF d`,
       [hashToken(token)],
     );
     if (!result.rowCount) throw Error("DEVICE_REVOKED");

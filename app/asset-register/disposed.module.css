@@ -151,3 +151,7 @@
 .successActions button:last-child { background:#10543f; border-color:#10543f; color:white; }
 .successActions button:only-child { max-width:13rem; }
 .successActions button:hover { filter:brightness(.94); }
+
+.totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; margin-block:1rem; }
+.totals > div { min-width:0; width:100%; overflow-wrap:anywhere; }
+.totals strong { white-space:normal; font-size:clamp(1rem,2vw,2rem); }

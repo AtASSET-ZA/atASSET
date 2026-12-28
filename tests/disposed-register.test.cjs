@@ -245,9 +245,10 @@ test('disposal is owner scoped, sharing is recipient scoped, and restore cancels
     await query("INSERT INTO account_document_asset_links VALUES($1,$2),($1,$3)",[sharedDoc,id,other]);
     await query("INSERT INTO asset_finance_agreement_assets VALUES('owner',$1)",[id]);
     await query("INSERT INTO asset_leads VALUES('owner',$1)",[id]);
-    await query("UPDATE asset_lifecycle_events SET disposal_group_name='Equipment' WHERE id=$1",[event]);
+    await query("UPDATE asset_lifecycle_events SET disposal_group_name='Equipment',transfer_status='claimed',asset_snapshot_json=asset_snapshot_json || jsonb_build_object('sellerCopy',true) WHERE id=$1",[event]);
     await query("INSERT INTO asset_lifecycle_events(id,owner_user_id,asset_register_item_id,event_type,amount_ex_vat,disposal_group_name) VALUES($1,'owner',$2,'disposed',125,'Equipment')",[randomUUID(),other]);
     const fresh=(await query('SELECT xmin::text AS v FROM asset_lifecycle_events WHERE id=$1',[event])).rows[0].v;
+    assert.equal((await mutate({action:'restore',typedConfirmation:'RESTORE'})).status,409);
     const share=await (await mutate({action:'share',email:actor.email})).json();
     const request={action:'delete-preview',version:fresh};
     actor.id='outsider';
@@ -380,12 +381,13 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
     './asset-register-uploads':{
       listInternalAssetRegisterUploadIds:urls=>urls,
       resolveAssetRegisterUploadBytes:async id=>{
-        assert.equal(id,'cover');
-        return {status:'ready',upload:{data:new Uint8Array([1]),mimeType:'application/pdf'}};
+        assert.ok(['cover','photo','warranty'].includes(id));
+        return {status:'ready',upload:{data:new Uint8Array([1]),fileName:id,mimeType:'application/pdf'}};
       },
       createAssetRegisterUpload:async ({userId,file})=>{
-        await query("INSERT INTO asset_register_uploads VALUES ('copy',$1)",[userId]);
-        return {id:'copy',fileName:file.name,contentType:file.type,byteSize:file.size};
+        const id = 'copy-'+file.name;
+        await query("INSERT INTO asset_register_uploads VALUES ($2,$1)",[userId,id]);
+        return {id,url:id,fileName:file.name,contentType:file.type,byteSize:file.size};
       },
     },
     './disposal-history':{}, './asset-usage':{}, './marketplace-withdrawal':{},
@@ -454,7 +456,8 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
       CREATE TABLE asset_transfer_claim_attempts(claimant_user_id text, identifier_fingerprint text, was_successful boolean, attempted_at timestamptz);
       CREATE TABLE asset_register_uploads(id text,user_id text);
       CREATE TABLE asset_maintenance_records(user_id text,asset_register_item_id uuid,assigned_field_manager_id uuid,assigned_name text,
-        completed_by text,notes text,completed_notes text,source_scan_event_id uuid,maintenance_work jsonb,updated_at timestamptz);
+        completed_by text,notes text,completed_notes text,source_scan_event_id uuid,maintenance_work jsonb,updated_at timestamptz,
+        maintenance_type text,trigger_type text,status text default 'done',title text,usage_metric text,completed_at timestamptz,completed_usage numeric);
       INSERT INTO asset_maintenance_records(user_id,asset_register_item_id,maintenance_work)
         SELECT user_id,id,'[{"items":[{"label":"Oil","photos":["invoice"]}]}]' FROM asset_register_items;
       CREATE TABLE account_documents(id uuid PRIMARY KEY, user_id text, upload_id text, title text, category text, document_type text,
@@ -482,13 +485,20 @@ test('send later reuses the sale, respects ownership and rejects stale, duplicat
       actorUserId:'support', buyerUserId:'buyer', assetIdentifier:next.assetIdentifier, transferCode:next.transferCode, targetRegisterId,
     });
     await assert.rejects(claim(event),/ASSET_TRANSFER_REGISTER_NOT_FOUND/);
-    assert.equal((await claim(destination)).registerId,destination);
+    const received=await claim(destination);
+    assert.equal(received.registerId,destination);
+    assert.notEqual(received.assetId,asset);
+    const original=(await query("SELECT * FROM asset_register_items WHERE user_id='seller'")).rows[0];
+    assert.equal(original.lifecycle_state,'disposed');
+    assert.equal(original.documents.length,3);
+    assert.equal((await query("SELECT maintenance_work FROM asset_maintenance_records WHERE user_id='seller'")).rows[0].maintenance_work[0].items[0].photos[0],'invoice');
+    assert.equal((await query("SELECT asset_snapshot_json FROM asset_lifecycle_events")).rows[0].asset_snapshot_json.sellerCopy,true);
     const work = (await query("SELECT maintenance_work FROM asset_maintenance_records WHERE user_id='buyer'")).rows[0].maintenance_work;
     assert.equal(work[0].items[0].label,"Oil");
     assert.equal(work[0].items[0].photos,undefined);
-    assert.deepEqual((await query('SELECT documents FROM asset_register_items')).rows[0].documents,[{url:'warranty',category:'warranty'}]);
-    assert.deepEqual((await query("SELECT id FROM asset_register_uploads WHERE user_id='buyer' ORDER BY id")).rows.map(r=>r.id),['copy','photo','warranty']);
-    assert.deepEqual((await query("SELECT upload_id FROM account_documents WHERE user_id='buyer'")).rows,[{upload_id:'copy'}]);
+    assert.deepEqual((await query("SELECT documents FROM asset_register_items WHERE user_id='buyer'")).rows[0].documents,[{url:'copy-warranty',id:'copy-warranty',category:'warranty'}]);
+    assert.deepEqual((await query("SELECT id FROM asset_register_uploads WHERE user_id='buyer' ORDER BY id")).rows.map(r=>r.id),['copy-cover.pdf','copy-photo','copy-warranty']);
+    assert.deepEqual((await query("SELECT upload_id FROM account_documents WHERE user_id='buyer'")).rows,[{upload_id:'copy-cover.pdf'}]);
     const log = (await query('SELECT actor_user_id,event_type,metadata_json FROM access_audit_events')).rows;
     assert.deepEqual(log.map(r=>r.event_type).sort(),[
       'asset_transfer_prepared','asset_transfer_code_replaced','asset_transfer_cancelled',

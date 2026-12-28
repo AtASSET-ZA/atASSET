@@ -46,7 +46,10 @@ function FixtureContent() {
   if(view==='owner-schedule') return <MaintenanceClient initialAssetId="tractor" initialOpenAdd initialEntryTiming="upcoming" />;
   if(view==='schedule') return <DealerMaintenanceScheduleModal accessId={asset.accessId} onClose={close} />;
   if(view==='correction') return <DealerAssetCorrectionEditor assetTitle={asset.assetTitle} sourceType="maintenance" sourceId={asset.accessId} serialNumber={asset.serialNumber} replacementPriceExVat={450000} />;
-  if(view==='showroom') return <MiddlemanShowroomManager initialShowroom={{userId:'fixture',slug:'example',bio:'Example showroom',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'',email:'',location:'Example town',showroomLogoUrl:'',inheritedLogoUrl:''}} initialListings={[listing]} dealerAppMode />;
+  if(view==='showroom' || view==='showroom-dealer' || view==='showroom-middleman' || view==='showroom-restricted') return <MiddlemanShowroomManager
+    ownerAccount={view==='showroom'}
+    advertDesignHref={view==='showroom-dealer' ? '/dealer/ad-studio?mode=template' : view==='showroom-middleman' ? '/middleman/ad-studio?mode=template' : null}
+     initialShowroom={{userId:'fixture',slug:'example',bio:'',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'',email:'',location:'Example town',showroomLogoUrl:'',inheritedLogoUrl:'/brand/atasset-icon.png'}} initialListings={[listing]} dealerAppMode={view!=='showroom'} />;
   return <DealerMaintenanceTrackerClient initialAssets={[asset]} initialOpenAccessId={asset.accessId} dealerAppMode={view==='tracker-app'} />;
 }
 

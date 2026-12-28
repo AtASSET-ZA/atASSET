@@ -53,6 +53,7 @@ type Props = {
   title: string; allLabel: string;
   scopeKind?: keyof typeof scopeCopy;
   assets: Array<{ id: string; title: string; serialNumber?: string; meta?: string; selectedMethod?: string; categoryLabel?: string }>;
+  onFormatBack?: () => void;
   downloadDisabled?: boolean;
   currentResults?: { description: string; empty?: boolean; download: (format: 'pdf' | 'xlsx') => Promise<void> };
   initialYear?: string; initialMonth?: string;
@@ -96,7 +97,7 @@ function ReportOption({ kind, label, description, coloured, pressed, onClick }: 
   return <ScopeChoice pressed={pressed} colour={colour} label={label} description={description} icon={icon} onClick={onClick} />;
 }
 
-export default function ReportDownloadFlow({ currentResults: initialResults, downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
+export default function ReportDownloadFlow({ currentResults: initialResults, onFormatBack, downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
   // Keep the displayed count and submitted rows together while the ledger refreshes.
   const [currentResults] = useState(initialResults);
   const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
@@ -155,6 +156,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
   }
   function back() {
     if (busy) return;
+    if (step === 'format' && onFormatBack) return onFormatBack();
     if (currentResults && (currentOnly || step === 'scope')) {
       setError('');
       setCurrentOnly(preferCurrent && !currentOnly);
@@ -259,7 +261,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
         {busy ? <p role="status">Preparing report…</p> : null}{error ? <p role="alert" className={styles.error}>{error}</p> : null}
       </div>
       {(scopeKind !== 'maintenance' || step !== 'scope') && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
-        {step !== 'results' && (step !== 'scope' || currentResults) && !(lockedAssetId && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
+        {step !== 'results' && (step !== 'scope' || currentResults) && !(lockedAssetId && !onFormatBack && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
           <button type="button" disabled={busy} data-export-back onClick={back}>{preferCurrent && currentOnly ? 'Custom download' : 'Back'}</button>}
         {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || fuelReport || step === 'format' ? onClose : back}>Cancel</button>}
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}

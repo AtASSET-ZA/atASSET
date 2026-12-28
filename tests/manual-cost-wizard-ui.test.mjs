@@ -33,7 +33,7 @@ test('manual wizard validates the total and saves only from review', () => {
   assert.match(client, /function invoiceTotalError\(\)/);
   assert.match(client, /manualCostTotalValue <= 0/);
   assert.match(client, /Enter the total amount including VAT before continuing/);
-  assert.match(client, /if \(!costGuide\.validate\(\)\) return;\s*const next = manualSteps/);
+  assert.match(client, /if \(!costGuide\.validate\(\)\) return;\s*const next = reviewReturn \? 'confirm' : manualSteps/);
   assert.match(client, /function handleInvoiceFormSubmit\(event: FormEvent<HTMLFormElement>\) \{\s*event\.preventDefault\(\);\s*if \(manualCostWizardOpen\) \{\s*if \(manualCostWizardStep !== 'confirm'\) continueManualCostWizard\(\);\s*return;\s*\}\s*if \(costGuide\.validate\(\)\) void saveInvoiceDraft\(\);/);
   assert.match(client, /async function saveInvoiceDraft\(\)[\s\S]*?if \(flow === 'manual-form' && manualCostWizardStep !== 'confirm'\)[\s\S]*?Review the cost record before saving/);
   assert.match(costFormModal, /usageStep && !draft.usageReading.trim\(\)/);
@@ -48,7 +48,6 @@ test('review preserves manual cost details with an optional attachment', () => {
     'Supplier',
     'Invoice number',
     'Invoice date',
-    '{usageTitle}',
     'Subtotal excl. VAT',
     'VAT amount',
     'Total incl. VAT',
@@ -62,7 +61,9 @@ test('review preserves manual cost details with an optional attachment', () => {
   assert.match(costFormModal, /costReviewStyles\.visuallyHidden}>Asset<\/span>/);
   assert.doesNotMatch(costFormModal.slice(costFormModal.indexOf('<dl className={costReviewStyles.grid}>')), /<CostReviewIcon|<BudgetDetailIcon/);
   assert.match(costFormModal, /ManualCostAttachment/);
-  assert.match(costFormModal, /<dt>Attachment<\/dt>/);
+  assert.ok(costFormModal.includes("<dt>{usageTitle} {reviewEdit('usage'"));
+  assert.ok(costFormModal.includes("reviewEdit('attachment', 'attachment')"));
+  assert.ok(costFormModal.includes('manualAttachment?.name ?? uploadedDocument?.fileName'));
   assert.match(client, /maintenanceWorkDone: draft\.maintenanceWorkDone/);
   assert.match(client, /partsSupplied: draft\.partsSupplied/);
   assert.match(client, /repairWorkDone: draft\.repairWorkDone/);

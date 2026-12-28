@@ -15,6 +15,7 @@ function loadRoute(resolveWorkspace, dependencies = {}, method = 'GET') {
     exports: module.exports,
     require(name) {
       if (name === 'next/server') return { NextResponse: Response };
+      if (name.endsWith('trusted-request-origin')) return { isTrustedRequestOrigin: (origin, expected) => origin === expected };
       if (name.endsWith('owner-workspace-access')) return { resolveOwnerWorkspaceContext: resolveWorkspace, ...dependencies['owner-workspace-access'] };
       return dependencies[name.split('/').pop()] ?? {};
     },

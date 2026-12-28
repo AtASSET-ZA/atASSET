@@ -1808,6 +1808,8 @@ export default function MyInvoicesClient({
   const previousMeter = useMemo(() => usageStep && selectedAsset && !historicalReading && (!needsHistory || history)
     ? meterNeighbours(otherCosts, selectedAsset.id, draft.invoiceDate, assetMetric).before : undefined,
     [usageStep, selectedAsset, historicalReading, needsHistory, history, otherCosts, draft.invoiceDate, assetMetric]);
+  const previousInvoice = previousMeter && otherCosts.find(row => row.assetId === selectedAsset?.id &&
+    row.invoiceDate === previousMeter.date && row.usageMetric === assetMetric && row.usageReading === previousMeter.value);
   const usageWarning = useMemo(() => selectedAsset && draft.usageReading.trim()
     ? readingConflict(otherCosts, selectedAsset, draft.invoiceDate, draft.usageMetric,
       Number(draft.usageReading.replace(/\s/g, '')), new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }))
@@ -2817,6 +2819,8 @@ export default function MyInvoicesClient({
       ? saved.draft
       : presetAssetId ? buildDraftForAsset(source, presetAssetId) : buildEmptyDraft(source, dealerMode ? dealerDefaults.supplierName : '');
     sourceDraftsRef.current[source] = { assetId: presetAssetId, draft: nextDraft };
+    derivedAmount.current = null;
+    setReviewReturn(false);
     setDraft(nextDraft);
     setAssetLockedForFlow(Boolean(presetAssetId));
     setFlow(presetAssetId
@@ -3387,6 +3391,8 @@ export default function MyInvoicesClient({
     setManualCostWizardStep('details');
     setManualCostWizardError('');
     setSelectedCategory(invoice.costCategory ?? '');
+    derivedAmount.current = null;
+    setReviewReturn(false);
     setDraft(draftFromInvoice(invoice, asset));
     setFlow(invoice.source === 'automatic' ? 'review' : 'manual-form');
   }
@@ -5090,12 +5096,12 @@ export default function MyInvoicesClient({
           onClose={finishModal}
           onSubmit={handleInvoiceFormSubmit}
           actions={<>
-            <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
+            {!reviewReturn && <button type="button" className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
               onClick={() => {
                 if (!manualCostWizardOpen) finishModal();
                 else if (manualCostWizardStep === 'details') leaveManualCostWizard();
                 else goBackManualCostWizard();
-              }} disabled={isSaving}>Back</button>
+              }} disabled={isSaving}>Back</button>}
             {manualCostWizardOpen && manualCostWizardStep !== 'confirm' ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
                 {reviewReturn ? 'Return to review' : (usageStep && !draft.usageReading.trim()) ||
@@ -5236,6 +5242,7 @@ export default function MyInvoicesClient({
                     {previousMeter ? <>
                       <strong>{ledgerNumber(previousMeter.value)} {assetMetric}</strong>
                       <time dateTime={previousMeter.date}>{formatCostDate(previousMeter.date)}</time>
+                      {previousInvoice && <span>{[previousInvoice.supplierName, previousInvoice.invoiceNumber].filter(Boolean).join(' · ')}</span>}
                       {selectedAsset?.usageReading != null && <>
                         <span>Asset Register · {ledgerNumber(selectedAsset.usageReading)} {assetMetric}</span>
                         {previousMeter.value > selectedAsset.usageReading && <span role="status">The register reading is lower. Check the meter before continuing.</span>}

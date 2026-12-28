@@ -535,11 +535,13 @@ type DocumentsClientProps = {
   businessVault?: boolean;
   initialAssetId?: string;
   initialReturnTo?: string;
+  initialDocumentId?: string;
+  initialView?: VaultView;
   uploadContext?: AssetUploadContext;
   showNavigationArrows?: boolean;
 };
 
-export default function DocumentsClient({ disposedRegisterId, businessVault = false, initialAssetId = '', initialReturnTo = '', uploadContext, showNavigationArrows = false }: DocumentsClientProps) {
+export default function DocumentsClient({ disposedRegisterId, businessVault = false, initialDocumentId = '', initialView = 'documents', initialAssetId = '', initialReturnTo = '', uploadContext, showNavigationArrows = false }: DocumentsClientProps) {
   const disposed = disposedRegisterId !== undefined;
   const vaultUrl = useCallback((path: string) => {
     if (disposedRegisterId === undefined) return path;
@@ -556,7 +558,7 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
   const [clientLoading, setClientLoading] = useState(false);
   const [openDocumentId, setOpenDocumentId] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<AssetLink | null>(uploadContext?.asset ?? null);
-  const [view, setView] = useState<VaultView>('documents');
+  const [view, setView] = useState<VaultView>(initialView);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<VaultFilter | null>(null);
   const [loading, setLoading] = useState(true);
@@ -845,7 +847,31 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
     });
   }, [filteredDocuments, currentPage, documentPageSize]);
 
+  // Resolve once against the authorised list in the same order used by pagination.
+  const pendingDocument = useRef(initialDocumentId);
+  useEffect(() => {
+    const id = pendingDocument.current;
+    if (!id || loading || loadFailed) return;
+    pendingDocument.current = '';
+    const index = CATEGORY_OPTIONS.flatMap(option =>
+      filteredDocuments.filter(file => file.category === option.value)
+    ).findIndex(file => file.id === id);
+    if (index < 0) {
+      setNotice({ tone: 'error', message: 'This document is no longer available in this view.' });
+      return;
+    }
+    setDocumentPage(documentPageSize === 'all' ? 1 : Math.floor(index / documentPageSize) + 1);
+    setOpenDocumentId(id);
+  }, [loading, loadFailed, filteredDocuments, documentPageSize]);
+
   const openCard = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!openDocumentId || openDocumentId !== initialDocumentId) return;
+    const folder = openCard.current?.closest('details');
+    if (folder) folder.open = true;
+    openCard.current?.querySelector<HTMLButtonElement>('button[aria-controls^="document-details-"]')?.focus({ preventScroll: true });
+  }, [openDocumentId, initialDocumentId]);
+
   useEffect(() => {
     if (!openDocumentId) return;
     const card = openCard.current;
@@ -1613,7 +1639,12 @@ export default function DocumentsClient({ disposedRegisterId, businessVault = fa
               <RegisterShareButton className={`${styles.actionButton} ${styles.shareButton}`} aria-haspopup="dialog"
                 aria-label={`Share ${document.title}`} onClick={() => setSharingDocument(document)} />
             )}
-            {document.sharedOutsideRegister ? <span className={styles.sharedDocumentNote}>Manage this shared document in the main Document Vault.</span> : isDeleted ? (
+            {document.sharedOutsideRegister ? (
+              <a className={`${styles.actionButton} ${styles.editButton} ${styles.manageVaultButton}`}
+                href={`/documents?documentId=${encodeURIComponent(document.id)}${isDeleted ? '&view=recycle-bin' : ''}`}>
+                <Icon name="folder" /> Manage in Document Vault
+              </a>
+            ) : isDeleted ? (
               <>
                 <button type="button" className={styles.restoreButton} disabled={busy} onClick={() => void restoreDocument(document)}>
                   <Icon name="restore" /> Restore

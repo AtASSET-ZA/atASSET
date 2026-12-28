@@ -376,7 +376,7 @@ async function main(){
           await visit('showroom-' + role);
           await clickText('Manage showroom');
           await page.waitForSelector('dialog[open] [data-editor="overview"]');
-          const links = await page.$eval('dialog[open] a', nodes => nodes.map(el => el.getAttribute('href')));
+          const links = await page.$$eval('dialog[open] a', nodes => nodes.map(el => el.getAttribute('href')));
           assert.deepEqual(links, role === 'restricted' ? [] : ['/' + role + '/ad-studio?mode=template']);
         }
       }

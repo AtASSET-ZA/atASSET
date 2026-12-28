@@ -206,6 +206,22 @@ export async function getPublicMiddlemanShowroomBySlug(slugValue: string): Promi
   return mapPublicShowroom(row, profile);
 }
 
+function validShowroomSlug(slug: string) {
+  return slug.length >= 3 && !RESERVED_SLUGS.has(slug);
+}
+
+export async function checkShowroomLink(profile: AccountProfile, value: string) {
+  assertShowroomProfile(profile);
+  const slug = slugify(value);
+  if (!validShowroomSlug(slug)) return { status: 'invalid' };
+  await ensureMiddlemanShowroomSchema();
+  const taken = await getDb().query(
+    'select 1 from middleman_showrooms where slug = $1 and user_id <> $2 limit 1',
+    [slug, profile.userId],
+  );
+  return { status: taken.rows.length ? 'taken' : 'available', slug };
+}
+
 export async function updateMiddlemanShowroom(input: {
   profile: AccountProfile;
   slug: string;
@@ -215,7 +231,7 @@ export async function updateMiddlemanShowroom(input: {
 }): Promise<MiddlemanShowroom> {
   const current = await getOrCreateMiddlemanShowroom(input.profile);
   const slug = slugify(input.slug);
-  if (slug.length < 3 || RESERVED_SLUGS.has(slug)) {
+  if (!validShowroomSlug(slug)) {
     throw new Error('Choose a public link with at least 3 letters or numbers.');
   }
   const bio = asText(input.bio).slice(0, 500);

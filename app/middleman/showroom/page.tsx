@@ -38,8 +38,9 @@ export default async function DealerShowroomPage() {
         initialShowroom={showroom}
         initialListings={listings}
         dealerAppMode
+        ownerAccount={profile.accountType === 'owner'}
         advertDesign="saved-brand"
-        advertDesignHref={!dealerAppSession || dealerRoleCan(dealerAppSession.role, 'ad_studio') ? '/middleman/ad-studio' : null}
+        advertDesignHref={profile.accountType === 'dealer' && (!dealerAppSession || dealerRoleCan(dealerAppSession.role, 'ad_studio')) ? '/middleman/ad-studio?mode=template' : null}
       />
     </div>
   );

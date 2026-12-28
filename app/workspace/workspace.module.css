@@ -3,19 +3,18 @@
   width: var(--website-page-width, min(92%, 76rem));
   box-sizing: border-box;
   margin: var(--layout-section-gap, 1.5rem) auto;
-  padding: 1.85rem 1.55rem;
+  padding: clamp(1.2rem, 3%, 2.25rem);
   background: #fff;
   color: #163c30;
   border: 1px solid rgba(80, 120, 102, .18);
   border-radius: 1.75rem;
   box-shadow: 0 1rem 3rem rgba(18, 54, 43, .09);
 }
-.heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin:0 .65rem 2rem; }
+.heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem; }
 .heading h1 { margin:0; line-height:1.08; letter-spacing:-.035em; }
 .heading h1 { font-size:2.65rem; }
 .intro h1 {
-  font-size:clamp(2.3rem, 4.9cqi, 3.5rem);
-  font-weight:800;
+  font-size: clamp(2.3rem, calc(var(--website-design-vw, 1vw) * 3.7), 3.35rem);
   line-height: 1;
   letter-spacing: -.052em;
 }
@@ -41,7 +40,7 @@
 .setting { background:transparent; color:inherit; }
 .setting:hover { text-decoration:underline; text-underline-offset:.2em; }
 .done { background:#194735; color:white; }
-.grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.9rem, 1.9cqi, 1.45rem); }
+.grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
 .card {
   --contour-size: 13rem 8rem;
   position: relative;
@@ -64,14 +63,7 @@
 .shell :is(a,button,input):focus-visible { outline:3px solid #e1ae50; outline-offset:2px; }
 /* Workspace tiles share their base component with other entry pages. */
 .grid .card {
-  --contour-size: 55% 90%;
-  border-radius:1.15rem;
-  box-shadow:none;
   transition: transform 180ms ease, box-shadow 180ms ease;
-}
-.grid .card [data-contour-surface] {
-  --contour-origin: 115% 150%;
-  background:linear-gradient(155deg, #255e4e, #103b31 85%);
 }
 .grid .card [data-contour-surface]::after {
   content:"";
@@ -84,31 +76,7 @@
 }
 .grid .card [data-contour-surface]::before {
   z-index:1;
-  opacity:.65;
-  mask-image:linear-gradient(105deg, transparent 46%, #000 98%);
 }
-.grid .cardLink {
-  min-height:clamp(7rem, 10.2cqi, 8.25rem);
-  justify-content:center;
-  padding:1.2rem clamp(1rem, 2.55cqi, 2.1rem);
-  gap:.75rem;
-}
-.grid .cardLink > svg {
-  width:clamp(2rem, 3.45cqi, 2.6rem);
-  aspect-ratio:1;
-  stroke-width:1.25;
-}
-.grid .cardLink strong {
-  font-size:clamp(1.05rem, 1.9cqi, 1.5rem);
-  font-weight:700;
-  letter-spacing:-.015em;
-  text-shadow:none;
-  overflow-wrap:anywhere;
-}
-.grid .plan { left:auto; right:3.75rem; }
-.grid .help { top:.3rem; right:.45rem; }
-.grid .help button:not(:hover,:focus-visible) { background:radial-gradient(circle, rgb(8 43 34 / 28%) 48%, transparent 51%); border-color:transparent; }
-.grid .help button svg { flex-basis:1.5rem; width:1.5rem; height:1.5rem; }
 .grid .preview[data-visible='true'] { opacity:.045; }
 .grid .card:is([data-hovered], :has(.cardLink:focus-visible)) {
   transform:translateY(-.12rem);

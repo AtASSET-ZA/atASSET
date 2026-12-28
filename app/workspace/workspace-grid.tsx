@@ -9,11 +9,9 @@ import type { PageHelpTopic } from '../../lib/page-help';
 import { visibleWorkspaceCards, type WorkspaceCard, type WorkspaceRole } from '../../lib/workspace-navigation';
 import { useWorkspaceVisibility } from '../../lib/use-workspace-visibility';
 import { cardTopic } from './card-help';
-import WorkspaceIcon from './workspace-icons';
 import styles from './workspace.module.css';
 
-export function WorkspaceTile({ icon, label, href, topic, screenshot, description, locked = false }: {
-  icon?: WorkspaceCard['key'];
+export function WorkspaceTile({ label, href, topic, screenshot, description, locked = false }: {
   label: string;
   href: string;
   topic: PageHelpTopic;
@@ -41,7 +39,6 @@ export function WorkspaceTile({ icon, label, href, topic, screenshot, descriptio
     }}
       onBlur={()=>setFocused(false)} className={styles.cardLink} href={locked ? '/account' : href} prefetch={false}
       aria-label={locked ? label + ' — view account options' : label}>
-      {icon && <WorkspaceIcon name={icon} />}
       <strong>{label}</strong>
       {description && <span>{description}</span>}
       {locked && <span title="Included with Paid Business" aria-hidden="true" className={styles.plan}><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="4" y="8" width="12" height="9" rx="2"/><path d="M7 8V6a3 3 0 0 1 6 0v2"/></svg></span>}
@@ -63,13 +60,18 @@ export default function WorkspaceGrid({cards, role, subtype, userId, freeBusines
     <header className={styles.heading}>
       {role === 'middleman' ? <h1>Workspace</h1> : (
         <div className={styles.intro}>
-          <h1>My workspace</h1>
+          <h1>Choose a workspace</h1>
           <p>{role === 'owner'
             ? 'Manage your assets, track costs and plan maintenance.'
             : 'View shared assets and manage your registers.'}</p>
         </div>
       )}
-      <button type="button" className={styles.setting} aria-label="Customise workspace" aria-haspopup="dialog" onClick={() => { setShowInfo(false); setEditing(true); }}><WorkspaceIcon name="customise" />Customise</button>
+      <button type="button" className={styles.setting} aria-label="Customise workspace" aria-haspopup="dialog" onClick={() => { setShowInfo(false); setEditing(true); }}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 5h10m6 0h4M2 12h4m6 0h10M2 19h11m6 0h3M18 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-6 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm7 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+        </svg>
+        Customise
+      </button>
     </header>
     {editing && <ShareDisclosureDialog className={styles.customiseDialog} title="Customise workspace" titleId="workspace-card-options" descriptionId="workspace-options-description"
       subheader={<div className={styles.subheader}>
@@ -99,7 +101,7 @@ export default function WorkspaceGrid({cards, role, subtype, userId, freeBusines
       </footer>
     </ShareDisclosureDialog>}
     {visible.length > 0 && <nav className={styles.grid} aria-label="Workspace pages">
-      {[...available, ...paid].map(card => <WorkspaceTile key={card.key} icon={card.key} label={card.label} href={card.href} locked={card.locked} screenshot={screenshots[card.key]} topic={cardTopic(card.key, role, card.href, freeBusiness)}/>)}
+      {[...available, ...paid].map(card => <WorkspaceTile key={card.key} label={card.label} href={card.href} locked={card.locked} screenshot={screenshots[card.key]} topic={cardTopic(card.key, role, card.href, freeBusiness)}/>)}
     </nav>}
     {visible.length === 0 && <p>Choose cards in Customise workspace to show them here.</p>}
   </>;

@@ -196,3 +196,11 @@
   max-width: 32rem;
 }
 .reportCategories .reportToolbar .search input { width: 100%; }
+
+@container (max-width: 33rem) {
+  .categoryDialog .reportToolbar .search { flex-basis: 100%; }
+  .categoryDialog .reportCategories .copy :is(strong, small) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

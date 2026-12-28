@@ -4325,8 +4325,8 @@
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentFacts > div { grid-template-columns: 6rem minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions > :nth-child(n) { grid-column: auto; }
-  .documentCard .documentActions:has(.manageVaultButton) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .documentCard .documentActions > .manageVaultButton:last-child { grid-column: 1 / -1; }
+  :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions:has(.manageVaultButton) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :global(:where(html:not(:has([data-website-canvas])))) .documentCard .documentActions > .manageVaultButton:last-child { grid-column: 1 / -1; }
 }
 
 .documentTypeTrigger {

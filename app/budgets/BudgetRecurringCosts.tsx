@@ -44,7 +44,7 @@ function RecurringDeleteDialog({cost, busy, onClose, onDelete}: {
 }
 
 type Payment = BudgetRecurringCost['payments'][number];
-const paymentLabels = {upcoming:'Upcoming', overdue:'Overdue', today:'Due today', recorded:'Recorded', skipped:'Skipped'};
+const paymentLabels = {upcoming:'Upcoming', overdue:'Overdue', today:'Due today', recorded:'In Cost Ledger', skipped:'Skipped'};
 
 function Instalments({cost, busy, update}: {
   cost: BudgetRecurringCost; busy: boolean;
@@ -58,6 +58,7 @@ function Instalments({cost, busy, update}: {
     if (await update(payment, state)) select(payment.date);
   }
   return <div className={styles.instalment}>
+    <strong data-payment-state={payment.state}>{paymentLabels[payment.state]}</strong>
     <label>Payment
       <AtAssetSelect disabled={busy} value={payment.date} onChange={event => select(event.target.value)}>
         {payments.map(p => <option key={p.date} value={p.date}>{dateLabel(p.date)} {p.date.slice(0,4)} · {paymentLabels[p.state]}</option>)}
@@ -143,7 +144,7 @@ export default function BudgetRecurringCosts({budget, controls}: {
             <td>{frequencies[cost.frequency]}</td>
             <td>{cost.paused ? 'Paused' : cost.nextDue
               ? <time dateTime={cost.nextDue}>{new Date(cost.nextDue + 'T00:00:00Z').toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</time>
-              : cost.payments?.length ? 'No payments left' : 'None this period'}
+              : cost.payments?.length ? 'No outstanding payments' : 'None this period'}
               {!cost.paused && cost.overdueCount > 0 && <small className={styles.negative}>{cost.overdueCount} overdue</small>}
               {!cost.paused && cost.count > 1 && <small>{cost.count} payments</small>}</td>
             <td>{cost.allocationNeeded ? 'Allocation needed' : budgetAmountLabel(cost.instalment)}</td>

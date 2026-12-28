@@ -204,3 +204,19 @@
     overflow-wrap: anywhere;
   }
 }
+
+.reportCategories[data-searchable] .reportToolbar { gap: .75rem; }
+.reportCategories[data-searchable] .search { flex: 1 1 14rem; min-width: 0; }
+.reportCategories[data-searchable] .reportToggles { flex-wrap: wrap; }
+.reportCategories[data-searchable] .card[aria-pressed="true"] {
+  background: linear-gradient(120deg,var(--app-surface,white),color-mix(in srgb,var(--edge) 25%,var(--app-surface,white)));
+  color: var(--app-text,#10352b);
+  border-color: var(--edge);
+}
+.reportCategories[data-searchable] .card[aria-pressed="true"] small { color: var(--app-muted,#40584e); }
+.reportCategories[data-searchable] .icon { position: relative; }
+.reportCategories[data-searchable] [aria-pressed="true"] .icon::after {
+  content: '✓'; position: absolute; top: -.35rem; right: -.35rem;
+  display: grid; place-items: center; width: 1.05rem; height: 1.05rem;
+  font-size: .76rem; font-weight: 800; background: var(--selected-green); color: white; border-radius: 50%;
+}

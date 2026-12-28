@@ -4197,11 +4197,12 @@ export default function MyInvoicesClient({
         >
           {budgetWizardStep === 1 ? (
             <div className={[styles.assetModal, styles.budgetAssetPickerModal, styles.accountCostModal, styles.accountAssetPickerModal, pickerStyles.modal, accountStyles.modalTheme].join(' ')} data-asset-choice-surface="true" data-asset-choice-modal="true">
-              <div className={styles.modalHeader} data-asset-choice-header="true">
+              <div className={styles.modalHeader} data-asset-choice-header="true" data-budget-header>
                 <div>
                   <h2 id="budget-scope-picker-title">{editingBudgetId ? 'Edit budget assets' : 'Choose assets'}</h2>
                   <p>{editingBudgetId ? 'Choose which assets this budget covers.' : groupBudget ? 'Choose at least two assets to share one spending limit.' : 'Select one or more assets. Each gets its own spending limit.'}</p>
                 </div>
+                <RecordingProgress index={budgetWizardStep} count={6} />
                 <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} disabled={budgetSaving} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
               </div>
               <div className={styles.modalDivider} />
@@ -4295,7 +4296,7 @@ export default function MyInvoicesClient({
               className={[styles.downloadModal, styles.invoiceDropCodeModal, styles.budgetWizardModal, budgetWizardStep === 2 ? categoryStyles.categoryDialog : '', wizardStyles.dialog, styles.accountCostModal, accountStyles.modalTheme].join(' ')}
               onSubmit={(event) => event.preventDefault()}
             >
-              <div className={[styles.modalHeader, styles.invoiceDropCodeHeader, wizardStyles.header].join(' ')}>
+              <div data-budget-header className={[styles.modalHeader, styles.invoiceDropCodeHeader, wizardStyles.header].join(' ')}>
                 <div className={wizardStyles.headerText}>
                   <h2 className={reviewStyles.title} ref={budgetWizardStep >= 4 ? budgetWizardStepHeadingRef : undefined} tabIndex={budgetWizardStep >= 4 ? -1 : undefined} id="budget-modal-title">{budgetWizardStep === 5 ? 'Review budget' : editingBudgetId ? 'Edit budget' : budgetLaunchAssetId && budgetLaunchReturnTo.startsWith('/disposed-assets') ? 'Record past budget' : 'Spending budget'}</h2>
                   {budgetWizardStep === 0 ? (
@@ -4312,6 +4313,7 @@ export default function MyInvoicesClient({
                         ? `Set one ${budgetDraft.period} limit for ${groupBudget ? selectedBudgetAssets.length + ' assets' : budgetScopeTitle}.`
                         : 'Set a limit for each asset and choose when to get a warning.'}</p>}
                 </div>
+                <RecordingProgress index={budgetWizardStep} count={6} />
                 <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} disabled={budgetSaving} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
               </div>
 
@@ -4335,7 +4337,7 @@ export default function MyInvoicesClient({
                   </div>
                 )}
                 {budgetWizardStep === 2 ? (
-                  <OwnershipReportCategories categoryColours pulseToggles
+                  <OwnershipReportCategories categoryColours pulseToggles searchable
                     question="Which costs should count towards this budget?"
                     headingRef={budgetWizardStepHeadingRef}
                     selected={budgetDraft.categories}

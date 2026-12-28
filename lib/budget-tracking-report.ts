@@ -34,7 +34,7 @@ function budgetSection(b: TrackedBudget, recurringOverride?: boolean) {
     ${recurringSection(b, recurringOverride)}</article>`;
 }
 
-export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: string, recurringOverride?: boolean, pdfUrl?: string) {
+export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: string, recurringOverride?: boolean, pdfUrl?: string, filterLabel = '') {
   const title = 'Budget Tracking Report';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title}</title><style>
@@ -67,16 +67,16 @@ export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: strin
     <button type="button" class="assetReportButton" onclick="window.print()">Save PDF / Print</button>
     ${pdfUrl ? `<a class="assetReportButton assetReportButtonPrimary" data-report-pdf href="${escape(pdfUrl)}">Download PDF</a>` : ''}</div></nav>
   <main class="assetReportPage"><header class="assetReportHeader"><strong>atASSET</strong><span>Generated ${escape(generated)}</span></header>
-  <section class="assetReportOverview"><h1 class="assetReportTitle">${title}</h1><p>${budgets.length} ${budgets.length === 1 ? 'budget' : 'budgets'}</p></section>
+  <section class="assetReportOverview"><h1 class="assetReportTitle">${title}</h1><p>${budgets.length} ${budgets.length === 1 ? 'budget' : 'budgets'}</p><p>${escape(filterLabel)}</p></section>
   ${budgets.map(b => budgetSection(b, recurringOverride)).join('')}
   <footer class="assetReportFooter">Actual spending comes from Cost Ledger records dated within each budget period. Budgets may overlap.</footer></main></body></html>`;
 }
-export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string, recurringOverride?: boolean): XlsxSheet[] {
+export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string, recurringOverride?: boolean, filterLabel = 'Selected budget periods'): XlsxSheet[] {
   const included = budgets.filter(budget => includeForecast(budget, recurringOverride));
   const withForecast = included.length > 0;
   const sheets: XlsxSheet[] = [{ name: 'Budgets', orientation: 'landscape', freezeRow: 4, columns: [42,16,24,20,20,20,20,18,18,18,26,26,18,...(withForecast ? [24,30] : [])], rows: [
     [{ value: 'Budget Tracking Report', style: 'title' }],
-    [{ value: `Generated ${generated} · Selected budget periods`, style: 'subtitle' }],
+    [{ value: `Generated ${generated} · ${filterLabel}`, style: 'subtitle' }],
     [{ value: 'Budgets may overlap. Do not add their totals together.', style: 'note' }],
     ['Asset scope','Period','Budget period','Budget','Recorded spending','Before reserves','Over budget','Used','Alert at','Fuel included','Status','Categories','VAT basis',...(withForecast ? ['Expected recurring costs','Available after recurring costs'] : [])].map(value => ({ value, style: 'tableHeader' })),
     ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },{ value: b.warningPercent / 100, style: 'percent' as const },b.includeFuelSlipCosts,budgetStatusLabel(b, recurringOverride),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',

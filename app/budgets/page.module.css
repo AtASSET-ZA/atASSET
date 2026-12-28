@@ -282,3 +282,22 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .instalment label { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; min-width: 0; }
 .instalment select { max-width: 100%; font: inherit; border-radius: .65rem; padding: .55rem; color: inherit; background: var(--app-surface,#fff); border: 1px solid var(--app-line,#bfd7ca); }
 .instalment small { width: 100%; }
+
+.page .card .track { height: .62rem; background: var(--app-line, #e3ebef); }
+.page .card .track span { background: linear-gradient(100deg,#18644e,#1bae68); }
+.track b { position: absolute; top: 0; height: 100%; border-radius: inherit; background: #e99a28; }
+.page .track i { background: var(--app-text, #144939); }
+.reserved { display: inline-flex; align-items: center; gap: .4rem; }
+.reserved::before { content: ''; width: .58rem; height: .58rem; background: #e99a28; border-radius: 50%; flex: none; }
+.page .cardActions button:is(:hover,:focus-visible) { transform: none; }
+.page .cardActions button:focus-visible { outline: 2px solid var(--app-accent,#167254); outline-offset: 3px; }
+.budgetMenu.budgetMenu button[data-action-tone="recurring"] {
+  background: linear-gradient(120deg,var(--app-surface,#fff),var(--app-purple-soft,#f3eef9)) !important;
+  border-color: #a787cc !important;
+}
+.budgetMenu button[data-action-tone="recurring"] i { color: #7543aa !important; border-color: #a787cc !important; }
+.budgetMenu.budgetMenu button[data-action-tone="danger"] { color: var(--app-danger,#ad3838); border-color: var(--app-danger-line,#da949d); }
+.budgetMenu.budgetMenu button small { text-wrap: balance; }
+.paymentTable tbody tr:has(.negative) > :is(th,td) { background: color-mix(in srgb, var(--app-danger,#ad3838) 5%,var(--app-surface,#fff)); }
+.instalment [data-payment-state="overdue"] { color: var(--app-danger,#a83333); }
+.instalment [data-payment-state="recorded"] { color: var(--app-accent,#087446); }

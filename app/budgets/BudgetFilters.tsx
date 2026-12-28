@@ -1,3 +1,4 @@
+import { RecordingProgress } from "../fuel/recording-fields";
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 import type { BudgetFilters } from '../../lib/budget-tracking';
 
@@ -16,7 +17,7 @@ export default function BudgetFilterSteps({ value, change, assets, close, clear,
   returning?: boolean;
 }) {
   const annual = value.period === 'annual';
-  return <FilterFlow title={back ? 'Budget report options' : 'Filter budgets'}
+  return <FilterFlow stepFeedback headerProgress={(index, count) => <RecordingProgress index={index} count={count} />} title={back ? 'Budget report options' : 'Filter budgets'}
     onClose={close} onBack={back} onClear={clear} onApply={apply}
     advanceOnLastChoice={Boolean(back)} applyLabel={back ? 'Next' : 'Apply filters'} initialStep={returning ? (annual ? 2 : 3) : 0}>
     {assets && <FilterQuestion label="Which asset?" value={value.asset}
@@ -27,7 +28,7 @@ export default function BudgetFilterSteps({ value, change, assets, close, clear,
       options={[{value:'all',label:'All periods'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
       onChange={period => change({...value, period, month:period === 'annual' ? 'all' : value.month})} />
     <FilterQuestion label="Which budget status?" presentation="cards" value={value.status}
-      options={[{value:'all',label:'All'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'Attention'}, {value:'warning',label:'Warnings'}, {value:'over_budget',label:'Shortfall'}]}
+      options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'All alerts'}, {value:'warning',label:'Warnings'}, {value:'over_budget',label:'Limit reached or exceeded'}]}
       onChange={status => change({...value, status})} />
     <FilterQuestion label="Which year?" presentation="year" value={value.year ?? 'all'}
       options={[{value:'all',label:'All years'}]} onChange={year => change({...value, year, month:year === value.year ? value.month : 'all'})} />

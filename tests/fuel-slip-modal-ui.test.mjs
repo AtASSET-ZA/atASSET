@@ -578,7 +578,7 @@ function renderPastUseMarkup(step, props) {
     React, styles: {}, fuelNext: 'fuel-next', guide: { field() {}, hint() {} }, isSaving: false, step,
     formatFuelSlipDate: recording.formatFuelSlipDate, selectedAsset: { title: 'Massey Ferguson' },
     storage: { name: 'Main Diesel Tank', currentLitres: 7000 }, fuelTypeLabel: 'Diesel',
-    draft: {}, rate: null, edit: undefined, treatment: '', editSection: page => React.createElement('button',null,'Edit '+page), ...props,
+    tankEndpoint: undefined, draft: {}, rate: null, edit: undefined, treatment: '', editSection: page => React.createElement('button',null,'Edit '+page), ...props,
   }));
 }
 
@@ -603,6 +603,11 @@ test('past fuel review keeps the asset in the header and the issue details in th
     usageMetric: 'hours', usageReading: '3200', operatorName: 'Kuyler', activityText: 'Field maintenance', workAreaText: '1',
   };
   const review = renderPastUse('review', { draft, litres: 100 });
+  const qr = { tankEndpoint:'/scan', draft, litres:100, treatment:'not_yet_reflected' };
+  assert.match(renderPastUse('review',qr), /100 L Diesel/);
+  for (const page of ['review','balance']) {
+    assert.doesNotMatch(renderPastUse(page,qr), /available|if deducted|7 000|6 900|Current balance|New balance/);
+  }
   assert.match(review, /^Main Diesel Tank 16 Dec 2026 100 L Diesel 6 900 L if deducted 7 000 L available/);
   for (const page of ['details','levels','usage','activity','context']) assert.ok(review.includes('Edit ' + page));
   assert.match(review,/30% → 100% .*3 200 hours · Kuyler .*Field maintenance .*Location .*1$/);
@@ -1061,9 +1066,10 @@ test('owner tank actions are grouped and restricted scan options stay separate',
   const actions = [];
   const record = name => () => actions.push(name);
   const render = page => {
-    const menu = page ? {reading:record('reading'),qr:record('qr'),pin:record('pin'),archive:record('confirm')} : undefined;
+    const menu = page === 'main' ? {reading:record('reading'),qr:record('qr'),pin:record('pin'),archive:record('confirm')} : undefined;
     const element = context.exports.ManageFuelStorageChoiceModal({
-      storage:{name:'Main Tank',currentLitres:500,capacityLitres:1000}, menu, fuelTypeLabel:'Diesel',
+      storage:{name:'Main Tank',currentLitres:500,capacityLitres:1000}, menu,
+      scanActions:page === 'scan' ? {issue:true, reading:record('reading')} : undefined, fuelTypeLabel:'Diesel',
       onClose:record('close'),onManage:record('details'),onAdjust:record('adjust'),onMissingEntry:record('issue'),
     });
     const labels = [];
@@ -1084,8 +1090,9 @@ test('owner tank actions are grouped and restricted scan options stay separate',
   };
   assert.deepEqual(render('main'),['Tank Details','Record Physical Reading','Adjust Stock','QR Code','QR PIN','Archive Tank']);
   assert.deepEqual(render(),['Tank Details','Record fuel use','Adjust Stock']);
+  assert.deepEqual(render('scan'),['Record Fuel Use','Record Physical Reading']);
   assert.deepEqual(feedback,['QR Code','QR PIN','Archive Tank']);
-  assert.deepEqual(actions,['details','reading','adjust','qr','pin','confirm','details','issue','adjust']);
+  assert.deepEqual(actions,['details','reading','adjust','qr','pin','confirm','details','issue','adjust','issue','reading']);
 });
 
 test('tank selection reuses the register layout and row styling for both paths', () => {

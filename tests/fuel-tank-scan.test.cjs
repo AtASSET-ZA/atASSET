@@ -47,10 +47,15 @@ const { NextRequest } = require('next/server');
 const location = { latitude: -33, longitude: 19, capturedAtIso: new Date().toISOString() };
 const route = 'app/api/fuel-scan/storage/[publicFuelStorageCode]/desktop/route.ts';
 const prefix = '../../../../../../lib/';
-const tank = { id: 'valid', name: 'Main', userId: 'owner', pinUpdatedAtIso: 'revision', status: 'active' };
+const tank = { currentLitres: 987, stockPercent: 90, notes: 'private', id: 'valid', name: 'Main', userId: 'owner', pinUpdatedAtIso: 'revision', status: 'active' };
 const writes = [];
 let verified = true;
 const { POST } = load(route, {
+  [prefix + 'owner-workspace-access']: {
+    resolveOwnerWorkspaceContext: async () => ({ ok:true, context:{ ownerUserId:'owner', actorName:'Owner', actorEmail:'' } }),
+    getWorkspaceAssetIds: async () => null,
+  },
+  [prefix + 'team-write-guard']: { teamWriteGuard: () => ({}) },
   [prefix + 'business-network-api']: { requireBusinessOrigin() {}, businessBody: req => req.json() },
   [prefix + 'business-network']: { limitBusinessAction() {} },
   [prefix + 'fuel-work-choices']: { getFuelWorkChoices: async () => ({ choices: [] }) },
@@ -67,14 +72,15 @@ const { POST } = load(route, {
       ? { ok: true, accessMode: 'scan_pin', storage: tank, ownerUserId: tank.userId }
       : { ok: false, status: 401, error: 'PIN required' },
     listFuelAssetsForUser: async () => [{ id: 'tractor', currentValue: 500, canReceiveFuel: true }, { id: 'blocked' }],
+    getFuelStorageByPublicCode: async () => tank,
     updateFuelStorage: async (...args) => { writes.push(args); return tank; },
     recordMissingFuelAssetIssue: async (...args) => { writes.push(args); return { storage: tank, event: { id: 'saved' } }; },
-    reconcileFuelStorageBalance: async (...args) => { writes.push(args); return { storage: tank }; },
+    recordScannedReading: async (...args) => { writes.push(args); return { storage: tank }; },
   },
 });
-function send(action, body = {}, point = location, code = 'FUEL-123') {
+function send(action, body = {}, point = location, code = 'FUEL-123', account = false) {
   return POST(new NextRequest('https://www.atasset.co.za/api/fuel-scan/storage/' + code + '/desktop?action=' + action, {
-    method: 'POST', headers: point ? { 'x-tank-location': JSON.stringify(point) } : {}, body: JSON.stringify(body),
+    method: 'POST', headers: { ...(point ? { 'x-tank-location': JSON.stringify(point) } : {}), 'x-tank-access': account ? 'account' : 'pin' }, body: JSON.stringify(body),
   }), { params: { publicFuelStorageCode: code } });
 }
 
@@ -82,7 +88,7 @@ test('Tank scans work without GPS and finish clears just the tank cookie', async
   assert.equal((await send('unlock', { pin: '0000' }, null)).status, 401);
   assert.equal((await send('unlock', { pin: '0012' }, null)).status, 200);
   assert.equal((await send('load', {}, null)).status, 200);
-  for (const action of ['update','missing-entry','reconcile']) {
+  for (const action of ['missing-entry','reading']) {
     assert.equal((await send(action, { assetId: 'tractor' }, null)).status, 200);
     const scan = writes.pop().at(-1);
     assert.equal(scan.pinRevision, 'revision');
@@ -95,7 +101,7 @@ test('Tank scans work without GPS and finish clears just the tank cookie', async
 
 test('PIN operations validate supplied GPS and require fresh, scoped access', async () => {
   for (const point of [{}, { ...location, latitude: 95 }, { ...location, capturedAtIso: '2000-01-01' }]) {
-    for (const op of ['unlock','load','update','missing-entry','reconcile']) assert.equal((await send(op, {}, point)).status, 400);
+    for (const op of ['unlock','load','update','missing-entry','reading']) assert.equal((await send(op, {}, point)).status, 400);
   }
   assert.equal((await send('load', {}, location, 'FUEL-999')).status, 401);
   const data = await (await send('load')).json();
@@ -103,21 +109,32 @@ test('PIN operations validate supplied GPS and require fresh, scoped access', as
   assert.equal(data.storages[0].userId, undefined);
   assert.deepEqual(data.assets, [{ id:'tractor', canReceiveFuel:true }]);
   assert.equal((await send('missing-entry', { assetId: 'blocked' })).status, 403);
-  assert.equal((await send('archive')).status, 400);
-  assert.equal((await send('update', { currentLitres: 1 })).status, 400);
-  assert.equal(writes.length, 0);
-  const forged = { assetId: 'tractor', userId: 'other', storageId: 'other', pin: '1122', addedByName: 'wrong' };
-  for (const action of ['update','missing-entry','reconcile']) assert.equal((await send(action, forged)).status, 200);
-  assert.deepEqual(writes[0].slice(0,2), ['owner', 'valid']);
-  assert.equal(writes[0][2].pin, undefined);
-  for (const [payload, scan] of writes.slice(1)) {
-    assert.equal(payload.storageId, 'valid');
-    assert.equal(payload.userId, 'owner');
-    assert.equal(payload.addedByName, 'Tank PIN');
-    assert.equal(scan.pinRevision, 'revision');
-    assert.equal(scan.location.latitude, -33);
+  const forged = { assetId: 'tractor', userId: 'other', storageId: 'other', pin: '1122', addedByName: 'wrong', mode: 'stock_in' };
+  for (const account of [false,true]) {
+    const request = action => send(action, forged, location, 'FUEL-123', account);
+    for (const action of ['update','archive','refill','reconcile','adjust','report']) {
+      assert.equal((await request(action)).status,403);
+    }
+    for (const action of ['load','missing-entry','reading']) {
+      const reply = await request(action);
+      assert.equal(reply.status,200);
+      const data = await reply.json();
+      assert.deepEqual(data.storages,[{id:'valid', name:'Main', status:'active'}]);
+      assert.equal(data.recentEvents,undefined);
+    }
+    const [[issue,scan],[storage,reading]] = writes.splice(0);
+    assert.equal(storage.id,'valid');
+    assert.equal(reading.mode,undefined);
+    assert.equal(issue.historicalDisposalEntry,false);
+    for (const payload of [issue,reading]) {
+      assert.equal(payload.userId,'owner');
+      assert.equal(payload.storageId,'valid');
+      assert.equal(payload.addedByName,account ? 'Owner' : 'Tank PIN');
+    }
+    assert.equal(scan.pinRevision, account ? undefined : 'revision');
+    assert.equal(scan.location.latitude,-33);
   }
   verified = false;
-  assert.equal((await send('update', forged)).status, 401);
-  assert.equal(writes.length, 3);
+  assert.equal((await send('reading', forged)).status, 401);
+  assert.equal(writes.length, 0);
 });

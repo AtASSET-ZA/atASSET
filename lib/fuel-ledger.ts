@@ -489,6 +489,7 @@ type TankScan = {
   guard?: WorkspaceWriteGuard;
   location?: import('../components/FuelLocationModal').FuelLocationCoordinates;
   pinRevision?: string;
+  expectedRevision?: string;
 };
 
 function assertScannedTank(storage: FuelLedgerStorage, scan?: TankScan) {
@@ -2690,7 +2691,7 @@ export async function getFuelStorageById(userId: string, storageId: string): Pro
   return row ? mapStorageRow(row) : null;
 }
 
-async function getFuelStorageByPublicCode(publicFuelStorageCode: string): Promise<FuelLedgerStorage | null> {
+export async function getFuelStorageByPublicCode(publicFuelStorageCode: string): Promise<FuelLedgerStorage | null> {
   await ensureFuelLedgerTables();
   const db = getDb();
   const normalizedCode = normalizeFuelStorageCode(publicFuelStorageCode);
@@ -3654,6 +3655,7 @@ export async function recordFuelStorageStock(
     fieldManagerSessionId?: unknown;
   },
   guard: WorkspaceWriteGuard = {},
+  scan?: TankScan,
 ): Promise<{ storage: FuelLedgerStorage; event: FuelLedgerEvent }> {
   await ensureFuelLedgerTables();
   const db = getDb();
@@ -3691,6 +3693,9 @@ export async function recordFuelStorageStock(
       throw new Error('Fuel storage not found.');
     }
 
+    assertScannedTank(storage, scan);
+    if (scan && mode !== 'dip') throw new Error('Only physical readings are allowed.');
+
     if (clientEventId) {
       await rejectDeletedRequests(client,userId,['scan:'+storageId+':'+clientEventId]);
       const existingEvent = await client.query<FuelEventRow>(
@@ -3719,6 +3724,9 @@ export async function recordFuelStorageStock(
       }
     }
 
+    if (scan?.expectedRevision && scan.expectedRevision !== new Date(storage.updatedAtIso).toISOString()) {
+      throw new Error('Tank changed. Scan the tank again.');
+    }
     const before = storage.currentLitres;
     const measured = mode === 'dip' && input.expectedCurrentLitres !== undefined;
     if (measured && (storage.balanceNeedsChecking || normalizeMeasuredCurrentLitres(input.expectedCurrentLitres) !== before)) {
@@ -4900,6 +4908,31 @@ export type ReconcileFuelStorageBalanceInput = {
   idempotencyKey?: unknown;
 };
 
+// Resolve the physical reading against the server-side tank, never a client-supplied balance.
+export async function recordScannedReading(storage: FuelLedgerStorage, input: {
+  currentLitres: unknown; note: unknown; clientEventId: unknown; revision: unknown;
+  addedByName: string; addedByEmail: string;
+}, scan: TankScan) {
+  if (!input.revision || typeof input.revision !== 'string' || !normalizeClientEventId(input.clientEventId)) {
+    throw new Error('Scan the tank again before recording a reading.');
+  }
+  const checked = { ...scan, expectedRevision: input.revision };
+  const currentLitres = normalizeMeasuredCurrentLitres(input.currentLitres);
+  if (storage.balanceNeedsChecking) {
+    const now = johannesburgDateParts();
+    return reconcileFuelStorageBalance({
+      userId: storage.userId, storageId: storage.id, currentLitres, note: input.note,
+      addedByName: input.addedByName, addedByEmail: input.addedByEmail,
+      measurementDate: now.date, measurementTime: now.time, idempotencyKey: input.clientEventId,
+    }, checked);
+  }
+  return recordFuelStorageStock(storage.userId, storage.id, {
+    mode: 'dip', currentLitres, expectedCurrentLitres: storage.currentLitres, note: input.note,
+    operatorName: input.addedByName, clientEventId: input.clientEventId,
+    latitude: scan.location?.latitude, longitude: scan.location?.longitude,
+  }, scan.guard, checked);
+}
+
 export async function reconcileFuelStorageBalance(
   input: ReconcileFuelStorageBalanceInput,
   scan?: TankScan,
@@ -4925,6 +4958,7 @@ export async function reconcileFuelStorageBalance(
   let committed = false;
   try {
     await client.query('BEGIN');
+    await scan?.guard?.before?.(client);
     const storageResult = await client.query<FuelStorageRow>(
       `select ${fuelStorageSelectSql()} from public.fuel_storage_units where user_id = $1 and id::text = $2 and status = 'active' for update`,
       [userId, storageId],
@@ -4945,6 +4979,9 @@ export async function reconcileFuelStorageBalance(
       return { storage, event };
     }
 
+    if (scan?.expectedRevision && scan.expectedRevision !== new Date(storage.updatedAtIso).toISOString()) {
+      throw new Error('Tank changed. Scan the tank again.');
+    }
     if (!storage.balanceNeedsChecking) throw new Error('This tank is not currently flagged for reconciliation.');
     if (storage.capacityLitres !== null && currentLitres > storage.capacityLitres + 0.001) {
       throw new FuelFieldError('currentLitres', `Measured litres cannot exceed the fixed tank capacity of ${storage.capacityLitres.toLocaleString('en-ZA')} L.`);
@@ -4994,6 +5031,7 @@ export async function reconcileFuelStorageBalance(
 
     const updatedStorageResult = await client.query<FuelStorageRow>(`select ${fuelStorageSelectSql()} from public.fuel_storage_units where user_id = $1 and id::text = $2 limit 1`, [userId, storageId]);
     const event = await hydrateFuelStorageEvent(client, eventId);
+    await scan?.guard?.after?.(client);
     await client.query('COMMIT');
     committed = true;
     return { storage: mapStorageRow(updatedStorageResult.rows[0]), event };

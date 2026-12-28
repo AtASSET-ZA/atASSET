@@ -2039,7 +2039,8 @@ export default function FuelClient({
     tankName: string;
     assetId: string;
     onFinish: (tank: string) => Promise<void>;
-    pinEndpoint?: string;
+    endpoint: string;
+    account: boolean;
     onAccessChange: () => void;
   };
   costLedgerEntry?: { invoiceId: string; assetId?: string; onClose: () => void; onSaved: () => void };
@@ -2102,7 +2103,7 @@ export default function FuelClient({
   }
 
   const manualScanSlip = assetScan?.source === 'slip' && Boolean(entryUrl || desktop.workspace);
-  const scanHeaders: Record<string, string> = scan ? { 'x-tank-scan': '1' } : {};
+  const scanHeaders: Record<string, string> = scan ? { 'x-tank-scan': '1', 'x-tank-access': scan.account ? 'account' : 'pin' } : {};
   const [storages, setStorages] = useState<FuelLedgerStorage[]>([]);
   const [recentEvents, setRecentEvents] = useState<FuelLedgerEvent[]>([]);
   const [assets, setAssets] = useState<FuelLedgerAsset[]>([]);
@@ -2474,8 +2475,8 @@ export default function FuelClient({
       const ledgerUrl = costLedgerEntry ? `/api/fuel?invoiceId=${encodeURIComponent(costLedgerEntry.invoiceId)}` : initialReturnTo?.startsWith('/disposed-assets') ? '/api/fuel?disposedAssetId='+encodeURIComponent(initialAssetId) : '/api/fuel';
       const response = entryUrl
         ? await fetch(entryUrl + '&action=load', { method: 'POST', cache: 'no-store' })
-        : scan?.pinEndpoint
-        ? await fetch(scan.pinEndpoint + '?action=load', { method: 'POST', headers: scanHeaders, cache: 'no-store' })
+        : scan?.endpoint
+        ? await fetch(scan.endpoint + '?action=load', { method: 'POST', headers: scanHeaders, cache: 'no-store' })
         : await desktop.request(ledgerUrl, { credentials: 'include', cache: 'no-store' });
       const payload = (await response.json()) as FuelLedgerResponse;
       const data = payload;
@@ -2802,7 +2803,7 @@ export default function FuelClient({
   }
 
   function openMissingFuelEntry(storage: FuelLedgerStorage) {
-    if (desktop.workspace && !entryUrl) { desktop.unavailable(); return; }
+    if (desktop.workspace && !entryUrl && !scan) { desktop.unavailable(); return; }
     setSelectedStorageId(storage.id);
     setNotice(null);
     setModalMode('missing-entry');
@@ -2856,7 +2857,7 @@ export default function FuelClient({
   }
 
   function openReconcileBalance(storage: FuelLedgerStorage) {
-    if (desktop.workspace) { desktop.unavailable(); return; }
+    if (desktop.workspace && !scan) { desktop.unavailable(); return; }
     setSelectedStorageId(storage.id);
     setNotice(null);
     setModalMode('reconcile-balance');
@@ -3383,7 +3384,7 @@ export default function FuelClient({
     if (adjustingStock && adjustment.stage !== 'review') {
       setNotice(null);
       if (adjustment.stage === 'reason') {
-        const signedInName = scan?.pinEndpoint || addedByLabel.includes('@') || addedByLabel === 'Signed-in owner account'
+        const signedInName = scan?.endpoint || addedByLabel.includes('@') || addedByLabel === 'Signed-in owner account'
           ? '' : addedByLabel.trim().slice(0, 120);
         setAdjustment({ ...adjustment, stage: 'person', person: adjustment.person ?? signedInName,
           measuredAt: adjustment.measuredAt ?? new Date().toISOString() });
@@ -3401,10 +3402,10 @@ export default function FuelClient({
       const body = buildApiBodyFromStorageDraft(storageDraft);
       const correction = isEdit ? adjustment : null;
       const level = correction ? Number(correction.reading) : body.currentLitres;
-      const request = scan?.pinEndpoint ? fetch : desktop.request;
-      const response = await request(scan?.pinEndpoint ? scan.pinEndpoint + '?action=update' :
+      if (scan) return;
+      const response = await desktop.request(
         scopedApiUrl(isEdit && selectedStorage ? `/api/fuel/storage/${selectedStorage.id}` : '/api/fuel'), {
-        method: isEdit && !scan?.pinEndpoint ? 'PATCH' : 'POST',
+        method: isEdit ? 'PATCH' : 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...scanHeaders },
         body: JSON.stringify(isEdit ? {
@@ -4803,9 +4804,12 @@ export default function FuelClient({
 
                     <div className={styles.storageHeaderAside}>
                       <div className={styles.unitActions}>
-                        {canViewHistory ? <button type="button" className={`${styles.unitButton} ${styles.openTank}`}
+                        {canViewHistory ? <button type="button" className={styles.openTank}
                           aria-label={`Open ${storage.name}`} disabled={isSaving} onClick={() => showHistory(true, storage.id)}>
-                          Open
+                          <span>Open tank</span>
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8M3 12h12m-5-5 5 5-5 5" />
+                          </svg>
                         </button> : <>
                         <button type="button" className={styles.unitButton} onClick={() => openQrModal(storage)} disabled={isSaving}>
                           <QrIcon className={styles.buttonIcon}/><span>QR Code</span>
@@ -4880,6 +4884,10 @@ export default function FuelClient({
       {modalMode === 'manage-storage-choice' && selectedStorage && !deleteCandidateStorage ? (
         <ManageFuelStorageChoiceModal
           storage={selectedStorage}
+          scanActions={scan ? {
+            issue: !desktop.workspace || desktop.can('recordFuelIssues'),
+            reading: !desktop.workspace || desktop.can('refillFuel') ? () => openReconcileBalance(selectedStorage) : undefined,
+          } : undefined}
           menu={canViewHistory && !scanMenu ? {
             reading:()=>openReconcileBalance(selectedStorage),
             qr:()=>openQrModal(selectedStorage),
@@ -4925,11 +4933,11 @@ export default function FuelClient({
           initialAssetId={assetScan || pastFuel ? initialAssetId : scan?.assetId}
           historicalAssetId={pastFuel ? initialAssetId : undefined}
           scanHeaders={scanHeaders}
-          pinEndpoint={scan?.pinEndpoint}
+          tankEndpoint={scan?.endpoint}
           assetEntryUrl={entryUrl}
           autoReturn={Boolean(assetScan)}
-          workChoices={entryUrl || scan?.pinEndpoint ? scanChoices : undefined}
-          purchases={scan?.pinEndpoint || desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : purchases}
+          workChoices={entryUrl || scan?.endpoint ? scanChoices : undefined}
+          purchases={scan?.endpoint || desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : purchases}
           assets={historicalEntryAssets}
           addedByLabel={addedByLabel}
 
@@ -4945,11 +4953,11 @@ export default function FuelClient({
         <ReconcileFuelBalanceModal
           fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           scanHeaders={scanHeaders}
-          pinEndpoint={scan?.pinEndpoint}
+          tankEndpoint={scan?.endpoint}
           storage={selectedStorage}
 
           onClose={dismissModal}
-          readingOnly={historyPage && !selectedStorage.balanceNeedsChecking && selectedStorage.balanceVerificationStatus !== 'needs_check'}
+          readingOnly={Boolean(scan) || historyPage && !selectedStorage.balanceNeedsChecking && selectedStorage.balanceVerificationStatus !== 'needs_check'}
           onExit={historyPage ? dismissModal : exitFuelFlow}
           onDone={scan || historyPage ? exitFuelFlow : dismissModal}
           onLedgerUpdated={(data: MissingFuelLedgerPayload) => {

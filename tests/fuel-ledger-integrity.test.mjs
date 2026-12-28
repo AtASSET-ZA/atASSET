@@ -521,7 +521,13 @@ test('scanned tank changes accept equivalent PostgreSQL timestamps and reject a 
     assert.equal(reconciled.storage.currentLitres, 635);
     assert.equal((await db.query('select actor_type from asset_scan_events')).rows[0].actor_type, 'scan_pin');
     assert.equal((await db.query('select * from fuel_storage_events where latitude=-33 and longitude=19')).rows.length, 3);
+    const reading = { currentLitres: 0, clientEventId:'qr-reading-empty', revision:new Date(reconciled.storage.updatedAtIso).toISOString(), addedByName:'Tank PIN' };
+    const empty = await api.recordScannedReading(reconciled.storage, reading, scan);
+    assert.equal(empty.event.eventType, 'dip');
+    assert.equal(empty.storage.currentLitres, 0);
+    await assert.rejects(api.recordScannedReading(reconciled.storage, {...reading, clientEventId:'qr-stale'}, scan), /Tank changed/);
     await api.saveFuelStoragePin('owner', tank, '6879');
+    await assert.rejects(api.recordScannedReading(empty.storage, {...reading, clientEventId:'qr-new'}, scan), /access changed/);
     await assert.rejects(api.updateFuelStorage('owner', tank, draft, scan), /access changed/);
     assert.equal((await api.authorizeFuelStorageScanAccess(request, code, { desktopTank: true })).ok, false);
   } finally {

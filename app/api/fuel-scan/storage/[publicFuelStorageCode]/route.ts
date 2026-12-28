@@ -50,6 +50,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
     ownerAppHint: isOwnerAppHint,
   });
 
+  // Legacy operations belong to the authenticated Manager app only.
+  if (!isOwnerAppHint || (access.ok && access.accessMode !== 'owner_session')) {
+    return NextResponse.json({ ok: false, error: 'Reopen the tank QR code.' }, { status: 403 });
+  }
   if (!access.ok) {
     return NextResponse.json(
       {

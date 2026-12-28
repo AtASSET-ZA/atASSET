@@ -57,6 +57,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     ownerAppHint: isOwnerAppHint,
   });
 
+  // Legacy operations belong to the authenticated Manager app only.
+  if (!isOwnerAppHint || (access.ok && access.accessMode !== 'owner_session')) {
+    return NextResponse.json({ ok: false, error: 'Reopen the tank QR code.' }, { status: 403 });
+  }
   if (!access.ok) {
     return NextResponse.json({ ok: false, error: access.error, pinRequired: access.pinRequired }, { status: access.status });
   }
@@ -79,11 +83,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ ok: false, error: 'Enter the dipstick note before saving.' }, { status: 400 });
   }
 
-  const operatorName = access.accessMode === 'field_manager'
-    ? access.fieldManagerDisplayName ?? 'Field Manager'
-    : access.accessMode === 'owner_session'
-      ? access.ownerAppDisplayName ?? 'Owner'
-      : asText(body.operatorName);
+  const operatorName = access.ownerAppDisplayName ?? 'Owner';
   if (operatorName.length < 2) {
     return NextResponse.json({ ok: false, error: 'Enter your name before saving the dipstick note.' }, { status: 400 });
   }

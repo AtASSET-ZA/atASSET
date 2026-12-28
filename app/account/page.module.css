@@ -753,8 +753,6 @@
 }
 
 .fullWidth,
-.marketplaceFields .field:nth-of-type(3),
-.marketplaceFields .field:nth-of-type(4),
 .actionsRow,
 .marketplaceActions {
   grid-column: 1 / -1;
@@ -1973,14 +1971,8 @@
   min-height: 7.5rem;
 }
 
-.marketplaceFields .field:nth-of-type(1),
-.marketplaceFields .field:nth-of-type(2) {
+.marketplaceFields .field {
   grid-column: span 6;
-}
-
-.marketplaceFields .field:nth-of-type(3),
-.marketplaceFields .field:nth-of-type(4) {
-  grid-column: 1 / -1;
 }
 
 .partnerDirectoryHeader {
@@ -3083,12 +3075,12 @@
   width: min(var(--website-dialog-reference-width, 100%), 58rem) !important;
 }
 
-.modalBackdrop.scanPinBackdrop {
+.modalBackdrop.blurredBackdrop {
   --modal-backdrop-filter: blur(16px) saturate(.85);
 }
 
-/* Keep the single-step PIN editor blurred even on the phone canvas. */
-:global(html[data-phone-ui]) .modalBackdrop.scanPinBackdrop {
+/* Keep single-step account editors blurred even on the phone canvas. */
+:global(html[data-phone-ui]) .modalBackdrop.blurredBackdrop {
   -webkit-backdrop-filter: blur(8px) !important;
   backdrop-filter: blur(8px) !important;
 }
@@ -3222,12 +3214,8 @@
   gap: 0.65rem;
 }
 
-.marketplaceModalCard .marketplaceFields {
+.marketplaceEditor .marketplaceFields {
   margin-top: 0;
-}
-
-.marketplaceModalCard .marketplaceActions {
-  margin-top: 0.25rem;
 }
 
 .deleteAccountModalCard .confirmBox {
@@ -4599,23 +4587,55 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   width: min(var(--website-dialog-reference-width, 100%), 35rem) !important;
 }
 
+/* Marketplace contact */
+.marketplaceEditor.polishedSettingsModal {
+  width: min(var(--website-dialog-reference-width, 100%), calc(var(--website-visible-width, 100vw) - 3rem), 64rem) !important;
+}
+.marketplaceEditor .settingsInput > svg { color: var(--app-accent, #165d49); }
+.marketplaceEditor .marketplaceActions .ghostButton {
+  background: var(--app-info-soft, #eaf2fa);
+  border-color: var(--app-info-line, #a1bfd6);
+}
 .marketplaceFields .archiveConsent {
   grid-column: 1 / -1;
-  display: flex;
-  align-items: flex-start;
-  gap: .8rem;
-  border: 1px solid var(--app-line, #d3e2da);
-  border-radius: .9rem;
-  background: var(--app-surface-soft, #f3f8f5);
-  padding: .9rem 1rem;
-  cursor: pointer;
+  background: color-mix(in srgb, var(--app-surface-soft, #eaf4ef) 55%, var(--app-surface, white));
+  padding: 1rem 1.25rem;
 }
-.marketplaceFields .archiveConsent input[type="checkbox"] {
+.archiveState {
   flex: none;
-  width: 1.3rem;
-  height: 1.3rem;
-  min-height: 0;
-  margin: .1rem 0 0;
-  accent-color: #116748;
+  display: inline-flex;
+  align-items: center;
+  gap: .7rem;
+  font-weight: 800;
 }
-.archiveConsent small { display: block; margin-top: .3rem; font-size: .93rem; line-height: 1.45; font-weight: 550; }
+.archiveTrack {
+  flex: none;
+  width: 3.2rem;
+  padding: .18rem;
+  box-sizing: border-box;
+  background: #939c98;
+  border-radius: 2rem;
+}
+.archiveTrack::before {
+  content: "";
+  display: block;
+  width: 1.45rem;
+  height: 1.45rem;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0002;
+}
+.archiveConsent[aria-checked="true"] .archiveTrack { background: #18775b; }
+.archiveConsent[aria-checked="true"] .archiveTrack::before { margin-inline-start: auto; }
+@media (max-width: 640px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .marketplaceFields .field { grid-column: 1 / -1; }
+}
+.marketplaceEditor .marketplaceActions {
+  margin: .25rem 0 0 !important;
+  padding: 1rem 0 0 !important;
+  bottom: 0 !important;
+  box-shadow: none;
+}
+.marketplaceEditor .marketplaceActions .primaryButton { padding-inline: 1.65rem; }
+.marketplaceEditor .modalHeader p { font-size: 1rem; font-weight: 650; }
+.marketplaceEditor .field .settingsInput > input { font-weight: 700; }

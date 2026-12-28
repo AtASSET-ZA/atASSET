@@ -1,12 +1,13 @@
 import styles from './SettingsDetailIcon.module.css';
 
-export type SettingsIconName = 'person' | 'email' | 'business' | 'phone' | 'location' | 'globe' | 'image' | 'lock' | 'eyeOff' | 'discovery' | 'maintenance' | 'licensing' | 'enquiries' | 'approvals' | 'assignments' | 'costs' | 'listings';
+export type SettingsIconName = 'person' | 'email' | 'business' | 'phone' | 'handset' | 'location' | 'globe' | 'image' | 'lock' | 'eyeOff' | 'discovery' | 'maintenance' | 'licensing' | 'enquiries' | 'approvals' | 'assignments' | 'costs' | 'listings';
 
 export default function SettingsDetailIcon({ name }: { name: SettingsIconName }) {
   const paths = {
     person: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 7 0 0 1 16 0v2" /></>,
     email: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 6 9 7 9-7" /></>,
     business: <><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 7h1m4 0h1M9 11h1m4 0h1M10 21v-6h4v6" /></>,
+    handset: <path d="M7.5 3H4.8A1.8 1.8 0 0 0 3 5c.9 8.5 7.5 15.1 16 16a1.8 1.8 0 0 0 2-1.8v-2.7a2 2 0 0 0-1.6-2l-3.1-.7a2 2 0 0 0-1.8.5L13 15.8A15 15 0 0 1 8.2 11l1.5-1.5a2 2 0 0 0 .5-1.8l-.7-3.1A2 2 0 0 0 7.5 3Z" />,
     phone: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M10 5h4m-3 14h2" /></>,
     location: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2" /></>,
     globe: <><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></>,

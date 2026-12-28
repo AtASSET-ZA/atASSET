@@ -3,28 +3,45 @@
   width: var(--website-page-width, min(92%, 76rem));
   box-sizing: border-box;
   margin: var(--layout-section-gap, 1.5rem) auto;
-  padding: clamp(1.2rem, 3%, 2.25rem);
+  padding: 1.85rem 1.55rem;
   background: #fff;
   color: #163c30;
   border: 1px solid rgba(80, 120, 102, .18);
   border-radius: 1.75rem;
   box-shadow: 0 1rem 3rem rgba(18, 54, 43, .09);
 }
-.heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem; }
+.heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin:0 .65rem 1.55rem; }
 .heading h1 { margin:0; line-height:1.08; letter-spacing:-.035em; }
 .heading h1 { font-size:2.65rem; }
 .intro h1 {
-  font-size: clamp(2.3rem, calc(var(--website-design-vw, 1vw) * 3.7), 3.35rem);
+  font-size:clamp(2.3rem, 4.9cqi, 3.5rem);
+  font-weight:800;
   line-height: 1;
   letter-spacing: -.052em;
 }
 .intro p { margin:.5rem 0 0; color:#456154; font-size:1rem; font-weight:600; line-height:1.48; }
-.heading > .setting { align-self:flex-start; }
+.heading > .setting {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  align-self:flex-start;
+  gap:1rem;
+  padding:.8rem 1.7rem;
+  margin-top:.3rem;
+  border:1px solid var(--app-accent, #186340);
+  border-radius:1.1rem;
+  background:var(--app-surface, white);
+  box-shadow:0 .2rem .45rem #07392114;
+  font-size:1.2rem;
+  font-weight:800;
+}
+.heading > .setting svg { width:1.6rem; height:1.6rem; }
+.heading > .setting:hover { background:var(--app-success-soft,#ebf7ef); text-decoration:none; }
 .setting, .done { min-height:2.75rem; padding:.55rem .85rem; border:1px solid transparent; border-radius:.7rem; font:inherit; font-weight:700; cursor:pointer; }
 .setting { background:transparent; color:inherit; }
 .setting:hover { text-decoration:underline; text-underline-offset:.2em; }
 .done { background:#194735; color:white; }
-.grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
 .card {
   --contour-size: 13rem 8rem;
   position: relative;
@@ -45,6 +62,56 @@
 .card:has(.preview[data-visible='true']) .help button { background:rgb(12 49 38 / 85%); }
 .card .help button:hover, .card .help button:focus-visible { background:#365e4d; border-color:#96b2a5; }
 .shell :is(a,button,input):focus-visible { outline:3px solid #e1ae50; outline-offset:2px; }
+/* Workspace tiles share their base component with other entry pages. */
+.grid .card {
+  --contour-size: 14rem 8rem;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.grid .card [data-contour-surface] {
+  background: radial-gradient(ellipse at 90% 0%, #11714d, transparent 77%),
+    linear-gradient(120deg, #064d38, #003a2b 80%);
+}
+.grid .card [data-contour-surface]::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:radial-gradient(ellipse at 78% 0%, #1fa95b, #0b7746 58%, transparent 96%);
+  opacity:0;
+  transition:opacity 180ms ease;
+}
+.grid .card [data-contour-surface]::before { z-index:1; }
+.grid .cardLink {
+  min-height:0;
+  padding:1rem 1.35rem;
+  gap:.45rem;
+}
+.grid .cardLink > svg {
+  width:clamp(2.85rem, 4.9cqi, 3.65rem);
+  aspect-ratio:1;
+  margin-bottom:auto;
+  filter:drop-shadow(0 .12rem .15rem #001f1a38);
+}
+.grid .cardLink strong {
+  font-size:clamp(1.1rem, 2.1cqi, 1.55rem);
+  font-weight:800;
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
+}
+.grid .plan { left:auto; right:3.75rem; }
+.grid .help { top:.3rem; right:.45rem; }
+.grid .help button:not(:hover,:focus-visible) { background:transparent; border-color:transparent; }
+.grid .help button svg { flex-basis:1.85rem; width:1.85rem; height:1.85rem; }
+.grid .preview[data-visible='true'] { opacity:.2; }
+.grid .card:is([data-hovered], :has(.cardLink:focus-visible)) {
+  transform:translateY(-.15rem);
+  box-shadow:0 .45rem .95rem #002e2538;
+}
+.grid .card:is([data-hovered], :has(.cardLink:focus-visible)) [data-contour-surface]::after { opacity:1; }
+@media (prefers-reduced-motion:reduce) {
+  .grid .card, .grid .card [data-contour-surface]::after { transition:none; }
+  .grid .card:is([data-hovered],:focus-within) { transform:none; }
+}
 .fields { min-width:0; border:0; margin:1rem 0; padding:0; }
 .customiseDialog:modal {
   width:min(58rem,calc(100% - 2rem));

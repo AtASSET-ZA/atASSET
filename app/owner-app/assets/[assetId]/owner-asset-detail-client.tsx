@@ -1595,10 +1595,6 @@ export default function OwnerAssetDetailClient({ assetId, view = 'summary', sect
         </div> : null}
 
         {disposalWizardStep === 3 ? <div className={styles.disposalStep}>
-          {disposalImpactRequired(disposalDraft.reason) ? <section className={styles.saleQuestion} aria-labelledby="aim4price-outcome-impact-title">
-            <div className={styles.saleQuestionHeader}><strong id="aim4price-outcome-impact-title">Did atASSET help with this outcome in any way?</strong><span>Optional. Pricing, reports, history, Marketplace or another feature may have helped you decide, negotiate or complete the outcome.</span></div>
-            <div className={styles.choiceRow} role="group" aria-label="Did atASSET help with this outcome in any way?">{([{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }, { value: 'unsure', label: 'Not sure' }] as const).map((choice) => <button key={choice.value} type="button" className={disposalDraft.aim4priceOutcomeInfluence === choice.value ? styles.choiceActive : ''} aria-pressed={disposalDraft.aim4priceOutcomeInfluence === choice.value} onClick={() => setDisposalDraft((current) => ({ ...current, aim4priceOutcomeInfluence: current.aim4priceOutcomeInfluence === choice.value ? '' : choice.value }))} disabled={Boolean(actionBusy)}>{choice.label}</button>)}</div>
-          </section> : null}
           {disposalDraft.reason === 'mistake_duplicate' ? <>
             <p className={styles.disposalInformationDanger}>This permanently deletes the asset. You cannot restore it from Disposed Assets.</p>
             <label className={styles.field}>Type DELETE to confirm

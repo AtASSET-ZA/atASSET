@@ -42348,3 +42348,8 @@ button.documentOpenLink {
   max-height: none !important;
   overflow: visible !important;
 }
+
+/* Keep transfer and recovery controls in predictable positions when actions are omitted. */
+.page[data-disposed-register] [data-fit-desktop-menu] [data-manage-action="send"] { grid-area: 4 / 1; }
+.page[data-disposed-register] [data-fit-desktop-menu] [data-manage-action="restore"] { grid-area: 4 / 2; }
+.page[data-disposed-register] [data-fit-desktop-menu] [data-manage-action="delete"] { grid-area: 4 / 3; }

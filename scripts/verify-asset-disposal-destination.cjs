@@ -38,8 +38,6 @@ function add(file){
   return 'require('+JSON.stringify(resolved)+')';
  });
 }
-
-
 add('app/asset-register/page.module.css');
 add('app/asset-register/DisposedActions');
 add('app/account/page.module.css');
@@ -61,10 +59,6 @@ const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/packag
 const reactDOM=fs.readFileSync(path.join(path.dirname(require.resolve('react-dom/package.json')),'umd/react-dom.production.min.js'),'utf8');
 const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  'function require(name){if(name==="react")return React;if(name==="next/dynamic")return ()=>()=>null;if(name==="react-dom")return ReactDOM;if(name==="next/link")return ({prefetch,...props})=>React.createElement("a",props);if(name==="next/navigation")return {useRouter:()=>({prefetch:()=>{},refresh:()=>{},push:()=>{}}),usePathname:()=>"/admin"};if(name==="react/jsx-runtime")return {jsx:(type,props,key)=>React.createElement(type,{...props,key}),jsxs:(type,props,key)=>React.createElement(type,{...props,key}),Fragment:React.Fragment};if(cache[name])return cache[name].exports;const module={exports:{}};cache[name]=module;if(!sources[name])throw Error("Missing module "+name);new Function("require","module","exports",sources[name])(require,module,module.exports);return module.exports;}';
-
-
-
-
 const client=fs.readFileSync(path.join(root,'app/asset-register/asset-register-client.tsx'),'utf8');
 const modalStart=client.indexOf('aria-labelledby="disposal-title"');
 assert(modalStart>=0,'Asset disposal modal must exist');
@@ -110,8 +104,6 @@ function Fixture({reason,editing,transfersBlocked}){
  const [deleteConfirmation,setDeleteConfirmation]=React.useState('');
  const replacingDisposalFile=React.useRef(null);
  const setDisposalUploadFiles=files=>{window.uploadFiles=files?.map(file=>file.name) ?? null;};
-
-
  const vaultDocumentsLoadingByAssetId={},vaultDocumentsErrorByAssetId={};
  const vaultDocumentsByAssetId={fixture:[
    {id:'receipt',fileName:'scrap-receipt.pdf',documentType:'accounting-record',disposalReason:'scrapped'},
@@ -121,7 +113,6 @@ function Fixture({reason,editing,transfersBlocked}){
  const assetVaultDocumentDownloadUrl=()=>'/api/documents/receipt/download';
  const [showIntro,setShowIntro]=React.useState(!reason || editing);
  const [disposalWizardStep,setDisposalWizardStep]=React.useState(reason && !editing ? (reason==='mistake_duplicate' ? 2 : 4) : 1);
- const [disposalInformationView,setDisposalInformationView]=React.useState('summary');
  const [disposalDraft,setDisposalDraft]=React.useState(()=>reason ? {...createDisposalDraft(),reason,disposalAmountExVat:'5000',aim4priceOutcomeInfluence:'yes'} : createDisposalDraft());
  const disposalSteps=disposalDraft.reason==='mistake_duplicate' ? DISPOSAL_WIZARD_STEPS.filter(s=>s.id==='outcome'||s.id==='information') : DISPOSAL_WIZARD_STEPS;
  const disposalStepId=disposalSteps[disposalWizardStep-1].id;
@@ -135,7 +126,6 @@ function Fixture({reason,editing,transfersBlocked}){
  const setNotice=()=>{},setDisposalCandidateAsset=()=>setShowIntro(true);
  ${client.slice(client.indexOf('  function stageDisposalDocuments('),client.indexOf('  function openDisposalReview('))}
  window.stageFile=name=>ReactDOM.flushSync(()=>stageDisposalDocuments([{requestId:name,file:new File(['draft preview'],name,{type:'text/plain'}),documentType:'accounting-record'}]));
-
  function handleConfirmDisposal(event){event.preventDefault();window.saved={...disposalDraft};}
  ${next}
  const deleteCandidateAsset={...disposalCandidateAsset,summary:'2022 · Good · R 50 000',saved:savedDisposal},handleConfirmDeleteAsset=()=>setShowIntro(false),closeDeleteConfirmDialog=()=>{};
@@ -227,24 +217,16 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
    await checkProgress(2);
    await click('Next');
    await click('Next');await checkProgress(4);
-   const answers='[aria-label^="Did atASSET help"] button';
-   assert.equal(await page.$$eval(answers+'[aria-pressed="true"]',bs=>bs.length),0);
-   await click('Next');await checkProgress(4);await click('Back');
-   await click('No');
-   await checkChoiceColors(answers);
-   await click('Next');
-   await checkProgress(4);
+   assert.equal(await page.$('[aria-label^="Did atASSET help"]'),null);
    assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'false');
    assert.equal(await page.$eval('#disposal-title',el=>el.textContent),'Confirm trade-in');
-
  }
  await page.evaluate(()=>{document.documentElement.dataset.appTheme='light';});
  for(const width of [1440,390]){
  await page.setViewport({width,height:900});
  for(const reason of ['sold','traded_in','scrapped','written_off','other','donated','stolen','transferred']){
- const impact = ['sold','traded_in','scrapped'].includes(reason);
- await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-disposal-information-title');
- assert.equal(Boolean(await page.$('[aria-label^="Did atASSET help"]')),impact);
+ await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
+ assert.equal(Boolean(await page.$('[aria-label^="Did atASSET help"]')),false);
  await click('Back');await click('Back');await page.waitForSelector('#asset-disposal-amount');
  assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 000');
  await setVat(page,'Amount VAT basis',true);assert.equal(await page.$eval('#asset-disposal-amount',el=>el.value),'5 750');
@@ -271,12 +253,16 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  }
  }
  for(const reason of ['sold','traded_in']){
- await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-disposal-information-title');
- assert.equal(await page.$('#asset-register-transfer-title'),null);await click('Next');await page.waitForSelector('#asset-register-transfer-title');
+ await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-register-transfer-title');
  assert.equal(await page.$('#asset-disposal-information-title'),null);await checkProgress(4);assert.equal(await page.evaluate(()=>window.saved),null);
  const save=reason==='sold'?'Save sale':'Save trade-in';
  assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'false');
  assert(await page.$('img'));
+ await click('What gets transferred?');
+ await page.waitForSelector('[aria-label="Back to confirmation"]');
+ assert(await page.evaluate(()=>document.body.innerText.includes('Warranty documents')));
+ await page.click('[aria-label="Back to confirmation"]');
+ assert.equal(await page.evaluate(()=>window.saved),null);
  await page.screenshot({path:'/tmp/disposal-destination-'+reason+'-'+width+'.png'});
  await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
  await page.click('[role="switch"]');
@@ -284,10 +270,9 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.$eval('[role="switch"]',b=>b.getAttribute('aria-checked')),'true');
  await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'claim_code');
  await page.evaluate(reason=>window.renderFixture(reason,false,true),reason);
- await click('Next');await page.waitForSelector('#asset-register-transfer-title');
+ await page.waitForSelector('#asset-register-transfer-title');
  assert.equal(await page.$('[role="switch"]'),null,'Support cannot generate a transfer code');
  await click(save);assert.equal(await page.evaluate(()=>window.saved.transferAction),'archive');
-
  }
  await page.evaluate(()=>window.renderFixture('sold'));
  await click('Back'); await click('Back'); await click('Back');
@@ -345,12 +330,12 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  await page.click('[aria-label="Remove remove.txt"]');
  assert.equal(await page.$('[aria-label="Preview remove.txt"]'),null);
  assert.equal(await page.evaluate(()=>window.saved),null);
- await click('Next');await click('No');
+ await click('Next');
  assert(!await page.evaluate(()=>document.body.textContent.includes('Supporting invoice')));
  assert(await page.evaluate(()=>document.body.textContent.includes('This record is in Disposed Assets.')));
  await click('Save changes');
  assert.equal(await page.evaluate(()=>window.saved.reason),'scrapped');
- assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'no');
+ assert.equal(await page.evaluate(()=>window.saved.aim4priceOutcomeInfluence),'yes');
  assert.equal(await page.evaluate(()=>window.saved.documents.length),1);
  await page.evaluate(()=>window.renderFixture('sold'));
  await click('Back');
@@ -364,10 +349,10 @@ const fixture=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.React,m
  assert.equal(await page.evaluate(()=>window.disposalDraft.documents.length),0);
  assert.equal(await page.evaluate(()=>window.saved),null);
  for(const reason of ['scrapped','written_off','mistake_duplicate','other']){
- await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector('#asset-disposal-information-title');
- assert.equal(await page.$('#asset-register-transfer-title'),null);if(reason!=='mistake_duplicate')await click('Next');else await page.type('label input','DELETE');await click(reason==='mistake_duplicate'?'Delete asset':'Save disposal');assert.equal(await page.evaluate(()=>window.saved.reason),reason);
+ await page.evaluate(reason=>window.renderFixture(reason),reason);await page.waitForSelector(reason==='mistake_duplicate'?'#asset-disposal-information-title':'#asset-register-transfer-title');
+ if(reason==='mistake_duplicate')await page.type('label input','DELETE');await click(reason==='mistake_duplicate'?'Delete asset':'Save disposal');assert.equal(await page.evaluate(()=>window.saved.reason),reason);
  }
  }
- assert.deepEqual(errors,[]);console.log('PASS VAT conversion, repeated toggles, blank amounts and back navigation; separate Information screens, dedicated optional Documents stage, preserved choices, save gating, non-transfer outcomes and desktop/mobile footer spacing');
+ assert.deepEqual(errors,[]);console.log('PASS VAT conversion, repeated toggles, blank amounts and back navigation; single confirmation and privacy explanation, dedicated optional Documents stage, preserved choices, save gating, non-transfer outcomes and desktop/mobile footer spacing');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

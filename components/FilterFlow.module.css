@@ -344,3 +344,12 @@
   :global(:where(html:not(:has([data-website-canvas])))) .splitHeading h2 { min-width: 0; overflow-wrap: anywhere; }
   :global(:where(html:not(:has([data-website-canvas])))) .splitHeading > small { width: 5.5rem; font-size: .8rem; }
 }
+
+.splitHeading .steps {
+  display: grid;
+  justify-items: center;
+  gap: .4rem;
+  margin-top: 0;
+  align-self: center;
+  white-space: nowrap;
+}

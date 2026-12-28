@@ -512,6 +512,36 @@ function CostCategoryFilter({ value, choose }: { value: string; choose: (value: 
   </div>;
 }
 
+function SupplierFilter({ options, value, choose }: {
+  options: readonly { value: string; label: string }[];
+  value: string;
+  choose: (supplier: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visible = options.filter(option => !option.value || option.label.toLowerCase().includes(query));
+
+  return <div className={styles.supplierFilter}>
+    <h3>Which supplier?</h3>
+    <div className={categoryStyles.search}>
+      <SearchIcon aria-hidden="true" />
+      <input type="search" aria-label="Search suppliers" placeholder="Search suppliers"
+        value={search} onChange={event => setSearch(event.target.value)} />
+      {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
+    </div>
+    <WholeRowGrid className={styles.supplierGrid} data-fit-grid="true">
+      {visible.map(option => (
+        <button key={option.value} type="button" aria-pressed={value === option.value}
+          onClick={() => choose(option.value)}>
+          {option.label}
+          {value === option.value && <span aria-hidden="true">✓</span>}
+        </button>
+      ))}
+    </WholeRowGrid>
+    {query && visible.length === 1 && <p role="status">No matching suppliers</p>}
+  </div>;
+}
+
 function CostEntryIcon({ kind }: { kind: 'supplier' | 'invoice' | 'maintenance' | 'parts' | 'repairs' | 'notes' }) {
   const paths = {
     supplier: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2Z" /></>,
@@ -4850,7 +4880,9 @@ export default function MyInvoicesClient({
       ) : null}
 
       {filterOpen ? (
-        <FilterFlow title="Filter cost records" onClose={closeFilterPanel} onClear={clearFilters} onApply={applyFilters}>
+        <FilterFlow title="Filter cost records"
+          headerProgress={(index, count) => <RecordingProgress index={index} count={count} />}
+          onClose={closeFilterPanel} onClear={clearFilters} onApply={applyFilters}>
           {dealerMode ? (
             <FilterQuestion
               label="Which company or owner?" presentation="list"
@@ -4881,8 +4913,8 @@ export default function MyInvoicesClient({
             renderChoices={choose => <CostCategoryFilter value={draftFilters.category} choose={choose} />}
             value={draftFilters.category} options={[{value:'all',label:'All categories'}, ...costCategories]}
             onChange={category=>setDraftFilters(current=>({...current,category}))} />
-          <FilterQuestion label="Which supplier?" presentation="list" searchable
-            searchPlaceholder="Search suppliers" noMatchesLabel="No matching suppliers"
+          <FilterQuestion label="Which supplier?" presentation="cards" dialogClassName={styles.supplierDialog}
+            renderChoices={choose => <SupplierFilter options={supplierOptions} value={draftFilters.supplier} choose={choose} />}
             value={draftFilters.supplier} options={supplierOptions}
             onChange={supplier=>setDraftFilters(current=>({...current,supplier}))} />
           <FilterQuestion

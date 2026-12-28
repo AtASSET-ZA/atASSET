@@ -1260,17 +1260,20 @@ export default function MyInvoicesClient({
   const [activeFilters, setActiveFilters] = useState<InvoiceFilterState>(initialReturnTo?.startsWith('/disposed-assets') && initialAssetId ? {...DEFAULT_FILTERS,assetId:initialAssetId} : DEFAULT_FILTERS);
   const [draftFilters, setDraftFilters] = useState<InvoiceFilterState>(DEFAULT_FILTERS);
 
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [ledgerFilterOpen, setLedgerFilterOpen] = useState(false);
   const [invoicePageSize, setInvoicePageSize] = useState<ListPageSize>(6);
   const [currentInvoicePage, setCurrentInvoicePage] = useState(1);
   const [openFilterDropdown, setOpenFilterDropdown] = useState<FilterDropdownKey | null>(null);
   const [categorySearch, setCategorySearch] = useState('');
   const [filterAssetSearch, setFilterAssetSearch] = useState('');
   const [filterOwnerSearch, setFilterOwnerSearch] = useState('');
-  const [downloadCategories, setDownloadCategories] = useState<string[]>(['all']);
-  const [downloadFuelSlips, setDownloadFuelSlips] = useState(true);
+  const [downloadStage, setDownloadStage] = useState<'filters' | 'format' | 'return' | null>(null);
+  const [downloadRows, setDownloadRows] = useState<InvoiceRecord[] | null>(null);
+  const [downloadError, setDownloadError] = useState('');
+  const [includeLedgerContext, setIncludeLedgerContext] = useState(true);
   const [downloadEntry, setDownloadEntry] = useState<InvoiceRecord | null>(null);
-  const [downloadOpen, setDownloadOpen] = useState(false);
+  const downloadOpen = downloadStage !== null;
+  const filterOpen = ledgerFilterOpen || (downloadOpen && downloadStage !== 'format');
 
   const [dealerDefaults, setDealerDefaults] = useState<DealerDefaults>(initialDealerDefaults);
   const [draft, setDraft] = useState<InvoiceDraft>(buildEmptyDraft('manual', initialDealerDefaults.supplierName));
@@ -1744,18 +1747,34 @@ export default function MyInvoicesClient({
     [costBudgets, focusedBudgetId],
   );
 
-  const visibleInvoices = useMemo(() => {
+  const selectLedgerRows = useMemo(() => {
     const query = invoiceSearch.trim().toLowerCase();
 
-    return invoices.filter((invoice) => {
+    return (rows: InvoiceRecord[], filters: InvoiceFilterState, includeContext = true) => rows.filter((invoice) => {
+      if (!matchesLedgerFilters(invoice, filters)) return false;
+      if (!includeContext) return true;
       if (focusedBudget?.registerId && focusedBudget.registerId !== invoice.registerId) return false;
       if (focusedBudget?.categories?.length && !focusedBudget.categories.includes(invoice.source === 'fuel_slip' ? 'fuel' : invoice.costCategory ?? 'other')) return false;
       if (focusedBudget && !focusedBudget.includeFuelSlipCosts && invoice.source === 'fuel_slip') return false;
-      if (!matchesLedgerFilters(invoice, activeFilters)) return false;
       if (query && !invoiceSearchText(invoice).includes(query)) return false;
       return true;
     });
-  }, [activeFilters, focusedBudget, invoiceSearch, invoices]);
+  }, [focusedBudget, invoiceSearch]);
+  const visibleInvoices = useMemo(() => selectLedgerRows(invoices, activeFilters), [selectLedgerRows, invoices, activeFilters]);
+
+  // Resolve the draft across all pages before the format click so PDF can open synchronously.
+  useEffect(() => {
+    if (downloadStage !== 'format') return;
+    let cancelled = false;
+    setDownloadRows(null);
+    setDownloadError('');
+    fetchInvoiceData(draftFilters).then(data => {
+      if (!cancelled) setDownloadRows(selectLedgerRows(data.invoices ?? [], draftFilters, includeLedgerContext));
+    }).catch(() => {
+      if (!cancelled) setDownloadError('Could not load costs. Go back and try again.');
+    });
+    return () => { cancelled = true; };
+  }, [downloadStage, draftFilters, selectLedgerRows, includeLedgerContext]);
 
   const matchingTotal = useMemo(() => ledgerTotal(visibleInvoices), [visibleInvoices]);
   const invoiceLimit = invoicePageSize === 'all' ? Math.max(1, visibleInvoices.length) : invoicePageSize;
@@ -3219,7 +3238,7 @@ export default function MyInvoicesClient({
     setOpenFilterDropdown(null);
     setFilterAssetSearch('');
     setFilterOwnerSearch('');
-    setFilterOpen(true);
+    setLedgerFilterOpen(true);
   }
 
   function closeFilterPanel() {
@@ -3227,12 +3246,16 @@ export default function MyInvoicesClient({
     setOpenFilterDropdown(null);
     setFilterAssetSearch('');
     setFilterOwnerSearch('');
-    setFilterOpen(false);
+    setLedgerFilterOpen(false);
   }
 
   function applyFilters() {
     if (draftFilters.range && (!draftFilters.from || !draftFilters.to || draftFilters.from > draftFilters.to)) {
       setRangeError(!draftFilters.from || !draftFilters.to ? 'Enter both dates.' : 'The end date must be on or after the start date.');
+      return;
+    }
+    if (downloadOpen) {
+      setDownloadStage('format');
       return;
     }
     setActiveFilters(draftFilters);
@@ -3241,7 +3264,7 @@ export default function MyInvoicesClient({
     setOpenFilterDropdown(null);
     setFilterAssetSearch('');
     setFilterOwnerSearch('');
-    setFilterOpen(false);
+    setLedgerFilterOpen(false);
   }
 
   function clearFilters() {
@@ -3253,7 +3276,7 @@ export default function MyInvoicesClient({
     setOpenFilterDropdown(null);
     setFilterAssetSearch('');
     setFilterOwnerSearch('');
-    setFilterOpen(false);
+    setLedgerFilterOpen(false);
   }
 
   function handleFilterDropdownOpenChange(key: FilterDropdownKey | null) {
@@ -3271,15 +3294,18 @@ export default function MyInvoicesClient({
     if (!desktop.allow('exportCosts')) return;
 
     setOpenFilterDropdown(null);
-    setDownloadCategories(['all']);
-    setDownloadFuelSlips(true);
-    setDownloadOpen(true);
+    setRangeError('');
+    setDraftFilters(activeFilters);
+    setIncludeLedgerContext(true);
+    setDownloadStage('filters');
   }
 
   function closeDownloadModal() {
     setOpenFilterDropdown(null);
 
-    setDownloadOpen(false);
+    setDownloadRows(null);
+    setDownloadError('');
+    setDownloadStage(null);
   }
 
   async function uploadInvoiceFile(assetId: string, source: InvoiceSource, file: File): Promise<InvoiceDocument> {
@@ -4916,9 +4942,16 @@ export default function MyInvoicesClient({
       ) : null}
 
       {filterOpen ? (
-        <FilterFlow title="Filter cost records"
+        <FilterFlow title={downloadOpen ? 'Download Cost Ledger' : 'Filter cost records'}
+          initialStep={downloadOpen && downloadStage === 'return' ? 5 : 0}
+          applyLabel={downloadOpen ? 'Next' : 'Apply filters'} resetOnClear={downloadOpen}
           headerProgress={(index, count) => <RecordingProgress index={index} count={count} />}
-          onClose={closeFilterPanel} onClear={clearFilters} onApply={applyFilters}>
+          onClose={downloadOpen ? closeDownloadModal : closeFilterPanel}
+          onClear={downloadOpen ? () => {
+            setRangeError('');
+            setDraftFilters(DEFAULT_FILTERS);
+            setIncludeLedgerContext(false);
+          } : clearFilters} onApply={applyFilters}>
           {dealerMode ? (
             <FilterQuestion
               label="Which company or owner?" presentation="list"
@@ -4935,7 +4968,7 @@ export default function MyInvoicesClient({
             />
           ) : null}
           <FilterQuestion
-            assetPicker={{title: "Choose asset for cost filters", assets: assets}}
+            assetPicker={{title: downloadOpen ? "Choose asset for download" : "Choose asset for cost filters", assets: assets}}
             label="Which asset?"
             value={draftFilters.assetId}
             options={assetFilterOptions}
@@ -4998,29 +5031,24 @@ export default function MyInvoicesClient({
           if (format === 'xlsx') await downloadCanonicalReportFile(url);
           else if (!openCanonicalReportUrl(url)) throw new Error('Allow pop-ups to open your report.');
         }} />}
-      {!dealerMode && downloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Download Cost Ledger" scopeKind="costLedger" allLabel="All assets" assets={assets}
-        currentResults={filteredLedger ? {
-          empty: visibleInvoices.length === 0,
-          description: `${visibleInvoices.length} ${visibleInvoices.length === 1 ? 'cost' : 'costs'} across all pages · ${formatReviewMoney(matchingTotal)} incl. VAT`,
-          download: async format => {
-            const body = new FormData();
-            body.set('results', JSON.stringify(visibleInvoices.map(({id,updatedAtIso}) => [id,updatedAtIso])));
-            const url = accountScopedUrl(buildReportUrl({...DEFAULT_FILTERS,assetId:activeFilters.assetId},
-              format === 'pdf' ? 'html' : 'xlsx', true, ['all']));
-            if (format === 'xlsx') await downloadCanonicalReportFile(url, document, body);
-            else if (!openCanonicalReportUrl(url, undefined, body)) throw new Error('Allow pop-ups to open your report.');
-          },
-        } : undefined}
-        costStep={{
-          className: categoryStyles.dialog,
-          canContinue: downloadCategories.length > 0 || downloadFuelSlips,
-          content: <OwnershipReportCategories categoryColours selected={downloadCategories} onChange={setDownloadCategories}
-            fuelSlips={{included: downloadFuelSlips, onChange: setDownloadFuelSlips}} />,
-        }}
-        onClose={closeDownloadModal} onDownload={async selection => {
-          const url = accountScopedUrl(buildReportUrl({...DEFAULT_FILTERS,assetId:selection.assetId,year:selection.year,month:selection.month}, selection.format === 'pdf' ? 'html' : 'xlsx', downloadFuelSlips, downloadCategories));
-          if(selection.format === 'xlsx') await downloadCanonicalReportFile(url);
-          else if(!openCanonicalReportUrl(url)) throw new Error('Allow pop-ups to open your report.');
+      {!dealerMode && downloadOpen && downloadStage === 'format' ? <ReportDownloadFlow
+        pdfOnly={Boolean(desktop.workspace)} title="Download Cost Ledger" assets={[]}
+        lockedAssetId={draftFilters.assetId} skipTimeline
+        allLabel={downloadError || (downloadRows === null ? 'Loading costs…' : !downloadRows.length
+          ? 'No matching costs. Go back to change your filters.'
+          : `${downloadRows.length} ${downloadRows.length === 1 ? 'cost' : 'costs'} · ${formatReviewMoney(ledgerTotal(downloadRows))} incl. VAT`)}
+        downloadDisabled={!downloadRows?.length}
+        onFormatBack={() => { setDownloadRows(null); setDownloadError(''); setDownloadStage('return'); }}
+        onClose={closeDownloadModal} onDownload={async ({format}) => {
+          if (!downloadRows?.length) throw new Error('No matching costs.');
+          const url = accountScopedUrl(buildReportUrl(draftFilters, format === 'pdf' ? 'html' : 'xlsx', true, ['all']));
+          // Keep the standard budget report for scopes the report endpoint supports directly.
+          const needsRows = draftFilters.category !== 'all' || draftFilters.source !== 'all' ||
+            draftFilters.supplier || draftFilters.range || (includeLedgerContext && (hasInvoiceSearch || focusedBudget));
+          const body = needsRows ? new FormData() : undefined;
+          body?.set('results', JSON.stringify(downloadRows.map(({id,updatedAtIso}) => [id,updatedAtIso])));
+          if (format === 'xlsx') await downloadCanonicalReportFile(url, document, body);
+          else if (!openCanonicalReportUrl(url, undefined, body)) throw new Error('Allow pop-ups to open your report.');
         }} /> : null}
 
       {assetPickerOpen || editingAssetChoice ? (

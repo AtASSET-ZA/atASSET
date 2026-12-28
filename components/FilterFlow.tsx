@@ -23,11 +23,12 @@ export function FilterProgress({ step, total }: { step: number; total: number })
 }
 
 /** Shared filter dialog: keep choices in the caller so Back never loses an answer. */
-export default function FilterFlow({ headerProgress, stepFeedback, onBack, initialStep = 0, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
+export default function FilterFlow({ headerProgress, stepFeedback, onBack, initialStep = 0, resetOnClear = false, dimOnOpen = false, activeCount, footerStart, title, children, onClose, onExit, nextClassName, onClear, onApply, dialogRef, grouped = false, advanceOnLastChoice = false, applyLabel = 'Apply filters' }: {
   onBack?: () => void;
   headerProgress?: (index: number, count: number) => ReactNode;
   stepFeedback?: boolean;
   initialStep?: number;
+  resetOnClear?: boolean;
   dimOnOpen?: boolean;
   activeCount?: number;
   footerStart?: ReactNode;
@@ -127,7 +128,7 @@ export default function FilterFlow({ headerProgress, stepFeedback, onBack, initi
         </div>
         <footer className={styles.footer} data-asset-choice-footer={assetPicker ? "true" : undefined}>
           {footerStart}
-          <button type="button" className={styles.clear} onClick={() => { onClear(); if (!grouped) onClose(); }}>{onBack ? 'Cancel' : 'Clear filters'}</button>
+          <button type="button" className={styles.clear} onClick={() => { onClear(); if (resetOnClear) moveTo(0); else if (!grouped) onClose(); }}>{onBack ? 'Cancel' : 'Clear filters'}</button>
           {(showDetails || currentStep > 0 || onBack) && <button type="button" className={styles.back} onClick={() => showDetails ? setShowDetails(false) : currentStep ? moveTo(currentStep - 1) : onBack?.()}>Back</button>}
           {(!direct || manual) && <button
             key={finalStep ? 'apply' : 'next'}

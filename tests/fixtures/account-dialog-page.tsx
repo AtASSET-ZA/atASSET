@@ -10,7 +10,7 @@ import DealerCostDecisionModal from '../../components/DealerCostDecisionModal';
 import DealerAssetCorrectionEditor from '../../components/DealerAssetCorrectionEditor';
 import DealerMaintenanceScheduleModal from '../../components/DealerMaintenanceScheduleModal';
 import DealerMaintenanceTrackerClient from '../../components/DealerMaintenanceTrackerClient';
-import { MiddlemanShowroomManager } from '../../components/MiddlemanShowroomClient';
+import { MiddlemanShowroomManager, PublicMiddlemanShowroom } from '../../components/MiddlemanShowroomClient';
 import type { DealerMaintenanceTrackedAsset } from '../../lib/dealer-maintenance-tracker';
 import type { MarketplaceListing } from '../../lib/marketplace';
 import data from '../../tests/fixtures/account-dialog-data.json';
@@ -46,6 +46,9 @@ function FixtureContent() {
   if(view==='owner-schedule') return <MaintenanceClient initialAssetId="tractor" initialOpenAdd initialEntryTiming="upcoming" />;
   if(view==='schedule') return <DealerMaintenanceScheduleModal accessId={asset.accessId} onClose={close} />;
   if(view==='correction') return <DealerAssetCorrectionEditor assetTitle={asset.assetTitle} sourceType="maintenance" sourceId={asset.accessId} serialNumber={asset.serialNumber} replacementPriceExVat={450000} />;
+  if(view==='public-showroom') return <PublicMiddlemanShowroom
+    showroom={{userId:'fixture',slug:'example',bio:'',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'0123456789',email:'seller@example.com',location:'Example town',logoUrl:'/brand/atasset-icon.png'}}
+    listings={[listing,{...listing,id:'fixture-second',sourceAssetId:'fixture-second',title:'Second listing'}]} />;
   if(view==='showroom' || view==='showroom-dealer' || view==='showroom-middleman' || view==='showroom-restricted') return <MiddlemanShowroomManager
     ownerAccount={view==='showroom'}
     advertDesignHref={view==='showroom-dealer' ? '/dealer/ad-studio?mode=template' : view==='showroom-middleman' ? '/middleman/ad-studio?mode=template' : null}

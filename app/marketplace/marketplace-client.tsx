@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import { browseListings, listingOrders, type ListingOrder } from '../../lib/marketplace-browse';
 import type { TypeAliases } from '../../lib/discovery-query';
 import WholeRowGrid from '../../components/WholeRowGrid';
@@ -70,6 +71,7 @@ type MarketplaceClientProps = {
   initialListings?: MarketplaceListing[];
   embeddedMode?: boolean;
   showroomMode?: boolean;
+  showroomHeader?: ReactNode;
   exposeSellerContact?: boolean;
 };
 
@@ -2181,6 +2183,7 @@ export default function MarketplaceClient({
   initialListings,
   embeddedMode = false,
   showroomMode = false,
+  showroomHeader,
   exposeSellerContact = false,
   dealerAppMode = false,
   ownerAppMode = false,
@@ -3418,6 +3421,7 @@ export default function MarketplaceClient({
           ref={resultsAreaRef}
           className={`${styles.resultsArea} ${showroomMode ? styles.showroomResults : ''}`}
         >
+          {showroomHeader}
           {listingUnavailable && <p role="status">This asset is no longer available.</p>}
           {!showroomHasNoInventory && activeFilterChips.length ? (
             <div className={styles.activeFilters}>

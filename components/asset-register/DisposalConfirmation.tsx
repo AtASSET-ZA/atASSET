@@ -1,3 +1,10 @@
+'use client';
+
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { TransferExplanation } from '../ManageTransfer';
+import LeadActionDialog from '../leads/LeadActionDialog';
+import transferStyles from '../ManageTransfer.module.css';
 import { disposalDayLabel } from '../../lib/disposal-rules';
 import {disposalAmountLabelWithVat} from '../../lib/disposal-summary';
 import styles from './AssetDisposal.module.css';
@@ -17,6 +24,8 @@ type Props = {
 };
 
 export default function DisposalConfirmation({ title, method, day, amount, included, documents, photo, recipient, sharing, onShare, disabled }: Props) {
+  const [showInfo, setShowInfo] = useState(false);
+  const back = () => setShowInfo(false);
   return <section className={styles.destination} aria-label="Confirm disposal">
     <div className={styles.recordCard}>
       {photo && <img src={photo} className={styles.recordPhoto} alt="" />}
@@ -43,5 +52,13 @@ export default function DisposalConfirmation({ title, method, day, amount, inclu
       </span>
       <span className={styles.shareSwitch} aria-hidden="true" />
     </button>}
+    {recipient && <button className={transferStyles.info} type="button" aria-haspopup="dialog"
+      disabled={disabled} onClick={() => setShowInfo(true)}>What gets transferred?</button>}
+    {recipient && showInfo && createPortal(
+      <LeadActionDialog title="What gets transferred?" assetTitle={title} className={transferStyles.infoDialog}
+        onClose={back} closeLabel="Back to confirmation">
+        <TransferExplanation dealer={recipient === 'dealer'} />
+        <div className={transferStyles.actions}><button type="button" onClick={back}>Back</button></div>
+      </LeadActionDialog>, document.body)}
   </section>;
 }

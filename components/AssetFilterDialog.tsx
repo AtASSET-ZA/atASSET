@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import DateInput from './DateInput';
 import styles from './FilterFlow.module.css';
-import FilterFlow, { FilterQuestion } from './FilterFlow';
+import FilterFlow, { FilterQuestion, FilterProgress } from './FilterFlow';
 
 export type FilterChoice<K extends string> = { value: K; label: string };
 export type FilterGroup<K extends string> = { label: string; section: 'status' | 'details' | 'disposal'; allLabel?: string; options: FilterChoice<K>[] };
@@ -40,7 +40,9 @@ export default function AssetFilterDialog<K extends string>({ groups, countMatch
     });
   }
   const sorting = <FilterQuestion label="Sort by" value={draftSort} options={sortOptions} onChange={(value) => setDraftSort(value as K)} />;
-  return <FilterFlow grouped dimOnOpen activeCount={countMatches ? draft.length : undefined}
+  return <FilterFlow grouped dimOnOpen
+    headerProgress={(index, count) => <FilterProgress step={index + 1} total={count} />}
+    activeCount={countMatches ? draft.length : undefined}
     applyLabel={count === undefined ? 'Show matching assets' : `Show ${count} ${count === 1 ? 'asset' : 'assets'}`} title={groups.some(group => group.section === 'disposal') ? 'Filter disposed assets' : 'Filter assets'} onClose={onClose} onClear={() => {
     setDraft([]);
     setClearVersion(version => version + 1);

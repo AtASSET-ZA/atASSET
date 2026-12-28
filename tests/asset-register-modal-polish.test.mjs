@@ -33,7 +33,7 @@ test('Manage opens the focused map and describes its location tools', () => {
     assetRegisterClient.indexOf('{activeAsset && ownerAssetCommandPanel', assetRegisterClient.indexOf('styles.ownerCommandOverlay')),
   );
 
-  assert.match(manageMenu, /Map, storage &amp; tracking/);
+  assert.match(manageMenu, /disposedMode \? 'View location history\.' : 'Map, storage & tracking'/);
   assert.match(manageMenu, /buildFocusedAssetMapHref\(activeAsset\)/);
   assert.doesNotMatch(manageMenu, /Add a GPS location to place it on the map/);
 });

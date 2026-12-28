@@ -23,7 +23,7 @@ export function scopeLabel(scope: RegisterSelection, count: number) {
 }
 
 type Row = { id: string; title: string; serialNumber?: string | null };
-export default function RegisterScope<T extends Row>({ rows, filtered, onSelect, onClose, search, detail, category, action }: {
+export default function RegisterScope<T extends Row>({ rows, filtered, onSelect, onClose, search, detail, category, action, initialPicker = false }: {
   rows: T[];
   filtered?: T[];
   onSelect: (selection: RegisterSelection) => void;
@@ -32,8 +32,9 @@ export default function RegisterScope<T extends Row>({ rows, filtered, onSelect,
   detail: (row: T) => string;
   category: (row: T) => string;
   action: 'share' | 'download';
+  initialPicker?: boolean;
 }) {
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(initialPicker);
   const [term, setTerm] = useState('');
   if (!picking) return <InsideShareDialog titleId="register-scope-title" title="Choose assets"
     subtitle="" closeLabel="Close asset selection" onClose={onClose}

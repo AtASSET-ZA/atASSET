@@ -108,7 +108,7 @@ export default function DisposalReview({review,onClose,onSaved}:{review:Review;o
       const bytes = await book.xlsx.writeBuffer();
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-      link.download = 'Lifetime cost - '+title+'.xlsx';
+      link.download = 'Total ownership cost - '+title+'.xlsx';
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     } catch {
@@ -123,7 +123,7 @@ export default function DisposalReview({review,onClose,onSaved}:{review:Review;o
       if(!response.ok || !result.ok) throw Error(result.error || 'Could not attach the documents.');
       onSaved();
     }}/>;
-  return <LeadActionDialog title={mode==='cost'?'Lifetime cost':'Disposal documents'} assetTitle={title}
+  return <LeadActionDialog title={mode==='cost'?'Total ownership cost':'Disposal documents'} assetTitle={title}
     assetSubtitle={disposalDate(disposal)} onClose={onClose}>
     <div className={styles.form}>
       {error ? <><p role="alert">{error}</p><button type="button" onClick={()=>retry(n=>n+1)}>Try again</button></>

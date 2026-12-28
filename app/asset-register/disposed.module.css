@@ -155,3 +155,5 @@
 .totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; margin-block:1rem; }
 .totals > div { min-width:0; width:100%; overflow-wrap:anywhere; }
 .totals strong { white-space:normal; font-size:1.65rem; }
+
+.vatLabel.vatLabel { justify-content: flex-end; font-size: .9rem; font-weight: 700; }

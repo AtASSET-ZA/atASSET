@@ -35,7 +35,7 @@ export default async function MyShowroomPage() {
         initialShowroom={showroom}
         initialListings={listings}
         advertDesign={profile.accountType === 'dealer' ? 'saved-brand' : 'aim4price-marketplace'}
-        advertDesignHref={profile.accountType === 'dealer' ? '/ad-studio' : null}
+        advertDesignHref={profile.accountType === 'dealer' ? '/ad-studio?mode=template' : null}
       />
     </main>
   );

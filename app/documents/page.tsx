@@ -13,6 +13,8 @@ export const dynamic = 'force-dynamic';
 
 type DocumentsPageProps = {
   searchParams?: {
+    documentId?: string | string[];
+    view?: string | string[];
     desktopMembershipId?: string;
     assetId?: string | string[];
     returnTo?: string | string[];
@@ -32,5 +34,8 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
   const initialAssetId = readSingleSearchParam(searchParams?.assetId).slice(0, 120);
   const initialReturnTo = normalizeInternalReturnPath(searchParams?.returnTo);
 
-  return <DocumentsClient initialAssetId={initialAssetId} businessVault={role === 'business'} initialReturnTo={initialReturnTo} />;
+  const initialDocumentId = readSingleSearchParam(searchParams?.documentId);
+  const initialView = initialDocumentId && searchParams?.view === 'recycle-bin' ? 'recycle-bin' : 'documents';
+
+  return <DocumentsClient key={initialView + ':' + initialDocumentId} initialDocumentId={initialDocumentId} initialView={initialView} initialAssetId={initialAssetId} businessVault={role === 'business'} initialReturnTo={initialReturnTo} />;
 }

@@ -230,6 +230,7 @@ export type FuelLedgerAsset = {
   canReceiveFuel: boolean;
   isActive: boolean;
   disposed?: boolean;
+  disposalDay?: string;
   usageMetric: 'hours' | 'km' | 'both' | 'percentage' | 'none';
   lifeWorkedPercent: number | null;
   workUseExcluded: boolean;
@@ -2772,9 +2773,15 @@ async function queryFuelAssets(userId: string, disposedAssetId: string, linkedId
     [userId, linkedIds ?? disposedAssetId],
   );
 
+  // Only the historical quick entry needs a cutoff. Use the same event as the save guard.
+  const disposalDay = disposedAssetId && !linkedIds
+    ? (await db.query<{day:string}>(`SELECT effective_date::text AS day FROM public.asset_lifecycle_events
+        WHERE owner_user_id=$1 AND asset_register_item_id::text=$2 AND event_type='disposed'
+        ORDER BY created_at DESC,id DESC LIMIT 1`, [userId,disposedAssetId])).rows[0]?.day
+    : undefined;
   return result.rows.map(row => {
     const asset = mapFuelAssetRow(row);
-    return asset.disposed ? {...asset,title:asset.title+' (disposed)'} : asset;
+    return asset.disposed ? {...asset,disposalDay,title:asset.title+' (disposed)'} : asset;
   });
 }
 

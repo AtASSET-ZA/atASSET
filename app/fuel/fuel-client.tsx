@@ -4941,6 +4941,7 @@ export default function FuelClient({
 
       {modalMode === 'reconcile-balance' && selectedStorage ? (
         <ReconcileFuelBalanceModal
+          fuelTypeLabel={formatFuelType(selectedStorage.fuelType)}
           scanHeaders={scanHeaders}
           pinEndpoint={scan?.pinEndpoint}
           storage={selectedStorage}

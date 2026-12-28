@@ -58,8 +58,7 @@
 .primaryButton:disabled, .secondaryButton:disabled { opacity: .5; transform: none; cursor: not-allowed; }
 .primaryButton:focus-visible, .secondaryButton:focus-visible, .whatsappButton:focus-visible,
 .listingActions button:focus-visible, .dangerZone button:focus-visible, .deleteConfirmButton:focus-visible,
-.showroomLogoButton:focus-visible, .showroomLogoReset:focus-visible,
-.advertDesignButton:focus-visible { outline: 3px solid var(--app-warning-line, rgba(243,182,64,.55)); outline-offset: 2px; }
+.showroomLogoButton:focus-visible, .showroomLogoReset:focus-visible { outline: 3px solid var(--app-warning-line, rgba(243,182,64,.55)); outline-offset: 2px; }
 
 .managerGrid { display: grid; grid-template-columns: minmax(340px, .67fr) minmax(0, 1.13fr); gap: 1rem; margin-top: 1rem; }
 .settingsCard, .stockCard {
@@ -98,12 +97,6 @@
 .showroomLogoButton:disabled, .showroomLogoReset:disabled { cursor: wait; opacity: .55; }
 .showroomLogoInput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 
-.advertDesignField { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .8rem 0; border: 1px solid var(--app-line, #dce8e3); border-radius: 14px; padding: .85rem; background: var(--app-surface, #fff); }
-.advertDesignField > div { display: grid; gap: .3rem; min-width: 0; }
-.advertDesignField strong { color: var(--app-text, #264d42); font-size: .82rem; font-weight: 800; }
-.advertDesignField span { color: var(--app-muted, #5e746c); font-size: .76rem; line-height: 1.5; }
-.advertDesignButton { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-height: 2.65rem; border: 1px solid var(--app-line, #c7d9d2); border-radius: 9px; padding: 0 .9rem; color: var(--app-text, var(--green)); background: var(--app-surface, #fff); font-size: .72rem; font-weight: 800; text-decoration: none; white-space: nowrap; transition: border-color .16s ease, background .16s ease; }
-.advertDesignButton:hover { border-color: var(--app-line, #a9c7bb); background: var(--app-surface-soft, #f1f8f5); }
 
 .settingsCard > label, .publicLinkField { display: grid; gap: .45rem; margin-top: .8rem; }
 .publicLinkField > label,
@@ -116,13 +109,13 @@
   width: min(49rem, calc(100% - 2rem));
   container-type: inline-size;
 }
-.nativeDialog .settingsManager:is([data-editor='link'], [data-editor='visibility']) {
+.nativeDialog .settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) {
   --editor-surface: #fff;
   --typing-field-surface: var(--editor-surface);
   --typing-field-focus: var(--editor-surface);
   background: var(--editor-surface);
 }
-:global(html[data-app-theme='dark']) .nativeDialog .settingsManager:is([data-editor='link'], [data-editor='visibility']) {
+:global(html[data-app-theme='dark']) .nativeDialog .settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) {
   --editor-surface: var(--app-surface, #252b30);
 }
 .linkIdentity {
@@ -182,10 +175,10 @@
 .settingsManager .linkRow .copyLinkButton { background: var(--editor-surface); font-size: .95rem; min-height: 3rem; }
 .publicLinkField p { margin: .25rem 0 0; line-height: 1.45; font-size: .9rem; overflow-wrap: anywhere; }
 .publicLinkField p[data-error='true'] { color: var(--app-danger, #962424); }
-.settingsManager:is([data-editor='link'], [data-editor='visibility']) .editorActions { display: grid; grid-template-columns: 1fr 2fr; }
-.settingsManager:is([data-editor='link'], [data-editor='visibility']) .editorActions button { width: 100%; font-weight: 750; padding-inline: .5rem; }
-.settingsManager:is([data-editor='link'], [data-editor='visibility']) .editorActions button:first-child { background: var(--editor-surface); }
-.settingsManager:is([data-editor='link'], [data-editor='visibility']) .primaryButton:disabled {
+.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .editorActions { display: grid; grid-template-columns: 1fr 2fr; }
+.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .editorActions button { width: 100%; font-weight: 750; padding-inline: .5rem; }
+.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .editorActions button:first-child { background: var(--editor-surface); }
+.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .primaryButton:disabled {
   background: var(--editor-surface);
   color: var(--app-muted, #526960);
   border: 1px solid var(--app-line, #cddbd5);
@@ -337,8 +330,6 @@
   :global(:where(html:not(:has([data-website-canvas])))) .settingsCard, :global(:where(html:not(:has([data-website-canvas])))) .stockCard { border-radius: 18px; padding: 1rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .sectionHeading { align-items: flex-start; }
   :global(:where(html:not(:has([data-website-canvas])))) .sectionHeading p { display: none; }
-  :global(:where(html:not(:has([data-website-canvas])))) .advertDesignField { align-items: stretch; flex-direction: column; }
-  :global(:where(html:not(:has([data-website-canvas])))) .advertDesignButton { width: 100%; }
   :global(:where(html:not(:has([data-website-canvas])))) .dangerZone { align-items: stretch; flex-direction: column; }
   :global(:where(html:not(:has([data-website-canvas])))) .dangerZone button { width: 100%; }
   :global(:where(html:not(:has([data-website-canvas])))) .publicHero { padding: .65rem; }
@@ -407,7 +398,7 @@
 .statusText, .stockCount { border: 1px solid var(--app-line, #d6e5de); border-radius: 999px; padding: .45rem .7rem; background: var(--app-surface-soft, #edf6f2); font-size: .78rem; }
 .managerListings { gap: 1.25rem; }
 .listingActions button { min-height: 2.85rem; font-size: .82rem; background: var(--app-surface-soft, #edf6f2); }
-.showroomLogoCopy span, .advertDesignField span { font-size: .8rem; }
+.showroomLogoCopy span { font-size: .8rem; }
 .publicLinkField > label, .settingsCard > label > span:first-child { font-size: .85rem; }
 .copyLinkButton, .showroomLogoButton { font-size: .78rem; }
 
@@ -415,12 +406,11 @@
 /* Neutral settings surfaces; shared typing colours are overridden locally. */
 .settingsCard { --typing-field-surface: #f5f6f7; --typing-field-focus: #eef0f2; }
 .settingsCard .showroomLogoField,
-.settingsCard .advertDesignField,
 
 .settingsCard .statusText { background: #f7f8f9; }
-.settingsCard :is(.showroomLogoCopy strong, .advertDesignField strong, .publicLinkField > label) { font-size: .9rem; font-weight: 800; }
+.settingsCard :is(.showroomLogoCopy strong, .publicLinkField > label) { font-size: .9rem; font-weight: 800; }
 .settingsCard > label > span:first-child { font-size: .9rem; }
-.settingsCard :is(.showroomLogoCopy span, .advertDesignField span, .dangerZone small) { font-size: .82rem; line-height: 1.5; font-weight: 500; }
+.settingsCard :is(.showroomLogoCopy span, .dangerZone small) { font-size: .82rem; line-height: 1.5; font-weight: 500; }
 .settingsCard :is(input, textarea) { font-size: .9rem; line-height: 1.5; }
 .settingsCard :is(.showroomLogoButton, .copyLinkButton, .dangerZone button) { font-size: .82rem; }
 .settingsCard .showroomLogoField { grid-template-columns: 4.25rem minmax(0,1fr); gap: 1rem; padding: 1rem; }
@@ -428,7 +418,7 @@
 .settingsCard .showroomLogoCopy span { max-width: none; }
 .settingsCard .showroomLogoCopy > small, .settingsCard label > small { font-size: .75rem; }
 :global(html[data-app-theme='dark']) .settingsCard { --typing-field-surface: #252b30; --typing-field-focus: #30383e; }
-:global(html[data-app-theme='dark']) .settingsCard :is(.showroomLogoField, .advertDesignField, .statusText) { background: #252b30; }
+:global(html[data-app-theme='dark']) .settingsCard :is(.showroomLogoField, .statusText) { background: #252b30; }
 
 /* A quieter card hierarchy keeps long advert names and actions easy to scan. */
 .settingsCard, .stockCard { min-width: 0; }
@@ -544,7 +534,6 @@
 .nativeDialog .settingsCard > .sectionHeading { display: none; }
 .nativeDialog .settingsCard > .settingsActions, .nativeDialog .settingsCard > .dangerZone, .nativeDialog .settingsCard > .feedback { grid-column: 1 / -1; }
 .nativeDialog .settingsCard > label, .nativeDialog .settingsCard > .publicLinkField { margin-top: 0; }
-.nativeDialog .settingsCard > .advertDesignField { align-self: start; flex-wrap: wrap; }
 .nativeDialog .settingsActions { justify-content: flex-end; }
 .nativeDialog .settingsActions > button { flex: 0 1 16rem; }
 .dialogContent { padding: 1.5rem; display: grid; gap: 1rem; }
@@ -564,7 +553,6 @@
 .nativeDialog .showroomLogoCopy { gap: .2rem; }
 .nativeDialog .showroomLogoActions { grid-column: 2; }
 .nativeDialog .showroomLogoButton { min-height: 2.5rem; padding: .55rem .85rem; }
-.nativeDialog .settingsCard .advertDesignField { margin: 0; padding: .8rem; gap: .65rem; }
 .nativeDialog .settingsCard .publicLinkField { gap: .45rem; }
 .nativeDialog .settingsCard .introductionField { display: grid; gap: .45rem; margin: 0; min-width: 0; }
 .introductionField > span { font-size: .9rem; font-weight: 800; }
@@ -604,7 +592,6 @@
 .settingsManager .settingsEditor { display: grid; gap: 1.1rem; }
 .settingsManager .settingsEditor .introductionField { margin-top: 0; }
 .settingsManager .settingsEditor textarea { min-height: 6rem; }
-.settingsManager .settingsEditor .advertDesignField { margin: 0; }
 .nativeDialog .settingsManager > .settingsActions { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--app-line, #d6e4de); }
 .nativeDialog .settingsManager .dangerZone { margin-top: 1.25rem; padding-top: 1rem; }
 .settingsManager .dangerZone button { color: var(--app-danger, #a83434); background: var(--app-danger-soft, #fff5f3); }
@@ -613,24 +600,11 @@
 .settingsManager .feedback { margin: 1rem 0 0; }
 
 /* Keep the management hub familiar; size each editor to its task. */
-.settingsToolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
-.settingsToolbar p { margin: 0; color: var(--app-muted, #677b74); font-size: .9rem; line-height: 1.5; }
-.settingsToolbar > span { flex-shrink: 0; }
-.settingsManager .detailsEditor { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; gap: 1.25rem; }
 .nativeDialog .detailsEditor .showroomLogoField { align-self: stretch; align-content: center; }
-.nativeDialog .detailsEditor textarea { height: 8rem; min-height: 8rem; }
 
 .settingsManager .switchControl { flex-shrink: 0; }
 .settingsManager .editorActions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.saveHint, .editorHint { color: var(--app-muted, #677b74); font-size: .85rem; line-height: 1.5; }
-.editorHint { margin: 0; }
-.nativeDialog .settingsManager .advertDesignField { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1.2rem; }
-.settingsManager .advertDesignField > div { flex: 1 1 16rem; }
-.designBadge { padding: .35rem .65rem; border-radius: 999px; background: var(--app-accent-soft, #e5f2eb); color: var(--app-accent, #21694f); font-size: .75rem; font-weight: 700; white-space: nowrap; }
-.settingsManager .advertDesignButton { flex-basis: 100%; text-align: center; }
-.settingsManager .settingsToolbar button:focus-visible { outline: 3px solid var(--app-accent, #43836a); outline-offset: 3px; }
 @media (max-width: 760px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .settingsManager .detailsEditor { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .settingsManager .editorActions { flex-wrap: wrap; }
   :global(:where(html:not(:has([data-website-canvas])))) .settingsManager .editorActions > button { flex-basis: 100%; }
 }
@@ -680,96 +654,74 @@
   .managerListing:hover { transform: none; }
 }
 
-/* Balanced editor panels and a distinct, consistently sized action area. */
-.nativeDialog .settingsManager[data-editor='details'] .detailsEditor {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
+/* The showroom identity and introduction share the editor's white surface. */
+.nativeDialog:has(.detailsEditor) {
+  width: min(54rem, calc(100% - 2rem));
+  container-type: inline-size;
+}
+.settingsManager .settingsEditor.detailsEditor {
+  grid-template-columns: minmax(0,1fr);
   gap: 1.25rem;
 }
-.nativeDialog .settingsManager[data-editor='details'] :is(.showroomLogoField, .introductionField) {
-  padding: 1.25rem;
-  border: 1px solid var(--app-line, #d6e4de);
-  border-radius: 1rem;
-  background: var(--app-surface-soft, #f5f9f7);
-}
-.nativeDialog .settingsManager[data-editor='details'] .showroomLogoField {
-  grid-template-columns: 5rem minmax(0, 1fr);
-  align-content: center;
-  gap: .65rem 1rem;
-}
-.nativeDialog .settingsManager[data-editor='details'] .showroomLogoPreview {
-  width: 5rem;
-  height: 5rem;
-  border-style: solid;
-  background: var(--app-surface, #fff);
-}
-.nativeDialog .settingsManager[data-editor='details'] .introductionField {
-  gap: .65rem;
-  grid-template-rows: auto 1fr auto;
-}
-.nativeDialog .settingsManager[data-editor='details'] textarea {
-  height: 6.5rem;
-  min-height: 6.5rem;
-  background: var(--app-surface, #fff);
-  line-height: 1.5;
-}
-.nativeDialog .settingsManager[data-editor='details'] .showroomLogoButton {
-  min-height: 2.75rem;
-  font-size: .85rem;
-  font-weight: 650;
-}
-.nativeDialog .settingsManager[data-editor='details'] > .editorActions {
-  margin-top: 1.5rem;
-  padding-top: 1.1rem;
-}
-.nativeDialog .settingsManager[data-editor='details'] .editorActions > button {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 11rem;
-  min-height: 2.85rem;
-}
-.nativeDialog .settingsManager[data-editor='template'] .advertDesignField {
+.nativeDialog .detailsEditor .showroomLogoField {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 1rem;
-  padding: 1.5rem;
-  border-radius: 1rem;
-  background: var(--app-surface-soft, #f5f9f7);
-}
-.settingsManager .templateIcon {
-  display: grid;
-  place-items: center;
-  width: 3.25rem;
-  height: 3.25rem;
-  border-radius: .85rem;
-  background: var(--app-accent-soft, #e5f2eb);
-  color: var(--app-accent, #21694f);
-}
-.templateIcon svg { width: 1.5rem; height: 1.5rem; }
-.nativeDialog .settingsManager .designBadge { font-size: .75rem; font-weight: 650; }
-.settingsManager .templateActions {
-  display: flex;
+  grid-template-columns: 6rem minmax(0,1fr) auto;
   align-items: center;
+  gap: 1.25rem;
+  padding: 0 0 1.25rem;
+  background: var(--editor-surface);
+  border: 0;
+  border-bottom: 1px solid var(--app-line, #d6e4de);
+  border-radius: 0;
+}
+.nativeDialog .detailsEditor .showroomLogoPreview {
+  grid-row: auto;
+  width: 6rem;
+  height: 6rem;
+  border: 1px solid var(--app-line, #cddbd5);
+  background: var(--editor-surface);
+}
+.detailsEditor .showroomLogoCopy strong { font-size: 1.3rem; overflow-wrap: anywhere; }
+.detailsEditor .showroomLogoCopy > span { color: inherit; font-size: 1rem; }
+.detailsEditor .showroomLogoCopy > small:not(.showroomLogoFeedback) { font-size: .9rem; color: inherit; }
+.nativeDialog .detailsEditor .showroomLogoActions { grid-column: 3; }
+.nativeDialog .detailsEditor .showroomLogoButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  min-height: 3.15rem;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.detailsEditor .showroomLogoButton svg { width: 1.3rem; height: 1.3rem; }
+.nativeDialog .detailsEditor .introductionField { gap: .75rem; }
+.detailsEditor .introductionField > span:first-child {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding-top: 1.1rem;
-  margin-top: .25rem;
-  border-top: 1px solid var(--app-line, #d6e4de);
+  gap: .5rem;
+  font-size: 1.1rem;
 }
-.settingsManager .templateActions .editorHint { max-width: 30rem; font-size: .8rem; }
-.settingsManager .templateActions .advertDesignButton {
-  flex: 0 0 auto;
-  min-height: 2.85rem;
-  padding: .65rem 1.1rem;
-  border-radius: .78rem;
-  font-size: .85rem;
-  font-weight: 650;
+.detailsEditor .introductionField > span:first-child small {
+  font-size: .95rem;
+  font-weight: 550;
+  white-space: nowrap;
 }
-@media (max-width: 760px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .nativeDialog .settingsManager[data-editor='details'] .detailsEditor { grid-template-columns: minmax(0, 1fr); }
-  :global(:where(html:not(:has([data-website-canvas])))) .nativeDialog .settingsManager[data-editor='template'] .advertDesignField { grid-template-columns: auto minmax(0, 1fr); }
-  :global(:where(html:not(:has([data-website-canvas])))) .settingsManager[data-editor='template'] .designBadge { grid-column: 2; justify-self: start; }
-  :global(:where(html:not(:has([data-website-canvas])))) .settingsManager .templateActions { flex-direction: column; align-items: stretch; gap: 1rem; }
+.nativeDialog .detailsEditor .introductionField textarea {
+  --typing-input-fill: var(--editor-surface);
+  height: 7.5rem;
+  min-height: 6rem;
+  padding: .9rem 1rem;
+  font-size: 1rem;
+  background: var(--editor-surface);
+}
+.managementDialog .listingManagerActions > button:nth-child(3):last-child { grid-column: 1/-1; }
+@container (max-width: 40rem) {
+  .nativeDialog .detailsEditor .showroomLogoField { grid-template-columns: 4rem minmax(0,1fr); gap: .8rem; }
+  .nativeDialog .detailsEditor .showroomLogoPreview { width: 4rem; height: 4rem; }
+  .nativeDialog .detailsEditor .showroomLogoActions { grid-column: 1/-1; }
+  .nativeDialog .detailsEditor .showroomLogoButton { width: 100%; }
 }
 
 /* Showroom actions follow the Maintenance workspace toolbar. */

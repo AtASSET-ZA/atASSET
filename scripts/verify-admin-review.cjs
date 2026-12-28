@@ -351,7 +351,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
    }
    await open('accounts',1440);await page.waitForSelector('[data-site-workspace-zoom-controls]');
    await page.click('[aria-label="Zoom in"]');await page.waitForSelector('dialog[open]');
-   assert.equal(await page.$eval('#website-zoom-title',e=>e.textContent),'Page size');
+   assert.equal(await page.$eval('#website-zoom-title',e=>e.textContent),'Adjust page size');
    await page.$eval('#website-zoom-slider',e=>{const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(e,'125');e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});
    await page.waitForFunction(()=>Number(document.querySelector('[data-website-canvas]').dataset.websiteScale)===1.25);
    await page.$$eval('dialog[open] button',bs=>bs.find(b=>b.textContent==='Fit to screen').click());

@@ -659,12 +659,19 @@ test('private showroom exposes advert design only when the server grants Brand K
   const ownerNav = header.match(/const OWNER_NAV_ITEMS: NavItem\[\] = \[[\s\S]*?\n\];/)?.[0] ?? '';
 
   assert.match(manager, /advertDesignHref\?: string \| null/);
-  assert.match(manager, /\{advertDesignHref \? \([\s\S]*?<Link className=\{styles\.advertDesignButton\} href=\{advertDesignHref\}>Edit advert template<\/Link>[\s\S]*?\) : null\}/);
+  assert.match(manager, /\{!ownerAccount && advertDesignHref \? \(\s*<Link href=\{advertDesignHref\}/);
+  assert.doesNotMatch(manager, /settingsSection === 'template'/);
   assert.doesNotMatch(manager, /dealerAppMode\s*\?[^:]*Edit advert template/);
   assert.match(myShowroomPage, /advertDesign=\{profile\.accountType === 'dealer' \? 'saved-brand' : 'aim4price-marketplace'\}/);
-  assert.match(myShowroomPage, /advertDesignHref=\{profile\.accountType === 'dealer' \? '\/ad-studio' : null\}/);
+  assert.match(myShowroomPage, /advertDesignHref=\{profile\.accountType === 'dealer' \? '\/ad-studio\?mode=template' : null\}/);
   assert.match(dealerShowroomPage, /advertDesign="saved-brand"/);
-  assert.match(dealerShowroomPage, /advertDesignHref=\{!dealerAppSession \|\| dealerRoleCan\(dealerAppSession\.role, 'ad_studio'\) \? '\/dealer\/ad-studio' : null\}/);
+  for (const role of ['dealer', 'middleman']) {
+    const page = await read(`app/${role}/showroom/page.tsx`);
+    const editor = await read(`app/${role}/ad-studio/page.tsx`);
+    assert.ok(page.includes(`advertDesignHref={profile.accountType === 'dealer' && (!dealerAppSession || dealerRoleCan(dealerAppSession.role, 'ad_studio')) ? '/${role}/ad-studio?mode=template' : null}`));
+    assert.ok(editor.includes("dealerRoleCan(dealerAppSession.role, 'ad_studio')"));
+    assert.ok(editor.includes("initialMode={searchParams?.mode === 'template' ? 'style' : 'home'}"));
+  }
   assert.match(desktopAdStudioPage, /profile\.accountType !== 'dealer'/);
   assert.match(brandKitRoute, /profile\.accountType !== 'dealer'/);
   assert.match(brandKitRoute, /canManage: !dealerSession \|\| dealerRoleCan\(dealerSession\.role, 'ad_studio'\)/);

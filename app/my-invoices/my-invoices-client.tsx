@@ -474,6 +474,44 @@ function matchesCostCategory(category: typeof costCategories[number], search: st
   return terms.every(term => text.includes(term));
 }
 
+function CostCategoryGrid({ visibleCategories, selectedCategory, chooseCostCategory }: {
+  visibleCategories: readonly (typeof costCategories)[number][];
+  selectedCategory?: string | null;
+  chooseCostCategory: (category: (typeof costCategories)[number]['value']) => void;
+}) {
+  return visibleCategories.length ? <WholeRowGrid className={categoryStyles.cards}>
+    {visibleCategories.map(category => (
+      <button key={category.value} type="button" className={categoryStyles.card} data-category={category.value} aria-pressed={selectedCategory !== undefined ? category.value === selectedCategory : undefined} onClick={() => chooseCostCategory(category.value)}>
+        <span className={category.value === selectedCategory ? categoryStyles.selectionCheck : categoryStyles.icon} aria-hidden="true">
+          {category.value === selectedCategory ? '✓' : <RecurringFieldIcon kind={category.icon} />}
+        </span>
+        <span className={categoryStyles.copy}>
+          <strong>{'shortLabel' in category ? category.shortLabel : category.label}</strong>
+          <small>{category.subtitle}</small>
+        </span>
+      </button>
+    ))}
+  </WholeRowGrid> : <p className={categoryStyles.empty} role="status">No matching categories. Try another search.</p>;
+}
+
+function CostCategoryFilter({ value, choose }: { value: string; choose: (value: string) => void }) {
+  const [search, setSearch] = useState('');
+  return <div className={categoryStyles.reportCategories}>
+    <div className={categoryStyles.reportToolbar}>
+      <h3>Which cost category?</h3>
+      <div className={categoryStyles.search}>
+        <SearchIcon aria-hidden="true" />
+        <input type="search" aria-label="Search cost categories" placeholder="Search cost categories..."
+          value={search} onChange={event => setSearch(event.target.value)} />
+        {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
+      </div>
+      <button type="button" aria-pressed={value === 'all'} onClick={() => choose('all')}>All categories</button>
+    </div>
+    <CostCategoryGrid visibleCategories={costCategories.filter(category => matchesCostCategory(category, search))}
+      selectedCategory={value} chooseCostCategory={choose} />
+  </div>;
+}
+
 function CostEntryIcon({ kind }: { kind: 'supplier' | 'invoice' | 'maintenance' | 'parts' | 'repairs' | 'notes' }) {
   const paths = {
     supplier: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2Z" /></>,
@@ -4416,19 +4454,7 @@ export default function MyInvoicesClient({
               </div>
               <button type="button" onClick={finishModal} aria-label="Close cost categories" data-modal-close="true">×</button>
             </header>
-            {visibleCategories.length ? <WholeRowGrid className={categoryStyles.cards}>
-              {visibleCategories.map(category => (
-                <button key={category.value} type="button" className={categoryStyles.card} data-category={category.value} aria-pressed={changingCategory ? category.value === selectedCategory : undefined} onClick={() => chooseCostCategory(category.value)}>
-                  <span className={changingCategory && category.value === selectedCategory ? categoryStyles.selectionCheck : categoryStyles.icon} aria-hidden="true">
-                    {changingCategory && category.value === selectedCategory ? '✓' : <RecurringFieldIcon kind={category.icon} />}
-                  </span>
-                  <span className={categoryStyles.copy}>
-                    <strong>{'shortLabel' in category ? category.shortLabel : category.label}</strong>
-                    <small>{category.subtitle}</small>
-                  </span>
-                </button>
-              ))}
-            </WholeRowGrid> : <p className={categoryStyles.empty} role="status">No matching categories. Try another search.</p>}
+            <CostCategoryGrid visibleCategories={visibleCategories} selectedCategory={changingCategory ? selectedCategory : undefined} chooseCostCategory={chooseCostCategory} />
             <footer data-download-footer="true"><button type="button" onClick={changingCategory ? returnToCostForm : closeModal}>{recurringBudget ? 'Cancel' : 'Back'}</button></footer>
           </section>
         </div>
@@ -4851,8 +4877,8 @@ export default function MyInvoicesClient({
             onChange={(value) => setDraftFilters((current) => ({ ...current, assetId: value }))}
             disabled={dealerMode && draftFilters.ownerId === 'all'}
           />
-          <FilterQuestion label="Which cost category?" presentation="list" searchable
-            searchPlaceholder="Search categories" noMatchesLabel="No matching categories"
+          <FilterQuestion label="Which cost category?" presentation="cards" dialogClassName={categoryStyles.categoryDialog}
+            renderChoices={choose => <CostCategoryFilter value={draftFilters.category} choose={choose} />}
             value={draftFilters.category} options={[{value:'all',label:'All categories'}, ...costCategories]}
             onChange={category=>setDraftFilters(current=>({...current,category}))} />
           <FilterQuestion label="Which supplier?" presentation="list" searchable

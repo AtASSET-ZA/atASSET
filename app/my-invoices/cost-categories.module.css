@@ -189,3 +189,18 @@
   }
   .categoryHeader .search { grid-column: 1 / -1; grid-row: 2; }
 }
+
+.reportToolbar .search {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 32rem;
+}
+.reportCategories .reportToolbar .search input { width: 100%; }
+
+@container (max-width: 33rem) {
+  .categoryDialog .reportToolbar .search { flex-basis: 100%; }
+  .categoryDialog .reportCategories .copy :is(strong, small) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

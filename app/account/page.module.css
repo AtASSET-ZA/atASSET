@@ -3083,8 +3083,21 @@
   width: min(var(--website-dialog-reference-width, 100%), 58rem) !important;
 }
 
+.modalBackdrop.scanPinBackdrop {
+  --modal-backdrop-filter: blur(16px) saturate(.85);
+}
+
+/* Keep the single-step PIN editor blurred even on the phone canvas. */
+:global(html[data-phone-ui]) .modalBackdrop.scanPinBackdrop {
+  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+.scanPinModalCard {
+  width: min(var(--website-dialog-reference-width, 100%), 50rem) !important;
+}
+
 .passwordModalCard,
-.scanPinModalCard,
 .deleteAccountModalCard {
   width: min(var(--website-dialog-reference-width, 100%), 41rem) !important;
 }

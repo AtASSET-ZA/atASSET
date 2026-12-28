@@ -1938,7 +1938,7 @@ export default function AccountClient({
                 >
                   <QuickActionIcon name="pin" />
                   <span className={styles.securityActionCopy}>
-                    <strong>Manage general PIN</strong>
+                    <strong>Manage general QR PIN</strong>
                   </span>
                 </button>
               ) : null}
@@ -2392,21 +2392,22 @@ export default function AccountClient({
       ) : null}
 
       {activeAccountModal === "scanPin" ? (
-        <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionModal}>
+        <div className={`${styles.modalBackdrop} ${styles.scanPinBackdrop}`} data-website-overlay onClick={closeActionModal}>
           <section
             ref={activeDialogRef}
             className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountActionModalCardNarrow} ${styles.accountScrollableModalCard} ${styles.scanPinModalCard}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="scan-pin-modal-title"
+            aria-describedby="scan-pin-modal-description"
             tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
             <AccountModalScroller>
               <div className={styles.modalHeader}>
-                <h2 id="scan-pin-modal-title">Manage general PIN</h2>
-                <p style={{ textWrap: "balance" }}>This 4–8 digit PIN works on all your assets, including those with their own PIN.</p>
-                <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close general PIN editor" data-modal-close="true" disabled={scanPinBusy}>×</button>
+                <h2 id="scan-pin-modal-title">Manage general QR PIN</h2>
+                <p id="scan-pin-modal-description" style={{ textWrap: "balance" }}>Use this 4–8 digit PIN to access all your assets through their QR codes, including assets with their own PIN.</p>
+                <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close general QR PIN editor" data-modal-close="true" disabled={scanPinBusy}>×</button>
               </div>
 
               <ModalInlineNotice notice={actionModalNotice} />

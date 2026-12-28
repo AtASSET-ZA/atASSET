@@ -11,6 +11,7 @@ const policy=load('lib/team-access-policy.ts',{});
 const workspacePolicy=load('lib/team-workspace-policy.ts',{'./team-access-policy':policy});
 function route(permissions=null){let sheet,query;const ledger={assets:[{id:'a',title:'Selected tractor'}],summary:{currentLitres:9000,totalStorageUnits:4}};
 const mod=load('app/api/fuel/report/route.ts',{
+  '../../../../lib/fuel-history-filters':require('./helpers/load-ts.cjs')('lib/fuel-history-filters.ts'),
   '../../../../lib/team-workspace-policy':load('lib/team-workspace-policy.ts',{'./team-access-policy':load('lib/team-access-policy.ts',{})}),
   '../../../../lib/fuel-report':load('lib/fuel-report.ts', {'./report-theme.ts':{REPORT_THEME_CSS:''}, './simple-xlsx.ts':{reportExcelDate:()=>null}}),
   '../../../../lib/business-report-response':{meteredReport: async response => response},

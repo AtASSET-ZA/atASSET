@@ -69,7 +69,7 @@ import FuelBatch from './FuelBatch';
 import choiceTone from '../../components/AssetChoiceTone.module.css';
 import ScopeChoice from '../../components/ScopeChoice';
 import reportFlow from '../../components/ReportDownloadFlow.module.css';
-import StorageMovements, { StorageHistory } from './StorageMovements';
+import StorageMovements, { StorageHistory, type StorageReportScope } from './StorageMovements';
 import { ManageFuelStorageChoiceModal, MissingFuelEntryModal, ReconcileFuelBalanceModal, type MissingFuelLedgerPayload } from './missing-fuel-entry-modal';
 
 import { FuelLevelFields, RecordingContext, RecordingProgress } from './recording-fields';
@@ -2133,6 +2133,8 @@ export default function FuelClient({
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [captureRequests, setCaptureRequests] = useState<CaptureRequestStatusItem[]>([]);
+  const historyReportRef = useRef<StorageReportScope>(null);
+  const [reportScope, setReportScope] = useState<StorageReportScope | null>(null);
   const [reportStorage, setReportStorage] = useState<FuelLedgerStorage | null>(null);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [selectedStorageId, setSelectedStorageId] = useState<string | null>(null);
@@ -3044,9 +3046,28 @@ export default function FuelClient({
     setIsFuelHistoryLoading(false);
   }
 
+  async function downloadStorageReport(format:ReportFormat, assetId:string, year:string, month:string, history?:StorageReportScope) {
+    const url = new URL(buildReportUrl(reportStorage?.id ?? REPORT_SOURCE_ALL_STORAGE_UNITS,year,month,format),window.location.origin);
+    if (desktop.workspace) url.searchParams.set('desktopMembershipId', desktop.workspace.membershipId);
+    if (assetId !== 'all') url.searchParams.set('assetId',assetId);
+    if (history) {
+      const {kind,from,to} = history.filters;
+      url.searchParams.set('history','1');
+      if (month !== 'all') url.searchParams.set('month',month);
+      if (kind !== 'all') url.searchParams.set('kind',kind);
+      if (from) url.searchParams.set('from',from);
+      if (to) url.searchParams.set('to',to);
+      if (history.query) url.searchParams.set('q',history.query);
+    }
+    if (format === 'xlsx') await downloadCanonicalReportFile(url.toString());
+    else if (!openCanonicalReportUrl(url.toString())) throw new Error('Allow pop-ups to open your report.');
+  }
+
   function openStorageReport(storage: FuelLedgerStorage | null) {
     if (!desktop.allow('exportFuel')) return;
     if (storage) setLastTank(storage.id);
+    const history = historyReportRef.current;
+    setReportScope(history?.description && history.tankId === storage?.id ? history : null);
     setReportStorage(storage);
     setNotice(null);
     setModalMode('report');
@@ -3946,6 +3967,14 @@ export default function FuelClient({
     setFuelSlipManagerFilterOpen(false);
   }
 
+  async function downloadSlips(format:ReportFormat, assetId:string, scope:{ids:string[]} | {filters:{assetId:string;year:string;month:string;capture:string}}) {
+    const response = await desktop.request(scopedApiUrl('/api/fuel/slips/export'), {method:'POST',credentials:'include',headers:{'Content-Type':'application/json','x-aim4price-client-realm':appRealmForPath(window.location.pathname) ?? 'website'},body:JSON.stringify({format,...scope})});
+    if(!response.ok) { const payload = await response.json(); throw new Error(payload.error || 'Unable to download fuel slips.'); }
+    const assetName = assets.find(asset=>asset.id === assetId)?.title || 'all';
+    const filename = assetName.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    downloadBlob(await response.blob(), filename + '-fuel-slips.' + format);
+  }
+
   function openFuelSlipDownloadPanel() {
     if (!desktop.allow('exportFuel')) return;
 
@@ -4746,7 +4775,7 @@ export default function FuelClient({
               onRetract={retractCaptureRequest}
             />}
 
-            {activeTank ? <StorageHistory assets={reportAssets} issueAssets={assets}
+            {activeTank ? <StorageHistory reportRef={historyReportRef} assets={reportAssets} issueAssets={assets}
               balance={<><TankBalance storage={activeTank} history />{storageWarnings(activeTank)}</>}
               purchases={desktop.workspace && !desktop.can('viewFuelCosts') ? undefined : purchases} months={fuelSlipManagerMonthOptions} key={activeTank.id} tank={activeTank} fuelType={formatFuelType(activeTank.fuelType)}
               focusId={storageFillId || ''} refresh={()=>void loadLedger({silent:true})}
@@ -5304,13 +5333,20 @@ export default function FuelClient({
       ) : null}
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && fuelSlipDownloadOpen ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title="Fuel slip reports" allLabel="All fuel slips" scopeKind="fuelSlips" assets={reportAssets}
-        onExit={closeFuelSlipDownloadPanel} onClose={closeFuelSlipDownloadPanel} onDownload={async selection => {
-          const response = await desktop.request(scopedApiUrl('/api/fuel/slips/export'), {method:'POST',credentials:'include',headers:{'Content-Type':'application/json','x-aim4price-client-realm':appRealmForPath(window.location.pathname) ?? 'website'},body:JSON.stringify({format:selection.format,filters:{assetId:selection.assetId,year:selection.year,month:selection.month,capture:'all'}})});
-          if(!response.ok) { const payload = await response.json(); throw new Error(payload.error || 'Unable to download fuel slips.'); }
-          const assetName = assets.find(asset=>asset.id === selection.assetId)?.title || 'all';
-          const filename = assetName.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-          downloadBlob(await response.blob(), filename + '-fuel-slips.' + selection.format);
-        }} /> : null}
+        currentResults={activeFuelSlipManagerRefinementCount ? {
+          description: [...activeFuelSlipManagerFilterChips.map(chip=>chip.label),fuelSlipManagerSearch.trim() && 'Search: “'+fuelSlipManagerSearch.trim()+'”'].filter(Boolean).join(' · '),
+          empty: !visibleFuelSlipManagerSlips.length,
+          download: format => {
+            const {targetKey,year,month,capture} = fuelSlipManagerFilters;
+            const assetId = targetKey.startsWith('asset:') ? targetKey.slice(6) : 'all';
+            // The export API accepts IDs for searches and other selections it cannot express as filters.
+            return downloadSlips(format,assetId, fuelSlipManagerSearchTerm || targetKey === 'asset' || (year === 'all' && month !== 'all')
+              ? {ids:visibleFuelSlipManagerSlips.map(slip=>slip.id)}
+              : {filters:{assetId,year,month,capture}});
+          },
+        } : undefined}
+        onExit={closeFuelSlipDownloadPanel} onClose={closeFuelSlipDownloadPanel}
+        onDownload={selection => downloadSlips(selection.format,selection.assetId,{filters:{assetId:selection.assetId,year:selection.year,month:selection.month,capture:'all'}})} /> : null}
 
       {(modalMode === 'fuel-slip-manager' || isSlipsPage) && historyFuelSlip ? (
         <div className={`${styles.fuelSlipSubModalBackdrop} ${styles.accountFuelBackdrop}`} data-website-overlay>
@@ -5729,13 +5765,13 @@ export default function FuelClient({
       ) : null}
 
       {modalMode === 'report' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title={reportStorage ? `${reportStorage.name} report` : "Fuel storage reports"} scopeKind="fuelStorage" allLabel="All storage records" assets={reportAssets} years={yearOptions}
-        onExit={closeStorageReport} onClose={closeStorageReport} onDownload={async selection => {
-          const url = new URL(buildReportUrl(reportStorage?.id ?? REPORT_SOURCE_ALL_STORAGE_UNITS,selection.year,selection.month,selection.format,),window.location.origin);
-          if (desktop.workspace) url.searchParams.set('desktopMembershipId', desktop.workspace.membershipId);
-          if(selection.assetId !== 'all') url.searchParams.set('assetId',selection.assetId);
-          if(selection.format === 'xlsx') await downloadCanonicalReportFile(url.toString());
-          else if(!openCanonicalReportUrl(url.toString())) throw new Error('Allow pop-ups to open your report.');
-        }} /> : null}
+        currentResults={reportScope ? {
+          description: [reportStorage?.name,reportScope.description].join(' · '),
+          empty: reportScope.empty,
+          download: format => downloadStorageReport(format,reportScope.filters.asset,reportScope.filters.year,reportScope.filters.month,reportScope),
+        } : undefined}
+        onExit={closeStorageReport} onClose={closeStorageReport}
+        onDownload={selection => downloadStorageReport(selection.format,selection.assetId,selection.year,selection.month)} /> : null}
 
       {deleteCandidateStorage ? (
         <div className={`${styles.modalOverlay} ${styles.confirmDeleteOverlay} ${styles.accountFuelBackdrop}`} data-website-overlay role="alertdialog" aria-modal="true" aria-labelledby="delete-fuel-title" aria-describedby="delete-fuel-copy">

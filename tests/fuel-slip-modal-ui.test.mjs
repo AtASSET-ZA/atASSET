@@ -1,3 +1,4 @@
+import loadTs from './helpers/load-ts.cjs';
 import { assertNoWebsiteReflow } from './helpers/site-layout-audit.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -139,14 +140,17 @@ test('fuel slip filters use the Cost Ledger modal language without limiting mont
   assert.doesNotMatch(downloadModal, /styles\.fuelSlipManagerFilterModal/);
 });
 
-test('pagination limits rendering while exports send independent filters to the full-history endpoint', () => {
+test('downloads inherit applied filters across pages and retain a custom full-history option', () => {
   assert.match(client, /visibleFuelSlipManagerSlips\.slice\(startIndex, startIndex \+ fuelSlipLimit\)/);
   const downloadHandler = sliceBetween(client, '<ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} instantDownload compactTimeline title="Fuel slip reports"', 'historyFuelSlip ?');
-  assert.match(downloadHandler, /scopedApiUrl\('\/api\/fuel\/slips\/export'\)/);
+  assert.match(client, /scopedApiUrl\('\/api\/fuel\/slips\/export'\)/);
   assert.match(downloadHandler, /filters:\{assetId:selection\.assetId,year:selection\.year,month:selection\.month/);
   assert.match(downloadHandler, /capture:'all'/);
   assert.doesNotMatch(downloadHandler, /Source \/ status|selection.fields.capture/);
-  assert.doesNotMatch(downloadHandler, /paginatedFuelSlipManagerSlips|recentFuelSlips|fuelSlipManagerSearchTerm/);
+  assert.doesNotMatch(downloadHandler, /paginatedFuelSlipManagerSlips|recentFuelSlips/);
+  assert.match(downloadHandler,/currentResults=\{activeFuelSlipManagerRefinementCount/);
+  assert.match(downloadHandler,/ids:visibleFuelSlipManagerSlips.map/);
+  assert.match(downloadHandler,/filters:\{assetId,year,month,capture\}/);
   assert.match(client, /setCurrentFuelSlipManagerPage\(1\);[\s\S]*?\}, \[fuelSlipManagerFilters, fuelSlipManagerSearch\]\)/);
   assert.match(client, /fuelSlipManagerListRef\.current\.scrollTop = 0/);
 });
@@ -1131,9 +1135,8 @@ test('storage feedback follows the wizard step and stays out of fuel slips', () 
 
 test('storage history filters by asset, movement, year, month and inclusive dates', () => {
   const history=read('app/fuel/StorageMovements.tsx');
-  const logic=sliceBetween(history,'function matchesMovement(', 'function HistoryFilters(');
-  const context={};
-  vm.runInNewContext(ts.transpileModule(logic,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+  const context=loadTs('lib/fuel-history-filters.ts');
+  assert.match(history,/matchesMovement\(item,filters,term,assetNames\)/);
   const row={assetId:'tractor',eventType:'asset_issue',issueDate:'2026-01-31'};
   const filters={asset:'tractor',kind:'asset_issue',year:'2026',month:'1',from:'',to:''};
   assert.equal(context.matchesMovement(row,filters),true);
@@ -1184,7 +1187,8 @@ test('Fuel slip details keep nine fields and show the recorded meter units', () 
 test('Storage history matches the slip summary and groups readings without losing tank information', () => {
   const history = read('app/fuel/StorageMovements.tsx');
   assert.match(history, /styles.slipLedgerFuel.*styles.slipPurchaseSummary/);
-  const source = sliceBetween(history, 'const names =', 'const today =')
+  const source = sliceBetween(read('lib/fuel-history-filters.ts'), 'const names =', 'export const allMovements')
+    + sliceBetween(history,'const litres =', 'const today =')
     + sliceBetween(history,'function reference(', 'function entrySource(')
     + sliceBetween(history,'function MovementDetails(', 'function DeleteMovement(');
   const context = {React, styles:{}, detailLayout:{detailGroup:'group'}, FuelSlipDetailIcon:()=>null, StorageFieldIcon:()=>null};
@@ -1303,4 +1307,43 @@ test('stock review shows the signed change between balances and keeps notes afte
     assert.match(html, /Current stock.*7 000 L.*Adjustment.*New stock.*Reason.*Other.*Person responsible.*QA.*Date and time.*Notes.*Test note/);
     assert.doesNotMatch(html, /<svg/);
   }
+});
+
+test('both storage report formats total only matching history, including searches and date boundaries', async () => {
+  const report=loadTs('lib/fuel-report.ts',{'./report-theme.ts':{},'./simple-xlsx.ts':{}});
+  const row={storageId:'tank',eventType:'asset_issue',assetId:'tractor',issueDate:'2026-02-01',operatorName:'Alex',litres:12,id:'entry'};
+  const events=[row,...[{issueDate:'2026-02-28'},{issueDate:'2026-03-01'},{assetId:'car'},{eventType:'stock_in'},
+    {storageId:'other'},{operatorName:'Bob'},{adjustmentKind:'late_entry_balance_correction'}].map(change=>({...row,...change}))];
+  const capture=options=>JSON.stringify(options);
+  const {GET}=loadTs('app/api/fuel/report/route.ts',{
+    'next/server':{NextResponse:Response},
+    '../../../../lib/business-report-response':{meteredReport:result=>result},
+    '../../../../lib/team-workspace-policy':{},
+    '../../../../lib/owner-workspace-access':{
+      resolveOwnerWorkspaceContext:()=>({ok:true,context:{ownerUserId:'owner'}}),
+      filterFuelLedgerForWorkspace:(_,ledger)=>ledger,getWorkspaceAssetIds:()=>null,
+    },
+    '../../../../lib/fuel-ledger':{
+      listFuelLedger:()=>({assets:[{id:'tractor',title:'Tractor'}]}),
+      listFuelEventsForReport:()=>events,getFuelStorageById:()=>({name:'Tank',fuelType:'diesel'}),
+    },
+    '../../../../lib/account-profile':{getAccountProfile:()=>null},
+    '../../../../lib/asset-registers':{getAssetRegisterReportLogoUrl:async()=>''},
+    '../../../../lib/report-logo':{resolveReportLogoUrlForHtml:()=>''},
+    '../../../../lib/simple-xlsx':{createXlsxWorkbook:rows=>Buffer.from(rows)},
+    '../../../../lib/fuel-report':{...report,buildOwnerReportDetails:()=>({}),buildReportHtml:capture,buildFuelWorkbook:capture},
+  });
+  const nextUrl=new URL('https://example.org/api/fuel/report?history=1&storageId=tank&assetId=tractor&kind=asset_issue&from=2026-02-01&to=2026-02-28&q=ALEX');
+  for (const format of ['pdf','xlsx']) {
+    nextUrl.searchParams.set('format',format);
+    const result=await GET({nextUrl,url:nextUrl.href});
+    assert.equal(result.status,200);
+    const data=await result.json();
+    assert.deepEqual(data.events.map(e=>e.issueDate),['2026-02-01','2026-02-28']);
+    assert.equal(data.totalIssued,24);
+    assert.equal(data.totalStockIn,0);
+    assert.match(data.xlsxUrl,/kind=asset_issue.*q=ALEX/);
+  }
+  nextUrl.searchParams.set('kind','invalid');
+  assert.equal((await GET({nextUrl,url:nextUrl.href})).status,400);
 });

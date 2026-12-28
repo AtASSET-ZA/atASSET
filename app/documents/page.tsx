@@ -37,5 +37,5 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
   const initialDocumentId = readSingleSearchParam(searchParams?.documentId);
   const initialView = initialDocumentId && searchParams?.view === 'recycle-bin' ? 'recycle-bin' : 'documents';
 
-  return <DocumentsClient key={initialView + ':' + initialDocumentId} initialDocumentId={initialDocumentId} initialView={initialView} initialAssetId={initialAssetId} businessVault={role === 'business'} initialReturnTo={initialReturnTo} />;
+  return <DocumentsClient initialAssetId={initialAssetId} key={initialView + ':' + initialDocumentId} initialDocumentId={initialDocumentId} initialView={initialView} businessVault={role === 'business'} initialReturnTo={initialReturnTo} />;
 }

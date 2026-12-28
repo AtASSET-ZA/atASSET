@@ -478,13 +478,13 @@
 }
 
 .storageCard[data-open-tank] {
-  grid-template-columns: minmax(0, 1fr) clamp(10rem, 19%, 16rem);
+  grid-template-columns: minmax(0, 1fr) 10rem;
 }
 
-.storageCard[data-open-tank] .unitActions { grid-template-columns: 1fr; }
+.storageCard[data-open-tank] .unitActions { align-self: end; grid-template-columns: 1fr; }
 .unitActions .openTank, .unitActions .openTank:hover:not(:disabled) {
-  height: 4.5rem;
-  font-size: 1.25rem;
+  height: 3.25rem;
+  font-size: 1.1rem;
   font-weight: 800;
   color: white;
   background: var(--action-primary-deep, #06523e);
@@ -9083,3 +9083,89 @@
 }
 .incompleteSlips strong { text-decoration: underline; text-underline-offset: .2em; }
 .incompleteSlips:focus-visible { outline: 3px solid var(--app-accent, #147042); outline-offset: 2px; }
+
+.accountFuelBackdrop[data-fuel-recording] .tankMenu[data-owner-menu] {
+  --fuel-recording-width: 84rem;
+  --choice-edge: 2rem;
+}
+.tankMenu[data-owner-menu] .ownerTankGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+.accountFuelBackdrop .tankMenu[data-owner-menu] .ownerTankGrid > button[data-tone] {
+  min-height: 9.75rem;
+}
+.ownerTankGrid button[data-tone="sage"] { --choice-accent: #215844; }
+:global(html[data-app-theme="dark"]) .ownerTankGrid button[data-tone="sage"] { --choice-accent: #a0dbc7; }
+@media (max-width: 900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelBackdrop[data-fuel-recording] .tankMenu[data-owner-menu] .ownerTankGrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  }
+}
+
+.accountFuelModal[data-tank-reading] {
+  --fuel-recording-width: 55rem;
+  height: auto;
+  padding-block: 1.35rem !important;
+}
+.accountFuelModal[data-tank-reading] .missingEntryScrollBody {
+  padding-block: 1rem !important;
+  scrollbar-gutter: auto;
+}
+.accountFuelModal[data-tank-reading] .missingFormGrid {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
+  gap: 1rem;
+}
+.accountFuelBackdrop .accountFuelModal[data-tank-reading] .missingFormGrid > label {
+  background: none;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  font-size: 1rem;
+}
+.accountFuelModal[data-tank-reading] .inputWithSuffix svg {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  transform: translateY(-50%);
+  width: 1.5rem;
+  height: 1.5rem;
+  pointer-events: none;
+}
+.accountFuelModal[data-tank-reading] .inputWithSuffix input { padding-left: 3.1rem !important; }
+.accountFuelModal[data-tank-reading] .missingFormGrid textarea { min-height: 5rem; height: 5rem; }
+.readingNotice {
+  display: flex;
+  gap: .55rem;
+  align-items: flex-start;
+  font-size: .94rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 1rem;
+}
+.readingNotice svg { flex: none; width: 1.3rem; height: 1.3rem; }
+.accountFuelModal[data-tank-reading] .missingFormGrid :is(input, textarea) {
+  background: var(--app-input-bg, #edf5f1) !important;
+}
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelBackdrop[data-fuel-recording] .tankMenu.tankMenu[data-owner-menu] {
+    --choice-edge: 1rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelBackdrop[data-fuel-recording] .tankMenu[data-owner-menu] .ownerTankGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelBackdrop .tankMenu[data-owner-menu] .ownerTankGrid > button[data-tone] {
+    min-height: 0;
+    padding: .65rem .35rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelBackdrop[data-fuel-recording] .tankMenu[data-owner-menu] .ownerTankGrid button[data-tone] strong {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountFuelBackdrop[data-fuel-recording] .tankMenu[data-owner-menu] .ownerTankGrid button[data-tone] small {
+    font-size: .85rem;
+  }
+}

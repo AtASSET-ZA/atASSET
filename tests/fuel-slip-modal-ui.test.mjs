@@ -1067,15 +1067,19 @@ test('owner tank actions are grouped and restricted scan options stay separate',
       onClose:record('close'),onManage:record('details'),onAdjust:record('adjust'),onMissingEntry:record('issue'),
     });
     const labels = [];
+    const tones = [];
     function visit(node) {
       if (!React.isValidElement(node)) return;
+      if (menu) assert.notEqual(node.type, 'footer');
       if (node.type==='button' && node.props['data-tone']) {
+        tones.push(node.props['data-tone']);
         labels.push(node.props.children[1].props.children);
         node.props.onClick({currentTarget:{}});
       }
       React.Children.forEach(node.props.children,visit);
     }
     visit(element);
+    if (menu) assert.deepEqual(tones, ['sage','green','orange','blue','purple','red']);
     return labels;
   };
   assert.deepEqual(render('main'),['Tank Details','Record Physical Reading','Adjust Stock','QR Code','QR PIN','Archive Tank']);

@@ -594,9 +594,7 @@ export default function AccountClient({
   const [emailChangeSent, setEmailChangeSent] = useState(false);
   const [isChangingEmail, setIsChangingEmail] = useState(false);
   const [billingEmails, setBillingEmails] = useState<boolean | null>(null);
-  const [billingDestination, setBillingDestination] = useState("");
-  const [savedBillingBusinessEmail, setSavedBillingBusinessEmail] = useState("");
-  const [isSavingBillingEmails, setIsSavingBillingEmails] = useState(false);
+  const [savedBillingEmails, setSavedBillingEmails] = useState<boolean | null>(null);
   const [billingEmailNotice, setBillingEmailNotice] = useState<AccountNotice | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
@@ -620,7 +618,7 @@ export default function AccountClient({
   const activeActionModalBusyRef = useRef(false);
   const deleteDialogBusyRef = useRef(false);
 
-  activeActionModalBusyRef.current = isChangingEmail || isSavingBillingEmails || isSavingNotifications ||
+  activeActionModalBusyRef.current = isChangingEmail || isSavingNotifications ||
     isSavingProfile ||
     isReadingLogo ||
     isSavingScanPin ||
@@ -989,6 +987,9 @@ export default function AccountClient({
     );
 
     try {
+      const useBusinessEmail = activeAccountModal === "business" && businessDetailsStep === 4 &&
+        canEditSignInSettings && billingEmails !== null && billingEmails !== savedBillingEmails
+        ? billingEmails : undefined;
       // An unrelated profile save must never restore withdrawn consent.
       const shareArchivedAdverts = activeAccountModal === "marketplace" &&
         nextDraft.shareArchivedAdverts !== Boolean(profile?.shareArchivedAdverts)
@@ -1000,9 +1001,10 @@ export default function AccountClient({
           "Content-Type": "application/json",
         },
         body: JSON.stringify(sharedAccount ? {
-          ...nextDraft, shareArchivedAdverts, discoveryParticipationEnabled: undefined, website:nextDraft.websiteUrl, editProfile:true,
+          ...nextDraft, useBusinessEmail, shareArchivedAdverts, discoveryParticipationEnabled: undefined, website:nextDraft.websiteUrl, editProfile:true,
         } : {
           ...nextDraft,
+          useBusinessEmail,
           shareArchivedAdverts,
           discoveryParticipationEnabled: undefined,
           extraPhotoUrls: [],
@@ -1061,6 +1063,12 @@ export default function AccountClient({
       return;
     }
 
+    if (canEditSignInSettings && billingEmails && !profileDraft.marketplaceEmail.trim()) {
+      event.preventDefault();
+      setBusinessDetailsStep(1);
+      setActionModalNotice({ tone: "error", message: "Enter your business email for billing or turn off business email billing in step 4." });
+      return;
+    }
     void handleProfileSubmit(event);
   }
 
@@ -1388,8 +1396,9 @@ export default function AccountClient({
     openActionModal("password");
   }
 
+  const billingEditorOpen = activeAccountModal === "business" || activeAccountModal === "email";
   useEffect(() => {
-    if (!canEditSignInSettings || activeAccountModal !== "business") return;
+    if (!canEditSignInSettings || !billingEditorOpen) return;
     let mounted = true;
     setBillingEmails(null);
     setBillingEmailNotice(null);
@@ -1397,29 +1406,10 @@ export default function AccountClient({
       .then(async response => {
         const data = await response.json();
         if (!response.ok || typeof data.useBusinessEmail !== "boolean") throw new Error("Billing email settings could not load.");
-        if (mounted) { setBillingEmails(data.useBusinessEmail); setBillingDestination(data.billingEmail); setSavedBillingBusinessEmail(data.businessEmail); }
+        if (mounted) { setBillingEmails(data.useBusinessEmail); setSavedBillingEmails(data.useBusinessEmail); }
       }).catch(error => { if (mounted) setBillingEmailNotice({ tone: "error", message: error.message }); });
     return () => { mounted = false; };
-  }, [activeAccountModal, canEditSignInSettings]);
-
-  async function toggleBillingEmails() {
-    if (billingEmails === null || isSavingBillingEmails) return;
-    setIsSavingBillingEmails(true);
-    setBillingEmailNotice(null);
-    try {
-      const response = await fetch("/api/account-profile/billing-preferences", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ useBusinessEmail: !billingEmails }),
-      });
-      const data = await response.json();
-      if (!response.ok || typeof data.useBusinessEmail !== "boolean") throw new Error(data.error || "Could not save billing preference.");
-      setBillingEmails(data.useBusinessEmail);
-      setBillingDestination(data.billingEmail);
-      setSavedBillingBusinessEmail(data.businessEmail);
-    } catch (error) {
-      setBillingEmailNotice({ tone: "error", message: error instanceof Error ? error.message : "Could not save billing preference." });
-    } finally { setIsSavingBillingEmails(false); }
-  }
+  }, [billingEditorOpen, canEditSignInSettings]);
 
   async function handleEmailChange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2130,7 +2120,7 @@ export default function AccountClient({
       ) : null}
 
       {activeAccountModal === "email" && canEditSignInSettings ? (
-        <div className={styles.modalBackdrop} data-website-overlay onClick={closeActionModal}>
+        <div className={`${styles.modalBackdrop} ${styles.blurredBackdrop}`} data-website-overlay onClick={closeActionModal}>
           <section ref={activeDialogRef} className={`${styles.modalCard} ${styles.accountActionModalCardNarrow} ${styles.accountScrollableModalCard} ${styles.polishedSettingsModal}`} role="dialog" aria-modal="true" aria-labelledby="change-account-email-title" tabIndex={-1} onClick={event => event.stopPropagation()}>
             <AccountModalScroller>
               <div className={styles.modalHeader}>
@@ -2159,7 +2149,7 @@ export default function AccountClient({
       ) : null}
 
       {activeAccountModal === "business" ? (
-        <div className={styles.modalBackdrop} data-website-overlay data-page-scroll-lock onClick={closeActionModal}>
+        <div className={`${styles.modalBackdrop} ${styles.blurredBackdrop}`} data-website-overlay data-page-scroll-lock onClick={closeActionModal}>
           <section
             ref={activeDialogRef}
             className={`${styles.modalCard} ${styles.accountActionModalCard} ${styles.accountScrollableModalCard} ${styles.businessDetailsModalCard} ${styles.polishedSettingsModal}`}
@@ -2307,7 +2297,7 @@ export default function AccountClient({
                                   <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void handleLogoFileChange(event, "editor")} disabled={isReadingLogo || isSavingProfile} />
                                   {isReadingLogo ? "Reading logo..." : logoUrl ? "Replace logo" : "Upload logo"}
                                 </label>
-                                {logoUrl ? <button type="button" className={styles.ghostButton} onClick={handleRemoveLogo} disabled={isSavingProfile || isReadingLogo || isSavingBillingEmails}>Remove logo</button> : null}
+                                {logoUrl ? <button type="button" className={styles.ghostButton} onClick={handleRemoveLogo} disabled={isSavingProfile || isReadingLogo}>Remove logo</button> : null}
                               </div>
                             </div>
                           </section>
@@ -2320,43 +2310,51 @@ export default function AccountClient({
                     <section className={`${styles.wizardStepPanel} ${styles.fullWidth}`}>
                       <div className={styles.accountEmailRow}>
                         <label className={styles.field}>
-                          <span>Account email</span>
+                          <span>Sign-in email</span>
                           <span className={styles.settingsInput}>
                             <SettingsDetailIcon name="lock" />
                             <input value={profile?.email ?? ""} readOnly />
                           </span>
-                          <small className={styles.fieldHint}>Used to sign in.</small>
                         </label>
                         {canEditSignInSettings ? (
-                          <button type="button" className={styles.accountEmailChangeButton} disabled={isSavingProfile || isSavingBillingEmails} onClick={() => {
+                          <button type="button" className={styles.accountEmailChangeButton} disabled={isSavingProfile} onClick={() => {
                             setNewAccountEmail("");
                             setEmailConfirmation("");
                             setEmailChangeSent(false);
                             setActionModalNotice(null);
                             setActiveAccountModal("email");
                           }}>
-                            <SettingsDetailIcon name="lock" />Change account details
+                            <SettingsDetailIcon name="edit" />Change email
                           </button>
                         ) : null}
                       </div>
                       {canEditSignInSettings ? (
                         <>
-                          <div className={styles.billingEmailRow}>
-                            <span className={styles.billingEmailIcon}><SettingsDetailIcon name="email" /></span>
-                            <div>
-                              <strong>Use business email for billing</strong>
-                              {billingEmails !== null ? (
-                                <>
-                                  <p role="status">Billing goes to {billingDestination}</p>
-                                  <p>Changing this switch saves your billing preference immediately.</p>
-                                  {billingEmails && profileDraft.marketplaceEmail.trim() !== savedBillingBusinessEmail ? (
-                                    <p>After saving, billing will go to {profileDraft.marketplaceEmail.trim() || profile?.email}.</p>
-                                  ) : null}
-                                </>
-                              ) : !billingEmailNotice ? <p>Loading billing email…</p> : null}
-                            </div>
-                            <button type="button" role="switch" aria-label="Use business email for billing" aria-checked={billingEmails === true} className={styles.billingEmailSwitch} disabled={billingEmails === null || isSavingBillingEmails || isSavingProfile} onClick={() => void toggleBillingEmails()}><span /></button>
-                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            className={`${styles.discoverySwitch} ${styles.billingEmailRow}`}
+                            aria-checked={billingEmails === true}
+                            aria-labelledby="billing-email-title"
+                            aria-describedby="billing-email-preview"
+                            disabled={billingEmails === null || isSavingProfile}
+                            onClick={() => setBillingEmails(current => !current)}
+                          >
+                            <span className={styles.discoveryCopy}>
+                              <strong id="billing-email-title">Use business email for billing</strong>
+                              <small id="billing-email-preview" role="status">
+                                {billingEmails === null
+                                  ? (billingEmailNotice ? "Billing settings unavailable" : "Loading billing email…")
+                                  : billingEmails && !profileDraft.marketplaceEmail.trim()
+                                    ? "Add a business email in Contact info to receive invoices there."
+                                    : `Invoices will go to ${billingEmails ? profileDraft.marketplaceEmail.trim() : profile?.email}`}
+                              </small>
+                            </span>
+                            <span className={styles.switchState} aria-hidden="true">
+                              {billingEmails === null ? "" : billingEmails ? "On" : "Off"}
+                              <span className={styles.switchTrack} />
+                            </span>
+                          </button>
                           <ModalInlineNotice notice={billingEmailNotice} />
                         </>
                       ) : null}
@@ -2371,7 +2369,7 @@ export default function AccountClient({
                       type="button"
                       className={styles.ghostButton}
                       onClick={closeActionModal}
-                      disabled={isSavingProfile || isReadingLogo || isSavingBillingEmails}
+                      disabled={isSavingProfile || isReadingLogo}
                     >
                       Cancel
                     </button>
@@ -2379,9 +2377,9 @@ export default function AccountClient({
                       <button type="button" className={styles.secondaryButton} onClick={() => {
                         setActionModalNotice(null);
                         setBusinessDetailsStep((businessDetailsStep - 1) as BusinessDetailsStep);
-                      }} disabled={isSavingProfile || isReadingLogo || isSavingBillingEmails}>Back</button>
+                      }} disabled={isSavingProfile || isReadingLogo}>Back</button>
                     ) : null}
-                    <button type="submit" form="business-details-form" className={styles.primaryButton} disabled={isSavingProfile || isReadingLogo || isSavingBillingEmails}>
+                    <button type="submit" form="business-details-form" className={styles.primaryButton} disabled={isSavingProfile || isReadingLogo}>
                       {businessDetailsStep === 4 ? (isSavingProfile ? "Saving..." : "Save business details") : "Next"}
                     </button>
                   </div>
@@ -2579,9 +2577,9 @@ export default function AccountClient({
                       <strong id="archive-sharing-title">Share photos and contact details on ended adverts</strong>
                       <small id="archive-sharing-description">Eligible signed-in users can see the original photos and your current phone number, WhatsApp and email on all past and future ended adverts.</small>
                     </span>
-                    <span className={styles.archiveState} aria-hidden="true">
+                    <span className={styles.switchState} aria-hidden="true">
                       {profileDraft.shareArchivedAdverts ? "On" : "Off"}
-                      <span className={styles.archiveTrack} />
+                      <span className={styles.switchTrack} />
                     </span>
                   </button>
                 )}

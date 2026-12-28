@@ -1182,6 +1182,7 @@ export async function getAccountProfile(user: {
 export async function upsertAccountProfile(
   user: { id: string; name?: string | null; email?: string | null },
   input: UpsertAccountProfileInput,
+  useBusinessEmail?: boolean,
 ): Promise<AccountProfile> {
   await ensureAccountProfileColumns();
 
@@ -1238,7 +1239,7 @@ export async function upsertAccountProfile(
         : Boolean(existingAccount?.discovery_participation_enabled)
       : false;
 
-  const result = await db.query<AccountProfileRow>(
+  const writeProfile = (client: Pick<typeof db, 'query'>) => client.query<AccountProfileRow>(
     `
       insert into account_profiles (
         user_id,
@@ -1376,6 +1377,9 @@ export async function upsertAccountProfile(
     ],
   );
 
+  const result = useBusinessEmail === undefined
+    ? await writeProfile(db)
+    : await (await import("./billing-preferences")).saveProfileWithBilling(user.id, useBusinessEmail, writeProfile);
   const savedProfile = mapAccountProfileRow(result.rows[0], user);
 
   if (shouldSyncPrimaryLogo) {

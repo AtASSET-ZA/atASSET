@@ -4321,22 +4321,37 @@ button.dangerZoneButton:focus-visible {
 .businessDetailsModalCard.polishedSettingsModal .wizardFieldGrid { gap: 1.1rem 1.25rem; align-items: start; }
 .businessDetailsModalCard.polishedSettingsModal .wizardStepPanel { gap: 1.25rem; }
 .businessDetailsModalCard.polishedSettingsModal .wizardActions { flex: 0 0 auto; margin: 0 !important; padding: 1rem 2rem !important; border-top: 1px solid var(--app-line, #d5e1da); background: var(--app-surface, #fff); }
-.accountEmailRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .7rem 1.25rem; align-items: center; padding: 1.1rem; border: 1px solid var(--app-line, #d5e1da); border-radius: 1rem; background: var(--app-surface-soft, #f4f8f6); }
-.accountEmailRow .settingsInput { max-width: 32rem; }
-.accountEmailChangeButton { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 2.8rem; padding: .7rem 1rem; border: 1px solid #b8d1ef; border-radius: .85rem; background: var(--app-info-soft, #f0f6ff); color: var(--app-info-text, #245d91); font: inherit; font-size: .9rem; font-weight: 750; cursor: pointer; }
-.accountEmailChangeButton svg { width: 1.1rem; height: 1.1rem; }
-.billingEmailRow { display: flex; align-items: center; gap: 1rem; padding: 1.1rem; border: 1px solid var(--app-line, #d5e1da); border-radius: 1rem; }
-.billingEmailRow > div { flex: 1; min-width: 0; }
-.billingEmailRow strong { font-size: .95rem; }
-.billingEmailRow p { overflow-wrap: anywhere; margin: .25rem 0 0; font-size: .8rem; line-height: 1.5; color: var(--app-muted, #61746a); }
-.billingEmailIcon { display: grid; place-items: center; flex: 0 0 2.6rem; height: 2.6rem; border: 1px solid #d9c4ee; border-radius: .8rem; color: #7952a0; background: #f6effd; }
-.billingEmailIcon svg { width: 1.2rem; height: 1.2rem; }
-.billingEmailSwitch { flex: 0 0 3rem; width: 3rem; height: 1.75rem; border: 1px solid var(--app-line-strong, #9daea5); border-radius: 999px; padding: 3px; background: #83938b; cursor: pointer; transition: background .15s; }
-.billingEmailSwitch > span { display: block; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0002; transition: transform .15s; }
-.billingEmailSwitch[aria-checked="true"] { background: #18775b; border-color: #18775b; }
-.billingEmailSwitch[aria-checked="true"] > span { transform: translateX(1.25rem); }
-.billingEmailSwitch:disabled { cursor: wait; opacity: .55; }
-.billingEmailSwitch:focus-visible, .accountEmailChangeButton:focus-visible { outline: 3px solid #a8ccef; outline-offset: 3px; }
+.accountEmailRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .85rem;
+  align-items: end;
+}
+.businessDetailsModalCard .accountEmailRow .field:only-child { grid-column: 1 / -1; }
+.businessDetailsModalCard.polishedSettingsModal .accountEmailRow .field .settingsInput > input {
+  min-height: 3.2rem;
+  background: var(--app-success-soft, #edf5f0);
+  font-weight: 700;
+}
+.accountEmailChangeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  min-height: 3.2rem;
+  padding: .65rem 1.45rem;
+  border: 1px solid var(--app-info-line, #86b4dc);
+  border-radius: .85rem;
+  background: var(--app-info-soft, #edf5ff);
+  color: var(--app-info-text, #245d91);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.accountEmailChangeButton svg { color: inherit; }
+.billingEmailRow .discoveryCopy small { overflow-wrap: anywhere; }
+.billingEmailRow .discoveryCopy strong { font-size: 1.2rem; }
+.accountEmailChangeButton:focus-visible { outline: 3px solid #a8ccef; outline-offset: 3px; }
 .emailChangeSuccess { display: grid; gap: 1rem; line-height: 1.6; }
 .emailChangeSuccess p { margin: 0; }
 @media (max-width: 640px) {
@@ -4596,19 +4611,20 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   background: var(--app-info-soft, #eaf2fa);
   border-color: var(--app-info-line, #a1bfd6);
 }
+.businessDetailsModalCard .billingEmailRow,
 .marketplaceFields .archiveConsent {
   grid-column: 1 / -1;
   background: color-mix(in srgb, var(--app-surface-soft, #eaf4ef) 55%, var(--app-surface, white));
   padding: 1rem 1.25rem;
 }
-.archiveState {
+.switchState {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: .7rem;
   font-weight: 800;
 }
-.archiveTrack {
+.switchTrack {
   flex: none;
   width: 3.2rem;
   padding: .18rem;
@@ -4616,7 +4632,7 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   background: #939c98;
   border-radius: 2rem;
 }
-.archiveTrack::before {
+.switchTrack::before {
   content: "";
   display: block;
   width: 1.45rem;
@@ -4625,8 +4641,8 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
   border-radius: 50%;
   box-shadow: 0 1px 3px #0002;
 }
-.archiveConsent[aria-checked="true"] .archiveTrack { background: #18775b; }
-.archiveConsent[aria-checked="true"] .archiveTrack::before { margin-inline-start: auto; }
+.discoverySwitch[aria-checked="true"] .switchTrack { background: #18775b; }
+.discoverySwitch[aria-checked="true"] .switchTrack::before { margin-inline-start: auto; }
 @media (max-width: 640px) {
   :global(:where(html:not(:has([data-website-canvas])))) .marketplaceFields .field { grid-column: 1 / -1; }
 }

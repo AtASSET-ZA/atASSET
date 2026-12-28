@@ -1,9 +1,10 @@
 import styles from './SettingsDetailIcon.module.css';
 
-export type SettingsIconName = 'person' | 'email' | 'business' | 'phone' | 'handset' | 'location' | 'globe' | 'image' | 'lock' | 'eyeOff' | 'discovery' | 'maintenance' | 'licensing' | 'enquiries' | 'approvals' | 'assignments' | 'costs' | 'listings';
+export type SettingsIconName = 'edit' | 'person' | 'email' | 'business' | 'phone' | 'handset' | 'location' | 'globe' | 'image' | 'lock' | 'eyeOff' | 'discovery' | 'maintenance' | 'licensing' | 'enquiries' | 'approvals' | 'assignments' | 'costs' | 'listings';
 
 export default function SettingsDetailIcon({ name }: { name: SettingsIconName }) {
   const paths = {
+    edit: <path d="m15 5 4 4M3 21l4.5-1L21 6.5a2.1 2.1 0 0 0 0-3l-.5-.5a2.1 2.1 0 0 0-3 0L4 16.5Z" />,
     person: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 7 0 0 1 16 0v2" /></>,
     email: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 6 9 7 9-7" /></>,
     business: <><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 7h1m4 0h1M9 11h1m4 0h1M10 21v-6h4v6" /></>,

@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { getDb } from './db';
 
 let ready: Promise<void> | undefined;
@@ -25,6 +26,35 @@ export async function getBillingEmailPreference(userId: string) {
 }
 export async function saveBillingEmailPreference(userId: string, useBusinessEmail: boolean): Promise<void> {
   await ensureBillingPreferences();
-  await getDb().query(`insert into aim4price_billing_preferences(user_id,use_business_email) values($1,$2)
+  await writeBillingPreference(getDb(), userId, useBusinessEmail);
+}
+
+export async function writeBillingPreference(db: Pick<PoolClient, 'query'>, userId: string, useBusinessEmail: boolean) {
+  await db.query(`insert into aim4price_billing_preferences(user_id,use_business_email) values($1,$2)
     on conflict(user_id) do update set use_business_email=$2,receive_emails=true,updated_at=now()`, [userId, useBusinessEmail]);
+}
+
+export function validBillingChoice(choice: unknown, email: unknown): choice is boolean {
+  return choice === false || (choice === true && typeof email === 'string' && /^[^\s@]+@[^\s@]+$/.test(email.trim()));
+}
+
+export async function saveProfileWithBilling<T>(
+  userId: string,
+  useBusinessEmail: boolean,
+  saveProfile: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  await ensureBillingPreferences();
+  const client = await getDb().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await saveProfile(client);
+    await writeBillingPreference(client, userId, useBusinessEmail);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }

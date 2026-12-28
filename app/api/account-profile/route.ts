@@ -74,7 +74,7 @@ export async function PUT(request: NextRequest) {
   }
 
   const body = (await request.json().catch(() => null)) as
-    | UpsertAccountProfileInput
+    | (UpsertAccountProfileInput & { useBusinessEmail?: unknown })
     | null;
   if (!body) {
     return NextResponse.json(
@@ -107,8 +107,20 @@ export async function PUT(request: NextRequest) {
 
     const {
       discoveryParticipationEnabled,
+      useBusinessEmail,
       ...profileInput
     } = body;
+    if (useBusinessEmail !== undefined) {
+      const { isTrustedRequestOrigin } = await import("../../../lib/trusted-request-origin");
+      if (isOwnerAppSession(session) || isAdminSupportSession(session) ||
+          !isTrustedRequestOrigin(request.headers.get("origin"), new URL(request.url).origin)) {
+        return NextResponse.json({ ok: false, error: "Only the account holder can change billing." }, { status: 403 });
+      }
+      const { validBillingChoice } = await import("../../../lib/billing-preferences");
+      if (!validBillingChoice(useBusinessEmail, profileInput.marketplaceEmail)) {
+        return NextResponse.json({ ok: false, error: "Choose a valid billing email." }, { status: 400 });
+      }
+    }
     await upsertAccountProfile(
       {
         id: session.user.id,
@@ -116,6 +128,7 @@ export async function PUT(request: NextRequest) {
         email: session.user.email,
       },
       profileInput,
+      useBusinessEmail,
     );
 
     if (participationWasProvided) {

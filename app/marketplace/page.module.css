@@ -3157,7 +3157,6 @@
 /* Public showroom presentation. Kept deliberately scoped so the Marketplace
    and the owner/dealer app surfaces retain their established layouts. */
 .showroomPage {
-  --marketplace-sidebar-width: 300px;
 
   min-height: 0;
   background: var(--app-surface, #fff);
@@ -3191,14 +3190,9 @@
 }
 
 .showroomShell {
-  grid-template-columns: var(--marketplace-sidebar-width) minmax(0, 1fr);
-  align-items: flex-start;
-  gap: clamp(1rem, calc(var(--website-design-vw, 1vw) * 1.6), 1.6rem);
-  width: min(100%, 1560px);
   min-height: 0;
-  margin: 0 auto;
-  padding: clamp(0.75rem, calc(var(--website-design-vw, 1vw) * 1.1), 1rem) clamp(1rem, calc(var(--website-design-vw, 1vw) * 2), 2rem) clamp(1rem, calc(var(--website-design-vw, 1vw) * 2), 2rem);
-  background: transparent;
+  background: var(--app-info-soft, #f3f6f8);
+  border-top: 1px solid var(--app-line, #dce4e6);
 }
 
 :global([data-website-canvas]) .marketplaceShell {
@@ -3208,6 +3202,7 @@
 
 /* Extend Browse into the centred canvas gutter. Ignore negative offsets
    when a magnified page is panned so the sidebar never covers listings. */
+:global([data-website-canvas]) .showroomShell,
 :global([data-website-canvas]) .page:has(> .topBand):not(.showroomPage) > .marketplaceShell {
   width: auto;
   max-width: none;
@@ -3228,28 +3223,15 @@
   .listingGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
-:global([data-website-canvas]) .showroomShell {
-  padding-inline: 0;
-}
-
 .showroomEmptyShell {
   grid-template-columns: minmax(0, 1fr);
-  width: min(100%, 1100px);
-  padding-block: clamp(1.2rem, calc(var(--website-design-vw, 1vw) * 3), 2.6rem);
 }
 
 .showroomSidebar {
-  position: static;
-  align-self: start;
-  top: auto;
   min-height: 0;
-  max-height: none;
-  overflow: visible;
-  padding: 1.15rem;
-  border: 1px solid var(--app-line, rgba(200, 218, 210, 0.92));
-  border-radius: 1rem;
+  padding: 1.75rem 1rem;
   background: var(--app-surface, #fff);
-  box-shadow: 0 10px 30px var(--app-shadow-colour, rgba(14, 55, 43, 0.055));
+  border-right: 1px solid var(--app-line, #dce4e6);
 }
 
 .showroomSidebar .searchBox {
@@ -3379,7 +3361,7 @@
 
 .showroomResults {
   min-height: 0;
-  padding: 0;
+  padding: 1.75rem clamp(1rem, calc(var(--website-design-vw, 1vw) * 1.5), 1.75rem) 2rem;
 }
 
 .showroomResults .activeFilters {
@@ -3495,9 +3477,6 @@
 @media (max-width: 1180px) {
   :global(:where(html:not(:has([data-website-canvas])))) .showroomShell {
     --marketplace-sidebar-width: 278px;
-
-    gap: 1rem;
-    padding: 0.85rem 1.25rem 1.25rem;
   }
 
   :global(:where(html:not(:has([data-website-canvas])))) .showroomResults .listingGrid {
@@ -3506,6 +3485,10 @@
 }
 
 @media (max-width: 900px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .showroomResults {
+    padding: 0;
+  }
+
   :global(:where(html:not(:has([data-website-canvas])))) .showroomMobileTools {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

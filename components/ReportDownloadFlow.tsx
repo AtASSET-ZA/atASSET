@@ -100,7 +100,8 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
   // Keep the displayed count and submitted rows together while the ledger refreshes.
   const [currentResults] = useState(initialResults);
   const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
-  const [currentOnly, setCurrentOnly] = useState(Boolean(fuelReport && currentResults));
+  const preferCurrent = fuelReport || scopeKind === 'costLedger';
+  const [currentOnly, setCurrentOnly] = useState(Boolean(preferCurrent && currentResults));
   const [step, setStep] = useState<'results' | 'scope' | 'asset' | 'costs' | 'timeline' | 'format'>(lockedAssetId ? (costStep ? 'costs' : skipTimeline ? 'format' : 'timeline') : currentOnly ? 'format' : currentResults ? 'results' : 'scope');
   const [selection, setSelection] = useState<ReportSelection>({ assetId: lockedAssetId || 'all', year: initialYear, month: initialMonth, format: 'pdf', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) });
   const [returning, setReturning] = useState(false);
@@ -156,8 +157,8 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
     if (busy) return;
     if (currentResults && (currentOnly || step === 'scope')) {
       setError('');
-      setCurrentOnly(fuelReport && !currentOnly);
-      setStep(fuelReport ? (currentOnly ? 'scope' : 'format') : 'results');
+      setCurrentOnly(preferCurrent && !currentOnly);
+      setStep(preferCurrent ? (currentOnly ? 'scope' : 'format') : 'results');
     }
     else if (costStep && step === 'timeline') setStep('format');
     else if (costStep && step === 'format') setStep('costs');
@@ -259,7 +260,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, dow
       </div>
       {(scopeKind !== 'maintenance' || step !== 'scope') && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
         {step !== 'results' && (step !== 'scope' || currentResults) && !(lockedAssetId && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
-          <button type="button" disabled={busy} data-export-back onClick={back}>{fuelReport && currentOnly ? 'Custom download' : 'Back'}</button>}
+          <button type="button" disabled={busy} data-export-back onClick={back}>{preferCurrent && currentOnly ? 'Custom download' : 'Back'}</button>}
         {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || fuelReport || step === 'format' ? onClose : back}>Cancel</button>}
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}

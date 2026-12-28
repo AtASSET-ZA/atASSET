@@ -185,3 +185,36 @@
   .correction { gap: .625rem; }
   .correction button { width: 100%; }
 }
+
+.heading > span, .heading > details { min-width: 0; overflow-wrap: anywhere; }
+.split {
+  display: grid;
+  min-width: 0;
+  margin: .75rem 0;
+  padding: .75rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 1rem;
+  gap: .75rem;
+}
+.split legend { font-weight: 700; }
+.split > div, .split label {
+  display: flex;
+  gap: .6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.split button, .split input {
+  background: var(--app-surface, white);
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: .75rem;
+  padding: .75rem;
+  max-width: 100%;
+}
+.split button { flex: 1 1 10rem; cursor: pointer; }
+.split input { width: 12rem; }
+.split button[aria-pressed="true"] { background: #125740; color: white; }

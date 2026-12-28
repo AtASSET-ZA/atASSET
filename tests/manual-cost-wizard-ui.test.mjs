@@ -128,11 +128,13 @@ test('manual costs use the responsive fuel field layout and a scrollable review 
 });
 
 
-test('review keeps Back and Change asset without section edit shortcuts', () => {
+test('review keeps Back and Change asset with section edit shortcuts', () => {
   const review = costFormModal.slice(costFormModal.indexOf('className={costReviewStyles.stack}'));
   assert.doesNotMatch(review, /LinkedAssetIcon|assetIcon/);
   assert.match(review, /canChangeReviewAsset &&[\s\S]*?type="button"[^>]*onClick=\{chooseReviewAsset\}/);
-  assert.doesNotMatch(review, /reviewEditButton|>\s*Edit\s*<|Edit (invoice|cost|usage|work|attachment)/);
+  for (const step of ['details', 'usage', 'work', 'attachment']) assert.ok(review.includes(`reviewEdit('${step}'`));
+  assert.ok(client.includes("reviewReturn ? 'confirm'"));
+
   assert.match(costFormModal, /goBackManualCostWizard\(\)[\s\S]*?>Back<\/button>/);
   assert.match(review, /formatCostDate\(draft.invoiceDate\)/);
   assert.match(review, /<summary>Work details<\/summary>/);

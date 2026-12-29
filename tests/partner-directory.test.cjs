@@ -150,5 +150,6 @@ test('normalise services without stemming business names or adding suggestions',
   assert.deepEqual(uniqueEntries(saved,['Trade-ins','Valuations','Parts']),['Trade-ins','Valuations','Parts','Oil Change']);
   assert.deepEqual(specificEntries('Any Machinery brand, John Deere, john-deere, JohnDeere','All brands'),['John Deere']);
   assert.deepEqual(specificEntries('All accounting systems','All accounting systems'),[]);
+  assert.deepEqual(specificEntries('Any Machinery brand, Sage','All accounting systems'),['Sage']);
   assert.deepEqual(specificEntries('A&B, A+B, A&B','All insurers'),['A&B','A+B']);
 });

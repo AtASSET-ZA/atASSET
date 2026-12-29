@@ -708,7 +708,6 @@
   font-size: 1rem;
   background: var(--editor-surface);
 }
-.managementDialog .listingManagerActions > a:nth-child(5):last-child { grid-column: 1 / -1; }
 .managementDialog .listingManagerActionCopy small[data-saved="true"] {
   color: var(--app-accent, #116345);
   font-weight: 750;
@@ -907,11 +906,14 @@
 
 /* A single compact scale for both management menus. */
 .managerPage .managementDialog {
-  width: min(54rem, var(--website-dialog-reference-width, 100%));
+  width: min(70rem, var(--website-dialog-reference-width, 100%));
   container-type: inline-size;
   --account-dialog-title-size: 1.75rem;
 }
-.managerPage .nativeDialog.managementDialog { width: min(54rem, calc(100% - 2rem)); }
+.managerPage .nativeDialog.managementDialog { width: min(70rem, calc(100% - 2rem)); }
+.managerPage .nativeDialog.managementDialog:has(.managementTiles > :nth-child(5)) {
+  width: min(76rem, calc(100% - 2rem));
+}
 .managementDialog .settingsCard.settingsManager { padding: 0; }
 .managementDialog > header { --account-dialog-padding: 1rem 1.25rem; }
 .listingManagerSummary, .showroomIdentity {
@@ -931,11 +933,20 @@
   align-items: center;
   gap: .85rem;
 }
-.settingsManager[data-editor='overview'], .settingsManager .showroomIdentity,
-.settingsManager .listingManagerActions:not(.removeActions) > button {
+.settingsManager[data-editor='overview'] {
   background: var(--app-surface, #fff);
 }
-.showroomIdentity > :is(img,svg), .visibilityHeader > :is(img,svg) {
+.showroomIdentity > :is(img,svg) {
+  width: 4.5rem;
+  height: 4.5rem;
+  box-sizing: border-box;
+  padding: .5rem;
+  object-fit: contain;
+  border: 1px solid var(--app-line, #cfe4d8);
+  border-radius: .85rem;
+  background: var(--app-surface, #fff);
+}
+.visibilityHeader > :is(img,svg) {
   width: 2.75rem;
   height: 2.75rem;
   object-fit: contain;
@@ -997,8 +1008,61 @@
   gap: 1rem;
   padding: .85rem 1rem;
 }
-.managementDialog .listingManagerActions:not(.removeActions) > :is(a,button) {
-  min-height: 5.25rem;
+/* Both menus share the same action order and palette. */
+.managementTiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-block: 1.5rem;
+}
+.managementTiles:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.managementTiles > :nth-child(1) { --tile-color: var(--app-accent, #12634c); }
+.managementTiles > :nth-child(2) { --tile-color: var(--app-info, #176ca8); }
+.managementTiles > :nth-child(3) { --tile-color: var(--app-warning, #a5660c); }
+.managementTiles > :nth-child(4) { --tile-color: #078981; }
+.managementTiles > :nth-child(5) { --tile-color: #7763a4; }
+.managementDialog .managementTiles > :is(a,button) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 11rem;
+  padding: 1rem .5rem;
+  gap: .75rem;
+  text-align: center;
+  border-radius: 1.2rem;
+  border-color: color-mix(in srgb, var(--tile-color) 56%, var(--app-surface, white));
+  background: linear-gradient(135deg, var(--app-surface, white), color-mix(in srgb, var(--tile-color) 10%, var(--app-surface, white)));
+}
+.managementDialog .managementTiles > :is(a,button):hover:not(:disabled) {
+  border-color: var(--tile-color);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--tile-color) 14%, transparent);
+}
+.managementDialog .managementTiles .listingManagerActionIcon {
+  width: 4rem;
+  height: 4rem;
+  color: color-mix(in srgb, var(--tile-color) 80%, var(--app-text, #12352d));
+  background: color-mix(in srgb, var(--tile-color) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tile-color) 60%, transparent);
+}
+.managementDialog .managementTiles .listingManagerActionIcon svg { width: 2rem; height: 2rem; }
+.managementTiles .listingManagerActionCopy { max-width: 100%; gap: .35rem; }
+@container (max-width: 70rem) {
+  .managementTiles:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .managementTiles > :nth-child(5) { grid-column: 1 / -1; }
+}
+@container (max-width: 60rem) {
+  .managementTiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .managementDialog .managementTiles > :is(a,button) { min-height: 8rem; }
+}
+@container (max-width: 32rem) {
+  .managementDialog .managementTiles,
+  .managementDialog .managementTiles:has(> :nth-child(5)) { grid-template-columns: minmax(0, 1fr); }
+  .managementDialog .managementTiles > :is(a,button) {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: 5rem;
+    text-align: left;
+  }
+  .managementDialog .managementTiles .listingManagerActionIcon { flex: none; width: 3rem; height: 3rem; }
 }
 .managementDialog .listingManagerActionIcon {
   width: 3rem;

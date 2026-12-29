@@ -4,15 +4,17 @@ type MarketplaceWhatsAppActionProps = {
   href: string;
   compact?: boolean;
   sellerName?: string;
+  onContact?: () => void;
 };
 
-export default function MarketplaceWhatsAppAction({ href, sellerName, compact }: MarketplaceWhatsAppActionProps) {
+export default function MarketplaceWhatsAppAction({ href, sellerName, compact, onContact }: MarketplaceWhatsAppActionProps) {
   const contactName = sellerName?.trim() || 'seller';
 
   return (
     <a
       className={styles.action}
       href={href}
+      onClick={onContact}
       target="_blank"
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"

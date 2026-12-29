@@ -25,6 +25,7 @@ async function main(){
     page.on('pageerror',e=>errors.push(e.message));
     await page.setRequestInterception(true);
     const jobPath='/maintenance-reminder/job-10000000-0000-4000-8000-000000000001';
+    const advertEvents = [];
     let groupOpens = 0;
     let expectShowroomSave = false;
     page.on('request',r=>{
@@ -40,6 +41,19 @@ async function main(){
       if(u.pathname==='/api/access-pins' && u.searchParams.get('kind')==='job' && ['dealer','self'].includes(u.searchParams.get('id'))
         && r.method()==='POST' && r.postData()==='{"action":"share"}'){
         return r.respond({status:200,contentType:'application/json',body:JSON.stringify({active:true,path:jobPath})});
+      }
+      if(u.pathname==='/api/marketplace/advert-analytics'){
+        if(r.method()==='POST'){
+          advertEvents.push(JSON.parse(r.postData()));
+          return r.respond({status:202});
+        }
+        if(r.method()==='GET'){
+          const counts={views:12,shares:3,whatsapp:1};
+          const empty={views:0,shares:0,whatsapp:0};
+          return r.respond({status:200,contentType:'application/json',body:JSON.stringify(
+            u.searchParams.get('period')==='30' ? {'fixture-listing':{total:counts,marketplace:counts,showroom:empty,previous:empty}} : {}
+          )});
+        }
       }
       if(expectShowroomSave && u.pathname==='/api/middleman-showroom' && r.method()==='PUT'){
         expectShowroomSave = false;
@@ -82,7 +96,7 @@ async function main(){
       await page.evaluate(()=>document.fonts.ready);
       const geometry=await page.$eval(closeSelector,button=>{
         const r=button.getBoundingClientRect(),s=getComputedStyle(button);
-        const dialog=button.closest('[role="dialog"],[role="alertdialog"]');
+        const dialog=button.closest('dialog,[role="dialog"],[role="alertdialog"]');
         const surface=dialog?.matches('[data-website-overlay]')?dialog.firstElementChild:dialog;
         return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,vw:innerWidth,vh:innerHeight,radius:parseFloat(s.borderRadius),size:parseFloat(s.width),overflow:surface?surface.scrollWidth-surface.clientWidth:0};
       });
@@ -367,6 +381,7 @@ async function main(){
       await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
         writeText: async url => {window.copiedPublicAddress = url;}
       }}));
+      advertEvents.length = 0;
       await page.$eval('article button[aria-label="Share listing"]', b=>b.click());
       const marketShare = 'dialog[open][aria-labelledby="advert-share-title"]';
       await capture('showroom-marketplace-share-'+width, marketShare+' [data-modal-close]');
@@ -378,6 +393,9 @@ async function main(){
       await page.waitForFunction(sel=>window.copiedPublicAddress===document.querySelector(sel).value,{},direct);
       await page.keyboard.press('Escape');
       await page.waitForSelector(marketShare,{hidden:true});
+      assert.equal(advertEvents.length,1);
+      assert.equal(advertEvents[0].metric,'shares');
+      assert.equal(advertEvents[0].source,'showroom');
       if (width === 1440) {
         const layout = await page.evaluate(() => {
           const rail = document.querySelector('[aria-label="Showroom filters"]');
@@ -464,7 +482,23 @@ async function main(){
       }));
       assert.match(ratingLabel.text, /Good value/);
       assert.equal(ratingLabel.background, 'rgba(0, 0, 0, 0)');
+      const analytics = '[aria-label="Your live adverts"] button[title="View advert analytics"]';
+      await page.waitForSelector(analytics);
+      assert.ok(await page.$eval('button[aria-label^="Analytics period"]', button => {
+        const icon = button.parentElement.parentElement.querySelector('svg');
+        const copy = button.querySelector('span span');
+        return icon.getBoundingClientRect().right < copy.getBoundingClientRect().left;
+      }), 'The calendar must clear the date label');
+      assert.match(await page.$eval(analytics,b=>b.innerText), /12\s*views/);
       await page.screenshot({path:path.join(output,'showroom-manager-'+width+'.png'),fullPage:true});
+      await page.$eval(analytics,b=>b.click());
+      await capture('advert-analytics-'+width,'[aria-label="Close advert analytics"]');
+      assert.deepEqual(await page.$$eval('dialog[open] tbody tr:first-child td',cells=>cells.map(c=>c.innerText)),['12','3','1']);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[aria-label="Close advert analytics"]',{hidden:true});
+      await page.$eval('button[aria-label^="Analytics period"]',b=>b.click());
+      await clickText('Last 7 days');
+      await page.waitForFunction(sel=>/0\s*views/.test(document.querySelector(sel)?.innerText ?? ''),{},analytics);
       await clickText('Open showroom');
       const introClose = '[aria-label="Close showroom introduction"]';
       await capture('showroom-intro-'+width, introClose);

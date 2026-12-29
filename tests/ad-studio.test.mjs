@@ -1235,3 +1235,48 @@ test('showroom link checks use saved address rules without creating or modifying
   assert.deepEqual(await checkShowroomLink(owner, 'Farm & Fleet'), { status: 'available', slug: 'farm-and-fleet' });
   assert.deepEqual(lookups, [['taken', 'owner-a'], ['farm-and-fleet', 'owner-a']]);
 });
+
+test('advert analytics isolate periods, sources and listings and reject untrusted dimensions', async () => {
+  const { parseActivity, summarise } = await loadTypeScriptModule('lib/advert-analytics.ts');
+  const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const activity = { id, metric: 'views', source: 'marketplace' };
+  assert.deepEqual(parseActivity({...activity, seller:'untrusted'}),activity);
+  assert.ok(parseActivity({...activity, id:'asset-'+id, metric:'whatsapp', source:'showroom'}));
+  assert.equal(parseActivity({...activity, id:'seed-1'}),null);
+  assert.equal(parseActivity({...activity, source:'admin'}),null);
+  assert.equal(parseActivity({...activity, metric:'unknown'}),null);
+  const row = {reference:id, source:'marketplace', previous:false, views:'8', shares:'2', whatsapp:'1'};
+  const result = summarise([row, {...row,source:'showroom'}, {...row,previous:true}, {...row,reference:'asset-'+id}]);
+  assert.deepEqual(result[id].total,{views:16,shares:4,whatsapp:2});
+  assert.equal(result[id].showroom.views,8);
+  assert.equal(result[id].previous.views,8);
+  assert.equal(result['asset-'+id].total.views,8);
+});
+
+test('advert analytics scope private reads and derive sellers from live inventory', async () => {
+  const logic = await loadTypeScriptModule('lib/advert-analytics.ts');
+  const calls = [];
+  let session = null;
+  const api = await loadTypeScriptModule('app/api/marketplace/advert-analytics/route.ts', {
+    'next/server': {NextResponse:Response},
+    '../../../../lib/db':{getDb:()=>({query: async (sql,args)=>{calls.push({sql,args});return {rows:[]};}})},
+    '../../../../lib/auth-session':{getServerSession:async()=>session,isAdminSupportSession:()=>false,isDealerAppSession:s=>!!s.dealerApp},
+    '../../../../lib/account-constants':{isAim4priceAdminEmail:()=>false},
+    '../../../../lib/dealer-app-access':{dealerRoleCan:()=>false},
+    '../../../../lib/advert-analytics':logic,
+  });
+  const req = {nextUrl:new URL('https://example.org/?period=7&seller=another')};
+  assert.equal((await api.GET(req)).status,403);
+  session = {user:{id:'seller'},dealerApp:{role:'restricted'}};
+  assert.equal((await api.GET(req)).status,403);
+  session = {user:{id:'seller'}};
+  await api.GET(req);
+  assert.deepEqual(calls.at(-1).args,['seller',7]);
+  assert.match(calls.at(-1).sql,/where seller = \$1/);
+  const id = 'asset-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  await api.POST({headers:new Headers({'content-type':'application/json'}),
+    json:async()=>({id,metric:'shares',source:'marketplace',seller:'forged'})});
+  assert.deepEqual(calls.at(-1).args,[id.slice(6),id,'marketplace',0,1,0,'seller']);
+  assert.match(calls.at(-1).sql,/user_id is distinct from \$7/);
+  assert.match(calls.at(-1).sql,/marketplace_status='live'/);
+});

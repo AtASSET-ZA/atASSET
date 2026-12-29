@@ -7,6 +7,7 @@ import { marketplacePhoto } from '../../lib/marketplace-photo';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { marketplaceListingFacts } from '../../lib/marketplace-listing-facts';
 import { AdvertShareDialog } from '../../components/AdvertShareSheet';
+import type { AdvertMetric } from '../../lib/advert-analytics';
 import StudioIcon from '../../components/StudioIcon';
 import { marketplaceDealComparison } from '../../lib/selling-price';
 
@@ -2238,7 +2239,19 @@ export default function MarketplaceClient({
   const anonymousViewerIdRef = useRef('');
   const resultsAreaRef = useRef<HTMLElement | null>(null);
 
+  const visitId = useRef('');
+  const recordActivity = useCallback((listing: MarketplaceListing, metric: AdvertMetric) => {
+    if (listing.canManage || listing.id.startsWith('seed-')) return;
+    visitId.current ||= createMarketplaceViewEventId();
+    void fetch('/api/marketplace/advert-analytics', {
+      method: 'POST', keepalive: true, credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'x-advert-visit': visitId.current },
+      body: JSON.stringify({ id: listing.id, metric, source: showroomMode ? 'showroom' : 'marketplace' }),
+    }).catch(() => undefined);
+  }, [showroomMode]);
+
   const trackListingOpen = useCallback((listing: MarketplaceListing) => {
+    recordActivity(listing, 'views');
     const sourceAssetId = String(listing.sourceAssetId ?? '').trim();
     if (showroomMode || !sourceAssetId || listing.id.startsWith('seed-')) return;
 
@@ -2258,7 +2271,7 @@ export default function MarketplaceClient({
         anonymousViewerId: anonymousViewerIdRef.current,
       }),
     }).catch(() => undefined);
-  }, [showroomMode]);
+  }, [showroomMode, recordActivity]);
 
   useEffect(() => {
     if (showroomMode) {
@@ -3673,7 +3686,7 @@ export default function MarketplaceClient({
                       </div>
                       {(activeSellerWhatsAppHref || activeListing.sellerPhone || activeListing.sellerEmail) ? (
                         <div className={styles.sellerButtons}>
-                          {activeSellerWhatsAppHref && <MarketplaceWhatsAppAction compact href={activeSellerWhatsAppHref} sellerName={activeListing.sellerName} />}
+                          {activeSellerWhatsAppHref && <MarketplaceWhatsAppAction compact href={activeSellerWhatsAppHref} sellerName={activeListing.sellerName} onContact={() => recordActivity(activeListing, 'whatsapp')} />}
                           {activeListing.sellerPhone && <a href={`tel:${activeListing.sellerPhone}`}>
                             <CallIcon />Call</a>}
                           {activeListing.sellerEmail && <a href={`mailto:${activeListing.sellerEmail}`}>
@@ -3981,16 +3994,17 @@ export default function MarketplaceClient({
           message={shareFeedback}
           setMessage={setShareFeedback}
           writeText={copyTextToClipboard}
+          onShare={() => recordActivity(shareListing, 'shares')}
           onClose={closeShareSheet}
           closeOnBackdrop
           image={<ListingImage src={getListingImages(shareListing)[0]} listing={shareListing}
             alt={listingDisplayTitle(shareListing)} className="" variant="share" />}
           channels={<>
-            <WhatsAppAdvertActions listing={shareListing} shareUrl={shareUrl}>
+            <WhatsAppAdvertActions listing={shareListing} onShare={() => recordActivity(shareListing, 'shares')} shareUrl={shareUrl}>
               <BrandIcon src="/brand/whatsapp.png" />
               <span>WhatsApp</span>
             </WhatsAppAdvertActions>
-            <FacebookAdvertActions listing={shareListing}>
+            <FacebookAdvertActions listing={shareListing} onShare={() => recordActivity(shareListing, 'shares')}>
               <BrandIcon src="/brand/facebook.png" />
               <span>Facebook</span>
             </FacebookAdvertActions>

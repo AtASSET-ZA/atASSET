@@ -44,7 +44,7 @@ export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,pr
 
 export function AdvertShareDialog({
   listing, shareUrl, caption, priceExVat, onClose, onAdvertUsed, channels, exportAction,
-  message, setMessage, image, writeText, closeOnBackdrop = false,
+  message, setMessage, onShare, image, writeText, closeOnBackdrop = false,
 }: {
   listing: MarketplaceListing;
   shareUrl: string;
@@ -56,6 +56,7 @@ export function AdvertShareDialog({
   exportAction: ReactNode;
   message: string;
   setMessage: (message: string) => void;
+  onShare?: () => void;
   image?: ReactNode;
   writeText?: (value: string) => Promise<void>;
   closeOnBackdrop?: boolean;
@@ -75,6 +76,7 @@ export function AdvertShareDialog({
       if (writeText) await writeText(value);
       else await navigator.clipboard.writeText(value);
       onCopied?.();
+      onShare?.();
       setMessage('Copied.');
     } catch {
       if (value === shareUrl && shareUrl) {

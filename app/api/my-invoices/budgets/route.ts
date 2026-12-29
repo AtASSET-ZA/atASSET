@@ -1,4 +1,3 @@
-import { addBudgetForecasts } from '../../../../lib/budget-expected';
 import { listAssetRegisters } from '../../../../lib/asset-registers';
 import { teamBudgetResponse } from '../../../../lib/team-budget-access';
 import { NextResponse } from 'next/server';
@@ -110,13 +109,13 @@ export async function GET(request: Request) {
 
   try {
     const [allBudgets, allAssets] = await Promise.all([
-      listCostBudgetsWithProgress(access.ownerUserId, {dates}),
-      listMyInvoiceAssets(access.ownerUserId, access.sessionKind === 'account' ? new URL(request.url).searchParams.get('disposedAssetId') : null),
+      listCostBudgetsWithProgress(access.ownerUserId, {dates, details: access.sessionKind === 'account' && params.get('details') === '1' && new URL(request.url).pathname.endsWith('/budgets/report')}),
+      listMyInvoiceAssets(access.ownerUserId, access.sessionKind === 'account' ? new URL(request.url).searchParams.get('disposedAssetId') : null, access.sessionKind === 'account'),
     ]);
     const visible = allBudgets.filter((budget) => visibleBudget(access, budget));
     const assets = allAssets.filter((asset) => ownerAppCanAccessAsset(access, asset.id));
     const registers = access.assetScope === 'all' ? (await listAssetRegisters(access.ownerUserId)).map(register => ({ value: register.id, label: register.businessName })) : [];
-    const budgets = await addBudgetForecasts(access.ownerUserId, visible, assets);
+    const budgets = visible;
     return NextResponse.json({ ok: true, budgets, assets, registers }, { headers: responseHeaders() });
   } catch (error) {
     return budgetError(error);

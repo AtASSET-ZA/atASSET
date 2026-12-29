@@ -13,19 +13,20 @@ export async function cloudOwner(provider: string) {
   return {owner,config};
 }
 type Context = {owner:string;config:Config};
-type Row = {id:string;company_id:string|null;company_name:string|null;cipher:string};
+type Row = {needs_reconnect:boolean;id:string;company_id:string|null;company_name:string|null;cipher:string};
 async function db() {
   const pool = getDb();
   await pool.query(`create table if not exists public.accounting_cloud_connections(
     owner_id text not null references public."user"(id) on delete cascade,
     provider text not null, id uuid not null, cipher text not null, company_id text, company_name text,
     primary key(owner_id,provider))`);
+  await pool.query('alter table public.accounting_cloud_connections add column if not exists needs_reconnect boolean not null default false');
   return pool;
 }
 function purpose(ctx:Context,id:string) {return [ctx.config.provider,ctx.owner,id].join('/');}
 export async function current(ctx:Context) {
   const pool=await db();
-  return (await pool.query<Omit<Row,'cipher'>>('select id,company_id,company_name from public.accounting_cloud_connections where owner_id=$1 and provider=$2',
+  return (await pool.query<Omit<Row,'cipher'>>('select needs_reconnect,id,company_id,company_name from public.accounting_cloud_connections where owner_id=$1 and provider=$2',
     [ctx.owner,ctx.config.provider])).rows[0];
 }
 export async function saveGrant(ctx:Context,grant:Grant) {
@@ -44,13 +45,16 @@ export async function validGrant(ctx:Context,id:string):Promise<Grant> {
     let grant:Grant=JSON.parse(unseal(row.cipher,purpose(ctx,id),ctx.config.key));
     if(grant.expires<Date.now()+60000) {
       grant=await exchange(ctx.config,{refresh_token:grant.refresh},grant.realm,grant.dc);
-      await client.query('update public.accounting_cloud_connections set cipher=$4 where owner_id=$1 and provider=$2 and id=$3',
+      await client.query('update public.accounting_cloud_connections set needs_reconnect=false,cipher=$4 where owner_id=$1 and provider=$2 and id=$3',
         [...params,seal(JSON.stringify(grant),purpose(ctx,id),ctx.config.key)]);
     }
     await client.query('commit');
     return grant;
   } catch(error) {
     await client.query('rollback');
+    if (error instanceof Error && error.message === 'Accounting authorisation expired.') {
+      await client.query('update public.accounting_cloud_connections set needs_reconnect=true where owner_id=$1 and provider=$2 and id=$3',params);
+    }
     throw error;
   } finally {client.release();}
 }

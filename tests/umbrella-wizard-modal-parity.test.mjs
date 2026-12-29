@@ -33,7 +33,6 @@ const budgetWizard = slice(
   "{budgetModalOpen ?",
   "{budgetDeleteCandidate ?",
 );
-const recurringWizard = slice(invoices, "{recurringOpen ?", "{filterOpen ?");
 const manualCostWizard = slice(
   invoices,
   "{formOpen ?",
@@ -46,7 +45,7 @@ const uploadWizard = slice(
   "{showAssetPicker ?",
 );
 
-test("budget, recurring cost and document wizards retain shared structure and close controls", () => {
+test("budget and document wizards retain shared structure and close controls", () => {
   assert.match(
     invoices,
     /import wizardStyles from '\.\.\/\.\.\/components\/AimWizardModal\.module\.css'/,
@@ -58,7 +57,6 @@ test("budget, recurring cost and document wizards retain shared structure and cl
 
   for (const wizard of [
     budgetWizard,
-    recurringWizard,
     uploadWizard,
   ]) {
     assert.match(wizard, /wizardStyles\.overlay/);
@@ -169,7 +167,6 @@ test("legacy modal spacing is neutralised and laptop-height screens use a compac
 test("every wizard restores the top spacing when its step changes", () => {
   for (const bodyRef of [
     "budgetWizardBodyRef",
-    "recurringWizardBodyRef",
   ]) {
     assert.match(invoices, new RegExp(`${bodyRef}\\.current\\?\\.scrollTo`));
   }
@@ -224,12 +221,12 @@ test("the shared wizard remains usable as a mobile bottom sheet", () => {
   );
 });
 
-test("Automatic upload follows manual and optional recurring cost cards", () => {
+test("Automatic upload follows manual and optional accounting cost cards", () => {
   const manual = captureChoices.indexOf("Enter cost manually");
-  const recurring = captureChoices.indexOf("Add recurring cost");
+  const accounting = captureChoices.indexOf("Connect accounting");
   const upload = captureChoices.indexOf("Automatic upload");
-  assert.ok(manual >= 0 && recurring > manual && upload > recurring);
-  assert.match(captureChoices, /onRecurring && <button/);
+  assert.ok(manual >= 0 && accounting > manual && upload > accounting);
+  assert.match(captureChoices, /onAccounting && <button/);
   assert.match(captureChoices, /onClick=\{onUpload\}/);
 });
 

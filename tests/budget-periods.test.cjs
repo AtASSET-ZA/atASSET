@@ -16,7 +16,7 @@ test('budget dates use Johannesburg windows, revision limits and actual costs wi
   const db = new PGlite();
   try {
     const query = async (sql, params) => params ? db.query(sql,params) : (await db.exec(sql)).at(-1);
-    const deps = {
+    const deps = {'./cost-categories':load('cost-categories',{}),'./budget-tracking':load('budget-tracking',{}),
       './db':{getDb:() => ({query, connect:async () => ({query,release(){}})})},
       './my-invoices':{ensureMyInvoiceTables:async () => {}},
       './asset-history-schema':{installAssetHistoryTriggers:async () => {}},
@@ -47,7 +47,7 @@ test('budget dates use Johannesburg windows, revision limits and actual costs wi
     const march = await read(2024,3);
     assert.deepEqual(march.map(b => [b.periodKey,b.amount,b.spent,b.overBy,b.status,b.closedPeriod]),
       [['2024-03',100,120,20,'over_budget',true]]);
-    assert.equal((await read(2024,4))[0].status,'on_track');
+    assert.equal((await read(2024,4))[0].status,'approaching');
     assert.equal((await read(2024,2)).length,0);
     const rows = await read(2024,null);
     assert.equal(rows.length,11);

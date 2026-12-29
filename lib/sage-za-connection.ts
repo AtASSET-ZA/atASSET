@@ -23,7 +23,7 @@ export async function sageDatabase() {
   )`);
   await db.query(`alter table public.sage_za_connections add column if not exists sync_register text,
     add column if not exists sync_from date, add column if not exists sync_offset integer not null default 0,
-    add column if not exists sync_note text`);
+    add column if not exists sync_note text, add column if not exists needs_reconnect boolean not null default false`);
   return db;
 }
 
@@ -36,8 +36,8 @@ export async function saveAuthorisation({owner, config}: SageOwner, grant: Grant
 
 export async function connection(owner: string) {
   const db = await sageDatabase();
-  const result = await db.query<Pick<Row,'connection_id'|'company_id'|'company_name'> & {sync_register:string|null; sync_note:string|null}>(
-    'select connection_id, company_id, company_name,sync_register,sync_note from public.sage_za_connections where owner_id=$1',[owner]);
+  const result = await db.query<Pick<Row,'connection_id'|'company_id'|'company_name'> & {needs_reconnect:boolean;sync_register:string|null; sync_note:string|null}>(
+    'select needs_reconnect, connection_id, company_id, company_name,sync_register,sync_note from public.sage_za_connections where owner_id=$1',[owner]);
   return result.rows[0];
 }
 
@@ -53,12 +53,15 @@ export async function accessGrant({owner, config}: SageOwner, id: string) {
     let grant: Grant = JSON.parse(unseal(row.grant_cipher, purpose, config.key));
     if (!(grant.expires > Date.now() + 60000)) {
       grant = await sageTokens(config, {refresh_token:grant.refresh});
-      await client.query('update public.sage_za_connections set grant_cipher=$2 where owner_id=$1',[owner,seal(JSON.stringify(grant),purpose,config.key)]);
+      await client.query('update public.sage_za_connections set needs_reconnect=false,grant_cipher=$2 where owner_id=$1',[owner,seal(JSON.stringify(grant),purpose,config.key)]);
     }
     await client.query('commit');
     return grant.access;
   } catch (error) {
     await client.query('rollback');
+    if (error instanceof Error && error.message === 'Accounting authorisation expired.') {
+      await client.query('update public.sage_za_connections set needs_reconnect=true where owner_id=$1 and connection_id=$2',[owner,id]);
+    }
     throw error;
   } finally {
     client.release();

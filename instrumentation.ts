@@ -10,6 +10,8 @@ export async function register() {
     await startPhoneNotificationSender();
     const { startPaidBillImports } = await import('./lib/sage-paid-runtime');
     startPaidBillImports();
+    const { startBudgetWarnings } = await import("./lib/budget-alerts");
+    startBudgetWarnings();
     const { startBillingSender } = await import('./lib/billing-mail');
     await startBillingSender();
   }

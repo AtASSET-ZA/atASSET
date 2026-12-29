@@ -1,9 +1,8 @@
-import { addBudgetForecasts } from './budget-expected';
 import { listAssetRegisters } from './asset-registers';
 import { NextResponse } from 'next/server';
 import { getDesktopScope } from './desktop-workspace';
 import { resolveOwnerWorkspaceContext, getWorkspaceAssetIds, assertWorkspaceAssetAccess } from './owner-workspace-access';
-import { listCostBudgetsWithProgress, createCostBudget, updateCostBudget, setBudgetRecurringPreference, deleteCostBudget, type CostBudgetInput } from './cost-budgets';
+import { listCostBudgetsWithProgress, createCostBudget, updateCostBudget, deleteCostBudget, type CostBudgetInput } from './cost-budgets';
 import { listMyInvoiceAssets } from './my-invoices';
 import { teamWriteGuard } from './team-write-guard';
 /** Return null for ordinary owner/app callers; preserve their existing access logic. */
@@ -20,7 +19,7 @@ export async function teamBudgetResponse(request: Request, budgetId?: string, da
     if (request.method === 'GET') {
       const assets = (await listMyInvoiceAssets(workspace.ownerUserId)).filter(asset => ids.has(asset.id)).map(asset => ({...asset,value:scope.grant.permissions.viewValues ? asset.value : 0}));
       const registers = scope.grant.scope === 'all' ? (await listAssetRegisters(workspace.ownerUserId)).map(register => ({value:register.id,label:register.businessName})) : [];
-      return NextResponse.json({ok:true,budgets:await addBudgetForecasts(workspace.ownerUserId,budgets,assets),assets,registers},{headers:{'Cache-Control':'private, no-store'}});
+      return NextResponse.json({ok:true,budgets,assets,registers},{headers:{'Cache-Control':'private, no-store'}});
     }
     if (budgetId && !budgets.some(budget => budget.id === budgetId)) return NextResponse.json({ok:false,error:'Budget unavailable.'},{status:404});
     if (request.method === 'DELETE') {
@@ -28,12 +27,6 @@ export async function teamBudgetResponse(request: Request, budgetId?: string, da
       return NextResponse.json({ok:true});
     }
     const body = await request.json() as CostBudgetInput;
-    if (budgetId && 'includeRecurringCosts' in body) {
-      if (typeof body.includeRecurringCosts !== 'boolean') return NextResponse.json({ok:false,error:'Choose on or off for recurring costs.'},{status:400});
-      const budget = budgets.find(b => b.id === budgetId)!;
-      await setBudgetRecurringPreference(workspace.ownerUserId, budget, body.includeRecurringCosts, teamWriteGuard(workspace,'manageBudgets',{budgetId}));
-      return NextResponse.json({ok:true});
-    }
     const memberIds = Array.isArray(body.groupAssetIds) ? body.groupAssetIds.map(String) : [];
     if (memberIds.length) {
       if (memberIds.some(id => !ids.has(id))) return NextResponse.json({ok:false,error:'Choose accessible assets.'},{status:403});

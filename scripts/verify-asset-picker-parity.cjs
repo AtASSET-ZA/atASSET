@@ -13,7 +13,6 @@ const scenarios = [
   ['manual', 'costs', ['+Add Cost', 'Enter cost manually', 'Services']],
   ['capture', 'costs', ['+Add Cost', 'Automatic upload', 'Services']],
   ['budget', 'budgets', ['Add Budget']],
-  ['recurring', 'costs', ['+Add Cost', 'Add recurring cost', 'Services', 'Choose assets']],
   ['maintenance', 'maintenance', ['+Add Maintenance']],
   ['checklist', 'maintenance', ['Checklists']],
   ['maintenance-report', 'maintenance', ['Download', 'Specific asset']],
@@ -152,7 +151,7 @@ async function appearance(page) {
         assert.equal(await page.$$eval('[data-asset-choice-row]', rows => rows.length), 0, `${name}: empty state`);
         await click(page, 'Clear');
         await page.waitForFunction(() => document.querySelectorAll('[data-asset-choice-row]').length === 12);
-        if (['budget', 'recurring', 'exclusions', 'export'].includes(name)) {
+        if (['budget', 'exclusions', 'export'].includes(name)) {
           await page.click('[data-asset-choice-row]');
           assert.equal(await page.$$eval('[data-asset-choice-selected="true"]', rows => rows.length), 1, `${name}: selected state`);
           assert.equal(await page.$eval('[data-asset-choice-action="primary"]', button => button.disabled), false);

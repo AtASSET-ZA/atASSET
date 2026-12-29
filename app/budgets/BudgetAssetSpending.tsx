@@ -11,13 +11,13 @@ type Entries = { entries: BudgetCostEntry[]; total: number; pageSize: number };
 type Refresh = () => Promise<void>;
 const entryDate = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
 
-export function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBudget; assetId: string; onRefresh: Refresh }) {
+export function AssetEntries({ budget, assetId = 'all', category = '', onRefresh }: { budget: TrackedBudget; assetId?: string; category?: string; onRefresh: Refresh }) {
   const desktop = useDesktopControls();
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Entries | null>(null);
   const [failure, setFailure] = useState<{ message: string; stale: boolean } | null>(null);
-  const params = new URLSearchParams({assetId, page: String(page), periodKey: budget.periodKey, revision: String(budget.revision)});
+  const params = new URLSearchParams({assetId, category, page: String(page), periodKey: budget.periodKey, revision: String(budget.revision)});
   const url = `/api/my-invoices/budgets/${encodeURIComponent(budget.id)}/entries?${params}`;
 
   useEffect(() => {
@@ -61,6 +61,8 @@ export function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBu
         </svg>
         <div>
           <strong>{entry.supplier || entry.category}</strong>
+          <span>{[entry.asset, (entry.source || 'manual').replace(/_/g,' '), entry.description].filter(Boolean).join(' · ')}</span>
+          {!desktop.workspace && <a href={'/my-invoices?invoiceId=' + encodeURIComponent(entry.id)}>View original cost</a>}
           <span><time dateTime={entry.date}>{entryDate.format(new Date(entry.date + 'T00:00:00Z'))}</time>
             {entry.supplier && ` · ${entry.category}`}
             {entry.invoiceNumber && ` · Invoice #${entry.invoiceNumber.replace(/^#/, '')}`}
@@ -75,15 +77,15 @@ export function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBu
   </>;
 }
 
-export default function BudgetAssetSpending({ budget, onRefresh }: { budget: TrackedBudget; onRefresh: Refresh }) {
+export default function BudgetAssetSpending({ budget, photos, categories = false, onRefresh }: { photos?: Map<string,string|undefined>; categories?: boolean; budget: TrackedBudget; onRefresh: Refresh }) {
   const [interacted, setInteracted] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const desktop = useDesktopControls();
-  const canView = desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
+  const canView = !budget.closedPeriod && desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
   const prefix = useId();
-  const { rows, hasCredits } = budgetMemberBreakdown(budget);
+  const { rows, hasCredits } = budgetMemberBreakdown(categories ? {...budget,members:budget.byCategory} : budget);
   return <>
-    <table className={styles.spending} aria-label="Spending by asset"
+    <table className={styles.spending} aria-label={categories ? 'Spending by category' : 'Spending by asset'}
       onClick={event => {
         if (event.target instanceof Element && !event.target.closest('button, a, [data-open]')) setOpenId(null);
       }}
@@ -94,7 +96,7 @@ export default function BudgetAssetSpending({ budget, onRefresh }: { budget: Tra
           setOpenId(null);
         }
       }}>
-      <thead><tr><th scope="col">Asset</th><th scope="col">Share of spending</th><th scope="col">Amount spent</th></tr></thead>
+      <thead><tr><th scope="col">{categories ? 'Category' : 'Asset'}</th><th scope="col">Share of spending</th><th scope="col">Amount spent</th></tr></thead>
       <tbody>{rows.map(row => {
         // A credit can cancel a charge without removing either entry.
         const expandable = canView && (row.hasEntries ?? row.spent !== 0);
@@ -102,7 +104,11 @@ export default function BudgetAssetSpending({ budget, onRefresh }: { budget: Tra
         const id = prefix + row.id;
         return <Fragment key={row.id}>
           <tr className={styles.assetRow} data-open={open || undefined}>
-            <th scope="row">{row.title || 'Saved asset'}</th>
+            <th scope="row"><span className={styles.assetLabel}>
+              {!categories && <img src={photos?.get(row.id) || '/brand/Tractor.png'} alt="" loading="lazy"
+                onError={e=>{if(!e.currentTarget.src.endsWith('/brand/Tractor.png')) e.currentTarget.src='/brand/Tractor.png';}} />}
+              {row.title || 'Saved asset'}
+            </span></th>
             <td>{row.share === null ? '—' : <div className={styles.share}>
               <span aria-hidden="true"><span style={{width: `${row.share}%`}} /></span>
               {budgetPercentage(row.share)}
@@ -118,11 +124,11 @@ export default function BudgetAssetSpending({ budget, onRefresh }: { budget: Tra
           </tr>
           {/* Keep touch browsers from redirecting taps on an entry to the adjacent asset button at small scales. */}
           {open && <tr><td colSpan={3} id={id} className={styles.entryPanel} onClick={event => event.stopPropagation()}>
-            <AssetEntries key={`${budget.periodKey}-${budget.revision}-${row.spent}`} budget={budget} assetId={row.id} onRefresh={onRefresh} />
+            <AssetEntries key={`${budget.periodKey}-${budget.revision}-${row.spent}`} budget={budget} assetId={categories ? undefined : row.id} category={categories ? row.id : undefined} onRefresh={onRefresh} />
           </td></tr>}
         </Fragment>;
       })}</tbody>
     </table>
-    {hasCredits && <p className={styles.detailsNote}>Shares are hidden because an asset has a net credit. The budget counts spending down to zero.</p>}
+    {hasCredits && <p className={styles.detailsNote}>Shares are hidden because this breakdown includes a net credit.</p>}
   </>;
 }

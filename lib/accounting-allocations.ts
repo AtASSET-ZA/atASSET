@@ -61,6 +61,9 @@ const matchCondition = `i.user_id = a.owner_id
   and ((lower(trim(i.supplier_name)) = lower(trim(a.supplier))
       and lower(trim(i.invoice_number)) = lower(trim(a.invoice))
       and i.invoice_date = a.invoice_date and i.total_inc_vat = a.total)
+    or (i.invoice_date = a.invoice_date and i.total_inc_vat = a.total and (
+      (nullif(trim(i.invoice_number),'') is not null and lower(trim(i.invoice_number))=lower(trim(a.invoice)))
+      or (i.source = 'fuel_slip' and a.category='fuel')))
     or (i.created_by_dealer_user_id is not null and (
       (nullif(trim(i.invoice_number),'') is not null and lower(trim(i.invoice_number))=lower(trim(a.invoice))
         and (lower(trim(i.supplier_name))=lower(trim(a.supplier)) or i.invoice_date=a.invoice_date))

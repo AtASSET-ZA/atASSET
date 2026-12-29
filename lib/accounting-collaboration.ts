@@ -1,7 +1,4 @@
-import { paymentShares } from './cost-ledger-math';
 import { getDb } from './db';
-import { getAssetRegisterItemById, listAssetRegisterItems } from './asset-register-db';
-import { getAssetRegisterForUser } from './asset-registers';
 
 export type FinanceLinkRole = 'directly_financed' | 'financed_acquisition' | 'collateral_only';
 export type FinanceAgreementStatus = 'draft' | 'active' | 'settled' | 'refinanced' | 'cancelled';
@@ -44,26 +41,6 @@ export type FinanceAgreementRecord = {
   securityDescription: string;
   financeNote: string;
   links: FinanceAgreementAssetLink[];
-};
-
-export type RecurringCommitmentRecord = {
-  trackingFrom?: string;
-  paymentStates?: Record<string, {state: 'recorded' | 'skipped' | 'reserved'; clearedOn?: string}>;
-  pauseWindows?: {start: string; end: string}[];
-
-  id: string;
-  description: string;
-  category: string;
-  amount: number;
-  frequency: CommitmentFrequency;
-  startDate: string;
-  endDate: string;
-  renewalDate: string;
-  status: 'active' | 'paused' | 'ended' | 'cancelled';
-  sourceReference: string;
-  note: string;
-  annualAmount: number;
-  assets: Array<{ assetId: string; assetTitle: string; annualAllocation: number | null; allocationNote: string }>;
 };
 
 export type AccountingAttentionItem = {
@@ -125,23 +102,8 @@ function numberOrNull(value: unknown): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) / 100 : null;
 }
 
-function dateOrNull(value: unknown): string | null {
-  const normalized = text(value);
-  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
-}
-
 function dateText(value: unknown): string {
   return text(value).slice(0, 10);
-}
-
-function allowedValue<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  const normalized = text(value) as T;
-  return allowed.includes(normalized) ? normalized : fallback;
-}
-
-function annualise(amount: number, frequency: CommitmentFrequency): number {
-  const multiplier = frequency === 'monthly' ? 12 : frequency === 'quarterly' ? 4 : frequency === 'six_monthly' ? 2 : 1;
-  return Math.round(amount * multiplier * 100) / 100;
 }
 
 export async function listFinanceAgreements(ownerUserId: string): Promise<FinanceAgreementRecord[]> {
@@ -217,108 +179,4 @@ export async function listFinanceAgreements(ownerUserId: string): Promise<Financ
     financeNote: text(row.accountant_note),
     links: links.get(row.id) ?? [],
   }));
-}
-
-export async function listRecurringCommitments(ownerUserId: string, assetIds?: Set<string> | null, forBudget = false): Promise<RecurringCommitmentRecord[]> {
-  const result = await getDb().query<{
-    id: string; description: string; category: string; amount: string | number; frequency: CommitmentFrequency;
-    start_date: string; end_date: string | null; renewal_date: string | null; status: 'active' | 'paused' | 'ended' | 'cancelled';
-    budget_tracking_from: string;
-    budget_payment_states: RecurringCommitmentRecord['paymentStates'];
-    budget_pause_windows: RecurringCommitmentRecord['pauseWindows'];
-    source_reference: string | null; note: string | null;
-  }>(
-    `select id::text, description, category, amount, frequency, start_date::text, end_date::text,
-            renewal_date::text, status, source_reference, note, budget_tracking_from::text,
-            budget_payment_states, budget_pause_windows
-     from public.asset_recurring_commitments where owner_user_id = $1
-     order by case status when 'active' then 0 else 1 end, coalesce(renewal_date, end_date) asc nulls last, updated_at desc`,
-    [ownerUserId],
-  );
-  const links = await getDb().query<{
-    recurring_commitment_id: string; asset_register_item_id: string; asset_title: string;
-    annual_allocation: string | number | null; allocation_note: string | null;
-  }>(
-    `select link.recurring_commitment_id::text, link.asset_register_item_id::text, asset.title as asset_title,
-            link.annual_allocation, link.allocation_note
-     from public.asset_recurring_commitment_assets link
-     join public.asset_register_items asset on asset.id = link.asset_register_item_id and asset.user_id = link.owner_user_id
-     where link.owner_user_id = $1 order by asset.title asc`,
-    [ownerUserId],
-  );
-  const linksByCommitment = new Map<string, RecurringCommitmentRecord['assets']>();
-  for (const link of links.rows) {
-    if (assetIds && !assetIds.has(link.asset_register_item_id)) continue;
-    const current = linksByCommitment.get(link.recurring_commitment_id) ?? [];
-    current.push({ assetId: link.asset_register_item_id, assetTitle: link.asset_title,
-      annualAllocation: numberOrNull(link.annual_allocation), allocationNote: text(link.allocation_note) });
-    linksByCommitment.set(link.recurring_commitment_id, current);
-  }
-  return result.rows.flatMap((row) => {
-    const assets = linksByCommitment.get(row.id) ?? [];
-    if (assetIds && !assets.length) return [];
-    const amount = numberOrNull(row.amount) ?? 0;
-    return [{ id: row.id, ...(forBudget ? {
-      trackingFrom: row.budget_tracking_from, paymentStates: row.budget_payment_states, pauseWindows: row.budget_pause_windows,
-    } : {}), description: row.description, category: row.category, amount,
-      frequency: row.frequency, startDate: dateText(row.start_date), endDate: dateText(row.end_date),
-      renewalDate: dateText(row.renewal_date), status: row.status, sourceReference: text(row.source_reference),
-      note: text(row.note), annualAmount: annualise(amount, row.frequency), assets }];
-  });
-}
-
-export async function saveRecurringCommitment(input: {
-  ownerUserId: string;
-  actorUserId: string;
-  registerId?: string | null;
-  body: Record<string, unknown>;
-}) {
-  const description = text(input.body.description);
-  const amount = numberOrNull(input.body.amount);
-  const frequency = allowedValue(input.body.frequency, ['monthly', 'quarterly', 'six_monthly', 'annual'] as const, 'monthly');
-  const status = allowedValue(input.body.status, ['active', 'ended', 'cancelled'] as const, 'active');
-  const assetIds = Array.isArray(input.body.assetIds) ? [...new Set(input.body.assetIds.map(text).filter(Boolean))] : [];
-  if (!description || amount === null || !dateOrNull(input.body.startDate) || !assetIds.length) {
-    throw new Error('RECURRING_COMMITMENT_REQUIRED');
-  }
-  const assets = await listAssetRegisterItems(input.ownerUserId, input.registerId || undefined);
-  const allowedAssetIds = new Set(assets.map((asset) => asset.id));
-  if (assetIds.some((assetId) => !allowedAssetIds.has(assetId))) throw new Error('RECURRING_COMMITMENT_ASSET_INVALID');
-  const shares = paymentShares(assetIds, amount, input.body.splitMode, input.body.shareAmounts);
-  const client = await getDb().connect();
-  try {
-    await client.query('BEGIN');
-    const created = await client.query<{ id: string }>(
-      `insert into public.asset_recurring_commitments
-         (owner_user_id, description, category, amount, frequency, start_date, end_date, renewal_date,
-          status, source_reference, note, created_by_user_id, updated_by_user_id, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6::date, $7::date, $8::date, $9, $10, $11, $12, $12, now(), now())
-       returning id::text`,
-      [input.ownerUserId, description, text(input.body.category) || 'other', amount, frequency,
-        dateOrNull(input.body.startDate), dateOrNull(input.body.endDate), dateOrNull(input.body.renewalDate), status,
-        text(input.body.sourceReference) || null, text(input.body.note) || null, input.actorUserId],
-    );
-    const commitmentId = created.rows[0]?.id;
-    if (!commitmentId) throw new Error('RECURRING_COMMITMENT_NOT_SAVED');
-    await client.query(
-      `insert into public.asset_recurring_commitment_assets
-         (owner_user_id, recurring_commitment_id, asset_register_item_id, annual_allocation, created_at)
-       select $1, $2::uuid, entry.asset, entry.allocation, now()
-       from unnest($3::uuid[], $4::numeric[]) as entry(asset, allocation)`,
-      [input.ownerUserId, commitmentId, assetIds, shares?.map(value => annualise(value / 100, frequency)) ?? null],
-    );
-    await client.query(
-      `insert into public.access_audit_events
-         (owner_user_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-       values ($1, $2, 'recurring_commitment_created', 'asset_recurring_commitment', $3, $4::jsonb, now())`,
-      [input.ownerUserId, input.actorUserId, commitmentId, JSON.stringify({ description, assetIds, amount, frequency })],
-    );
-    await client.query('COMMIT');
-    return commitmentId;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
 }

@@ -15,7 +15,8 @@ type Props = {
   onManual: () => void;
   onUpload: () => void;
   onBulk?: () => void;
-  onRecurring?: () => void;
+  accountingTitle?: string;
+  onAccounting?: () => void;
   onBack?: () => void;
   choicesClassName?: string;
   backLabel?: string;
@@ -23,13 +24,13 @@ type Props = {
   onCancel: () => void;
 };
 
-function CaptureIcon({ type }: { type: 'manual' | 'recurring' | 'upload' | 'bulk' }) {
+function CaptureIcon({ type }: { type: 'manual' | 'accounting' | 'upload' | 'bulk' }) {
   return <span className={choice.maintenanceChoiceIcon}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {type === 'manual' ? <>
         <path d="M10 21H4V3l2 1.5L8 3l2 1.5L12 3l2 1.5L16 3v6M7 9h6M7 13h3" />
         <path d="m12 18 7-7 2 2-7 7-3 1zM17 13l2 2" />
-      </> : type === 'recurring' ? <>
+      </> : type === 'accounting' ? <>
         <path d="M2.5 10a9.7 9.7 0 0 1 17.7-3M20.5 2.8V7h-4.2M21.5 14a9.7 9.7 0 0 1-17.7 3M3.5 21.2V17h4.2" />
         <path d="M9.6 16V8h2.9a2.25 2.25 0 0 1 0 4.5H9.6m2.8 0 2.5 3.5" />
       </> : type === 'bulk' ? <path d="M3 3h18v18H3z M3 9h18M3 15h18M9 3v18" /> : <path d="M7 18H6a5 5 0 0 1-.6-10A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1m-5 3V11m-4 4 4-4 4 4" />}
@@ -37,7 +38,7 @@ function CaptureIcon({ type }: { type: 'manual' | 'recurring' | 'upload' | 'bulk
   </span>;
 }
 
-export default function CaptureChoiceModal({ kind, title, subtitle, onManual, onBulk, onRecurring, onUpload, onBack, choicesClassName, backLabel = 'Back', onClose, onCancel }: Props) {
+export default function CaptureChoiceModal({ kind, title, subtitle, onManual, onBulk, accountingTitle, onAccounting, onUpload, onBack, choicesClassName, backLabel = 'Back', onClose, onCancel }: Props) {
   const titleId = useId();
   const modal = useLeadDialog(onClose);
   const cost = kind === 'cost';
@@ -47,7 +48,7 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
       role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={node => { modal.current = node; }}>
       <section className={`${choice.formModal} ${choice.maintenanceStepModal} ${choice.schedulingDialog} ${styles.captureDialog}`}
         data-cost-choice-modal={cost ? 'true' : undefined} data-fuel-slip-choice-modal={cost ? undefined : 'add'}
-        data-bulk-choices={onBulk && cost ? true : undefined} data-three-choices={(onRecurring && !onBulk) || (!cost && onBulk) ? 'true' : undefined}>
+        data-bulk-choices={onBulk && cost ? true : undefined} data-three-choices={(onAccounting && !onBulk) || (!cost && onBulk) ? 'true' : undefined}>
         <header className={choice.modalHeader}>
           <div><h2 id={titleId}>{title}</h2><p>{subtitle}</p></div>
           <button type="button" className={`${account.modalCloseButton} ${account.passwordModalCloseButton}`}
@@ -61,10 +62,10 @@ export default function CaptureChoiceModal({ kind, title, subtitle, onManual, on
               <strong>{cost ? 'Enter cost manually' : 'Enter slip manually'}</strong>
               <small>{cost ? 'Enter the supplier, date, VAT and work details.' : 'Enter the slip details yourself.'}</small>
             </button>
-            {onRecurring && <button type="button" className={choice.maintenanceChoiceCard} data-tone="purple" onClick={onRecurring}>
-              <CaptureIcon type="recurring" />
-              <strong>Add recurring cost</strong>
-              <small>Set up a cost that repeats on a schedule.</small>
+            {onAccounting && <button type="button" className={choice.maintenanceChoiceCard} data-tone="purple" onClick={onAccounting}>
+              <CaptureIcon type="accounting" />
+              <strong>{accountingTitle ?? 'Connect accounting'}</strong>
+              <small>{accountingTitle === 'Review imported costs' ? 'Check costs awaiting approval.' : 'Review and import costs from your accounting software.'}</small>
             </button>}
             <button type="button" className={choice.maintenanceChoiceCard} data-tone="green" onClick={onUpload}>
               <CaptureIcon type="upload" />

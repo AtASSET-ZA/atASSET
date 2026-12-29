@@ -215,7 +215,7 @@ test('budget entry reads require finance access or a full budget-and-cost grant 
   const result = await read('assetId=a&periodKey=2026&revision=2');
   assert.equal(result.status, 200);
   assert.match(result.headers.get('cache-control'), /private, no-store/);
-  assert.deepEqual(lastRequest, ['owner','b1','a',1,null]);
+  assert.deepEqual(lastRequest, ['owner','b1','a',1,null,'']);
   team = { actor:{id:'worker'}, grant:{ownerId:'owner', scope:'selected', assetIds:['a','c'], registerIds:[]} };
   lastRequest = undefined;
   for (const key of ['viewBudgets','viewCosts','viewFuelCosts']) {
@@ -225,5 +225,7 @@ test('budget entry reads require finance access or a full budget-and-cost grant 
   }
   team.grant.permissions = policy.updateTeamPermission(empty(),'viewBudgets',true);
   assert.equal((await read('assetId=a&page=2&desktopMembershipId=m')).status,200);
-  assert.deepEqual(lastRequest,['owner','b1','a',2,['a','c']]);
+  assert.deepEqual(lastRequest,['owner','b1','a',2,['a','c'],'']);
+  assert.equal((await read('assetId=all&category=service&desktopMembershipId=m')).status,200);
+  assert.deepEqual(lastRequest,['owner','b1','all',1,['a','c'],'service']);
 });

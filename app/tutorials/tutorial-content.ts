@@ -456,7 +456,7 @@ export const tutorials: Tutorial[] = [
       "Search or filter for the asset and entries you need.",
       "Open an entry to check its amount, date and supporting information."
     ],
-    "example": "Find a vehicle’s repair entries before discussing recurring costs with the workshop.",
+    "example": "Find a vehicle’s repair entries before discussing repair costs with the workshop.",
     "note": "",
     "audience": "Owner",
     "href": "/my-invoices",

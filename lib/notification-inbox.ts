@@ -326,6 +326,7 @@ export async function listNotificationInbox(
       from public.user_notifications
       where user_id = $1
         and category <> 'cost_budget'
+        and (category <> 'budget_warning' or event_key = any($3::text[]))
         and (event_key not like 'transfer-expiry:%' or event_key = any($3::text[]))
         and (category <> 'asset_discovery' or event_key = any($3::text[]))
         and (category <> 'billing' or exists (select 1 from aim4price_billing_invoices i where ('billing-invoice:' || i.id::text)=event_key and i.status='issued'))

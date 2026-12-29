@@ -33,7 +33,10 @@ export async function sageTokens(config: SageConfig, grant: {code: string} | {re
       ...('code' in grant ? {grant_type: 'authorization_code', redirect_uri: config.origin + callbackPath} : {grant_type: 'refresh_token'}),
       ...grant}),
   });
-  if (!response.ok) throw new Error('Sage sign-in needs attention. Reconnect and try again.');
+  if (!response.ok) {
+    if (response.status === 400 && (await response.json().catch(()=>null))?.error === 'invalid_grant') throw new Error('Accounting authorisation expired.');
+    throw new Error('Sage sign-in needs attention. Reconnect and try again.');
+  }
   const data = await response.json();
   const refresh = data.refresh_token || ('refresh_token' in grant && grant.refresh_token);
   if (typeof data.access_token !== 'string' || typeof refresh !== 'string' || !refresh) throw new Error('Incomplete Sage authorisation.');

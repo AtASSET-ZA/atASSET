@@ -1,5 +1,5 @@
 import { categorySummary } from './cost-categories';
-import { availableBudget, budgetPosition, budgetStatusLabel, budgetUsageLabel, type TrackedBudget } from './budget-tracking';
+import { budgetPosition, budgetStatusLabel, budgetUsageLabel, type TrackedBudget } from './budget-tracking';
 import { REPORT_THEME_CSS, REPORT_TOOLBAR_CSS } from './report-theme';
 import type { XlsxSheet } from './simple-xlsx';
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -8,37 +8,25 @@ const money = (value: number) => `R ${value.toLocaleString('en-ZA', { minimumFra
 function includesFuelSlips(budget: TrackedBudget) {
   return budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel'));
 }
-function includeForecast(budget: TrackedBudget, override?: boolean) {
-  return budget.expected !== undefined && (override ?? budget.includeRecurringCosts ?? true);
-}
-function scheduledCosts(budget: TrackedBudget) {
-  return (budget.recurringCosts ?? []).filter(cost => !cost.paused && cost.count > 0);
-}
-function recurringSection(budget: TrackedBudget, override?: boolean) {
-  if (!includeForecast(budget, override)) return '';
-  const lines = scheduledCosts(budget).map(cost => `<li>${escape(cost.description)} · ${cost.overdueCount ? cost.overdueCount + ' overdue · ' : ''}${escape(cost.nextDue)} · ${cost.count} ${cost.count === 1 ? 'payment' : 'payments'} · ${cost.allocationNeeded ? 'Allocation needed' : money(cost.expected)}</li>`);
-  return `<section><h3>Expected recurring costs</h3><p>${money(budget.expected ?? 0)} scheduled · ${money(availableBudget(budget, true))} available after recurring costs</p>
-    ${lines.length ? '<ul>' + lines.join('') + '</ul>' : '<p>No recurring costs scheduled for ' + escape(budget.periodLabel) + '.</p>'}</section>`;
-}
-function budgetSection(b: TrackedBudget, recurringOverride?: boolean) {
-  const position = budgetPosition(b, recurringOverride);
+function budgetSection(b: TrackedBudget) {
+  const position = budgetPosition(b);
   const members = b.members ?? [];
-  const metadata = [b.period === 'monthly' ? 'Monthly' : 'Annual', b.periodLabel,
+  const metadata = [b.period === 'monthly' ? 'Monthly' : 'Annual', b.periodLabel, b.closedPeriod ? 'Closed period' : 'Current period',
     b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT', categorySummary(b.categories)].join(' · ');
   return `<article class="assetReportSection">
     <header class="budgetHeading"><h2>${escape(b.assetTitle)}</h2><strong>${escape(position.label)}</strong></header>
     <p>${escape(metadata)}</p>
     <dl><div><dt>Recorded spending</dt><dd>${money(b.spent)}</dd></div><div><dt>Budget</dt><dd>${money(b.amount)}</dd></div>
-    <div><dt>${position.available < 0 ? position.label : position.incomplete ? 'Before unallocated costs' : 'Available to spend'}</dt><dd>${money(Math.abs(position.available))}</dd></div></dl>
+    <div><dt>${position.balanceLabel}</dt><dd>${money(Math.abs(position.available))}</dd></div></dl>
     <div class="track"><div class="fill ${escape(position.status)}" style="width:${Math.max(0, Math.min(100, b.percentUsed))}%"></div></div>
     <p>${escape(budgetUsageLabel(b.percentUsed))} · Fuel slips ${includesFuelSlips(b) ? 'included' : 'excluded'}</p>
     ${members.length ? `<section><h3>Group assets</h3><table class="assetReportTable"><thead><tr><th>Asset</th><th>Recorded spending</th></tr></thead><tbody>
       ${members.map(member => `<tr><td>${escape(member.title)}</td><td>${money(member.spent)}</td></tr>`).join('')}
       </tbody></table></section>` : ''}
-    ${recurringSection(b, recurringOverride)}</article>`;
+    ${b.byCategory?.length ? `<section><h3>Spending by category</h3><table class="assetReportTable"><tbody>${b.byCategory.map(c=>`<tr><td>${escape(c.title)}</td><td>${money(c.spent)}</td></tr>`).join('')}</tbody></table></section>` : ''}${b.entries?.length ? `<section><h3>Recorded costs</h3><table class="assetReportTable"><thead><tr><th>Date</th><th>Asset and supplier</th><th>Cost</th><th>Amount</th></tr></thead><tbody>${b.entries.map(e=>`<tr><td>${escape(e.date)}</td><td>${escape([e.asset,e.supplier,e.invoiceNumber].filter(Boolean).join(' · '))}</td><td>${escape([e.category,e.source,e.description].filter(Boolean).join(' · '))}</td><td>${money(e.amount)}</td></tr>`).join('')}</tbody></table></section>` : ''}</article>`;
 }
 
-export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: string, recurringOverride?: boolean, pdfUrl?: string, filterLabel = '') {
+export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: string, pdfUrl?: string, filterLabel = '') {
   const title = 'Budget Tracking Report';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title}</title><style>
@@ -57,7 +45,7 @@ export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: strin
   dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 12px 0; background: var(--brand-wash); padding: 10px; }
   dd { margin: 3px 0 0; font-size: 17px; font-weight: 700; }
   .track { height: 7px; background: var(--line); border-radius: 6px; overflow: hidden; }
-  .fill { height: 100%; background: var(--brand-secondary); } .over_budget { background: #b44242; }
+  .fill { height: 100%; background: var(--brand-secondary); } .approaching { background: #ad5500; } .reached, .over_budget { background: #b44242; }
   table { width: 100%; border-collapse: collapse; } th,td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--line); }
   th:last-child,td:last-child { text-align: right; } li { break-inside: avoid; }
   h2,h3,dl,.budgetHeading { break-inside: avoid; } h3,.budgetHeading { break-after: avoid; }
@@ -72,19 +60,16 @@ export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: strin
     ${pdfUrl ? `<a class="assetReportButton assetReportButtonPrimary" data-report-pdf href="${escape(pdfUrl)}">Download PDF</a>` : ''}</div></nav>
   <main class="assetReportPage"><header class="assetReportHeader"><strong>atASSET</strong><span>Generated ${escape(generated)}</span></header>
   <section class="assetReportOverview"><h1 class="assetReportTitle">${title}</h1><p>${budgets.length} ${budgets.length === 1 ? 'budget' : 'budgets'}</p><p>${escape(filterLabel)}</p></section>
-  ${budgets.map(b => budgetSection(b, recurringOverride)).join('')}
+  ${budgets.map(b => budgetSection(b)).join('')}
   <footer class="assetReportFooter">Actual spending comes from Cost Ledger records dated within each budget period. Budgets may overlap.</footer></main></body></html>`;
 }
-export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string, recurringOverride?: boolean, filterLabel = 'Selected budget periods'): XlsxSheet[] {
-  const included = budgets.filter(budget => includeForecast(budget, recurringOverride));
-  const withForecast = included.length > 0;
-  const sheets: XlsxSheet[] = [{ name: 'Budgets', orientation: 'landscape', freezeRow: 4, columns: [42,16,24,20,20,20,20,18,18,26,26,18,...(withForecast ? [24,30] : [])], rows: [
+export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string, filterLabel = 'Selected budget periods'): XlsxSheet[] {
+  const sheets: XlsxSheet[] = [{ name: 'Budgets', orientation: 'landscape', freezeRow: 4, columns: [42,16,24,20,20,20,20,18,18,26,26,18,20], rows: [
     [{ value: 'Budget Tracking Report', style: 'title' }],
     [{ value: `Generated ${generated} · ${filterLabel}`, style: 'subtitle' }],
     [{ value: 'Budgets may overlap. Do not add their totals together.', style: 'note' }],
-    ['Asset scope','Period','Budget period','Budget','Recorded spending','Before reserves','Over budget','Used','Fuel slips included','Status','Categories','VAT basis',...(withForecast ? ['Expected recurring costs','Available after recurring costs'] : [])].map(value => ({ value, style: 'tableHeader' })),
-    ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },includesFuelSlips(b),budgetStatusLabel(b, recurringOverride),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',
-      ...(withForecast ? includeForecast(b, recurringOverride) ? [b.expected ?? 0, availableBudget(b, true)].map(value => ({value,style:'currency' as const})) : [null,null] : [])]),
+    ['Asset scope','Period','Budget period','Budget','Recorded spending','Budget remaining','Over budget','Used','Fuel slips included','Status','Categories','VAT basis','Period status'].map(value => ({ value, style: 'tableHeader' })),
+    ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },includesFuelSlips(b),budgetStatusLabel(b),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',b.closedPeriod ? 'Closed period' : 'Current period']),
   ] }];
   const memberRows = budgets.flatMap(budget => (budget.members ?? []).map(member => [
     budget.assetTitle, budget.periodLabel, member.title, {value: member.spent, style: 'currency' as const},
@@ -96,13 +81,9 @@ export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string,
       ...memberRows,
     ],
   });
-  if (withForecast) sheets.push({
-    name: 'Recurring costs', orientation: 'landscape', freezeRow: 1, columns: [36,22,40,18,14,24,25,15],
-    rows: [
-      ['Budget','Period','Recurring cost','Next due','Payments','Expected amount','Allocation','Overdue'].map(value => ({value,style:'tableHeader'})),
-      ...included.flatMap(budget => scheduledCosts(budget).map(cost => [budget.assetTitle,budget.periodLabel,cost.description,cost.nextDue,cost.count,
-        {value:cost.expected,style:'currency' as const},cost.allocationNeeded ? 'Allocation needed' : '',cost.overdueCount ?? 0])),
-    ],
-  });
+  const categories = budgets.flatMap(b => (b.byCategory ?? []).map(c=>[b.assetTitle,b.periodLabel,c.title,{value:c.spent,style:'currency' as const}]));
+  if(categories.length) sheets.push({name:'Categories', columns:[36,22,36,22], freezeRow:1, rows:[['Budget','Period','Category','Recorded spending'],...categories]});
+  const entries=budgets.flatMap(b=>(b.entries??[]).map(e=>[b.assetTitle,b.periodLabel,e.date,e.asset,e.supplier,e.invoiceNumber,e.category,e.source,e.description,{value:e.amount,style:'currency' as const}]));
+  if(entries.length) sheets.push({name:'Recorded costs',orientation:'landscape',columns:[30,20,15,28,25,18,24,16,36,18],freezeRow:1,rows:[['Budget','Period','Date','Asset','Supplier','Invoice','Category','Source','Description','Amount'],...entries]});
   return sheets;
 }

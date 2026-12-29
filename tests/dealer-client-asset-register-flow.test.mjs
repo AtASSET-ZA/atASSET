@@ -42,10 +42,14 @@ test('dealer Asset Register sends client management directly to the registers pa
   assert.match(registerPage, /requestedView === "client"\)[\s\S]*?redirect\("\/asset-registers"\)/);
   assert.match(registerGateway, /Business Asset Register/);
   assert.match(registerGateway, /Client Asset Registers/);
-  assert.match(registerGateway, /label="Client Asset Registers" href=\{registerManagementHref\}/);
+  assert.ok(registerGateway.includes('${registerManagementHref}?kind=client'));
+  assert.match(registerGateway, /registerCountLabel\(client.length\)/);
+  assert.match(registerGateway, /registerCountLabel\(business.length\)/);
   assert.doesNotMatch(registerGateway, /Choose a client register|openClientPicker|isClientPickerOpen/);
   assert.match(registerGateway, /<WorkspaceTile/);
-  assert.match(registerGateway, /dealerRegister \? registerHref\(dealerRegister, 'dealer', workspacePath\) : registerManagementHref/);
+  assert.ok(registerGateway.includes('${registerManagementHref}?kind=business'));
+  assert.match(registerGateway, /business.length === 1 && business\[0\].isPrimary/);
+  assert.match(registerGateway, /registerHref\(dealerRegister, 'dealer', workspacePath\)/);
   assert.doesNotMatch(registerGateway, /<video/);
   assert.match(dealerInventoryPage, /<DealerRegisterGateway/);
   assert.match(dealerInventoryPage, /workspacePath="\/dealer\/inventory"/);
@@ -92,7 +96,7 @@ test('dealer estimates use one owner-style register action and route through a d
   assert.match(valuationClient, /aria-describedby="dealer-client-register-picker-description"/);
   assert.match(valuationClient, /aria-describedby="final-save-description"/);
   assert.match(valuationClient, /styles\.dealerClientRegisterPickerAction/);
-  assert.match(valuationClient, /id="final-save-description" data-valuation-subheader>\{finalSaveDescription\}/);
+  assert.match(valuationClient, /id="final-save-description" data-valuation-subheader>\{stagedSave \? \[[\s\S]*?\]\[saveStage\] : finalSaveDescription\}/);
   assert.doesNotMatch(valuationClient, /Add to Business Asset Register|Add to Client Asset Register|Client destination|Final save step/);
   assert.doesNotMatch(valuationClient, /data-result-action="(?:dealer-register|client-register)"|styles\.resultClientRegisterActionButton/);
 

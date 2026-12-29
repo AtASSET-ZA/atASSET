@@ -42,8 +42,8 @@ const fixture = require('./shared-card-fixture.cjs');
         }
         return Response.json({ok:true,registers});
       };
-      window.renderManager = dealer=>ReactDOM.flushSync(()=>fixtureRoot.render(React.createElement(Manager,{
-        key:String(dealer),showAppHeader:false,businessRegisters:dealer,disposedByKind:{client:3,business:4},showCombinedRegister:!dealer,
+      window.renderManager = (dealer,initialRegisterKind)=>ReactDOM.flushSync(()=>fixtureRoot.render(React.createElement(Manager,{
+        key:String(dealer)+String(initialRegisterKind),initialRegisterKind,showAppHeader:false,businessRegisters:dealer,disposedByKind:{client:3,business:4},showCombinedRegister:!dealer,
       })));
       window.renderManager(true);
     });
@@ -56,6 +56,14 @@ const fixture = require('./shared-card-fixture.cjs');
     assert.deepEqual(await titles(),[]);
     assert.deepEqual(await page.$$eval('[data-manage-kind]',nodes=>nodes.map(n=>n.lastChild.textContent)),['2 registers','1 register']);
 
+    assert.equal(await page.$$eval('[data-manage-kind] [data-contour-surface]',nodes=>nodes.length),2);
+    for (const kind of ['business','client']) {
+      await page.evaluate(k=>window.renderManager(true,k),kind);
+      await page.waitForSelector('article h2');
+      assert.equal(await page.$('[data-manage-kind]'),null);
+      assert.deepEqual(await titles(),kind==='client' ? ['Client Farm','Disposed Asset Register'] : ['Main Shop','Branch Shop','Disposed Asset Register']);
+    }
+    await click('Switch registers');
     await click('Clients');
 
     assert.deepEqual(await titles(),['Client Farm','Disposed Asset Register']);

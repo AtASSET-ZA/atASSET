@@ -45,7 +45,28 @@
   --action-hover-shadow: 0 0 0 4px rgb(22 163 74 / 28%), 0 1px .55rem 1px rgb(6 95 70 / 30%);
 }
 
-.choice[data-manage-kind="client"] { --tone: var(--app-info, #156ba7); }
-.choice[data-manage-kind="business"] { --tone: var(--app-success, #087451); }
-.choice .count { color: var(--tone); font-size: 1.35rem; }
-.choice:disabled { cursor: wait; }
+.manageCard {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: .45rem;
+  padding: 1.7rem;
+  min-height: 14rem;
+  border: 0;
+  border-radius: 1.2rem;
+  background: #183e32;
+  color: white;
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 9px rgb(10 43 32 / 10%);
+}
+.manageCard > [data-contour-surface] { z-index: -1; }
+.manageCard strong { color: inherit; font-size: 1.9rem; letter-spacing: -.04em; line-height: 1.12; font-weight: 800; }
+.manageCard .count { font-size: 1.05rem; letter-spacing: normal; margin-top: .25rem; }
+.manageCard:focus-visible { outline: 3px solid #d3a349; outline-offset: 3px; }
+.manageCard:disabled { cursor: wait; }

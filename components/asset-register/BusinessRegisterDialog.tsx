@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import ContourCardSurface from '../ContourCardSurface';
+import { registerCountLabel, type RegisterKind } from '../../lib/register-choice';
 import LeadActionDialog from '../leads/LeadActionDialog';
 import styles from './BusinessRegisterDialog.module.css';
 
-export type RegisterKind = 'business' | 'client';
+export type { RegisterKind };
 type Option = {id:string; name:string; kind:RegisterKind; count:number};
 
 const href = (id:string)=>'/disposed-assets?registerId='+encodeURIComponent(id);
@@ -37,15 +39,12 @@ export function ManageRegisterDialog({counts, onChoose, onClose, onRetry}: {
         {(['business','client'] as const).map(kind => {
           const own = kind === 'business';
           const count = counts?.[kind];
-          return <button key={kind} type="button" className={styles.choice} data-manage-kind={kind}
+          return <button key={kind} type="button" className={styles.manageCard} data-manage-kind={kind}
             disabled={!counts} onClick={() => onChoose(kind)}>
-            <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
-              {own ? <path d="M2 21V8h5m10 0h5v13H2m5 0V3h10v18M10 7h.2M14 7h.2M10 11h.2M14 11h.2M10 21v-5h4v5"/> :
-                <><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2H2M16 5a3.5 3.5 0 0 1 0 7m3 3q3 1 3 5h-3"/></>}
-            </svg></span>
+            <ContourCardSurface />
             <strong>{own ? 'My Business' : 'Clients'}</strong>
-            {own ? 'Registers belonging to my business.' : 'Registers I manage for clients.'}
-            <strong className={styles.count}>{count === undefined ? 'Loading…' : count + (count === 1 ? ' register' : ' registers')}</strong>
+            <span>{own ? 'Manage business assets' : 'Manage client assets'}</span>
+            <strong className={styles.count}>{count === undefined ? 'Loading…' : registerCountLabel(count)}</strong>
           </button>;
         })}
       </div>}

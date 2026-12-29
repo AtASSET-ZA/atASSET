@@ -256,7 +256,7 @@ const appCode =
           };
         else if (url.searchParams.get("view") === "lookup") {
           const matches = url.searchParams.get('search') === '001ABC'
-            ? [{...row,network_id:network.id,list_name:network.name}] : [];
+            ? [{...row,network_id:network.id,list_name:network.name,public_fields:[{id:'notes',label:'Notes',value:'Sold in pairs'}]}] : [];
           data={rows:matches,total:matches.length,brands:['Landini'],conditions:['New']};
         }
         else if (url.searchParams.get("view") === "recipients") data={recipients:[{email:'buyer@example.test',business_name:'Buyer Dealer',town_city:'George'}]};
@@ -287,7 +287,7 @@ const appCode =
           data = {rows: filtered.slice(start, start + size), total:filtered.length, member:{...network,revision:0}};
         }
         else data = emptyFixture || url.searchParams.get("search") === "not-found" ? { rows: [], total: 0 } : url.searchParams.get("network") === "44444444-4444-4444-8444-444444444444" ? {rows:[row,{...row,part_number:"002-XYZ"},{...row,part_number:"003-PAGE"}],total:3} : { rows: [row], total: 1, member:{...network,revision:0} };
-        if(tableReadability && data.rows){data.brands=['Landini'];data.conditions=['New','Used'];data.rows=Array.from({length:12},(_,i)=>({...row,part_number:`01.14235${79+i}`,description:'Hydraulic filter assembly',details:{condition:i%2?'Used':'New',notes:'Fits Landini 100 series. Check the model before ordering.'}}));data.rows=data.rows.filter(r=>!url.searchParams.get('condition')||r.details.condition===url.searchParams.get('condition'));data.total=data.rows.length;data.fields=[{id:'condition',label:'Condition',private:false},{id:'notes',label:'Notes',private:false}];}
+        if(tableReadability && data.rows){data.brands=['Landini'];data.conditions=['New','Used'];data.rows=Array.from({length:12},(_,i)=>({...row,part_number:`01.14235${79+i}`,description:'Hydraulic filter assembly',details:{condition:i%2?'Used':'New',notes:i===1?'   ':'Fits Landini 100 series. Check the model before ordering.'}}));data.rows=data.rows.filter(r=>!url.searchParams.get('condition')||r.details.condition===url.searchParams.get('condition'));data.total=data.rows.length;data.fields=[{id:'condition',label:'Condition',private:false},{id:'notes',label:'Notes',private:false}];}
         if (paginationFixture && data.networks) data.networks.push(...Array.from({length:15}, (_,i)=>({...network,id:`extra-${i}`,name:`Extra stocklist ${i}`})));
         return r.respond({
           contentType: "application/json",
@@ -402,9 +402,20 @@ const appCode =
     await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
     assert.equal(await page.$$eval('article',els=>els.length),0);
     assert.ok(await page.$eval('tbody',el=>el.innerText.includes('001-ABC')&&el.innerText.includes('Example Agricultural')));
+    async function verifyInlineDetails(text) {
+      const toggle = 'tbody tr:first-child [aria-expanded]';
+      assert.equal(await page.$eval(toggle,b=>b.textContent.trim()),'+Details');
+      assert.ok(await page.$eval(toggle,b=>document.getElementById(b.getAttribute('aria-controls')).hidden));
+      await page.click(toggle);
+      assert.equal(await page.$eval(toggle,b=>b.textContent.trim()),'−Details');
+      assert.equal(await page.$eval(toggle,b=>document.getElementById(b.getAttribute('aria-controls')).innerText),text);
+      await page.click(toggle);
+      assert.equal(await page.$eval(toggle,b=>b.getAttribute('aria-expanded')),'false');
+    }
+    await verifyInlineDetails('Sold in pairs');
     await page.screenshot({path:path.join(output,'across-lists.png')});
     await page.click('[aria-label="Display prices with or without VAT"][role=switch]');
-    await Promise.all([page.waitForNavigation(),page.click('tbody button')]);
+    await Promise.all([page.waitForNavigation(),page.click('tbody button[aria-label^="Open "]')]);
     await page.waitForSelector('tbody tr');
     assert.equal(await page.$eval('input[aria-label="Search part number"]',el=>el.value),'001-ABC');
     assert.equal(await page.$eval('[aria-label="Display prices with or without VAT"]',el=>el.getAttribute('aria-checked')),'true');
@@ -494,16 +505,19 @@ const appCode =
     await page.screenshot({ path: path.join(output, "table-desktop.png") });
     tableReadability=true;
     await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('[class*=partDetailRow]');
-    assert.deepEqual(await page.$$eval('tbody tr:first-child [class*=partDetailRow]',rows=>rows.map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent])),[['Condition:','New'],['Notes:','Fits Landini 100 series. Check the model before ordering.']]);
+    assert.deepEqual(await page.$$eval('tbody tr:first-child [class*=partDetailRow]',rows=>rows.map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent])),[['Condition:','New']]);
     assert.deepEqual(await page.$$eval('thead th',els=>els.map(e=>getComputedStyle(e).textAlign)),['left','left','left','center','right','center']);
     assert.ok(await page.$eval('[aria-label="Parts results"]',el=>el.scrollWidth<=el.clientWidth+1),'Desktop table fits its existing width');
     assert.ok(await page.$eval('[class*=partExtraDetails]',el=>parseFloat(getComputedStyle(el).fontSize)>=15),'Condition and notes remain readable');
     assert.ok(await page.$eval('td[data-label="Quantity"]',el=>Number(getComputedStyle(el).fontWeight)>=700),'Quantity stands out at a glance');
     await page.screenshot({path:path.join(output,'parts-readable-desktop.png')});
     assert.ok(await page.$eval('tbody tr',el=>el.offsetHeight<=82 && !el.innerText.includes('Fits Landini')), 'Notes start collapsed and rows stay compact');
+    assert.equal(await page.$('tbody tr:nth-child(2) [aria-expanded]'),null);
+    await verifyInlineDetails('Fits Landini 100 series. Check the model before ordering.');
     await page.click('tbody tr:first-child [aria-expanded="false"]');
+    await page.screenshot({path:path.join(output,'parts-inline-details.png')});
     assert.ok(await page.$eval('tbody tr:first-child',el=>el.innerText.includes('Fits Landini')));
-    assert.ok(await page.$eval('tbody tr:nth-child(2)',el=>!el.innerText.includes('Fits Landini')));
+    assert.ok(await page.$eval('tbody tr:nth-child(3)',el=>!el.innerText.includes('Fits Landini')));
     await page.click('tbody tr:first-child [aria-expanded="true"]');
     assert.equal(await page.$('thead :is(button,svg)'),null);
     await click('Filters');
@@ -1663,6 +1677,7 @@ const appCode =
     await page.goto('https://example.test/parts-share/'+'a'.repeat(64));
     await page.waitForFunction(()=>document.body.innerText.includes('Open parts list'));
     await click('Open parts list');await page.waitForSelector('tbody tr');
+    await verifyInlineDetails('Compatible asset models');
     assert.equal(await page.$('dialog'),null,'Signed-out readers can browse without an account prompt');
     assert.ok(!(await page.evaluate(()=>document.body.innerText)).includes('Verify your email'));
     await page.click('button[aria-label^="Open "]');

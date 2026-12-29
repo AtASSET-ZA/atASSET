@@ -580,6 +580,31 @@ async function main(){
       await clickText('Manage advert');
       await capture(`showroom-${width}`,'[aria-label="Close advert manager"]');
       await verifyManagementTiles(['Edit advert', 'Preview & download', 'Open Marketplace', 'Share advert']);
+      await clickText('Preview & download');
+      const preview = 'dialog[open][aria-label="Advert preview"]';
+      await page.waitForSelector(preview + ' img[src^="blob:"]');
+      await capture('advert-preview-' + width, preview + ' [data-modal-close]');
+      assert.deepEqual(await page.$$eval(preview + ' footer button', buttons => buttons.map(b => b.textContent.trim())), ['Back', 'Download PNG']);
+      await page.click(preview + ' footer button');
+      await page.waitForSelector(preview, {hidden:true});
+      await clickText('Share advert');
+      const advertShare = 'dialog[open][aria-labelledby="advert-share-title"]';
+      await capture('advert-share-' + width, advertShare + ' [data-modal-close]');
+      const directLink = advertShare + ' #advert-direct-link';
+      assert.ok(await page.$eval(directLink, input => input.hidden && input.readOnly && input.value.includes('fixture-listing')));
+      await clickText('Show link');
+      await page.waitForSelector(directLink, {visible:true});
+      await clickText('Hide link');
+      await page.waitForSelector(directLink, {hidden:true});
+      if (width === 1440) {
+        await clickText('Copy link');
+        await page.waitForFunction(sel => {
+          const input = document.querySelector(sel);
+          return !input.hidden && input.selectionEnd === input.value.length;
+        }, {}, directLink);
+      }
+      await page.click(advertShare + ' [data-modal-close]');
+      await page.waitForSelector(advertShare, {hidden:true});
       if (width === 1440) {
         for (const role of ['dealer','middleman','restricted']) {
           await visit('showroom-' + role);

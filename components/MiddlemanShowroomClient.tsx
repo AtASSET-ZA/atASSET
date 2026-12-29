@@ -587,7 +587,7 @@ export function MiddlemanShowroomManager({
         </section>
       </div>
 
-      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', visibility: 'Showroom visibility' })[settingsSection]} overview={settingsSection === 'overview'} onClose={() => { setSavedSection(null); setMessage(''); setSettingsOpen(false); }}>
+      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', visibility: 'Showroom visibility' })[settingsSection]} subtitle={settingsSection === 'overview' ? 'What would you like to manage?' : undefined} overview={settingsSection === 'overview'} onClose={() => { setSavedSection(null); setMessage(''); setSettingsOpen(false); }}>
         <section data-editor={settingsSection} className={`${styles.settingsCard} ${styles.settingsManager} ${managementStyles.manager} ${managementStyles.ownerManager}`}>
           {settingsSection === 'overview' ? <>
             <div className={styles.showroomIdentity}>
@@ -828,14 +828,19 @@ export function MiddlemanShowroomManager({
         </section>
       </ShowroomDialog> : null}
       {shareShowroomOpen ? <ShowroomShareDialog showroom={showroom} onClose={() => setShareShowroomOpen(false)} /> : null}
-      {previewTarget ? <ShowroomDialog title="Advert preview" wide onClose={() => setPreviewTarget(null)}>
+      {previewTarget ? <ShowroomDialog title="Advert preview" subtitle="Preview your advert before downloading." wide onClose={() => setPreviewTarget(null)}>
         <div className={styles.dialogContent}>
           {previewError ? <p role="alert">{previewError}</p> : previewUrl ? <img className={styles.advertPreviewImage} src={previewUrl} alt={showroomListingTitle(previewTarget)} /> : <p role="status">Preparing preview…</p>}
-          <div className={styles.heroActions}><button type="button" className={styles.primaryButton} disabled={!previewUrl || busyListingId === previewTarget.id} onClick={() => void downloadAdvert(previewTarget)}><ShowroomManageActionIcon name="download" />Download PNG</button></div>
+          <footer className={styles.previewFooter}>
+            <button type="button" className={styles.secondaryButton} onClick={() => setPreviewTarget(null)}>Back</button>
+            <button type="button" className={styles.primaryButton} disabled={!previewUrl || busyListingId === previewTarget.id} onClick={() => void downloadAdvert(previewTarget)}>
+              <ShowroomManageActionIcon name="download" />Download PNG
+            </button>
+          </footer>
           {message ? <p role="status">{message}</p> : null}
         </div>
       </ShowroomDialog> : null}
-      {shareTarget ? <AdvertShareSheet listing={shareTarget} shareUrl={publicSiteUrl(`/marketplace/browse?listing=${encodeURIComponent(shareTarget.id)}&preview=photo`)} caption={[showroomListingTitle(shareTarget), showroomListingDetails(shareTarget), `${money(shareTarget.askingPriceExVat)} excl. VAT`, shareTarget.description, shareTarget.sellerName, shareTarget.sellerPhone].filter(Boolean).join('\n')} prepareAdvert={() => prepareAdvert(shareTarget)} onClose={() => setShareTarget(null)} /> : null}
+      {shareTarget ? <AdvertShareSheet listing={shareTarget} priceExVat={money(shareTarget.askingPriceExVat)} shareUrl={publicSiteUrl(`/marketplace/browse?listing=${encodeURIComponent(shareTarget.id)}&preview=photo`)} caption={[showroomListingTitle(shareTarget), showroomListingDetails(shareTarget), `${money(shareTarget.askingPriceExVat)} excl. VAT`, shareTarget.description, shareTarget.sellerName, shareTarget.sellerPhone].filter(Boolean).join('\n')} prepareAdvert={() => prepareAdvert(shareTarget)} onClose={() => setShareTarget(null)} /> : null}
 
       {showroomIntroOpen ? (
         <div className={styles.listingManagerBackdrop} data-website-overlay onClick={(event) => { if (event.target === event.currentTarget) setShowroomIntroOpen(false); }}>
@@ -901,6 +906,7 @@ export function MiddlemanShowroomManager({
             <header className={`${styles.listingManagerHeader} ${dialogStyles.header}`}>
               <div>
                 <h2 id="showroom-listing-manager-title">Manage advert</h2>
+                <p>What would you like to do with this advert?</p>
               </div>
               <button
                 className={`${styles.listingManagerClose} ${dialogStyles.close}`}

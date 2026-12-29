@@ -53,7 +53,7 @@ function FixtureContent() {
     showroom={{userId:'fixture',slug:'example',
       bio:view==='public-showroom-long'?'We sell used farm machinery and irrigation equipment across the Western Cape. '.repeat(6):'We sell used tractors and irrigation equipment across the Western Cape.',
       isPublic:true,name:'Example showroom',websiteUrl:'https://example.com/',phone:'0123456789',email:'seller@example.com',location:'Example town',logoUrl:'/brand/atasset-icon.png'}}
-    listings={[listing,{...listing,id:'fixture-second',sourceAssetId:'fixture-second',title:'Second listing'}]} />;
+    listings={[{...listing,canManage:false},{...listing,canManage:false,id:'fixture-second',sourceAssetId:'fixture-second',title:'Second listing'}]} />;
   if(view==='showroom' || view==='showroom-dealer' || view==='showroom-middleman' || view==='showroom-restricted') return <MiddlemanShowroomManager
     ownerAccount={view==='showroom'}
     advertDesignHref={view==='showroom-dealer' ? '/dealer/ad-studio?mode=template' : view==='showroom-middleman' ? '/middleman/ad-studio?mode=template' : null}

@@ -733,7 +733,7 @@ export function MiddlemanShowroomManager({
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg>
                 {readingLogo ? 'Reading logo...' : logoPreviewUrl ? 'Replace logo' : 'Upload logo'}
               </button>
-              <small id="showroom-logo-help">PNG, JPEG or WebP · Max 2 MB</small>
+              <small id="showroom-logo-help">PNG, JPEG or WebP · Maximum 2 MB</small>
               <input
                 ref={logoInputRef}
                 className={styles.showroomLogoInput}

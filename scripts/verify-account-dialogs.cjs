@@ -584,7 +584,7 @@ async function main(){
       const preview = 'dialog[open][aria-label="Advert preview"]';
       await page.waitForSelector(preview + ' img[src^="blob:"]');
       await capture('advert-preview-' + width, preview + ' [data-modal-close]');
-      assert.deepEqual(await page.$eval(preview + ' footer button', buttons => buttons.map(b => b.textContent.trim())), ['Back', 'Download PNG']);
+      assert.deepEqual(await page.$$eval(preview + ' footer button', buttons => buttons.map(b => b.textContent.trim())), ['Back', 'Download PNG']);
       await page.click(preview + ' footer button');
       await page.waitForSelector(preview, {hidden:true});
       await clickText('Share advert');

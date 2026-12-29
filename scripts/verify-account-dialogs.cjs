@@ -484,6 +484,11 @@ async function main(){
       assert.equal(ratingLabel.background, 'rgba(0, 0, 0, 0)');
       const analytics = '[aria-label="Your live adverts"] button[title="View advert analytics"]';
       await page.waitForSelector(analytics);
+      assert.ok(await page.$eval('button[aria-label^="Analytics period"]', button => {
+        const icon = button.parentElement.parentElement.querySelector('svg');
+        const copy = button.querySelector('span span');
+        return icon.getBoundingClientRect().right < copy.getBoundingClientRect().left;
+      }), 'The calendar must clear the date label');
       assert.match(await page.$eval(analytics,b=>b.innerText), /12\s*views/);
       await page.screenshot({path:path.join(output,'showroom-manager-'+width+'.png'),fullPage:true});
       await page.$eval(analytics,b=>b.click());

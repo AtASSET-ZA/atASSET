@@ -17,7 +17,7 @@ const stubs = {
   "components/useWebsiteStyles":
     "exports.useWebsiteStyles=(native,website)=>window.compact?native:website;",
   "components/WebsitePortal":
-    'exports.createPortal=(children)=>ReactDOM.createPortal(children,document.getElementById("aim4price-website-overlays"));',
+    'exports.createPortal=(children,target)=>ReactDOM.createPortal(children,target?.matches?.("dialog")?target:document.getElementById("aim4price-website-overlays"));',
   "components/DropdownOverlay": "exports.default=()=>null;",
   "app/asset-discovery/recently-advertised-client": "exports.default=()=>null;",
 };
@@ -521,36 +521,40 @@ const appCode =
     await page.click('tbody tr:first-child [aria-expanded="true"]');
     assert.equal(await page.$('thead :is(button,svg)'),null);
     await click('Filters');
-    await page.select('select[aria-label="Sort parts"]','quantity-asc');
-    await page.waitForSelector('th[aria-sort="ascending"]');
-    await page.waitForSelector('tbody tr');
-    await page.select('select[aria-label="Sort parts"]','quantity-desc');
+    const filterDialog='dialog[open][aria-label="Filter and sort parts"]';
+    const selectFilter=(name,value)=>page.select(filterDialog+' select[aria-label="'+name+'"]',value);
+    await page.waitForSelector(filterDialog);
+    await selectFilter('Sort parts','quantity-asc');
+    await click('Cancel');
+    assert.equal(await page.$('th[aria-sort]'),null);
+    await click('Filters');
+    assert.equal(await page.$eval('select[aria-label="Sort parts"]',el=>el.value),'');
+    await page.click('button[aria-label="Availability"]');
+    await page.waitForSelector('dialog[open] [role="option"]');
+    await page.click('dialog[open] [role="option"]:nth-child(2)');
+    await selectFilter('Sort parts','quantity-desc');
+    await selectFilter('Brand','Landini');
+    await selectFilter('Condition','Used');
+    await selectFilter('Material','Steel');
+    await page.type(filterDialog+' input[inputmode="decimal"]','12,50');
+    await page.screenshot({path:path.join(output,'stock-filters.png')});
+    const rangeRequest=page.waitForRequest(r=>new URL(r.url()).searchParams.get('minPrice')==='12.50');
+    await click('Apply filters');
+    const query=new URL((await rangeRequest).url()).searchParams;
+    for (const [key,value] of Object.entries({brand:'Landini',condition:'Used',availability:'in',detailFilters:JSON.stringify({Material:'Steel'})})) {
+      assert.equal(query.get(key),value);
+    }
     await page.waitForSelector('th[aria-sort="descending"]');
     await page.waitForSelector('tbody tr');
-    await page.waitForSelector('[aria-label="Filter and sort parts"]');
-    const selectFilter = async (name,value,param,expected=value) => {
-      const request=page.waitForRequest(r=>new URL(r.url()).searchParams.get(param)===expected);
-      await page.select('[aria-label="Filter and sort parts"] select[aria-label="'+name+'"]',value);
-      await request;
-      await page.waitForSelector('tbody tr');
-    };
-    await selectFilter('Brand','Landini','brand');
-    await selectFilter('Condition','Used','condition');
-    await selectFilter('Availability','in','availability');
     assert.ok(await page.$$eval('tbody tr',rows=>rows.length===6 && rows.every(row=>row.innerText.includes('Used'))));
-    await page.screenshot({path:path.join(output,'stock-filters.png')});
-    await click('More');
-    await selectFilter('Material','Steel','detailFilters',JSON.stringify({Material:'Steel'}));
-    await click('Price');
-    await page.type('[aria-label="Filter and sort parts"] form input','12,50');
-    const rangeRequest=page.waitForRequest(r=>new URL(r.url()).searchParams.get('minPrice')==='12.50');
-    await click('Apply');
-    await rangeRequest;
-    await page.waitForSelector('tbody tr');
-    assert.ok(await page.$eval('button[class*="filterToggle"]',e=>e.textContent.includes('Filters (5)')));
+    await click('Filters (5)');
     await click('Clear filters');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(filterDialog,{hidden:true});
+    await click('Filters (5)');
+    await click('Clear filters');
+    await click('Apply filters');
     await page.waitForSelector('tbody tr');
-    await click('Filters');
     await page.click('tbody tr:first-child td:first-child',{clickCount:2});
     await page.waitForSelector('[role=dialog] form');
     assert.equal(await page.$eval('[role=dialog] input',el=>el.value),'01.1423579');
@@ -1668,15 +1672,16 @@ const appCode =
     await click('Filters');
     assert.equal(await page.$('select[aria-label="Brand"]'),null);
     assert.equal(await page.$('select[aria-label="Availability"]'),null);
-    await click('Price');
     const requestOnly=page.waitForRequest(r=>r.url().includes('/api/parts-share/')&&JSON.parse(r.postData()||'{}').priceMode==='request');
-    await click('Price on request');
+    await page.click(filterDialog+' input[type="checkbox"]');
+    await click('Apply filters');
     await requestOnly;
+    await click('Filters (1)');
     await click('Clear filters');
     const priceSorted = page.waitForRequest(r=>r.url().includes('/api/parts-share/')&&JSON.parse(r.postData()||'{}').sort==='price');
     await page.select('select[aria-label="Sort parts"]','price-asc');
+    await click('Apply filters');
     await priceSorted;
-    await click('Filters');
     await page.waitForFunction(()=>!document.body.innerText.includes('Searching…'));
     assert.ok(sharedActions.some(a=>a.action==='view'&&a.sort==='price'&&a.direction==='asc'));
     assert.ok(await page.$('[role=search] button[type="button"]'),'Download is beside search');

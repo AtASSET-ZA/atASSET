@@ -2264,29 +2264,28 @@
 .detailPage .stockTable .partBrand, .detailPage .stockTable .supplier { overflow-wrap:anywhere; }
 .page .filterToggle { background:var(--app-surface-soft,#f1f8f5); font-weight:700; }
 .page .filterToggle[aria-expanded="true"] { border-color:var(--app-accent,#17654c); }
-.stockFilters { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:0 24px 18px; }
-.stockFilters > span, .stockFilters > button.filterChoice { flex:1 1 132px; min-width:0; max-width:100%; }
-.partsPanel .stockFilters > button, .partsPanel .stockFilters button[role="combobox"] {
-  min-height:50px; border-radius:12px; font-size:1rem; padding:10px 14px; font-weight:700;
+.modal.sheetToolDialog.stockFilters { overflow:visible; }
+.stockFilters form { display:flex; flex-direction:column; min-height:0; }
+.stockFilters .sheetToolBody { grid-template-columns:minmax(0,1fr); scrollbar-width:auto; }
+.filterGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:18px; }
+.filterGrid > :is(div,label) { min-width:0; display:grid; gap:8px; font-weight:700; overflow-wrap:anywhere; }
+.stockFilters .filterGrid :is(button[role="combobox"],input) {
+  width:100%; min-width:0; min-height:48px; justify-content:space-between;
+  background:var(--app-surface-soft,#edf5f1); font:inherit; padding:10px 14px; border-radius:12px;
 }
-.partsPanel .stockFilters button[role="combobox"], .partsPanel .stockFilters .filterChoice {
-  justify-content:space-between; gap:8px; background:var(--app-surface-soft,#f1f8f5);
+.filterPrice { display:grid; gap:14px; padding-top:18px; border-top:1px solid var(--app-border,#cbded4); }
+.stockFilters .filterPrice > label { display:flex; flex-direction:row; align-items:center; gap:10px; font-weight:650; cursor:pointer; width:fit-content; }
+.filterPrice input:disabled { opacity:.55; }
+.stockFilters .sheetToolFooter { flex-wrap:wrap; }
+.stockFilters .sheetToolFooter button:first-child { margin-right:auto; }
+@media (max-width:600px) {
+  .stockFilters .sheetToolFooter { gap:6px; }
+  .stockFilters .sheetToolFooter button { padding:8px; font-size:14px; }
 }
-.partsPanel .stockFilters button > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.stockFilters svg { flex:none; }
-@media (min-width: 601px) { .stockFilters > span.sortedParts { flex-basis:240px; } }
-.partsPanel .stockFilters .selectedFilter button[role="combobox"],
-.partsPanel .stockFilters .filterChoice[data-active="true"],
 .partsPanel .filterToggle[data-active="true"] {
   border-color:var(--app-primary,#17654c); box-shadow:inset 0 0 0 1px var(--app-primary,#17654c);
   background:var(--app-success-soft,#e1f5ea); color:var(--app-text,#153c31);
 }
-.priceRange, .extraFilters { flex:1 0 100%; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
-.priceRange label, .extraFilters > div { display:grid; gap:6px; flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
-.priceRange { align-items:end; }
-.priceRange strong { align-self:center; }
-.priceRange button { min-height:48px; }
-.priceRange [role="alert"] { flex-basis:100%; }
 .lookup { min-width:0; margin:0 0 22px; }
 .lookupHeader { display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; padding:16px 24px; }
 .lookupHeader a { font-weight:650; color:var(--app-text,#173e32); text-underline-offset:4px; }
@@ -2298,12 +2297,10 @@
 .lookup .lookupTable .supplier small { display:block; margin-top:3px; }
 .lookup .partsPanel .lookupTable :is(td,th) { padding-inline:10px; }
 @media (max-width:1100px) {
-  .stockFilters { padding:0 14px 14px; gap:10px; }
   .lookupHeader { padding:14px; }
   .detailPage .partsPanel .stockTable th { padding-inline:6px; }
 }
 @media (max-width:600px) {
-  .stockFilters > span, .stockFilters > button.filterChoice, .stockFilters > button { flex-basis:100%; }
   .lookupHeader strong { width:100%; }
   .lookupHeader { justify-content:space-between; }
 }

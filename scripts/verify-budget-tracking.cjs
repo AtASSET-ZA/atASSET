@@ -76,6 +76,7 @@ async function main(){let server,browser;const created=[];try{
  await click('Back');
  assert.equal(await page.$$eval(rows + '[data-asset-choice-selected="true"]', items => items.length), 2);
  await page.keyboard.press('Escape');
+ await page.waitForSelector('dialog[open]');await click('Discard');
  await click('Manage');await page.waitForSelector('[role=dialog]');await click('Delete budget');await page.waitForSelector('[role=alertdialog]');await page.keyboard.press('Escape');assert.equal(await page.$('[role=alertdialog]'),null);
  await click('Add Budget');await page.waitForSelector('[role=dialog]');await page.keyboard.press('Escape');
  await click('Add Budget');
@@ -90,15 +91,15 @@ async function main(){let server,browser;const created=[];try{
  await click('Shared limit');
  assert.equal(await page.$$eval('[role=dialog] input', inputs=>inputs.length),1);
  await click('Select all shown (2)');await click('Next');await click('Next');
- assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /One shared limit for 2 assets/);
+ assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /Shared limit · 2 assets/);
  await page.screenshot({path:'/tmp/budget-period.png'});
  await click('Annual');await click('Back');
  assert.equal(await page.$eval(selectedChoice, e=>e.textContent), 'Annual');
  await click('Monthly');await click('Back');
  assert.equal(await page.$eval(selectedChoice, e=>e.textContent), 'Monthly');
- await click('Monthly');await page.type('#budget-limit-amount','50000');await click('Next');
+ await click('Monthly');await page.type('#budget-limit-amount','50000');await click('Review budget');
  assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/Enter a group name/);
- await page.type('input[placeholder="e.g. Delivery fleet"]','Delivery fleet');await click('Next');
+ await page.type('input[placeholder="e.g. Delivery fleet"]','Delivery fleet');await click('Review budget');
  assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /Shared limit/);
  const assetSummary='[role=dialog] details summary';
  assert.equal(await page.$eval(assetSummary,e=>e.textContent),'View 2 assets');
@@ -217,13 +218,14 @@ async function main(){let server,browser;const created=[];try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No mobile horizontal overflow');
  // Exercise the painted picker scrollbar with a long list and a small, nonzero budget usage.
  assets.push(...Array.from({length:20}, (_, i) => ({...assets[1], id:'extra-'+i, title:'Vehicle '+i})));
- Object.assign(budgets.find(b=>b.id==='budget-one'),{spent:5, remaining:49995, percentUsed:0.01});
+ Object.assign(budgets.find(b=>b.id==='budget-one'),{spent:5, expected:0, remaining:49995, percentUsed:0.01});
  await page.setViewport({width:1440,height:900});
  await page.goto('http://localhost:3031/budget-validation',{waitUntil:'networkidle0'});
  const bar='#cost-budget-budget-one [role=progressbar]';
  await page.waitForSelector(bar);
- assert.equal(await page.$eval(bar, e=>e.getAttribute('aria-valuenow')), '0.01');
- assert.ok(await page.$eval(bar+' span', e=>getComputedStyle(e).minWidth === '2px' && e.getBoundingClientRect().width > 0));
+ assert.equal(await page.$eval(bar, e=>Number(e.getAttribute('aria-valuenow')).toFixed(2)), '99.99');
+ assert.match(await page.$eval(bar, e=>e.getAttribute('aria-valuetext')), />99% remaining/);
+ assert.ok(await page.$eval(bar+' span', e=>e.getBoundingClientRect().width > 0));
  await page.click('[data-budget-trigger="budget-one"]');
  await click('Edit budget');
  await click('More assets');

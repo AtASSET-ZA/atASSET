@@ -5,7 +5,7 @@ import { useDesktopControls } from '../../components/DesktopWorkspace';
 import RecurringCostsSwitch from '../../components/RecurringCostsSwitch';
 import {
   budgetPosition, budgetAmountLabel as money, budgetThroughDate,
-  budgetPercentage, type TrackedBudget,
+  type TrackedBudget,
 } from '../../lib/budget-tracking';
 import BudgetAssetSpending, { AssetEntries } from './BudgetAssetSpending';
 import BudgetRecurringCosts from './BudgetRecurringCosts';
@@ -14,33 +14,37 @@ import ledger from '../my-invoices/page.module.css';
 
 export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudget; folded?: boolean }) {
   const limit = money(budget.amount);
-  const percent = Math.min(100, Math.max(0, budget.percentUsed));
-  const used = budgetPercentage(budget.percentUsed) + ' spent';
-  const { available, reserved, incomplete, overdue, label, balanceLabel } = budgetPosition(budget);
+  const { available, reserved, incomplete, balanceLabel } = budgetPosition(budget);
   const balance = money(Math.abs(available));
-  const summary = available < 0 ? balance + (reserved ? ' projected shortfall' : ' over budget')
-    : incomplete ? 'Allocation needed' : available === 0 ? label : balance + (budget.includeRecurringCosts === false && budget.expected ? ' before payments' : ' available');
   const explanation = incomplete ? 'Allocate shared costs to see the full impact on this budget.'
     : available < 0 && reserved ? `After scheduled payments, you’ll be ${balance} over budget.`
     : reserved && available === 0 ? 'Scheduled payments use the rest of this budget.'
     : budget.includeRecurringCosts === false && budget.expected ? 'Scheduled payments are excluded from this balance.'
     : '';
-  const reserveWidth = budget.amount > 0 ? Math.max(0, Math.min(100 - percent, reserved / budget.amount * 100)) : 0;
+  const remaining = budget.amount > 0 ? Math.max(0, Math.min(100, available / budget.amount * 100)) : 0;
+  const reservedShare = budget.amount > 0 ? Math.max(0, Math.min(100 - budget.spent / budget.amount * 100, reserved / budget.amount * 100)) : 0;
+  const remainingText = remaining > 0 && remaining < 1 ? '<1%' : remaining > 99 && remaining < 100
+    ? '>99%' : Math.round(remaining) + '%';
+  const percentage = remainingText + (incomplete ? ' before allocation' : ' remaining');
   const track = (
-    <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`}
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-      aria-valuetext={[used + ' of ' + limit, reserved > 0 && money(reserved) + ' reserved', summary].filter(Boolean).join(', ')}>
-      <span style={{ width: `${percent}%` }} />
-      {reserveWidth > 0 && <b aria-hidden="true" style={{ left: percent + '%', width: reserveWidth + '%' }} />}
+    <div className={styles.remainingMeter}>
+      <div className={styles.track} role="progressbar" aria-label={budget.assetTitle + ' budget remaining'}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining}
+        aria-valuetext={[percentage, balance + ' ' + balanceLabel.toLowerCase(),
+          money(budget.spent) + ' spent of ' + limit, reserved > 0 && money(reserved) + ' reserved'].filter(Boolean).join(', ')}>
+        <span style={{ width: remaining + '%' }} />
+        {reservedShare > 0 && <b aria-hidden="true" style={{ width: reservedShare + '%' }} />}
+      </div>
+      <strong>{percentage}</strong>
     </div>
   );
   if (folded) return <>
-    {track}
     <div className={styles.progressLabels}>
-      <span>{money(budget.spent)} spent of {limit} ({budgetPercentage(budget.percentUsed)})</span>
+      <span>{limit} budget</span>
+      <span className={styles.spentKey}>{money(budget.spent)} spent</span>
       {reserved > 0 && <span className={styles.reserved}>{money(reserved)} reserved</span>}
-      {available > 0 && incomplete && <strong>Allocation needed</strong>}
     </div>
+    {track}
   </>;
 
   const spent = money(budget.spent);
@@ -57,9 +61,6 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
       </div>
     </dl>
     {track}
-    <div className={styles.progressLabels}>
-      <span>{used}{available > 0 && !incomplete && !overdue && <strong> · {label}</strong>}</span>
-    </div>
     {explanation && <p className={styles.forecastNote}>{explanation}</p>}
   </>;
 }

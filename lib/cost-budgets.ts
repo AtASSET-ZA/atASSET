@@ -347,6 +347,7 @@ export type BudgetSuggestion = {
   amount: number;
   months: number;
   projected: boolean;
+  history: { assetId: string; total: number; months: number }[];
 };
 
 // Use completed local calendar months. Quiet months count, but time before
@@ -384,14 +385,16 @@ export async function suggestCostBudgets(
   const factor = annual ? 12 : 1;
   const estimates = samples.map(row => ({
     assetId: row.asset, months: row.months, cents: Math.round(row.total * 100) * factor / row.months,
+    history: [{ assetId: row.asset, total: row.total, months: row.months }],
   }));
   const results = shared ? [{
     assetId: null,
     months: Math.min(...estimates.map(item => item.months)),
     cents: estimates.reduce((total, item) => total + item.cents, 0),
+    history: estimates.flatMap(item => item.history),
   }] : estimates;
-  return results.map(({ assetId, months, cents }) => ({
-    assetId, months, amount: Math.round(cents) / 100, projected: annual && months < 12,
+  return results.map(({ assetId, months, cents, history }) => ({
+    assetId, months, history, amount: Math.round(cents) / 100, projected: annual && months < 12,
   })).filter(item => item.amount >= 1 && item.amount <= MAX_BUDGET_AMOUNT);
 }
 

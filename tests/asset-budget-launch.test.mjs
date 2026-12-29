@@ -24,9 +24,11 @@ const closeEnd = source.indexOf('  function continueBudgetWizard()', closeStart)
 const closeCode = ts.transpileModule(source.slice(closeStart, closeEnd), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 const returnPath = '/asset-register?assetId=a&mapAction=manage';
 
-function dismissBudget({ step = 1, editing = false, launched = false, manager = false, saving = false } = {}) {
+function dismissBudget({ step = 1, editing = false, launched = false, manager = false, saving = false, dirty = false } = {}) {
   const effects = {};
   const values = {
+    budgetDirty: dirty,
+    budgetDiscardRef: { current: { showModal: () => { effects.ask = true; }, close() {} } },
     budgetSaving: saving, budgetWizardStep: step, editingBudgetId: editing ? 'budget' : null,
     budgetReviewEdit: editing ? { draft: {amount: '500'}, name: 'Group', picker: ['a','b'] } : null,
     budgetDeleteReturnFocusRef: { current: false },
@@ -41,7 +43,7 @@ function dismissBudget({ step = 1, editing = false, launched = false, manager = 
     values['set' + field] = value => { effects[field] = value; };
   }
   new Function(...Object.keys(values), closeCode + ';closeBudgetModal();')(...Object.values(values));
-  assert.equal(values.assetBudgetLaunchActive.current, launched && saving);
+  assert.equal(values.assetBudgetLaunchActive.current, launched && (saving || dirty));
   return effects;
 }
 
@@ -52,7 +54,15 @@ test('both budget exits and Escape dismiss the wizard, while the footer keeps a 
   assert.match(source, /onClick=\{budgetWizardStep === 0 \? closeBudgetModal : goBackBudgetWizard\}/);
 });
 
-test('exit abandons every create and edit step, including the review shortcut, without saving', () => {
+test('dirty budgets ask before closing without leaving the asset or losing edits', () => {
+  for (const step of [1, 2, 3, 4, 5]) {
+    assert.deepEqual(dismissBudget({ step, dirty: true, launched: true }), { ask: true });
+    assert.deepEqual(dismissBudget({ step, dirty: true, editing: true }), { ask: true });
+    assert.deepEqual(dismissBudget({ step, dirty: true, saving: true }), {});
+  }
+});
+
+test('clean budgets can exit every step without saving', () => {
   for (const step of [0, 1, 2, 3, 4, 5]) {
     for (const editing of step ? [false, true] : [false]) {
       assert.deepEqual(dismissBudget({ step, editing }), {

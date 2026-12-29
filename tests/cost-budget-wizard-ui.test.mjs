@@ -29,7 +29,9 @@ test('spending budget uses six steps with progress and Close beside the title', 
   assert.match(budgetModal, /styles\.invoiceDropWizardPanel/);
   assert.match(budgetModal, /Which costs should count towards this budget\?/);
   assert.match(budgetModal, /When should the spending limit reset/);
-  assert.match(budgetModal, /spending limit for each asset/);
+  assert.match(budgetModal, /budgetScopeTitle : budgetContext/);
+  assert.match(budgetModal, /periodName/);
+  assert.match(budgetModal, /limitSummary.outstanding/);
   assert.match(budgetModal, /Review budget/);
   assert.match(budgetModal, /onClick=\{continueBudgetWizard\}/);
   assert.match(budgetModal, /goBackBudgetWizard/);
@@ -159,7 +161,7 @@ test('limit validation happens before review and the review preserves every choi
   assert.match(client, /!Number\.isFinite\(budgetAmountValue\) \|\| budgetAmountValue < 1/);
   assert.match(client, /const budgetLimitIsValid = !budgetLimitError/);
   assert.match(client, /if \(!budgetLimitIsValid\)[\s\S]*?setBudgetFormError/);
-  assert.match(budgetModal, /budgetMoneyInput[\s\S]*?id="budget-limit-amount"[\s\S]*?<PricingVatToggle/);
+  assert.match(budgetModal, /limitLabels[\s\S]*?<PricingVatToggle[\s\S]*?budgetMoneyInput[\s\S]*?id="budget-limit-amount"/);
   assert.match(budgetModal, /role="status" aria-live="polite"/);
   assert.match(budgetModal, /budgetDraft.period === 'monthly' \? 'Monthly' : 'Annual'\} budget/);
   assert.match(budgetModal, /budgetCountsFuel && \(budgetFuelOption.included \? ' · Fuel slips included' : ' · Fuel slips excluded'/);
@@ -181,7 +183,7 @@ test('users can choose separate limits or one group budget', () => {
 
   assert.doesNotMatch(budgetModal, /Whole register|registerChoice|registers\.map|Choose umbrella/i);
   assert.match(client, /budgetDraft.registerId \? budgetRegisterName/);
-  assert.match(budgetModal, /\{budgetScopeTitle\}/);
+  assert.match(budgetModal, /budgetWizardStep === 5 \? budgetScopeTitle : budgetContext/);
   assert.match(budgetModal, /<summary>\{selectedBudgetAssets.length\}[\s\S]*?selectedBudgetAssets.map\(asset => <li[\s\S]*?asset.serialNumber/);
   assert.match(client, /assetIdsToSave: Array<string \| null> = groupBudget \? \[null\] : editingBudgetId[\s\S]*?: budgetSelectedAssetIds;/);
 });

@@ -46,8 +46,13 @@ function FixtureContent() {
   if(view==='owner-schedule') return <MaintenanceClient initialAssetId="tractor" initialOpenAdd initialEntryTiming="upcoming" />;
   if(view==='schedule') return <DealerMaintenanceScheduleModal accessId={asset.accessId} onClose={close} />;
   if(view==='correction') return <DealerAssetCorrectionEditor assetTitle={asset.assetTitle} sourceType="maintenance" sourceId={asset.accessId} serialNumber={asset.serialNumber} replacementPriceExVat={450000} />;
-  if(view==='public-showroom') return <PublicMiddlemanShowroom
-    showroom={{userId:'fixture',slug:'example',bio:'',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'0123456789',email:'seller@example.com',location:'Example town',logoUrl:'/brand/atasset-icon.png'}}
+  if(view==='public-showroom-minimal') return <PublicMiddlemanShowroom
+    showroom={{userId:'fixture',slug:'example',bio:'',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'',email:'',location:'',logoUrl:''}}
+    listings={[]} />;
+  if(view==='public-showroom' || view==='public-showroom-long') return <PublicMiddlemanShowroom
+    showroom={{userId:'fixture',slug:'example',
+      bio:view==='public-showroom-long'?'We sell used farm machinery and irrigation equipment across the Western Cape. '.repeat(6):'We sell used tractors and irrigation equipment across the Western Cape.',
+      isPublic:true,name:'Example showroom',websiteUrl:'https://example.com/',phone:'0123456789',email:'seller@example.com',location:'Example town',logoUrl:'/brand/atasset-icon.png'}}
     listings={[listing,{...listing,id:'fixture-second',sourceAssetId:'fixture-second',title:'Second listing'}]} />;
   if(view==='showroom' || view==='showroom-dealer' || view==='showroom-middleman' || view==='showroom-restricted') return <MiddlemanShowroomManager
     ownerAccount={view==='showroom'}

@@ -324,7 +324,11 @@ async function main(){
       assert.ok(await page.$('h1'));
       assert.ok(await page.$('a[href^="https://wa.me/27123456789"]'));
       await page.evaluate(()=>document.fonts.ready);
-      await page.screenshot({path:path.join(output,'showroom-public-'+width+'.png'),fullPage:false});
+      assert.ok(await page.$('h1 a[href="https://example.com/"]'));
+      assert.ok(await page.$('footer a[href="/valuation"]'));
+      assert.ok(await page.$('button[aria-label="Share showroom"]'));
+      assert.equal(await page.$('[aria-controls="showroom-introduction"]'),null);
+      await page.screenshot({path:path.join(output,'showroom-public-'+width+'.png'),fullPage:true});
       if (width === 1440) {
         const layout = await page.evaluate(() => {
           const rail = document.querySelector('[aria-label="Showroom filters"]');
@@ -343,6 +347,37 @@ async function main(){
         assert.ok(Math.abs(layout.left) <= 2 && layout.aligned <= 2, JSON.stringify(layout));
         assert.ok(Math.abs(layout.sellerLeft) <= 2 && Math.abs(layout.rightGap) <= 2 && layout.chatBesideName, JSON.stringify(layout));
         assert.ok(layout.widths.length === 2 && layout.widths.every(w => w > 0 && w < .35), JSON.stringify(layout));
+        assert.ok(await page.$eval('footer', footer => footer.textContent.includes('What’s your machinery worth?') && footer.scrollWidth <= footer.clientWidth + 2));
+        assert.ok(await page.$eval('[aria-label="Showroom filters"]', el => !['auto','scroll'].includes(getComputedStyle(el).overflowY)));
+        assert.equal(await page.$('[aria-label="Marketplace distance radius"]'),null);
+        const rating = 'button[aria-label="Filter by deal rating"]';
+        await page.click(rating);
+        await page.waitForSelector('[role="listbox"][aria-label="Filter by deal rating"] [role="option"]');
+        await page.$$eval('[role="listbox"][aria-label="Filter by deal rating"] [role="option"]', options => options.find(item => item.textContent.trim()==='Good value').click());
+        await page.waitForFunction(sel => document.querySelector(sel)?.textContent.includes('Good value'), {}, rating);
+        await page.click('button[aria-label="Share showroom"]');
+        const share = 'dialog[open][aria-label="Share showroom"]';
+        await page.waitForSelector(share);
+        assert.ok(await page.$eval(share + ' input', input => input.value.endsWith('/showroom/example')));
+        await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+          writeText: async url => {window.copiedPublicAddress = url;}
+        }}));
+        await clickText('Copy link');
+        await page.waitForFunction(()=>window.copiedPublicAddress?.endsWith('/showroom/example'));
+        await page.keyboard.press('Escape');
+        await page.waitForSelector(share,{hidden:true});
+        await visit('public-showroom-long');
+        const more = '[aria-controls="showroom-introduction"]';
+        await page.waitForSelector(more);
+        const collapsedHeight = await page.$eval('#showroom-introduction', el=>el.clientHeight);
+        await page.click(more);
+        await page.waitForFunction(height=>document.querySelector('#showroom-introduction').clientHeight > height,{},collapsedHeight);
+        await page.click(more);
+        await page.waitForFunction(height=>document.querySelector('#showroom-introduction').clientHeight === height,{},collapsedHeight);
+        await visit('public-showroom-minimal');
+        await page.waitForSelector('button[aria-label="Share showroom"]');
+        assert.equal(await page.$('#showroom-introduction, h1 a, a[href^="https://wa.me/"]'),null);
+        assert.ok(await page.$('footer a[href="/valuation"]'));
       }
       await visit('showroom');
       await clickText('Open showroom');

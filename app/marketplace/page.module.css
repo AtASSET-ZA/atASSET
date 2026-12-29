@@ -3157,7 +3157,7 @@
 /* Public showroom presentation. Kept deliberately scoped so the Marketplace
    and the owner/dealer app surfaces retain their established layouts. */
 .showroomPage {
-
+  --marketplace-sidebar-width: var(--showroom-rail, 340px);
   min-height: 0;
   background: var(--app-surface, #fff);
   font-family: var(--font-body, 'Montserrat'), 'Montserrat', ui-sans-serif, system-ui, sans-serif;
@@ -3229,7 +3229,7 @@
 
 .showroomSidebar {
   min-height: 0;
-  padding: 1.75rem 1rem;
+  padding: 1.5rem 1.25rem;
   background: var(--app-surface, #fff);
   border-right: 1px solid var(--app-line, #dce4e6);
 }
@@ -3253,15 +3253,25 @@
 }
 
 .showroomSidebar .sidebarSection {
-  padding: 0.72rem 0 0.82rem;
+  padding: .55rem 0;
 }
 
 .showroomSidebar .sidebarSection + .sidebarSection {
-  border-color: var(--app-line, #e9efec);
+  border-top: 0;
+}
+
+.showroomSidebar .sidebarSection:has(.categoryList) {
+  padding-bottom: 1rem;
+  margin-bottom: .5rem;
+  border-bottom: 1px solid var(--app-line, #e3ebe7);
+}
+
+.showroomSidebar .categoryList {
+  gap: .18rem;
 }
 
 .showroomSidebar .sidebarSectionHead {
-  margin-bottom: 0.65rem;
+  margin-bottom: .5rem;
 }
 
 .showroomSidebar .sidebarSectionHead h2 {
@@ -3311,33 +3321,12 @@
   color: var(--app-text, #294e43);
 }
 
-.showroomSidebar .ratingFilterButton {
-  min-height: 2.45rem;
-  padding: 0.24rem 0.38rem;
-}
-
-.showroomSidebar .ratingFilterButton:hover,
-.showroomSidebar .ratingFilterButtonActive {
-  background: var(--app-surface, #f5f8f7);
-}
-
-.showroomSidebar .ratingFilterCheck {
-  border-color: var(--app-line, #9eb2aa);
-  border-radius: 0.38rem;
-}
-
-.showroomSidebar .ratingFilterPill,
 .showroomPage .dealRatingBadge {
   border-radius: 0.55rem;
 }
 
-.showroomSidebar .ratingFilterCount {
-  background: var(--app-surface-soft, #edf3f0);
-  color: var(--app-text, #2d6454);
-}
-
 .showroomSidebar .filterSelectButton {
-  min-height: 3rem;
+  min-height: 2.65rem;
   border-color: var(--app-line, #d2dfd9);
   border-radius: 0.85rem;
   color: var(--app-text, #173d32);
@@ -3360,8 +3349,10 @@
 }
 
 .showroomResults {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  padding: 1.75rem clamp(1rem, calc(var(--website-design-vw, 1vw) * 1.5), 1.75rem) 2rem;
+  padding: 1.5rem clamp(1rem, calc(var(--website-design-vw, 1vw) * 1.6), 1.75rem) 1.7rem;
 }
 
 .showroomResults .activeFilters {
@@ -3424,8 +3415,15 @@
   border-radius: 0.65rem;
 }
 
-.showroomResults .paginationWrap {
-  margin-top: 1.75rem;
+.showroomResults > .listingGrid {
+  margin-bottom: 1.5rem;
+}
+
+.showroomResults > nav {
+  margin-top: auto;
+  border-radius: .85rem;
+  padding: .55rem 1rem;
+  box-shadow: none;
 }
 
 .showroomEmptyState {
@@ -3653,21 +3651,6 @@
     min-width: 0;
     width: 100%;
   }
-
-  :global(:where(html:not(:has([data-website-canvas])))) .showroomSidebar .ratingFilterList {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.45rem;
-    overflow: visible;
-    padding-bottom: 0;
-  }
-
-  :global(:where(html:not(:has([data-website-canvas])))) .showroomSidebar .ratingFilterButton {
-    grid-template-columns: 1.35rem minmax(0, 1fr) auto;
-    gap: 0.4rem;
-    min-width: 0;
-    width: 100%;
-  }
 }
 
 @media (max-width: 640px) {
@@ -3699,8 +3682,7 @@
   }
 
   :global(:where(html:not(:has([data-website-canvas])))) .showroomSidebar .categoryList,
-  :global(:where(html:not(:has([data-website-canvas])))) .showroomSidebar .familyList,
-  :global(:where(html:not(:has([data-website-canvas])))) .showroomSidebar .ratingFilterList {
+  :global(:where(html:not(:has([data-website-canvas])))) .showroomSidebar .familyList {
     grid-template-columns: minmax(0, 1fr);
   }
 

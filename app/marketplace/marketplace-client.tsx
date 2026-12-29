@@ -3324,37 +3324,46 @@ export default function MarketplaceClient({
               <h2>Deal rating</h2>
             </div>
 
-            <div className={styles.ratingFilterList}>
-              <button
-                type="button"
-                className={`${styles.ratingFilterButton} ${dealRatingFilter === 'any' ? styles.ratingFilterButtonActive : ''}`}
-                onClick={() => setDealRatingFilter('any')}
-                aria-pressed={dealRatingFilter === 'any'}
-              >
-                <span className={styles.ratingFilterCheck} aria-hidden="true" />
-                <strong className={styles.ratingFilterAnyLabel}>Any</strong>
-              </button>
+            {showroomMode ? (
+              <MarketplaceFilterSelect<DealRatingFilterValue>
+                value={dealRatingFilter}
+                options={[{ value: 'any', label: 'All deal ratings' }, ...DEAL_RATING_OPTIONS]}
+                onChange={setDealRatingFilter}
+                ariaLabel="Filter by deal rating"
+              />
+            ) : (
+              <div className={styles.ratingFilterList}>
+                <button
+                  type="button"
+                  className={`${styles.ratingFilterButton} ${dealRatingFilter === 'any' ? styles.ratingFilterButtonActive : ''}`}
+                  onClick={() => setDealRatingFilter('any')}
+                  aria-pressed={dealRatingFilter === 'any'}
+                >
+                  <span className={styles.ratingFilterCheck} aria-hidden="true" />
+                  <strong className={styles.ratingFilterAnyLabel}>Any</strong>
+                </button>
 
-              {DEAL_RATING_OPTIONS.map((option) => {
-                const isActive = dealRatingFilter === option.value;
+                {DEAL_RATING_OPTIONS.map((option) => {
+                  const isActive = dealRatingFilter === option.value;
 
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`${styles.ratingFilterButton} ${isActive ? styles.ratingFilterButtonActive : ''}`}
-                    onClick={() => setDealRatingFilter(option.value)}
-                    aria-pressed={isActive}
-                  >
-                    <span className={styles.ratingFilterCheck} aria-hidden="true" />
-                    <span className={`${styles.ratingFilterPill} ${getDealRatingToneClass(option.value)}`}>
-                      {option.label}
-                    </span>
-                    <small className={styles.ratingFilterCount}>{listingCountsByDealRating[option.value].toLocaleString('en-ZA')}</small>
-                  </button>
-                );
-              })}
-            </div>
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={`${styles.ratingFilterButton} ${isActive ? styles.ratingFilterButtonActive : ''}`}
+                      onClick={() => setDealRatingFilter(option.value)}
+                      aria-pressed={isActive}
+                    >
+                      <span className={styles.ratingFilterCheck} aria-hidden="true" />
+                      <span className={`${styles.ratingFilterPill} ${getDealRatingToneClass(option.value)}`}>
+                        {option.label}
+                      </span>
+                      <small className={styles.ratingFilterCount}>{listingCountsByDealRating[option.value].toLocaleString('en-ZA')}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           <section className={styles.sidebarSection}>
@@ -3397,13 +3406,15 @@ export default function MarketplaceClient({
               ariaLabel="Marketplace location"
             />
 
-            <MarketplaceFilterSelect
-              value={distanceFilter}
-              options={DISTANCE_OPTIONS}
-              onChange={setDistanceFilter}
-              disabled={locationFilter === 'south-africa'}
-              ariaLabel="Marketplace distance radius"
-            />
+            {!showroomMode || locationFilter !== 'south-africa' ? (
+              <MarketplaceFilterSelect
+                value={distanceFilter}
+                options={DISTANCE_OPTIONS}
+                onChange={setDistanceFilter}
+                disabled={locationFilter === 'south-africa'}
+                ariaLabel="Marketplace distance radius"
+              />
+            ) : null}
           </section>
 
           {activeFilterChips.length ? (

@@ -118,15 +118,21 @@ function whatsappHref(phone: string, listing?: MarketplaceListing): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
-function websiteLabel(value: string): string {
+function sellerWebsite(value: string): string | undefined {
+  if (!value.trim()) return undefined;
   try {
-    return new URL(value).hostname.replace(/^www\./i, '');
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined;
   } catch {
-    return value;
+    return undefined;
   }
 }
 
-type ShowroomDetailIconName = 'location' | 'phone' | 'email' | 'website' | 'whatsapp';
+function displayPhone(value: string): string {
+  return value.replace(/^(0\d{2})(\d{3})(\d{4})$/, '$1 $2 $3');
+}
+
+type ShowroomDetailIconName = 'location' | 'phone' | 'email' | 'whatsapp';
 type ShowroomManageActionIconName = 'edit' | 'download' | 'marketplace' | 'remove' | 'calculator' | 'link' | 'controls' | 'assets' | 'template' | 'eye' | 'share' | 'lock';
 
 function ShowroomDetailIcon({ name }: { name: ShowroomDetailIconName }) {
@@ -147,12 +153,6 @@ function ShowroomDetailIcon({ name }: { name: ShowroomDetailIconName }) {
         <>
           <rect x="3" y="5" width="18" height="14" rx="2.5" />
           <path d="m4 7 8 6 8-6" />
-        </>
-      ) : null}
-      {name === 'website' ? (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M3 12h18M12 3c2.4 2.5 3.7 5.5 3.7 9s-1.3 6.5-3.7 9c-2.4-2.5-3.7-5.5-3.7-9S9.6 5.5 12 3Z" />
         </>
       ) : null}
     </svg>
@@ -441,9 +441,7 @@ export function MiddlemanShowroomManager({
   }
 
   async function copyPublicLink() {
-    const url = publicSiteUrl(publicHref(showroom.slug));
-    try { await navigator.clipboard.writeText(url); setMessage('Showroom link copied.'); }
-    catch { setMessage('Could not copy the link. Select and copy the address instead.'); }
+    setMessage(await copyShowroomAddress(publicSiteUrl(publicHref(showroom.slug))));
   }
 
   async function prepareAdvert(listing: MarketplaceListing) {
@@ -812,18 +810,7 @@ export function MiddlemanShowroomManager({
           {message && !editingLink ? <p className={styles.feedback} role="status">{message}</p> : null}
         </section>
       </ShowroomDialog> : null}
-      {shareShowroomOpen ? <ShowroomDialog title="Share showroom" subtitle="One link to all your live adverts." onClose={() => setShareShowroomOpen(false)}>
-        <div className={styles.dialogContent}>
-          <label className={styles.shareAddress}>Showroom link<input readOnly value={publicSiteUrl(publicHref(showroom.slug))} onFocus={event => event.currentTarget.select()} /></label>
-          <div className={styles.heroActions}>
-            <a className={styles.secondaryButton} href={`https://wa.me/?text=${encodeURIComponent(`${showroom.name}
-${publicSiteUrl(publicHref(showroom.slug))}`)}`} target="_blank" rel="noreferrer"><ShowroomDetailIcon name="whatsapp" />WhatsApp</a>
-            <a className={styles.secondaryButton} href={`mailto:?subject=${encodeURIComponent(showroom.name)}&body=${encodeURIComponent(publicSiteUrl(publicHref(showroom.slug)))}`}><ShowroomDetailIcon name="email" />Email</a>
-            <button type="button" className={styles.secondaryButton} onClick={() => void copyPublicLink()}><ShowroomManageActionIcon name="link" />Copy link</button>
-          </div>
-          {message ? <p role="status">{message}</p> : null}
-        </div>
-      </ShowroomDialog> : null}
+      {shareShowroomOpen ? <ShowroomShareDialog showroom={showroom} onClose={() => setShareShowroomOpen(false)} /> : null}
       {previewTarget ? <ShowroomDialog title="Advert preview" wide onClose={() => setPreviewTarget(null)}>
         <div className={styles.dialogContent}>
           {previewError ? <p role="alert">{previewError}</p> : previewUrl ? <img className={styles.advertPreviewImage} src={previewUrl} alt={showroomListingTitle(previewTarget)} /> : <p role="status">Preparing preview…</p>}
@@ -1002,11 +989,73 @@ ${publicSiteUrl(publicHref(showroom.slug))}`)}`} target="_blank" rel="noreferrer
   );
 }
 
+async function copyShowroomAddress(url: string) {
+  try {
+    await navigator.clipboard.writeText(url);
+    return 'Showroom link copied.';
+  } catch {
+    return 'Could not copy the link. Select and copy the address instead.';
+  }
+}
+
+function ShowroomShareDialog({ showroom, onClose }: {
+  showroom: Pick<MiddlemanShowroom, 'slug' | 'name'>;
+  onClose: () => void;
+}) {
+  const [feedback, setFeedback] = useState('');
+  const url = publicSiteUrl(publicHref(showroom.slug));
+  return (
+    <ShowroomDialog title="Share showroom" subtitle="One link to all live adverts." onClose={onClose}>
+      <div className={styles.dialogContent}>
+        <label className={styles.shareAddress}>Showroom link<input readOnly value={url} onFocus={event => event.currentTarget.select()} /></label>
+        <div className={styles.heroActions}>
+          <a className={styles.secondaryButton} href={`https://wa.me/?text=${encodeURIComponent(`${showroom.name}\n${url}`)}`} target="_blank" rel="noreferrer"><ShowroomDetailIcon name="whatsapp" />WhatsApp</a>
+          <a className={styles.secondaryButton} href={`mailto:?subject=${encodeURIComponent(showroom.name)}&body=${encodeURIComponent(url)}`}><ShowroomDetailIcon name="email" />Email</a>
+          <button type="button" className={styles.secondaryButton} onClick={async () => setFeedback(await copyShowroomAddress(url))}><ShowroomManageActionIcon name="link" />Copy link</button>
+        </div>
+        {feedback ? <p role="status">{feedback}</p> : null}
+      </div>
+    </ShowroomDialog>
+  );
+}
+
+function SellerIntroduction({ bio }: { bio: string }) {
+  const text = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const node = text.current;
+    if (!node) return;
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(node).lineHeight);
+      setOverflows(node.scrollHeight > lineHeight * 2 + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [bio]);
+
+  return (
+    <div className={styles.introduction}>
+      <p id="showroom-introduction" ref={text} className={styles.publicBio} data-expanded={expanded}>{bio}</p>
+      {overflows ? (
+        <button type="button" aria-controls="showroom-introduction" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+          {expanded ? 'Show less' : 'Read more'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function PublicMiddlemanShowroom({ showroom, listings }: {
   showroom: PublicMiddlemanShowroomData;
   listings: MarketplaceListing[];
 }) {
-  const liveAdvertLabel = `${listings.length} live ${listings.length === 1 ? 'advert' : 'adverts'}`;
+  const [sharing, setSharing] = useState(false);
+  const website = sellerWebsite(showroom.websiteUrl);
+  const bio = showroom.bio.trim();
 
   return (
     <div className={styles.publicPage}>
@@ -1016,52 +1065,41 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
             <div className={styles.profileIdentity}>
               {showroom.logoUrl ? <img src={showroom.logoUrl} alt={`${showroom.name} logo`} /> : <span aria-hidden="true">{showroom.name.slice(0, 2).toUpperCase()}</span>}
               <div>
-                <h1>{showroom.name}</h1>
-                <p className={styles.publicAdvertSummary}>{liveAdvertLabel}</p>
-                {showroom.bio
-                  ? <p className={styles.publicBio}>{showroom.bio}</p>
-                  : <p className={styles.publicTrustLine}>Browse our available machinery.</p>}
+                <h1>{website ? <a href={website} target="_blank" rel="noreferrer">{showroom.name}</a> : showroom.name}</h1>
+                {bio ? <SellerIntroduction key={bio} bio={bio} /> : null}
               </div>
             </div>
-            {showroom.phone ? (
-              <a className={styles.publicWhatsappContact} href={whatsappHref(showroom.phone)} target="_blank" rel="noreferrer" aria-label={`Chat with ${showroom.name} on WhatsApp`}>
-                <ShowroomDetailIcon name="whatsapp" />Chat on WhatsApp
-              </a>
-            ) : null}
+            <div className={styles.publicContactActions}>
+              <button type="button" className={styles.publicShare} onClick={() => setSharing(true)} aria-label="Share showroom" aria-haspopup="dialog">
+                <ShowroomManageActionIcon name="share" />Share
+              </button>
+              {showroom.phone ? (
+                <a className={styles.publicWhatsappContact} href={whatsappHref(showroom.phone)} target="_blank" rel="noreferrer" aria-label={`Chat with ${showroom.name} on WhatsApp`}>
+                  <ShowroomDetailIcon name="whatsapp" />Chat on WhatsApp
+                </a>
+              ) : null}
+            </div>
           </div>
-          {showroom.location || showroom.phone || showroom.email || showroom.websiteUrl ? (
+          {showroom.location || showroom.phone || showroom.email ? (
             <div className={styles.publicBusinessDetails}>
               {showroom.location ? (
-                <div>
-                  <ShowroomDetailIcon name="location" />
-                  <span className={styles.publicBusinessDetailCopy}><span>Location</span><strong>{showroom.location}</strong></span>
-                </div>
+                <div><ShowroomDetailIcon name="location" /><strong>{showroom.location}</strong></div>
               ) : null}
               {showroom.phone ? (
-                <div className={styles.publicPhoneContact}>
-                  <a className={styles.publicPhoneLink} href={`tel:${showroom.phone}`}>
-                    <ShowroomDetailIcon name="phone" />
-                    <span className={styles.publicBusinessDetailCopy}><span>Phone</span><strong>{showroom.phone}</strong></span>
-                  </a>
-
-                </div>
+                <a href={`tel:${showroom.phone}`}>
+                  <ShowroomDetailIcon name="phone" /><strong>{displayPhone(showroom.phone)}</strong>
+                </a>
               ) : null}
               {showroom.email ? (
                 <a href={`mailto:${showroom.email}`}>
-                  <ShowroomDetailIcon name="email" />
-                  <span className={styles.publicBusinessDetailCopy}><span>Email</span><strong>{showroom.email}</strong></span>
-                </a>
-              ) : null}
-              {showroom.websiteUrl ? (
-                <a href={showroom.websiteUrl} target="_blank" rel="noreferrer">
-                  <ShowroomDetailIcon name="website" />
-                  <span className={styles.publicBusinessDetailCopy}><span>Website</span><strong>{websiteLabel(showroom.websiteUrl)}</strong></span>
+                  <ShowroomDetailIcon name="email" /><strong>{showroom.email}</strong>
                 </a>
               ) : null}
             </div>
           ) : null}
         </div>
       </section>
+      {sharing ? <ShowroomShareDialog showroom={showroom} onClose={() => setSharing(false)} /> : null}
 
       <section className={styles.marketplaceInventory} aria-label="Showroom listings">
         <MarketplaceClient
@@ -1077,8 +1115,17 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
 
       <footer className={styles.publicFooter}>
         <div className={styles.publicFooterInner}>
-          <div className={styles.footerBrand}><img src="/brand/atasset-wordmark.png" alt="atASSET" /><div><strong>Hosted on atASSET</strong><span>Machinery advertising. Direct seller contact.</span></div></div>
-          <Link href="/valuation">Value your machinery</Link>
+          <div className={styles.footerBrand}>Hosted by <img src="/brand/atasset-wordmark.png" alt="atASSET" /></div>
+          <div className={styles.valuationPrompt}>
+            <div>
+              <strong>What’s your machinery worth?</strong>
+              <p>Get an estimated market value for your equipment.</p>
+            </div>
+            <Link href="/valuation">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 14 6-6 4 4 8-9m-5 0h5v5M5 21v-4m6 4v-6m6 6V11" /></svg>
+              Value your machinery
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

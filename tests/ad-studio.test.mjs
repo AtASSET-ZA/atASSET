@@ -400,7 +400,7 @@ test('owner and dealer showrooms reuse the seller-scoped Marketplace experience'
   assert.match(marketplaceUi, /if \(showroomMode\)/);
   assert.match(marketplaceUi, /!showroomMode \? \(/);
   assert.match(manager, /Download PNG/);
-  assert.match(manager, /Hosted on atASSET/);
+  assert.match(manager, /Hosted by <img [^>]*alt="atASSET"/);
   assert.doesNotMatch(manager, /Created with atASSET/);
   assert.match(marketplaceDb, /requireValuationSource && !pick\(row, \['valuation_run_id'\]\)/);
   assert.match(dealerHome, /new Set<DealerAppCapability>\(\['notifications', 'valuation', 'discovery', 'marketplace', 'ad_studio', 'showroom'\]\)/);
@@ -469,41 +469,41 @@ test('public showroom presents clear business details in a white seller-scoped M
   ]);
 
   const publicShowroom = manager.slice(manager.indexOf('export function PublicMiddlemanShowroom'));
-  const publicAdvertSummaryRule = managerCss.match(/\.publicAdvertSummary\s*\{[^}]*\}/)?.[0] ?? '';
+  const publicHeader = publicShowroom.slice(0, publicShowroom.indexOf('styles.marketplaceInventory'));
 
   assert.match(publicPage, /sellerUserId: showroom\.userId/);
   assert.match(publicPage, /exposeContact: true/);
   assert.match(publicShowroom, /showroom\.logoUrl \? <img src=\{showroom\.logoUrl\} alt=\{`\$\{showroom\.name\} logo`\}/);
   assert.match(publicShowroom, /<span aria-hidden="true">\{showroom\.name\.slice\(0, 2\)\.toUpperCase\(\)\}<\/span>/);
-  assert.match(publicShowroom, /<h1>\{showroom\.name\}<\/h1>/);
-  assert.match(publicShowroom, /const liveAdvertLabel = `\$\{listings\.length\} live/);
-  assert.equal(publicShowroom.match(/\$\{listings\.length\} live/g)?.length, 1);
-  assert.match(publicShowroom, /className=\{styles\.publicAdvertSummary\}>\{liveAdvertLabel\}/);
-  assert.match(publicShowroom, /showroom\.bio\s*\? <p className=\{styles\.publicBio\}>\{showroom\.bio\}<\/p>\s*: <p className=\{styles\.publicTrustLine\}>/);
-  assert.match(publicShowroom, /className=\{styles\.publicAdvertSummary\}[\s\S]*?className=\{styles\.publicTrustLine\}[\s\S]*?className=\{styles\.publicBusinessDetails\}/);
-  assert.doesNotMatch(publicShowroom, /className=\{styles\.publicContactActions\}/);
+  assert.match(publicHeader, /<h1>\{website \? <a href=\{website\} target="_blank" rel="noreferrer">/);
+  assert.match(manager, /url\.protocol === 'https:' \|\| url\.protocol === 'http:'/);
+  assert.doesNotMatch(publicHeader, /publicAdvertSummary|liveAdvertLabel|Browse our available machinery/);
+  assert.match(publicHeader, /bio \? <SellerIntroduction key=\{bio\} bio=\{bio\} \/> : null/);
+  assert.match(manager, /aria-controls="showroom-introduction" aria-expanded=\{expanded\}/);
+  assert.match(publicHeader, /aria-label="Share showroom" aria-haspopup="dialog"/);
+  assert.match(publicHeader, /<ShowroomShareDialog showroom=\{showroom\}/);
   assert.match(publicShowroom, /className=\{styles\.publicBusinessDetails\}/);
-  for (const icon of ['location', 'phone', 'email', 'website']) {
+  for (const icon of ['location', 'phone', 'email', 'whatsapp']) {
     assert.match(publicShowroom, new RegExp(`ShowroomDetailIcon name="${icon}"`));
   }
   assert.match(manager, /function ShowroomDetailIcon/);
   assert.match(manager, /<svg viewBox="0 0 24 24" aria-hidden="true">/);
-  assert.match(publicShowroom, /className=\{styles\.publicBusinessDetailCopy\}/);
+  assert.doesNotMatch(publicHeader, /<span>(Location|Phone|Email|Website)<\/span>/);
   assert.match(publicShowroom, /showroom\.location/);
-  assert.match(publicShowroom, /className=\{styles\.publicPhoneLink\} href=\{`tel:\$\{showroom\.phone\}`\}/);
+  assert.match(publicHeader, /displayPhone\(showroom\.phone\)/);
   assert.match(publicShowroom, /href=\{`tel:\$\{showroom\.phone\}`\}/);
   assert.match(publicShowroom, /href=\{`mailto:\$\{showroom\.email\}`\}/);
-  assert.match(publicShowroom, /href=\{showroom\.websiteUrl\} target="_blank" rel="noreferrer"/);
-  assert.match(publicShowroom, /websiteLabel\(showroom\.websiteUrl\)/);
+  assert.match(publicShowroom, /const website = sellerWebsite\(showroom\.websiteUrl\)/);
+  assert.match(publicShowroom, /Hosted by <img src="\/brand\/atasset-wordmark.png"/);
   assert.doesNotMatch(publicShowroom, /styles\.inventorySummary/);
   assert.doesNotMatch(managerCss, /\.inventorySummary\s*\{/);
   assert.match(publicShowroom, /aria-label="Showroom listings"/);
   assert.doesNotMatch(publicShowroom, /Available equipment|Browse equipment listed by/);
-  assert.match(publicShowroom, /Browse our available machinery\./);
+  assert.match(publicShowroom, /What’s your machinery worth\?/);
   assert.match(publicShowroom, /styles\.publicHeroMain[\s\S]*?showroom\.phone \? \([\s\S]*?styles\.publicWhatsappContact[\s\S]*?styles\.publicBusinessDetails/);
-  assert.match(publicShowroom, /Machinery advertising\. Direct seller contact\./);
+  assert.match(publicShowroom, /Get an estimated market value for your equipment\.[\s\S]*?<Link href="\/valuation">/);
   assert.doesNotMatch(publicShowroom, /valuation-backed equipment|Every advert is backed by an atASSET valuation|advertising backed by valuations/i);
-  assert.doesNotMatch(publicAdvertSummaryRule, /border(?:-radius)?:|background:/);
+  assert.match(managerCss, /\.publicBio\[data-expanded="false"\][^}]*-webkit-line-clamp: 2/);
 
   assert.doesNotMatch(publicShowroom, /styles\.(?:publicHeroSummary|trustStrip|inventoryIcon|inventoryCount)/);
   assert.doesNotMatch(managerCss, /\.(?:publicHeroSummary|trustStrip|inventoryIcon|inventoryCount)\s*\{/);
@@ -514,11 +514,11 @@ test('public showroom presents clear business details in a white seller-scoped M
   assert.match(managerCss, /\.publicHeroMain\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\) auto/);
   assert.match(managerCss, /\.profileIdentity h1\s*\{[^}]*font-size:\s*clamp\(1\.9rem,calc\(var\(--website-design-vw(?:, 1vw)?\) \* 2\.8\),2\.85rem\)/);
   assert.match(managerCss, /\.publicContactActions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap/);
-  assert.match(managerCss, /\.publicBusinessDetails > \*\s*\{[^}]*grid-template-columns:\s*1\.8rem minmax\(0,1fr\)/);
+  assert.match(managerCss, /\.publicBusinessDetails > \*\s*\{[^}]*display:\s*flex/);
   assert.match(managerCss, /\.publicBusinessDetails svg\s*\{[^}]*stroke:\s*#285d4d/);
   assert.match(managerCss, /\.publicBio\s*\{[^}]*white-space:\s*pre-line/);
-  assert.match(managerCss, /@media \(max-width: 420px\)[\s\S]*?\.publicBusinessDetails\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\)/);
-  assert.match(managerCss, /@media \(max-width: 340px\)[\s\S]*?\.publicContactActions\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\)/);
+  assert.match(managerCss, /@media \(max-width: 560px\)[\s\S]*?\.publicBusinessDetails\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(managerCss, /\.publicFooterInner\s*\{[^}]*grid-template-columns:\s*var\(--showroom-rail\)/);
   assert.match(managerCss, /\.publicFooter\s*\{[^}]*background:\s*#fff/);
   assert.match(managerCss, /font-family: 'Montserrat'/);
   assert.doesNotMatch(managerCss, /text-transform:\s*uppercase/);
@@ -557,8 +557,9 @@ test('public showroom presents clear business details in a white seller-scoped M
   assert.match(marketplaceCss, /@media \(max-width: 900px\)[\s\S]*?\.showroomMobileTools\s*\{[^}]*display:\s*grid/);
   assert.match(marketplaceCss, /\.showroomPage \.showroomSidebarOpen\s*\{[^}]*display:\s*grid/);
   assert.match(marketplaceCss, /\.showroomSidebar \.categoryList,[\s\S]*?\.showroomSidebar \.familyList\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)[^}]*overflow:\s*visible/);
-  assert.match(marketplaceCss, /\.showroomSidebar \.ratingFilterList\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)[^}]*overflow:\s*visible/);
-  assert.match(marketplaceCss, /@media \(max-width:\s*640px\)[\s\S]*?\.showroomSidebar \.categoryList,[\s\S]*?\.showroomSidebar \.ratingFilterList\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(marketplace, /showroomMode \? \(\s*<MarketplaceFilterSelect<DealRatingFilterValue>[\s\S]*?All deal ratings/);
+  assert.match(marketplace, /!showroomMode \|\| locationFilter !== 'south-africa' \? \(/);
+  assert.match(marketplaceCss, /@media \(max-width:\s*640px\)[\s\S]*?\.showroomSidebar \.categoryList,[\s\S]*?\.showroomSidebar \.familyList\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
 });
 
 test('showroom manager follows the approved no-bubble layout with consistent link typography', async () => {

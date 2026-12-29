@@ -71,19 +71,52 @@ test('asset imports preserve usage and listing price without exposing private fi
 });
 
 test('asset import requires studio and inventory access and reads only the signed-in seller', async () => {
- let session=null, dealer=null, reads=0;
+ let session=null, dealer=null, reads=0, middleman=false;
+ const assetId='00000000-0000-4000-8000-000000000001';
+ const registers=[
+  {id:'main',isPrimary:true,businessName:'Shop',assetCount:1},
+  {id:'branch',registerKind:'business',businessName:'Branch',assetCount:0},
+  {id:'farm',businessName:'Farm',assetCount:1},
+ ];
+ const kinds=await load('lib/register-choice.ts');
  const {GET}=await load('app/api/ad-studio/assets/route.ts', {
   'next/server':{NextResponse:{json:(body,options={})=>({body,...options,status:options.status??200})}},
   '../../../../lib/auth-session':{getServerSession:async()=>session},
   '../../../../lib/account-profile':{getAccountProfile:async()=>({accountType:'dealer',accountStatus:'active'})},
   '../../../../lib/dealer-app-session':{getDealerAppSession:async()=>dealer},
   '../../../../lib/dealer-app-access':{dealerRoleCan:(role,permission)=>role==='manager'||permission==='ad_studio'},
-  '../../../../lib/asset-register-db':{listAssetRegisterItems:async id=>{assert.equal(id,'seller-1');reads++;return [{id:'asset-1'}];}},
+  '../../../../lib/register-choice':kinds,
+  '../../../../lib/middleman-account':{isMiddlemanAccountSubtype:()=>middleman},
+  '../../../../lib/asset-registers':{listAssetRegisters:async id=>{assert.equal(id,'seller-1');return registers;}},
+  '../../../../lib/asset-register-db':{
+   listAssetRegisterItems:async id=>{assert.equal(id,'seller-1');reads++;return [{id:'asset-1'}];},
+   listAssetRegisterItemsForRegisters:async(id,ids)=>{
+    assert.equal(id,'seller-1');
+    return ids.map(registerId=>({id:assetId,registerId,title:'Tractor',documents:['private'],photos:['private']}));
+   },
+   getAssetRegisterItemsByRefs:async(refs,active)=>{
+    assert.deepEqual(refs,[{userId:'seller-1',assetId}]);assert.equal(active,true);
+    return [{id:assetId,registerId:'farm'}];
+   },
+  },
   '../../../../lib/realistic-selling-assessments':{withRealisticSellingAssessments:async assets=>assets},
   '../../../../lib/advert-source':{assetToAdvertSource:asset=>({id:asset.id})},
  });
  assert.equal((await GET()).status,401); session={user:{id:'seller-1'}};dealer={role:'studio-only'};
  assert.equal((await GET()).status,403); assert.equal(reads,0);
- dealer={role:'manager'}; const response=await GET();assert.equal(response.status,200);assert.equal(reads,1);
+ const read=query=>GET(new Request('https://test.invalid/api/ad-studio/assets?'+query));
+ dealer={role:'manager'}; const response=await read('');assert.equal(response.status,200);assert.equal(reads,1);
  assert.deepEqual(response.body.assets,[{id:'asset-1'}]);assert.equal(response.headers['Cache-Control'],'private, no-store');
+ const choices=await read('scope=registers');
+ assert.deepEqual(choices.body.registers.map(r=>r.kind),['business','business','client']);
+ const business=await read('scope=business');
+ assert.deepEqual(business.body.choices.map(a=>a.registerId),['main','branch']);
+ assert.ok(!JSON.stringify(business.body).includes('private'));
+ assert.deepEqual((await read('scope=client&registerId=farm')).body.choices.map(a=>a.registerId),['farm']);
+ assert.equal((await read('scope=client&registerId=other')).status,404);
+ assert.equal((await read('scope=client&registerId=main')).status,404);
+ assert.equal((await read('scope=business&registerId=main&assetId='+assetId)).status,404);
+ assert.deepEqual((await read('scope=client&registerId=farm&assetId='+assetId)).body.asset,{id:assetId});
+ middleman=true;
+ assert.equal((await read('scope=registers')).status,403);
 });

@@ -38,14 +38,19 @@ test('pinning never restores an unavailable or out-of-scope asset', () => {
   assert.equal(choices(assets, '', 'one', true, 'farm').selected.id, 'one');
 });
 
-function run(name, initial, args = []) {
+function handlerSource(name) {
   let declaration;
   function visit(node) {
     if (ts.isFunctionDeclaration(node) && node.name?.text === name) declaration = node.getText(ast);
     ts.forEachChild(node, visit);
   }
   visit(ast);
-  assert.ok(declaration);
+  assert.ok(declaration, `Missing handler: ${name}`);
+  return declaration;
+}
+
+function run(name, initial, args = [], helpers = []) {
+  let declaration = [name, ...helpers].map(handlerSource).join('\n');
   const state = {...initial};
   const context = {...initial, args};
   if (name === 'confirmBudgetAssetPicker') {
@@ -100,22 +105,47 @@ test('empty selections never advance or clear the current selection', () => {
     ['confirmRecurringAssetPicker', {recurringPickerAssetIds:[], recurringWizardStep:1}, 'recurringWizardStep'],
   ]) assert.equal(run(name, initial)[step], initial[step]);
 });
-test('recurring confirmation advances directly and preserves all selected assets', () => {
+test('recurring costs keep all selected assets through category selection and into details', () => {
   const ids = ['tractor', 'truck'];
-  const result = run('confirmRecurringAssetPicker', {recurringPickerAssetIds:ids, recurringWizardStep:1});
-  assert.equal(result.recurringWizardStep, 3);
-  assert.deepEqual(result.recurringAssetIds, ids);
-  assert.equal(result.recurringAssetPickerOpen, false);
+  const picked = run('confirmRecurringAssetPicker', {
+    recurringPickerAssetIds: ids, recurringAssetPickerOpen: true, recurringWizardStep: 1,
+  });
+  assert.equal(picked.flow, 'category');
+  assert.equal(picked.recurringAssetPickerOpen, false);
+  assert.deepEqual(picked.recurringAssetIds, ids);
+
+  const details = run('chooseCostCategory', {
+    ...picked, captureMethod: 'recurring', changingCategory: false, desktop: {workspace: null},
+    recurringGuide: {reset() {}}, recurringDraftStartedRef: {current: true},
+    recurringDraft: {category: '', description: 'Fleet cover'},
+  }, ['insurance'], ['startRecurringCommitment']);
+  assert.equal(details.flow, 'recurring');
+  assert.equal(details.recurringWizardStep, 3);
+  assert.deepEqual(details.recurringAssetIds, ids);
+  assert.equal(details.recurringDraft.category, 'insurance');
+  assert.equal(details.recurringDraft.description, 'Fleet cover');
 });
 
 const entryAssets = [{id:'tractor', ownerUserId:'owner'}];
-const entryState = {manualOnly:false, desktop:{allow:()=>true}, dealerMode:true, dealerDefaults:{supplierName:'Dealer'}, costEntryAssets:entryAssets, assets:entryAssets, sourceDraftsRef:{current:{}}, recurringDraftStartedRef:{current:false}, buildEmptyDraft:()=>({source:'manual'})};
+function entryState() {
+  return {
+    manualOnly: false, desktop: {workspace: null, allow: () => true},
+    dealerMode: true, dealerDefaults: {supplierName: 'Dealer'},
+    pastAssetId: '', pastExpense: false, costEntryAssets: entryAssets, assets: entryAssets,
+    sourceDraftsRef: {current: {}}, recurringDraftStartedRef: {current: false},
+    derivedAmount: {current: null}, buildEmptyDraft: () => ({source: 'manual'}),
+  };
+}
 test('client costs begin with asset selection, while valid deep links retain their asset', () => {
-  assert.equal(run('openAddInvoiceModal', entryState).flow, 'asset-first');
-  assert.equal(run('openAddInvoiceModal', entryState, ['unavailable']).flow, 'asset-first');
-  const linked = run('openAddInvoiceModal', entryState, ['tractor']);
+  assert.equal(run('openAddInvoiceModal', entryState()).flow, 'asset-first');
+  assert.equal(run('openAddInvoiceModal', entryState(), ['unavailable']).flow, 'asset-first');
+  const linked = run('openAddInvoiceModal', entryState(), ['tractor']);
   assert.equal(linked.flow, 'source-choice');
   assert.equal(linked.selectedAssetId, 'tractor');
+  assert.equal(linked.assetLockedForFlow, true);
+  const past = {...entryState(), dealerMode: false, pastAssetId: 'disposed'};
+  assert.equal(run('openAddInvoiceModal', past, ['disposed']).selectedAssetId, 'disposed');
+  assert.equal(run('openAddInvoiceModal', past, ['unavailable']).selectedAssetId, '');
 });
 test('selecting an eligible asset advances to method choice; unavailable IDs cannot advance', () => {
   const initial={flow:'asset-first', selectedAssetId:'', sourceDraftsRef:{current:{}}, costEntryAssets:entryAssets, buildDraftForAsset:(source,id)=>({source,id})};
@@ -127,11 +157,19 @@ test('selecting an eligible asset advances to method choice; unavailable IDs can
 });
 test('both capture methods keep the selected asset and reject missing or revoked selections', () => {
   for (const source of ['manual','automatic']) {
-    const initial={...entryState, desktop:{workspace:null}, selectedAssetId:'tractor', draft:{source:'manual'}, buildDraftForAsset:(source,id)=>({source,id})};
-    const result=run('startFlow',initial,[source]);
-    assert.equal(result.flow,source==='manual'?'manual-form':'upload');
-    assert.equal(result.selectedAssetId,'tractor');
-    for(const id of ['','revoked']) assert.equal(run('startFlow',{...initial,selectedAssetId:id},[source]).flow,'asset-first');
+    const start = (selectedAssetId, overrides = {}) => run('startFlow', {
+      ...entryState(), selectedAssetId, draft: {source: 'manual'},
+      buildDraftForAsset: (source, id) => ({source, id}), ...overrides,
+    }, [source]);
+    const result = start('tractor');
+    assert.equal(result.flow, source === 'manual' ? 'manual-form' : 'upload');
+    assert.equal(result.selectedAssetId, 'tractor');
+    assert.equal(result.draft.id, 'tractor');
+    for (const id of ['', 'revoked']) assert.equal(start(id).flow, 'asset-first');
+    const past = start('disposed', {dealerMode: false, pastExpense: true});
+    assert.equal(past.selectedAssetId, 'disposed');
+    assert.equal(past.draft.id, 'disposed');
+    assert.equal(past.flow, result.flow);
   }
 });
 
@@ -207,7 +245,10 @@ test('Back from review retains the draft and attachment', () => {
 test('category search matches names, descriptions and related keywords', () => {
   const categories = {};
   vm.runInNewContext(ts.transpile(readFileSync('lib/cost-categories.ts', 'utf8'), {module: ts.ModuleKind.CommonJS}), {exports: categories});
-  const searchCode = source.slice(source.indexOf('const categoryKeywords:'), source.indexOf('function CostEntryIcon'));
+  const keywords = ast.statements.find(node => ts.isVariableStatement(node)
+    && node.declarationList.declarations.some(item => item.name.getText(ast) === 'categoryKeywords'));
+  assert.ok(keywords, 'Category search keywords must be present');
+  const searchCode = [keywords.getText(ast), handlerSource('matchesCostCategory')].join('\n');
   const matches = vm.runInNewContext(ts.transpile(searchCode) + '\nmatchesCostCategory');
   const results = term => Array.from(categories.costCategories.filter(c => matches(c, term)), c => c.value);
   assert.equal(results(' ').length, 16);
@@ -271,7 +312,7 @@ test('manual cost navigation preserves optional readings and skips unavailable s
       for (const reading of ['', '0', '42']) {
         const draft = {usageMetric:metric, usageReading:reading};
         for (let i=0; i<steps.length-1; i++) {
-          const initial = {draft, manualSteps:steps, manualIndex:i, manualCostWizardStep:steps[i], costGuide:{validate:()=>true}};
+          const initial = {draft, manualSteps:steps, manualIndex:i, manualCostWizardStep:steps[i], reviewReturn:false, costGuide:{validate:()=>true}};
           const forward = run('continueManualCostWizard',initial);
           assert.equal(forward.manualCostWizardStep, steps[i+1]);
           const back = run('goBackManualCostWizard',{...forward, manualIndex:i+1});
@@ -281,4 +322,11 @@ test('manual cost navigation preserves optional readings and skips unavailable s
       }
     }
   }
+  const edited = run('continueManualCostWizard', {
+    manualSteps: manualCostSteps(true, false), manualIndex: 1, manualCostWizardStep: 'usage',
+    reviewReturn: true, costGuide: {validate: () => true}, draft: {usageReading: '42'},
+  });
+  assert.equal(edited.manualCostWizardStep, 'confirm');
+  assert.equal(edited.reviewReturn, false);
+  assert.equal(edited.draft.usageReading, '42');
 });

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
+import React from 'react';
+import ts from 'typescript';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const cost = read('app/my-invoices/my-invoices-client.tsx');
@@ -15,7 +18,16 @@ test('cost and fuel capture share the maintenance cards and the original entry r
   assert.match(modal, /data-cost-choice-modal=/);
   assert.match(modal, /data-fuel-slip-choice-modal=/);
   assert.match(cost, /onManual=\{\(\) => chooseCaptureMethod\('manual'\)/);
-  assert.match(cost, /onRecurring=\{!dealerMode && !sharedFlow \? \(\) => chooseCaptureMethod\('recurring'\) : undefined/);
+  const recurring = cost.match(/\bonRecurring=\{([^{}]+)\}/)?.[1];
+  assert.ok(recurring, 'Cost capture must provide the recurring option');
+  const recurringAction = overrides => vm.runInNewContext('(' + recurring + ')', {
+    pastExpense: false, dealerMode: false, sharedFlow: false, chooseCaptureMethod: method => method, ...overrides,
+  });
+  const ownerAction = recurringAction();
+  assert.equal(ownerAction(), 'recurring');
+  for (const condition of ['pastExpense', 'dealerMode', 'sharedFlow']) {
+    assert.equal(recurringAction({[condition]: true}), undefined, condition);
+  }
   assert.match(cost, /onUpload=\{\(\) => chooseCaptureMethod\('automatic'\)/);
   assert.match(cost, /onBack=\{dealerMode && !quickLaunchActive \? \(\) => setFlow\('asset-first'\)/);
   assert.match(fuel, /onBack=\{assetScan\?\.back \?\? \(quickLaunchAsset \? \(\) => setModalMode\('add-fuel-choice'\) : undefined\)\}/);
@@ -45,11 +57,56 @@ test('single and recurring cost pickers use wizard-sized footer actions on deskt
   assert.match(picker, /@container fuelEntry \(max-width: 35rem\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.5fr\)[\s\S]*?min-width: 0/);
 });
 
+function loadChoice(source, name) {
+  const file = ts.createSourceFile('choice.tsx', source, ts.ScriptTarget.Latest);
+  const component = file.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  assert.ok(component, name);
+  const {outputText} = ts.transpileModule(component.getText(file), {
+    fileName: file.fileName,
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React},
+  });
+  const exports = {};
+  vm.runInNewContext(outputText, {
+    exports, React, useId: () => 'title', useLeadDialog: () => ({current: null}),
+    useRef: () => ({current: null}), useEffect: () => {}, useAssetFlowTransition: () => ({pending: false}),
+    styles: {}, choice: {}, capture: {}, account: {}, accountStyles: {}, dialog: {}, formatLitres: String,
+    WholeRowGrid: 'div', CaptureIcon: 'svg', GearIcon: 'svg', FuelPumpIcon: 'svg', GaugeIcon: 'svg', IconBase: 'svg',
+  });
+  return exports.default ?? exports[name];
+}
+
+// Inspect the buttons produced by both literal JSX and the tank action helper.
+function tones(element) {
+  const result = {};
+  function visit(node) {
+    if (!React.isValidElement(node)) return;
+    if (node.type === 'button' && node.props['data-tone']) {
+      const action = node.props.onClick();
+      assert.ok(!Object.hasOwn(result, action), 'Duplicate action: ' + action);
+      result[action] = node.props['data-tone'];
+    }
+    React.Children.forEach(node.props.children, visit);
+  }
+  visit(element);
+  return result;
+}
+
 test('choice colours follow the action even when optional cards are omitted', () => {
-  const tank = read('app/fuel/missing-fuel-entry-modal.tsx');
-  const tones = (source) => Object.fromEntries(
-    Array.from(source.matchAll(/data-tone="(\w+)"\s+onClick=\{on(\w+)\}/g), ([, tone, action]) => [action, tone]),
-  );
-  assert.deepEqual(tones(modal), { Manual: 'orange', Recurring: 'purple', Upload: 'green', Bulk: 'blue' });
-  assert.deepEqual(tones(tank), { Manage: 'blue', Adjust: 'orange', MissingEntry: 'green', Report: 'purple' });
+  const capture = loadChoice(modal, 'CaptureChoiceModal');
+  const costProps = {kind: 'cost', title: 'Add cost', onManual: () => 'Manual', onUpload: () => 'Upload'};
+  const costColours = {Manual: 'orange', Upload: 'green'};
+  assert.deepEqual(tones(capture(costProps)), costColours);
+  assert.deepEqual(tones(capture({...costProps, onRecurring: () => 'Recurring'})), {...costColours, Recurring: 'purple'});
+  assert.deepEqual(tones(capture({...costProps, kind: 'slip', onBulk: () => 'Bulk'})), {...costColours, Bulk: 'blue'});
+  assert.deepEqual(tones(capture({...costProps, onRecurring: () => 'Recurring', onBulk: () => 'Bulk'})),
+    {...costColours, Recurring: 'purple', Bulk: 'blue'});
+
+  const tank = loadChoice(read('app/fuel/missing-fuel-entry-modal.tsx'), 'ManageFuelStorageChoiceModal');
+  const tankProps = {
+    storage: {name: 'Tank', currentLitres: 30, capacityLitres: 100}, fuelTypeLabel: 'Diesel',
+    onManage: () => 'Manage', onAdjust: () => 'Adjust', onMissingEntry: () => 'MissingEntry',
+  };
+  const tankColours = {Manage: 'blue', Adjust: 'orange', MissingEntry: 'green'};
+  assert.deepEqual(tones(tank(tankProps)), tankColours);
+  assert.deepEqual(tones(tank({...tankProps, onReport: () => 'Report'})), {...tankColours, Report: 'purple'});
 });

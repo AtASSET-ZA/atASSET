@@ -20,7 +20,7 @@ type Recipient={email:string;business_name:string;town_city:string};
 type Api=(body?:Record<string,unknown>,query?:string)=>Promise<any>;
 export default function PartsShareFlow({name,count,network,api,onClose}:{name:string;count:number;network:string;api:Api;onClose:()=>void}) {
  const titleId=useId();
- const [passwordChoice,setPasswordChoice]=useState<LinkPasswordChoice|null>('none');
+ const [passwordChoice,setPasswordChoice]=useState<LinkPasswordChoice|null>(null);
  const [startWithGuide,setStartWithGuide]=useState(true);
  const [step,setStep]=useState('choose'),[channel,setChannel]=useState('link'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [email,setEmail]=useState(''),[recipients,setRecipients]=useState<Recipient[]>([]);
@@ -53,8 +53,8 @@ export default function PartsShareFlow({name,count,network,api,onClose}:{name:st
  const linkIcon=<svg className={historyStyles.linkIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"/></svg>;
  if(step==='choose') return <AssetAccessSettingsDialog subjectHeader title={name} assetTitle={`${count} ${count===1?'part':'parts'} · Choose how to share`} onClose={onClose}>
   <div className={choiceStyles.destinationBody}><WholeRowGrid className={`${choiceStyles.grid} ${choiceStyles.pickerGrid}`}>
-   <button type="button" className={choiceStyles.card} data-tone="link" disabled={busy} onClick={()=>{setChannel('link');setStep('permissions');setPassword('');setPasswordChoice('none');setStartWithGuide(true);setDownload(false);setEnquiry(false);setAccepted(false);}}><span className={choiceStyles.icon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"/></svg></span><span className={choiceStyles.copy}><strong>Share link</strong><small>Share your parts list with anyone</small></span></button>
-   <button type="button" className={choiceStyles.card} disabled={busy} onClick={()=>{setChannel('direct');setStep('recipient');setPassword('');setPasswordChoice('none');setStartWithGuide(true);setDownload(false);setEnquiry(false);setAccepted(false);}}><span className={choiceStyles.icon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 21V7l9-4 9 4v14M1 21h22M7 21V11h10v10M8 7h8"/></svg></span><span className={choiceStyles.copy}><strong>Inside atASSET</strong><small>Choose an approved directory business</small></span></button>
+   <button type="button" className={choiceStyles.card} data-tone="link" disabled={busy} onClick={()=>{setChannel('link');setStep('permissions');setPassword('');setPasswordChoice(null);setStartWithGuide(true);setDownload(false);setEnquiry(false);setAccepted(false);}}><span className={choiceStyles.icon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"/></svg></span><span className={choiceStyles.copy}><strong>Share link</strong><small>Share your parts list with anyone</small></span></button>
+   <button type="button" className={choiceStyles.card} disabled={busy} onClick={()=>{setChannel('direct');setStep('recipient');setPassword('');setPasswordChoice(null);setStartWithGuide(true);setDownload(false);setEnquiry(false);setAccepted(false);}}><span className={choiceStyles.icon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 21V7l9-4 9 4v14M1 21h22M7 21V11h10v10M8 7h8"/></svg></span><span className={choiceStyles.copy}><strong>Inside atASSET</strong><small>Choose an approved directory business</small></span></button>
   </WholeRowGrid><div className={destinationStyles.historyActions}><button aria-label="Sharing history" type="button" disabled={busy} onClick={()=>void run(history)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7M12 7v5l3 2"/></svg><span>Sharing history</span><span className={destinationStyles.historyHint}>Manage shared links</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
   {error?<p role="alert" className={styles.error}>{error}</p>:null}
  </AssetAccessSettingsDialog>;
@@ -132,11 +132,16 @@ export default function PartsShareFlow({name,count,network,api,onClose}:{name:st
    focusSelector="[data-link-password-choices] button"
    footer={<div data-access-actions className={actionsClass}>
      <button type="button" className={assetStyles.secondaryButton} disabled={busy} onClick={()=>{setError('');setStep(editing?'settings':'permissions');}}>Back</button>
-     <button type="button" className={assetStyles.primaryButton} disabled={busy||!passwordChoice||(passwordChoice==='set'&&password.length<8)} onClick={()=>editing?void run(saveSettings):setStep('risk')}>{editing?'Save settings':'Continue'}</button>
+     {(editing || passwordChoice==='set') && <button type="button" className={assetStyles.primaryButton} disabled={busy||!passwordChoice||(passwordChoice==='set'&&password.length<8)} onClick={()=>editing?void run(saveSettings):setStep('risk')}>{editing?'Save settings':'Continue'}</button>}
    </div>}>
    <ShareLinkPasswordStep choice={passwordChoice} password={password} disabled={busy} protectedLink={editing && selected?.protected}
-     partsAudience={channel==='direct'?'business':'public'}
-     onChoiceChange={choice=>{setPasswordChoice(choice);if(choice!=='set')setPassword('');setAccepted(false);}}
+     groupLabel="Parts link password protection"
+     onChoiceChange={choice=>{
+       setPasswordChoice(!editing && choice==='none' ? null : choice);
+       if(choice!=='set')setPassword('');
+       setAccepted(false);
+       if(!editing && choice==='none')setStep('risk');
+     }}
      onPasswordChange={value=>{setPassword(value);setAccepted(false);}}/>
    {error && <p role="alert" className={styles.error}>{error}</p>}
  </AssetAccessSettingsDialog>;

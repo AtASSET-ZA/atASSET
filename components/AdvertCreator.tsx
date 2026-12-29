@@ -335,16 +335,15 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
     {status ? <p className={styles.status} role="status">{status}</p> : null}
     {step === 0 ? <div className={`${styles.card} ${styles.sourceIntro}`}>
       <h2 ref={headingRef} tabIndex={-1}>How would you like to start?</h2>
-      <p className={styles.help}>Create an advert manually, or start with {middlemanMode ? 'an estimate' : 'your asset register or an estimate'}.</p>
       <div className={`${styles.sourceGrid} ${middlemanMode ? styles.sourceGridTwo : ''}`}>
         <button type="button" className={styles.sourceCard} data-source="manual" onClick={() => startAdvert()}>
-          <span className={styles.optionIcon}><StudioIcon name="edit" /></span><strong>Manual</strong><span>Add details and photos from scratch.</span>
+          <span className={styles.optionIcon}><StudioIcon name="edit" /></span><strong>Manual entry</strong><span>Add details and photos</span>
         </button>
         {!middlemanMode ? <Link href={assetRegisterHref} className={styles.sourceCard} data-source="asset">
-          <span className={styles.optionIcon}><StudioIcon name="box" /></span><strong>Asset Register</strong><span>Choose an asset you have saved.</span>
+          <span className={styles.optionIcon}><StudioIcon name="box" /></span><strong>Asset Register</strong><span>Use a saved asset</span>
         </Link> : null}
         <Link href={estimateHref} className={styles.sourceCard} data-source="estimate">
-          <span className={styles.optionIcon}><StudioIcon name="price" /></span><strong>Estimate</strong><span>Value an asset to create your advert.</span>
+          <span className={styles.optionIcon}><StudioIcon name="calculator" /></span><strong>Value Asset</strong><span>Get an estimate first</span>
         </Link>
       </div>
       {furthestStep > 0 && details.title ? <button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} onClick={() => setStep(1)}>Continue current advert</button> : null}

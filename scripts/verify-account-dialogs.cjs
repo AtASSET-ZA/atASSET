@@ -531,7 +531,7 @@ async function main(){
       const introField = detailsSelector + ' textarea';
       await page.click(introField);
       await page.waitForSelector(introField + ':focus');
-      await page.keyboard.insertText('Farm');
+      await page.keyboard.sendCharacter('Farm');
       await page.waitForFunction(selector => {
         const editor = document.querySelector(selector);
         return editor?.querySelector('textarea')?.value === 'Farm'

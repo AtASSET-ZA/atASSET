@@ -504,14 +504,7 @@
 
 /* The management workspace puts live adverts first; settings open on demand. */
 .managerGrid { grid-template-columns: minmax(0, 1fr); }
-.showroomSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; border: 1px solid var(--app-line, #d6e4de); border-radius: 20px; background: var(--app-surface, #fff); }
-.summaryIdentity { display: flex; align-items: center; gap: 1rem; flex: 1 1 20rem; min-width: 0; }
-.summaryIdentity > img, .summaryPlaceholder { width: 64px; height: 64px; flex: none; object-fit: contain; border: 1px solid var(--app-line, #d6e4de); border-radius: 14px; padding: .5rem; background: var(--app-surface-soft, #edf6f2); }
-.summaryPlaceholder { display: grid; place-items: center; }
-.summaryPlaceholder svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.summaryIdentity h2 { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
-.summaryIdentity p { margin: .35rem 0 0; font-size: .85rem; color: var(--app-muted, #677b74); line-height: 1.5; overflow-wrap: anywhere; }
-.showroomSummary button svg, .heroActions svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.listingActions button svg, .heroActions svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; }
 .inventoryTools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; }
 .inventoryTools > label { display: grid; gap: .5rem; flex: 1 1 20rem; font-size: .85rem; font-weight: 700; }
 .inventoryTools > div { flex: 0 1 16rem; min-width: 14rem; }
@@ -532,7 +525,7 @@
 .dialogContent p { margin: 0; color: var(--app-muted, #677b74); line-height: 1.5; }
 .shareAddress { display: grid; gap: .5rem; font-size: .85rem; font-weight: 650; }
 .advertPreviewImage { display: block; width: 100%; max-height: calc(var(--website-visible-height, 100dvh) - 16rem); object-fit: contain; border-radius: 14px; }
-.showroomSummary .secondaryButton:hover, .heroActions .secondaryButton:hover { border-color: var(--app-accent, #43836a); box-shadow: 0 0 0 3px var(--app-accent-soft, #e5f2eb); }
+.heroActions .secondaryButton:hover { border-color: var(--app-accent, #43836a); box-shadow: 0 0 0 3px var(--app-accent-soft, #e5f2eb); }
 @media (max-width: 760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .nativeDialog .settingsCard { grid-template-columns: minmax(0, 1fr); }
 }
@@ -606,7 +599,6 @@
 
 /* Match Marketplace's soft create action and outlined secondary actions. */
 .managerPage .heroActions > :is(.primaryButton, .secondaryButton),
-.managerPage .showroomSummary .secondaryButton,
 .managerPage .listingActions button {
   min-height: 2.85rem;
   border-radius: .78rem;
@@ -628,10 +620,16 @@
   background: var(--app-surface-soft, #dceee4);
 }
 .managerPage .heroActions > :is(.primaryButton, .secondaryButton):focus-visible,
-.managerPage .showroomSummary .secondaryButton:focus-visible,
 .managerPage .listingActions button:focus-visible {
   outline: 3px solid var(--app-accent, #43836a);
   outline-offset: 3px;
+}
+.managerPage .listingActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-color: var(--app-accent, #43836a);
+  font-weight: 750;
 }
 .managerPage .listingActions button:hover:not(:disabled) {
   border-color: var(--app-accent, #43836a);
@@ -708,7 +706,15 @@
   font-size: 1rem;
   background: var(--editor-surface);
 }
-.managementDialog .listingManagerActions > button:nth-child(3):last-child { grid-column: 1/-1; }
+.managementDialog .listingManagerActions > a:nth-child(5):last-child { grid-column: 1 / -1; }
+.managementDialog .listingManagerActionCopy small[data-saved="true"] {
+  color: var(--app-accent, #116345);
+  font-weight: 750;
+}
+.managementDialog .listingManagerActions:not(.removeActions) > button:disabled {
+  opacity: 1;
+  color: var(--app-muted, #5e746d);
+}
 @container (max-width: 40rem) {
   .nativeDialog .detailsEditor .showroomLogoField { grid-template-columns: 4rem minmax(0,1fr); gap: .8rem; }
   .nativeDialog .detailsEditor .showroomLogoPreview { width: 4rem; height: 4rem; }
@@ -721,32 +727,33 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
-  gap: 1.25rem;
+  gap: 1rem;
 }
+.managerToolbar .heroActions:where(:not(:has(.openShowroomButton))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .managerToolbar .heroActions > :is(.primaryButton, .secondaryButton) {
   min-height: 4rem;
   border-radius: 1.2rem;
   padding: .85rem 1.25rem;
   font-size: 1rem;
   font-weight: 800;
-  white-space: nowrap;
+  white-space: normal;
   animation: none;
 }
-.managerToolbar .heroActions > .createShowroomAction {
+.managerToolbar .heroActions > .manageShowroomAction {
   color: var(--app-text, #0d5a42);
   border-color: var(--app-accent, #75c79a);
   background: linear-gradient(180deg, var(--app-surface, #fff), var(--app-surface-soft, #ecf9f1));
 }
-.managerToolbar .heroActions > .createShowroomAction:hover:not(:disabled) {
+.managerToolbar .heroActions > .manageShowroomAction:hover:not(:disabled) {
   border-color: var(--app-accent, #4daf78);
   background: linear-gradient(180deg, var(--app-surface, #fff), var(--app-surface-soft, #ddf3e6));
 }
-.managerToolbar .heroActions > .shareShowroomAction {
+.managerToolbar .heroActions > .createShowroomAction {
   color: var(--app-warning, #723b0d);
   border-color: var(--app-warning-line, #c87534);
   background: linear-gradient(180deg, var(--app-surface, #fffaf5), var(--app-warning-soft, #fff0e3));
 }
-.managerToolbar .heroActions > .shareShowroomAction:hover:not(:disabled) {
+.managerToolbar .heroActions > .createShowroomAction:hover:not(:disabled) {
   border-color: var(--app-warning-line, #a95b1d);
   background: linear-gradient(180deg, var(--app-surface, #fff7f0), var(--app-warning-soft, #ffe2ca));
 }
@@ -759,7 +766,7 @@
   box-shadow: 0 6px 16px var(--app-shadow-colour, #173b2f18);
 }
 .inventorySection { min-width: 0; }
-.inventorySection .inventoryTools { align-items: center; gap: 1rem; }
+.inventorySection .inventoryTools { align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
 .inventorySection .inventorySearch {
   position: relative;
   display: flex;
@@ -859,11 +866,9 @@
 }
 .listingRatingPanel { margin-top: .35rem; }
 .listingRatingPanel > span {
-  padding: .45rem .7rem;
-  background: var(--rating-surface);
   color: var(--rating-ink);
+  font-size: 1rem;
   font-weight: 750;
-  border-radius: .75rem;
 }
 .listingRatingPanel svg, .listingManagerActions svg, .showroomIdentity svg {
   width: 1.35rem;
@@ -876,6 +881,11 @@
 }
 .inventoryTools .inventorySort > button { background: var(--app-surface, white) !important; border-color: var(--app-line, #d5e2dd); }
 .inventorySection { container-type: inline-size; }
+@container (min-width: 70rem) {
+  .managerListing { grid-template-columns: 23% minmax(0, 1fr) 12rem auto; gap: 1.25rem; }
+  .managerListing > img { aspect-ratio: 1.85; }
+  .managerListing .advertPrice b { font-size: 1.55rem; }
+}
 @container (max-width: 61rem) {
   .managerListing { grid-template-columns: 8rem minmax(0,1fr) 11rem; gap: .7rem; }
   .managerListing > img, .managerListing .advertCopy { grid-row: 1 / 3; }

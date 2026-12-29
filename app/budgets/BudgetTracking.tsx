@@ -1,7 +1,7 @@
 'use client';
 import focusStyles from '../../components/LedgerCardFocus.module.css';
 import costCardStyles from '../my-invoices/cost-card.module.css';
-import { ChevronDownIcon, ManageCostIcon } from '../my-invoices/LedgerIcons';
+import { ChevronDownIcon, IconBase, ManageCostIcon } from '../my-invoices/LedgerIcons';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import { isScrollbarInteraction } from '../../lib/scrollbar-interaction';
 import { categorySummary } from '../../lib/cost-categories';
@@ -197,18 +197,28 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   return <div className={styles.page} data-budget-tracking>
     <section className={ledger.pageTitleBlock}>
       <div className={styles.budgetHeader}>
-        <div className={styles.headingTools}>
-          <PageHelpHeading topic="budgets"><h1>BUDGETS</h1></PageHelpHeading>
-          <WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" />
-        </div>
-        <div className={styles.budgetActions} role="group" aria-label="Budget actions">
-          <button type="button" className={styles.download} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setShowPreview(false); setDownload({}); }}} disabled={!ready || history.loading || !!history.error} aria-busy={history.loading}><Icon kind="download" />Download</button>
-          <button type="button" className={styles.add} data-budget-trigger="add" onClick={onAdd} disabled={!ready}><Icon kind="add" />Add Budget</button>
-        </div>
+        <PageHelpHeading topic="budgets"><h1>BUDGETS</h1></PageHelpHeading>
+        <WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" />
       </div>
     </section>
+    <section className={`${ledger.costActionGrid} ${ledger.costActionGridCompact} ${styles.budgetActions}`} aria-label="Budget actions">
+      <button type="button" className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`}
+        data-budget-trigger="add" onClick={onAdd} disabled={!ready}>
+        <Icon kind="add" />Add Budget
+      </button>
+      <button type="button" className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`}
+        onClick={() => {
+          if (!desktop.allow('exportCosts')) return;
+          setDownloadChoice(null);
+          setPreview(undefined);
+          setShowPreview(false);
+          setDownload({});
+        }} disabled={!ready || history.loading || !!history.error} aria-busy={history.loading}>
+        <Icon kind="download" />Download
+      </button>
+    </section>
     <div className={`${ledger.invoiceToolbar} ${ledger.ownerInvoiceToolbar} ${styles.searchToolbar}`}>
-      <label className={ledger.searchWrap}><Icon kind="search" /><input className={ledger.searchInput} type="search" placeholder="Search budgets or assets…" aria-label="Search budgets" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <label className={ledger.searchWrap}><Icon kind="search" /><input className={ledger.searchInput} type="search" placeholder="Search by asset, budget name, period or status…" aria-label="Search budgets" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <div className={ledger.filterControls}>
         <button type="button" className={`${ledger.secondaryButton} ${ledger.toolbarButton} ${ledger.toolbarFilterButton} ${ledger.searchFilterButton}`}
           aria-haspopup="dialog" disabled={!ready} onClick={() => setDraftFilters(filters)}
@@ -242,20 +252,21 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
                 <button type="button" className={styles.overdueLink} onClick={()=>setPaymentView({id:budget.id})}>Review imported payments</button>}
               {!budget.closedPeriod && position.overdue > 0 && <button type="button" className={styles.overdueLink}
                 aria-haspopup="dialog" onClick={() => setPaymentView({id: budget.id, overdue: true})}>
+                <IconBase><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></IconBase>
                 {position.overdue} overdue {position.overdue === 1 ? 'payment' : 'payments'}
               </button>}
             </div>
           </div>
           {expandedId !== rowKey(budget) && <>
             <div className={styles.availableBlock}>
-              <span>{position.balanceLabel}</span>
               <strong>{budgetAmountLabel(Math.abs(position.available))}</strong>
+              <span>{position.balanceLabel}</span>
             </div>
             <BudgetSummary budget={budget} folded />
           </>}
           <div className={styles.cardActions}>
             <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
-              <ChevronDownIcon className={ledger.invoiceDetailsChevron} />
+              <ChevronDownIcon className={styles.chevron} />
               <span>{expandedId === rowKey(budget) ? 'Hide details' : 'View details'}</span>
             </button>
             {budget.closedPeriod ? <button className={ledger.secondaryButtonSmall} onClick={() => {

@@ -42,6 +42,10 @@
   padding-top: 1.35rem;
 }
 
+.page .shell:has(> [data-budget-tracking]) {
+  width: min(calc(100% - 2rem), 1408px);
+}
+
 .supplierDialog.supplierDialog[role="dialog"] {
   width: min(68rem, var(--website-dialog-reference-width, calc(100vw - 3rem)));
   container-type: inline-size;

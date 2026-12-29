@@ -229,6 +229,17 @@ button.inboxRefresh {
 /* One native link covers the row. Keep the independent removal control above it.
    HoverLabels hides tooltip pseudo-elements, so the hit area is a real span. */
 .inboxRow .actions a { position: static; text-decoration: none; }
+.inboxRow svg.folderIcon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  stroke-width: 1.7;
+}
 .openSurface { position: absolute; inset: 0; z-index: 1; border-radius: 1.45rem; }
 .inboxRow .actions > span { position: relative; z-index: 2; }
 .inboxRow:has(a:focus-visible) { outline: 2px solid var(--app-accent, #197454); outline-offset: 2px; }

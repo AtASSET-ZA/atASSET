@@ -1,3 +1,4 @@
+import {uploadOnly} from './shared-cost-mode';
 import {setAssetHistoryActor} from './asset-history-schema';
 import type { PoolClient } from 'pg';
 import { getDb } from './db';
@@ -14,7 +15,13 @@ import { ensureSharingFoundation, recordSharingUsage } from './sharing-foundatio
 
 export type ContributionTarget = {token:string;assetId:string;specialistPhotos?:boolean} | {leadId:string};
 type Permission = 'viewParts' | 'addParts' | 'history' | 'maintenanceReports' | 'costOfOwnership' | 'serialNumber' | 'replacementPrice' | 'suggestValue' | 'updateDetails' | 'location' | 'loggedProblems' | 'addPhotos' | 'addDocuments' | 'addCosts' | 'yearModel' | 'usage' | 'condition' | 'addMaintenance';
-export async function contributionScope(target: ContributionTarget, permission: Permission) {
+export async function contributionScope(target: ContributionTarget, permission: Permission, costAction:'post'|'read'|'upload'='post') {
+  async function checkMode(db:Pick<PoolClient,'query'>,owner:string,id:string,actor:string,override?:boolean) {
+    if (permission!=='addCosts' || costAction==='read') return;
+    const restricted=await uploadOnly(db,owner,id,actor,'token' in target?{link:true,invoiceOnly:override}:{link:false});
+    if (restricted !== (costAction==='upload')) throw new ExternalLeadAccessError(
+      restricted?'This business can upload an invoice only.':'Cost access changed. Reopen this asset.',403);
+  }
   if ('token' in target) {
     if (target.specialistPhotos) {
       if (permission !== 'addPhotos') throw new ExternalLeadAccessError('Photo permission required.',403);
@@ -26,7 +33,9 @@ export async function contributionScope(target: ContributionTarget, permission: 
       }};
     }
     const scope = await requireLiveSharedAsset(target.token,target.assetId,permission,!['viewParts','history','maintenanceReports','costOfOwnership'].includes(permission));
-    return {permissionSelection:scope.lead?.details?.permissionSelection,ownerId:scope.lead.ownerId,assetId:scope.assetId,user:scope.user,token:target.token,lock:async(client:PoolClient)=>{await lockLiveSharedAsset(client,scope);await setAssetHistoryActor(client,scope.user.id,scope.user.name||scope.user.email,'Shared link');}};
+    const checkCost = (db:Pick<PoolClient,'query'>) => checkMode(db,scope.lead.ownerId,scope.assetId,scope.user.id,scope.lead.details?.permissionSelection?.invoiceOnly);
+    await checkCost(getDb());
+    return {permissionSelection:scope.lead?.details?.permissionSelection,ownerId:scope.lead.ownerId,assetId:scope.assetId,user:scope.user,token:target.token,lock:async(client:PoolClient)=>{await lockLiveSharedAsset(client,scope);await checkCost(client);await setAssetHistoryActor(client,scope.user.id,scope.user.name||scope.user.email,'Shared link');}};
   }
   const session = await getServerSession({allowBusiness:true,allowDealerApp:true});
   if (!session?.user?.id) throw new ExternalLeadAccessError('Sign in to add to this asset.',401);
@@ -53,6 +62,7 @@ export async function contributionScope(target: ContributionTarget, permission: 
       }
       throw new ExternalLeadAccessError('The owner has not enabled this action.',403);
     }
+    await checkMode(client,lead.ownerUserId,lead.assetRegisterItemId,user.id);
     if('release' in client)await setAssetHistoryActor(client,user.id,user.name||user.email,'Leads');
   };
   await lock(getDb());

@@ -44,3 +44,13 @@ test('link grants isolate shared data and operations',()=>{
   assert.ok(!grant.permissions.addParts && !grant.permissions.addMaintenance && !grant.permissions.costOfOwnership);
   assert.ok(!grant.permissions.updateDetails && !grant.permissions.allReports);
 });
+
+test('invoice-only mode survives unrelated edits and never enables cost access by itself',()=>{
+  const selection={view:['costs'],update:['costs'],invoiceOnly:true};
+  const edited=togglePermission(selection,'Dealer','view','usage');
+  assert.equal(selectedAssetLinkGrant('Dealer','allow-updating',edited).permissionSelection.invoiceOnly,true);
+  const removed=togglePermission(edited,'Dealer','view','costs');
+  const safe=selectedAssetLinkGrant('Dealer','allow-updating',{...removed,invoiceOnly:false});
+  assert.equal(safe.permissionSelection.invoiceOnly,undefined);
+  assert.equal(safe.permissions.addCosts,false);
+});

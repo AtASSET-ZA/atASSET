@@ -1655,6 +1655,19 @@ export async function createMyInvoice(
 
   try {
     await client.query('begin');
+    // Use the same asset lock as accounting imports, including when the bill arrived first.
+    if (actor.dealerUserId) {
+      await client.query('select id from public.asset_register_items where user_id=$1 and id=$2 for update',[userId,draft.assetId]);
+      const duplicate=await client.query(`select 1 from public.asset_invoices i
+        where i.user_id=$1 and i.asset_register_item_id=$2 and i.owner_storage_status in ('approved','owner')
+          and ($3::uuid is null or i.capture_request_id is distinct from $3::uuid)
+          and ((nullif(trim($4::text),'') is not null and lower(trim(i.invoice_number))=lower(trim($4))
+            and (lower(trim(i.supplier_name))=lower(trim($5::text)) or i.invoice_date=$6::date))
+          or (i.invoice_date=$6::date and i.total_inc_vat=$7 and (i.source='automatic' or
+            (lower(trim(i.supplier_name))=lower(trim($5)) and nullif(trim($4),'') is null))))
+        limit 1`,[userId,draft.assetId,captureRequestId,draft.invoiceNumber,draft.supplierName,draft.invoiceDate,draft.totalIncVat]);
+      if (duplicate.rows.length) throw Error('Possible duplicate. Ask the asset owner to check this invoice before adding it again.');
+    }
     const sharedDocumentId = await transaction?.before(client);
     await checkCostDate(client,userId,draft.assetId,draft.invoiceDate);
     if (sharedDocumentId) draft.invoiceDocumentId = sharedDocumentId;

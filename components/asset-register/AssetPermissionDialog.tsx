@@ -1,4 +1,5 @@
 'use client';
+import SharedCostChoice from '../SharedCostChoice';
 import { useVisibleRows } from '../useVisibleRows';
 
 import type { ReactNode } from 'react';
@@ -67,9 +68,9 @@ export default function AssetPermissionDialog({audience,subject,hint,access,sele
   const updating = access === 'allow-updating';
   const rows = permissionRows(audience).map(row => updating && row.key === 'documents'
     ? {...row,description:'View selected files · Upload new files'} : row);
-  const columns: (keyof PermissionSelection)[] = updating ? ['view','update'] : ['view'];
+  const columns: ('view'|'update')[] = updating ? ['view','update'] : ['view'];
   const title = (audience ? names[audience] : 'Asset')+' permissions';
-  const toggle = (column:keyof PermissionSelection, key:string) => onChange(togglePermission(selection,audience,column,key));
+  const toggle = (column:'view'|'update', key:string) => onChange(togglePermission(selection,audience,column,key));
 
   return <AssetAccessSettingsDialog title={title} assetTitle={subject+'  •  '+(updating ? 'Allow updating' : 'View only')}
     onClose={onClose} guideLayout focusSelector="[data-share-permissions] input"
@@ -94,10 +95,14 @@ export default function AssetPermissionDialog({audience,subject,hint,access,sele
             <th scope="row">
               <div className={styles.name}>
                 <span className={styles.icon}><Icon name={row.key}/></span>
-                <span>{row.label}<small>{row.description}</small></span>
+                <span>{row.label}<small>{row.key==='costs' && updating && selection.update.includes('costs')
+                  ? <SharedCostChoice value={selection.invoiceOnly} onChange={invoiceOnly=>onChange({...selection,invoiceOnly})}/>
+                  : row.description}</small></span>
               </div>
             </th>
-            <td className={styles.includes}>{row.description}</td>
+            <td className={styles.includes}>{row.key==='costs' && updating && selection.update.includes('costs')
+              ? <SharedCostChoice value={selection.invoiceOnly} onChange={invoiceOnly=>onChange({...selection,invoiceOnly})}/>
+              : row.description}</td>
             {columns.map(column=><td key={column} data-column={column}>
               {column==='update' && row.readOnly ? <span aria-label="View only">—</span> :
                 <label><input type="checkbox" checked={selection[column].includes(row.key)}

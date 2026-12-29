@@ -16,6 +16,7 @@ import type { ExternalLeadAccess } from '../../lib/external-lead-access';
 import { EXTERNAL_SHARE_OPTIONS, type ExternalSharePermission, type ExternalSharePermissions } from '../../lib/external-share-permissions';
 import type { LeadReport } from '../../lib/guest-leads';
 import SharedAssetWorkDialog from '../leads/SharedAssetWorkDialog';
+import SharedCostLabel from '../leads/SharedCostLabel';
 import SharedAssetContributionDialog from '../leads/SharedAssetContributionDialog';
 import SharedLiveReports from './SharedLiveReports';
 import ExternalAccessRequests from './ExternalAccessRequests';
@@ -92,7 +93,8 @@ export default function ExternalLeadActions({ permissionSelection, dealerReadOnl
         </button>}
         {EXTERNAL_SHARE_OPTIONS.filter(option => !['addDocuments','marketPrice','addMaintenance','maintenanceSchedules','updateDetails','yearModel','usage','condition','viewParts','addParts','suggestValue','serialNumber','replacementPrice'].includes(option.key) && permissions[option.key] && !(permissions.allReports && ['maintenanceReports','costOfOwnership'].includes(option.key)) && !(canCorrect && ['serialNumber','replacementPrice'].includes(option.key))).map(option => <button data-manage-action={option.key} key={option.key} type="button" className={actionClassName} onClick={() => setAction(option.key)}>
           <AssetActionIcon action={option.key} className={assetStyles.buttonIcon} />
-          <span><strong>{option.label}</strong><small>{option.description}</small></span>
+          {option.key==='addCosts' ? <SharedCostLabel endpoint={endpoint+'/costs'}/> :
+            <span><strong>{option.label}</strong><small>{option.description}</small></span>}
         </button>)}
         {(permissions.updateDetails||permissions.yearModel||permissions.usage||permissions.condition||permissions.serialNumber||(!permissionSelection && (permissions.suggestValue||permissions.replacementPrice)))&&<button data-manage-action="details" type="button" className={actionClassName} onClick={()=>setAction('yearModel')}><AssetActionIcon action="details" className={assetStyles.buttonIcon} /><span><strong>Update asset details</strong><small>{permissionSelection ? [permissions.usage && 'Usage and condition',permissions.serialNumber && 'Serial number'].filter(Boolean).join(' · ') : dealer?'Year, usage, condition and serial number.':'Details, finance, insurance and licensing.'}</small></span></button>}
 

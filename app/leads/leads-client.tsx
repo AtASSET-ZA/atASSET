@@ -27,6 +27,7 @@ import LeadNoteDialog from '../../components/leads/LeadNoteDialog';
 import SharedProblems from '../../components/leads/SharedProblems';
 import SharedAssetLocationDialog from '../../components/leads/SharedAssetLocationDialog';
 import SharedAssetWorkDialog from '../../components/leads/SharedAssetWorkDialog';
+import SharedCostLabel from '../../components/leads/SharedCostLabel';
 import SharedAssetContributionDialog from '../../components/leads/SharedAssetContributionDialog';
 import SharedMaintenanceMenu from '../../components/leads/SharedMaintenanceMenu';
 import LeadManageDialog from '../../components/leads/LeadManageDialog';
@@ -4110,10 +4111,7 @@ export default function LeadsClient({
                           onClick={() => setContribution({lead:managedLead,kind:'costs'})}
                         >
                           <AssetActionIcon action="addCosts" className={assetStyles.buttonIcon} />
-                          <span>
-                            <strong>Add cost</strong>
-                            <small>Record an expense for this asset.</small>
-                          </span>
+                          <SharedCostLabel endpoint={`/api/asset-leads/${managedLead.id}/costs`}/>
                         </button>
                       ) : null}
                     </>

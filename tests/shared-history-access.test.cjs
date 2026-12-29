@@ -45,6 +45,7 @@ for(const target of [{leadId:'lead'},{token:'token',assetId:'asset'}])test(`hist
 test('history uses signed-in read access and the dedicated dealer permission column',async()=>{
  const state={allow:false,write:null};
  const mocks={
+ './shared-cost-mode':require('./helpers/load-ts.cjs')('lib/shared-cost-mode.ts'),
  './received-grants':{currentSourceAssets:async(_user,_owner,_source,ids)=>ids},
  './asset-field-rules':require('./helpers/load-ts.cjs')('lib/asset-field-rules.ts'),
  './asset-history-schema':{setAssetHistoryActor:async()=>{}},

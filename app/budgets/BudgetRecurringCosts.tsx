@@ -49,16 +49,17 @@ const paymentLabels = {upcoming:'Upcoming', overdue:'Overdue', today:'Due today'
 function Instalments({cost, busy, update, overdueOnly}: {
   overdueOnly?: boolean;
   cost: BudgetRecurringCost; busy: boolean;
-  update: (payment: Payment, state: 'recorded' | 'skipped' | 'open') => Promise<boolean>;
+  update: (payment: Payment, state: 'recorded' | 'skipped' | 'reserved' | 'open') => Promise<boolean>;
 }) {
   const [selected, select] = useState('');
   // Keep cleared dates available for Undo, without offering future payments in the overdue shortcut.
   const [dates] = useState(() => new Set(cost.payments.filter(p => p.state === 'overdue').map(p => p.date)));
   const payments = overdueOnly ? cost.payments.filter(p => dates.has(p.date) || p.state === 'overdue') : cost.payments;
   if (!payments.length) return <p role="status">No overdue payments left.</p>;
-  const payment = payments.find(p => p.date === (selected || cost.nextDue)) ?? payments[0];
+  const review = payments.find(p=>p.match && !p.match.automatic);
+  const payment = payments.find(p => p.date === (selected || review?.date || cost.nextDue)) ?? payments[0];
   const closed = payment.state === 'recorded' || payment.state === 'skipped';
-  async function apply(state: 'recorded' | 'skipped' | 'open') {
+  async function apply(state: 'recorded' | 'skipped' | 'reserved' | 'open') {
     if (await update(payment, state)) select(payment.date);
   }
   return <div className={styles.instalment}>
@@ -68,13 +69,21 @@ function Instalments({cost, busy, update, overdueOnly}: {
         {payments.map(p => <option key={p.date} value={p.date}>{dateLabel(p.date)} {p.date.slice(0,4)} · {paymentLabels[p.state]}</option>)}
       </AtAssetSelect>
     </label>
+    {payment.match && <small role="status">
+      {payment.match.automatic ? 'Matched automatically' : 'Is this the scheduled payment?'} · {payment.match.count === 1
+        ? 'Imported '+dateLabel(payment.match.date) : payment.match.count+' imported lines'} · {budgetAmountLabel(payment.match.total)} incl. VAT
+    </small>}
     <div className={styles.costControls}>
-      {closed ? <button type="button" disabled={busy} onClick={() => void apply('open')}>Undo</button> : <>
+      {payment.match ? <>
+        {!closed && <button type="button" disabled={busy} onClick={() => void apply('recorded')}>Yes, release reserve</button>}
+        <button type="button" disabled={busy} onClick={() => void apply('reserved')}>Keep reserved</button>
+      </> : closed ? <button type="button" disabled={busy} onClick={() => void apply('open')}>Undo</button> : <>
         <button type="button" disabled={busy} onClick={() => void apply('recorded')}>Already in Cost Ledger</button>
         <button type="button" disabled={busy} onClick={() => void apply('skipped')}>Skip this payment</button>
       </>}
     </div>
-    <small role="status">{closed ? 'This payment is excluded from the reserve. Undo to include it again.'
+    <small role="status">{payment.match ? (closed ? 'Only this payment was released. Keep it reserved if the match is wrong.' : 'Reserved until you confirm. Check the Cost Ledger if unsure.')
+      : closed ? 'This payment is excluded from the reserve. Undo to include it again.'
       : 'Either action releases this payment from the reserve. It won’t change your Cost Ledger.'}</small>
   </div>;
 }
@@ -142,7 +151,7 @@ export default function BudgetRecurringCosts({budget, controls}: {
         {canEdit && !cost.paused && !!cost.payments?.length && <Instalments cost={cost} overdueOnly={controls.overdueOnly} busy={controls.busy}
               update={(payment, state) => controls.save('/api/recurring-commitments/' + cost.id, {
                 previousAmount: cost.editableAmount, previousPaused: cost.paused,
-                payment: {date: payment.date, state, previous: payment.state === 'recorded' || payment.state === 'skipped' ? payment.state : 'open'},
+                payment: {date: payment.date, state, previous: payment.match ? 'open' : payment.held ? 'reserved' : payment.state === 'recorded' || payment.state === 'skipped' ? payment.state : 'open'},
               })} />}
         <h4>Schedule settings</h4>
         <CostEditor key={String(cost.editableAmount) + String(cost.paused)} cost={cost} busy={controls.busy}
@@ -165,6 +174,7 @@ export default function BudgetRecurringCosts({budget, controls}: {
           return <li key={item.id} data-overdue={overdue || undefined}>
             <div>
               <strong>{item.description}</strong>
+              {item.payments?.some(p=>p.match && !p.match.automatic) && <small>Review imported payment</small>}
               <span>{frequencies[item.frequency]}{item.shared && ' · Shared cost'} · {item.paused ? 'Paused' : item.nextDue
                 ? <time dateTime={item.nextDue}>{overdue ? 'Overdue since ' : 'Due '}{dateLabel(item.nextDue)} {item.nextDue.slice(0,4)}</time>
                 : item.payments?.length ? 'No outstanding payments' : 'None this period'}</span>

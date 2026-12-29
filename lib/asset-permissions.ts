@@ -1,7 +1,7 @@
 import type { Audience } from './register-paperwork';
 
 /** Stored on a link. Absence identifies a link using the original access model. */
-export type PermissionSelection = { view: string[]; update: string[] };
+export type PermissionSelection = { view: string[]; update: string[]; invoiceOnly?: boolean };
 // General links with a permission grid use Dealer permissions on the card.
 // Resolve the same audience for their report, without upgrading legacy links.
 export function sharedAssetAudience(details?:{audience?:Audience;permissionSelection?:PermissionSelection}|null) {
@@ -79,7 +79,7 @@ export function canUpdate(selection: PermissionSelection|undefined,key:string):b
 }
 
 export function togglePermission(selection:PermissionSelection, audience:Audience|undefined,
-  column:keyof PermissionSelection, key:string):PermissionSelection {
+  column:'view'|'update', key:string):PermissionSelection {
   const rows=permissionRows(audience);
   const keys=rows.filter(row=>(key==='all' || row.key===key) && (column==='view' || !row.readOnly)).map(row=>row.key);
   const checked=keys.every(id=>selection[column].includes(id));
@@ -93,7 +93,8 @@ export function togglePermission(selection:PermissionSelection, audience:Audienc
       if(column==='update') next.update.add(id);
     }
   }
-  return {view:[...next.view],update:[...next.update]};
+  return {view:[...next.view],update:[...next.update],
+    ...(next.update.has('costs') && typeof selection.invoiceOnly==='boolean' ? {invoiceOnly:selection.invoiceOnly} : {})};
 }
 
 /** Accept only this audience's categories. A permission cannot be increased by a contradictory request. */
@@ -106,6 +107,7 @@ export function parsePermissionSelection(input:unknown, audience:Audience|undefi
     throw new Error('Check the selected sharing permissions.');
   }
   return {
+    ...(value.update.includes('costs') && typeof value.invoiceOnly==='boolean' ? {invoiceOnly:value.invoiceOnly} : {}),
     view:rows.filter(r=>value.view!.includes(r.key)).map(r=>r.key),
     update:rows.filter(r=>value.update!.includes(r.key)).map(r=>r.key),
   };

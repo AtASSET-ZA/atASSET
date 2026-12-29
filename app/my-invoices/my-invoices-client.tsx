@@ -45,7 +45,7 @@ import ListPagination, { type ListPageSize } from '../../components/ListPaginati
 import pickerStyles from '../../components/AssetPicker.module.css';
 import { normalizeInternalReturnPath } from '../../lib/internal-return-path';
 import BudgetTracking from '../budgets/BudgetTracking';
-import { budgetAmountLabel, budgetAssetReference, budgetAssetUnavailable, budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
+import { adjustGroupAmount, budgetAmountLabel, budgetAssetReference, budgetAssetUnavailable, budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
 import { useRouter } from 'next/navigation';
 import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
@@ -1238,6 +1238,7 @@ export default function MyInvoicesClient({
   const [approvalCount, setApprovalCount] = useState(0);
   const [approvalRevision, setApprovalRevision] = useState(0);
   const [approvalRestricted, setApprovalRestricted] = useState(false);
+  const [invoiceFiles,setInvoiceFiles]=useState<import('../../lib/shared-invoice-review').SharedInvoice[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<Allocation[]>([]);
   const [allocationStatus, setAllocationStatus] = useState('Loading costs…');
   const [captureReviewRequestId, setCaptureReviewRequestId] = useState<string | null>(null);
@@ -1511,6 +1512,7 @@ export default function MyInvoicesClient({
     const { signal } = controller;
     setAllocationStatus('Loading imported costs…');
     setPendingApprovals([]);
+    setInvoiceFiles([]);
     setApprovalRestricted(false);
     async function loadQueue() {
       const response = await fetch('/api/my-invoices/approvals' + (approvalsOpen ? '' : '?count=1'), {
@@ -1529,7 +1531,8 @@ export default function MyInvoicesClient({
       if (approvalsOpen) {
         if (!Array.isArray(data.rows)) throw new Error('Missing allocation list');
         setPendingApprovals(data.rows);
-        setApprovalCount(data.rows.length);
+        setInvoiceFiles(data.files ?? []);
+        setApprovalCount(data.rows.length+(data.files?.length ?? 0));
         setAllocationStatus('');
       } else {
         setApprovalCount(data.count);
@@ -2525,7 +2528,37 @@ export default function MyInvoicesClient({
   const keepExistingScope = editingBudget && !editingBudget.assetId && !editingBudget.groupAssetIds?.length
     && budgetPickerAssetIds.length === originalBudgetAssets.length
     && originalBudgetAssets.every(id => budgetPickerAssetIds.includes(id));
-  const requiresGroup = editingBudget ? Boolean(editingBudget.groupAssetIds?.length) : groupBudget;
+  // A two-member group may become a single-asset budget when a member leaves.
+  const requiresGroup = editingBudget ? Boolean(editingBudget.groupAssetIds?.length &&
+    !(budgetPickerAssetIds.length===1 && originalBudgetAssets.includes(budgetPickerAssetIds[0]))) : groupBudget;
+  const adjustment = editingBudget && (editingBudget.assetId || editingBudget.groupAssetIds?.length)
+    ? adjustGroupAmount(editingBudget.amount,originalBudgetAssets,budgetSelectedAssetIds) : null;
+  const previewKey = adjustment && editingBudget && budgetWizardStep===4 && budgetModalOpen
+    && editingBudget.period===budgetDraft.period && editingBudget.includeVat===budgetDraft.includeVat
+    && editingBudget.includeFuelSlipCosts===budgetDraft.includeFuelSlipCosts
+    && (editingBudget.categories||[]).join(',')===selectedBudgetCategories
+    ? JSON.stringify({ids:budgetSelectedAssetIds,revision:editingBudget.revision}) : '';
+  const [estimate,setEstimate]=useState<{key:string;amount:number}|null>(null);
+  const estimateKey = editingBudgetId + ':' + previewKey;
+  const historical = estimate?.key===estimateKey ? estimate.amount : null;
+  useEffect(()=>{
+    setEstimate(null);
+    if(!previewKey || !editingBudgetId) return;
+    const controller=new AbortController();
+    void desktop.request('/api/my-invoices/budgets/'+encodeURIComponent(editingBudgetId)+'/estimate',{
+      method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:previewKey,signal:controller.signal,
+    }).then(async result=>{
+      if(!result.ok) return;
+      const data=await result.json();
+      if(!controller.signal.aborted && Number.isFinite(data.amount)) setEstimate({key:estimateKey,amount:data.amount});
+    }).catch(()=>{ /* A missing estimate never prevents a manual adjustment. */ });
+    return ()=>controller.abort();
+  },[editingBudgetId,previewKey,estimateKey]);
+  function chooseLimit(amount:number|null) {
+    setBudgetFormError('');
+    setBudgetDraft(current=>({...current,amount:amount===null ? '' : formatInvoiceMoneyInput(formatMoneyWithCents(amount))}));
+    if(amount===null) document.getElementById('budget-limit-amount')?.focus();
+  }
   const availableBudgetIds = useMemo(() => new Set(budgetAssets.map(asset => asset.id)), [budgetAssets]);
   const hasMoreBudgetAssets = editingBudgetId && (
     originalBudgetAssets.length < availableBudgetIds.size ||
@@ -2537,10 +2570,12 @@ export default function MyInvoicesClient({
   function confirmBudgetAssetPicker() {
     if (!validAssetSelection) return;
     const selectedIds = keepExistingScope ? [] : budgetPickerAssetIds;
+    const changed = editingBudget && adjustGroupAmount(editingBudget.amount,budgetSelectedAssetIds,selectedIds);
     if (editingBudget) setGroupBudget(selectedIds.length > 1);
     setBudgetSelectedAssetIds(selectedIds);
     setBudgetDraft(current => ({
       ...current,
+      ...(changed && editingBudget ? {amount:formatInvoiceMoneyInput(formatMoneyWithCents(editingBudget.amount))} : {}),
       assetId: selectedIds[0] || 'all',
       registerId: keepExistingScope ? editingBudget.registerId || '' : '',
     }));
@@ -2557,7 +2592,7 @@ export default function MyInvoicesClient({
         setBudgetFormError('A selected asset already has this budget. Change the period or categories.');
         setBudgetWizardStep(3);
       } else {
-        setBudgetWizardStep(shared && !groupName.trim() ? 4 : 5);
+        setBudgetWizardStep(changed || (shared && !groupName.trim()) ? 4 : 5);
       }
       return;
     }
@@ -3547,7 +3582,7 @@ export default function MyInvoicesClient({
       setNotice({
         tone: 'success',
         message: dealerMode
-          ? `Cost saved in your records. The owner can now choose whether to add it to their Cost Ledger.${duplicateText}`
+          ? `Cost saved to the owner’s Cost Ledger.${duplicateText}`
           : `Cost record saved.${duplicateText}`,
       });
     } catch (error) {
@@ -3821,7 +3856,7 @@ export default function MyInvoicesClient({
         ) : null}
 
         {approvalsOpen && canReviewCaptureRequests ? (
-          <AllocationCards rows={pendingApprovals} assets={costEntryAssets} status={allocationStatus} money={formatReviewMoney} dateLabel={formatDate}
+          <AllocationCards rows={pendingApprovals} files={invoiceFiles} assets={costEntryAssets} status={allocationStatus} money={formatReviewMoney} dateLabel={formatDate}
             onBack={() => setApprovalsOpen(false)}
             retry={approvalRestricted ? undefined : () => setApprovalRevision(value => value + 1)}
             onChanged={async message => {
@@ -4508,6 +4543,28 @@ export default function MyInvoicesClient({
                         aria-describedby={invalidBudgetField === 'name' ? budgetErrorId : undefined}
                         value={groupName} onChange={event => { setBudgetFormError(''); setGroupName(event.target.value); }} />
                     </label>}
+                    {adjustment && editingBudget && <div className={styles.adjustLimit}>
+                      <strong>Adjust the limit? · {adjustment.before} → {adjustment.after} {adjustment.after===1?'asset':'assets'}</strong>
+                      <div role="group" aria-label="Adjust spending limit">
+                        <button type="button" aria-pressed={budgetAmountValue===editingBudget.amount} onClick={()=>chooseLimit(editingBudget.amount)}>
+                          Keep limit<strong>{budgetAmountLabel(editingBudget.amount)}</strong>
+                        </button>
+                        {adjustment.proportional!==null && <button type="button" aria-pressed={budgetAmountValue===adjustment.proportional} onClick={()=>chooseLimit(adjustment.proportional)}>
+                          Same per asset<strong>{budgetAmountLabel(adjustment.proportional)}</strong>
+                        </button>}
+                        {historical!==null && historical!==editingBudget.amount && historical!==adjustment.proportional &&
+                          <button type="button" aria-pressed={budgetAmountValue===historical} onClick={()=>chooseLimit(historical)}>
+                            Based on spending<strong>{budgetAmountLabel(historical)}</strong>
+                          </button>}
+                        <button type="button" aria-pressed={![editingBudget.amount,adjustment.proportional,historical].includes(budgetAmountValue)}
+                          onClick={()=>chooseLimit(null)}>Custom amount</button>
+                      </div>
+                      <small>{adjustment.after===1 ? 'This becomes a single-asset budget. ' : ''}
+                        Current {budgetDraft.period==='annual'?'year':'month'} costs follow the new selection, including earlier costs.
+                        {historical!==null && historical!==editingBudget.amount && historical!==adjustment.proportional &&
+                          ' The spending estimate uses costs to date plus the remaining share of last '+(budgetDraft.period==='annual'?'year':'month')+' for the assets that changed.'}
+                      </small>
+                    </div>}
                     <div className={styles.budgetLimitGrid}>
                       <div className={styles.budgetField}>
                         <label htmlFor="budget-limit-amount">{groupBudget ? 'Group budget amount' : sharedBudget ? 'Shared budget' : 'Budget per asset'}</label>

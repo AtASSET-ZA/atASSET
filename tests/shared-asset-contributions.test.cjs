@@ -22,7 +22,7 @@ async function setup(){
  const upload={ALLOWED_ASSET_REGISTER_IMAGE_TYPES:new Set(['image/jpeg','image/png','image/webp']),MAX_ASSET_REGISTER_UPLOAD_BYTES:5242880,buildAssetRegisterUploadUrl:id=>`/uploads/${id}`,normalizeUploadId:v=>v,createAssetRegisterUpload:async({file})=>{state.uploads++;return{id:randomUUID(),url:`photo-${state.uploads}.jpg`,fileName:file.name,contentType:file.type,byteSize:file.size};}};
  const foundation=load('lib/sharing-foundation.ts',{'./business-credits':{spendBusinessCredit:async()=>{}},'./db':{getDb:()=>db}});
  const invoices=load('lib/my-invoices.ts',{'./asset-usage':load('lib/asset-usage.ts'),'./asset-display-details':require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),'./cost-categories':load('lib/cost-categories.ts'),'./db':{getDb:()=>db},'./asset-register-db':assetDb,'./asset-registers':{listAssetRegisters:async()=>[]},'./asset-register-uploads':upload});
- const service=load('lib/shared-asset-contributions.ts',{'./register-share-access':{specialistIdentityAccess:async(_token,id,action)=>{
+ const service=load('lib/shared-asset-contributions.ts',{'./shared-cost-mode':load('lib/shared-cost-mode.ts'),'./register-share-access':{specialistIdentityAccess:async(_token,id,action)=>{
    if(!state.allow || id!==A || action!=='addPhotos')throw new AccessError('not allowed',403);
    return {owner:'owner',user:state.user,lock:async()=>{if(!state.active)throw new AccessError('revoked',403);}};
  }},'./received-grants':{currentSourceAssets:async(_user,_owner,_source,ids)=>ids},'./db':{getDb:()=>db},'./auth-session':{getServerSession:async()=>({user:state.user})},'./account-profile':{getAccountProfile:async()=>({accountType:'business',accountStatus:'active'})},'./dealer-maintenance-tracker':{ensureDealerMaintenanceTrackerTables:async()=>{}},'./live-shared-asset-access':{requireLiveSharedAsset:async(token,assetId)=>{if(!state.allow&&state.user.id!=='owner')throw new AccessError('not allowed',403);return{lead:{ownerId:'owner'},assetId,user:state.user};},lockLiveSharedAsset:async()=>{if(!state.active)throw new AccessError('revoked',403);}},'./external-lead-access':{ExternalLeadAccessError:AccessError},'./partner-access':{ensurePartnerAccessTables:async()=>{},getAssetLeadForPartner:async()=>({ownerUserId:'owner',assetRegisterItemId:A})},'./asset-register-db':assetDb,'./asset-register-uploads':upload,'./my-invoices':invoices,'./sharing-foundation':foundation});
@@ -62,6 +62,7 @@ test('shared manual form preserves the category and grouped total through the AP
  const x = await setup();
  try {
   const api = load('lib/shared-asset-contributions-api.ts', {
+    './db':{}, './shared-cost-mode':load('lib/shared-cost-mode.ts'), './shared-invoice-review':{},
    './asset-register-db': {}, './my-invoices': {}, './business-network': {limitBusinessAction:async()=>{}},
    './external-lead-access': {ExternalLeadAccessError:class extends Error {}},
    './business-network-api': {requireBusinessOrigin(){}, businessJson:value=>value, businessError:error=>{throw error;}},
@@ -133,4 +134,20 @@ for(const audience of ['Accountant','Licence renewal partner','Financier']) test
      ['owner.jpg',prefix+mine,prefix+other,prefix+differentShare]);
    assert.deepEqual([...new Set(cleaned)],[prefix+bucket]);
  } finally {await x.pg.close();}
+});
+
+test('invoice-only grants reject direct writes and stale drafts, while direct entry blocks an already imported bill', async()=>{
+  const x=await setup();
+  try {
+    await x.pg.exec("alter table dealer_maintenance_access add invoice_only boolean default true");
+    const target={leadId:L};
+    await assert.rejects(x.service.addSharedCost(target,cost()),/upload an invoice only/);
+    const grant=await x.service.contributionScope(target,'addCosts','upload');
+    await x.pg.exec('update dealer_maintenance_access set invoice_only=false');
+    await assert.rejects(grant.lock(x.db),/access changed/);
+    await x.service.addSharedCost(target,{...cost(),invoiceNumber:'S-123',supplierName:'Service Co'});
+    await x.pg.exec("update asset_invoices set created_by_dealer_user_id=null, source='automatic',owner_storage_status='owner'");
+    await assert.rejects(x.service.addSharedCost(target,{...cost(),invoiceNumber:'S-123',supplierName:'Service Co'}),/duplicate/);
+    assert.equal((await x.pg.query('select id from asset_invoices')).rows.length,1);
+  } finally {await x.pg.close();}
 });

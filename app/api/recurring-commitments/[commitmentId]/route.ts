@@ -34,7 +34,7 @@ async function changeSchedule(request: Request, { params }: Context, remove: boo
   const payment = !remove && body.payment;
   if (payment && (typeof payment.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payment.date) ||
     !Number.isFinite(Date.parse(payment.date)) || new Date(payment.date).toISOString().slice(0,10) !== payment.date ||
-    !['recorded','skipped','open'].includes(payment.state) || !['recorded','skipped','open'].includes(payment.previous))) {
+    !['recorded','skipped','reserved','open'].includes(payment.state) || !['recorded','skipped','reserved','open'].includes(payment.previous))) {
     return error('Choose a valid scheduled payment.', 400);
   }
   if (!remove && !payment && (!Number.isFinite(body.amount) || body.amount <= 0 || body.amount > 999999999999.99

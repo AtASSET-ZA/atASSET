@@ -106,11 +106,14 @@ test('dealer cost creation stays separate from maintenance history', () => {
 });
 
 test('Leads uses the shared contribution dialog with explicit cost permission', () => {
-  assert.match(leads, /<strong>Add cost<\/strong>/);
+  assert.match(leads, /<SharedCostLabel endpoint=/);
+  const costLabel=read('components/leads/SharedCostLabel.tsx');
+  assert.match(costLabel, /<strong>Add cost<\/strong>/);
+  assert.match(costLabel, /<strong>Upload invoice<\/strong>/);
   assert.match(leads, /maintenanceAccess\?\.permissions.canAddCosts/);
   assert.match(leads, /setContribution\(\{lead:managedLead,kind:'costs'\}\)/);
   assert.match(leads, /<SharedAssetContributionDialog/);
-  assert.match(dealerCosts, /a.can_add_costs=true FOR SHARE/);
+  assert.match(dealerCosts, /a.can_add_costs=true AND NOT coalesce.*invoice_only.* FOR SHARE/);
   assert.match(dealerCosts, /ownerApproved:true/);
 });
 

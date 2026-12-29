@@ -18,6 +18,8 @@ test('approval endpoint restricts support and never reads costs for the count ba
   let owner = null;
   const calls = [];
   const {GET} = load('app/api/my-invoices/approvals/route.ts',{
+    '../../../../lib/shared-invoice-review':{sharedInbox:async()=>({count:0,files:[]})},
+    '../../../../lib/trusted-request-origin':{},
     '../../../../lib/accounting-owner':{currentAccountingOwner:async()=>owner},
     '../../../../lib/accounting-allocations':{
       countAllocations:async id=>{calls.push(['count',id]);return 2;},

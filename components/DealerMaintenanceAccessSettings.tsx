@@ -1,5 +1,6 @@
 'use client';
 
+import SharedCostChoice from './SharedCostChoice';
 import { useEffect, useMemo, useState } from 'react';
 import type {
   DealerMaintenanceAccessSummary,
@@ -62,7 +63,7 @@ export const dealerMaintenancePermissionOptions: Array<{
 
 export const dealerMaintenancePermissionGroups: Array<{ title: string; keys: Array<keyof DealerMaintenancePermissions>; note?: string }> = [
   { title: 'Asset details', keys: ['canUpdateDetails', 'canUpdateSerial', 'canAccessLocation', 'canAddPhotos', 'canAddDocuments'] },
-  { title: 'Costs and values', keys: ['canAddCosts', 'canSuggestCurrentValue', 'canUpdateReplacementPrice'], note: 'Manual values can be updated. atASSET values require owner approval. Upload invoices through Add costs.' },
+  { title: 'Costs and values', keys: ['canAddCosts', 'canSuggestCurrentValue', 'canUpdateReplacementPrice'], note: 'Manual values can be updated. atASSET values require owner approval. Choose how businesses submit invoices when Add costs is enabled.' },
   { title: 'Maintenance and parts', keys: ['canAddMaintenance', 'canCreateMaintenanceSchedules', 'canViewLoggedProblems', 'canViewParts', 'canAddParts'] },
   { title: 'Reports', keys: ['canViewMaintenanceReports', 'canViewCostOfOwnership'] },
 ];
@@ -165,7 +166,10 @@ export function DealerMaintenancePermissionPicker({
     }, marketPrice ? checked : undefined);
     reportDownloads?.onChange(checked);
   }
-  return <SharePermissionGrid groups={groups} onSelectAll={selectAll} disabled={disabled} />;
+  return <><SharePermissionGrid groups={groups} onSelectAll={selectAll} disabled={disabled} />
+    {value.canAddCosts && <label>Business cost access <SharedCostChoice value={value.invoiceOnly}
+      disabled={disabled || lockedPermissions.includes('canAddCosts')} onChange={invoiceOnly=>onChange({...value,invoiceOnly})}/></label>}
+  </>;
 }
 
 export default function DealerMaintenanceAccessSettings({
@@ -193,7 +197,7 @@ export default function DealerMaintenanceAccessSettings({
     () => new Set(entries.flatMap((entry) => {
       const draft = drafts[entry.id];
       if (!draft) return [];
-      return dealerMaintenancePermissionOptions.some(({ key }) => draft[key] !== entry.permissions[key]) ? [entry.id] : [];
+      return draft.invoiceOnly !== entry.permissions.invoiceOnly || dealerMaintenancePermissionOptions.some(({ key }) => draft[key] !== entry.permissions[key]) ? [entry.id] : [];
     })),
     [drafts, entries],
   );

@@ -21,12 +21,13 @@ test('budget dates use Johannesburg windows, revision limits and actual costs wi
       './my-invoices':{ensureMyInvoiceTables:async () => {}},
       './asset-history-schema':{installAssetHistoryTriggers:async () => {}},
     };
+    deps['./financial-asset-history'] = load('financial-asset-history',deps);
     deps['./cost-budget-history'] = load('cost-budget-history',deps);
     const {ensureCostBudgetTables,listCostBudgetsWithProgress} = load('cost-budgets',deps);
     await db.exec(`
       create table asset_register_items(id uuid primary key,user_id text,title text,register_id uuid);
       create table asset_registers(id uuid primary key,user_id text,business_name text);
-      create table asset_invoices(user_id text, asset_register_item_id uuid, invoice_date date, total_inc_vat numeric,
+      create table asset_invoices(historical_asset_id uuid,user_id text, asset_register_item_id uuid, invoice_date date, total_inc_vat numeric,
         subtotal_ex_vat numeric, vat_amount numeric, source text, cost_category text, created_by_dealer_user_id text,
         owner_storage_status text, updated_at timestamptz, created_at timestamptz);
     `);

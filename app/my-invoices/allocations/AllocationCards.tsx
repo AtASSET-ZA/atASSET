@@ -29,7 +29,8 @@ const choices = [
   {step:'delete', label:'Delete', sub:'Remove this imported cost.', icon:'other'},
 ] as const;
 
-export default function AllocationCards({rows, assets, status, money, dateLabel, onBack, retry, onChanged}: {
+export default function AllocationCards({files=[], rows, assets, status, money, dateLabel, onBack, retry, onChanged}: {
+  files?: import('../../../lib/shared-invoice-review').SharedInvoice[];
   rows: Allocation[]; assets: AssetOption[]; status: string; money: (n:number)=>string; dateLabel:(date:string)=>string;
   onBack:()=>void; retry?:()=>void;
   onChanged:(message:string)=>Promise<void>;
@@ -85,15 +86,35 @@ export default function AllocationCards({rows, assets, status, money, dateLabel,
   return <section className={styles.invoicePanel} aria-label="Needs approval">
     <header className={local.heading}>
       <div aria-live="polite">
-        <h2>{status ? 'Needs approval' : rows.length === 0 ? 'No costs need approval' :
+        <h2>{status || files.length ? 'Needs approval' : rows.length === 0 ? 'No costs need approval' :
           rows.length === 1 ? '1 cost needs approval' : rows.length + ' costs need approval'}</h2>
-        <p>{status || (rows.length ? 'These costs will only appear in your ledger once approved.' : 'You’re up to date.')}</p>
+        <p>{status || (files.length ? 'Uploaded invoices stay in Documents. Reviewing a file does not create a cost.' : rows.length ? 'These costs will only appear in your ledger once approved.' : 'You’re up to date.')}</p>
       </div>
       {status && retry && !status.startsWith('Loading') &&
         <button className={styles.secondaryButtonSmall} onClick={retry}>Try again</button>}
       <button className={styles.secondaryButtonSmall} onClick={onBack}>← Back to ledger</button>
     </header>
     <div className={styles.invoiceList}>
+      {files.map(file=><article key={file.id} className={styles.invoiceRow}>
+        <div className={styles.invoiceHeader}>
+          <div className={styles.invoiceTitleBlock}>
+            <h2 className={styles.invoiceTitle}>{file.title}</h2>
+            <p className={styles.invoiceReference}>{file.asset} · {file.sender} · {dateLabel(file.date)}</p>
+            <strong>{file.possibleMatch?'Check the matching invoice number in Cost Ledger':'Invoice only · No matching reference yet'}</strong>
+          </div>
+          <a className={styles.secondaryButtonSmall} href={'/api/documents/'+file.documentId+'/download'}>View invoice</a>
+          <button type="button" disabled={busy} className={styles.secondaryButtonSmall} onClick={async()=>{
+            setBusy(true); setError('');
+            try {
+              const res=await fetch('/api/my-invoices/approvals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reviewInvoice:file.id})});
+              if(!res.ok) throw Error();
+              await onChanged('Invoice reviewed. The file is saved in Documents.');
+            } catch {setError('Could not review this file. Refresh and try again.');}
+            finally {setBusy(false);}
+          }}>Mark reviewed</button>
+        </div>
+      </article>)}
+      {!item && error && <p role="alert">{error}</p>}
       {rows.map(row => {
         const suggested = assetById.get(row.suggestedAsset ?? '');
         const duplicate = suggested && row.matches?.some(m => m.assetId === suggested.id);

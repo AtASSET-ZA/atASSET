@@ -68,6 +68,7 @@ export type DealerMaintenancePermissions = {
   canViewParts?: boolean;
   canAddParts?: boolean;
   canAddCosts?: boolean;
+  invoiceOnly?: boolean;
   canUpdateSerial: boolean;
   canUpdateReplacementPrice: boolean;
 };
@@ -269,6 +270,7 @@ type DealerMaintenanceAccessRow = {
   can_view_parts?: boolean | null;
   can_add_parts?: boolean | null;
   can_add_costs?: boolean | null;
+  invoice_only?: boolean | null;
   can_update_serial: boolean | null;
   can_update_replacement_price: boolean | null;
   has_maintenance_records: boolean | null;
@@ -488,6 +490,7 @@ function rowPermissions(row: DealerMaintenanceAccessRow): DealerMaintenancePermi
     canViewParts: row.can_view_parts === true,
     canAddParts: row.can_add_parts === true,
     canAddCosts: row.can_add_costs === true,
+    invoiceOnly: row.invoice_only ?? undefined,
     canUpdateSerial: row.can_update_serial !== false,
     canUpdateReplacementPrice: row.can_update_replacement_price !== false,
   };
@@ -615,6 +618,7 @@ async function ensureDealerMaintenanceTablesOnce(): Promise<void> {
       add column if not exists can_add_maintenance boolean not null default false,
       add column if not exists can_view_parts boolean not null default false,
       add column if not exists can_add_parts boolean not null default false,
+      add column if not exists invoice_only boolean,
       add column if not exists can_add_costs boolean not null default false,
       add column if not exists can_update_serial boolean not null default true,
       add column if not exists can_update_replacement_price boolean not null default true
@@ -725,7 +729,7 @@ async function listAccessRows(whereSql: string, values: unknown[], includePicker
         access.can_add_maintenance,
         access.can_view_parts,
         access.can_add_parts,
-        access.can_add_costs,
+        access.can_add_costs, access.invoice_only,
         access.can_update_serial,
         access.can_update_replacement_price,
         exists (
@@ -858,7 +862,7 @@ export async function grantDealerMaintenanceTracking(input: {
         can_add_maintenance,
         can_view_parts,
         can_add_parts,
-        can_add_costs,
+        can_add_costs, invoice_only,
         can_update_serial,
         can_update_replacement_price,
         is_active,
@@ -866,7 +870,7 @@ export async function grantDealerMaintenanceTracking(input: {
         created_at,
         updated_at
       )
-      values ($1, $2, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $25, $13, $19, $20, $21, $22, $15, $16, $17, $18, $23, $24, $14, $11, $12, true, null, now(), now())
+      values ($1, $2, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $25, $13, $19, $20, $21, $22, $15, $16, $17, $18, $23, $24, $14, $26, $11, $12, true, null, now(), now())
       on conflict (owner_user_id, dealer_user_id, asset_register_item_id)
       do update set
         granted_by_actor_type = excluded.granted_by_actor_type,
@@ -888,7 +892,7 @@ export async function grantDealerMaintenanceTracking(input: {
         can_add_maintenance = excluded.can_add_maintenance,
         can_view_parts = excluded.can_view_parts,
         can_add_parts = excluded.can_add_parts,
-        can_add_costs = excluded.can_add_costs,
+        can_add_costs = excluded.can_add_costs, invoice_only = excluded.invoice_only,
         can_update_serial = excluded.can_update_serial,
         can_update_replacement_price = excluded.can_update_replacement_price,
         is_active = true,
@@ -922,6 +926,7 @@ export async function grantDealerMaintenanceTracking(input: {
       permissions.canViewParts === true,
       permissions.canAddParts === true,
       permissions.canAddDocuments === true,
+      permissions.canAddCosts ? permissions.invoiceOnly ?? null : null,
 
     ],
   );
@@ -971,7 +976,7 @@ export async function updateDealerMaintenancePermissions(input: {
         can_create_maintenance_schedules = $7,
         can_add_documents = $22,
         can_add_photos = $10,
-        can_add_costs = $11,
+        can_add_costs = $11, invoice_only = $23,
         can_update_year = $12,
         can_update_usage = $13,
         can_update_condition = $14,
@@ -1014,6 +1019,7 @@ export async function updateDealerMaintenancePermissions(input: {
       input.permissions.canViewParts === true,
       input.permissions.canAddParts === true,
       input.permissions.canAddDocuments === true,
+      input.permissions.canAddCosts ? input.permissions.invoiceOnly ?? null : null,
 
     ],
   );

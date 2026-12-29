@@ -111,3 +111,14 @@ export function budgetFilterLabel(filters: BudgetFilters, search = '') {
   return [filters.period === 'monthly' ? 'Monthly' : filters.period === 'annual' ? 'Annual' : '',
     statuses[filters.status], date, search.trim() && 'Search “' + search.trim() + '”'].filter(Boolean).join(' · ');
 }
+
+export function adjustGroupAmount(amount:number, before:string[], after:string[]) {
+  const original=new Set(before), selected=new Set(after);
+  if (!original.size || !selected.size) return null;
+  const added=[...selected].filter(id=>!original.has(id)).length;
+  const removed=[...original].filter(id=>!selected.has(id)).length;
+  if (!added && !removed) return null;
+  const proportional=Math.round(amount*100*selected.size/original.size)/100;
+  return {added,removed,before:original.size,after:selected.size,
+    proportional:proportional>=1 && proportional<=999999999999.99 && proportional!==amount ? proportional : null};
+}

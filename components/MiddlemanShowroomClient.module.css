@@ -866,6 +866,7 @@
 }
 .listingRatingPanel { margin-top: .35rem; }
 .listingRatingPanel > span {
+  background: transparent;
   color: var(--rating-ink);
   font-size: 1rem;
   font-weight: 750;

@@ -1,8 +1,10 @@
 'use client';
+import { useStockList } from './ListTypeContext';
 import { useEffect, useRef, type ReactNode } from 'react';
 import styles from '../app/dealer/parts/parts.module.css';
 
 export default function PartsTableRegion({ children }: { children: ReactNode }) {
+  const isStock = useStockList();
   const region = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const header = document.querySelector('[data-header-nav-viewport]')?.closest('header');
@@ -13,5 +15,5 @@ export default function PartsTableRegion({ children }: { children: ReactNode }) 
     observer.observe(header);
     return () => observer.disconnect();
   }, []);
-  return <div ref={region} className={`${styles.tableWrap} ${styles.stockTableScroll}`} tabIndex={0} role="region" aria-label="Parts results">{children}</div>;
+  return <div ref={region} className={`${styles.tableWrap} ${styles.stockTableScroll}`} tabIndex={0} role="region" aria-label={isStock ? "Items results" : "Parts results"}>{children}</div>;
 }

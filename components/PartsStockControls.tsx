@@ -2,7 +2,8 @@
 
 import { createPortal } from 'react-dom';
 import ShareModalCloseButton from './asset-register/ShareModalCloseButton';
-import { useEffect, useRef, useState } from 'react';
+import { ListTypeContext } from './ListTypeContext';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { StockChoices, StockFilters } from '../lib/parts-network-search';
 import AtAssetSelect from './AdminSelect';
 import styles from '../app/dealer/parts/parts.module.css';
@@ -37,10 +38,13 @@ export function useStockControls(resetPage?: () => void) {
 
 type Controls = ReturnType<typeof useStockControls>;
 type Sort = StockFilters['sort'];
-const labels = {
-  part: 'Part number', description: 'Description', brand: 'Brand', quantity: 'Quantity',
-  price: 'Unit price', dealer: 'Dealer or supplier', updated: 'Last updated', list: 'Stocklist',
-};
+function useColumnLabels() {
+  const type = useContext(ListTypeContext);
+  return {
+  part: type === 'stock' ? 'Stock code' : type === 'mixed' ? 'Number / code' : 'Part number', description: 'Description', brand: 'Brand', quantity: 'Quantity',
+  price: 'Unit price', dealer: 'Dealer or supplier', updated: 'Last updated', list: 'List',
+  };
+}
 
 function priceLabel({priceMode,minPrice,maxPrice}:StockFilters) {
   if (priceMode==='request') return 'Price on request';
@@ -65,6 +69,8 @@ export function StockFilterPanel(props: PanelProps) {
 }
 
 function StockFilterDialog({controls, choices, vat, own, multi, lookup}: PanelProps) {
+  const labels = useColumnLabels();
+  const noun = useContext(ListTypeContext) === "parts" ? "parts" : "items";
   const dialog = useRef<HTMLDialogElement>(null);
   const [filters, setDraft] = useState(controls.filters);
   const [error,setError] = useState('');
@@ -110,11 +116,11 @@ function StockFilterDialog({controls, choices, vat, own, multi, lookup}: PanelPr
       {options.map(option=><option value={option} key={option}>{option}</option>)}
     </AtAssetSelect></div>;
   }
-  return <dialog ref={dialog} aria-label="Filter and sort parts"
+  return <dialog ref={dialog} aria-label={`Filter and sort ${noun}`}
     className={`${styles.modal} ${styles.sheetToolDialog} ${styles.stockFilters}`}
     onCancel={event => {event.preventDefault(); controls.close();}}>
     <header className={styles.sheetToolHeader}>
-      <h2>Filter and sort parts</h2>
+      <h2>Filter and sort {noun}</h2>
       <ShareModalCloseButton onClick={controls.close}/>
     </header>
     <form onSubmit={event => {event.preventDefault(); apply();}}>
@@ -131,7 +137,7 @@ function StockFilterDialog({controls, choices, vat, own, multi, lookup}: PanelPr
             </AtAssetSelect>
           </div>}
           <div>Sort by
-            <AtAssetSelect compact aria-label="Sort parts" value={filters.sort ? filters.sort + '-' + filters.direction : ''}
+            <AtAssetSelect compact aria-label={`Sort ${noun}`} value={filters.sort ? filters.sort + '-' + filters.direction : ''}
               onChange={event => {
                 const [sort, direction] = event.target.value.split('-');
                 update({sort:sort as Sort, direction:direction === 'desc' ? 'desc' : 'asc'});
@@ -179,6 +185,7 @@ function StockFilterDialog({controls, choices, vat, own, multi, lookup}: PanelPr
 export function StockHeadings({ controls, showBrand = true, multi = false, lookup = false }: {
   controls: Controls; showBrand?: boolean; multi?: boolean; lookup?: boolean;
 }) {
+  const labels = useColumnLabels();
   const { filters } = controls;
   function heading(key: keyof typeof labels, className: string) {
     const sorted = filters.sort === key;

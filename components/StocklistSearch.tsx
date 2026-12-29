@@ -58,15 +58,15 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
   if (error) return <p role="alert" className={styles.error}>{error}</p>;
   if (!loading && !data?.total && !controls.active.length && !controls.open) {
     return listCount ? null : <div className={styles.empty} role="status">
-      <h2>No matching parts or stocklists</h2><p>Try another part number, description, brand or list name.</p>
+      <h2>No matching items or lists</h2><p>Try another part number, stock code, description, brand or list name.</p>
     </div>;
   }
-  return <section className={styles.detailPage + ' ' + styles.lookup} aria-label="Parts across stocklists">
+  return <section className={styles.detailPage + ' ' + styles.lookup} aria-label="Items across lists">
     <div className={styles.partsPanel}>
       <div className={styles.lookupHeader}>
-        <strong role="status">{loading ? 'Searching stocklists…' :
-          `${data?.total.toLocaleString('en-ZA') ?? 0} matching ${data?.total === 1 ? 'part' : 'parts'}`}</strong>
-        {listCount > 0 && <a href="#matching-stocklists">View {listCount} matching {listCount === 1 ? 'stocklist' : 'stocklists'}</a>}
+        <strong role="status">{loading ? 'Searching lists…' :
+          `${data?.total.toLocaleString('en-ZA') ?? 0} matching ${data?.total === 1 ? 'item' : 'items'}`}</strong>
+        {listCount > 0 && <a href="#matching-stocklists">View {listCount} matching {listCount === 1 ? 'list' : 'lists'}</a>}
         <PricingVatToggle label="Display prices with or without VAT" included={vat} onChange={included=>{setVat(included);controls.changeVat(included);}}/>
         {controls.button}
       </div>
@@ -75,11 +75,11 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
         <table className={styles.stockTable + ' ' + styles.lookupTable}>
           <thead><tr>
             <StockHeadings controls={controls} lookup/>
-            <th scope="col" className={styles.contactColumn} aria-label="Open stocklist"/>
+            <th scope="col" className={styles.contactColumn} aria-label="Open list"/>
           </tr></thead>
           <tbody>{data.rows.map((row, index) => (
             <tr key={row.network_id + '/' + row.part_number + '/' + index}>
-              <td data-label="Part number" className={styles.partIdentity}><strong>{row.part_number}</strong></td>
+              <td data-label="Number / code" className={styles.partIdentity}><strong>{row.part_number}</strong></td>
               <td data-label="Description" className={styles.partDescription}><PartsDescription description={row.description} details={row.public_fields ?? []}/></td>
               <td data-label="Brand" className={styles.partBrand}>{row.brand || '—'}</td>
               <td data-label="Quantity" className={styles.partQuantity}>{row.quantity}</td>
@@ -98,10 +98,10 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
           ))}</tbody>
         </table>
       </PartsTableRegion> : <div className={styles.tableEmpty}>
-        <strong>No matching parts</strong>{!controls.open && controls.active.length>0 && <button type="button" onClick={controls.clear}>Clear filters</button>}
+        <strong>No matching items</strong>{!controls.open && controls.active.length>0 && <button type="button" onClick={controls.clear}>Clear filters</button>}
       </div>)}
     </div>
-    {data && data.total > pageSize && <ListPagination label="Matching parts pagination" itemCount={data.total} itemLabel="part"
+    {data && data.total > pageSize && <ListPagination label="Matching items pagination" itemCount={data.total} itemLabel="item"
       page={page+1} pageCount={Math.ceil(data.total/pageSize)} pageSize={pageSize} disabled={loading} onPageChange={n=>setPage(n-1)}/>}
   </section>;
 }

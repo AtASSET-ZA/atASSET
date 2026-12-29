@@ -62,10 +62,10 @@ export default function JoinParts() {
   return (
     <main className={styles.page}>
       <section className={styles.invitationLayout}>
-        <div className={styles.invitationIntro}><span className={styles.eyebrow}>atASSET · Dealer or Supplier parts</span><h1>Parts.<br />Shared with you.</h1><p>A private parts list from another dealer or supplier.</p></div>
+        <div className={styles.invitationIntro}><span className={styles.eyebrow}>atASSET · Dealer or Supplier</span><h1>A list.<br />Shared with you.</h1><p>A private list from another dealer or supplier.</p></div>
         <div className={styles.invitationCard}>
-        <span className={styles.eyebrow}>atASSET · Shared parts</span>
-        <h2>Open shared parts</h2>
+        <span className={styles.eyebrow}>atASSET · Shared list</span>
+        <h2>Open shared list</h2>
         {done ? (
           <>
             <p>
@@ -78,7 +78,7 @@ export default function JoinParts() {
                 "/parts" + (list ? "/" + encodeURIComponent(list) : "")
               }
             >
-              View shared parts
+              View shared list
             </a>
           </>
         ) : (

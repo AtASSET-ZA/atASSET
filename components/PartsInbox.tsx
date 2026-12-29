@@ -2,10 +2,11 @@
 import { useEffect, useState } from "react";
 import styles from "../app/dealer/parts/parts.module.css";
 type Inbox = {
-  shared: { id: string; name: string; status: string }[];
-  invitations: { id: string; name: string }[];
+  shared: { id: string; list_type?:string; name: string; status: string }[];
+  invitations: { id: string; list_type?:string; name: string }[];
   enquiries: {
     id: string;
+    list_type?:string;
     name: string;
     part_number: string;
     message: string;
@@ -38,7 +39,7 @@ export default function PartsInbox({
     if (!r.ok) {
       if (!body && r.status === 403) return null;
       throw new Error(
-        (await r.json()).error || "Could not load parts enquiries.",
+        (await r.json()).error || "Could not load enquiries.",
       );
     }
     return r.json();
@@ -86,7 +87,7 @@ export default function PartsInbox({
   return (
     <details className={`${styles.inbox} ${styles.page}`} open>
       <summary>
-        Parts ·{" "}
+        Parts &amp; Stocklists ·{" "}
         {(data?.invitations.length || 0) +
           (showShared ? data?.shared?.length || 0 : 0)}{" "}
         shared lists ·{" "}
@@ -101,12 +102,12 @@ export default function PartsInbox({
       {data?.invitations.map((i) => (
         <div key={i.id} className={styles.inboxItem}>
           <h3>{i.name}</h3>
-          <p>A parts list has been shared with your account.</p>
+          <p>A {i.list_type === 'stock' ? 'stocklist' : 'parts list'} has been shared with your account.</p>
           <button
             disabled={busy}
             onClick={() => void act({ action: "accept-direct", id: i.id })}
           >
-            Accept shared parts
+            Accept shared list
           </button>
         </div>
       ))}
@@ -119,7 +120,7 @@ export default function PartsInbox({
               href={`${base}/${encodeURIComponent(list.id)}`}
             >
               {list.status === "active"
-                ? "View shared parts"
+                ? list.list_type === 'stock' ? 'View shared stocklist' : 'View shared parts'
                 : "View access status"}
             </a>
           </div>
@@ -137,7 +138,7 @@ export default function PartsInbox({
           <div className={styles.actions}>
             <a
               className={styles.button}
-              href={`mailto:${encodeURIComponent(e.reply_email)}?subject=${encodeURIComponent("Part enquiry: " + e.part_number)}`}
+              href={`mailto:${encodeURIComponent(e.reply_email)}?subject=${encodeURIComponent((e.list_type === 'stock' ? 'Stock enquiry: ' : 'Part enquiry: ') + e.part_number)}`}
             >
               Reply to {e.reply_email}
             </a>
@@ -154,7 +155,7 @@ export default function PartsInbox({
       ))}
       <p>
         <a className={styles.button} href={base}>
-          Open Parts
+          Open Parts &amp; Stocklists
         </a>
       </p>
     </details>

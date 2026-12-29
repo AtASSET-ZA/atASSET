@@ -1,4 +1,5 @@
 "use client";
+import { useStockList } from './ListTypeContext';
 import PricingVatToggle from './PricingVatToggle';
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -15,6 +16,7 @@ export type PartEditValue = {partNumber:string;brand:string;description:string;q
 export default function PartEditDialog<T extends PartEditValue>({value,onChange,onSave,onClose,onBack,subtitle,busy=false,feedback,backLabel="Cancel",submitLabel="Save changes"}:{
  value:T;onChange:(value:T)=>void;onSave:()=>void;onClose:()=>void;onBack:()=>void;subtitle?:string;busy?:boolean;feedback?:ReactNode;backLabel?:string;submitLabel?:string;
 }) {
+  const isStock = useStockList();
  const dialog=useRef<HTMLDialogElement>(null);
  const id=useId();
  const [page,setPage]=useState(0);
@@ -49,20 +51,20 @@ export default function PartEditDialog<T extends PartEditValue>({value,onChange,
    goTo(page>1 && fields.length===start+1 ? page-1 : page);
  }
  useEffect(()=>{const opener=document.activeElement as HTMLElement|null; const node=dialog.current;node?.showModal();return()=>{node?.close();if(opener?.isConnected)opener.focus();};},[]);
- return createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${styles.partEditorModal} ${styles.sharedPartEditor}`} role="dialog" aria-modal="true" aria-label="Edit part" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+ return createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${styles.partEditorModal} ${styles.sharedPartEditor}`} role="dialog" aria-modal="true" aria-label={isStock ? "Edit item" : "Edit part"} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
    <div className={styles.closeWrap}><ShareModalCloseButton onClick={onClose} disabled={busy}/></div>
-   <header className={styles.dialogHeader}><h2>Edit part</h2>{subtitle && <p>{subtitle}</p>}</header>
+   <header className={styles.dialogHeader}><h2>{isStock ? "Edit item" : "Edit part"}</h2>{subtitle && <p>{subtitle}</p>}</header>
    <form className={styles.partEditorForm} onSubmit={e=>{
      e.preventDefault();
      if (!busy) onSave();
    }}>
      <div className={styles.partEditorBody} key={page}>
        <h3 className={styles.editSlideTitle} ref={heading} tabIndex={-1}>
-         {page===0 ? "Part details" : "Additional details"}
+         {page===0 ? (isStock ? "Item details" : "Part details") : "Additional details"}
          <span>{page+1} of {last+1}</span>
        </h3>
        {page===0 ? <div className={styles.partEditFields}>
-         <label>Part number<input required pattern=".*\S.*" maxLength={100} aria-label="Part number" value={value.partNumber} onChange={e=>onChange({...value,partNumber:e.target.value})}/></label>
+         <label>{isStock ? "Stock code" : "Part number"}<input required pattern=".*\S.*" maxLength={100} aria-label={isStock ? "Stock code" : "Part number"} value={value.partNumber} onChange={e=>onChange({...value,partNumber:e.target.value})}/></label>
          <label>Brand<input placeholder="Optional" maxLength={100} aria-label="Brand" value={value.brand} onChange={e=>onChange({...value,brand:e.target.value})}/></label>
          <label className={styles.partEditDescription}>Description<input placeholder="Optional" maxLength={500} aria-label="Description" value={value.description} onChange={e=>onChange({...value,description:e.target.value})}/></label>
          <label>Quantity<input placeholder="Optional" type="number" min="0" max="999999999" step="1" aria-label="Quantity" value={value.quantity} onChange={e=>onChange({...value,quantity:e.target.value})} aria-describedby={`${id}-quantity-hint`}/>
@@ -77,7 +79,7 @@ export default function PartEditDialog<T extends PartEditValue>({value,onChange,
            <small>Leave blank for price on request.</small>
          </div>
        </div> : <div className={styles.partEditFields}>
-         {!fields.length && <p className={styles.partEditDescription}>Select + Add detail to include more information about this part.</p>}
+         {!fields.length && <p className={styles.partEditDescription}>{isStock ? "Select + Add detail to include more information about this item." : "Select + Add detail to include more information about this part."}</p>}
          {fields.slice(start,start+fieldsPerSlide).map(f=><div key={f.id} className={styles.editDetail}>
            <label htmlFor={`${id}-detail-${f.id}`}>{f.label}{f.private && " (Private)"}</label>
            <div className={styles.partInputBar} onBlur={e=>{
@@ -94,8 +96,8 @@ export default function PartEditDialog<T extends PartEditValue>({value,onChange,
                onChange={e=>onChange({...value,details:{...value.details,[f.id]:e.target.value}})}/>
              <button type="button" aria-label={`Options for ${f.label}`} aria-expanded={menu===f.id}
                onClick={()=>setMenu(menu===f.id ? null : f.id)}>•••</button>
-             {menu===f.id && <button type="button" className={styles.removeDetail} aria-label={`Remove ${f.label} from this part`}
-               onClick={()=>removeField(f.id)}>Remove from this part</button>}
+             {menu===f.id && <button type="button" className={styles.removeDetail} aria-label={`Remove ${f.label} ${isStock ? "from this item" : "from this part"}`}
+               onClick={()=>removeField(f.id)}>{isStock ? "Remove from this item" : "Remove from this part"}</button>}
            </div>
          </div>)}
        </div>}

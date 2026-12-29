@@ -15,7 +15,8 @@ export type PartsReportRow = {
 
 const escape = (value: string | number) => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!));
 
-export function buildPartsStockReportHtml(title: string, rows: PartsReportRow[], vatLabel: string, scope: string, generatedDate: string, branding: {logoUrl?: string} = {}): string {
+export function buildPartsStockReportHtml(title: string, rows: PartsReportRow[], vatLabel: string, scope: string, generatedDate: string, branding: {logoUrl?: string;isStock?:boolean} = {}): string {
+  const {isStock} = branding;
   const money = new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR' });
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(title)}</title><style>
     ${MAINTENANCE_REPORT_FONT_CSS}
@@ -31,20 +32,20 @@ export function buildPartsStockReportHtml(title: string, rows: PartsReportRow[],
     .hero { break-inside:avoid; } .heroTitle { overflow-wrap:anywhere; }
     ${REPORT_THEME_CSS}
   </style></head><body><main class="reportPage fullRegisterPage">
-    <header class="topbar"><div class="brand">${branding.logoUrl ? `<img class="assetReportLogo" src="${escape(branding.logoUrl)}" alt="List owner logo" />` : '<div class="assetReportLogoFallback">atASSET</div>'}<div><h1>Parts stock list</h1><p>atASSET Parts Stock</p></div></div><div class="meta"><span>Generated</span><strong>${escape(generatedDate)}</strong></div></header>
-    <section class="hero"><div class="heroMain"><p class="eyebrow">Parts report</p><h2 class="heroTitle">${escape(title)}</h2><p class="heroMeta">${escape(scope)}</p></div><div class="heroStatus"><span>Parts included</span><strong>${rows.length}</strong><p>Unit prices in ZAR · ${escape(vatLabel)}</p></div></section>
-    <table><colgroup><col style="width:20%"><col style="width:32%"><col style="width:16%"><col style="width:10%"><col style="width:22%"></colgroup><thead><tr><th>Part number</th><th>Description / dealer or supplier</th><th>Brand</th><th class="quantity">Quantity</th><th class="number">Unit price · ${escape(vatLabel)}</th></tr></thead><tbody>${rows.map(row => `<tr><td><strong>${escape(row.part)}</strong></td><td>${escape(row.description || '—')}${Object.entries(row.details || {}).map(([label,value])=>`<span class="dealer"><strong>${escape(label)}:</strong> ${escape(value)}</span>`).join('')}<span class="dealer">${escape([row.dealer, row.town].filter(Boolean).join(' · '))}</span></td><td>${escape(row.brand || '—')}</td><td class="quantity">${escape(row.quantity)}</td><td class="number">${row.price === null ? 'Price on request' : escape(money.format(row.price))}</td></tr>`).join('') || '<tr><td colspan="5">No matching parts.</td></tr>'}</tbody></table>
-    <footer class="footer"><div><strong>Powered by atASSET</strong><p>Confirm availability and price with the dealer or supplier.</p></div><strong class="footerPage">Parts stock list</strong></footer>
+    <header class="topbar"><div class="brand">${branding.logoUrl ? `<img class="assetReportLogo" src="${escape(branding.logoUrl)}" alt="List owner logo" />` : '<div class="assetReportLogoFallback">atASSET</div>'}<div><h1>${isStock?'Stocklist':'Parts list'}</h1><p>atASSET Parts &amp; Stocklists</p></div></div><div class="meta"><span>Generated</span><strong>${escape(generatedDate)}</strong></div></header>
+    <section class="hero"><div class="heroMain"><p class="eyebrow">${isStock?'Stock':'Parts'} report</p><h2 class="heroTitle">${escape(title)}</h2><p class="heroMeta">${escape(scope)}</p></div><div class="heroStatus"><span>${isStock?'Items':'Parts'} included</span><strong>${rows.length}</strong><p>Unit prices in ZAR · ${escape(vatLabel)}</p></div></section>
+    <table><colgroup><col style="width:20%"><col style="width:32%"><col style="width:16%"><col style="width:10%"><col style="width:22%"></colgroup><thead><tr><th>${isStock?'Stock code':'Part number'}</th><th>Description / dealer or supplier</th><th>Brand</th><th class="quantity">Quantity</th><th class="number">Unit price · ${escape(vatLabel)}</th></tr></thead><tbody>${rows.map(row => `<tr><td><strong>${escape(row.part)}</strong></td><td>${escape(row.description || '—')}${Object.entries(row.details || {}).map(([label,value])=>`<span class="dealer"><strong>${escape(label)}:</strong> ${escape(value)}</span>`).join('')}<span class="dealer">${escape([row.dealer, row.town].filter(Boolean).join(' · '))}</span></td><td>${escape(row.brand || '—')}</td><td class="quantity">${escape(row.quantity)}</td><td class="number">${row.price === null ? 'Price on request' : escape(money.format(row.price))}</td></tr>`).join('') || '<tr><td colspan="5">No matching results.</td></tr>'}</tbody></table>
+    <footer class="footer"><div><strong>Powered by atASSET</strong><p>Confirm availability and price with the dealer or supplier.</p></div><strong class="footerPage">${isStock?'Stocklist':'Parts list'}</strong></footer>
   </main></body></html>`;
 }
 
-export async function buildPartsWorkbook(rows: PartsReportRow[]) {
+export async function buildPartsWorkbook(rows: PartsReportRow[], isStock=false) {
   const { Workbook } = await import('exceljs');
   const book = new Workbook();
   book.creator = 'atASSET';
-  const sheet = book.addWorksheet('Parts');
+  const sheet = book.addWorksheet(isStock?'Stock':'Parts');
   sheet.columns = [
-    { header: 'Part number', key: 'part', width: 24 },
+    { header: isStock?'Stock code':'Part number', key: 'part', width: 24 },
     { header: 'Description', key: 'description', width: 48 },
     { header: 'Brand', key: 'brand', width: 22 },
     { header: 'Quantity', key: 'quantity', width: 14 },

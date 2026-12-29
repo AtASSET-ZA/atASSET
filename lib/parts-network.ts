@@ -48,7 +48,7 @@ export function networkId(v: unknown) {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
   )
-    throw new PartsError("Choose a parts list.");
+    throw new PartsError("Choose a list.");
   return id;
 }
 function role(v: unknown) {
@@ -105,7 +105,7 @@ async function access(
     "SELECT * FROM parts_networks WHERE id=$1 AND archived=false FOR UPDATE",
     [networkId(id)],
   );
-  if (!n.rows.length) throw new PartsError("Parts list not available.", 403);
+  if (!n.rows.length) throw new PartsError("List not available.", 403);
   const m = (
     await db.query(
       "SELECT * FROM parts_network_members WHERE network_id=$1 AND dealer_id=$2",
@@ -130,13 +130,13 @@ async function access(
     n.rows[0].created_by !== actor.id
   )
     throw new PartsError("Only the list owner can manage sharing.", 403);
-  return m;
+  return {...m, list_type:n.rows[0].list_type};
 }
 export async function listPartsNetworks(actor: PartsActor) {
   await ensurePartsNetwork();
   return (
     await getDb().query(
-      `SELECT n.id,n.name,n.list_mode,(n.created_by=$1) AS owned,
+      `SELECT n.id,n.name,n.list_type,n.list_mode,(n.created_by=$1) AS owned,
  owner.business_name AS owner_business_name,owner.town AS owner_town,owner.vat_included AS owner_vat_included,owner.uploaded_at AS owner_uploaded_at,
  CASE WHEN n.list_mode THEN owner.visible ELSE m.visible END AS stock_visible,
  CASE WHEN n.created_by=$1 AND NOT $2::boolean THEN (
@@ -232,14 +232,20 @@ export async function partsData(
     return { ...result, rows: safeRows, member, fields:[...fields.values()] };
   });
 }
+function validateListType(value: unknown) {
+  if (value !== 'parts' && value !== 'stock') throw new PartsError('Select Parts list or Stocklist.');
+  return value;
+}
+
 export async function createPartsNetwork(
   actor: PartsActor,
   name: unknown,
   listMode = false,
+  listType: unknown = "parts",
 ) {
   if (actor.staff || actor.viewerOnly)
     throw new PartsError(
-      "Only the business account owner can create a parts list.",
+      "Only the business account owner can create a list.",
       403,
     );
   const title = str(name, 80);
@@ -247,8 +253,8 @@ export async function createPartsNetwork(
   return transaction(async (db) => {
     const id = randomUUID();
     await db.query(
-      "INSERT INTO parts_networks(id,name,created_by,list_mode) VALUES($1,$2,$3,$4)",
-      [id, title, actor.id, listMode],
+      "INSERT INTO parts_networks(id,name,created_by,list_mode,list_type) VALUES($1,$2,$3,$4,$5)",
+      [id, title, actor.id, listMode, validateListType(listType)],
     );
     const profile = (
       await db.query(
@@ -450,7 +456,7 @@ export async function partsInvitePin(
         );
       await sendAim4priceEmail({
         to: actor.email,
-        subject: "Your shared parts PIN",
+        subject: "Your shared list PIN",
         text: `Your verification PIN is ${code}. It expires in 10 minutes. Do not share it.`,
         html: `<p>Your verification PIN is <strong>${code}</strong>.</p><p>It expires in 10 minutes. Do not share it.</p>`,
       });
@@ -803,6 +809,7 @@ export async function managePartsList(
   id: string,
   name: unknown,
   archive = false,
+  listType?: unknown,
 ) {
   return transaction(async (db) => {
     await access(db, actor, id, "admin");
@@ -814,8 +821,8 @@ export async function managePartsList(
     const title = str(name, 80);
     if (!archive && !title) throw new PartsError("Enter a list name.");
     await db.query(
-      "UPDATE parts_networks SET name=CASE WHEN $3 THEN name ELSE $2 END,archived=$3 WHERE id=$1",
-      [id, title, archive],
+      "UPDATE parts_networks SET name=CASE WHEN $3 THEN name ELSE $2 END,archived=$3,list_type=COALESCE($4,list_type) WHERE id=$1",
+      [id, title, archive, archive || listType === undefined ? null : validateListType(listType)],
     );
     await audit(db, id, actor, archive ? "archive-list" : "rename-list", title);
   });
@@ -826,13 +833,13 @@ export async function partsInbox(actor: PartsActor) {
     ? []
     : (
         await getDb().query(
-          `SELECT i.id,n.name FROM parts_network_invites i JOIN parts_networks n ON n.id=i.network_id WHERE lower(i.email)=lower($1) AND i.channel='direct' AND i.consumed_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now() AND NOT n.archived`,
+          `SELECT i.id,n.name,n.list_type FROM parts_network_invites i JOIN parts_networks n ON n.id=i.network_id WHERE lower(i.email)=lower($1) AND i.channel='direct' AND i.consumed_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now() AND NOT n.archived`,
           [actor.email],
         )
       ).rows;
   const enquiries = (
     await getDb().query(
-      `SELECT e.*,n.name FROM parts_enquiries e JOIN parts_networks n ON n.id=e.network_id WHERE e.recipient_id=$1 ORDER BY e.created_at DESC LIMIT 100`,
+      `SELECT e.*,n.name,n.list_type FROM parts_enquiries e JOIN parts_networks n ON n.id=e.network_id WHERE e.recipient_id=$1 ORDER BY e.created_at DESC LIMIT 100`,
       [actor.id],
     )
   ).rows;

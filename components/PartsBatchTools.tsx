@@ -1,5 +1,6 @@
 'use client';
 
+import { entryLabel, useStockList } from './ListTypeContext';
 import AtAssetSelect from './AdminSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -61,6 +62,7 @@ function ColumnActions({label,removable,onAction}:{
 
 type Impact = ReturnType<typeof stockImpact>;
 function ImpactTable({current,after}:{current:Impact;after:Impact}) {
+  const isStock = useStockList();
   const diff = after.gross-current.gross;
   const amount = (stock:Impact,key:'net'|'vat'|'gross') => stock.invalid ? '—' : rand(stock[key]);
   return <div className={table.impact}>
@@ -72,12 +74,12 @@ function ImpactTable({current,after}:{current:Impact;after:Impact}) {
           <th>{['Value excl. VAT','VAT (15%)','Value incl. VAT'][i]}</th>
           <td>{amount(current,key)}</td><td>{amount(after,key)}</td>
         </tr>)}
-        {!!(current.unpriced || after.unpriced) && <tr><th>Unpriced parts</th><td>{current.unpriced}</td><td>{after.unpriced}</td></tr>}
+        {!!(current.unpriced || after.unpriced) && <tr><th>{isStock ? "Unpriced items" : "Unpriced parts"}</th><td>{current.unpriced}</td><td>{after.unpriced}</td></tr>}
       </tbody>
     </table>
     {current.invalid || after.invalid ? <strong>Complete the quantities and prices to compare values.</strong> :
       <strong>{diff === BigInt(0) ? 'No change in stock value' : rand(diff)+(diff>0?' increase':' decrease')} incl. VAT</strong>}
-    {!!(current.unpriced || after.unpriced) && <small>Stock value excludes unpriced parts.</small>}
+    {!!(current.unpriced || after.unpriced) && <small>{isStock ? "Stock value excludes unpriced items." : "Stock value excludes unpriced parts."}</small>}
   </div>;
 }
 
@@ -91,6 +93,7 @@ function operations(field:number):[Operation,string][] {
 
 export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,onHidden,onApply,onClose,resetLayout,onVisibility,
   labels=PART_LABELS,extraFields=[],listName,removableFieldIds,addColumn}:PartsToolProps) {
+  const isStock = useStockList();
   const dialog = useRef<HTMLDialogElement>(null);
   const manage = tool.kind==='columns';
   const [reset,setReset] = useState(false);
@@ -115,9 +118,9 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     [rows,targets,field,op,value,included,vatIncluded,mode,affixes,trim,casing]);
   const {changed,next,error} = plan;
   const financial = field===2 || field===3;
-  const groups:[string,number[]][] = [['Part details',[0,1,4]],['Stock & pricing',[2,3]],['Additional details',extraFields.map((_,i)=>5+i)]];
+  const groups:[string,number[]][] = [[(isStock ? "Item details" : "Part details"),[0,1,4]],['Stock & pricing',[2,3]],['Additional details',extraFields.map((_,i)=>5+i)]];
   const title = action ? (action.kind==='clear'?'Clear values?':'Delete column?') :
-    manage?'Manage columns':field<0?'Bulk edit parts':'Edit '+(field>=5?labels[field]:labels[field].toLowerCase());
+    manage?'Manage columns':field<0?(isStock ? "Bulk edit items" : "Bulk edit parts"):'Edit '+(field>=5?labels[field]:labels[field].toLowerCase());
   useEffect(()=>{
     const opener=document.activeElement as HTMLElement|null;
     const el=dialog.current!;
@@ -130,9 +133,9 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     setPage(0);
   },[field,action]);
   const scopeControl = <div className={css.tools}>
-    {manage ? <strong>{count} {scope==='selected'?'selected ':''}{count===1?'part':'parts'}</strong> : <strong>What would you like to change?</strong>}
+    {manage ? <strong>{count} {scope==='selected'?'selected ':''}{entryLabel(isStock, count)}</strong> : <strong>What would you like to change?</strong>}
     {!!selected.length && <button onClick={()=>{setScope(scope==='all'?'selected':'all');setPage(0);}}>
-      {scope==='all'?'Use selected parts':'Use all parts'} ({scope==='all'?chosen.length:all.length})
+      {scope==='all'?(isStock ? "Use selected items" : "Use selected parts"):(isStock ? "Use all items" : "Use all parts")} ({scope==='all'?chosen.length:all.length})
     </button>}
   </div>;
   const affected = action ? targets.filter(i=>rows[i][action.index]?.trim()).length : 0;
@@ -162,12 +165,12 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     data-managing={manage && !action || undefined} data-editing={field>=0 || !!action} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}}>
     <header className={parts.sheetToolHeader}><div>
       <h2 tabIndex={-1}>{title}</h2>
-      <p>{action?labels[action.index]:manage?'Hidden columns keep their values.':(listName || 'Parts')+' · '+count+(count===1?' part':' parts')+(scope==='selected'?' selected':' in this sheet')}</p>
+      <p>{action?labels[action.index]:manage?'Hidden columns keep their values.':(listName || (isStock ? "Items" : "Parts"))+' · '+count+(count===1?(isStock ? " item" : " part"):(isStock ? " items" : " parts"))+(scope==='selected'?' selected':' in this sheet')}</p>
     </div><ShareModalCloseButton aria-label="Close sheet tool" onClick={onClose}/></header>
     <section className={parts.sheetToolBody} data-columns-body={manage||undefined} data-bulk-body={!manage||undefined}>
       {action ? <>
         {action.kind==='clear' && scopeControl}
-        <strong>{affected} {affected===1?'part has a value':'parts have values'} in this column.</strong>
+        <strong>{affected} {affected===1?(isStock ? "item has a value" : "part has a value"):(isStock ? "items have values" : "parts have values")} in this column.</strong>
         <p>{action.kind==='clear'?'Clearing removes these values and keeps the column.':'This removes the column and its values from the entire sheet.'} You can undo this before saving.</p>
       </> : field<0 ? <>
         {manage ? <div className={css.tools+' '+styles.toolbar}>
@@ -219,7 +222,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
               <option value="keep">Keep original</option><option value="upper">Uppercase</option><option value="lower">Lowercase</option>
             </AtAssetSelect></label>
           </div>
-          {plan.identityChanged && <p className={table.warning}>Photos stay with their original part numbers. Reattach them for new numbers.</p>}
+          {plan.identityChanged && <p className={table.warning}>{isStock ? "Photos stay with their original stock codes. Reattach them for new numbers." : "Photos stay with their original part numbers. Reattach them for new numbers."}</p>}
         </> : <>
           <div className={css.modes}>{operations(field).map(([id,label])=><label className={css.choice} key={id}>
             <input type="radio" name="operation" value={id} checked={op===id}
@@ -244,7 +247,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
           <div role="status" className={css.preview}>{changed.length} will change · {count-changed.length} unchanged</div>
           {!!changed.length && <details open={!financial} className={table.impact}>
             <summary>Review individual changes</summary>
-            <table><thead><tr><th>Part number</th><th>Current value</th><th>New value</th></tr></thead>
+            <table><thead><tr><th>{isStock ? "Stock code" : "Part number"}</th><th>Current value</th><th>New value</th></tr></thead>
               <tbody>{changed.slice(first*3,first*3+3).map(i=><tr key={i}>
                 <th>{rows[i][0]||'Row '+(i+1)}</th><td>{display(rows[i][field])}</td><td>{display(next[i][field])}</td>
               </tr>)}</tbody>

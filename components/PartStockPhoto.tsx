@@ -1,4 +1,5 @@
 "use client";
+import { useStockList } from './ListTypeContext';
 import { useRef, useState } from "react";
 import css from "./PartsImportForm.module.css";
 
@@ -40,6 +41,7 @@ export function PartStockPhoto({
   update: (image: string | null) => void;
   run: (job: () => Promise<void>) => Promise<void>;
 }) {
+  const isStock = useStockList();
   const picker = useRef<HTMLInputElement>(null);
   const [over, hover] = useState(false);
   const hasPhoto = image || (image === undefined && stored);
@@ -48,8 +50,8 @@ export function PartStockPhoto({
       count = files?.length;
     if (!file) return;
     void run(async () => {
-      if (!code) throw Error("Enter the part number before attaching a photo.");
-      if (count !== 1) throw Error("Drop one photo per part.");
+      if (!code) throw Error((isStock ? "Enter the stock code before attaching a photo." : "Enter the part number before attaching a photo."));
+      if (count !== 1) throw Error((isStock ? "Drop one photo per item." : "Drop one photo per part."));
       update(await productImage(file));
     });
   }
@@ -60,7 +62,7 @@ export function PartStockPhoto({
         hidden
         accept="image/jpeg,image/png,image/webp"
         ref={picker}
-        aria-label={"Upload part photo " + index}
+        aria-label={(isStock ? "Upload item photo " : "Upload part photo ") + index}
         onChange={(e) => {
           attach(e.target.files);
           e.target.value = "";

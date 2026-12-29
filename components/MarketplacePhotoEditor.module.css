@@ -48,4 +48,4 @@
 .slots > div > :last-child { position:absolute; inset:auto 0 0; background:#103f33e8; text-align:center; font:inherit; font-weight:700; font-size:.75rem; padding:.45rem 0; border:none; color:white; }
 .slots > div button { cursor:pointer; }
 .slots > div button:first-of-type { position:absolute; top:.3rem; right:.3rem; width:1.6rem; height:1.6rem; color:#153c31; background:white; border-radius:50%; border:0; font-size:1.2rem; }
-@media (max-width:600px) { .slots { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:600px) { :global(:where(html:not(:has([data-website-canvas])))) .slots { grid-template-columns:repeat(2,minmax(0,1fr)); } }

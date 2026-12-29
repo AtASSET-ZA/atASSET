@@ -407,6 +407,6 @@
   :global(:where(html:not(:has([data-website-canvas])))) .creator .studioStepper button { flex-direction:column; }
   :global(:where(html:not(:has([data-website-canvas])))) .creator .studioStepper button strong { font-size:.78rem; }
 }
-.dialog.successDialog { height:auto; width:min(920px,calc(100% - 32px)); padding:1.65rem; }
+.dialog.successDialog { height:fit-content; width:min(920px,calc(100% - 32px)); padding:1.65rem; }
 .successDialog .successBody { padding:0; }
 .successDialog .successBody p { margin:0; }

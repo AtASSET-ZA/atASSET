@@ -37,8 +37,8 @@ const ADVERT_STEPS = [
   { id: 3, label: 'Preview & share', icon: 'review' },
 ] as const;
 
-export default function AdvertCreator({ draftScope, kits, fallbackBrand, estimateHref, estimatesEndpoint, assetRegisterHref = '/asset-register', assetsEndpoint, middlemanMode = false, initialBrandId, initialManual = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
-  draftScope?: string; kits: AdBrandKit[]; fallbackBrand: AdBrandSnapshot; estimateHref: string; estimatesEndpoint: string; assetRegisterHref?: string; assetsEndpoint?: string; middlemanMode?: boolean; initialBrandId?: string; initialManual?: boolean; publishEndpoint?: string; includeShowroom?: boolean; marketplaceHref?: string; onEditBranding?: () => void;
+export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom", kits, fallbackBrand, estimateHref, estimatesEndpoint, assetRegisterHref = '/asset-register', assetsEndpoint, middlemanMode = false, initialBrandId, initialManual = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
+  draftScope?: string; showroomHref?: string; kits: AdBrandKit[]; fallbackBrand: AdBrandSnapshot; estimateHref: string; estimatesEndpoint: string; assetRegisterHref?: string; assetsEndpoint?: string; middlemanMode?: boolean; initialBrandId?: string; initialManual?: boolean; publishEndpoint?: string; includeShowroom?: boolean; marketplaceHref?: string; onEditBranding?: () => void;
 }) {
   const defaultKit = kits.find(kit => kit.id === initialBrandId) ?? kits.find(kit => kit.isDefault) ?? kits[0];
   const [brandId, setBrandId] = useState(defaultKit?.id ?? '');
@@ -597,7 +597,7 @@ export default function AdvertCreator({ draftScope, kits, fallbackBrand, estimat
               if (!initialManual) { setHasDraft(false); setStep(0); }
             }}><StudioIcon name="plus"/><strong>Create another advert</strong></button>
             <button type="button" className={styles.sourceCard} data-source="asset" onClick={()=>{successRef.current?.close(); setShareOpen(true);}}><StudioIcon name="share"/><strong>Share advert</strong></button>
-            {includeShowroom && <Link href="/my-showroom" className={styles.sourceCard} data-source="estimate"><StudioIcon name="box"/><strong>My Showroom</strong></Link>}
+            {includeShowroom && <Link href={showroomHref} className={styles.sourceCard} data-source="estimate"><StudioIcon name="box"/><strong>My Showroom</strong></Link>}
           </div>
         </div>
       </dialog>

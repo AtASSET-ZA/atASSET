@@ -160,3 +160,24 @@ test('normalise services without stemming business names or adding suggestions',
   assert.deepEqual(specificEntries('Any Machinery brand, Sage','All accounting systems'),['Sage']);
   assert.deepEqual(specificEntries('A&B, A+B, A&B','All insurers'),['A&B','A+B']);
 });
+
+test('empty directory offers a reset only for active filters', () => {
+  const component = fs.readFileSync('components/business-network/DirectoryBusiness.tsx', 'utf8');
+  const source = component.slice(component.indexOf('export function DirectoryReset'), component.indexOf('type Listing'));
+  const js = ts.transpileModule(source, {compilerOptions: {jsx:ts.JsxEmit.React, module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022}}).outputText;
+  const exports = {};
+  new Function('exports', 'React', 'styles', js)(exports, {createElement: (_, props, label) => ({...props, label})}, {});
+  const reset = () => {};
+  for (const [area, search, label] of [
+    ['', '', null], ['', '  ', null], ['', 'Parts', 'Clear search'],
+    ['Gauteng', '', 'Search all areas'], ['Gauteng', 'Parts', 'Clear filters'],
+  ]) {
+    const button = exports.DirectoryReset({area, search, reset});
+    if (!label) assert.equal(button, null);
+    else {
+      assert.equal(button.label, label);
+      assert.equal(button.onClick, reset);
+      assert.equal(button.type, 'button');
+    }
+  }
+});

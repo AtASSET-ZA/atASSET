@@ -5,7 +5,7 @@ import { partnerDirectoryCopy } from '../../../../lib/partner-directory-copy';
 import type { Audience } from '../../../../lib/register-paperwork';
 import { dealerOrSupplier } from '../../../../lib/asset-partner-labels';
 import BusinessListingInvite from '../../../../components/business-network/BusinessListingInvite';
-import { DirectoryBusiness, ProvinceFilter } from '../../../../components/business-network/DirectoryBusiness';
+import { DirectoryBusiness, DirectoryReset, ProvinceFilter } from '../../../../components/business-network/DirectoryBusiness';
 import directory from '../../../../components/business-network/PartnerDirectory.module.css';
 import BusinessInvite from '../../../../components/business-network/BusinessInvite';
 import BusinessSharePreview from '../../../../components/business-network/BusinessSharePreview';
@@ -521,19 +521,21 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
             }} />
             <button type="submit" disabled={loadingPartners}>{loadingPartners ? 'Searching…' : 'Search'}</button>
           </form>
-          <div className={styles.ownerDirectorySummary} role="status">
+          <div className={directory.summary} role="status">
             <strong>{loadingPartners ? 'Finding businesses…' : partners.length ? `${partners.length} ${partners.length === 1 ? 'business' : 'businesses'}` : 'No businesses found'}</strong>
           </div>
-          {!loadingPartners && <div className={directory.list}>
+          {!loadingPartners && partners.length > 0 && <div className={directory.list}>
             {partners.map(partner => <DirectoryBusiness key={partner.userId} partner={partner}
               selected={false} choose={() => choosePartner(partner)} />)}
-            {!partners.length && <button type="button" className={directory.reset} onClick={() => {
+          </div>}
+          {!loadingPartners && !partners.length && (
+            <DirectoryReset area={area} search={search} reset={() => {
               setSearch('');
               setArea('');
               void loadPartners(selectedOption);
-            }}>Search all areas</button>}
-          </div>}
-          <details className={styles.ownerDirectoryInvite}>
+            }} />
+          )}
+          <details className={`${styles.ownerDirectoryInvite} ${directory.ownerInvite}`} data-primary={!loadingPartners && partners.length === 0}>
             <summary>Invite a business <span aria-hidden="true">+</span></summary>
             <BusinessInvite />
           </details>

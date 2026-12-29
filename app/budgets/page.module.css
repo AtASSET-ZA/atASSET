@@ -1,5 +1,4 @@
 .page { display: block; }
-.page svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
 .page a { text-decoration: none; }
 .results { display: flex; justify-content: space-between; gap: 1rem; font-weight: 650; color: var(--app-text, #25483c); }
 .results { margin-bottom: 1rem; }
@@ -42,25 +41,8 @@
 .dialog.manageDialog header p { overflow-wrap: anywhere; }
 
 .page .budgetHeader {
-  min-height: 6.35rem;
-  padding: 1rem 1.6rem;
-  border-radius: 1.35rem;
   background: var(--app-surface, #fff);
 }
-.page .budgetActions {
-  gap: .75rem;
-  margin-bottom: 1.25rem;
-}
-.page .budgetActions button {
-  min-height: 4.42rem;
-  font-size: 1.55rem;
-  font-weight: 790;
-}
-.page .budgetActions button svg { width: 1.6rem; height: 1.6rem; }
-.page .searchToolbar { margin-bottom: 1.25rem; }
-.searchToolbar input[type="search"] { font-size: 1.2rem; }
-.searchToolbar button[aria-haspopup="dialog"] { min-width: 12.5rem; font-size: 1.32rem; }
-.searchToolbar svg { width: 1.35rem; height: 1.35rem; }
 
 .recurringBar, .recurringList li, .editCost { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.25rem; }
 .recurringBar { justify-content: space-between; padding: 1rem 0; margin-top: 1.2rem; border-top: 1px solid var(--app-line,#cfdfd6); }
@@ -117,7 +99,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
   align-items: center;
-  gap: 1.1rem 1.6rem;
+  gap: .45rem 1.6rem;
 }
 .cardHeading[data-folded]::before {
   content: '';
@@ -130,24 +112,14 @@
   display: grid;
   justify-items: end;
   gap: .16rem;
-  font-weight: 700;
-  color: var(--app-muted, #495b68);
-  font-size: 1.12rem;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  text-align: right;
 }
-.availableBlock strong { font-size: 2.3rem; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; }
-.foldedProgress { display: grid; min-width: 0; gap: .75rem; }
-.foldedProgress .track { height: .8rem; }
-.foldedProgress .remainingMeter { gap: .45rem 1.1rem; }
-.foldedProgress .remainingMeter strong { font-size: 1.24rem; font-weight: 740; }
-.metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.35rem; }
+.foldedProgress { display: grid; min-width: 0; gap: .55rem; }
+.metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
 .identity { min-width: 0; display: grid; gap: .45rem; }
-.identity h2 { font-size: 2.05rem; font-weight: 800; }
-.identity p { display: block; color: var(--app-muted, #515f6e); font-size: 1.12rem; }
-.cardActions { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; flex-shrink: 0; }
-.cardActions button { min-width: 11.9rem; font-size: 1.16rem; gap: .6rem; white-space: nowrap; }
-.cardActions button svg { width: 1.35rem; height: 1.35rem; }
+.identity p { display: block; color: var(--app-muted, #515f6e); }
+.cardHeading .cardActions { display: grid; grid-template-columns: repeat(2, 1fr); flex-shrink: 0; }
 .chevron { transition: transform 160ms ease; }
 button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .metrics {
@@ -183,9 +155,9 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .4rem 1.4rem;
+  gap: .4rem 1rem;
   margin: 0;
-  font-size: 1.18rem;
+  font-size: 1rem;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
@@ -197,14 +169,14 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   content: '';
   order: -2;
   flex: none;
-  width: .72rem;
-  height: .72rem;
+  width: .58rem;
+  height: .58rem;
   margin-right: .25rem;
   border-radius: 50%;
   background: #738694;
 }
 .progressLabels > div:last-child::before { background: #e99a28; }
-.progressLabels[data-wide-amounts] { gap: .45rem .8rem; font-size: 1rem; }
+.progressLabels[data-wide-amounts] { gap: .45rem .8rem; }
 .details { cursor: default; }
 .details:not(:empty) { margin-top: 1rem; }
 .disclosure { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
@@ -254,12 +226,8 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button span { grid-row: 2; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded]::before { grid-row: 3; }
-  :global(:where(html:not(:has([data-website-canvas])))) .progressLabels { gap: .4rem 1rem; font-size: 1rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .budgetActions button { font-size: 1rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .budgetHeader h1 { font-size: 1.8rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .availableBlock { justify-items: start; }
+  :global(:where(html:not(:has([data-website-canvas])))) .availableBlock { justify-items: start; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions { align-self: stretch; }
-  :global(:where(html:not(:has([data-website-canvas])))) .cardActions button { min-width: 0; padding-inline: .4rem; font-size: .95rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics > div { padding: .75rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics dd { font-size: 1.2rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .share { grid-template-columns: 1fr; gap: .4rem; }
@@ -283,6 +251,9 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 }
 .assetRow button { display: flex; align-items: center; gap: .6rem; }
 .details .chevron {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
   box-sizing: content-box;
   padding: .25rem;
   border: 1px solid var(--app-line,#bfd7ca);
@@ -313,11 +284,11 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .scheduleList span, .paymentEditor small { font-size: .98rem; color: var(--app-muted, #455562); font-weight: 650; line-height: 1.4; }
 .scheduleList [data-overdue] time, .page .overdueLink { color: var(--app-danger, #a83333); font-weight: 750; }
 .page .overdueLink {
-  display: inline-flex; align-items: center; gap: .55rem; width: fit-content;
+  display: inline-flex; align-items: center; gap: .4rem; width: fit-content;
   padding: 0; background: transparent; border: none; cursor: pointer;
-  font-family: inherit; font-size: 1.13rem; text-decoration: underline; text-underline-offset: .2em;
+  font-family: inherit; font-size: .95rem; text-decoration: underline; text-underline-offset: .2em;
 }
-.page .overdueLink svg { width: 1.75rem; height: 1.75rem; }
+.page .overdueLink svg { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
 .page .overdueLink:is(:hover,:focus-visible) { text-decoration-thickness: 2px; }
 .page .availableBlock strong { color: var(--budget-color); }
 .scheduleHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .7rem; }

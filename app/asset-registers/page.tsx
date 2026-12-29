@@ -1,3 +1,4 @@
+import { parseRegisterKind } from '../../lib/register-choice';
 import { isMiddlemanAccountSubtype } from '../../lib/middleman-account';
 import { getAccountProfile } from '../../lib/account-profile';
 import { redirect } from "next/navigation";
@@ -7,7 +8,8 @@ import AssetRegistersClient from "./asset-registers-client";
 
 export const runtime = "nodejs";
 
-export default async function AssetRegistersPage() {
+export default async function AssetRegistersPage({ searchParams }: { searchParams?: { kind?: string } }) {
+  const initialRegisterKind = parseRegisterKind(searchParams?.kind);
   const { session } = await requireActivePageAccess({allowBusinessWorkspace:true});
 
   const profile = await getAccountProfile(session.user,{businessToolsFor:session});
@@ -31,6 +33,8 @@ export default async function AssetRegistersPage() {
 
   return (
     <AssetRegistersClient
+      key={initialRegisterKind}
+      initialRegisterKind={initialRegisterKind}
       canChoosePrimary={profile.accountType === "owner"}
       businessRegisters={businessRegisters}
       showCombinedRegister={profile.accountType !== "dealer"}

@@ -52,7 +52,7 @@ test('unique serial matching, no asset ID bypass, category codes and required fi
     { ...row, asset: 'Hilux' },
     { ...row, asset: 'Hil' },
     { ...row, asset: 'Hilux', assetId: 'b' },
-    { invoiceDate: '31/02/2026', totalIncVat: '-20' },
+    { invoiceDate: '31/02/2026', totalIncVat: '0' },
   ]);
   assert.deepEqual(ok.errors, {});
   assert.equal(ok.data.totalIncVat, 1150);
@@ -320,11 +320,23 @@ test('Cost selection scopes edits without dropping unselected costs from import'
 
 test('manual save and edit normalisation reject inconsistent VAT without inventing a rate',()=>{
   const {normalise}=load('lib/my-invoices',{'./cost-categories':categories},'\nexport const normalise=normalizeInvoiceDraft;');
-  const draft={assetId:asset.id,totalIncVat:125};
+  const draft={assetId:asset.id,totalIncVat:125,invoiceDate:'2026-12-01'};
+  assert.throws(()=>normalise({...draft,invoiceDate:''}),/invoice date/);
+  assert.throws(()=>normalise({...draft,invoiceDate:'2026-02-30'}),/invoice date/);
+  assert.equal(normalise({...draft,totalIncVat:'-1 150,00',vatAmount:-150}).subtotalExVat,-1000);
+  assert.throws(()=>normalise({...draft,totalIncVat:-1150,vatAmount:150}),/Subtotal plus VAT/);
   for (const invalid of [{subtotalExVat:100,vatAmount:15},{subtotalExVat:126},{vatAmount:126}]) {
     assert.throws(()=>normalise({...draft,...invalid}),/Subtotal plus VAT/);
   }
   assert.equal(normalise(draft).vatAmount,null);
   assert.equal(normalise({...draft,vatAmount:15}).subtotalExVat,110);
   assert.equal(normalise({...draft,subtotalExVat:'0.10',vatAmount:'0.20',totalIncVat:'0.30'}).totalIncVat,0.3);
+});
+
+test('credit rows keep their signs and never offset a cost without review',()=>{
+  const [credit,invalid]=check([{...row,totalIncVat:'R -1 150,00',vatAmount:'-150'},{...row,totalIncVat:'-1150'}]);
+  assert.deepEqual(credit.errors,{});
+  assert.equal(credit.data.subtotalExVat,-1000);
+  assert.match(credit.warnings.join(),/Credit note/);
+  assert.ok(invalid.errors.totalIncVat);
 });

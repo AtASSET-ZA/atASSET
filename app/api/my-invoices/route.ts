@@ -1,3 +1,4 @@
+import { ownerLedgerPage } from '../../../lib/ledger-page';
 import { checkCosts, columns, maxCosts, type Row } from '../../../lib/cost-sheet';
 import { teamWriteGuard } from '../../../lib/team-write-guard';
 import { projectTeamCostRecord } from '../../../lib/team-workspace-policy';
@@ -63,6 +64,10 @@ export async function GET(request: NextRequest) {
   const { context } = resolved;
 
   try {
+    if (!context.team && request.nextUrl.searchParams.has('page')) {
+      const result = await ownerLedgerPage(context.ownerUserId,parseFilters(request),request.nextUrl.searchParams);
+      return NextResponse.json({ok:true,canAttachCosts:true,...result});
+    }
     const data = await filterCostLedgerForWorkspace(
       context,
       await listMyInvoicesData(context.ownerUserId, parseFilters(request), context.team ? null : request.nextUrl.searchParams.get('disposedAssetId')),

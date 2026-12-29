@@ -106,13 +106,15 @@ export function amount(value: string, currency = true) {
   let text = value.trim();
   if (!text) return null;
   if (currency) text = text.replace(/^(?:ZAR|R)\s*/i, '');
+  const negative = currency && text.startsWith('-');
+  if (negative) text = text.slice(1).replace(/^(?:ZAR|R)\s*/i, '');
   // Only accept unambiguous currency, including SA grouped thousands and decimal commas.
   if (!/^(?:\d+|\d{1,3}(?:\s\d{3})+)(?:[.,]\d{1,2})?$/.test(text)) {
     if (!/^\d{1,3}(?:,\d{3})+\.\d{1,2}$/.test(text)) return NaN;
     text = text.replace(/,/g, '');
   }
   const n = Number(text.replace(/\s/g, '').replace(',', '.'));
-  return n < 1e12 ? n : NaN;
+  return n < 1e12 ? (negative ? -n : n) : NaN;
 }
 export function assetIndex(assets: SheetAsset[]) {
   const index = new Map<string, SheetAsset[]>();
@@ -151,7 +153,7 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
     }
     for (const key of ['subtotalExVat', 'vatAmount', 'totalIncVat'] as const) {
       if (Number.isNaN(amount(get(key))))
-        errors[key] = 'Enter a non-negative amount with up to two decimals.';
+        errors[key] = 'Use at most two decimals. Enter credits as negative amounts.';
     }
     let totalIncVat = amount(get('totalIncVat')),
       vatAmount = amount(get('vatAmount')),
@@ -160,17 +162,18 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
     if (!errors.totalIncVat && !errors.subtotalExVat && !errors.vatAmount) {
       if (totalIncVat === null && subtotalExVat !== null && vatAmount !== null) {
         totalIncVat = (cents(subtotalExVat) + cents(vatAmount)) / 100;
-        if (totalIncVat >= 1e12) errors.totalIncVat = 'Total is too large.';
+        if (Math.abs(totalIncVat) >= 1e12) errors.totalIncVat = 'Total is too large.';
       } else if (totalIncVat !== null && subtotalExVat !== null && vatAmount === null) {
-        if (subtotalExVat > totalIncVat) errors.subtotalExVat = 'Subtotal exceeds total.';
+        if (Math.abs(subtotalExVat) > Math.abs(totalIncVat)) errors.subtotalExVat = 'Subtotal exceeds total.';
         else vatAmount = (cents(totalIncVat) - cents(subtotalExVat)) / 100;
       } else if (totalIncVat !== null && vatAmount !== null && subtotalExVat === null) {
-        if (vatAmount > totalIncVat) errors.vatAmount = 'VAT exceeds total.';
+        if (Math.abs(vatAmount) > Math.abs(totalIncVat)) errors.vatAmount = 'VAT exceeds total.';
         else subtotalExVat = (cents(totalIncVat) - cents(vatAmount)) / 100;
       }
     }
     totalIncVat ??= 0;
-    if (totalIncVat <= 0) errors.totalIncVat = 'Enter a positive total.';
+    if (totalIncVat === 0) errors.totalIncVat = 'Enter a non-zero total.';
+    if (totalIncVat < 0) warnings.push('Credit note. This reduces spending.');
     const usageMetric = asset?.usageMetric ?? 'none';
     const usageReading = amount(
       get('usageReading').replace(
@@ -198,8 +201,7 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
       ((subtotalExVat !== null &&
         vatAmount !== null &&
         cents(subtotalExVat) + cents(vatAmount) !== cents(totalIncVat)) ||
-        (vatAmount ?? 0) > totalIncVat ||
-        (subtotalExVat ?? 0) > totalIncVat)
+        [vatAmount, subtotalExVat].some(n => n != null && (n * totalIncVat < 0 || Math.abs(n) > Math.abs(totalIncVat))))
     ) {
       errors.totalIncVat = 'Subtotal plus VAT must equal the total.';
       // Retain the row-level correction controls even when a column is hidden.
@@ -237,6 +239,7 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
         rows.some(
           (old) =>
             old.assetId === d.assetId &&
+            Math.sign(old.totalIncVat) === Math.sign(d.totalIncVat) &&
             norm(old.invoiceNumber || '') === norm(d.invoiceNumber) &&
             norm(old.supplierName) === norm(d.supplierName),
         )) ||
@@ -245,13 +248,15 @@ export function checkCosts(rows: Row[], assets: SheetAsset[], prior: Prior, toda
         d.supplierName &&
         rows.some(
           (old) =>
-            !old.invoiceNumber &&
+            Math.sign(old.totalIncVat) === Math.sign(d.totalIncVat) &&
             old.assetId === d.assetId &&
             old.invoiceDate === d.invoiceDate &&
             norm(old.supplierName) === norm(d.supplierName) &&
             old.totalIncVat === d.totalIncVat,
         ));
-    if (duplicate(prior)) r.warnings.push('Possible duplicate in the ledger.');
+    if (duplicate(prior) || prior.some(old => old.assetId === d.assetId && old.totalIncVat === d.totalIncVat &&
+        old.invoiceDate === d.invoiceDate && (!old.invoiceNumber || !d.invoiceNumber) &&
+        (norm(old.supplierName || '') === norm(d.supplierName) || d.costCategory === 'fuel'))) r.warnings.push('Possible duplicate in the ledger.');
     if (duplicate(others)) r.warnings.push('Possible duplicate in this sheet.');
     if (r.asset && d.usageReading !== null && !r.errors.usageReading) {
       const message = readingConflict(

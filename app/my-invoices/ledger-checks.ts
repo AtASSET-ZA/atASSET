@@ -19,10 +19,16 @@ function normalize(value: string) {
   return (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-export function duplicateCost(rows: Cost[], draft: Pick<Cost, 'supplierName' | 'invoiceNumber'>, total: number) {
+export function duplicateCost(rows: Cost[], draft: Pick<Cost, 'supplierName' | 'invoiceNumber'> & Partial<Pick<Cost,'invoiceDate'|'assetId'>> & {costCategory?:string}, total: number) {
   const number = normalize(draft.invoiceNumber);
   const supplier = normalize(draft.supplierName);
-  if (!number || !supplier || !Number.isFinite(total)) return;
+  if (!Number.isFinite(total) || !total) return;
+  const sameDay = rows.find(row => draft.assetId && row.assetId === draft.assetId &&
+    draft.invoiceDate && row.invoiceDate === draft.invoiceDate && Math.round(row.totalIncVat*100) === Math.round(total*100) &&
+    ((number && normalize(row.invoiceNumber) === number) || (supplier && normalize(row.supplierName) === supplier && (!number || !normalize(row.invoiceNumber))) ||
+     (draft.costCategory === 'fuel' && (row as Cost & {source?:string}).source === 'fuel_slip')));
+  if (sameDay) return sameDay;
+  if (!number || !supplier) return;
   return rows.find(row => normalize(row.invoiceNumber) === number && normalize(row.supplierName) === supplier
     && Math.round(row.totalIncVat * 100) === Math.round(total * 100));
 }

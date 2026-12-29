@@ -47,6 +47,12 @@ export function availableBudget(budget: Pick<TrackedBudget,'amount'|'spent'>) {
 }
 
 export function budgetPercentage(percent: number) {
+  // Rounding across an alert threshold must never imply that it was crossed.
+  for (const limit of [80, 90, 100]) {
+    if (percent < limit && percent >= limit - 0.005) return '<' + limit + '%';
+  }
+  if (percent > 100 && percent < 100.005) return '>100%';
+  if (percent < 0 && percent > -0.005) return '−<0,01%';
   const value = percent > 0 && percent < 0.01 ? '<0,01'
     : percent.toLocaleString('en-US', {maximumFractionDigits: 2}).replace(/,/g, ' ').replace('.', ',');
   return `${value}%`;

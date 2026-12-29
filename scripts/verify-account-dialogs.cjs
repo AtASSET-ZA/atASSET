@@ -369,7 +369,7 @@ async function main(){
             results.style.boxSizing = 'content-box';
             return [1579,1580,2089,2090].map(width => {
               results.style.width = width + 'px';
-              return [parseFloat(getComputedStyle(results).width),
+              return [Math.round(parseFloat(getComputedStyle(results).width)),
                 getComputedStyle(grid).gridTemplateColumns.split(' ').length];
             });
           } finally {

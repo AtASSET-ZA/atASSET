@@ -219,11 +219,10 @@ function AdvertSummary({ listing, included, showRating = false }: {
       <strong>{title.replace(unknownYear, '') || title}</strong>
       <span>{[showUnknown && 'Year unknown', details.replace(/\b(Excellent|Good|Fair|Poor)$/i, '$1 condition')].filter(Boolean).join(' · ')}</span>
       {rating ? <div className={styles.listingRatingPanel}>
-        <span className={getDealRatingToneClass(rating.rating)}>
+        <span className={getDealRatingToneClass(rating.rating)} title={rating.difference}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M4 21v-7h5v7M9 14V9h5v12M14 9V3h5v18" /></svg>
-          {rating.label}
+          {rating.label}<span className={styles.visuallyHidden}> {rating.difference}</span>
         </span>
-        {rating.difference.replace(/^\d+(?=%)/, digits => Number(digits).toLocaleString('en-US').replace(/,/g, ' '))}
       </div> : null}
     </div>
     <div className={styles.advertPrice}>
@@ -245,6 +244,12 @@ export function MiddlemanShowroomManager({
   const dealerAppRoot = useDealerAppRoot();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<'overview' | 'details' | 'link' | 'visibility'>('overview');
+  const [savedSection, setSavedSection] = useState<typeof settingsSection | null>(null);
+  useEffect(() => {
+    if (!savedSection) return;
+    const timeout = window.setTimeout(() => setSavedSection(null), 2600);
+    return () => window.clearTimeout(timeout);
+  }, [savedSection]);
 
   const [shareShowroomOpen, setShareShowroomOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<MarketplaceListing | null>(null);
@@ -431,7 +436,7 @@ export function MiddlemanShowroomManager({
         setBio(data.showroom.bio);
         setShowroomLogoUrl(data.showroom.showroomLogoUrl);
       }
-      setMessage('Changes saved.');
+      setSavedSection(settingsSection);
       setSettingsSection('overview');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Failed to save your showroom.');
@@ -522,8 +527,11 @@ export function MiddlemanShowroomManager({
       </div>
       <section className={styles.managerToolbar} aria-label="Showroom actions">
         <div className={styles.heroActions}>
-          <button type="button" className={`${styles.secondaryButton} ${styles.shareShowroomAction}`} disabled={!showroom.isPublic} title={showroom.isPublic ? (ownerAccount ? undefined : 'Share showroom') : 'Make your showroom public in Edit showroom to share it'} onClick={() => { setMessage(''); setShareShowroomOpen(true); }} data-tooltip={ownerAccount ? 'Share one link to all your live adverts.' : undefined} data-tooltip-style="description"><ShowroomManageActionIcon name="link" />Share showroom</button>
           <button type="button" className={`${styles.primaryButton} ${styles.createShowroomAction}`} onClick={(event) => { manageTriggerRef.current = event.currentTarget; setCreateDialogOpen(true); }}><span aria-hidden="true">+</span> Create advert</button>
+          <button type="button" className={`${styles.secondaryButton} ${styles.manageShowroomAction}`} aria-haspopup="dialog"
+            onClick={() => { setMessage(''); setSettingsSection('overview'); setSettingsOpen(true); }}>
+            <ShowroomManageActionIcon name="controls" />Manage showroom{hasUnsavedShowroomChanges ? ' · Unsaved' : ''}
+          </button>
           {showroom.isPublic ? (
             <button type="button" className={`${styles.secondaryButton} ${styles.openShowroomButton} ${showroomIntroSeen ? '' : styles.showroomPulse}`} aria-haspopup="dialog" onClick={(event) => {
               manageTriggerRef.current = event.currentTarget;
@@ -538,14 +546,7 @@ export function MiddlemanShowroomManager({
       </section>
 
       <div className={styles.managerGrid}>
-        <section className={styles.showroomSummary} aria-label="Showroom summary">
-          <div className={styles.summaryIdentity}>
-            {(showroom.showroomLogoUrl || showroom.inheritedLogoUrl) ? <img src={showroom.showroomLogoUrl || showroom.inheritedLogoUrl} alt="Showroom logo" /> : <span className={styles.summaryPlaceholder}><ShowroomManageActionIcon name="marketplace" /></span>}
-            <div><h2>{showroom.name}</h2><p>{showroom.isPublic ? 'Public' : 'Private'}</p>{showroom.bio ? <p>{showroom.bio}</p> : null}</div>
-          </div>
-          <button type="button" className={styles.secondaryButton} onClick={() => { setMessage(''); setSettingsSection('overview'); setSettingsOpen(true); }}><ShowroomManageActionIcon name="controls" />Manage showroom{hasUnsavedShowroomChanges ? ' · Unsaved' : ''}</button>
-        </section>
-        {message ? <p className={styles.feedback} role="status">{message}</p> : null}
+        {message && !settingsOpen && !showroomIntroOpen && !previewTarget ? <p className={styles.feedback} role="status">{message}</p> : null}
 
         <section className={styles.inventorySection} aria-label="Your live adverts">
           {listings.length ? <div className={styles.inventoryTools}>
@@ -567,7 +568,7 @@ export function MiddlemanShowroomManager({
                       }}
                       disabled={busyListingId === listing.id}
                       data-tooltip={ownerAccount ? 'Edit, preview, share or remove this advert.' : undefined} data-tooltip-style="description">
-                      Manage advert
+                      <ShowroomManageActionIcon name="controls" /> Manage advert
                     </button>
                   </div>
                 </article>
@@ -583,7 +584,7 @@ export function MiddlemanShowroomManager({
         </section>
       </div>
 
-      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', visibility: 'Showroom visibility' })[settingsSection]} overview={settingsSection === 'overview'} onClose={() => setSettingsOpen(false)}>
+      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', visibility: 'Showroom visibility' })[settingsSection]} overview={settingsSection === 'overview'} onClose={() => { setSavedSection(null); setMessage(''); setSettingsOpen(false); }}>
         <section data-editor={settingsSection} className={`${styles.settingsCard} ${styles.settingsManager} ${managementStyles.manager} ${managementStyles.ownerManager}`}>
           {settingsSection === 'overview' ? <>
             <div className={styles.showroomIdentity}>
@@ -599,10 +600,22 @@ export function MiddlemanShowroomManager({
                 { key: 'details', icon: 'marketplace', title: 'Showroom details', text: 'Edit your logo and introduction.', changed: detailsChanged },
                 { key: 'link', icon: 'link', title: 'Public link', text: 'Edit or copy your link.', changed: linkChanged },
                 { key: 'visibility', icon: 'eye', title: 'Visibility', text: 'Choose who can see your showroom.', changed: visibilityChanged },
-              ] as const).map(item => <button type="button" key={item.key} onClick={() => { setMessage(''); setSettingsSection(item.key); }}>
+              ] as const).map(item => <button type="button" key={item.key} onClick={() => { setSavedSection(null); setMessage(''); setSettingsSection(item.key); }}>
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name={item.icon} /></span>
-                <span className={styles.listingManagerActionCopy}><strong>{item.title}</strong><small>{item.changed ? 'Unsaved changes' : item.text}</small></span>
+                <span className={styles.listingManagerActionCopy}>
+                  <strong>{item.title}</strong>
+                  <small role="status" data-saved={savedSection === item.key}>
+                    {item.changed ? 'Unsaved changes' : savedSection === item.key ? '✓ Saved' : item.text}
+                  </small>
+                </span>
               </button>)}
+              <button type="button" aria-haspopup="dialog" disabled={!showroom.isPublic} onClick={() => setShareShowroomOpen(true)}>
+                <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="share" /></span>
+                <span className={styles.listingManagerActionCopy}>
+                  <strong>Share showroom</strong>
+                  <small>{showroom.isPublic ? 'Share one link to all your live adverts.' : 'Make your showroom public to share it.'}</small>
+                </span>
+              </button>
               {!ownerAccount && advertDesignHref ? (
                 <Link href={advertDesignHref} target={hasUnsavedShowroomChanges ? '_blank' : undefined} rel="noopener">
                   <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="template" /></span>

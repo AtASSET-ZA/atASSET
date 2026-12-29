@@ -9,7 +9,7 @@ test('Postgres history captures edits and deletion atomically, seeds honestly an
  const mod={exports:{}};
  new Function('require','module','exports',ts.transpileModule(fs.readFileSync('lib/cost-budget-history.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(()=>({getDb:()=>({query,connect:async()=>({query,release(){}})})}),mod,mod.exports);
  try {
- await db.exec(`create table asset_cost_budgets(id uuid primary key,user_id text,asset_register_item_id uuid,revision integer,period text,amount numeric,warning_percent smallint,include_fuel_slip_costs boolean,created_at timestamptz,updated_at timestamptz, categories text[] default '{}', register_id uuid, include_vat boolean not null default true, group_asset_ids uuid[] default '{}', group_name text);
+ await db.exec(`create table asset_cost_budgets(id uuid primary key,user_id text,asset_register_item_id uuid,revision integer,period text,amount numeric,warning_percent smallint,include_fuel_slip_costs boolean,created_at timestamptz,updated_at timestamptz, categories text[] default '{}', register_id uuid, include_vat boolean not null default true, group_asset_ids uuid[] default '{}', group_name text,historical_asset_id uuid);
  insert into asset_cost_budgets values ('00000000-0000-4000-8000-000000000001','owner','00000000-0000-4000-8000-000000000002',1,'monthly',1000,80,false,'2025-01-01','2025-01-01'),
  ('00000000-0000-4000-8000-000000000003','other',null,3,'annual',2000,80,true,'2024-01-01','2025-06-01');`);
  await mod.exports.ensureCostBudgetHistory();await mod.exports.ensureCostBudgetHistory();
@@ -19,6 +19,11 @@ test('Postgres history captures edits and deletion atomically, seeds honestly an
  history=await mod.exports.readCostBudgetHistory('owner');assert.equal(history.length,2);assert.equal(history[0].amount,1000);assert.equal(history[1].amount,3000);assert.deepEqual(history.map(v=>v.includeVat),[true,false]);assert.equal(history[0].effectiveTo,history[1].effectiveFrom);
  await db.exec("begin; update asset_cost_budgets set amount=9000,revision=3 where user_id='owner'; rollback;");
  assert.equal((await mod.exports.readCostBudgetHistory('owner')).length,2);
+ await db.exec("update asset_cost_budgets set historical_asset_id=asset_register_item_id,asset_register_item_id=null where user_id='owner'");
+ history=await mod.exports.readCostBudgetHistory('owner');
+ assert.equal(history.length,2);
+ assert.equal(history[1].assetId,'00000000-0000-4000-8000-000000000002');
+ assert.equal(history[1].effectiveTo,null);
  await db.exec("delete from asset_cost_budgets where user_id='owner'");
  history=await mod.exports.readCostBudgetHistory('owner');assert.equal(history.length,2);assert.ok(history.every(v=>v.effectiveTo));
  await db.exec("insert into asset_cost_budgets values ('00000000-0000-4000-8000-000000000004','owner',null,1,'annual',5000,90,true,now(),now())");

@@ -26,7 +26,7 @@ import { disposalDocumentLabels } from '../../lib/disposal-document-options';
 import {matchingBalloonBasis, type BalloonBasis, type RepaymentData} from '../../lib/finance-repayments';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { publicSiteUrl } from '../../lib/public-site-url';
-import { DirectoryBusiness, ProvinceFilter } from '../../components/business-network/DirectoryBusiness';
+import { DirectoryBusiness, DirectoryReset, ProvinceFilter } from '../../components/business-network/DirectoryBusiness';
 import { provinces as directoryProvinces } from '../../lib/directory-options';
 import { audienceDisplayLabel, dealerOrSupplier } from '../../lib/asset-partner-labels';
 import { financePaperworkLabel, readFinanceUseReason, type FinanceUseReason, assetFinanceStatus, parseFinanceMoney, financeLabels, financeCardLabel, withoutActiveFinance } from '../../lib/asset-finance-status';
@@ -19348,16 +19348,13 @@ export default function AssetRegisterClient({
                             selected={selectedQuotePartnerIds.includes(partner.userId)} choose={() => toggleQuotePartnerSelection(partner)} />)}
                         </div>
                       ) : (
-                        <div className={styles.directoryEmptyState}>
-                          <p>{quoteLocationInput ? 'Try a wider area or invite a business.' : 'Try another search or invite a business.'}</p>
-                          <button type="button" className={directoryStyles.reset} onClick={() => {
-                            setQuotePartnerSearch('');
-                            showAllQuotePartners('');
-                          }}>Search all areas</button>
-                        </div>
+                        <DirectoryReset area={quoteLocationInput} search={quotePartnerSearch} reset={() => {
+                          setQuotePartnerSearch('');
+                          showAllQuotePartners('');
+                        }} />
                       ))}
                       <div className={directoryStyles.navigation}>
-                        <div className={directoryStyles.invitation}>
+                        <div className={directoryStyles.invitation} data-primary={!isLoadingQuotePartners && quotePartners.length === 0}>
                         <BusinessDirectoryTools
                           umbrellaId={isAssetGroupShare && !disposedMode ? assetGroupShareTarget?.id : undefined}
                           senderName={activeRegister?.businessName || accountProfile?.businessName || ''}

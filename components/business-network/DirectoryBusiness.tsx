@@ -14,6 +14,14 @@ export function ProvinceFilter({value, change}: {value: string; change: (area: s
   </AtAssetSelect>;
 }
 
+export function DirectoryReset({area, search, reset}: {
+  area: string; search: string; reset: () => void;
+}) {
+  if (!area && !search.trim()) return null;
+  const label = area ? (search.trim() ? 'Clear filters' : 'Search all areas') : 'Clear search';
+  return <button type="button" className={styles.reset} onClick={reset}>{label}</button>;
+}
+
 type Listing = {
   businessName: string; displayName?: string; townCity?: string; province?: string; logoUrl?: string;
   addressLine1?: string; serviceAreaNotice?: string; description?: string; services?: string;

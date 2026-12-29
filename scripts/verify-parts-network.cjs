@@ -416,13 +416,24 @@ const appCode =
     assert.ok(
       !(await page.evaluate(() => document.body.innerText.includes("network"))),
     );
-    await click("Add parts list");
+    await click("Add stocklist");
     await page.waitForSelector('[role="dialog"]');
-    assert.ok(
-      await page.evaluate(() =>
-        document.body.innerText.includes("Second-hand parts"),
-      ),
-    );
+    const createDialog = '[role="dialog"][aria-label="Add stocklist"]';
+    assert.ok(await page.$eval(createDialog, dialog =>
+      dialog.textContent.includes('Create a list to organise and share your parts or stock.') &&
+      dialog.textContent.includes('Spare Parts, Workshop Stock or Clearance Stock') &&
+      dialog.querySelector('input').labels[0].textContent.trim() === 'Stocklist name' &&
+      dialog.querySelector('button:last-child:disabled')?.textContent.trim() === 'Create stocklist'
+    ));
+    await page.screenshot({path:path.join(output,'add-stocklist.png')});
+    await page.type(createDialog+' input','Workshop Stock');
+    assert.ok(await page.$eval(createDialog, dialog =>
+      [...dialog.querySelectorAll('button')].some(b=>b.textContent.trim()==='Create stocklist' && !b.disabled)
+    ));
+    await page.setViewport({width:390,height:844});
+    assert.ok(await page.$eval(createDialog,d=>d.scrollWidth<=d.clientWidth+1));
+    await page.screenshot({path:path.join(output,'add-stocklist-mobile.png')});
+    await page.setViewport(desktopSize);
     await page.keyboard.press("Escape");
     await click("Share");
     await page.waitForSelector('[role="dialog"]');
@@ -1279,7 +1290,16 @@ const appCode =
     assert.ok(await page.$eval("[role=dialog]", (dialog) =>
       Boolean(dialog.closest("#aim4price-website-overlays")),
     ), "Parts dialogs use the shared website overlay host");
-    assert.equal(await page.$eval('[role=dialog] button strong',el=>el.textContent),'Add / edit parts');
+    assert.deepEqual(await page.$$eval('[role=dialog] button strong',els=>els.map(el=>el.textContent)),
+      ['Add / edit parts','Rename list','Download','Manage access','Hide my list','Delete list']);
+    assert.deepEqual(await page.$$eval('[role=dialog] button strong',els=>{
+      const rows = new Map();
+      for (const el of els) {
+        const top = el.closest('button').offsetTop;
+        rows.set(top,(rows.get(top)||0)+1);
+      }
+      return [...rows.values()];
+    }),[3,3]);
     assert.ok(await page.$$eval('[role=dialog] button small',els=>els.every(el=>el.getBoundingClientRect().right<=el.closest('button').getBoundingClientRect().right)));
     await page.screenshot({ path: path.join(output, "manage-parts.png") });
     await page.setViewport({ width: 390, height: 844 });
@@ -1291,11 +1311,10 @@ const appCode =
     );
     await page.screenshot({ path: path.join(output, "manage-mobile.png") });
     await page.setViewport({ width: 1440, height: 1000 });
-    await page.$eval('[role=dialog]', dialog => {
-      [...dialog.querySelectorAll('button')].find(button => button.querySelector('strong')?.textContent === 'Share').click();
-    });
+    await page.keyboard.press('Escape');
+    await click('Share');
     await page.waitForFunction(() => document.querySelector('[role=dialog]')?.textContent.includes('Share link'));
-    assert.equal(await page.$$eval('[role=dialog]', dialogs => dialogs.length), 1, 'Manage Share opens the managed share modal');
+    assert.equal(await page.$$eval('[role=dialog]', dialogs => dialogs.length), 1, 'The list toolbar still opens Share');
     await page.$eval('[role=dialog] button[aria-label^="Close"]', button => button.click());
     await click('Manage');
     await page.$eval('[role=dialog] button[data-tone="green"]', button=>button.click());
@@ -1573,7 +1592,7 @@ const appCode =
     assert.equal(actions.filter(a=>a.action==='delete-share').at(-1).id,'share-1');
     viewerFixture=true;
     await page.goto('https://example.test/parts');await page.waitForSelector('article');
-    assert.ok(await page.evaluate(()=>![...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add parts list')));
+    assert.ok(await page.evaluate(()=>![...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add stocklist')));
     viewerFixture=false;
     emptyFixture = true;
     network.part_count = 0;

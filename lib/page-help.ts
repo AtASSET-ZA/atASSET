@@ -55,7 +55,7 @@ export const pageHelp = {
     purpose: "Help dealers and suppliers find parts across businesses and give slow-moving stock another route to a buyer.",
     actions: [
       "Search all your stocklists by list name, part number, description or brand.",
-      "Use Add parts list to make your own list if your account has access.",
+      "Select Add stocklist to create your own list if your account has access.",
       "Share a list you own, or accept an invitation to a list another business controls.",
     ],
     start: "Enter a part number with or without dots, spaces or hyphens. Open a result to see it in its stocklist.",

@@ -83,7 +83,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   const uploadedPhotos = useRef(new Map<string,string>());
   const [province, setProvince] = useState('');
   const [area, setArea] = useState('');
-  const hasEstimate = estimateMatchesAdvert(estimate, details);
+  const hasEstimate = estimateMatchesAdvert(estimate, details, advertSource === 'asset' ? sourceAssetId.current : '');
   const hasEnoughPhotos = photos.length >= (useCustomDesign && brand.customDesign ? customDesignPhotoCount(brand.customDesign) : (AD_TEMPLATE_OPTIONS.find(item => item.id === template)?.photoCount ?? 1));
   const content = useMemo<MarketplaceAdContent>(() => ({
     title: details.title, year: details.year,
@@ -239,7 +239,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
 
   useEffect(() => { photosRef.current = photos; }, [photos]);
   useEffect(() => () => photosRef.current.forEach(url => URL.revokeObjectURL(url)), []);
-  useEffect(() => { if (!hasEstimate) setShowRating(false); }, [hasEstimate]);
+
   useEffect(() => {
     if (step !== 3 || !canvasRef.current) return;
     let active = true;
@@ -259,7 +259,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   function update<K extends keyof AdvertDetails>(key: K, value: AdvertDetails[K]) {
     setDetails(current => ({ ...current, [key]: value }));
     setFieldErrors(current => ({ ...current, [key]: undefined, ...(key === 'usageUnit' ? {usage:undefined} : {}) })); setError(''); setStatus('');
-    if (['title', 'year', 'usage', 'usageUnit', 'condition'].includes(key)) { setEstimate(null); setShowRating(false); }
+
   }
   function chooseStyle(id: string) {
     const chosen = kits.find(kit => kit.id === id);
@@ -478,8 +478,9 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
         <label className={`${marketplaceStyles.marketplaceContactField} ${styles.usageField}`}><span>Usage</span><input aria-label={details.usageUnit === 'none' ? 'Usage not applicable' : `Usage (${details.usageUnit === 'percent' ? 'percentage' : details.usageUnit})`} inputMode="decimal" value={details.usageUnit === 'none' ? '' : details.usage} disabled={details.usageUnit === 'none'} placeholder={details.usageUnit === 'none' ? 'Not applicable' : 'Optional'} onChange={e => update('usage',e.target.value)} {...fieldA11y('usage')} />{details.usageUnit !== 'none' ? <em className={styles.usageUnitBadge} aria-hidden="true">{details.usageUnit === 'percent' ? '%' : details.usageUnit}</em> : null}{fieldError('usage')}</label>
 
         </div></section>
-<div className={styles.priceColumn}>            <section className={marketplaceStyles.marketplacePricePanel} tabIndex={-1} {...fieldA11y('askingPrice')}><MarketplacePriceInput compact cue={cue('askingPrice')} noVat={details.vatLabel === 'no-vat'} value={details.askingPrice} onChange={value => update('askingPrice', value)} vatIncluded={details.vatLabel === 'vat-included'} onVatIncludedChange={included => update('vatLabel', included ? 'vat-included' : 'plus-vat')} />{fieldError('askingPrice')}
-        <AssetModalSelect<AdvertDetails['vatLabel']> label="VAT label on advert" buttonLabel="VAT label on advert" className={styles.detailsSelect} menuClassName={styles.detailsMenu} usePortal={false} showDescriptions={false} value={details.vatLabel} onChange={value => update('vatLabel', value)} options={[{value:'plus-vat',label:'+ VAT'},{value:'vat-included',label:'VAT included'},{value:'no-vat',label:'No VAT'}]} />
+<div className={styles.priceColumn}>            <section className={marketplaceStyles.marketplacePricePanel} tabIndex={-1} {...fieldA11y('askingPrice')}><MarketplacePriceInput compact cue={cue('askingPrice')} noVat={details.vatLabel === 'no-vat'} value={details.askingPrice} onChange={value => update('askingPrice', value)} vatIncluded={details.vatLabel === 'vat-included'} showVatToggle={false} />{fieldError('askingPrice')}
+        <AssetModalSelect<AdvertDetails['vatLabel']> label="VAT on asking price" buttonLabel="VAT on asking price" className={styles.detailsSelect} menuClassName={styles.detailsMenu} usePortal={false} showDescriptions={false} value={details.vatLabel} onChange={value => update('vatLabel', value)} options={[{value:'plus-vat',label:'Excluding VAT (+ VAT)'},{value:'vat-included',label:'Including VAT'},{value:'no-vat',label:'No VAT'}]} />
+        {estimate && !hasEstimate && <p className={styles.help} role="status">Value rating hidden because the details differ from the estimate. Restore the original details to use it again.</p>}
         {hasEstimate && estimate && (
           <div className={styles.ratingPanel}>
             <label className={styles.toggle}>
@@ -499,7 +500,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
       <h2 className={studioStyles.srOnly} ref={headingRef} tabIndex={-1}>Photos &amp; contact</h2>
       <form noValidate className={marketplaceStyles.marketplaceForm} onSubmit={event => { event.preventDefault(); goTo(3); }}>
         <div className={marketplaceStyles.marketplaceBodyGrid}><div className={styles.photoColumn}>
-            <div tabIndex={-1} data-cue={uploading ? undefined : cue('photos')} {...fieldA11y('photos')}><MarketplacePhotoEditor compact strip photos={photos} onChange={changePhotos} busy={uploading} onBusyChange={setUploading} uploadPhotos={uploadPhotos} maxPhotos={4} hint="Add up to four photos. The main photo appears first on your advert." />{fieldError('photos')}
+            <div tabIndex={-1} data-cue={uploading ? undefined : cue('photos')} {...fieldA11y('photos')}><MarketplacePhotoEditor compact strip photos={photos} onChange={changePhotos} busy={uploading} onBusyChange={setUploading} uploadPhotos={uploadPhotos} maxPhotos={4} hint={requiredPhotos > 1 ? `This layout needs ${requiredPhotos} photos. You can add up to 4.` : 'Add 1 to 4 photos. Your main photo appears first.'} />{fieldError('photos')}
               {requiredPhotos > photos.length && requiredPhotos > 1 && <button type="button" className={styles.secondary} onClick={() => {setUseCustomDesign(false); setFieldErrors(current => ({...current,photos:undefined}));}}>Use standard layout</button>}</div>
             <label className={marketplaceStyles.marketplaceNotesField}><span>Listing notes</span><textarea value={details.description} maxLength={2000} placeholder="Add important buyer notes, extras, service history or known issues." onChange={e => update('description', e.target.value)} /></label>
           </div>
@@ -511,8 +512,9 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
                 setFieldErrors(current => ({photos:current.photos}));
               }}><option disabled value="">Choose salesperson</option>{sellers.map((seller,index) =>
                 <option key={index} value={index}>{seller.contactName} · {seller.phone}</option>)}</select>}</div>
+            <p className={styles.requiredNote}>Fields marked * are required. All others are optional.</p>
             <div className={marketplaceStyles.marketplaceSellerGrid}>
-              {([['businessName','Business name','text',true], ['contactName','Contact name','text',false], ['phone','Phone','tel',false], ['email','Business email','email',true]] as const).map(([key,label,type,wide]) => <label key={key} className={`${marketplaceStyles.marketplaceContactField} ${wide ? marketplaceStyles.marketplaceWideField : ''}`}><span>{label}</span><input aria-label={label} data-cue={cue(key)} {...fieldA11y(key)} type={type} value={details[key]} required={key === 'contactName' || key === 'phone'} maxLength={160} onChange={e => update(key,e.target.value)} />{fieldError(key)}</label>)}
+              {([['businessName','Business name','text',true], ['contactName','Contact name','text',false], ['phone','Phone','tel',false], ['email','Business email','email',true]] as const).map(([key,label,type,wide]) => <label key={key} className={`${marketplaceStyles.marketplaceContactField} ${wide ? marketplaceStyles.marketplaceWideField : ''}`}><span>{label}{(key === 'contactName' || key === 'phone') && ' *'}</span><input aria-label={label} data-cue={cue(key)} {...fieldA11y(key)} type={type} value={details[key]} required={key === 'contactName' || key === 'phone'} maxLength={160} onChange={e => update(key,e.target.value)} />{fieldError(key)}</label>)}
               <label className={marketplaceStyles.marketplaceContactField}><span>Province</span><input aria-label="Province" value={province} maxLength={80} onChange={e => setProvince(e.target.value)} /></label>
               <label className={marketplaceStyles.marketplaceContactField}><span>Area</span><input aria-label="Area" value={area} maxLength={80} onChange={e => setArea(e.target.value)} /></label>
             </div>
@@ -541,7 +543,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
           {photos.length < 4 && <button type="button" className={styles.secondary} disabled={publishing} onClick={() => goTo(2)}><StudioIcon name="image" />Add photos</button>}
         </details> : null}
         <p className={styles.layoutHelp}>{useCustomDesign ? 'Your saved design, filled with this asset’s photos and details.' : AD_TEMPLATE_OPTIONS.find(item => item.id === template)?.description}</p>
-      </div><div className={styles.previewPanel}><div className={styles.previewToolbar}><h3>Advert preview</h3><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={rendering || previewReady !== content} onClick={openPreview}><StudioIcon name="preview" />Enlarge</button></div><button className={styles.canvasButton} disabled={rendering || previewReady !== content} onClick={openPreview} aria-label="Open advert preview"><canvas ref={canvasRef} className={styles.canvas} width={1600} height={900} aria-label="Your advert preview" /></button>
+      </div><div className={styles.previewPanel}><div className={styles.previewToolbar}><h3>Advert preview <span className={styles.layoutName}>{useCustomDesign && brand.customDesign ? 'Custom design' : currentLayout?.name}</span></h3><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={rendering || previewReady !== content} onClick={openPreview}><StudioIcon name="preview" />Enlarge</button></div><button className={styles.canvasButton} disabled={rendering || previewReady !== content} onClick={openPreview} aria-label="Open advert preview"><canvas ref={canvasRef} className={styles.canvas} width={1600} height={900} aria-label="Your advert preview" /></button>
         {rendering ? <p className={styles.previewStatus} role="status">Updating preview…</p> : null}
       </div></div>
       {!hasEnoughPhotos && <p role="alert">Add more photos or select a different layout.</p>}
@@ -552,7 +554,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
           <button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={busy || rendering || publishing || previewReady !== content || !hasEnoughPhotos} onClick={() => setShareOpen(true)}><StudioIcon name="share" />Share advert</button>
           <button type="button" className={`${styles.primary} ${marketplaceStyles.primaryButton}`} data-cue={!publishing && !busy && !rendering && hasEnoughPhotos && previewReady === content && !published ? 'green' : undefined} disabled={publishing || rendering || uploading || busy || previewReady !== content || !hasEnoughPhotos} onClick={() => void publishAdvert()}><StudioIcon name="check" />{publishing ? (published ? 'Updating…' : 'Publishing…') : published ? 'Update advert' : 'Publish advert'}</button>
         </div>
-        <p className={styles.publishHint}>{includeShowroom ? 'Publishes to Marketplace and your showroom.' : 'Publishes to Marketplace.'}</p>
+        <p className={styles.publishHint}>{published ? 'Updates' : 'Publishes to'} <strong>{includeShowroom ? 'Marketplace and My Showroom' : 'Marketplace'}</strong></p>
       </div>
       {!published && finishedAdvert === content && recorded !== content && (
         <div className={styles.publishSuccess}>

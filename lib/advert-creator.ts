@@ -10,9 +10,29 @@ export type AdvertEstimate = {
   condition: string; valueExVat: number; createdAt: string;
   realisticSellingPriceExVat?: number; sellingPriceNeedsReview?: boolean;
 };
-export function estimateMatchesAdvert(estimate: AdvertEstimate | null, details: AdvertDetails): boolean {
+// Only tolerate spelling corrections on a known register asset. Keep model codes exact.
+function minorTitleCorrection(original: string, edited: string): boolean {
+  const words = (title: string) => title.trim().toLowerCase().split(/\s+/);
+  const before = words(original);
+  const after = words(edited);
+  if (before.length !== after.length || !edited.trim()) return false;
+  const changes = before.flatMap((word, i) => word === after[i] ? [] : [i]);
+  if (!changes.length) return true;
+  if (changes.length > 1) return false;
+  const index = changes[0];
+  const a = before[index], b = after[index];
+  if (/\d/.test(a + b) || Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.slice(i + Number(a.length > b.length)) === b.slice(i + Number(b.length > a.length));
+  return a.slice(i + 1) === b.slice(i + 1)
+    || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
+
+export function estimateMatchesAdvert(estimate: AdvertEstimate | null, details: AdvertDetails, sourceId = ''): boolean {
   return Boolean(estimate && Number.isFinite(estimate.valueExVat) && estimate.valueExVat > 0
-    && estimate.title === details.title && estimate.year === details.year
+    && (estimate.title === details.title || (sourceId && estimate.id === `asset:${sourceId}` && minorTitleCorrection(estimate.title, details.title)))
+    && estimate.year === details.year
     && estimate.usage === details.usage && estimate.usageUnit === details.usageUnit
     && estimate.condition === details.condition);
 }

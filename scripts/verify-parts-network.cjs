@@ -1142,6 +1142,10 @@ const appCode =
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'001 x 020');
     await page.click('[aria-label="Actions for row 1"]'); await click('Edit part');
     await click('Next');
+    const draftNumber = 'dialog[aria-label="Edit part"] [aria-label="Part number"]';
+    assert.ok(await page.$eval(draftNumber, input=>input.validity.valueMissing), 'A blank draft stays on the required part number');
+    await page.type(draftNumber, 'TEST-001');
+    await click('Next');
     assert.equal(await page.$eval('dialog[aria-label="Edit part"] [aria-label="Dimensions"]',e=>e.value),'001 x 020');
     await click('Back'); await click('Back'); await click('Cancel');
     // Clear the temporary value so existing blank-row validation stays unchanged.

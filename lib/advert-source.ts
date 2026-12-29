@@ -14,8 +14,10 @@ export type AdvertSourceAsset = {
 /** Explicit allowlist: never send asset documents, costs or finance data to the creator. */
 export function assetToAdvertSource(asset: AssetRegisterItem): AdvertSourceAsset {
   const usage = resolveAssetUsage(asset);
+  const name = asset.title || [asset.brandName, asset.modelName].filter(Boolean).join(' ');
+  const title = asset.yearModel && name && !name.includes(String(asset.yearModel)) ? `${asset.yearModel} ${name}` : name;
   const identity = {
-    title: asset.marketplaceTitle || asset.title || [asset.brandName, asset.modelName].filter(Boolean).join(' '),
+    title: (asset.marketplaceTitle || title).slice(0,160),
     year: asset.yearModel == null ? '' : String(asset.yearModel),
     usage: usage.value == null ? '' : String(usage.value),
     usageUnit: usage.metric === 'percentage' ? 'percent' as const : usage.metric === 'not_applicable' ? 'none' as const : usage.metric,

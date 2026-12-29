@@ -61,6 +61,8 @@ test('asset imports preserve usage and listing price without exposing private fi
   specsJson:{usageMode:'percent'},lifeWorkedPercent:35,marketplacePriceExVat:250000,aim4priceValueExVat:null,value:400000,
   documents:['private'],financeBalance:123,updatedAtIso:'2026-10-29',marketplaceSellerName:'Seller'};
  const before=JSON.stringify(asset), result=assetToAdvertSource(asset);
+ assert.equal(result.details.title,'2020 Loader');
+ assert.equal(assetToAdvertSource({...asset,marketplaceTitle:'Custom title'}).details.title,'Custom title');
  assert.equal(result.details.usageUnit,'percent'); assert.equal(result.details.usage,'35');
  assert.equal(result.details.askingPrice,'250000'); assert.equal(result.estimate,null);
  assert.equal(result.photos.length,4); assert.equal(result.details.contactName,'Seller');
@@ -119,4 +121,17 @@ test('asset import requires studio and inventory access and reads only the signe
  assert.deepEqual((await read('scope=client&registerId=farm&assetId='+assetId)).body.asset,{id:assetId});
  middleman=true;
  assert.equal((await read('scope=registers')).status,403);
+});
+
+test('guidance follows required fields, signposts submit errors and never pulses optional inputs', async () => {
+ const {advertGuidance} = await load('lib/advert-creator.ts');
+ const missing = {title:'title', askingPrice:'price'};
+ assert.deepEqual(advertGuidance(missing,{}),{field:'title',colour:'orange',ready:false});
+ assert.equal(advertGuidance(missing,missing).colour,'red');
+ assert.equal(advertGuidance({askingPrice:'price'},missing).field,'askingPrice');
+ assert.equal(advertGuidance({year:'year'},{year:'year'}).field,undefined);
+ assert.equal(advertGuidance({email:'email'},{}).ready,false);
+ assert.equal(advertGuidance({photos:'photos',phone:'phone'},{}).field,'photos');
+ assert.equal(advertGuidance({phone:'phone'},{}).field,'phone');
+ assert.equal(advertGuidance({},missing).ready,true);
 });

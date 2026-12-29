@@ -597,6 +597,11 @@ test('recent adverts resolve Basic snapshots and live fallbacks with public-safe
     await assert.rejects(record({...external,id:'00000000-0000-4000-8000-000000000011',sourceAssetId:register.id}));
     await db.exec("update asset_register_items set lifecycle_state='active'");
     await record({...external,id:'00000000-0000-4000-8000-000000000011',sourceAssetId:register.id});
+    const studioListing = {...external,historyOnly:false,id:'00000000-0000-4000-8000-000000000021',sourceAssetId:register.id};
+    await record(studioListing);
+    await record(studioListing);
+    await assert.rejects(record({...studioListing,id:'00000000-0000-4000-8000-000000000022'}),/ADVERT_ALREADY_LIVE/);
+    await db.query('delete from marketplace_listings where id=$1',[studioListing.id]);
     assert.equal((await browse()).summary.allCount,2);
     await db.exec("delete from asset_register_items");
     assert.equal((await browse()).summary.allCount,1);

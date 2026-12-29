@@ -46,7 +46,7 @@ export async function GET() {
       return {
         realisticSellingPriceExVat: matches ? assessment?.priceExVat : undefined,
         sellingPriceNeedsReview: !!assessment && (!matches || assessment.needsReview),
-        id: String(row.id), title: [row.brand_name, row.model_name].filter(Boolean).join(' '),
+        id: String(row.id), title: [row.year_model, row.brand_name, row.model_name].filter(Boolean).join(' ').slice(0,160),
         year: row.year_model == null ? '' : String(row.year_model),
         usage: usage == null ? '' : String(usage), usageUnit,
         condition: String(row.condition || 'good'), valueExVat: Number(row.aim4price_value_ex_vat),

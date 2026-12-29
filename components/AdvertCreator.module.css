@@ -335,3 +335,78 @@
 .sourceCard .optionIcon { background: var(--source-fill); }
 .sourceCard:hover:not(:disabled) { background: var(--source-fill); }
 :global(html[data-app-theme='dark']) .sourceCard .optionIcon { color: var(--app-text); }
+
+/* Three equal steps, including within the fixed-width website canvas. */
+.creator nav.studioStepper {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  padding:1rem;
+  gap:0;
+}
+.creator .studioStepper button {
+  flex-direction:row;
+  min-height:4rem;
+  gap:.65rem;
+}
+.creator .studioStepper button:not([aria-current]) {
+  border-color:var(--app-line,#d9e5df);
+  background:var(--app-surface,#fff);
+}
+.creator .studioStepper button strong { font-size:1rem; }
+.creator .studioStepper button > span:first-child { width:2.2rem; height:2.2rem; }
+.creator > .card:has(form), .creator > .card:has(.preview) { padding:1.1rem 1.5rem; }
+.creator > .card form { display:grid; gap:1rem; }
+.creator .titleSummary > label { border:0; background:none; padding:0; box-shadow:none; gap:.45rem; }
+.creator .titleSummary > label > span { font-size:1rem; color:var(--app-text,#153c31); font-weight:750; }
+.creator .optionsGrid { align-items:stretch; }
+.creator .priceColumn { align-content:start; }
+.creator .priceColumn > section, .creator .sellerPanel, .creator .photoColumn {
+  display:grid; gap:1rem; align-content:start; padding:1.2rem;
+  border:1px solid var(--app-line,#d3e0db); border-radius:1.3rem;
+}
+.creator .priceColumn > section { background:var(--app-surface-soft,#f0f8f4); }
+.creator .sellerPanel h4, .creator .optionHeading h4, .creator .photoColumn strong {
+  display:flex; align-items:center; gap:.6rem; font-size:1.2rem; margin:0;
+}
+.sellerPanel h4 svg, .successBody svg { width:1.6rem; height:1.6rem; color:var(--app-accent,#165f49); }
+.creator .sellerPanel > div { gap:.85rem !important; margin:0; }
+.salesperson { max-width:100%; font:inherit; font-size:.9rem; color:inherit; padding:.5rem; border-radius:.6rem; background:var(--app-surface,#fff); border:1px solid var(--app-line,#d3e0db); }
+.creator .photoColumn > label { border:0; background:none; padding:0; box-shadow:none; }
+.creator .photoColumn textarea { min-height:5.5rem; height:6rem; }
+.creator .formFooter { margin:0; padding-top:1rem; }
+.creator .previewFooter { margin-top:1rem; }
+.layoutHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.7rem; }
+.layoutHeader .layoutHeading { margin:0; font-size:1.25rem; }
+.layoutHeader .brandingPanel { margin:0; gap:.5rem; max-width:100%; }
+.layoutHeader .brandingPanel button { min-height:2.6rem; padding:.5rem .8rem; }
+.creator .layoutGrid .layoutChoice > span:first-child { aspect-ratio:2.25; width:100%; height:auto; }
+.creator .layoutChoice:enabled small, .creator .layoutHelp { display:none; }
+.creator .previewPanel { min-width:0; }
+.creator .preview .canvas { max-height:none; height:auto; }
+.creator .moreLayouts { margin-top:.7rem; padding:0; border:0; }
+.successBody { padding:0 1.5rem 1.5rem; }
+.successBody .sourceCard { min-height:9rem; }
+.successBody .sourceCard strong { font-size:1rem; }
+.creator [data-cue] {
+  --cue:#ea730c;
+  scroll-margin-block:7rem;
+  outline:2px solid var(--cue) !important;
+  outline-offset:2px;
+}
+.creator [data-cue=red] { --cue:#dc2626; }
+.creator [data-cue=green] { --cue:#159454; }
+.creator div[data-cue] { border-radius:1rem; }
+@media (prefers-reduced-motion:no-preference) {
+  .creator [data-cue] { animation:advertCue 1.45s ease-in-out infinite; }
+  .creator [data-cue=red] { animation-duration:1.15s; }
+}
+@keyframes advertCue {
+  0%,100% { outline-offset:0; }
+  50% { outline-offset:4px; box-shadow:0 0 0 7px color-mix(in srgb,var(--cue) 20%,transparent); }
+}
+@media (max-width:680px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .creator .studioStepper button { flex-direction:column; }
+  :global(:where(html:not(:has([data-website-canvas])))) .creator .studioStepper button strong { font-size:.78rem; }
+}
+.dialog.successDialog { height:auto; width:min(920px,calc(100% - 32px)); padding:1.65rem; }
+.successDialog .successBody { padding:0; }
+.successDialog .successBody p { margin:0; }

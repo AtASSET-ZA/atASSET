@@ -1005,7 +1005,19 @@ export async function publishStudioAdvert(userId: string, input: ReturnType<type
     conditionLabel: d.condition, marketplaceAdBrand: input.brand, showDealRating: false,
   };
   const {saveBusinessResult} = await import('./business-credits');
-  const result = await saveBusinessResult(userId,input.historyOnly ? 'Recorded an external advert' : 'Published an advert',db=>db.query(`
+  const result = await saveBusinessResult(userId,input.historyOnly ? 'Recorded an external advert' : 'Published an advert',async db=>{
+    if (input.sourceAssetId && !input.historyOnly) {
+      // Serialize separate drafts for this asset, including submissions from different tabs.
+      const source = await db.query('select marketplace_status from asset_register_items where id=$1::uuid and user_id=$2 for update',[input.sourceAssetId,userId]);
+      if (source.rows[0]?.marketplace_status === 'live') throw new Error('ADVERT_ALREADY_LIVE');
+      const duplicate = await db.query(`
+        select 1 from marketplace_listings
+        where user_id=$1 and status='live' and id<>$2::uuid
+          and (asset_register_item_id=$3::uuid or specs_json->>'studioSourceAsset'=$3::uuid::text)
+        limit 1`,[userId,input.id,input.sourceAssetId]);
+      if (duplicate.rows.length) throw new Error('ADVERT_ALREADY_LIVE');
+    }
+    return db.query(`
     insert into marketplace_listings (
       id,user_id,status,title,description,asking_price_ex_vat,province,area,
       seller_name,seller_company,seller_phone,seller_email,primary_image_url,image_urls,
@@ -1033,7 +1045,8 @@ export async function publishStudioAdvert(userId: string, input: ReturnType<type
     returning *, (xmax=0) as newly_published
   `, [input.id,userId,d.title,d.description,Number(d.askingPrice),input.province,input.area,
     d.contactName,d.businessName,d.phone,d.email,input.photos[0],JSON.stringify(input.photos),JSON.stringify(specs),
-    input.historyOnly ? 'withdrawn' : 'live', input.sourceAssetId || null]), saved => saved.rows[0]?.newly_published ? 'advert:'+input.id : null);
+    input.historyOnly ? 'withdrawn' : 'live', input.sourceAssetId || null]);
+  }, saved => saved.rows[0]?.newly_published ? 'advert:'+input.id : null, {transactional:true});
   if (!result.rows[0]) throw new Error('This advert can no longer be updated from this draft.');
   return buildMarketplaceListing(result.rows[0], {viewerUserId:userId,exposeContact:true,listingSnapshot:true});
 }

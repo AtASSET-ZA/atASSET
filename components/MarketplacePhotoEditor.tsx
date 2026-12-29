@@ -2,10 +2,10 @@
 import { useRef, useState } from 'react';
 import styles from './MarketplacePhotoEditor.module.css';
 
-export default function MarketplacePhotoEditor({ photos, onChange, busy, onBusyChange, disabled = false, maxPhotos = 12, uploadPhotos, hint, compact = false }: {
+export default function MarketplacePhotoEditor({ photos, onChange, busy, onBusyChange, disabled = false, maxPhotos = 12, uploadPhotos, hint, strip = false, compact = false }: {
   photos: string[]; onChange: (photos: string[]) => void; busy: boolean;
   onBusyChange: (busy: boolean) => void; disabled?: boolean; maxPhotos?: number;
-  uploadPhotos?: (files: File[]) => Promise<string[]>; hint?: string; compact?: boolean;
+  uploadPhotos?: (files: File[]) => Promise<string[]>; hint?: string; strip?: boolean; compact?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const uploadLock = useRef(false);
@@ -42,6 +42,35 @@ export default function MarketplacePhotoEditor({ photos, onChange, busy, onBusyC
     setSelected(Math.max(0, Math.min(index, photos.length - 2)));
     setError('');
   }
+  const drag = useRef<number | null>(null);
+  function move(from: number, to: number) {
+    if (locked || from === to || to < 0 || to >= photos.length) return;
+    const next = [...photos];
+    next.splice(to,0,next.splice(from,1)[0]);
+    onChange(next);
+  }
+  if (strip) return <section className={styles.strip} aria-label="Listing photos">
+    <div className={styles.heading}><strong>Photos</strong><span aria-live="polite">{photos.length} of {maxPhotos}</span></div>
+    <div className={styles.slots}>
+      {photos.map((url,i) => <div key={url} draggable={!locked}
+        onDragStart={() => {drag.current = i;}} onDragEnd={() => {drag.current = null;}}
+        onDragOver={event => event.preventDefault()}
+        onDrop={event => {event.preventDefault(); if (drag.current !== null) move(drag.current,i); drag.current = null;}}>
+        <img src={url} alt={`Advert photo ${i+1}`} draggable={false}/>
+        <button type="button" disabled={locked} aria-label={`Remove photo ${i+1}`} onClick={()=>{onChange(photos.filter((_,n)=>n!==i));setError('');}}>×</button>
+        {i === 0 ? <span>Main photo</span> : <button type="button" disabled={locked} aria-label={`Move photo ${i+1} left`} onClick={()=>move(i,i-1)}>← Move left</button>}
+      </div>)}
+      {photos.length < maxPhotos && <button type="button" disabled={locked} onClick={()=>inputRef.current?.click()}>
+        <span aria-hidden="true">+</span>{busy ? 'Adding…' : 'Add photos'}
+      </button>}
+    </div>
+    <input ref={inputRef} hidden type="file" aria-label="Add listing photos" accept="image/jpeg,image/png,image/webp" multiple disabled={locked || photos.length >= maxPhotos} onChange={event=>{
+      const files = Array.from(event.target.files ?? []);
+      event.target.value='';
+      void upload(files);
+    }}/>
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+  </section>;
   return <section className={`${styles.editor} ${compact ? styles.compact : ''}`} aria-label="Listing photos">
     <div className={styles.heading}><strong>Photos</strong><span aria-live="polite">{photos.length ? `${index + 1} of ${photos.length}` : 'No photos yet'}</span></div>
     <div className={`${styles.frame} ${!photos.length ? styles.emptyFrame : ''}`}>

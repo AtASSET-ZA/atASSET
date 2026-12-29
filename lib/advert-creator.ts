@@ -31,6 +31,7 @@ export function advertStepErrors(details: AdvertDetails, step: 1 | 2, photoCount
   if (step === 1) {
     if (!details.title.trim()) errors.title = 'Enter the listing title.';
     if (!Number.isFinite(Number(details.askingPrice)) || Number(details.askingPrice) <= 0) errors.askingPrice = 'Enter an asking price greater than zero.';
+    if (Number(details.askingPrice) > 999999999999) errors.askingPrice = 'The asking price is too large.';
     if (details.year && (!/^\d{4}$/.test(details.year) || Number(details.year) < 1900 || Number(details.year) > new Date().getFullYear() + 1)) errors.year = 'Enter a valid year, or leave it blank.';
     if (details.usageUnit !== 'none' && details.usage && (!Number.isFinite(Number(details.usage)) || Number(details.usage) < 0 || (details.usageUnit === 'percent' && Number(details.usage) > 100))) errors.usage = 'Enter valid usage for the selected unit.';
   } else {
@@ -40,4 +41,15 @@ export function advertStepErrors(details: AdvertDetails, step: 1 | 2, photoCount
     if (details.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim())) errors.email = 'Enter a valid email address, or leave it blank.';
   }
   return errors;
+}
+
+export function advertGuidance(errors: AdvertFieldErrors, submitted: AdvertFieldErrors) {
+  const required = (['title', 'askingPrice', 'photos', 'contactName', 'phone'] as const)
+    .filter(key => errors[key]);
+  const invalid = required.find(key => submitted[key]);
+  return {
+    field: invalid ?? required[0],
+    colour: invalid ? 'red' : 'orange',
+    ready: !Object.keys(errors).length,
+  };
 }

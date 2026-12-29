@@ -1,5 +1,6 @@
 'use client';
 
+import AtAssetSelect from '../AdminSelect';
 import { useId, useRef, useState, useEffect } from 'react';
 import { provinces, specificEntries, splitEntries, uniqueEntries } from '../../lib/directory-options';
 import { partnerDirectoryCopy } from '../../lib/partner-directory-copy';
@@ -7,10 +8,10 @@ import type { Audience } from '../../lib/register-paperwork';
 import styles from './PartnerDirectory.module.css';
 
 export function ProvinceFilter({value, change}: {value: string; change: (area: string) => void}) {
-  return <select className={styles.province} aria-label="Province" value={value} onChange={event => change(event.target.value)}>
+  return <AtAssetSelect className={styles.province} aria-label="Province" value={value} onChange={event => change(event.target.value)}>
     <option value="">All areas</option>
     {provinces.map(name => <option key={name}>{name}</option>)}
-  </select>;
+  </AtAssetSelect>;
 }
 
 type Listing = {
@@ -65,7 +66,7 @@ export function DirectoryBusiness({partner: p, selected, choose, action = 'Selec
       <button type="button" aria-pressed={selected} onClick={choose}>{label}</button>
     </div>
     {open && <dialog onClose={() => setOpen(false)} role="dialog" aria-modal="true" ref={dialog} className={styles.profile} aria-labelledby={title} onKeyDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-      <header><h3 id={title}>Business profile</h3><button type="button" aria-label="Close business profile" onClick={() => dialog.current?.close()}>×</button></header>
+      <header><h3 id={title}>Business profile</h3><button type="button" data-modal-close="true" aria-label="Close business profile" onClick={() => dialog.current?.close()}>×</button></header>
       <section>
         {identity}
         {p.description && <p>{p.description}</p>}

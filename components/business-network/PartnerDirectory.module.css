@@ -94,12 +94,13 @@
  :global(body:not(:has([data-website-canvas]))) .details dl { grid-template-columns:1fr; }
 }
 
-.province,.back,.reset,.profile button {
+.back,.reset,.profile button {
   min-height:3rem; padding:.65rem 1rem; border:1px solid var(--app-line,#cbded5);
   background:var(--app-surface-soft,#edf5f1); border-radius:.85rem; color:inherit;
   font:inherit; font-size:.95rem; font-weight:700; cursor:pointer; white-space:nowrap;
 }
-.province { min-width:0; flex:0 1 15rem; }
+.filters .province { min-width:0; flex:0 1 15rem; }
+.filters .province button { width:100%; background:var(--app-surface-soft,#edf5f1); }
 .row .identity img,.row .initial { width:4rem; height:4rem; }
 .row .identity strong { font-size:1.1rem; font-weight:800; }
 .row .description > span { display:flex; align-items:center; gap:.45rem; font-weight:750; color:var(--app-text,#14392f); }
@@ -132,6 +133,6 @@
 @media(max-width:700px) {
   .profile dl div { grid-template-columns:minmax(0,1fr); gap:.1rem; }
   .profile header,.profile section,.profile footer { padding:1rem; }
-  .province { flex:1; }
+  .filters .province { flex:1; }
   .navigation .footer { flex-wrap:wrap; }
 }

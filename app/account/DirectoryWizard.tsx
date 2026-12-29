@@ -82,6 +82,7 @@ export default function DirectoryWizard({
   const [beforeEdit, setBeforeEdit] = useState(d);
   const logo = useRef<HTMLInputElement>(null);
 
+  const list = useRef<HTMLDivElement>(null);
   const manual = useRef<HTMLInputElement>(null);
   const index = flow.indexOf(step);
   const area = d.partnerServiceArea || "";
@@ -183,6 +184,9 @@ export default function DirectoryWizard({
     setQuery("");
     setError("");
     manual.current?.focus();
+    requestAnimationFrame(() => {
+      if (list.current) list.current.scrollTop = list.current.scrollHeight;
+    });
   }
   function pick(kind: "areas" | "specific") {
     setChoices(kind === "areas" ? selectedProvinces(area) : specificEntries(d.partnerBrandFocus, copy.all));
@@ -227,7 +231,7 @@ export default function DirectoryWizard({
     : step === 8 ? shared ? "Submit for review" : listed ? "Save changes" : "Publish listing"
     : editing ? "Return to preview" : "Next";
   return <>
-    <div className={styles.accountWizardBody} key={step + (panel || "")}>
+    <div className={panel === "specific" ? styles.accountWizardBody + " " + ui.specificBody : styles.accountWizardBody} key={step + (panel || "")}>
       <div className={styles.modalHeader + " " + styles.progressHeader}>
         <h2 id="partner-directory-modal-title">{title}</h2>
         {hint && <p>{hint}</p>}
@@ -258,15 +262,16 @@ export default function DirectoryWizard({
             </div>
             {choices.length > 0 && <div className={ui.entries}>
               <strong>{copy.added}</strong>
-              {choices.map(value => <div key={value}><span>{value}</span>
-                <button type="button" className={ui.link} aria-label={"Remove " + value} onClick={() => {
-                  setChoices(choices.filter(item => item !== value));
-                  setError("");
-                }}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
-                  Remove
-                </button>
-              </div>)}
+              <div ref={list} className={ui.entryList} role="region" aria-label={copy.added} tabIndex={0}>
+                {choices.map(value => <div key={value}><span>{value}</span>
+                  <button type="button" className={ui.bin} title={"Remove " + value} aria-label={"Remove " + value} onClick={() => {
+                    setChoices(choices.filter(item => item !== value));
+                    setError("");
+                  }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>
+                  </button>
+                </div>)}
+              </div>
             </div>}
           </> : step === 1 ? <Choices items={[
             ["business", "Yes, show my business", "Let owners find and contact you.", () => advance()],

@@ -232,3 +232,24 @@ test('budget errors target the first invalid field only after an unsuccessful at
   assert.equal(field({ amount: '50 000', warningPercent: '80' }, '', false, '', 4), null);
   assert.equal(field(draft, '', true, 'Conflict', 3), null);
 });
+
+test('a missing selected asset blocks navigation and a stale review returns to the picker before any write', async () => {
+  const selection = client.slice(client.indexOf('  const availableBudgetIds ='), client.indexOf('  function confirmBudgetAssetPicker()'));
+  const validate = new Function('budgetAssets', 'budgetPickerAssetIds', 'requiresGroup', 'keepExistingScope',
+    'editingBudgetId', 'originalBudgetAssets', 'useMemo', selection + '\nreturn {validAssetSelection, missingBudgetIds, hasMoreBudgetAssets};');
+  const assets = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const evaluate = ids => validate(assets, ids, true, false, 'group', ['a','b','gone'], fn => fn());
+  assert.deepEqual(evaluate(['a','b','gone']), {validAssetSelection:false, missingBudgetIds:['gone'], hasMoreBudgetAssets:true});
+  assert.equal(evaluate(['a']).validAssetSelection, false);
+  assert.equal(evaluate(['a','b']).validAssetSelection, true);
+  const body = client.slice(client.indexOf('  async function saveCostBudget()'), client.indexOf('  function askToDeleteBudget('));
+  const code = ts.transpileModule(body, {compilerOptions:{target: ts.ScriptTarget.ES2022}}).outputText;
+  const state = {};
+  const vars = {
+    budgetWizardStep:5, budgetSaving:false, budgetSelectedAssetIds:['a','gone'], availableBudgetIds:new Set(['a']),
+    setBudgetPickerAssetIds: ids => state.ids = ids, setBudgetWizardStep: step => state.step = step,
+    setBudgetAssetSearch: query => state.query = query,
+  };
+  await new Function(...Object.keys(vars), code + ';return saveCostBudget()')(...Object.values(vars));
+  assert.deepEqual(state, {ids:['a','gone'], step:1, query:''});
+});

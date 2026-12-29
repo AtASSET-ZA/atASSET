@@ -3,6 +3,19 @@ import type { CostBudgetProgress } from './cost-budgets';
 export type TrackedBudget = Pick<CostBudgetProgress, 'closedPeriod' | 'groupAssetIds' | 'members' | 'id' | 'assetId' | 'assetTitle' | 'period' | 'periodLabel' | 'periodKey' | 'revision' | 'periodEnd' | 'amount' | 'spent' | 'remaining' | 'overBy' | 'percentUsed' | 'warningPercent' | 'includeVat' | 'includeFuelSlipCosts' | 'status' | 'categories' | 'registerId' | 'expected' | 'includeRecurringCosts' | 'recurringCosts'>;
 export type BudgetFilters = { year?: string; month?: string; asset: string; period: string; status: string };
 export const EMPTY_BUDGET_FILTERS: BudgetFilters = { asset: 'all', period: 'all', status: 'all' };
+
+// Financial history can outlive the asset in the current register.
+export function budgetAssetUnavailable(budget: Pick<TrackedBudget, 'assetId'>, assets: readonly {id: string}[]) {
+  return !!budget.assetId && !assets.some(asset => asset.id === budget.assetId);
+}
+
+export function budgetAssetReference(asset: {identifiers?: string[]}) {
+  const values = asset.identifiers ?? [];
+  // Keep the full public code searchable but prefer short references on screen.
+  const readable = values.filter(value => !/^[a-f0-9]{32}$/i.test(value.trim()));
+  return (readable.length ? readable : values).join(' · ');
+}
+
 // A forecast changes what is safe to spend, never the recorded ledger total.
 export function budgetPosition(budget: TrackedBudget, included = budget.includeRecurringCosts !== false) {
   const reserved = included ? budget.expected ?? 0 : 0;

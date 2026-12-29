@@ -1,6 +1,8 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import SettingsDetailIcon, { type SettingsIconName } from "../../components/SettingsDetailIcon";
 import AssetFlowProgress from "../../components/asset-register/AssetFlowProgress";
+import type { partnerDirectoryCopy } from "../../lib/partner-directory-copy";
+import { entryKey, provinces, selectedProvinces, specificEntries, splitEntries, uniqueEntries } from "../../lib/directory-options";
 import type { ProfileDraft } from "./account-client";
 import styles from "./page.module.css";
 import ui from "./DirectoryWizard.module.css";
@@ -12,8 +14,7 @@ type Props = {
   draft: ProfileDraft;
   update: (patch: Partial<ProfileDraft>) => void;
   audience: string | null;
-  copy: { title: string; focus: string; focusExample: string };
-  dealer: boolean;
+  copy: ReturnType<typeof partnerDirectoryCopy>;
   listed: boolean;
   shared: boolean;
   busy: boolean;
@@ -31,9 +32,9 @@ const slides = {
   3: ["Business address", "Owners will see your town and province. Any street details you add will also be public."],
   4: ["Areas serviced", "Where do you offer your services?"],
   5: ["Services offered", "Select all the services your business offers."],
-  6: ["Brands supplied or serviced", "Which brands do you work with?"],
-  7: ["About your business", "Introduce your business to asset owners."],
-  8: ["Preview your listing", ""],
+  6: ["Specialisation", ""],
+  7: ["About your business", "Add a logo and a short description to your listing."],
+  8: ["Preview your listing", "Check your details before saving."],
 };
 const services: Record<string, string[]> = {
   Dealer: ["Trade-ins", "Valuations", "Parts", "Repairs", "Servicing", "Checkups", "New equipment", "Used equipment", "Equipment hire"],
@@ -42,10 +43,7 @@ const services: Record<string, string[]> = {
   Insurer: ["Cover reviews", "Policy updates", "Claims assistance", "Quotes", "Renewals", "Risk assessments"],
   "Licence renewal partner": ["Licence renewals", "Registrations", "Ownership transfers", "Deregistration", "Roadworthy tests", "Permit applications"],
 };
-const provinces = ["Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "Northern Cape", "North West", "Western Cape"];
-const brands = ["AGCO", "Bell", "BMW", "Case IH", "Caterpillar", "CLAAS", "Deutz-Fahr", "FAW", "Fendt", "Ford", "Hino", "Hyundai", "Isuzu", "JCB", "John Deere", "Komatsu", "Kubota", "Landini", "MAN", "Massey Ferguson", "Mercedes-Benz", "New Holland", "Nissan", "Scania", "Toyota", "Valtra", "Volkswagen", "Volvo"];
-const split = (value = "") => value.split(",").map(item => item.trim()).filter(Boolean);
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const flow: PartnerDirectoryStep[] = [1,2,3,4,5,6,7,8];
 
 function Choices({ items }: { items: [SettingsIconName, string, string, () => void][] }) {
   return <div className={ui.choices}>
@@ -62,10 +60,10 @@ function Selection({ options, selected, change }: {
 }) {
   return <div className={ui.options}>
     {options.map(item => {
-      const checked = selected.some(value => same(value, item));
+      const checked = selected.includes(item);
       return <label key={item}>
         <input type="checkbox" checked={checked} onChange={() => change(checked
-          ? selected.filter(value => !same(value, item)) : [...selected, item])} />
+          ? selected.filter(value => value !== item) : [...selected, item])} />
         <span>{item}</span>
       </label>;
     })}
@@ -73,9 +71,9 @@ function Selection({ options, selected, change }: {
 }
 
 export default function DirectoryWizard({
-  step, go, draft: d, update, audience, copy, dealer, listed, shared, busy, blocked, notice, close, closeButton, save, upload,
+  step, go, draft: d, update, audience, copy, listed, shared, busy, blocked, notice, close, closeButton, save, upload,
 }: Props) {
-  const [panel, setPanel] = useState<"edit" | "hide" | "areas" | "brands" | "custom" | null>(null);
+  const [panel, setPanel] = useState<"hide" | "areas" | "specific" | "custom" | null>(null);
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -83,18 +81,25 @@ export default function DirectoryWizard({
   const [original] = useState(d);
   const [beforeEdit, setBeforeEdit] = useState(d);
   const logo = useRef<HTMLInputElement>(null);
-  const flow: PartnerDirectoryStep[] = dealer ? [2,3,4,5,6,7,8] : [2,3,4,5,7,8];
-  const index = flow.indexOf(step);
-  const picking = panel === "areas" || panel === "brands";
-  const area = d.partnerServiceArea || "";
-  const selected = split(d.partnerServices);
-  const suggested = services[audience === "Dealer" && !dealer ? "" : audience || ""] || ["Consulting", "Sales", "Support"];
-  const options = [...suggested, ...selected.filter(item => !suggested.some(name => same(name, item)))];
-  const title = panel === "edit" ? "Edit listing" : panel === "hide" ? "Hide your listing?"
-    : panel === "areas" ? "Select areas" : panel === "brands" ? "Select brands" : slides[step][0];
-  const hint = panel === "edit" ? "Choose a section to change." : panel === "hide" ? "Your details will stay saved and owners won’t see your listing."
-    : panel === "areas" ? "Choose provinces or add towns." : panel === "brands" ? "Select all the brands you work with." : slides[step][1];
 
+  const manual = useRef<HTMLInputElement>(null);
+  const index = flow.indexOf(step);
+  const area = d.partnerServiceArea || "";
+  const suggested = services[audience || ""] || ["Consulting", "Sales", "Support"];
+  const selected = uniqueEntries(splitEntries(d.partnerServices), suggested);
+  const options = [...suggested, ...selected.filter(item => !suggested.includes(item))];
+  const label = (id: PartnerDirectoryStep) => id === 1 ? "Visibility" : id === 6 ? copy.focus : slides[id][0];
+  const title = panel === "hide" ? "Hide your listing?" : panel === "areas" ? "Select provinces"
+    : panel === "specific" ? copy.specific : step === 6 ? copy.heading : slides[step][0];
+  const hint = panel === "hide" ? "Your details will stay saved and owners won’t see your listing."
+    : panel === "areas" ? "Select the provinces you serve." : panel === "specific" ? copy.instruction
+    : step === 6 ? copy.hint : slides[step][1];
+
+  function edit(target: PartnerDirectoryStep) {
+    setBeforeEdit(d);
+    setEditing(true);
+    move(target);
+  }
   function move(target: PartnerDirectoryStep) {
     setPanel(null);
     setQuery("");
@@ -127,30 +132,28 @@ export default function DirectoryWizard({
     if (target === 4 && !area.trim()) return "Choose where you offer your services.";
     if (target === 5 && !selected.length) return "Select or add at least one service.";
     if (target === 5 && shared && selected.length > 30) return "Choose up to 30 services.";
-    if (target === 6 && !d.partnerBrandFocus.trim()) return "Choose the brands you work with.";
+    if (target === 6 && !d.partnerBrandFocus.trim()) return copy.hint;
     return "";
   }
   function submit() {
     if (busy || blocked) return;
-    if (panel === "hide") { void save(false); return; }
-    if (panel === "edit" || step === 1) return;
-    if (picking) {
-      const values = [...choices];
-      if (query.trim()) return setError("Select a match or add the name before continuing.");
-      const value = values.join(", ");
-      if (!value) return setError("Select at least one option.");
-      if (value.length > (step === 4 ? 300 : 200)) return setError("Your selection is too long. Remove an item to continue.");
-      advance(step === 4 ? { partnerServiceArea: value } : { partnerBrandFocus: value });
-      return;
+    if (panel === "hide") { if (listed) void save(false); else close(); return; }
+    if (step === 1) return;
+    if (panel === "areas") {
+      if (!choices.length) return setError("Select at least one province.");
+      return advance({ partnerServiceArea: choices.join(", ") });
+    }
+    if (panel === "specific") {
+      if (query.trim()) return setError("Click Add or press Enter before continuing.");
+      if (!choices.length) return setError(copy.instruction);
+      return advance({ partnerBrandFocus: choices.join(", ") });
     }
     if (panel === "custom") { addService(); return; }
     if (step === 8) {
       for (const target of flow) {
         const message = validate(target);
         if (message) {
-          setBeforeEdit(d);
-          setEditing(true);
-          move(target);
+          edit(target);
           setError(message);
           return;
         }
@@ -160,21 +163,33 @@ export default function DirectoryWizard({
     }
     const message = validate(step);
     if (message) return setError(message);
-    advance();
+    advance(step === 5 ? { partnerServices: selected.join(", ") } : {});
   }
   function addService() {
     const value = query.trim();
     if (!value || value.includes(",")) return setError("Enter one service at a time.");
-    if (!selected.some(item => same(value, item))) update({ partnerServices: [...selected, value].join(", ") });
+    const values = uniqueEntries([...selected, ...splitEntries(value)], suggested);
+    if (values.length === selected.length) return setError("This service is already selected.");
+    update({ partnerServices: values.join(", ") });
     move(5);
   }
-  function pick(kind: "areas" | "brands") {
-    const value = kind === "areas" ? area : d.partnerBrandFocus;
-    setChoices(["Nationwide", "All brands"].includes(value) ? [] : split(value));
+  function addEntry() {
+    const value = query.trim().replace(/\s+/g, " ");
+    if (!entryKey(value) || value.includes(",") || !specificEntries(value, copy.all).length) return setError(copy.instruction);
+    const values = uniqueEntries([...choices, value]);
+    if (values.length === choices.length) return setError("This entry has already been added.");
+    if (shared && values.join(", ").length > 200) return setError("The combined list can contain up to 200 characters.");
+    setChoices(values);
+    setQuery("");
+    setError("");
+    manual.current?.focus();
+  }
+  function pick(kind: "areas" | "specific") {
+    setChoices(kind === "areas" ? selectedProvinces(area) : specificEntries(d.partnerBrandFocus, copy.all));
     setPanel(kind);
     setError("");
   }
-  function field(key: keyof Pick<ProfileDraft, "displayName" | "businessName" | "marketplaceEmail" | "phone" | "websiteUrl" | "province" | "townCity" | "addressLine1" | "addressLine2" | "partnerBrandFocus">,
+  function field(key: keyof Pick<ProfileDraft, "displayName" | "businessName" | "marketplaceEmail" | "phone" | "websiteUrl" | "province" | "townCity" | "addressLine1" | "addressLine2">,
     label: string, icon: SettingsIconName, placeholder = label, wide = false) {
     return <label className={styles.field + (wide ? " " + styles.fullWidth : "")}>
       <span>{label}</span><span className={styles.settingsInput}><SettingsDetailIcon name={icon} />
@@ -189,17 +204,24 @@ export default function DirectoryWizard({
   const identity = <div className={ui.identity}>
     <div>{d.logoUrl ? <img src={d.logoUrl} alt="Business logo" /> : <SettingsDetailIcon name="business" />}</div>
     <div><strong>{d.businessName}</strong><span>{copy.title}</span></div>
-    {step === 7 && <input ref={logo} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} />}
-    <button type="button" className={ui.link} onClick={() => step === 7 ? logo.current?.click() : setPanel("edit")}>
-      <SettingsDetailIcon name="edit" />{step === 8 ? "Edit listing" : d.logoUrl ? "Change logo" : "Upload logo"}
-    </button>
+    <details className={ui.jump}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+      onKeyDown={event => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}>
+      <summary><SettingsDetailIcon name="listings" />Jump to section</summary>
+      <div>{flow.slice(0, -1).map(id =>
+        <button key={id} type="button" onClick={() => edit(id)}>{label(id)}</button>)}</div>
+    </details>
   </div>;
   const details = [
     ["Address", [d.addressLine1, d.addressLine2, d.townCity, d.province].filter(Boolean).join(", ")],
-    ["Areas serviced", area], ["Services", d.partnerServices], [dealer ? "Brands" : copy.focus, d.partnerBrandFocus],
+    ["Areas serviced", area], ["Services", selected.join(", ")], [copy.focus, d.partnerBrandFocus],
   ];
-  const catalog = panel === "areas" ? provinces : brands;
-  const matches = catalog.filter(item => item.toLowerCase().includes(query.trim().toLowerCase()));
   const automatic = !panel && (step === 1 || step === 4 || step === 6);
   const action = panel === "hide" ? "Hide listing" : panel === "custom" ? "Add service"
     : step === 8 ? shared ? "Submit for review" : listed ? "Save changes" : "Publish listing"
@@ -210,35 +232,45 @@ export default function DirectoryWizard({
         <h2 id="partner-directory-modal-title">{title}</h2>
         {hint && <p>{hint}</p>}
         {closeButton}
-        {step > 1 && step < 8 && !editing && <AssetFlowProgress label="Partner directory progress"
-          steps={flow.map(id => ({ id:String(id), label:slides[id][0] }))} current={index} reviewed={flow.slice(0,index).map(String)} />}
+        <AssetFlowProgress label="Partner directory progress"
+          steps={flow.map(id => ({ id:String(id), label:label(id) }))} current={index} reviewed={flow.slice(0,index).map(String)} />
       </div>
       {notice}
       {error && <p className={styles.modalInlineNoticeError} role="alert">{error}</p>}
       {!blocked && <form id="partner-directory-form" onSubmit={event => { event.preventDefault(); submit(); }}
         className={ui.content} onChange={() => setError("")}>
         <fieldset disabled={busy}>
-          {panel === "edit" ? <div className={ui.options}>
-            {flow.filter(id => id !== 8).map(id => <button key={id} type="button" onClick={() => {
-              setBeforeEdit(d); setEditing(true); move(id);
-            }}>{id === 6 ? "Brands" : slides[id][0]}</button>)}
-            {listed && <button type="button" onClick={() => setPanel("hide")}>Hide listing</button>}
-          </div> : panel === "hide" ? null : picking ? <>
-            <label className={styles.field}><span>{step === 4 ? "Town or province" : "Brand"}</span>
-              <span className={styles.settingsInput}><SettingsDetailIcon name="discovery" />
-                <input autoFocus value={query} maxLength={100} placeholder="Search or add a name" onChange={event => setQuery(event.target.value)} />
-              </span>
-            </label>
-            {query.trim() && ![...choices, ...matches].some(item => same(item,query.trim())) &&
-              <button className={ui.link} type="button" onClick={() => {
-                if (query.includes(",")) return setError("Add one name at a time.");
-                setChoices([...choices, query.trim()]); setQuery(""); setError("");
-              }}>+ Add {query.trim()}</button>}
-            <Selection selected={choices} options={[...choices,...matches.filter(item => !choices.some(value => same(value,item)))]}
-              change={values => { setChoices(values); setQuery(""); }} />
+          {panel === "hide" ? null : panel === "areas" ?
+            <Selection options={provinces} selected={choices} change={setChoices} />
+          : panel === "specific" ? <>
+            <div className={ui.entry}>
+              <label className={styles.field}><span>{copy.label}</span>
+                <input ref={manual} autoFocus value={query} maxLength={100} placeholder={copy.placeholder}
+                  onChange={event => setQuery(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      addEntry();
+                    }
+                  }} />
+              </label>
+              <button type="button" className={styles.primaryButton} onClick={addEntry}>+ Add</button>
+            </div>
+            {choices.length > 0 && <div className={ui.entries}>
+              <strong>{copy.added}</strong>
+              {choices.map(value => <div key={value}><span>{value}</span>
+                <button type="button" className={ui.link} aria-label={"Remove " + value} onClick={() => {
+                  setChoices(choices.filter(item => item !== value));
+                  setError("");
+                }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+                  Remove
+                </button>
+              </div>)}
+            </div>}
           </> : step === 1 ? <Choices items={[
-            ["business", "Yes, show my business", "Let owners find and contact you.", () => { setEditing(false); move(2); }],
-            ["lock", "No, keep it private", "Save my details without listing them.", () => listed ? setPanel("hide") : close()],
+            ["business", "Yes, show my business", "Let owners find and contact you.", () => advance()],
+            ["lock", "No, keep it private", "Save my details without listing them.", () => listed || editing ? setPanel("hide") : close()],
           ]} /> : step === 2 ? <div className={styles.wizardFieldGrid}>
             {field("displayName", "Full name", "person")}
             {field("businessName", "Business name", "business")}
@@ -255,7 +287,7 @@ export default function DirectoryWizard({
             <small>Changes will also update your business address.</small>
           </> : step === 4 ? <Choices items={[
             ["location", d.townCity.length > 18 ? "Local only" : d.townCity + " only", "Serve your town or city.", () => advance({ partnerServiceArea:d.townCity.trim() })],
-            ["discovery", "Selected areas", "Choose towns or provinces.", () => pick("areas")],
+            ["discovery", "Selected provinces", "Choose one or more.", () => pick("areas")],
             ["globe", "Nationwide", "Serve all of South Africa.", () => advance({ partnerServiceArea:"Nationwide" })],
           ]} /> : step === 5 ? <>
             <Selection selected={selected} options={options} change={values => update({partnerServices:values.join(", ")})} />
@@ -264,17 +296,25 @@ export default function DirectoryWizard({
                 <input autoFocus maxLength={100} value={query} onChange={event => setQuery(event.target.value)} />
               </span></label> :
               <button type="button" className={ui.link} onClick={() => setPanel("custom")}>+ Add another service</button>}
-            {!dealer && field("partnerBrandFocus", copy.focus + " (optional)", "business", copy.focusExample)}
           </> : step === 6 ? <Choices items={[
-            ["listings", "All brands", "We work with all brands.", () => advance({partnerBrandFocus:"All brands"})],
-            ["discovery", "Specific brands", "Choose the brands you work with.", () => pick("brands")],
+            [copy.icon, copy.all, copy.allHint, () => advance({partnerBrandFocus:copy.all})],
+            ["discovery", copy.specific, copy.specificHint, () => pick("specific")],
           ]} /> : step === 7 ? <>
-            {identity}
-            <label className={styles.field}><span className={ui.counter}>Business description (optional)
-              <span>{d.partnerDescription.length} / 500</span></span>
-              <textarea maxLength={500} value={d.partnerDescription} onChange={event => update({partnerDescription:event.target.value})}
-                placeholder="Tell owners what you do and what makes your business different." />
-            </label>
+            <div className={ui.about}>
+              <div className={ui.logo}>
+                <strong>Business logo</strong>
+                <div>{d.logoUrl ? <img src={d.logoUrl} alt="Business logo" /> : <SettingsDetailIcon name="business" />}</div>
+                <input ref={logo} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} />
+                <button type="button" className={styles.secondaryButton} onClick={() => logo.current?.click()}>
+                  <SettingsDetailIcon name="edit" />{d.logoUrl ? "Change logo" : "Upload logo"}
+                </button>
+              </div>
+              <label className={styles.field}><span className={ui.counter}>Business description (optional)
+                <span>{d.partnerDescription.length} / 500</span></span>
+                <textarea maxLength={500} value={d.partnerDescription} onChange={event => update({partnerDescription:event.target.value})}
+                  placeholder="What does your business do?" />
+              </label>
+            </div>
           </> : <section className={ui.preview} aria-label="Directory listing preview">
             {identity}
             {d.partnerDescription && <p>{d.partnerDescription}</p>}
@@ -294,7 +334,7 @@ export default function DirectoryWizard({
         partnerDescription:(editing ? beforeEdit : original).partnerDescription, logoUrl:(editing ? beforeEdit : original).logoUrl,
       })}>Skip</button>}
       <button className={styles.secondaryButton} type="button" disabled={busy} onClick={back}>Back</button>
-      {!automatic && panel !== "edit" && <button type="submit" form="partner-directory-form" className={styles.primaryButton}
+      {!automatic && <button type="submit" form="partner-directory-form" className={styles.primaryButton}
         disabled={busy}>{busy ? "Saving..." : action}</button>}
     </div>}
   </>;

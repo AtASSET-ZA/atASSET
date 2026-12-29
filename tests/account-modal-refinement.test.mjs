@@ -57,17 +57,17 @@ test("business details keeps contact, address and logo compact and reviews accou
   assert.match(source, /Your business details are saved\s+together on the final step/);
 });
 
-test("partner directory uses account progress between visibility and the editable preview", async () => {
+test("partner directory uses account progress from visibility through the editable preview", async () => {
   const source = await read("app/account/DirectoryWizard.tsx");
-  assert.match(source, /dealer \? \[2,3,4,5,6,7,8\] : \[2,3,4,5,7,8\]/);
+  assert.match(source, /flow: PartnerDirectoryStep\[\] = \[1,2,3,4,5,6,7,8\]/);
   assert.match(source, /<AssetFlowProgress label="Partner directory progress"/);
-  assert.match(source, /step > 1 && step < 8/);
+  assert.match(source, /current=\{index\}/);
   assert.doesNotMatch(source, /loadLeaflet|navigator\.geolocation|Set your public map pin/);
-  for (const label of ["Hide listing", "Edit listing", "Submit for review", "Publish listing", "Save changes"]) {
+  for (const label of ["Hide listing", "Jump to section", "Submit for review", "Publish listing", "Save changes"]) {
     assert.ok(source.includes(label));
   }
   const account = await read("app/account/account-client.tsx");
-  assert.match(account, /if \(listed\) setPartnerDirectoryStep\(8\)/);
+  assert.doesNotMatch(account, /if \(listed\) setPartnerDirectoryStep\(8\)/);
 });
 
 test("modal CSS defines focused widths, spacing and sticky actions", async () => {

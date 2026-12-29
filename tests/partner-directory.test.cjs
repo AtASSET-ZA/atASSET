@@ -119,16 +119,37 @@ test('directory editor and owner preview describe each registered work type', ()
   const {accountAudience} = load('lib/register-paperwork.ts');
   const {partnerDirectoryCopy} = load('lib/partner-directory-copy.ts');
   for (const [type,subtype,title,focus] of [
-    ['business','finance-services','Finance','Finance focus'],
-    ['finance','accountant','Accounting','Client focus'],
-    ['business','accounting-services','Accounting','Client focus'],
-    ['dealer','machinery-dealer','Dealer or Supplier','Brands supplied or serviced'],
-    ['business','insurance-services','Insurance','Cover specialities'],
+    ['business','finance-services','Finance','Finance providers'],
+    ['finance','accountant','Accounting','Accounting systems'],
+    ['business','accounting-services','Accounting','Accounting systems'],
+    ['dealer','machinery-dealer','Dealer or Supplier','Brands'],
+    ['business','insurance-services','Insurance','Insurers'],
     ['business','licensing-services','Licensing','Vehicle types'],
     ['business','contributor','Business services','Specialities'],
   ]) {
     const copy=partnerDirectoryCopy(accountAudience(type,subtype),subtype);
     assert.deepEqual([copy.title,copy.focus],[title,focus]);
-    assert.ok(copy.servicesExample && copy.focusExample);
+    assert.equal(copy.specific,'Specific '+focus.toLowerCase());
+    assert.equal(copy.all,'All '+focus.toLowerCase());
+    assert.ok(copy.placeholder && copy.icon && copy.added.startsWith(focus));
   }
+});
+
+test('province selector only restores recognised provinces in a fixed order', () => {
+  const { provinces, selectedProvinces } = require('./helpers/load-ts.cjs')('lib/directory-options.ts');
+  assert.equal(new Set(provinces).size,9);
+  assert.deepEqual(selectedProvinces('George, Western Cape, Gauteng, western cape'),['Gauteng','Western Cape']);
+  assert.deepEqual(selectedProvinces('Nationwide'),[]);
+  assert.deepEqual(selectedProvinces('George'),[]);
+  assert.deepEqual(selectedProvinces(provinces.join(', ')),provinces);
+});
+
+test('normalise services without stemming business names or adding suggestions', () => {
+  const { uniqueEntries, specificEntries, splitEntries } = require('./helpers/load-ts.cjs')('lib/directory-options.ts');
+  const saved = splitEntries('Trade-In, Trade-ins, trade IN, TRADEIN, Valuation, Parts, Part, Oil Change, Oil Changes');
+  assert.deepEqual(uniqueEntries(saved,['Trade-ins','Valuations','Parts']),['Trade-ins','Valuations','Parts','Oil Change']);
+  assert.deepEqual(specificEntries('Any Machinery brand, John Deere, john-deere, JohnDeere','All brands'),['John Deere']);
+  assert.deepEqual(specificEntries('All accounting systems','All accounting systems'),[]);
+  assert.deepEqual(specificEntries('Any Machinery brand, Sage','All accounting systems'),['Sage']);
+  assert.deepEqual(specificEntries('A&B, A+B, A&B','All insurers'),['A&B','A+B']);
 });

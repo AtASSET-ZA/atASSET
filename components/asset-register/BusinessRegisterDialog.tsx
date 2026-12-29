@@ -23,15 +23,44 @@ function Choice({kind, adding, choose}: {
   </button>;
 }
 
+export function ManageRegisterDialog({counts, onChoose, onClose, onRetry}: {
+  counts?: Record<RegisterKind, number>;
+  onChoose: (kind: RegisterKind) => void;
+  onClose: () => void;
+  onRetry?: () => void;
+}) {
+  return <LeadActionDialog title="Manage asset registers" assetTitle="Whose registers would you like to manage?"
+    className={styles.dialog} onClose={onClose} closeLabel="Close"
+    footer={<div className={styles.actions}><button type="button" onClick={onClose}>Cancel</button></div>}>
+    {onRetry ? <p role="alert">Could not load registers. <button type="button" className={styles.secondary} onClick={onRetry}>Try again</button></p> :
+      <div className={styles.choices}>
+        {(['business','client'] as const).map(kind => {
+          const own = kind === 'business';
+          const count = counts?.[kind];
+          return <button key={kind} type="button" className={styles.choice} data-manage-kind={kind}
+            disabled={!counts} onClick={() => onChoose(kind)}>
+            <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+              {own ? <path d="M2 21V8h5m10 0h5v13H2m5 0V3h10v18M10 7h.2M14 7h.2M10 11h.2M14 11h.2M10 21v-5h4v5"/> :
+                <><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2H2M16 5a3.5 3.5 0 0 1 0 7m3 3q3 1 3 5h-3"/></>}
+            </svg></span>
+            <strong>{own ? 'My Business' : 'Clients'}</strong>
+            {own ? 'Registers belonging to my business.' : 'Registers I manage for clients.'}
+            <strong className={styles.count}>{count === undefined ? 'Loading…' : count + (count === 1 ? ' register' : ' registers')}</strong>
+          </button>;
+        })}
+      </div>}
+  </LeadActionDialog>;
+}
+
 export function BusinessDisposedTab() {
   return <BusinessRegisterDialog businessTab onClose={()=>window.location.replace('/asset-registers')} />;
 }
 
-export default function BusinessRegisterDialog({onClose,onAdd,businessTab=false}: {
-  businessTab?:boolean;
+export default function BusinessRegisterDialog({onClose,onAdd,businessTab=false,initialKind}: {
+  businessTab?:boolean; initialKind?:RegisterKind;
   onClose:()=>void; onAdd?:(kind:RegisterKind)=>void;
 }) {
-  const [kind,setKind] = useState<RegisterKind | undefined>(businessTab ? 'business' : undefined);
+  const [kind,setKind] = useState<RegisterKind | undefined>(businessTab ? 'business' : initialKind);
   const [options,setOptions] = useState<Option[]>();
   const [failed,setFailed] = useState(false);
   const [attempt,retry] = useState(0);
@@ -73,7 +102,7 @@ export default function BusinessRegisterDialog({onClose,onAdd,businessTab=false}
   const subtitle = kind ? 'Disposed assets' : adding ? 'Who is this register for?' : 'Whose disposed assets would you like to view?';
   return <LeadActionDialog key={kind || 'type'} title={title} assetTitle={subtitle} className={styles.dialog}
     onClose={onClose} closeLabel="Close" footer={<div className={styles.actions}>
-      {kind && !businessTab && <button type="button" onClick={()=>{setSearch('');setKind(undefined);}}>Back</button>}
+      {kind && !businessTab && !initialKind && <button type="button" onClick={()=>{setSearch('');setKind(undefined);}}>Back</button>}
       <button type="button" onClick={onClose}>Cancel</button>
     </div>}>
     {!kind ? <div className={styles.choices}>

@@ -2,7 +2,7 @@ import { isMiddlemanAccountSubtype } from '../../lib/middleman-account';
 import { getAccountProfile } from '../../lib/account-profile';
 import { redirect } from "next/navigation";
 import { requireActivePageAccess } from "../../lib/account-access";
-import { countDisposedRegisterEntries } from "../../lib/disposed-register";
+import { countDisposedRegisterEntries, disposedRegisterOptions } from "../../lib/disposed-register";
 import AssetRegistersClient from "./asset-registers-client";
 
 export const runtime = "nodejs";
@@ -16,17 +16,25 @@ export default async function AssetRegistersPage() {
     redirect("/leads");
   }
 
-  const disposedAssetCount = await countDisposedRegisterEntries(session.user.id).catch((error) => {
+  const businessRegisters = profile.accountType === "dealer" && !isMiddlemanAccountSubtype(profile.accountSubtype);
+  const counts = await (businessRegisters
+    ? disposedRegisterOptions(session.user.id).then(rows => {
+        const totals = {business: 0, client: 0};
+        for (const row of rows) totals[row.kind] += row.count;
+        return {disposedByKind: totals};
+      })
+    : countDisposedRegisterEntries(session.user.id).then(disposedAssetCount => ({disposedAssetCount}))
+  ).catch((error) => {
     console.error("Failed to count disposed register entries", error);
-    return null;
+    return {disposedAssetCount: null};
   });
 
   return (
     <AssetRegistersClient
       canChoosePrimary={profile.accountType === "owner"}
-      businessRegisters={profile.accountType === "dealer" && !isMiddlemanAccountSubtype(profile.accountSubtype)}
+      businessRegisters={businessRegisters}
       showCombinedRegister={profile.accountType !== "dealer"}
-      disposedAssetCount={disposedAssetCount}
+      {...counts}
     />
   );
 }

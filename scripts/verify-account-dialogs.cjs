@@ -357,6 +357,22 @@ async function main(){
         });
         assert.ok(Math.abs(layout.left) <= 2 && layout.aligned <= 2, JSON.stringify(layout));
         assert.ok(Math.abs(layout.sellerLeft) <= 2 && Math.abs(layout.rightGap) <= 2 && layout.chatBesideName, JSON.stringify(layout));
+        // Simulate the extra canvas space available at reduced browser zoom.
+        const columnCounts = await page.$eval('[aria-label="Showroom listings"] article', card => {
+          const grid = card.parentElement;
+          const results = card.closest('section');
+          const before = results.style.cssText;
+          try {
+            results.style.boxSizing = 'content-box';
+            return [1579,1580,2089,2090].map(width => {
+              results.style.width = width + 'px';
+              return getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+            });
+          } finally {
+            results.style.cssText = before;
+          }
+        });
+        assert.deepEqual(columnCounts, [3,4,4,5]);
         assert.ok(layout.widths.length === 2 && layout.widths.every(w => w > 0 && w < .35), JSON.stringify(layout));
         assert.ok(await page.$eval('footer', footer => footer.textContent.includes('What’s your machinery worth?') && footer.scrollWidth <= footer.clientWidth + 2));
         assert.ok(await page.$eval('[aria-label="Showroom filters"]', el => !['auto','scroll'].includes(getComputedStyle(el).overflowY)));
@@ -396,6 +412,11 @@ async function main(){
       assert.deepEqual(await page.$$eval(toolbar+' button', buttons=>buttons.map(b=>b.textContent.trim())), ['+ Create advert','Manage showroom','Open showroom']);
       assert.equal(await page.$('[aria-label="Showroom summary"]'), null);
       await page.evaluate(()=>document.fonts.ready);
+      const ratingLabel = await page.$eval('[aria-label="Your live adverts"] article span[title]', label => ({
+        text: label.textContent, background: getComputedStyle(label).backgroundColor,
+      }));
+      assert.match(ratingLabel.text, /Good value/);
+      assert.equal(ratingLabel.background, 'rgba(0, 0, 0, 0)');
       await page.screenshot({path:path.join(output,'showroom-manager-'+width+'.png'),fullPage:true});
       await clickText('Open showroom');
       const introClose = '[aria-label="Close showroom introduction"]';

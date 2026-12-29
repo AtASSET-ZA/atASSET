@@ -96,7 +96,7 @@ test('dealer estimates use one owner-style register action and route through a d
   assert.match(valuationClient, /aria-describedby="dealer-client-register-picker-description"/);
   assert.match(valuationClient, /aria-describedby="final-save-description"/);
   assert.match(valuationClient, /styles\.dealerClientRegisterPickerAction/);
-  assert.match(valuationClient, /id="final-save-description" data-valuation-subheader>\{finalSaveDescription\}/);
+  assert.match(valuationClient, /id="final-save-description" data-valuation-subheader>\{stagedSave \? \[[\s\S]*?\]\[saveStage\] : finalSaveDescription\}/);
   assert.doesNotMatch(valuationClient, /Add to Business Asset Register|Add to Client Asset Register|Client destination|Final save step/);
   assert.doesNotMatch(valuationClient, /data-result-action="(?:dealer-register|client-register)"|styles\.resultClientRegisterActionButton/);
 

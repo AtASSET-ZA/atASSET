@@ -2070,3 +2070,13 @@
 }
 .groupPin span { font-size:12px; }
 :global(.aim4priceMapMarker--active) .groupPin { background:#07392e; box-shadow:0 0 0 4px #55b698; }
+
+/* Location, picker and report dialogs can be portalled outside the map.
+   Add Register puts the dialog role on the backdrop, so paint only its form. */
+html:not([data-app-theme='dark']):has(.page[data-map-dialog-open]) :is(
+  [role='dialog'][aria-modal='true']:not([data-website-overlay]),
+  [role='dialog'][data-website-overlay] > form,
+  [role='dialog'] > [data-access-footer]
+) {
+  background: #fff !important;
+}

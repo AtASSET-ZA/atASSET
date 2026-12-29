@@ -1023,6 +1023,11 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
                   : <p className={styles.publicTrustLine}>Browse our available machinery.</p>}
               </div>
             </div>
+            {showroom.phone ? (
+              <a className={styles.publicWhatsappContact} href={whatsappHref(showroom.phone)} target="_blank" rel="noreferrer" aria-label={`Chat with ${showroom.name} on WhatsApp`}>
+                <ShowroomDetailIcon name="whatsapp" />Chat on WhatsApp
+              </a>
+            ) : null}
           </div>
           {showroom.location || showroom.phone || showroom.email || showroom.websiteUrl ? (
             <div className={styles.publicBusinessDetails}>
@@ -1058,7 +1063,7 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
         </div>
       </section>
 
-      <section className={styles.marketplaceInventory} aria-labelledby="showroom-inventory-title">
+      <section className={styles.marketplaceInventory} aria-label="Showroom listings">
         <MarketplaceClient
           initialFilters={{ brand: '', model: '', drive: '', type: '' }}
           initialListings={listings}
@@ -1067,19 +1072,6 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
           embeddedMode
           showroomMode
           exposeSellerContact
-          showroomHeader={
-            <div className={styles.inventoryIntro}>
-              <div>
-                <h2 id="showroom-inventory-title">Available equipment</h2>
-                <p>Browse equipment listed by {showroom.name} and contact the seller directly.</p>
-              </div>
-              {showroom.phone ? (
-                <a className={styles.publicWhatsappContact} href={whatsappHref(showroom.phone)} target="_blank" rel="noreferrer" aria-label={`Chat with ${showroom.name} on WhatsApp`}>
-                  <ShowroomDetailIcon name="whatsapp" />Chat on WhatsApp
-                </a>
-              ) : null}
-            </div>
-          }
         />
       </section>
 

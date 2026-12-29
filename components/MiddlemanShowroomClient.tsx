@@ -1,4 +1,7 @@
 'use client';
+import ShareDisclosureDialog from './asset-register/ShareDisclosureDialog';
+import ShareLinkDelivery from './asset-register/ShareLinkDelivery';
+import deliveryStyles from './business-network/BusinessListingInvite.module.css';
 import PricingVatToggle from './PricingVatToggle';
 import { publicSiteUrl } from '../lib/public-site-url';
 import { marketplaceDealComparison } from '../lib/selling-price';
@@ -9,7 +12,7 @@ import { showroomListingTitle, showroomListingDetails } from '../lib/showroom-pr
 import { useDealerAppRoot } from '../lib/use-dealer-app-root';
 
 import Link from 'next/link';
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import MarketplaceClient, { getDealRatingToneClass, CreateAdvertChoices } from '../app/marketplace/marketplace-client';
 import marketplaceStyles from '../app/marketplace/page.module.css';
 import accountStyles from '../app/account/page.module.css';
@@ -1015,20 +1018,28 @@ function ShowroomShareDialog({ showroom, onClose }: {
   showroom: Pick<MiddlemanShowroom, 'slug' | 'name'>;
   onClose: () => void;
 }) {
-  const [feedback, setFeedback] = useState('');
+  const titleId = useId();
+  const descriptionId = useId();
   const url = publicSiteUrl(publicHref(showroom.slug));
   return (
-    <ShowroomDialog title="Share showroom" subtitle="One link to all live adverts." onClose={onClose}>
-      <div className={styles.dialogContent}>
-        <label className={styles.shareAddress}>Showroom link<input readOnly value={url} onFocus={event => event.currentTarget.select()} /></label>
-        <div className={styles.heroActions}>
-          <a className={styles.secondaryButton} href={`https://wa.me/?text=${encodeURIComponent(`${showroom.name}\n${url}`)}`} target="_blank" rel="noreferrer"><ShowroomDetailIcon name="whatsapp" />WhatsApp</a>
-          <a className={styles.secondaryButton} href={`mailto:?subject=${encodeURIComponent(showroom.name)}&body=${encodeURIComponent(url)}`}><ShowroomDetailIcon name="email" />Email</a>
-          <button type="button" className={styles.secondaryButton} onClick={async () => setFeedback(await copyShowroomAddress(url))}><ShowroomManageActionIcon name="link" />Copy link</button>
-        </div>
-        {feedback ? <p role="status">{feedback}</p> : null}
-      </div>
-    </ShowroomDialog>
+    <ShareDisclosureDialog
+      title="Share showroom"
+      titleId={titleId}
+      descriptionId={descriptionId}
+      shareLayout
+      className={deliveryStyles.deliveryDialog}
+      closeLabel="Close share showroom"
+      onClose={onClose}
+    >
+      <ShareLinkDelivery
+        showroom
+        link={url}
+        linkLabel="Showroom link"
+        descriptionId={descriptionId}
+        copy={{ subject: showroom.name, body: `${showroom.name}\n${url}` }}
+        copiedMessage="Showroom link copied."
+      />
+    </ShareDisclosureDialog>
   );
 }
 
@@ -1067,6 +1078,8 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
   listings: MarketplaceListing[];
 }) {
   const [sharing, setSharing] = useState(false);
+  const [zoomReady, setZoomReady] = useState(false);
+  useEffect(() => setZoomReady(true), []);
   const website = sellerWebsite(showroom.websiteUrl);
   const bio = showroom.bio.trim();
 
@@ -1083,6 +1096,7 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
               </div>
             </div>
             <div className={styles.publicContactActions}>
+              <div className={styles.showroomZoom} data-website-zoom-host={zoomReady ? 'showroom' : undefined} />
               <button type="button" className={styles.publicShare} onClick={() => setSharing(true)} aria-label="Share showroom" aria-haspopup="dialog">
                 <ShowroomManageActionIcon name="share" />Share
               </button>

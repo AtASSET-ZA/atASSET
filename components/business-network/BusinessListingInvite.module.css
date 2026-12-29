@@ -222,6 +222,17 @@ dialog.deliveryDialog {
 }
 .deliveryPermissions svg { width: 2rem; flex: none; }
 .deliveryPermissions p { margin: 0; }
+.deliveryPermissions .showroomAddress {
+  min-width: 0;
+  flex: 1;
+  padding: .35rem 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+}
+.showroomAddress:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .deliveryDialog .notice { margin-top: 1rem; font-weight: 700; }
 @container (max-width: 32rem) {
   .deliveryActions { gap: .5rem; }

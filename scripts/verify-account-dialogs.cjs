@@ -329,6 +329,27 @@ async function main(){
       assert.ok(await page.evaluate(()=>!document.body.textContent.includes('No matching records')));
       await capture(`tracker-history-empty-${width}`,'[aria-label="Close maintenance history"]');
       data.asset.loggedProblems=savedProblems;
+      const share = 'dialog[open]:has(input[aria-label="Showroom link"])';
+      async function verifyShowroomSharing(side) {
+        await page.waitForSelector(share);
+        const info = await page.$eval(share, dialog => {
+          const actions = [...dialog.querySelectorAll('strong')];
+          const address = dialog.querySelector('input');
+          return {
+            title:dialog.querySelector('h2').textContent,
+            actions:actions.map(node=>node.textContent),
+            hrefs:[...dialog.querySelectorAll('a')].map(a=>decodeURIComponent(a.href)),
+            url:address.value, readOnly:address.readOnly,
+            overflow:dialog.scrollWidth-dialog.clientWidth,
+          };
+        });
+        assert.equal(info.title,'Share showroom');
+        assert.deepEqual(info.actions,['WhatsApp','Email','Copy link']);
+        assert.ok(info.readOnly && info.url.endsWith('/showroom/example') && info.overflow<=2,JSON.stringify(info));
+        assert.ok(info.hrefs.length===2 && info.hrefs.every(href=>href.includes(info.url)));
+        assert.ok(info.hrefs[0].startsWith('https://wa.me/') && info.hrefs[1].startsWith('mailto:'));
+        await page.screenshot({path:path.join(output,'showroom-share-'+side+'-'+width+'.png')});
+      }
       await visit('public-showroom');
       await page.waitForSelector('[aria-label="Showroom listings"] article');
       assert.equal(await page.$('#showroom-inventory-title'), null);
@@ -339,6 +360,9 @@ async function main(){
       assert.ok(await page.$('footer a[href="/valuation"]'));
       assert.ok(await page.$('button[aria-label="Share showroom"]'));
       assert.equal(await page.$('[aria-controls="showroom-introduction"]'),null);
+      const controls = '[data-website-zoom-host="showroom"] [data-site-workspace-zoom-controls]';
+      await page.waitForSelector(controls);
+      assert.equal(await page.$$eval(controls+' button',buttons=>buttons.length),3);
       await page.screenshot({path:path.join(output,'showroom-public-'+width+'.png'),fullPage:true});
       if (width === 1440) {
         const layout = await page.evaluate(() => {
@@ -387,9 +411,7 @@ async function main(){
         await page.$$eval('[role="listbox"][aria-label="Filter by deal rating"] [role="option"]', options => options.find(item => item.textContent.trim()==='Good value').click());
         await page.waitForFunction(sel => document.querySelector(sel)?.textContent.includes('Good value'), {}, rating);
         await page.click('button[aria-label="Share showroom"]');
-        const share = 'dialog[open][aria-label="Share showroom"]';
-        await page.waitForSelector(share);
-        assert.ok(await page.$eval(share + ' input', input => input.value.endsWith('/showroom/example')));
+        await verifyShowroomSharing('public');
         await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
           writeText: async url => {window.copiedPublicAddress = url;}
         }}));
@@ -397,6 +419,16 @@ async function main(){
         await page.waitForFunction(()=>window.copiedPublicAddress?.endsWith('/showroom/example'));
         await page.keyboard.press('Escape');
         await page.waitForSelector(share,{hidden:true});
+        await page.$eval(controls, bar=>bar.querySelectorAll('button')[1].click());
+        const slider = 'dialog[open] #website-zoom-slider';
+        await page.waitForSelector(slider);
+        const scale = await page.$eval(slider, input=>input.valueAsNumber);
+        await page.click('dialog[open] [aria-label="Increase page size"]');
+        await page.waitForFunction((sel,n)=>document.querySelector(sel).valueAsNumber>n,{},slider,scale);
+        await clickText('Fit to screen');
+        await page.waitForFunction(sel=>document.querySelector(sel).dataset.zoomPreference==='auto',{},controls);
+        await page.click('dialog[open] [aria-label="Close page size"]');
+        await page.waitForSelector(slider,{hidden:true});
         await visit('public-showroom-long');
         const more = '[aria-controls="showroom-introduction"]';
         await page.waitForSelector(more);
@@ -451,11 +483,19 @@ async function main(){
       assert.ok(overview.count && overview.locked && overview.overflow <= 2, JSON.stringify(overview));
       assert.equal(overview.heights.length, 4);
       await clickText('Share showroom');
-      const shareModal = 'dialog[open][aria-label="Share showroom"]';
-      await page.waitForSelector(shareModal);
-      assert.ok(await page.$eval(shareModal+' input', input=>input.value.endsWith('/showroom/example')));
+      await verifyShowroomSharing('manager');
+      if(width===1440){
+        await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+          writeText:async()=>{throw new Error('Clipboard unavailable');}
+        }}));
+        await clickText('Copy link');
+        await page.waitForFunction(sel=>{
+          const input=document.querySelector(sel+' input');
+          return document.activeElement===input && input.selectionStart===0 && input.selectionEnd===input.value.length;
+        },{},share);
+      }
       await page.keyboard.press('Escape');
-      await page.waitForSelector(shareModal,{hidden:true});
+      await page.waitForSelector(share,{hidden:true});
       assert.ok(await page.$('dialog[open] [data-editor="overview"]'));
       assert.equal(await page.$('dialog[open] a[href*="ad-studio"]'), null);
       assert.ok(Math.max(...overview.heights) - Math.min(...overview.heights) <= 1);

@@ -8,6 +8,10 @@ import capture from '../../components/CaptureChoiceModal.module.css';
 import dialog from '../../components/MaintenanceDialog.module.css';
 import account from '../account/page.module.css';
 import ScopeChoice from '../../components/ScopeChoice';
+import { AudiencePicker } from '../../components/RegisterAudienceReport';
+import { audienceDisplayLabel } from '../../lib/asset-partner-labels';
+import type { Audience } from '../../lib/register-paperwork';
+import DateInput from '../../components/DateInput';
 import ExportFormatCards from '../../components/ExportFormatCards';
 import { assetFinanceStatus, financeLabels } from '../../lib/asset-finance-status';
 import { assetLicenceStatus, licenceLabels, licenceShowsRegistration } from '../../lib/licence-share-readiness';
@@ -46,7 +50,7 @@ import styles from "./page.module.css";
 type NoticeTone = "success" | "error";
 type ExportFormat = "pdf" | "xlsx";
 type ExportScope = "all" | "single" | "combined";
-type ExportFlowStep = "closed" | "choice" | "single-picker" | "combined-picker" | "format";
+type ExportFlowStep = "closed" | "audience" | "choice" | "single-picker" | "combined-picker" | "format";
 type QrLabelLayout = "full-labels-10-per-page" | "small-qr-25mm";
 
 const COMBINED_REGISTER_ID = "__combined_asset_registers__";
@@ -1182,6 +1186,10 @@ export default function AssetRegistersClient({
     null,
   );
   const [pdfIncludesVat, setPdfIncludesVat] = useState(true);
+  const [exportAudience, setExportAudience] = useState<Audience>("Owner");
+  const [exportDate, setExportDate] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [directExport, setDirectExport] = useState(false);
   const [exportStep, setExportStep] = useState<ExportFlowStep>("closed");
   const [exportScope, setExportScope] = useState<ExportScope>("all");
   const [exportEntityName, setExportEntityName] = useState("");
@@ -1356,9 +1364,9 @@ export default function AssetRegistersClient({
   const exportIntro = exportStep === "choice"
     ? "Which registers should the export include?"
     : exportStep === "single-picker"
-      ? "Choose one register to export. Values include VAT."
+      ? "Choose one register to export."
       : exportStep === "combined-picker"
-        ? "Choose two or more registers to combine. Values include VAT."
+        ? "Choose two or more registers to combine."
         : "Name the report and choose a format.";
   const deleteMoveTargets = useMemo(
     () =>
@@ -1692,20 +1700,27 @@ export default function AssetRegistersClient({
     setDeleteTargetRegisterId("");
   }
 
+  function startExport(direct: boolean) {
+    setDirectExport(direct);
+    setExportError("");
+    setExportStep("audience");
+  }
+
   function openExportChoiceModal() {
     setExportScope("all");
     setExportEntityName(buildDefaultEntityName("all", registers));
     setSelectedExportRegisterIds([]);
     setExportRegisterSearch("");
-    setExportStep("choice");
+    startExport(false);
   }
 
-  function openSpecificRegisterExportModal(register: AssetRegisterSummary) {
+  function openSpecificRegisterExportModal(register: AssetRegisterSummary, direct = false) {
     setExportScope("single");
     setSelectedExportRegisterIds([register.id]);
     setExportRegisterSearch("");
     setExportEntityName(buildDefaultEntityName("single", [register]));
-    setExportStep("format");
+    if (direct) startExport(true);
+    else setExportStep("format");
   }
 
   function resetExportFlowState() {
@@ -1771,8 +1786,9 @@ export default function AssetRegistersClient({
   function goBackInExportFlow() {
     if (isExporting) return;
 
-    if (managedRegister) {
-      resetExportFlowState();
+    setExportError("");
+    if (directExport || exportStep === "choice") {
+      setExportStep("audience");
       return;
     }
     if (exportStep === "format") {
@@ -1899,6 +1915,50 @@ export default function AssetRegistersClient({
     }
   }
 
+  async function downloadSpecialistReport(format: ExportFormat, targetRegisters: AssetRegisterSummary[], reportName: string) {
+    if (!exportDate) throw new Error("Choose a reporting date.");
+    const preview = format === "pdf" ? window.open("", "_blank") : null;
+    if (format === "pdf" && !preview) throw new Error("Allow pop-ups to open your PDF report.");
+    try {
+      if (preview) {
+        preview.opener = null;
+        preview.document.body.textContent = "Preparing your report…";
+      }
+      const requestReport = (options: Record<string, unknown>) => fetch("/api/asset-register/audience-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audience: exportAudience, date: exportDate, ...options }),
+      });
+      const bundles = await loadExportRegisterBundles(targetRegisters);
+      const ids = new Set(bundles.flatMap(({ items }) => items.map(asset => asset.id)));
+      if (exportAudience === "Accountant") {
+        const response = await requestReport({
+          ids: [], registerIds: targetRegisters.map(register => register.id), disposals: true,
+        });
+        if (!response.ok) throw new Error("Could not load disposals for this reporting date.");
+        const { assets } = await response.json() as { assets: { id: string }[] };
+        for (const asset of assets) ids.add(asset.id);
+      }
+      if (!ids.size) throw new Error("No assets match this selection.");
+      const response = await requestReport({ ids: [...ids], reportName, format });
+      if (!response.ok) throw new Error("Could not download this report. Please try again.");
+      const blob = await response.blob();
+      const type = format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      if (!blob.size || !blob.type.includes(type)) throw new Error("The report file could not be prepared.");
+      const name = slugFallback(reportName + "-" + audienceDisplayLabel(exportAudience)) + "." + format;
+      if (preview) {
+        const url = URL.createObjectURL(new File([blob], name, { type }));
+        preview.location.replace(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        downloadBlob(blob, name);
+      }
+    } catch (error) {
+      preview?.close();
+      throw error;
+    }
+  }
+
   async function handleExportDownload(exportFormat: ExportFormat) {
     if (isExporting) return;
 
@@ -1907,24 +1967,28 @@ export default function AssetRegistersClient({
     const entityName = exportEntityName.trim() || buildDefaultEntityName(exportScope, targetRegisters);
 
     if (exportScope === "single" && selectedIds.length !== 1) {
-      setNotice({ tone: "error", message: "Choose one asset register to download." });
+      setExportError("Choose one asset register to download.");
       return;
     }
 
     if (exportScope === "combined" && selectedIds.length < 2) {
-      setNotice({ tone: "error", message: "Select at least two asset registers to merge." });
+      setExportError("Select at least two asset registers to merge.");
       return;
     }
 
     if (!targetRegisters.length) {
-      setNotice({ tone: "error", message: "No asset registers were found to export." });
+      setExportError("No asset registers were found to export.");
       return;
     }
 
+    setExportError("");
     setIsExporting(true);
 
     try {
-      if (exportFormat === "pdf") {
+      if (exportAudience !== "Owner") {
+        await downloadSpecialistReport(exportFormat, targetRegisters, entityName);
+        setNotice({ tone: "success", message: exportFormat === "pdf" ? "Report PDF opened." : "Report XLSX downloaded." });
+      } else if (exportFormat === "pdf") {
         await handlePrintablePdfExport(entityName);
         setNotice({
           tone: "success",
@@ -1952,10 +2016,7 @@ export default function AssetRegistersClient({
 
       resetExportFlowState();
     } catch (error) {
-      setNotice({
-        tone: "error",
-        message: error instanceof Error ? error.message : "Failed to export asset registers.",
-      });
+      setExportError(error instanceof Error ? error.message : "Failed to export asset registers.");
     } finally {
       setIsExporting(false);
     }
@@ -1966,7 +2027,7 @@ export default function AssetRegistersClient({
     setSelectedExportRegisterIds([]);
     setExportRegisterSearch("");
     setExportEntityName("Combined Asset Registers");
-    setExportStep("format");
+    startExport(true);
   }
 
   async function openQrModal() {
@@ -2497,7 +2558,6 @@ export default function AssetRegistersClient({
             <div className={styles.panelHeader}>
               <div className={styles.pageTitleBlock}>
                 <PageHelpHeading inset topic="registers"><h1>MANAGE ASSET REGISTERS</h1></PageHelpHeading>
-                <p className={styles.vatNote}>Values include VAT.</p>
               </div>
 
               <div className={styles.toolbar}>
@@ -2801,7 +2861,13 @@ export default function AssetRegistersClient({
         </section>
       </main>
 
-      {isExportFlowOpen ? (
+      {exportStep === "audience" ? (
+        <AudiencePicker onClose={closeExportFlow} onSelect={audience => {
+          setExportAudience(audience);
+          setExportDate(new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Johannesburg" }));
+          setExportStep(directExport ? "format" : "choice");
+        }} />
+      ) : isExportFlowOpen ? (
         <div
           className={`${styles.modalOverlay} ${styles.exportFlowOverlay} ${downloadStyles.backdrop}`} data-website-overlay
           role="dialog"
@@ -2822,7 +2888,7 @@ export default function AssetRegistersClient({
             <div className={styles.modalHeader} data-download-header="true">
               <div>
                 <h2 id="export-registers-title">{exportTitle}</h2>
-                <p className={styles.modalIntro}>{exportIntro}</p>
+                <p className={styles.modalIntro}>{audienceDisplayLabel(exportAudience)} · {exportIntro}</p>
               </div>
               <button
                 type="button"
@@ -2870,6 +2936,9 @@ export default function AssetRegistersClient({
                 </div>
 
                 <div className={`${styles.modalFooter} ${styles.exportModalFooter}`} data-download-footer="true">
+                  <button data-export-back type="button" className={styles.secondaryButton} onClick={goBackInExportFlow}>
+                    Back
+                  </button>
                   <button
                     type="button"
                     className={styles.secondaryButton}
@@ -3015,11 +3084,20 @@ export default function AssetRegistersClient({
                     />
                   </label>
 
-                  <label className={styles.pdfVat}>
-                    <input type="checkbox" checked={pdfIncludesVat} disabled={isExporting}
-                      onChange={event => setPdfIncludesVat(event.target.checked)} />
-                    Include VAT in PDF values
-                  </label>
+                  {exportAudience === "Accountant" && (
+                    <label className={styles.field}>
+                      <span>Reporting date</span>
+                      <DateInput value={exportDate} onValueChange={setExportDate} disabled={isExporting} required />
+                    </label>
+                  )}
+                  {exportAudience === "Owner" && (
+                    <label className={styles.pdfVat}>
+                      <input type="checkbox" checked={pdfIncludesVat} disabled={isExporting}
+                        onChange={event => setPdfIncludesVat(event.target.checked)} />
+                      Include VAT in PDF values
+                    </label>
+                  )}
+                  {exportError && <p role="alert" className={styles.deleteWarning}>{exportError}</p>}
                   <ExportFormatCards disabled={isExporting} onChoose={format => void handleExportDownload(format)} />
                 </div>
 
@@ -3112,7 +3190,7 @@ export default function AssetRegistersClient({
                   </button>
                 )}
                 <button type="button" className={choice.maintenanceChoiceCard} data-tone="purple"
-                  onClick={() => isManagingCombined ? openCombinedDownload() : openSpecificRegisterExportModal(managedRegister)}>
+                  onClick={() => isManagingCombined ? openCombinedDownload() : openSpecificRegisterExportModal(managedRegister, true)}>
                   <span className={choice.maintenanceChoiceIcon}><DownloadIcon /></span>
                   <strong>Download</strong>
                   <small>{isManagingCombined ? "Download all registers together." : "Download a copy of this register."}</small>

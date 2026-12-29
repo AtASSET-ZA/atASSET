@@ -166,7 +166,7 @@ export const pageHelp = {
     actions: [
       "Use Add Register to create a separate asset book.",
       "Select Open to view assets or Manage to change register details and settings.",
-      "Use Summary or Download to review register totals and values.",
+      "Register and replacement values include VAT. Select Download to choose who the report is for.",
     ],
     start: "Open an existing register to work on its assets, or create one for a new business, farm or site.",
   },

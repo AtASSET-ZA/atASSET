@@ -1312,11 +1312,7 @@
 .detailPage .stockTable .partBrand { font-weight: 400; overflow-wrap: anywhere; }
 .detailPage .stockTable th + th,
 .detailPage .stockTable td + td { border-left: 1px solid var(--app-border, #e2eae5); }
-.detailPage .stockTableScroll { max-width: 100%; overflow-x: auto; scrollbar-width: auto; scrollbar-color: #7b9b8e var(--app-surface-soft, #edf3f0); }
-.stockTableScroll::-webkit-scrollbar { height: 14px; }
-.stockTableScroll::-webkit-scrollbar-track { background: var(--app-surface-soft, #edf3f0); }
-.stockTableScroll::-webkit-scrollbar-thumb { background: #7b9b8e; border: 3px solid var(--app-surface-soft, #edf3f0); border-radius: 8px; }
-.stockTableScroll::-webkit-scrollbar-thumb:hover { background: #527868; }
+.tableWrap.stockTableScroll { max-width:100%; overflow-x:auto; }
 .stockTableScroll:focus-visible { outline: 2px solid #6aa58d; outline-offset: -2px; }
 .partPrice { font-weight: 600; font-variant-numeric: tabular-nums; }
 .priceOnRequest { color: var(--app-text, #304d46); font-size: .95rem; font-weight: 600; }
@@ -1828,9 +1824,6 @@
   :global(:where(html:not(:has([data-website-canvas])))) .modal .partsChoiceOptions label { padding:12px 10px; }
   :global(:where(html:not(:has([data-website-canvas])))) .modal.partEditorModal { padding:20px; }
 }
-.sheetToolDialog .sheetToolBody::-webkit-scrollbar, .partEditorBody::-webkit-scrollbar { width:10px; height:10px; }
-.sheetToolDialog .sheetToolBody::-webkit-scrollbar-track, .partEditorBody::-webkit-scrollbar-track { background:var(--app-surface-soft, #edf5f1); border-radius:10px; margin-block:6px; }
-.sheetToolDialog .sheetToolBody::-webkit-scrollbar-thumb, .partEditorBody::-webkit-scrollbar-thumb { background:var(--app-accent, #648b7a); border:2px solid var(--app-surface-soft, #edf5f1); border-radius:10px; }
 
 /* Optional details belong with the actions, not below the core part fields. */
 .detailFooterAction { margin-right:auto; flex:0 0 auto; }
@@ -2040,11 +2033,6 @@
 .independentRows tbody tr:not([data-extra-details]) { scrollbar-width:none; }
 .independentRows tbody tr:not([data-extra-details])::-webkit-scrollbar { display:none; }
 .independentRows tbody tr:focus-visible { outline:2px solid var(--app-primary,#17654c); outline-offset:-2px; }
-.modal :is(.partPickerResults,.stageBody,.partEditorBody,.sheetToolBody,.independentRows tr) { scrollbar-width:thin; scrollbar-color:var(--app-accent,#648b7a) transparent; }
-.modal :is(.partPickerResults,.stageBody,.partEditorBody,.sheetToolBody,.independentRows tr)::-webkit-scrollbar { width:10px; height:9px; }
-.modal :is(.partPickerResults,.stageBody,.partEditorBody,.sheetToolBody,.independentRows tr)::-webkit-scrollbar-track { background:var(--app-surface-soft,#edf5f1); border-radius:12px; margin:8px; }
-.modal :is(.partPickerResults,.stageBody,.partEditorBody,.sheetToolBody,.independentRows tr)::-webkit-scrollbar-thumb { background:var(--app-accent,#648b7a); border:2px solid var(--app-surface-soft,#edf5f1); border-radius:12px; }
-.modal :is(.partPickerResults,.stageBody,.partEditorBody,.sheetToolBody,.independentRows tr)::-webkit-scrollbar-thumb:hover { background:var(--app-primary,#17654c); }
 .modal .sheetToolbar button, .modal .entryFooter button { border-radius:12px; transition:background .15s,border-color .15s,box-shadow .15s; }
 .modal .sheetToolbar button:not(:disabled):hover, .modal .entryFooter button:not(:disabled):hover { box-shadow:0 3px 10px #123c3012; }
 @media(max-width:600px) { :global(:where(html:not(:has([data-website-canvas])))) .entryModal .partPickerResults > button { padding:14px; gap:12px; } :global(:where(html:not(:has([data-website-canvas])))) .entryModal .partPickerResults .partPickerEdit { padding:8px; font-size:.8rem; } }
@@ -2155,37 +2143,47 @@
 .entryModal .stockSheet .independentRows td { background:var(--app-surface-soft,#edf5f1); }
 .entryModal .stockSheet .independentRows td input:not([type="checkbox"]) { --typing-input-fill: transparent; display:block; margin:0; min-height:48px; background:transparent; }
 .entryModal .stockSheet .independentRows td:has(.cellError) { background:var(--app-danger-soft,#fff6f6); }
-.entryModal .stockSheet .stageBody { padding-right:20px; scrollbar-color:var(--app-border-strong,#91ada1) transparent; }
-.entryModal .stockSheet .independentRows tr[data-extra-details] { scrollbar-color:var(--app-border-strong,#91ada1) var(--app-surface-soft,#edf5f1); }
-/* Chromium uses the shaped thumb; Firefox retains its slim native scrollbar. */
-@supports selector(::-webkit-scrollbar) {
-  .entryModal .stockSheet .stageBody,
-  .entryModal .stockSheet .independentRows tr[data-extra-details] { scrollbar-width:auto; scrollbar-color:auto; }
-}
-.entryModal .stockSheet .stageBody::-webkit-scrollbar { width:8px; }
-.entryModal .stockSheet .independentRows tr[data-extra-details]::-webkit-scrollbar { height:8px; }
-.entryModal .stockSheet .stageBody::-webkit-scrollbar-track { background:transparent; margin-block:12px; }
-.entryModal .stockSheet .independentRows tr[data-extra-details]::-webkit-scrollbar-track { background:var(--app-surface-soft,#edf5f1); margin-inline:12px; }
-.entryModal .stockSheet :is(.stageBody,.independentRows tr[data-extra-details])::-webkit-scrollbar-thumb { background:var(--app-border-strong,#91ada1); background-clip:padding-box; border:2px solid transparent; border-radius:999px; min-height:40px; }
-.entryModal .stockSheet :is(.stageBody,.independentRows tr[data-extra-details])::-webkit-scrollbar-thumb:hover { background-color:var(--app-accent,#648b7a); }
-.entryModal .stockSheet :is(.stageBody,.independentRows tr[data-extra-details])::-webkit-scrollbar-thumb:active { background-color:var(--app-primary,#17654c); }
-.entryModal .stockSheet :is(.stageBody,.independentRows tr[data-extra-details])::-webkit-scrollbar-button { display:none; width:0; height:0; }
-.entryModal .stockSheet :is(.stageBody,.independentRows tr[data-extra-details])::-webkit-scrollbar-corner { background:transparent; }
-
-/* Keep column navigation outside the vertically scrolling sheet. */
+.entryModal .stockSheet .stageBody { padding-right:20px; }
+/* One horizontal control for the entire sheet, outside the vertical scroll area. */
 .entryModal .stockSheet .independentRows tbody tr,
 .entryModal .stockSheet .independentRows tbody tr[data-extra-details] { scrollbar-width:none; }
 .entryModal .stockSheet .independentRows tbody tr::-webkit-scrollbar { display:none; }
-.entryModal .stockSheet .sheetHorizontalScroll { flex:none; max-width:100%; overflow-x:auto; overflow-y:hidden; height:12px; margin:8px 0 0 3px; scrollbar-width:thin; scrollbar-color:var(--app-border-strong,#91ada1) transparent; }
-@supports selector(::-webkit-scrollbar) {
-  .entryModal .stockSheet .sheetHorizontalScroll { scrollbar-width:auto; scrollbar-color:auto; }
+.entryModal .stockSheet .sheetHorizontalScroll { flex:none; max-width:100%; overflow-x:auto; overflow-y:hidden; height:14px; margin:8px 0 0 3px; }
+
+.modal :is(.stageBody,.sheetHorizontalScroll,.sheetToolBody,.partEditorBody,.partPickerResults,.accessBody,.shareRecipientResults),
+.tableWrap.stockTableScroll {
+  scrollbar-width:auto;
+  scrollbar-color:var(--app-accent,#648b7a) var(--app-surface-soft,#edf5f1);
 }
-.entryModal .stockSheet .sheetHorizontalScroll::-webkit-scrollbar { height:8px; }
-.entryModal .stockSheet .sheetHorizontalScroll::-webkit-scrollbar-track { background:transparent; margin-inline:12px; }
-.entryModal .stockSheet .sheetHorizontalScroll::-webkit-scrollbar-thumb { background:var(--app-border-strong,#91ada1); background-clip:padding-box; border:2px solid transparent; border-radius:999px; }
-.entryModal .stockSheet .sheetHorizontalScroll::-webkit-scrollbar-thumb:hover { background-color:var(--app-accent,#648b7a); }
-.entryModal .stockSheet .sheetHorizontalScroll::-webkit-scrollbar-thumb:active { background-color:var(--app-primary,#17654c); }
-.entryModal .stockSheet .sheetHorizontalScroll::-webkit-scrollbar-button { display:none; width:0; height:0; }
+@supports selector(::-webkit-scrollbar) {
+  .modal :is(.stageBody,.sheetHorizontalScroll,.sheetToolBody,.partEditorBody,.partPickerResults,.accessBody,.shareRecipientResults),
+  .tableWrap.stockTableScroll { scrollbar-color:auto; }
+}
+.modal :is(.stageBody,.sheetHorizontalScroll,.sheetToolBody,.partEditorBody,.partPickerResults,.accessBody,.shareRecipientResults)::-webkit-scrollbar,
+.tableWrap.stockTableScroll::-webkit-scrollbar { width:10px; height:10px; }
+.modal :is(.stageBody,.sheetHorizontalScroll,.sheetToolBody,.partEditorBody,.partPickerResults,.accessBody,.shareRecipientResults)::-webkit-scrollbar-track,
+.tableWrap.stockTableScroll::-webkit-scrollbar-track { background:var(--app-surface-soft,#edf5f1); border-radius:10px; }
+.modal :is(.stageBody,.sheetHorizontalScroll,.sheetToolBody,.partEditorBody,.partPickerResults,.accessBody,.shareRecipientResults)::-webkit-scrollbar-thumb,
+.tableWrap.stockTableScroll::-webkit-scrollbar-thumb { background:var(--app-accent,#648b7a); border:0; border-radius:10px; }
+.modal ::-webkit-scrollbar-thumb:hover,
+.tableWrap.stockTableScroll::-webkit-scrollbar-thumb:hover { background:var(--app-primary,#17654c); }
+.modal ::-webkit-scrollbar-button { display:none; }
+
+.modal.sharedPartEditor { height:650px; }
+.sharedPartEditor .partEditFields input:not(.partEditPriceControl input) { background:var(--app-surface-soft,#edf5f1); font-weight:650; }
+.sharedPartEditor .partEditorBody { flex:1; padding:0 6px 12px 2px; }
+.editSlideTitle { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0; font-size:23px; outline:none; }
+.editSlideTitle span { font-size:16px; white-space:nowrap; color:var(--app-muted,#62766d); }
+.sharedPartEditor .partEditFields { margin-top:18px; }
+.sharedPartEditor .partEditFields small { font-weight:500; }
+.sharedPartEditor .partEditPriceControl { background:var(--app-surface-soft,#edf5f1); }
+.editDetail { min-width:0; overflow-wrap:anywhere; }
+.editDetail label { margin-bottom:9px; }
+.modal .editDetail .partInputBar button { position:absolute; right:4px; padding:6px; background:transparent; border:0; min-height:36px; }
+.modal .editDetail .partInputBar .removeDetail { right:46px; max-width:calc(100% - 52px); background:var(--app-surface,#fff); color:var(--app-danger,#a22532); border:1px solid currentColor; font-size:13px; }
+.sharedPartEditor .partEditFooter > button:first-child { margin-right:auto; background:transparent; border-color:transparent; }
+.sharedPartEditor .partEditFooter :is(.editQuickSave,div + button) { background:var(--app-info-soft,#eef5fc); border-color:var(--app-info-line,#b7cfe8); }
+
 
 /* Readable stocklists keep the existing panel width, with no horizontal scroller. */
 .detailPage .partsPanel { overflow:clip; }

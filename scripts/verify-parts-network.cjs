@@ -622,26 +622,44 @@ const appCode =
     await setVat(page,'Unit price VAT basis',true);
     assert.equal(await page.$eval('[aria-label^="Unit price,"]',e=>e.value),'115');
     assert.ok(await page.$eval('[aria-label^="Unit price,"]',e=>e.parentElement.textContent.includes('R')));
-    assert.ok(await page.$eval('[role=dialog] form',e=>{
-      const save=[...e.querySelectorAll('button')].find(b=>b.textContent==='Save changes');
-      return Math.abs(save.getBoundingClientRect().right-e.getBoundingClientRect().right)<2;
-    }),'Edit footer aligns right');
+    assert.ok(await page.$eval('dialog footer', e=>e.innerText.includes('Save changes') && e.innerText.includes('Next')));
+    await page.screenshot({path:path.join(output,'edit-part-basic.png')});
+    await click('Next');
+    assert.match(await page.$eval('dialog h3',e=>e.textContent),/Additional details.*2 of 2/);
     await click('+ Add detail');
     await click('Bin / shelf location');
     assert.equal(await page.$eval('dialog input[type="checkbox"]',e=>e.checked),true);
     await click('Add detail');
     await page.type('[aria-label="Bin / shelf location"]','Shelf A4');
+    await page.click('[aria-label="Options for Bin / shelf location"]');
     await page.click('[aria-label="Remove Bin / shelf location from this part"]');
     assert.equal(await page.$('[aria-label="Bin / shelf location"]'),null);
     await click('+ Add detail'); await click('Bin / shelf location'); await click('Add detail');
     assert.equal(await page.$eval('[aria-label="Bin / shelf location"]',e=>e.value),'');
     await page.type('[aria-label="Bin / shelf location"]','Shelf A4');
+    for (const name of ['Dimensions','Weight','Material','Warranty','Colour','Size']) {
+      await click('+ Add detail');
+      await page.click('dialog [data-detail="custom"]');
+      await page.type('[aria-label="Custom field name"]',name);
+      await click('Add detail');
+    }
+    assert.match(await page.$eval('dialog h3',e=>e.textContent),/3 of 3/);
+    await page.type('[aria-label="Size"]','Large');
+    await click('Back');
+    assert.equal(await page.$$eval('dialog form input',inputs=>inputs.length),6);
+    assert.equal(await page.$eval('[aria-label="Bin / shelf location"]',e=>e.value),'Shelf A4');
+    await click('Next');
+    assert.equal(await page.$eval('[aria-label="Size"]',e=>e.value),'Large');
+    await click('Options for Size');
+    await click('Remove Size from this part');
+    assert.match(await page.$eval('dialog h3',e=>e.textContent),/2 of 2/);
     await page.screenshot({path:path.join(output,'edit-part.png')});
     await page.setViewport({width:390,height:844});
     assert.ok(await page.$eval('[role=dialog]',e=>e.scrollWidth<=e.clientWidth+1),'Edit controls fit phone width');
     assert.ok(await page.evaluate(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='Save changes');const r=button.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),'Edit Save changes remains visible on phone');
     await page.screenshot({path:path.join(output,'edit-part-phone.png')});
     await page.setViewport({width:1440,height:1000});
+    await click('Back');
     await page.$eval('[role=dialog] input[type=number]',e=>e.select());
     await page.type('[role=dialog] input[type=number]',"8");
     await click("Save changes");
@@ -1074,6 +1092,8 @@ const appCode =
       return rows[0].scrollLeft>0 && rows.every(row=>Math.abs(row.scrollLeft-rows[0].scrollLeft)<=1);
     }),'Footer scrollbar pans every row and header together');
     assert.ok(await page.$$eval('[aria-label="Parts spreadsheet"] tbody tr',rows=>rows.every(row=>getComputedStyle(row).scrollbarWidth==='none')),'No row has an embedded scrollbar');
+    assert.equal(await page.$eval('[aria-label="Scroll sheet columns"]',e=>getComputedStyle(e,'::-webkit-scrollbar').height),'10px');
+    assert.equal(await page.$eval('[aria-label="Parts spreadsheet"]',e=>getComputedStyle(e.closest('[class*="stageBody"]'),'::-webkit-scrollbar').width),'10px');
     const barTop=await page.$eval('[aria-label="Scroll sheet columns"]',e=>e.getBoundingClientRect().top);
     await page.$eval('[aria-label="Parts spreadsheet"]',sheet=>{sheet.parentElement.scrollTop=sheet.parentElement.scrollHeight;});
     assert.equal(await page.$eval('[aria-label="Scroll sheet columns"]',e=>e.getBoundingClientRect().top),barTop,'Horizontal bar stays fixed while rows scroll vertically');
@@ -1121,8 +1141,13 @@ const appCode =
     await click('Undo');
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'001 x 020');
     await page.click('[aria-label="Actions for row 1"]'); await click('Edit part');
+    await click('Next');
+    const draftNumber = 'dialog[aria-label="Edit part"] [aria-label="Part number"]';
+    assert.ok(await page.$eval(draftNumber, input=>input.validity.valueMissing), 'A blank draft stays on the required part number');
+    await page.type(draftNumber, 'TEST-001');
+    await click('Next');
     assert.equal(await page.$eval('dialog[aria-label="Edit part"] [aria-label="Dimensions"]',e=>e.value),'001 x 020');
-    await click('Back'); await click('Cancel');
+    await click('Back'); await click('Back'); await click('Cancel');
     // Clear the temporary value so existing blank-row validation stays unchanged.
     await page.$eval('[aria-label="Dimensions 1"]',e=>e.select());await page.keyboard.press('Backspace');
 

@@ -1,6 +1,7 @@
 'use client';
 import { PageHelpHeading } from '../../components/PageHelp';
 
+import { groupRegisters, registerCountLabel, type RegisterKind } from '../../lib/register-choice';
 import AppHeader from '../../components/AppHeader';
 import { WorkspaceTile } from '../workspace/workspace-grid';
 import valuationStyles from '../valuation/page.module.css';
@@ -13,6 +14,7 @@ type DealerRegisterOption = {
   assetCount: number;
   totalValue: number;
   isPrimary: boolean;
+  registerKind?: RegisterKind;
 };
 
 function registerHref(register: DealerRegisterOption, view: 'dealer' | 'client', workspacePath: string): string {
@@ -34,7 +36,10 @@ export default function DealerRegisterGateway({
   workspacePath?: string;
   registerManagementHref?: string;
 }) {
-  const dealerRegister = registers.find((register) => register.isPrimary) ?? registers[0] ?? null;
+  const { business, client } = groupRegisters(registers);
+  const dealerRegister = business.length === 1 && business[0].isPrimary ? business[0] : null;
+  const businessLabel = business.length === 0 ? 'Create Business Asset Register'
+    : business.length === 1 ? 'Business Asset Register' : 'Business Asset Registers';
 
   return (
     <main className={valuationStyles.page}>
@@ -54,12 +59,19 @@ export default function DealerRegisterGateway({
 
                 <nav className={`${valuationStyles.sectorLargeGrid} ${entryStyles.entryGrid} ${entryStyles.largeChoiceGrid}`} aria-label="Asset Register choices">
                   <WorkspaceTile
-                    label={dealerRegister ? 'Business Asset Register' : 'Create Business Asset Register'}
-                    href={dealerRegister ? registerHref(dealerRegister, 'dealer', workspacePath) : registerManagementHref}
-                    description={dealerRegister ? 'Manage business assets' : 'Create the business register'}
+                    label={businessLabel}
+                    href={dealerRegister ? registerHref(dealerRegister, 'dealer', workspacePath) : `${registerManagementHref}?kind=business`}
+                    description={business.length ? 'Manage business assets' : 'Create the business register'}
+                    detail={registerCountLabel(business.length)}
                     topic="register"
                   />
-                  <WorkspaceTile label="Client Asset Registers" href={registerManagementHref} description="Manage client assets" topic="registers" />
+                  <WorkspaceTile
+                    label="Client Asset Registers"
+                    href={`${registerManagementHref}?kind=client`}
+                    description="Manage client assets"
+                    detail={registerCountLabel(client.length)}
+                    topic="registers"
+                  />
                 </nav>
               </div>
             </div>

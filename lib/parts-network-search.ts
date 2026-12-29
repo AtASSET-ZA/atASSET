@@ -1,13 +1,18 @@
 import type { PoolClient, Pool } from 'pg';
 
 export type StockFilters = {
+  minPrice: string;
+  maxPrice: string;
+  priceMode: '' | 'request' | 'range';
+  priceBasis: 'incl' | 'excl';
+  detailFilters: string;
   brand: string;
   condition: string;
   availability: 'in' | 'out' | '';
   sort: 'part' | 'description' | 'brand' | 'quantity' | 'price' | 'dealer' | 'updated' | 'list' | '';
   direction: 'asc' | 'desc';
 };
-export type StockChoices = { brands: string[]; conditions: string[] };
+export type StockChoices = { brands: string[]; conditions: string[]; detailChoices?: {label:string; values:string[]}[] };
 
 type StockScope =
   | { kind: 'list'; id: string; actor: string; mine: boolean }
@@ -65,7 +70,39 @@ export async function readStock(
   const condition = `btrim(r.details->>(SELECT f->>'id' FROM jsonb_array_elements(m.extra_fields) f
     WHERE (f->>'id'='condition' OR lower(f->>'label')='condition')
       AND (${readPrivate} OR coalesce(f->>'private','false')='false') LIMIT 1))`;
+  const baseArgs = [...args];
+  // Match labels across suppliers even when the custom IDs differ. Never use
+  // unlisted JSON values, notes or private fields to generate or apply facets.
+  const eligible = `f->>'private'='false' AND f->>'id' NOT IN ('condition','notes')
+    AND lower(btrim(f->>'label')) NOT IN ('condition','notes')
+    AND length(btrim(r.details->>(f->>'id'))) BETWEEN 1 AND 80`;
   const filters = ['true'];
+  if (typeof options.detailFilters === 'string' && options.detailFilters) {
+    let selected: unknown;
+    try { selected = JSON.parse(options.detailFilters); } catch { selected = null; }
+    const entries = selected && typeof selected === 'object' && !Array.isArray(selected) ? Object.entries(selected) : [];
+    if (!entries.length || entries.length > 12) filters.push('false');
+    else for (const [label,value] of entries) {
+      if (typeof value !== 'string' || value.length > 80 || label.length > 60) {
+        filters.push('false');
+        continue;
+      }
+      filters.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(m.extra_fields) f
+        WHERE ${eligible} AND lower(btrim(f->>'label'))=lower(${bind(label)}::text)
+        AND btrim(r.details->>(f->>'id'))=${bind(value)})`);
+    }
+  }
+  const gross = '(CASE WHEN m.vat_included THEN r.price ELSE r.price * 1.15 END)';
+  if (options.priceMode === 'request') filters.push('r.price IS NULL');
+  if (options.priceMode === 'range') {
+    const displayed = options.priceBasis === 'incl' ? gross : '(CASE WHEN m.vat_included THEN r.price / 1.15 ELSE r.price END)';
+    for (const [key,operator] of [['minPrice','>='],['maxPrice','<=']] as const) {
+      const value = options[key];
+      if (value === '' || value == null) continue;
+      if (typeof value !== 'string' || !/^\d{1,15}(?:\.\d{1,2})?$/.test(value)) filters.push('false');
+      else filters.push(`round(${displayed}::numeric,2) ${operator} ${bind(value)}::numeric`);
+    }
+  }
   for (const [key, expr] of [['brand', brand], ['condition', condition]] as const) {
     const value = options[key];
     if (typeof value === 'string' && value.trim()) filters.push(`${expr}=${bind(value.trim().slice(0,2000))}`);
@@ -77,7 +114,7 @@ export async function readStock(
   // Sort numeric prices on one VAT basis even when suppliers use different bases.
   const columns = {
     part: 'r.part_key', description: 'lower(r.description)', brand: 'lower(r.brand)',
-    quantity: 'r.quantity', price: '(CASE WHEN m.vat_included THEN r.price ELSE r.price * 1.15 END)',
+    quantity: 'r.quantity', price: gross,
     dealer: 'lower(m.business_name)', updated: 'm.uploaded_at', list: 'lower(n.name)',
   };
   const sort = typeof options.sort === 'string' && Object.hasOwn(columns, options.sort)
@@ -103,5 +140,13 @@ export async function readStock(
       coalesce(array_remove(array_agg(DISTINCT nullif(${brand},'') ORDER BY nullif(${brand},'')),NULL),'{}') AS brands,
       coalesce(array_remove(array_agg(DISTINCT nullif(${condition},'') ORDER BY nullif(${condition},'')),NULL),'{}') AS conditions
     ${joins} WHERE ${where}`,args)).rows[0];
-  return { rows, ...summary };
+  // Use the full authorised search before pagination, independent of current selections.
+  const detailChoices = (await db.query<{label:string; values:string[]}>(`
+    SELECT min(label) AS label, array_agg(DISTINCT val ORDER BY val) AS values
+    FROM (SELECT btrim(f->>'label') AS label, btrim(r.details->>(f->>'id')) AS val
+      ${joins} CROSS JOIN LATERAL jsonb_array_elements(m.extra_fields) f
+      WHERE ${where} AND ${eligible}) details
+    GROUP BY lower(label) HAVING count(DISTINCT val) BETWEEN 2 AND 30
+    ORDER BY lower(label) LIMIT 12`,baseArgs)).rows;
+  return { rows, ...summary, detailChoices };
 }

@@ -2265,8 +2265,28 @@
 .page .filterToggle { background:var(--app-surface-soft,#f1f8f5); font-weight:700; }
 .page .filterToggle[aria-expanded="true"] { border-color:var(--app-accent,#17654c); }
 .stockFilters { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:0 24px 18px; }
-.stockFilters > span { flex:1 1 160px; min-width:0; max-width:100%; }
-.stockFilters > button { flex:none; }
+.stockFilters > span, .stockFilters > button.filterChoice { flex:1 1 132px; min-width:0; max-width:100%; }
+.partsPanel .stockFilters > button, .partsPanel .stockFilters button[role="combobox"] {
+  min-height:50px; border-radius:12px; font-size:1rem; padding:10px 14px; font-weight:700;
+}
+.partsPanel .stockFilters button[role="combobox"], .partsPanel .stockFilters .filterChoice {
+  justify-content:space-between; gap:8px; background:var(--app-surface-soft,#f1f8f5);
+}
+.partsPanel .stockFilters button > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stockFilters svg { flex:none; }
+@media (min-width: 601px) { .stockFilters > span.sortedParts { flex-basis:240px; } }
+.partsPanel .stockFilters .selectedFilter button[role="combobox"],
+.partsPanel .stockFilters .filterChoice[data-active="true"],
+.partsPanel .filterToggle[data-active="true"] {
+  border-color:var(--app-primary,#17654c); box-shadow:inset 0 0 0 1px var(--app-primary,#17654c);
+  background:var(--app-success-soft,#e1f5ea); color:var(--app-text,#153c31);
+}
+.priceRange, .extraFilters { flex:1 0 100%; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.priceRange label, .extraFilters > div { display:grid; gap:6px; flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
+.priceRange { align-items:end; }
+.priceRange strong { align-self:center; }
+.priceRange button { min-height:48px; }
+.priceRange [role="alert"] { flex-basis:100%; }
 .lookup { min-width:0; margin:0 0 22px; }
 .lookupHeader { display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; padding:16px 24px; }
 .lookupHeader a { font-weight:650; color:var(--app-text,#173e32); text-underline-offset:4px; }
@@ -2283,7 +2303,7 @@
   .detailPage .partsPanel .stockTable th { padding-inline:6px; }
 }
 @media (max-width:600px) {
-  .stockFilters > span { flex-basis:100%; }
+  .stockFilters > span, .stockFilters > button.filterChoice, .stockFilters > button { flex-basis:100%; }
   .lookupHeader strong { width:100%; }
   .lookupHeader { justify-content:space-between; }
 }

@@ -67,10 +67,10 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
         <strong role="status">{loading ? 'Searching stocklists…' :
           `${data?.total.toLocaleString('en-ZA') ?? 0} matching ${data?.total === 1 ? 'part' : 'parts'}`}</strong>
         {listCount > 0 && <a href="#matching-stocklists">View {listCount} matching {listCount === 1 ? 'stocklist' : 'stocklists'}</a>}
-        <PricingVatToggle label="Display prices with or without VAT" included={vat} onChange={setVat}/>
+        <PricingVatToggle label="Display prices with or without VAT" included={vat} onChange={included=>{setVat(included);controls.changeVat(included);}}/>
         {controls.button}
       </div>
-      <StockFilterPanel controls={controls} choices={data} lookup/>
+      <StockFilterPanel vat={vat} controls={controls} choices={data} lookup/>
       {!loading && data && (data.total ? <PartsTableRegion>
         <table className={styles.stockTable + ' ' + styles.lookupTable}>
           <thead><tr>
@@ -98,7 +98,7 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
           ))}</tbody>
         </table>
       </PartsTableRegion> : <div className={styles.tableEmpty}>
-        <strong>No matching parts</strong><button type="button" onClick={controls.clear}>Clear filters</button>
+        <strong>No matching parts</strong>{!controls.open && controls.active.length>0 && <button type="button" onClick={controls.clear}>Clear filters</button>}
       </div>)}
     </div>
     {data && data.total > pageSize && <ListPagination label="Matching parts pagination" itemCount={data.total} itemLabel="part"

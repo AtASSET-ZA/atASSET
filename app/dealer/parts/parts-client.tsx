@@ -27,7 +27,7 @@ import PartsImportForm from "../../../components/PartsImportForm";
 import ListPagination, { type ListPageSize } from "../../../components/ListPagination";
 import PartsShareFlow from "../../../components/PartsShareFlow";
 import PartsChoice from "../../../components/PartsChoice";
-import { StockFilterPanel, StockHeadings, useStockControls } from '../../../components/PartsStockControls';
+import { StockFilterPanel, StockHeadings, stockFilterSummary, useStockControls } from '../../../components/PartsStockControls';
 import StocklistSearch from '../../../components/StocklistSearch';
 import type { StockChoices } from '../../../lib/parts-network-search';
 import PartsDescription from "../../../components/PartsDescription";
@@ -446,7 +446,7 @@ export default function PartsClient({
         .then((d) => {
           if (request !== latest.current) return;
           setRows(d.rows || []);
-          setChoices({brands:d.brands || [],conditions:d.conditions || []});
+          setChoices({brands:d.brands || [],conditions:d.conditions || [],detailChoices:d.detailChoices});
           setDetailFields(d.fields || []);
           setRowRevision(d.member?.revision ?? null);
           setTotal(d.total || 0);
@@ -866,7 +866,7 @@ export default function PartsClient({
                       <span aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString()} ${search.trim() || hasFilters ? "matching " : ""}${total === 1 ? "part" : "parts"}`}</span>
                       {uploadedAt && <span>Updated {date(uploadedAt)}</span>}
                     </div>
-                    <PricingVatToggle label="Display prices with or without VAT" included={displayVatIncluded} onChange={setDisplayVatPreference}/>
+                    <PricingVatToggle label="Display prices with or without VAT" included={displayVatIncluded} onChange={included=>{setDisplayVatPreference(included);controls.changeVat(included);}}/>
                   </div>
                   <div className={styles.tableToolbar}>
                   <div className={styles.search}>
@@ -885,7 +885,7 @@ export default function PartsClient({
                   {controls.button}
                   {!current?.owned && <button className={styles.primary} onClick={openDownload}><Icon kind="download" />Download</button>}
                   </div>
-                  <StockFilterPanel controls={controls} choices={choices} own={view === "mine"} multi={!singleDealer}/>
+                  <StockFilterPanel vat={displayVatIncluded} controls={controls} choices={choices} own={view === "mine"} multi={!singleDealer}/>
                   {!current?.owned && <div className={styles.selectionBar}>
                     <span>{selectedParts.length} selected · Choose up to 50 parts from one dealer or supplier</span>
                     <button disabled={desktop || !selectedParts.length} onClick={()=>startEnquiry(selectedParts)}>Enquire about selected</button>
@@ -960,7 +960,7 @@ export default function PartsClient({
                         <Icon kind={search.trim() ? "search" : "upload"} />
                         <strong>{loading ? "Loading parts…" : search.trim() || hasFilters ? "No matching parts" : !uploadedAt ? "No parts added yet" : "No parts available"}</strong>
                         {!loading && !search.trim() && !hasFilters && canUpload && <p>Add parts manually or import your stocklist.</p>}
-                        {!loading && hasFilters && <button onClick={controls.clear}>Clear filters</button>}
+                        {!loading && hasFilters && !controls.open && <button onClick={controls.clear}>Clear filters</button>}
                         {!loading && search.trim() && <button onClick={() => { setSearch(""); setPage(0); }}>Clear search</button>}
                       </div>
                     )}
@@ -1425,7 +1425,7 @@ export default function PartsClient({
           <div data-download-body="true">
             <label className={styles.downloadName}>PARTS LIST / REPORT NAME<input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} /></label>
             <ExportFormatCards label="Parts download format" disabled={busy || !reportName.trim()} onChoose={downloadParts} />
-            <p className={styles.downloadScope}>{[search.trim() && `Matching parts for “${search.trim()}”`,controls.filters.brand, controls.filters.condition, controls.filters.availability === 'in' ? 'In stock' : controls.filters.availability === 'out' ? 'Out of stock' : ''].filter(Boolean).join(' · ') || "Complete parts list"} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
+            <p className={styles.downloadScope}>{[search.trim() && `Matching parts for “${search.trim()}”`,stockFilterSummary(controls.filters)].filter(Boolean).join(' · ') || "Complete parts list"} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
           </div>
           {feedback}
           <footer data-download-footer="true">

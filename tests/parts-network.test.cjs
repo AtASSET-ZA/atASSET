@@ -1079,6 +1079,11 @@ test("Stocklist search ranks exact codes, filters and sorts all authorised stock
     assert.deepEqual(codes(await lookup("Filter",{availability:"out"})),["STOCK-0"]);
     assert.deepEqual(codes(await lookup("Filter",{sort:"price"})),["011423579","01.1423579","STOCK-0"]);
     assert.deepEqual(codes(await lookup("Filter",{sort:"price",direction:"desc"})),["01.1423579","011423579","STOCK-0"]);
+    assert.deepEqual(codes(await lookup("Filter",{priceMode:"request"})),["STOCK-0"]);
+    assert.deepEqual(codes(await lookup("Filter",{priceMode:"range",minPrice:"95.65",maxPrice:"95.65"})),["011423579"]);
+    assert.deepEqual(codes(await lookup("Filter",{priceMode:"range",priceBasis:"incl",minPrice:"115",maxPrice:"115"})),["01.1423579"]);
+    assert.equal((await lookup("Filter",{priceMode:"range",minPrice:"bad"})).total,0);
+    assert.equal((await lookup("Filter",{detailFilters:JSON.stringify({Notes:"Sold in pairs"})})).total,0);
     assert.equal((await lookup("...")).total,0);
     assert.equal((await lookup("%")).total,0);
     assert.equal((await lookup("")).total,0);
@@ -1111,6 +1116,14 @@ test("Stocklist search ranks exact codes, filters and sorts all authorised stock
     assert.equal(cards.find(c=>c.id===hidden).part_count,0);
     assert.equal(cards.find(c=>c.id===shared).part_count,1);
     await db.query("UPDATE parts_network_members SET status='suspended' WHERE network_id=$1 AND dealer_id='me'",[shared]);
+    await db.query(`UPDATE parts_network_members SET extra_fields=extra_fields || '[{"id":"material","label":"Material","private":false},{"id":"bin","label":"Bin","private":true}]'::jsonb WHERE network_id=$1 AND dealer_id='me'`,[own]);
+    await db.query(`UPDATE parts_network_rows SET details=details || jsonb_build_object('material',CASE WHEN quantity=0 THEN 'Steel' ELSE 'Rubber' END,'bin',part_number) WHERE network_id=$1`,[own]);
+    const material={detailFilters:JSON.stringify({Material:'Steel'})};
+    const filtered=await lookup('Filter',material);
+    assert.deepEqual(filtered.detailChoices,[{label:'Material',values:['Rubber','Steel']}]);
+    assert.deepEqual(codes(filtered),['STOCK-0']);
+    assert.equal((await lookup('Filter',{detailFilters:JSON.stringify({Bin:'STOCK-0'})})).total,0);
+    assert.deepEqual(codes(await parts.partsData(owner,own,'mine','Filter',0,true,20,material)),['STOCK-0']);
     assert.equal((await lookup('Filter',{},staff)).total,0);
   } finally { await db.close(); }
 });

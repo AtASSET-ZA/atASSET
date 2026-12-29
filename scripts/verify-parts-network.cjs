@@ -287,7 +287,7 @@ const appCode =
           data = {rows: filtered.slice(start, start + size), total:filtered.length, member:{...network,revision:0}};
         }
         else data = emptyFixture || url.searchParams.get("search") === "not-found" ? { rows: [], total: 0 } : url.searchParams.get("network") === "44444444-4444-4444-8444-444444444444" ? {rows:[row,{...row,part_number:"002-XYZ"},{...row,part_number:"003-PAGE"}],total:3} : { rows: [row], total: 1, member:{...network,revision:0} };
-        if(tableReadability && data.rows){data.brands=['Landini'];data.conditions=['New','Used'];data.rows=Array.from({length:12},(_,i)=>({...row,part_number:`01.14235${79+i}`,description:'Hydraulic filter assembly',details:{condition:i%2?'Used':'New',notes:i===1?'   ':'Fits Landini 100 series. Check the model before ordering.'}}));data.rows=data.rows.filter(r=>!url.searchParams.get('condition')||r.details.condition===url.searchParams.get('condition'));data.total=data.rows.length;data.fields=[{id:'condition',label:'Condition',private:false},{id:'notes',label:'Notes',private:false}];}
+        if(tableReadability && data.rows){data.brands=['Landini','Other'];data.detailChoices=[{label:'Material',values:['Rubber','Steel']}];data.conditions=['New','Used'];data.rows=Array.from({length:12},(_,i)=>({...row,part_number:`01.14235${79+i}`,description:'Hydraulic filter assembly',details:{condition:i%2?'Used':'New',notes:i===1?'   ':'Fits Landini 100 series. Check the model before ordering.'}}));data.rows=data.rows.filter(r=>!url.searchParams.get('condition')||r.details.condition===url.searchParams.get('condition'));data.total=data.rows.length;data.fields=[{id:'condition',label:'Condition',private:false},{id:'notes',label:'Notes',private:false}];}
         if (paginationFixture && data.networks) data.networks.push(...Array.from({length:15}, (_,i)=>({...network,id:`extra-${i}`,name:`Extra stocklist ${i}`})));
         return r.respond({
           contentType: "application/json",
@@ -528,8 +528,8 @@ const appCode =
     await page.waitForSelector('th[aria-sort="descending"]');
     await page.waitForSelector('tbody tr');
     await page.waitForSelector('[aria-label="Filter and sort parts"]');
-    const selectFilter = async (name,value,param) => {
-      const request=page.waitForRequest(r=>new URL(r.url()).searchParams.get(param)===value);
+    const selectFilter = async (name,value,param,expected=value) => {
+      const request=page.waitForRequest(r=>new URL(r.url()).searchParams.get(param)===expected);
       await page.select('[aria-label="Filter and sort parts"] select[aria-label="'+name+'"]',value);
       await request;
       await page.waitForSelector('tbody tr');
@@ -539,7 +539,16 @@ const appCode =
     await selectFilter('Availability','in','availability');
     assert.ok(await page.$$eval('tbody tr',rows=>rows.length===6 && rows.every(row=>row.innerText.includes('Used'))));
     await page.screenshot({path:path.join(output,'stock-filters.png')});
-    await click('Reset');
+    await click('More');
+    await selectFilter('Material','Steel','detailFilters',JSON.stringify({Material:'Steel'}));
+    await click('Price');
+    await page.type('[aria-label="Filter and sort parts"] form input','12,50');
+    const rangeRequest=page.waitForRequest(r=>new URL(r.url()).searchParams.get('minPrice')==='12.50');
+    await click('Apply');
+    await rangeRequest;
+    await page.waitForSelector('tbody tr');
+    assert.ok(await page.$eval('button[class*="filterToggle"]',e=>e.textContent.includes('Filters (5)')));
+    await click('Clear filters');
     await page.waitForSelector('tbody tr');
     await click('Filters');
     await page.click('tbody tr:first-child td:first-child',{clickCount:2});
@@ -1657,6 +1666,13 @@ const appCode =
     await page.click('tbody tr:first-child td:first-child',{clickCount:2});
     assert.equal(await page.$('[role=dialog] form'),null,'A shared link never opens the editor');
     await click('Filters');
+    assert.equal(await page.$('select[aria-label="Brand"]'),null);
+    assert.equal(await page.$('select[aria-label="Availability"]'),null);
+    await click('Price');
+    const requestOnly=page.waitForRequest(r=>r.url().includes('/api/parts-share/')&&JSON.parse(r.postData()||'{}').priceMode==='request');
+    await click('Price on request');
+    await requestOnly;
+    await click('Clear filters');
     const priceSorted = page.waitForRequest(r=>r.url().includes('/api/parts-share/')&&JSON.parse(r.postData()||'{}').sort==='price');
     await page.select('select[aria-label="Sort parts"]','price-asc');
     await priceSorted;

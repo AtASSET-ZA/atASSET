@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
         ),
       );
     if (q.get("view") === "inbox") return reply(await partsInbox(actor));
-    const options = Object.fromEntries(['brand','condition','availability','sort','direction']
+    const options = Object.fromEntries(['brand','condition','availability','minPrice','maxPrice','priceMode','priceBasis','detailFilters','sort','direction']
       .filter(key => q.has(key)).map(key => [key,q.get(key)]));
     if (q.get("view") === "lookup")
       return reply(await searchStocklists(actor, q.get("search") || "", Number(q.get("page") || 0), options));
@@ -119,6 +119,8 @@ export async function GET(request: NextRequest) {
       const scope = [
         q.get("search")?.trim() && `Matching parts for “${q.get("search")!.trim()}”`,
         q.get('brand'), q.get('condition'), q.get('availability') === 'in' ? 'In stock' : q.get('availability') === 'out' ? 'Out of stock' : '',
+        q.get('priceMode') === 'request' ? 'Price on request' : q.get('priceMode') === 'range' ? 'Price range' : '',
+        q.get('detailFilters') && 'Filtered by details',
       ].filter(Boolean).join(' · ') || 'Complete parts list';
       const date = new Intl.DateTimeFormat("en-ZA", {dateStyle:"medium",timeZone:"Africa/Johannesburg"}).format(new Date());
       const pdf = await renderReportHtmlToPdf(buildPartsStockReportHtml(title, rows, vat, scope, date, {logoUrl}), {baseUrl:request.url,cookie:request.headers.get("cookie") || ""});

@@ -1,4 +1,6 @@
 'use client';
+
+import AdStudioClient from '../../components/AdStudioClient';
 // Temporary browser fixture, never a production route or connected to live accounts.
 import { useEffect, useState, type ComponentProps } from 'react';
 import MaintenanceClient from '../../app/maintenance/maintenance-client';
@@ -33,6 +35,9 @@ function FixtureContent() {
   const view=useSearchParams().get('view'); const [open,setOpen]=useState(true);
   const close=()=>setOpen(false);
   if (!open) return <p>Dialog closed</p>;
+  if (view === 'creator-dealer' || view === 'creator-middleman') {
+    return <AdStudioClient initialMode="creator" middlemanMode={view === 'creator-middleman'} />;
+  }
   if(view==='download') return <ReportDownloadFlow title="Asset reports" allLabel="All assets" assets={[{id:'fixture',title:'Test asset'}]} onClose={close} onDownload={async()=>{}}/>;
   if (view === 'leads' || view === 'lead-group' || view === 'lead-detail') {
     const members = Array.from({length:9}, (_,index)=>({...lead,id:'member-'+index,

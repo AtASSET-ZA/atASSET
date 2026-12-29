@@ -20,6 +20,7 @@ type Props = {
   blocked: boolean;
   notice: ReactNode;
   close: () => void;
+  closeButton: ReactNode;
   save: (enabled: boolean) => Promise<void>;
   upload: (event: ChangeEvent<HTMLInputElement>) => void;
 };
@@ -72,7 +73,7 @@ function Selection({ options, selected, change }: {
 }
 
 export default function DirectoryWizard({
-  step, go, draft: d, update, audience, copy, dealer, listed, shared, busy, blocked, notice, close, save, upload,
+  step, go, draft: d, update, audience, copy, dealer, listed, shared, busy, blocked, notice, close, closeButton, save, upload,
 }: Props) {
   const [panel, setPanel] = useState<"edit" | "hide" | "areas" | "brands" | "custom" | null>(null);
   const [editing, setEditing] = useState(false);
@@ -208,7 +209,7 @@ export default function DirectoryWizard({
       <div className={styles.modalHeader + " " + styles.progressHeader}>
         <h2 id="partner-directory-modal-title">{title}</h2>
         {hint && <p>{hint}</p>}
-        <button type="button" className={styles.modalCloseButton} onClick={close} aria-label="Close partner directory editor" data-modal-close="true">×</button>
+        {closeButton}
         {step > 1 && step < 8 && !editing && <AssetFlowProgress label="Partner directory progress"
           steps={flow.map(id => ({ id:String(id), label:slides[id][0] }))} current={index} reviewed={flow.slice(0,index).map(String)} />}
       </div>

@@ -2647,6 +2647,7 @@ export default function AccountClient({
                 {sharedAccount && directory.error && <p role="alert">{directory.error} <button type="button" onClick={() => { closeActionModal(); directory.retry(); }}>Try again</button></p>}
                 <ModalInlineNotice notice={actionModalNotice} />
               </>}
+              closeButton={<button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close partner directory editor" data-modal-close="true">×</button>}
               close={closeActionModal} save={saveDirectory}
               upload={event => void handleLogoFileChange(event, "editor")}
             />

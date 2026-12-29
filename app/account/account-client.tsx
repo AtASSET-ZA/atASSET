@@ -3,6 +3,7 @@ import BusinessRegisterDialog from '../../components/asset-register/BusinessRegi
 import {ShareAim4priceButton,BusinessSubscriptionButton, type BusinessSubscription} from '../../components/BusinessCreditControls';
 
 import { useAccountDirectoryListing } from "../../components/AccountDirectoryListing";
+import DirectoryWizard, { type PartnerDirectoryStep } from "./DirectoryWizard";
 import QuickActionIcon from "./QuickActionIcon";
 import { accountAudience } from "../../lib/register-paperwork";
 import { partnerDirectoryCopy } from "../../lib/partner-directory-copy";
@@ -40,16 +41,6 @@ type AccountNotice = {
   message: string;
 };
 type BusinessDetailsStep = 1 | 2 | 3 | 4;
-const directorySteps = ["Visibility", "Address", "Contact", "Services", "About", "Review"] as const;
-const directoryHints = {
-  Visibility: "You can change this anytime.",
-  Address: "Street details are optional and publicly visible.",
-  Contact: "Choose how owners can contact your business.",
-  Services: "List the services owners can request.",
-  About: "Introduce your business to asset owners.",
-  Review: "Select a detail to edit it before saving.",
-};
-type PartnerDirectoryStep = 1 | 2 | 3 | 4 | 5 | 6;
 type AccountActionModal =
   | "storage"
   | "subscription"
@@ -95,6 +86,7 @@ type AccountProfile = {
   partnerLongitude: number | null;
   partnerServiceRadiusKm: number | null;
   partnerBrandFocus: string;
+  partnerServiceArea?: string;
   partnerServices: string;
   createdAtIso: string | null;
   updatedAtIso: string | null;
@@ -133,7 +125,7 @@ type AccountClientProps = {
   initialScanPinStatus?: AccountScanPinStatus | null;
 };
 
-type ProfileDraft = {
+export type ProfileDraft = {
   displayName: string;
   logoUrl: string;
   websiteUrl: string;
@@ -160,6 +152,7 @@ type ProfileDraft = {
   partnerLongitude: string;
   partnerServiceRadiusKm: string;
   partnerBrandFocus: string;
+  partnerServiceArea?: string;
   partnerServices: string;
 };
 
@@ -371,6 +364,7 @@ function buildProfileDraft(profile: AccountProfile | null): ProfileDraft {
         ? ""
         : String(profile.partnerServiceRadiusKm),
     partnerBrandFocus: profile.partnerBrandFocus,
+    partnerServiceArea: profile.partnerServiceArea ?? "",
     partnerServices: profile.partnerServices,
   };
 }
@@ -866,6 +860,9 @@ export default function AccountClient({
   const audience = accountAudience(normalizedAccountType, directorySubtype);
   const isLicensingAccount = audience === "Licence renewal partner";
   const showDiscoverySettings = !isLoading && !isLicensingAccount && ["owner", "dealer", "business"].includes(normalizedAccountType);
+  const listed = sharedAccount
+    ? directory.listing?.status === "active" || directory.listing?.status === "invited"
+    : Boolean(profile?.partnerDirectoryEnabled);
   const directoryCopy = partnerDirectoryCopy(audience, directorySubtype);
   const showMarketplaceContact = isFreeBusiness || isLoading || isOwnerAccount || isDealerAccount;
   const accountDisplayName =
@@ -894,7 +891,7 @@ export default function AccountClient({
     profileDraft.marketplaceLocation.trim() ||
     (addressLines.length ? addressLines.join(", ") : "No location saved yet");
   const memberSinceLabel = formatMemberSince(profile?.createdAtIso);
-  const directoryStatusLabel = profileDraft.partnerDirectoryEnabled
+  const directoryStatusLabel = profile?.partnerDirectoryEnabled
     ? "Visible"
     : "Hidden";
   const passwordsMatch =
@@ -942,7 +939,7 @@ export default function AccountClient({
       const logoUrl = await readFileAsDataUrl(file);
       if (source === "editor") {
         setProfileDraft(current => ({ ...current, logoUrl }));
-        showNotice({ tone: "success", message: "Logo ready. Save the business details to apply it." });
+        showNotice({ tone: "success", message: "Logo ready. Save on the final step to apply it." });
         return;
       }
 
@@ -1073,43 +1070,38 @@ export default function AccountClient({
     void handleProfileSubmit(event);
   }
 
-  async function handlePartnerDirectorySubmit(event: FormEvent<HTMLFormElement>) {
-    if (profileDraft.partnerDirectoryEnabled && partnerDirectoryStep < directorySteps.length) {
-      event.preventDefault();
-      if (sharedAccount) {
-        let message = "";
-        if (partnerDirectoryStep === 2 && !profileDraft.townCity.trim()) message = "Enter your town or city.";
-        if (partnerDirectoryStep === 3 && (profileDraft.businessName.trim().length < 2 || !profileDraft.phone.trim())) message = "Enter your business name and contact number.";
-        if (partnerDirectoryStep === 4 && !profileDraft.partnerServices.split(",").some(value => value.trim())) message = "Add at least one service.";
-        if (message) {
-          setActionModalNotice({ tone: "error", message });
-          return;
-        }
-      }
-      setReviewedAccountSteps(count => Math.max(count, partnerDirectoryStep));
-      goToPartnerDirectoryStep(
-        (partnerDirectoryStep + 1) as PartnerDirectoryStep,
-      );
+  async function saveDirectory(enabled: boolean) {
+    if (isSavingProfile || isReadingLogo) return;
+    if (!sharedAccount) {
+      // Hiding an existing listing must not commit unfinished edits.
+      const draft = !enabled && profile ? buildProfileDraft(profile) : profileDraft;
+      const saved = await saveProfileDraft({ ...draft, partnerDirectoryEnabled: enabled },
+        enabled ? "Directory listing saved." : "Your listing is hidden.");
+      if (saved) setActiveAccountModal(null);
       return;
     }
-
-    if (!sharedAccount) return handleProfileSubmit(event);
-    event.preventDefault();
     if (!directoryEmailVerified || directory.loading || directory.error || isSavingProfile) return;
     setIsSavingProfile(true);
     setActionModalNotice(null);
     try {
-      await directory.save(profileDraft.partnerDirectoryEnabled ? {
-        accepted:true, name:profileDraft.businessName, phone:profileDraft.phone, website:profileDraft.websiteUrl,
-        town:profileDraft.townCity, serviceArea:directory.listing?.details.serviceArea,
+      await directory.save(enabled ? {
+        accepted:true, displayName:profileDraft.displayName, name:profileDraft.businessName, phone:profileDraft.phone, website:profileDraft.websiteUrl,
+        town:profileDraft.townCity, serviceArea:profileDraft.partnerServiceArea, nationwide:profileDraft.partnerServiceArea === "Nationwide",
         province:profileDraft.province, addressLine1:profileDraft.addressLine1, addressLine2:profileDraft.addressLine2,
         contactEmail:profileDraft.marketplaceEmail, brandFocus:profileDraft.partnerBrandFocus, description:profileDraft.partnerDescription,
         services:profileDraft.partnerServices.split(',').map(value => value.trim()).filter(Boolean),
         ...(profileDraft.logoUrl.startsWith('data:image/') ? {logoData:profileDraft.logoUrl} : {}),
       } : {action:'hide'});
       setActiveAccountModal(null);
-      if (profile) setProfileDraft(buildProfileDraft(profile));
-      setNotice({tone:'success',message:profileDraft.partnerDirectoryEnabled ? 'Listing submitted for review.' : 'Your listing is hidden.'});
+      if (profile) {
+        const updated = enabled ? { ...profile, displayName:profileDraft.displayName, businessName:profileDraft.businessName,
+          websiteUrl:profileDraft.websiteUrl, marketplaceEmail:profileDraft.marketplaceEmail, phone:profileDraft.phone,
+          province:profileDraft.province, townCity:profileDraft.townCity, addressLine1:profileDraft.addressLine1,
+          addressLine2:profileDraft.addressLine2 } : profile;
+        setProfile(updated);
+        setProfileDraft(buildProfileDraft(updated));
+      }
+      setNotice({tone:'success',message:enabled ? 'Listing submitted for review.' : 'Your listing is hidden.'});
     } catch (cause) {
       setActionModalNotice({tone:'error',message:cause instanceof Error ? cause.message : 'Unable to save listing.'});
     } finally {
@@ -1376,6 +1368,7 @@ export default function AccountClient({
 
   function openPartnerDirectory() {
     openActionModal("partnerDirectory");
+    if (listed) setPartnerDirectoryStep(8);
     if (sharedAccount) {
       const listing = directory.listing;
       setProfileDraft(current => ({
@@ -1384,6 +1377,7 @@ export default function AccountClient({
         phone: listing?.details.phone ?? current.phone, websiteUrl: listing?.details.website ?? current.websiteUrl,
         partnerServices: listing?.details.services?.join(', ') ?? current.partnerServices, logoUrl: listing?.logo_data || current.logoUrl,
         marketplaceEmail: listing?.details.contactEmail ?? (current.marketplaceEmail || profile?.email || ''),
+        partnerServiceArea: listing?.details.nationwide ? "Nationwide" : listing?.details.serviceArea ?? current.partnerServiceArea,
         partnerBrandFocus: listing?.details.brandFocus ?? current.partnerBrandFocus,
         partnerDescription: listing?.details.description ?? current.partnerDescription,
         province: listing?.details.province ?? current.province,
@@ -2641,138 +2635,22 @@ export default function AccountClient({
             tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
-            <div className={styles.accountWizardBody}>
-              <div className={`${styles.modalHeader} ${styles.progressHeader}`}>
-                <h2 id="partner-directory-modal-title">
-                  {partnerDirectoryStep === 1 ? "Join the partner directory?" : "Partner directory"}
-                </h2>
-                <p id="partner-directory-step-hint">{directoryHints[directorySteps[partnerDirectoryStep - 1]]}</p>
-                <button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close partner directory editor" data-modal-close="true">×</button>
-                <AccountFlowProgress
-                  label="Partner directory progress"
-                  currentStep={partnerDirectoryStep}
-                  reviewedCount={reviewedAccountSteps}
-                  labels={directorySteps}
-                />
-              </div>
-
-              {sharedAccount && !directoryEmailVerified && <p>Verify your email to manage your directory listing.</p>}
-              {sharedAccount && directory.error && <p role="alert">{directory.error} <button type="button" onClick={() => { closeActionModal(); directory.retry(); }}>Try again</button></p>}
-              <ModalInlineNotice notice={actionModalNotice} />
-
-              <form
-                id="partner-directory-form"
-                className={`${styles.form} ${styles.directoryForm} ${styles.wizardForm}`}
-                onSubmit={handlePartnerDirectorySubmit}
-              >
-                {partnerDirectoryStep === 1 ? (
-                  <section className={`${styles.wizardStepPanel} ${styles.fullWidth}`}>
-                    <div
-                      className={styles.directoryChoices}
-                      role="group"
-                      aria-labelledby="partner-directory-modal-title"
-                      aria-describedby="partner-directory-step-hint"
-                    >
-                      {[{ enabled: true, icon: "discovery", title: "Yes, show my business", description: "Let owners find and contact you." }, { enabled: false, icon: "lock", title: "No, keep it private", description: "Keep your details saved but hidden." }].map((choice) => (
-                        <button key={String(choice.enabled)} type="button" className={styles.directoryChoice} aria-pressed={profileDraft.partnerDirectoryEnabled === choice.enabled} onClick={() => setProfileDraft(current => ({ ...current, partnerDirectoryEnabled: choice.enabled }))}>
-                          <span className={styles.directoryChoiceIcon} data-tone={choice.enabled ? "blue" : "amber"}><SettingsDetailIcon name={choice.icon as "discovery" | "lock"} /></span>
-                          <span><strong>{choice.title}</strong><small>{choice.description}</small></span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
-
-                {partnerDirectoryStep === 2 ? (
-                  <section className={`${styles.wizardStepPanel} ${styles.fullWidth}`}>
-                    <div className={styles.wizardFieldGrid}>
-                      {([{ key: "province", label: "Province", placeholder: "Western Cape" }, { key: "townCity", label: "Town / city", placeholder: "George" }, { key: "addressLine1", label: "Street address (optional)", placeholder: "Street address" }, { key: "addressLine2", label: "Address line 2 (optional)", placeholder: "Building, unit or area" }] as const).map(field => (
-                        <label className={styles.field} key={field.key}><span>{field.label}</span><span className={styles.settingsInput}><SettingsDetailIcon name="location" /><input value={profileDraft[field.key]} onChange={event => setProfileDraft(current => ({ ...current, [field.key]: event.target.value }))} placeholder={field.placeholder} /></span></label>
-                      ))}
-                    </div>
-                    <p className={styles.fieldHint}>Also updates your business address.</p>
-                  </section>
-                ) : null}
-
-                {partnerDirectoryStep === 3 ? (
-                  <section className={`${styles.wizardStepPanel} ${styles.fullWidth}`}>
-                    <div className={styles.wizardFieldGrid}>
-                      {([{ key: "businessName", label: "Business name", icon: "business", placeholder: "Your business name" }, { key: "phone", label: "Phone / WhatsApp", icon: "phone", placeholder: "Contact number" }, { key: "marketplaceEmail", label: "Business email", icon: "email", placeholder: "business@example.co.za" }, { key: "websiteUrl", label: "Website (optional)", icon: "globe", placeholder: "https://your-business.co.za" }] as const).map(field => (
-                        <label className={styles.field} key={field.key}><span>{field.label}</span><span className={styles.settingsInput}><SettingsDetailIcon name={field.icon} /><input value={profileDraft[field.key]} onChange={event => setProfileDraft(current => ({ ...current, [field.key]: event.target.value }))} placeholder={field.placeholder} /></span></label>
-                      ))}
-                    </div>
-                    <p className={styles.fieldHint}>{sharedAccount ? "atASSET reviews your listing before publication." : "Also updates your business contact details."}</p>
-                  </section>
-                ) : null}
-
-                {partnerDirectoryStep === 4 ? (
-                  <section className={`${styles.wizardStepPanel} ${styles.fullWidth}`}>
-                    <div className={styles.modalSectionHeading}>
-                      <strong><SettingsDetailIcon name="business" />{directoryCopy.title}</strong>
-                    </div>
-                    <div className={styles.wizardFieldGrid}>
-                      <label className={styles.field}>
-                        <span>Services</span>
-                        <span className={styles.settingsInput}><SettingsDetailIcon name="assignments" /><input value={profileDraft.partnerServices} onChange={event => setProfileDraft(current => ({ ...current, partnerServices: event.target.value }))} placeholder={directoryCopy.servicesExample} /></span>
-                        <small className={styles.fieldHint}>Separate services with commas.</small>
-                      </label>
-                      <label className={styles.field}>
-                        <span>{directoryCopy.focus} (optional)</span>
-                        <span className={styles.settingsInput}><SettingsDetailIcon name="listings" /><input value={profileDraft.partnerBrandFocus} onChange={event => setProfileDraft(current => ({ ...current, partnerBrandFocus: event.target.value }))} placeholder={directoryCopy.focusExample} /></span>
-                      </label>
-                    </div>
-                  </section>
-                ) : null}
-
-                {partnerDirectoryStep === 5 ? (
-                  <label className={`${styles.field} ${styles.fullWidth} ${styles.partnerDescriptionField}`}>
-                    <span>About your business (optional)</span>
-                    <textarea value={profileDraft.partnerDescription} onChange={event => setProfileDraft(current => ({ ...current, partnerDescription: event.target.value }))} placeholder="Tell owners who you help and which areas you cover." />
-                  </label>
-                ) : null}
-
-                {partnerDirectoryStep === 6 ? (
-                  <section className={`${styles.directoryListingPreview} ${styles.fullWidth}`} aria-label="Directory listing preview">
-                    <div className={styles.partnerPreviewIdentity}>
-                      <div className={styles.partnerPreviewLogo}>{logoUrl ? <img src={logoUrl} alt="Business logo" /> : <strong>{profileInitials}</strong>}</div>
-                      <div><strong>{profileDraft.businessName.trim() || profileDraft.displayName.trim() || "Your business"}</strong><small>{directoryCopy.title}</small></div>
-                    </div>
-                    <div className={styles.directoryPreviewGrid}>
-                      {([
-                        { label: "Address", value: [profileDraft.addressLine1, profileDraft.addressLine2, profileDraft.townCity, profileDraft.province].filter(Boolean).join(", "), step: 2 },
-                        { label: "Phone / WhatsApp", value: profileDraft.phone, step: 3 },
-                        { label: "Business email", value: profileDraft.marketplaceEmail, step: 3 },
-                        { label: "Website", value: profileDraft.websiteUrl, step: 3 },
-                        { label: "Services", value: profileDraft.partnerServices, step: 4 },
-                        { label: directoryCopy.focus, value: profileDraft.partnerBrandFocus, step: 4 },
-                        { label: "About your business", value: profileDraft.partnerDescription, step: 5 },
-                      ] as const).filter(detail => detail.value.trim()).map(detail => (
-                        <button type="button" key={detail.label} title={`Edit ${detail.label.toLowerCase()}`} onClick={() => goToPartnerDirectoryStep(detail.step)}>
-                          <small>{detail.label}</small><strong>{detail.value}</strong>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
-              </form>
-            </div>
-                <div className={`${styles.actionsRow} ${styles.wizardActions}`}>
-                  <button
-                    type="button"
-                    className={styles.ghostButton}
-                    onClick={closeActionModal}
-                    disabled={isSavingProfile || isReadingLogo}
-                  >
-                    Cancel
-                  </button>
-                  {partnerDirectoryStep > 1 ? (
-                    <button type="button" className={styles.secondaryButton} onClick={() => goToPartnerDirectoryStep((partnerDirectoryStep - 1) as PartnerDirectoryStep)} disabled={isSavingProfile}>Back</button>
-                  ) : null}
-                  <button type="submit" form="partner-directory-form" className={styles.primaryButton} disabled={isSavingProfile || isReadingLogo || (sharedAccount && (!directoryEmailVerified || directory.loading || Boolean(directory.error)))}>
-                    {isSavingProfile ? "Saving..." : !profileDraft.partnerDirectoryEnabled ? "Save as hidden" : partnerDirectoryStep === directorySteps.length ? (sharedAccount ? "Submit for review" : "Save directory") : "Next"}
-                  </button>
-                </div>
-
+            <DirectoryWizard
+              step={partnerDirectoryStep} go={goToPartnerDirectoryStep}
+              draft={profileDraft} update={patch => setProfileDraft(current => ({ ...current, ...patch }))}
+              audience={audience} dealer={audience === "Dealer" && directorySubtype !== "contributor"}
+              copy={directoryCopy} listed={listed} shared={sharedAccount}
+              busy={isSavingProfile || isReadingLogo}
+              blocked={sharedAccount && (!directoryEmailVerified || directory.loading || Boolean(directory.error))}
+              notice={<>
+                {sharedAccount && !directoryEmailVerified && <p>Verify your email to manage your directory listing.</p>}
+                {sharedAccount && directory.error && <p role="alert">{directory.error} <button type="button" onClick={() => { closeActionModal(); directory.retry(); }}>Try again</button></p>}
+                <ModalInlineNotice notice={actionModalNotice} />
+              </>}
+              closeButton={<button type="button" className={styles.modalCloseButton} onClick={closeActionModal} aria-label="Close partner directory editor" data-modal-close="true">×</button>}
+              close={closeActionModal} save={saveDirectory}
+              upload={event => void handleLogoFileChange(event, "editor")}
+            />
           </section>
         </div>
       ) : null}

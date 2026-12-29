@@ -153,6 +153,7 @@ type AccountPartnerProfileRow = {
   partner_longitude: string | number | null;
   partner_service_radius_km: string | number | null;
   partner_brand_focus: string | null;
+  partner_service_area?: string | null;
   partner_services: string | null;
   account_status?: string | null;
 };
@@ -673,6 +674,7 @@ async function ensurePartnerAccessTablesOnce(): Promise<void> {
       add column if not exists partner_longitude double precision,
       add column if not exists partner_service_radius_km integer,
       add column if not exists partner_brand_focus text,
+      add column if not exists partner_service_area text,
       add column if not exists partner_services text
   `);
 
@@ -882,6 +884,7 @@ function mapPartnerRow(row: AccountPartnerProfileRow): PartnerDirectoryEntry {
     longitude: asNumber(row.partner_longitude),
     serviceRadiusKm: asInteger(row.partner_service_radius_km),
     brandFocus: partnerBrandText(row.user_id, row.partner_brand_focus),
+    serviceAreaNotice: asText(row.partner_service_area),
     services: partnerBrandText(row.user_id, row.partner_services),
     isActivePartner: asText(row.account_status).toLowerCase() === 'active',
   };
@@ -1310,7 +1313,7 @@ export async function listPartnerDirectory(input: {
 
   for (const area of (input.area || '').toLowerCase().split(',').map(value => value.trim()).filter(Boolean)) {
     params.push(`%${area}%`);
-    filters.push(`lower(concat_ws(' ', town_city, province, address_line_1)) like $${params.length}`);
+    filters.push(`(partner_service_area = 'Nationwide' or lower(concat_ws(' ', town_city, province, address_line_1, partner_service_area)) like $${params.length})`);
   }
 
   const result = await db.query<AccountPartnerProfileRow>(
@@ -1325,7 +1328,7 @@ export async function listPartnerDirectory(input: {
         account_subtype,
         province,
         town_city,
-        address_line_1,
+        ${input.internalShare ? 'address_line_1' : "concat_ws(', ', nullif(address_line_1,''), nullif(address_line_2,'')) as address_line_1"},
         logo_url,
         website_url,
         extra_photo_urls,
@@ -1334,6 +1337,7 @@ export async function listPartnerDirectory(input: {
         partner_longitude,
         partner_service_radius_km,
         partner_brand_focus,
+        partner_service_area,
         partner_services,
         account_status
       from ${input.internalShare ? `(${internalDirectoryProfiles}) listed` : 'account_profiles'}

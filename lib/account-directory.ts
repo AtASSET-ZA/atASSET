@@ -37,6 +37,12 @@ export async function saveAccountListing(user:{id:string;email?:string|null;emai
      await db.query('UPDATE account_profiles SET province=$2,town_city=$3,address_line_1=$4,address_line_2=$5 WHERE user_id=$1',
        [user.id,details.province,details.town,details.addressLine1,details.addressLine2]);
    }
+   // Keep account contact details and the reviewed listing in one transaction.
+   if (typeof input.displayName === 'string' && details.province !== undefined) {
+     await db.query(`UPDATE account_profiles SET display_name=$2,business_name=$3,phone=$4,
+       marketplace_email=$5,website_url=$6 WHERE user_id=$1`,
+       [user.id,input.displayName.trim(),details.name,details.phone,details.contactEmail,details.website]);
+   }
    const logo=input.logoData===undefined?prior?.logo_data||'':validateShowroomLogoDataUrl(String(input.logoData||''));
    const id=prior?.business_id||randomUUID();
    if(!prior) {

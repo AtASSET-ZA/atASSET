@@ -57,22 +57,17 @@ test("business details keeps contact, address and logo compact and reviews accou
   assert.match(source, /Your business details are saved\s+together on the final step/);
 });
 
-test("partner directory uses six compact slides with stripe progress and a final review", async () => {
-  const source = await read("app/account/account-client.tsx");
-
-  assert.match(source, /directorySteps = \["Visibility", "Address", "Contact", "Services", "About", "Review"\]/);
-  const modal = source.slice(source.indexOf("data-directory-step="), source.indexOf('form="partner-directory-form"'));
-  assert.doesNotMatch(modal, /AccountModalScroller/);
-  assert.match(modal, /labels=\{directorySteps\}/);
-  assert.match(modal, /partnerDirectoryStep === 5[\s\S]*?partnerDirectoryStep === 6/);
-  assert.match(source, /<AccountFlowProgress\s+label="Partner directory progress"/);
-  assert.match(source, /partnerDirectoryStep === 1/);
-  assert.match(source, /partnerDirectoryStep === 2/);
-  assert.match(source, /partnerDirectoryStep === 3/);
-  assert.match(source, /partnerDirectoryStep === 4/);
+test("partner directory uses account progress between visibility and the editable preview", async () => {
+  const source = await read("app/account/DirectoryWizard.tsx");
+  assert.match(source, /dealer \? \[2,3,4,5,6,7,8\] : \[2,3,4,5,7,8\]/);
+  assert.match(source, /<AssetFlowProgress label="Partner directory progress"/);
+  assert.match(source, /step > 1 && step < 8/);
   assert.doesNotMatch(source, /loadLeaflet|navigator\.geolocation|Set your public map pin/);
-  assert.match(source, /Save as hidden/);
-  assert.match(source, /goToPartnerDirectoryStep/);
+  for (const label of ["Hide listing", "Edit listing", "Submit for review", "Publish listing", "Save changes"]) {
+    assert.ok(source.includes(label));
+  }
+  const account = await read("app/account/account-client.tsx");
+  assert.match(account, /if \(listed\) setPartnerDirectoryStep\(8\)/);
 });
 
 test("modal CSS defines focused widths, spacing and sticky actions", async () => {

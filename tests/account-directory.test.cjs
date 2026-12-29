@@ -30,13 +30,17 @@ test('logo upload survives review and edits, and can be removed',async()=>{const
 test('Free Business directory keeps the full address and public contact details through review', async () => {
  const x = await setup();
  try {
-  await x.pg.exec('ALTER TABLE account_profiles ADD province text, ADD town_city text, ADD address_line_1 text, ADD address_line_2 text');
+  await x.pg.exec('ALTER TABLE account_profiles ADD province text, ADD town_city text, ADD address_line_1 text, ADD address_line_2 text, ADD display_name text, ADD business_name text, ADD marketplace_email text, ADD phone text, ADD website_url text');
   const fields = {province:'Western Cape',addressLine1:'14 Saffraan Ave',addressLine2:'Unit 2',contactEmail:'sales@example.com',brandFocus:'JCB',description:'Repairs and servicing'};
-  const row = await x.api.saveAccountListing(user,{...input,...fields});
+  const row = await x.api.saveAccountListing(user,{...input,...fields,displayName:'QA Contact',serviceArea:'Nationwide',nationwide:true});
   await x.admin.saveAdminBusiness('admin',{id:row.id,action:'publish'});
   const listed = await x.api.readAccountListing(user.id);
   for (const [key,value] of Object.entries(fields)) assert.equal(listed.details[key],value);
   assert.equal(listed.email,user.email);
+  assert.equal(listed.details.nationwide,true);
+  assert.equal(listed.details.serviceArea,'Nationwide');
+  const saved=(await x.pg.query("SELECT display_name,marketplace_email FROM account_profiles WHERE user_id='b'")).rows[0];
+  assert.deepEqual(saved,{display_name:'QA Contact', marketplace_email:fields.contactEmail});
   assert.equal(listed.details.address,'14 Saffraan Ave, Unit 2');
   assert.equal((await x.pg.query("SELECT province FROM account_profiles WHERE user_id='b'")).rows[0].province,'Western Cape');
  } finally {await x.pg.close();}

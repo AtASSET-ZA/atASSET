@@ -5522,7 +5522,7 @@ function quotePartnerServicesDisplay(partner: PartnerDirectoryEntry): string {
 }
 
 function quotePartnerRadiusDisplay(partner: PartnerDirectoryEntry): string {
-  if (partner.isExternalBusiness && partner.serviceAreaNotice) return partner.serviceAreaNotice;
+  if (partner.serviceAreaNotice) return partner.serviceAreaNotice;
   if (partner.serviceRadiusKm) return `${partner.serviceRadiusKm} km service radius`;
   return partner.partnerType === 'licensing' ? 'Available for renewal requests' : 'Service area not saved';
 }
@@ -19408,6 +19408,7 @@ export default function AssetRegisterClient({
                                   {partner.description ? <p>{partner.description}</p> : null}
                                   <dl>
                                     <div><dt>Address</dt><dd>{quotePartnerAddress(partner) || 'Not provided'}</dd></div>
+                                    {partner.serviceAreaNotice && <div><dt>Areas serviced</dt><dd>{partner.serviceAreaNotice}</dd></div>}
                                     <div><dt>Services</dt><dd>{quotePartnerServicesDisplay(partner) || 'Not provided'}</dd></div>
                                     {partner.brandFocus && <div><dt>{partnerDirectoryCopy(partner.shareAudience, partner.accountSubtype).focus}</dt><dd>{partner.brandFocus}</dd></div>}
                                     <div><dt>Phone</dt><dd>{partner.phone || 'Not provided'}</dd></div>

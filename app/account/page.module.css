@@ -4673,3 +4673,26 @@ button.editProfile:focus-visible { outline: 2px solid white; outline-offset: 3px
 .marketplaceEditor .marketplaceActions .primaryButton { padding-inline: 1.65rem; }
 .marketplaceEditor .modalHeader p { font-size: 1rem; font-weight: 650; }
 .marketplaceEditor .field .settingsInput > input { font-weight: 700; }
+
+/* Keep the partner wizard on the Business details form scale. */
+.partnerDirectoryModalCard.polishedSettingsModal .wizardFieldGrid { gap: 1.1rem 1.25rem; }
+.partnerDirectoryModalCard.polishedSettingsModal .field .settingsInput > input,
+.partnerDirectoryModalCard.polishedSettingsModal .field textarea {
+  background: var(--app-success-soft, #edf5f0);
+  padding-block: .65rem;
+  font-family: inherit;
+}
+.partnerDirectoryModalCard.polishedSettingsModal .field input::placeholder,
+.partnerDirectoryModalCard.polishedSettingsModal .field textarea::placeholder {
+  opacity: 1;
+  color: var(--app-muted, #536b60);
+  font-weight: 500;
+}
+.partnerDirectoryModalCard.polishedSettingsModal .wizardActions > button {
+  font-family: inherit;
+  white-space: nowrap;
+}
+.partnerDirectoryModalCard.polishedSettingsModal .wizardActions .secondaryButton {
+  background: var(--app-info-soft, #eaf2fa);
+  border-color: var(--app-info-line, #a1bfd6);
+}

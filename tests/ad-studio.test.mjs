@@ -497,10 +497,10 @@ test('public showroom presents clear business details in a white seller-scoped M
   assert.match(publicShowroom, /websiteLabel\(showroom\.websiteUrl\)/);
   assert.doesNotMatch(publicShowroom, /styles\.inventorySummary/);
   assert.doesNotMatch(managerCss, /\.inventorySummary\s*\{/);
-  assert.match(publicShowroom, /aria-labelledby="showroom-inventory-title"/);
-  assert.match(publicShowroom, /<h2 id="showroom-inventory-title">Available equipment<\/h2>/);
+  assert.match(publicShowroom, /aria-label="Showroom listings"/);
+  assert.doesNotMatch(publicShowroom, /Available equipment|Browse equipment listed by/);
   assert.match(publicShowroom, /Browse our available machinery\./);
-  assert.match(publicShowroom, /Browse equipment listed by \{showroom\.name\} and contact the seller directly\./);
+  assert.match(publicShowroom, /styles\.publicHeroMain[\s\S]*?showroom\.phone \? \([\s\S]*?styles\.publicWhatsappContact[\s\S]*?styles\.publicBusinessDetails/);
   assert.match(publicShowroom, /Machinery advertising\. Direct seller contact\./);
   assert.doesNotMatch(publicShowroom, /valuation-backed equipment|Every advert is backed by an atASSET valuation|advertising backed by valuations/i);
   assert.doesNotMatch(publicAdvertSummaryRule, /border(?:-radius)?:|background:/);
@@ -509,8 +509,9 @@ test('public showroom presents clear business details in a white seller-scoped M
   assert.doesNotMatch(managerCss, /\.(?:publicHeroSummary|trustStrip|inventoryIcon|inventoryCount)\s*\{/);
   assert.doesNotMatch(managerCss, /\.publicHero\s*\{[^}]*linear-gradient/);
   assert.match(managerCss, /\.publicPage\s*\{[^}]*background:\s*#fff/);
-  assert.match(managerCss, /\.publicHeroInner\s*\{[^}]*width:\s*min\(1560px,100%\)[^}]*background:\s*#fff/);
-  assert.match(managerCss, /\.publicHeroMain\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\) minmax\(27rem,\.62fr\)/);
+  assert.match(managerCss, /\.publicHero\s*\{[^}]*background:\s*#fff/);
+  assert.doesNotMatch(managerCss, /\.publicHero(?:Inner)?\s*\{[^}]*(?:border|box-shadow)/);
+  assert.match(managerCss, /\.publicHeroMain\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\) auto/);
   assert.match(managerCss, /\.profileIdentity h1\s*\{[^}]*font-size:\s*clamp\(1\.9rem,calc\(var\(--website-design-vw(?:, 1vw)?\) \* 2\.8\),2\.85rem\)/);
   assert.match(managerCss, /\.publicContactActions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap/);
   assert.match(managerCss, /\.publicBusinessDetails > \*\s*\{[^}]*grid-template-columns:\s*1\.8rem minmax\(0,1fr\)/);
@@ -544,7 +545,7 @@ test('public showroom presents clear business details in a white seller-scoped M
   assert.match(marketplaceCss, /\.showroomPage \.placeholderPill,[\s\S]*?text-transform:\s*none/);
   assert.match(marketplaceCss, /\.showroomSidebar\s*\{[^}]*background:\s*#fff/);
   assert.match(marketplaceCss, /\.showroomShell,[^{]+\{[^}]*margin-inline-start: min\(0px, calc\(0px - var\(--website-canvas-left/);
-  assert.match(publicShowroom, /showroomHeader=\{[\s\S]*?Available equipment/);
+  assert.doesNotMatch(marketplace, /showroomHeader/);
   assert.match(marketplaceCss, /\.showroomResults \.listingCard\s*\{/);
   assert.match(marketplaceCss, /\.showroomEmptyState\s*\{[^}]*background:\s*#fff/);
   assert.match(marketplaceCss, /\.showroomEmptyShell/);

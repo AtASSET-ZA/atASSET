@@ -21,6 +21,7 @@ export type StudioIconName =
   | 'image-add'
   | 'image'
   | 'language'
+  | 'calculator'
   | 'price'
   | 'chevron';
 
@@ -71,6 +72,13 @@ export default function StudioIcon({ name }: { name: StudioIconName }) {
           <circle cx="9" cy="8" r="3" fill="currentColor" opacity="0.12" />
           <circle {...strokeProps} cx="9" cy="8" r="3" />
           <path {...strokeProps} d="M4.5 19c.4-3.2 2-5 4.5-5s4.1 1.8 4.5 5M15.5 7h4M15.5 11h4M15.5 15h3" />
+        </>
+      ) : null}
+      {name === 'calculator' ? (
+        <>
+          <rect {...strokeProps} x="4" y="2" width="16" height="20" rx="3" />
+          <rect {...strokeProps} x="7" y="5" width="10" height="4" rx="1" />
+          <path {...strokeProps} strokeWidth="2.5" d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01" />
         </>
       ) : null}
       {name === 'layout' ? (

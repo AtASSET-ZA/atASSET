@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {type ReactNode,useEffect,useRef,useState} from 'react';
 import {MarketplaceShareDialog} from './FacebookAdvertActions';
 import {downloadMarketplaceAd} from '../lib/marketplace-ad-renderer';
 import type {MarketplaceListing} from '../lib/marketplace';
@@ -10,31 +10,9 @@ import styles from './AdvertShareSheet.module.css';
 export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,prepareAdvert,onAdvertUsed,onClose}:{
   listing:MarketplaceListing;priceExVat?:string;shareUrl:string;caption:string;prepareAdvert:()=>Promise<File>;onAdvertUsed?:()=>void;onClose:()=>void;
 }) {
-  const ref=useRef<HTMLDialogElement>(null);
   const [channel,setChannel]=useState<'whatsapp'|'facebook'|null>(null);
-  const [message,setMessage]=useState('');
-  const [showLink,setShowLink]=useState(false);
-  const linkRef=useRef<HTMLInputElement>(null);
-  const title=listing.title.replace(/^year unknown\s+/i, '') || listing.title;
   const [busy,setBusy]=useState(false);
-  useEffect(()=>{
-    const trigger=document.activeElement as HTMLElement|null;
-    ref.current?.showModal();
-    return ()=>{ref.current?.close();trigger?.focus();};
-  },[]);
-  async function copy(value: string, onCopied?: () => void) {
-    try {
-      await navigator.clipboard.writeText(value);
-      onCopied?.();
-      setMessage('Copied.');
-    } catch {
-      if (value === shareUrl && shareUrl) {
-        setShowLink(true);
-        requestAnimationFrame(() => linkRef.current?.select());
-        setMessage('Select and copy the link manually.');
-      } else setMessage('Copy is unavailable in this browser.');
-    }
-  }
+  const [message,setMessage]=useState('');
   async function download() {
     setBusy(true);setMessage('');
     try {
@@ -45,13 +23,80 @@ export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,pr
     finally {setBusy(false);}
   }
   return <>
-    <dialog role="dialog" ref={ref} className={`${styles.dialog} ${dialogStyles.surface}`} onCancel={onClose} aria-labelledby="advert-share-title">
+    <AdvertShareDialog
+      listing={listing}
+      priceExVat={priceExVat}
+      caption={caption}
+      shareUrl={shareUrl}
+      onClose={onClose}
+      onAdvertUsed={onAdvertUsed}
+      message={message}
+      setMessage={setMessage}
+      channels={<>
+        <button type="button" onClick={()=>setChannel('whatsapp')}><img src="/brand/whatsapp.png" alt="" />WhatsApp</button>
+        <button type="button" onClick={()=>setChannel('facebook')}><img src="/brand/facebook.png" alt="" />Facebook</button>
+      </>}
+      exportAction={<button type="button" disabled={busy} onClick={()=>void download()}><StudioIcon name="download" />{busy?'Preparing…':'Download PNG'}</button>}
+    />
+    {channel ? <MarketplaceShareDialog listing={listing} initialCaption={caption} prepareAdvert={prepareAdvert} onAdvertUsed={onAdvertUsed} whatsappUrl={channel==='whatsapp'?shareUrl:undefined} onClose={()=>setChannel(null)} />:null}
+  </>;
+}
+
+export function AdvertShareDialog({
+  listing, shareUrl, caption, priceExVat, onClose, onAdvertUsed, channels, exportAction,
+  message, setMessage, image, writeText, closeOnBackdrop = false,
+}: {
+  listing: MarketplaceListing;
+  shareUrl: string;
+  caption: string;
+  priceExVat?: string;
+  onClose: () => void;
+  onAdvertUsed?: () => void;
+  channels: ReactNode;
+  exportAction: ReactNode;
+  message: string;
+  setMessage: (message: string) => void;
+  image?: ReactNode;
+  writeText?: (value: string) => Promise<void>;
+  closeOnBackdrop?: boolean;
+}) {
+  const ref=useRef<HTMLDialogElement>(null);
+  const [showLink,setShowLink]=useState(false);
+  const linkRef=useRef<HTMLInputElement>(null);
+  const title=listing.title.replace(/^year unknown\s+/i, '') || listing.title;
+  useEffect(()=>{
+    const trigger=document.activeElement as HTMLElement|null;
+    const dialog=ref.current;
+    dialog?.showModal();
+    return ()=>{dialog?.close();trigger?.focus();};
+  },[]);
+  async function copy(value: string, onCopied?: () => void) {
+    try {
+      if (writeText) await writeText(value);
+      else await navigator.clipboard.writeText(value);
+      onCopied?.();
+      setMessage('Copied.');
+    } catch {
+      if (value === shareUrl && shareUrl) {
+        setShowLink(true);
+        requestAnimationFrame(() => linkRef.current?.select());
+        setMessage('Select and copy the link manually.');
+      } else setMessage('Copy is unavailable in this browser.');
+    }
+  }
+  return (
+    <dialog role="dialog" ref={ref} className={`${styles.dialog} ${dialogStyles.surface}`} onCancel={onClose}
+      onClick={event => {
+        if (!closeOnBackdrop || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose();
+      }} aria-labelledby="advert-share-title">
       <header className={dialogStyles.header}>
         <div><h2 id="advert-share-title">Share advert</h2><p>How would you like to share this advert?</p></div>
         <button type="button" className={dialogStyles.close} data-modal-close="true" aria-label="Close sharing" onClick={onClose}>×</button>
       </header>
       <div className={styles.summary}>
-        <img src={listing.imageSrc || '/brand/Tractor.png'} alt="" />
+        {image ?? <img src={listing.imageSrc || '/brand/Tractor.png'} alt="" />}
         <div>
           <strong>{title}</strong>
           {listing.location ? <span>
@@ -62,10 +107,9 @@ export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,pr
         {priceExVat ? <div className={styles.price}><strong>{priceExVat}</strong>Excl. VAT</div> : null}
       </div>
       <div className={styles.actions}>
-        <button type="button" onClick={()=>setChannel('whatsapp')}><img src="/brand/whatsapp.png" alt="" />WhatsApp</button>
-        <button type="button" onClick={()=>setChannel('facebook')}><img src="/brand/facebook.png" alt="" />Facebook</button>
+        {channels}
         <button type="button" disabled={!shareUrl} onClick={()=>void copy(shareUrl)}><StudioIcon name="copy" />Copy link</button>
-        <button type="button" disabled={busy} onClick={()=>void download()}><StudioIcon name="download" />{busy?'Preparing…':'Download PNG'}</button>
+        {exportAction}
       </div>
       <footer className={styles.footer}>
         {shareUrl ? <button type="button" aria-expanded={showLink} aria-controls="advert-direct-link" onClick={()=>setShowLink(open=>!open)}>
@@ -80,6 +124,5 @@ export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,pr
         {message ? <p role="status">{message}</p>:null}
       </footer>
     </dialog>
-    {channel ? <MarketplaceShareDialog listing={listing} initialCaption={caption} prepareAdvert={prepareAdvert} onAdvertUsed={onAdvertUsed} whatsappUrl={channel==='whatsapp'?shareUrl:undefined} onClose={()=>setChannel(null)} />:null}
-  </>;
+  );
 }

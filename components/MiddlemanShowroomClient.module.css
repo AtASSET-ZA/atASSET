@@ -106,7 +106,7 @@
 .settingsCard input:focus, .settingsCard textarea:focus { border-color: var(--app-accent, var(--green)); box-shadow: 0 0 0 4px var(--app-shadow-colour, rgba(22,95,73,.1)); }
 .settingsCard label > small { justify-self: end; color: var(--app-muted, #7b8d87); font-size: .68rem; }
 .nativeDialog:has(.linkIdentity, .visibilityPanel) {
-  width: min(49rem, calc(100% - 2rem));
+  width: min(54rem, calc(100% - 2rem));
   container-type: inline-size;
 }
 .nativeDialog .settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) {
@@ -118,7 +118,9 @@
 :global(html[data-app-theme='dark']) .nativeDialog .settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) {
   --editor-surface: var(--app-surface, #252b30);
 }
+.nativeDialog:has(.settingsEditor) > header { --account-dialog-padding: 1.25rem 1.5rem; --account-dialog-subtitle-gap: .5rem; }
 .linkIdentity {
+  background: var(--app-surface-soft, #edf8f1);
   display: flex;
   gap: .85rem;
   align-items: center;
@@ -127,7 +129,7 @@
   border: 1px solid var(--app-line, #cddbd5);
   border-radius: 1rem;
 }
-.linkIdentity > :is(img,svg) { width: 2.75rem; height: 2.75rem; object-fit: contain; flex: none; }
+.linkIdentity > :is(img,svg) { width: 4.5rem; height: 4.5rem; object-fit: contain; flex: none; padding: .5rem; border: 1px solid var(--app-line,#cddbd5); border-radius: .85rem; background: var(--editor-surface); }
 .linkIdentity strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 1.2rem; }
 .linkIdentity span { font-weight: 750; }
 .linkIdentity span[data-active='true'] { color: var(--app-accent, #165f49); }
@@ -156,7 +158,8 @@
   font-weight: 600;
 }
 .slugField:focus-within { outline: 2px solid var(--app-accent, #165f49); outline-offset: 2px; }
-.slugPrefix { padding: .45rem .8rem; font: inherit; border-right: 1px solid var(--app-line, #cddbd5); }
+.slugPrefix svg { width: 1.15rem; height: 1.15rem; flex: none; }
+.slugPrefix { display:flex; align-items:center; gap:.6rem; align-self:stretch; background:var(--app-surface-soft,#f1f5f4); border-radius:.85rem 0 0 .85rem; padding: .45rem .8rem; font: inherit; border-right: 1px solid var(--app-line, #cddbd5); }
 .linkRow .slugField input {
   --typing-input-fill: var(--editor-surface);
   background: var(--editor-surface);
@@ -172,25 +175,47 @@
 }
 .linkPencil { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; cursor: text; }
 .linkPencil svg { width: 1.2rem; height: 1.2rem; color: var(--app-accent, #165f49); }
-.settingsManager .linkRow .copyLinkButton { background: var(--editor-surface); font-size: .95rem; min-height: 3rem; }
+.publicLinkField p:empty { display: none; }
+.settingsManager .linkRow .copyLinkButton { margin: 0; border-radius: .85rem; background: var(--app-surface-soft,#edf8f1); font-size: .95rem; min-height: 3rem; }
 .publicLinkField p { margin: .25rem 0 0; line-height: 1.45; font-size: .9rem; overflow-wrap: anywhere; }
 .publicLinkField p[data-error='true'] { color: var(--app-danger, #962424); }
-.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .editorActions { display: grid; grid-template-columns: 1fr 2fr; }
-.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .editorActions button { width: 100%; font-weight: 750; padding-inline: .5rem; }
-.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .editorActions button:first-child { background: var(--editor-surface); }
-.settingsManager:is([data-editor='link'], [data-editor='visibility'], [data-editor='details']) .primaryButton:disabled {
-  background: var(--editor-surface);
+.nativeDialog .settingsManager .editorActions button {
+  flex: 0 1 auto;
+  min-height: 3rem;
+  border-radius: .95rem;
+  font-size: 1rem;
+  font-weight: 800;
+  padding-inline: 1.25rem;
+}
+.nativeDialog .settingsManager .editorActions button:first-child {
+  min-width: 8.75rem;
+  background: var(--app-info-soft, #e6eff7);
+  border: 1px solid var(--app-info-line, #91b4d3);
+  color: var(--app-text, #12352d);
+}
+.nativeDialog .settingsManager .editorActions .primaryButton {
+  width: auto;
+  min-width: 13rem;
+  color: #fff;
+  background: var(--green);
+}
+.nativeDialog .settingsManager .editorActions .primaryButton:disabled {
+  background: var(--app-accent-soft, #dfebe7);
   color: var(--app-muted, #526960);
   border: 1px solid var(--app-line, #cddbd5);
   opacity: 1;
   box-shadow: none;
+}
+@container (max-width: 29rem) {
+  .nativeDialog .settingsManager .editorActions { flex-wrap: wrap; }
+  .nativeDialog .settingsManager .editorActions button { flex: 1 1 100%; }
 }
 @container (max-width: 42rem) {
   .linkRow { grid-template-columns: minmax(0,1fr); }
 }
 @container (max-width: 32rem) {
   .linkRow .slugField { grid-template-columns: minmax(0,1fr) auto; }
-  .slugPrefix { grid-column: 1/-1; border: 0; border-bottom: 1px solid var(--app-line, #cddbd5); overflow-wrap: anywhere; }
+  .slugPrefix { border-radius:.85rem .85rem 0 0; grid-column: 1/-1; border: 0; border-bottom: 1px solid var(--app-line, #cddbd5); overflow-wrap: anywhere; }
   .linkIdentity { flex-wrap: wrap; padding: .7rem; gap: .55rem; }
   .linkIdentity strong { flex-basis: 8rem; font-size: 1rem; }
 }
@@ -200,13 +225,12 @@
 .copyLinkButton svg { width: .95rem; height: .95rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .copyLinkButton:focus-visible { outline: 3px solid var(--app-warning-line, rgba(243,182,64,.55)); outline-offset: 2px; }
 
-.switchControl { position: relative; display: block; width: 2.65rem; height: 1.5rem; }
-.switchControl input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.switchControl > span { position: absolute; inset: 0; border-radius: 999px; background: var(--app-surface-soft, #aab9b3); transition: background .16s ease; }
-.switchControl > span::after { position: absolute; top: .2rem; left: .2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--app-surface, #fff); box-shadow: 0 2px 6px var(--app-shadow-colour, rgba(23,54,44,.2)); content: ''; transition: transform .16s ease; }
-.switchControl input:checked + span { background: var(--green); }
-.switchControl input:checked + span::after { transform: translateX(1.15rem); }
-.switchControl input:focus-visible + span { outline: 3px solid var(--app-warning-line, rgba(243,182,64,.55)); outline-offset: 2px; }
+
+
+
+
+
+
 
 
 
@@ -606,7 +630,7 @@
 /* Keep the management hub familiar; size each editor to its task. */
 .nativeDialog .detailsEditor .showroomLogoField { align-self: stretch; align-content: center; }
 
-.settingsManager .switchControl { flex-shrink: 0; }
+
 .settingsManager .editorActions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 @media (max-width: 760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .settingsManager .editorActions { flex-wrap: wrap; }
@@ -677,11 +701,10 @@
   grid-template-columns: 6rem minmax(0,1fr) auto;
   align-items: center;
   gap: 1.25rem;
-  padding: 0 0 1.25rem;
-  background: var(--editor-surface);
-  border: 0;
-  border-bottom: 1px solid var(--app-line, #d6e4de);
-  border-radius: 0;
+  padding: 1rem;
+  background: var(--app-surface-soft, #edf8f1);
+  border: 1px solid var(--app-line, #cfe4d8);
+  border-radius: 1rem;
 }
 .nativeDialog .detailsEditor .showroomLogoPreview {
   grid-row: auto;
@@ -692,8 +715,8 @@
 }
 .detailsEditor .showroomLogoCopy strong { font-size: 1.3rem; overflow-wrap: anywhere; }
 .detailsEditor .showroomLogoCopy > span { color: inherit; font-size: 1rem; }
-.detailsEditor .showroomLogoCopy > small:not(.showroomLogoFeedback) { font-size: .9rem; color: inherit; }
-.nativeDialog .detailsEditor .showroomLogoActions { grid-column: 3; }
+.detailsEditor .showroomLogoActions small { font-size: .82rem; font-weight: 650; }
+.nativeDialog .detailsEditor .showroomLogoActions { grid-column: 3; flex-direction: column; gap: .5rem; text-align: center; }
 .nativeDialog .detailsEditor .showroomLogoButton {
   display: inline-flex;
   align-items: center;
@@ -946,7 +969,7 @@
 .listingManagerSummary .advertPrice { text-align: right; }
 .listingManagerSummary .advertCopy strong { font-size: 1.2rem; }
 .listingManagerSummary span { font-size: .95rem; }
-.showroomIdentity, .visibilityHeader {
+.showroomIdentity {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -965,12 +988,7 @@
   border-radius: .85rem;
   background: var(--app-surface, #fff);
 }
-.visibilityHeader > :is(img,svg) {
-  width: 2.75rem;
-  height: 2.75rem;
-  object-fit: contain;
-}
-.showroomIdentity > div, .visibilityHeader > strong {
+.showroomIdentity > div {
   flex: 1 1 9rem;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -981,20 +999,52 @@
 .showroomIdentity > span { font-weight: 750; }
 .showroomIdentity > span[data-active="true"] { color: var(--app-accent, #165f49); }
 .showroomIdentity > span::before { content: ''; display: inline-block; width: .6rem; height: .6rem; margin-right: .45rem; border-radius: 50%; background: currentColor; }
-.visibilityPanel { padding: .85rem 1rem; border: 1px solid var(--app-line, #cddbd5); border-radius: 1rem; }
-.visibilityToggle { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; font-weight: 750; cursor: pointer; }
-.visibilityPanel .switchControl input:not(:checked) + span { background: var(--app-muted, #61766e); }
-.visibilityPanel p {
-  display: grid;
-  grid-template-columns: 2.75rem minmax(0,1fr);
+.visibilityPanel { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.visibilityChoice {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: .85rem;
-  line-height: 1.5;
-  margin: .8rem 0 0;
-  padding-top: .85rem;
-  border-top: 1px solid var(--app-line, #cddbd5);
+  flex-direction: column;
+  text-align: center;
+  gap: .6rem;
+  padding: 1.5rem 1rem;
+  font-size: 1rem;
+  font-weight: 550;
+  line-height: 1.45;
+  border: 2px solid var(--app-line,#cad9d3);
+  border-radius: 1.25rem;
+  cursor: pointer;
 }
-.visibilityPanel p svg { justify-self: center; width: 1.75rem; height: 1.75rem; color: var(--app-accent, #165f49); }
+.visibilityChoice strong { font-size: 1.18rem; font-weight: 800; }
+.visibilityChoice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.visibilityChoice:has(:focus-visible) { outline: 3px solid var(--app-accent,#165f49); outline-offset: 3px; }
+.visibilityChoice:has(:checked) {
+  background: var(--app-surface-soft,#edf8f1);
+  border-color: var(--app-accent,#138254);
+}
+.choiceIcon, .choiceMark { display: grid; place-items: center; }
+.choiceIcon {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: .9rem;
+  background: var(--app-accent-soft,#e2efea);
+}
+.choiceIcon svg { width: 2rem; height: 2rem; }
+.choiceMark {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 2px solid var(--app-line,#a0b5ae);
+  font-weight: 800;
+}
+.visibilityChoice:has(:checked) .choiceMark { color: white; background: #10774d; border-color: #10774d; }
+@container (max-width: 36rem) {
+  .visibilityPanel { grid-template-columns: minmax(0,1fr); }
+  .visibilityChoice { padding: 1rem; }
+}
 .listingManagerActions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0,1fr));

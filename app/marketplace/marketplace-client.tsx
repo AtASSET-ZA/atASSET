@@ -6,6 +6,7 @@ import PricingVatToggle from '../../components/PricingVatToggle';
 import { marketplacePhoto } from '../../lib/marketplace-photo';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { marketplaceListingFacts } from '../../lib/marketplace-listing-facts';
+import { AdvertShareDialog } from '../../components/AdvertShareSheet';
 import StudioIcon from '../../components/StudioIcon';
 import { marketplaceDealComparison } from '../../lib/selling-price';
 
@@ -286,16 +287,6 @@ function IconCopy() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="8" y="8" width="11" height="11" rx="2" />
       <path d="M5 15V7a2 2 0 0 1 2-2h8" />
-    </svg>
-  );
-}
-
-function IconPhoto() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <circle cx="8.5" cy="10" r="1.6" />
-      <path d="m21 15-4.4-4.4a2 2 0 0 0-2.8 0L7 17.4" />
     </svg>
   );
 }
@@ -2674,17 +2665,8 @@ export default function MarketplaceClient({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closeShareSheet();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
     };
   }, [shareListing]);
 
@@ -2852,26 +2834,6 @@ export default function MarketplaceClient({
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openListing(listing);
-    }
-  }
-
-  async function handleShareAction(channel: 'copy') {
-    if (!shareListing) {
-      return;
-    }
-
-    const nextShareUrl = buildListingShareUrl(shareListing);
-
-    try {
-      if (channel === 'copy') {
-        await copyTextToClipboard(nextShareUrl);
-        setShareFeedback('Direct listing link copied.');
-        return;
-      }
-
-
-    } catch {
-      setShareFeedback('Sharing did not complete. Please try again.');
     }
   }
 
@@ -4010,69 +3972,36 @@ export default function MarketplaceClient({
       />
 
       {shareListing ? (
-        <div className={styles.shareOverlay} data-website-overlay onClick={closeShareSheet}>
-          <div
-            className={styles.shareDialog}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="share-listing-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button type="button" className={styles.shareCloseButton} onClick={closeShareSheet} aria-label="Close share dialog" data-tooltip="Close share dialog" data-modal-close="true">
-              <IconClose />
+        <AdvertShareDialog
+          key={shareListing.id}
+          listing={{ ...shareListing, title: listingDisplayTitle(shareListing), location: formatLocation(shareListing) }}
+          priceExVat={money(shareListing.askingPriceExVat)}
+          caption={[buildListingShareText(shareListing), shareUrl].join('\n')}
+          shareUrl={shareUrl}
+          message={shareFeedback}
+          setMessage={setShareFeedback}
+          writeText={copyTextToClipboard}
+          onClose={closeShareSheet}
+          closeOnBackdrop
+          image={<ListingImage src={getListingImages(shareListing)[0]} listing={shareListing}
+            alt={listingDisplayTitle(shareListing)} className="" variant="share" />}
+          channels={<>
+            <WhatsAppAdvertActions listing={shareListing} shareUrl={shareUrl}>
+              <BrandIcon src="/brand/whatsapp.png" />
+              <span>WhatsApp</span>
+            </WhatsAppAdvertActions>
+            <FacebookAdvertActions listing={shareListing}>
+              <BrandIcon src="/brand/facebook.png" />
+              <span>Facebook</span>
+            </FacebookAdvertActions>
+          </>}
+          exportAction={
+            <button type="button" onClick={() => void handleCreateJpegAd()} disabled={isCreatingJpegAd}>
+              <StudioIcon name="image" />
+              <span>{isCreatingJpegAd ? 'Creating...' : 'Create Ad'}</span>
             </button>
-
-            <div className={styles.shareDialogScroll}>
-              <div className={styles.shareHeader}>
-                <h2 id="share-listing-title">Send this listing outside atASSET.</h2>
-                <p>Share the direct listing link or create a ready-to-post ad.</p>
-              </div>
-
-              <div
-                className={`${styles.sharePreviewCard} ${getListingImages(shareListing).length ? '' : styles.sharePreviewCardNoMedia}`}
-              >
-                <ListingImage
-                  src={getListingImages(shareListing)[0]}
-                  listing={shareListing}
-                  alt={listingDisplayTitle(shareListing)}
-                  className={styles.sharePreviewImage}
-                  variant="share"
-                />
-                <div className={styles.sharePreviewMeta}>
-                  <strong>{listingDisplayTitle(shareListing)}</strong>
-                  <PriceWithVat value={shareListing.askingPriceExVat} className={styles.sharePrice} />
-                  <small>{formatLocation(shareListing)}</small>
-                </div>
-              </div>
-
-              <div className={styles.shareGrid}>
-                <WhatsAppAdvertActions key={shareListing.id} listing={shareListing} shareUrl={shareUrl}>
-                  <BrandIcon src="/brand/whatsapp.png" />
-                  <span>WhatsApp</span>
-                </WhatsAppAdvertActions>
-                <FacebookAdvertActions key={shareListing.id} listing={shareListing}>
-                  <BrandIcon src="/brand/facebook.png" />
-                  <span>Facebook</span>
-                </FacebookAdvertActions>
-                <button type="button" onClick={() => void handleShareAction('copy')}>
-                  <IconCopy />
-                  <span>Copy link</span>
-                </button>
-                <button type="button" onClick={() => void handleCreateJpegAd()} disabled={isCreatingJpegAd}>
-                  <IconPhoto />
-                  <span>{isCreatingJpegAd ? 'Creating...' : 'Create Ad'}</span>
-                </button>
-              </div>
-
-              <label className={styles.shareLinkField}>
-                <span>Direct link</span>
-                <input value={shareUrl} readOnly aria-label="Direct listing link" />
-              </label>
-
-              {shareFeedback ? <p className={styles.shareFeedback}>{shareFeedback}</p> : null}
-            </div>
-          </div>
-        </div>
+          }
+        />
       ) : null}
     </main>
   );

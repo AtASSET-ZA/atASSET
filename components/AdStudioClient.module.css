@@ -30,6 +30,28 @@
   margin-inline: auto;
 }
 
+.titlePanel .modeSwitch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  min-height: 3.1rem;
+  padding: .75rem 1.15rem;
+  font: inherit;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--app-accent, var(--studio-green));
+  background: var(--app-surface, white);
+  border: 1px solid currentColor;
+  border-radius: .95rem;
+  cursor: pointer;
+}
+.modeSwitch svg { width: 1.45rem; height: 1.45rem; }
+.modeSwitch:hover:enabled { background: var(--app-surface-soft, var(--studio-pale)); }
+.modeSwitch:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.modeSwitch:disabled { cursor: wait; opacity: .6; }
+
 .reviewGrid article > span {
   display: block;
   color: var(--app-muted, var(--studio-muted));

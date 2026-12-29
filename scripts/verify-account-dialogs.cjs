@@ -467,8 +467,25 @@ async function main(){
       await page.waitForFunction(()=>window.copiedShowroom?.endsWith('/showroom/example'));
       await clickText('Keep managing');
       await page.waitForSelector(introClose, {hidden:true});
+      async function verifyManagementTiles(labels) {
+        const tiles = await page.$eval('[data-management-tiles]', grid =>
+          [...grid.children].map(el => ({
+            label: el.querySelector('strong').textContent,
+            top: el.offsetTop,
+            width: el.offsetWidth,
+            overflow: el.scrollWidth - el.clientWidth,
+            stacked: el.querySelector('svg').getBoundingClientRect().bottom <= el.querySelector('strong').getBoundingClientRect().top,
+          })));
+        assert.deepEqual(tiles.map(t => t.label), labels);
+        assert.ok(tiles.every(t => t.overflow <= 2), JSON.stringify(tiles));
+        if (width === 1440) {
+          assert.ok(tiles.every(t => t.stacked && t.top === tiles[0].top && Math.abs(t.width - tiles[0].width) <= 1), JSON.stringify(tiles));
+        }
+      }
+      const showroomActions = ['Showroom details', 'Public link', 'Visibility', 'Share showroom'];
       await clickText('Manage showroom');
       await capture(`showroom-overview-${width}`, 'dialog[open] [aria-label="Close manage showroom"]');
+      await verifyManagementTiles(showroomActions);
       const overview = await page.$eval('dialog[open] [data-editor="overview"]', section => {
         const actions = [...section.querySelectorAll('button')];
         const remove = actions.pop();
@@ -511,8 +528,25 @@ async function main(){
       assert.equal(detailsLayout[1], 500);
       assert.match(detailsLayout[2], /Tell buyers/);
       assert.ok(detailsLayout[4]);
-      await page.type(detailsSelector + ' textarea', 'Farm');
-      assert.ok(await page.$eval(detailsSelector, el => el.textContent.includes('4 / 500') && !el.querySelector('footer [data-keyboard-action]').disabled));
+      const introField = detailsSelector + ' textarea';
+      await page.click(introField);
+      await page.waitForSelector(introField + ':focus');
+      await page.$eval(introField, field => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        setter.call(field, 'Farm');
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'Farm', inputType: 'insertText' }));
+      });
+      await page.waitForFunction(selector => {
+        const editor = document.querySelector(selector);
+        return editor?.querySelector('textarea')?.value === 'Farm'
+          && editor.textContent.includes('4 / 500')
+          && editor.querySelector('footer [data-keyboard-action]')?.disabled === false;
+      }, {timeout: 5000}, detailsSelector).catch(async err => {
+        console.log('Introduction editor state', await page.$eval(detailsSelector, el => ({
+          value: el.querySelector('textarea').value, text: el.textContent, footer: el.querySelector('footer').innerHTML,
+        })));
+        throw err;
+      });
       if(width===1440){
         expectShowroomSave = true;
         await clickText('Save changes');
@@ -545,11 +579,14 @@ async function main(){
       await page.click('dialog[open] [aria-label="Close manage showroom"]');
       await clickText('Manage advert');
       await capture(`showroom-${width}`,'[aria-label="Close advert manager"]');
+      await verifyManagementTiles(['Edit advert', 'Preview & download', 'Open Marketplace', 'Share advert']);
       if (width === 1440) {
         for (const role of ['dealer','middleman','restricted']) {
           await visit('showroom-' + role);
           await clickText('Manage showroom');
           await page.waitForSelector('dialog[open] [data-editor="overview"]');
+          await verifyManagementTiles(role === 'restricted' ? showroomActions : [...showroomActions, 'Advert template']);
+          await page.screenshot({path:path.join(output,'showroom-overview-'+role+'.png')});
           const links = await page.$$eval('dialog[open] a', nodes => nodes.map(el => el.getAttribute('href')));
           assert.deepEqual(links, role === 'restricted' ? [] : ['/' + role + '/ad-studio?mode=template']);
         }

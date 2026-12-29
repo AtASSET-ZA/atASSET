@@ -645,7 +645,7 @@ test('private showroom advert manager matches the accessible atASSET modal patte
   assert.ok(lengthInPixels(actionRule, 'border-radius') >= 14);
   assert.match(css, /\.listingManagerClose:focus-visible/);
 
-  for (const action of ['Edit advert', 'Preview &amp; download', 'Share advert', 'Open in Marketplace', 'Remove advert']) {
+  for (const action of ['Edit advert', 'Preview &amp; download', 'Share advert', 'Open Marketplace', 'Remove advert']) {
     assert.match(modal, new RegExp(action));
   }
 });

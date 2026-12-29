@@ -34,7 +34,7 @@ export async function GET(request: Request, { params }: { params: { budgetId: st
       }
       allowedIds = access.assetScope === 'all' ? null : access.accessibleAssetIds;
     }
-    const result = await listBudgetCostEntries(ownerUserId, params.budgetId, assetId, page, allowedIds);
+    const result = await listBudgetCostEntries(ownerUserId, params.budgetId, assetId, page, allowedIds, query.get('category') ?? '');
     if (!result) return errorResponse('This budget or asset is unavailable.', 404);
     if ((query.has('periodKey') && result.periodKey !== query.get('periodKey'))
       || (query.has('revision') && String(result.revision) !== query.get('revision'))) {

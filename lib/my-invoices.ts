@@ -1381,15 +1381,15 @@ export async function findDuplicateInvoiceWarnings(
 
   const draft = normalizeInvoiceDraft(draftInput);
 
-  if (!draft.supplierName || !draft.invoiceNumber || !draft.invoiceDate || draft.totalIncVat <= 0) {
+  if (!draft.supplierName || !draft.invoiceNumber || !draft.invoiceDate || draft.totalIncVat === 0) {
     return [];
   }
 
   const values: unknown[] = [
     userId,
     draft.assetId,
-    draft.supplierName.toLowerCase(),
-    draft.invoiceNumber.toLowerCase(),
+    draft.supplierName.trim().toLowerCase(),
+    draft.invoiceNumber.trim().toLowerCase(),
     draft.invoiceDate,
     draft.totalIncVat,
   ];
@@ -1406,8 +1406,8 @@ export async function findDuplicateInvoiceWarnings(
       from public.asset_invoices
       where user_id = $1
         and asset_register_item_id = $2::uuid
-        and lower(coalesce(supplier_name, '')) = $3
-        and lower(coalesce(invoice_number, '')) = $4
+        and lower(trim(coalesce(supplier_name, ''))) = $3
+        and lower(trim(coalesce(invoice_number, ''))) = $4
         and invoice_date = $5::date
         and round(coalesce(total_inc_vat, 0)::numeric, 2) = round($6::numeric, 2)
         ${excludeClause}

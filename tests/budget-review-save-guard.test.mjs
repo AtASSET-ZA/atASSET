@@ -52,13 +52,12 @@ test('budget persistence is guarded behind the explicit Review save action', () 
 test('wizard steps reset their scroll position without focus-induced jumps', () => {
   for (const bodyRef of [
     'budgetWizardBodyRef',
-    'recurringWizardBodyRef',
   ]) {
     assert.match(client, new RegExp(`${bodyRef}\\.current\\?\\.scrollTo\\(\\{ top: 0, left: 0 \\}\\)`));
   }
 
   assert.match(client, /budgetWizardStepHeadingRef\.current\)\?\.focus\(\{ preventScroll: true \}\)/);
-  assert.match(client, /recurringWizardStepHeadingRef\.current;[\s\S]*?target\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(client, /categoryHeadingRef\.current;[\s\S]*?target\?\.focus\(\{ preventScroll: true \}\)/);
   // A fresh scroll area starts at the top while the dialog heading stays mounted.
   assert.match(recordingWizard, /<div key=\{step\}[^>]*data-fuel-slip-scroll-body="true"/);
   assert.match(recordingWizard, /<h2 [^>]*tabIndex=\{-1\}/);

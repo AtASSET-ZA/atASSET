@@ -25,19 +25,6 @@ test('duplicate removal warns of permanent deletion and requires typed confirmat
   assert.equal(removalError('mistake_duplicate', '', 'DELETE'), '');
 });
 
-test('recurring commitment uses concise copy and the shared saved-asset picker', () => {
-  assert.match(costs, /<CaptureChoiceModal\s+kind="cost"[\s\S]*?onRecurring=/);
-  assert.match(captureChoice, /<strong>Add recurring cost<\/strong>\s*<small>Set up a cost that repeats on a schedule\.<\/small>/);
-  assert.match(costs, /Actual paid invoices remain separate in the Cost Ledger\./);
-  assert.doesNotMatch(costs, /This does not create an expense\. Add each actual invoice or payment/);
-  assert.match(costs, /recurringAssetPickerOpen/);
-  assert.match(costs, /Choose Saved Assets/);
-  assert.match(costs, /recurringPickerAssetIds/);
-  assert.match(costs, /aria-pressed=\{isSelected\}/);
-  assert.match(costs, /assetIds: recurringAssetIds/);
-  assert.doesNotMatch(costs, /<select[^>]*multiple/);
-});
-
 test('owner group finance exposes card-based multi-asset selection', () => {
   assert.match(ownerRegister, /<SavedAssetPicker[\s\S]*?titleId="bulk-finance-assets-title"/);
   assert.match(read('app/fuel/fuel-client.tsx'), /<SavedAssetPicker[\s\S]*?titleId="fuel-slip-target-title"/);

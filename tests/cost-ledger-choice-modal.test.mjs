@@ -18,15 +18,15 @@ test('cost and fuel capture share the maintenance cards and the original entry r
   assert.match(modal, /data-cost-choice-modal=/);
   assert.match(modal, /data-fuel-slip-choice-modal=/);
   assert.match(cost, /onManual=\{\(\) => chooseCaptureMethod\('manual'\)/);
-  const recurring = cost.match(/\bonRecurring=\{([^{}]+)\}/)?.[1];
-  assert.ok(recurring, 'Cost capture must provide the recurring option');
-  const recurringAction = overrides => vm.runInNewContext('(' + recurring + ')', {
-    pastExpense: false, dealerMode: false, sharedFlow: false, chooseCaptureMethod: method => method, ...overrides,
+  const accounting = cost.match(/\bonAccounting=\{([^{}]+)\}/)?.[1];
+  assert.ok(accounting, 'Cost capture must provide the accounting option');
+  const accountingAction = overrides => vm.runInNewContext('(' + accounting + ')', {
+    pastExpense: false, dealerMode: false, sharedFlow: false, approvalRestricted:false, accountingTitle:'Connect accounting', desktop:{workspace:null}, assetLockedForFlow:false, quickLaunchActive:false, window:{location:{assign: url=>url}}, ...overrides,
   });
-  const ownerAction = recurringAction();
-  assert.equal(ownerAction(), 'recurring');
-  for (const condition of ['pastExpense', 'dealerMode', 'sharedFlow']) {
-    assert.equal(recurringAction({[condition]: true}), undefined, condition);
+  const ownerAction = accountingAction();
+  assert.equal(ownerAction(), '/account/accounting');
+  for (const condition of ['pastExpense', 'dealerMode', 'sharedFlow', 'quickLaunchActive','assetLockedForFlow']) {
+    assert.equal(accountingAction({[condition]: true}), undefined, condition);
   }
   assert.match(cost, /onUpload=\{\(\) => chooseCaptureMethod\('automatic'\)/);
   assert.match(cost, /onBack=\{dealerMode && !quickLaunchActive \? \(\) => setFlow\('asset-first'\)/);
@@ -48,10 +48,9 @@ test('cost card titles and amounts share typography, and Manage uses two columns
   assert.match(cardStyles, /@container \(max-width: 35rem\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
 });
 
-test('single and recurring cost pickers use wizard-sized footer actions on desktop and phones', () => {
+test('single cost pickers use wizard-sized footer actions on desktop and phones', () => {
   const picker = read('app/my-invoices/cost-asset-picker.module.css');
   assert.match(cost, /<SavedAssetPicker\s+[^>]*costPickerStyles\.picker/);
-  assert.match(cost, /costPickerStyles\.picker, recurringStyles\.picker/);
   assert.match(picker, /\[data-asset-choice-footer\] > button\s*\{\s*min-width: min\(8\.75rem, 100%\)/);
   assert.match(picker, /button\[data-asset-choice-action="primary"\]\s*\{\s*min-width: min\(12rem, 100%\)/);
   assert.match(picker, /@container fuelEntry \(max-width: 35rem\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.5fr\)[\s\S]*?min-width: 0/);
@@ -96,9 +95,9 @@ test('choice colours follow the action even when optional cards are omitted', ()
   const costProps = {kind: 'cost', title: 'Add cost', onManual: () => 'Manual', onUpload: () => 'Upload'};
   const costColours = {Manual: 'orange', Upload: 'green'};
   assert.deepEqual(tones(capture(costProps)), costColours);
-  assert.deepEqual(tones(capture({...costProps, onRecurring: () => 'Recurring'})), {...costColours, Recurring: 'purple'});
+  assert.deepEqual(tones(capture({...costProps, onAccounting: () => 'Recurring'})), {...costColours, Recurring: 'purple'});
   assert.deepEqual(tones(capture({...costProps, kind: 'slip', onBulk: () => 'Bulk'})), {...costColours, Bulk: 'blue'});
-  assert.deepEqual(tones(capture({...costProps, onRecurring: () => 'Recurring', onBulk: () => 'Bulk'})),
+  assert.deepEqual(tones(capture({...costProps, onAccounting: () => 'Recurring', onBulk: () => 'Bulk'})),
     {...costColours, Recurring: 'purple', Bulk: 'blue'});
 
   const tank = loadChoice(read('app/fuel/missing-fuel-entry-modal.tsx'), 'ManageFuelStorageChoiceModal');

@@ -102,28 +102,7 @@ test('adding another asset keeps a manual limit with the original asset only', (
 test('empty selections never advance or clear the current selection', () => {
   for (const [name, initial, step] of [
     ['confirmBudgetAssetPicker', {editingBudgetId:null, budgetPickerAssetIds:[], budgetWizardStep:0}, 'budgetWizardStep'],
-    ['confirmRecurringAssetPicker', {recurringPickerAssetIds:[], recurringWizardStep:1}, 'recurringWizardStep'],
   ]) assert.equal(run(name, initial)[step], initial[step]);
-});
-test('recurring costs keep all selected assets through category selection and into details', () => {
-  const ids = ['tractor', 'truck'];
-  const picked = run('confirmRecurringAssetPicker', {
-    recurringPickerAssetIds: ids, recurringAssetPickerOpen: true, recurringWizardStep: 1,
-  });
-  assert.equal(picked.flow, 'category');
-  assert.equal(picked.recurringAssetPickerOpen, false);
-  assert.deepEqual(picked.recurringAssetIds, ids);
-
-  const details = run('chooseCostCategory', {
-    ...picked, captureMethod: 'recurring', changingCategory: false, desktop: {workspace: null},
-    recurringGuide: {reset() {}}, recurringDraftStartedRef: {current: true},
-    recurringDraft: {category: '', description: 'Fleet cover'},
-  }, ['insurance'], ['startRecurringCommitment']);
-  assert.equal(details.flow, 'recurring');
-  assert.equal(details.recurringWizardStep, 3);
-  assert.deepEqual(details.recurringAssetIds, ids);
-  assert.equal(details.recurringDraft.category, 'insurance');
-  assert.equal(details.recurringDraft.description, 'Fleet cover');
 });
 
 const entryAssets = [{id:'tractor', ownerUserId:'owner'}];

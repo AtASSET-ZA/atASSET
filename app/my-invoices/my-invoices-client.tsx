@@ -1,5 +1,5 @@
 'use client';
-import { completeAmounts, paymentShares, type SplitMode } from '../../lib/cost-ledger-math';
+import { completeAmounts } from "../../lib/cost-ledger-math";
 import LeadActionDialog from '../../components/leads/LeadActionDialog';
 import { duplicateCost, formatCostDate, ledgerTotal, meterNeighbours, readingConflict } from './ledger-checks';
 import WholeRowGrid from '../../components/WholeRowGrid';
@@ -19,7 +19,6 @@ import AssetPickerDetail from '../../components/AssetPickerDetail';
 import SavedAssetPicker from '../../components/SavedAssetPicker';
 import costPickerStyles from './cost-asset-picker.module.css';
 
-import recurringStyles from './recurring-wizard.module.css';
 import RecurringFieldIcon from './RecurringFieldIcon';
 import reviewStyles from '../../components/BudgetReview.module.css';
 import { Calculation, FillBlanks } from '../budgets/BudgetLimitControls';
@@ -47,7 +46,7 @@ import ListPagination, { type ListPageSize } from '../../components/ListPaginati
 import pickerStyles from '../../components/AssetPicker.module.css';
 import { normalizeInternalReturnPath } from '../../lib/internal-return-path';
 import BudgetTracking from '../budgets/BudgetTracking';
-import { adjustGroupAmount, budgetAmountLabel, budgetAssetReference, budgetAssetUnavailable, budgetUsageLabel, type TrackedBudget } from '../../lib/budget-tracking';
+import { adjustGroupAmount, budgetStatusLabel, budgetAmountLabel, budgetAssetReference, budgetAssetUnavailable, budgetUsageLabel, type TrackedBudget } from '../../lib/budget-tracking';
 import { useRouter } from 'next/navigation';
 import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
@@ -82,7 +81,7 @@ import { RecordingProgress } from '../fuel/recording-fields';
 import fuelStyles from '../fuel/page.module.css';
 
 const BulkCosts = dynamic(() => import('./BulkCosts'), { ssr: false });
-type FlowMode = 'bulk' | 'category' | 'form-category' | 'review-asset' | 'asset-first' | 'source-choice' | 'asset-manual' | 'asset-automatic' | 'manual-form' | 'upload' | 'review' | 'recurring' | null;
+type FlowMode = 'bulk' | 'category' | 'form-category' | 'review-asset' | 'asset-first' | 'source-choice' | 'asset-manual' | 'asset-automatic' | 'manual-form' | 'upload' | 'review' | null;
 const CostLedgerFuelEditor = dynamic(() => import('../fuel/fuel-client'), { ssr: false });
 
 type InvoiceSource = 'manual' | 'automatic' | 'fuel_slip';
@@ -182,7 +181,7 @@ type InvoiceSummary = {
 type BudgetPeriod = 'monthly' | 'annual';
 // Asset selection (0) is outside the numbered setup steps.
 type BudgetWizardStep = 0 | 1 | 2 | 3 | 4 | 5;
-type CostBudgetStatusName = 'on_track' | 'over_budget';
+type CostBudgetStatusName = import('../../lib/cost-budgets').CostBudgetStatusName;
 
 type CostBudgetProgress = {
   groupAssetIds?: string[];
@@ -356,7 +355,6 @@ type Notice = {
   message: string;
 };
 
-type CommitmentFrequency = 'monthly' | 'quarterly' | 'six_monthly' | 'annual';
 type ManualCostWizardStep = 'details' | 'usage' | 'work' | 'attachment' | 'confirm';
 
 function manualCostSteps(includeUsage: boolean, manualOnly: boolean) {
@@ -380,33 +378,6 @@ function usageAtCost(category: string) {
     default: return 'Usage at invoice date';
   }
 }
-type RecurringWizardStep = 1 | 3 | 4 | 5 | 6;
-
-type RecurringCommitmentDraft = {
-  description: string;
-  category: string;
-  amount: string;
-  frequency: CommitmentFrequency;
-  startDate: string;
-  endDate: string;
-  renewalDate: string;
-  sourceReference: string;
-  note: string;
-};
-
-type RecurringCommitmentResponse = {
-  ok: boolean;
-  error?: string;
-};
-
-const RECURRING_CATEGORY_OPTIONS = costCategories;
-
-const RECURRING_FREQUENCY_OPTIONS: Array<{ value: CommitmentFrequency; label: string }> = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'quarterly', label: 'Quarterly' },
-  { value: 'six_monthly', label: 'Every six months' },
-  { value: 'annual', label: 'Annual' },
-];
 
 type ReportFormat = 'pdf' | 'xlsx';
 type ReportRouteFormat = ReportFormat | 'html';
@@ -1053,19 +1024,6 @@ function buildEmptyDraft(source: InvoiceSource, defaultSupplierName = ''): Invoi
   };
 }
 
-function buildRecurringCommitmentDraft(): RecurringCommitmentDraft {
-  return {
-    description: '',
-    category: 'insurance',
-    amount: '',
-    frequency: 'monthly',
-    startDate: new Date().toISOString().slice(0, 10),
-    endDate: '',
-    renewalDate: '',
-    sourceReference: '',
-    note: '',
-  };
-}
 
 function draftFromExtraction(
   extractionDraft: ExtractionDraft,
@@ -1241,6 +1199,7 @@ export default function MyInvoicesClient({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [captureRequests, setCaptureRequests] = useState<CaptureRequestStatusItem[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [accountingTitle, setAccountingTitle] = useState('Connect accounting');
   const [approvalCount, setApprovalCount] = useState(0);
   const [approvalRevision, setApprovalRevision] = useState(0);
   const [approvalRestricted, setApprovalRestricted] = useState(false);
@@ -1254,11 +1213,10 @@ export default function MyInvoicesClient({
   const [confirmingCostAsset, setConfirmingCostAsset] = useState(false);
   const manageCostRef = useRef<HTMLDivElement>(null);
   const manageCostTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [captureMethod, setCaptureMethod] = useState<'manual' | 'recurring' | 'automatic'>('manual');
+  const [captureMethod, setCaptureMethod] = useState<'manual' | 'automatic'>('manual');
   const [selectedCategory, setSelectedCategory] = useState('other');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [originalInvoice, setOriginalInvoice] = useState<InvoiceRecord | null>(null);
-  const [initialRecurring, setInitialRecurring] = useState<RecurringCommitmentDraft | null>(null);
   const [flow, setFlow] = useState<FlowMode>(null);
   const [selectedAssetId, setSelectedAssetId] = useState('');
   const [pickerSearch, setPickerSearch] = useState('');
@@ -1289,18 +1247,6 @@ export default function MyInvoicesClient({
 
   const [reviewAssetId, setReviewAssetId] = useState('');
   const [manualCostWizardError, setManualCostWizardError] = useState('');
-  const [recurringBudget, setRecurringBudget] = useState<TrackedBudget | null>(null);
-  const recurringSaved = useRef<(() => void) | null>(null);
-  const recurringBudgetTrigger = useRef<HTMLElement | null>(null);
-  const [recurringDraft, setRecurringDraft] = useState<RecurringCommitmentDraft>(buildRecurringCommitmentDraft);
-  const [splitMode, setSplitMode] = useState<SplitMode>('unallocated');
-  const [shareAmounts, setShareAmounts] = useState<Record<string, string>>({});
-  const [recurringAssetIds, setRecurringAssetIds] = useState<string[]>([]);
-  const [recurringPickerAssetIds, setRecurringPickerAssetIds] = useState<string[]>([]);
-  const [recurringAssetPickerOpen, setRecurringAssetPickerOpen] = useState(false);
-  const [recurringAssetSearch, setRecurringAssetSearch] = useState('');
-  const [recurringWizardStep, setRecurringWizardStep] = useState<RecurringWizardStep>(1);
-  const [recurringError, setRecurringError] = useState('');
   const [assetLockedForFlow, setAssetLockedForFlow] = useState(false);
   const [initialLaunchHandled, setInitialLaunchHandled] = useState(!initialOpenAdd);
   const [quickLaunchActive, setQuickLaunchActive] = useState(false);
@@ -1359,9 +1305,7 @@ export default function MyInvoicesClient({
   const budgetManagerReturnFocusRef = useRef('');
   const budgetDiscardRef = useRef<HTMLDialogElement>(null);
   const budgetDialogRef = useRef<HTMLDivElement>(null);
-  const recurringScopeTriggerRef = useRef<HTMLButtonElement>(null);
-  const recurringWizardStepHeadingRef = useRef<HTMLHeadingElement>(null);
-  const recurringWizardBodyRef = useRef<HTMLDivElement>(null);
+  const categoryHeadingRef = useRef<HTMLHeadingElement>(null);
   const costFormRef = useRef<HTMLFormElement>(null);
   const [invoiceDateTyped, setInvoiceDateTyped] = useState(false);
   const budgetDeleteButtonRef = useRef<HTMLButtonElement>(null);
@@ -1621,49 +1565,12 @@ export default function MyInvoicesClient({
     if (list) list.scrollTop = 0;
   }, [pickerSearch, pickerSelectionId, pickerOwnerId, editingAssetChoice]);
 
-  const recurringAssets = useMemo(() => {
-    if (!recurringBudget) return costEntryAssets;
-    if (recurringBudget.groupAssetIds?.length) return budgetAssets.filter(asset => recurringBudget.groupAssetIds?.includes(asset.id));
-    if (!recurringBudget.registerId) return budgetAssets;
-    return budgetAssets.filter(asset => asset.registerId === recurringBudget.registerId);
-  }, [recurringBudget, costEntryAssets, budgetAssets]);
   const currentCategory = costCategory(selectedCategory);
   const changingCategory = flow === 'form-category';
   const categoryPickerOpen = flow === 'category' || changingCategory;
-  const budgetCategories = recurringBudget?.categories;
-  const categoryOptions = budgetCategories?.length && !budgetCategories.includes('all')
-    ? costCategories.filter(category => budgetCategories.includes(category.value))
-    : costCategories;
-  const visibleCategories = (changingCategory ? costCategories : categoryOptions)
+  const visibleCategories = costCategories
     .filter(category => matchesCostCategory(category, categorySearch));
   useEffect(() => { if (!categoryPickerOpen) setCategorySearch(''); }, [categoryPickerOpen]);
-  const recurringSelectedAssets = useMemo(
-    () => recurringAssets.filter(asset => recurringAssetIds.includes(asset.id)),
-    [recurringAssets, recurringAssetIds],
-  );
-
-  const filteredRecurringAssets = useMemo(() => {
-    const query = recurringAssetSearch.trim().toLowerCase();
-    if (!query) return recurringAssets;
-    return recurringAssets.filter(asset => assetSearchText(asset).includes(query));
-  }, [recurringAssets, recurringAssetSearch]);
-  const allFilteredRecurringAssetsSelected = filteredRecurringAssets.length > 0
-    && filteredRecurringAssets.every((asset) => recurringPickerAssetIds.includes(asset.id));
-  const recurringAmountValue = Number(recurringDraft.amount.replace(/\s/g, '').replace(',', '.'));
-  let shares: number[] | null = null;
-  let shareError = '';
-  try {
-    shares = paymentShares(recurringAssetIds, recurringAmountValue, splitMode, shareAmounts);
-  } catch (error) {
-    shareError = error instanceof Error ? error.message : 'Check the asset shares.';
-  }
-  const shareById = new Map(recurringAssetIds.map((id, i) => [id, (shares?.[i] ?? 0) / 100]));
-  const recurringCategoryLabel = RECURRING_CATEGORY_OPTIONS.find(
-    (option) => option.value === recurringDraft.category,
-  )?.label ?? 'Other';
-  const recurringFrequencyLabel = RECURRING_FREQUENCY_OPTIONS.find(
-    (option) => option.value === recurringDraft.frequency,
-  )?.label ?? 'Monthly';
   const manualCostSubtotalValue = Number(draft.subtotalExVat.replace(/\s/g, '').replace(',', '.'));
   const manualCostVatValue = Number(draft.vatAmount.replace(/\s/g, '').replace(',', '.'));
   const manualCostTotalValue = Number(draft.totalIncVat.replace(/\s/g, '').replace(',', '.'));
@@ -1792,9 +1699,7 @@ export default function MyInvoicesClient({
     const query = budgetManagerSearch.trim().toLowerCase();
     if (!query) return costBudgets;
     return costBudgets.filter((budget) => {
-      const status = budget.status === 'over_budget'
-        ? 'over budget'
-          : 'on track';
+      const status = budgetStatusLabel(budget);
       return [
         budget.assetTitle,
         budget.period,
@@ -1933,20 +1838,6 @@ export default function MyInvoicesClient({
   const usageTitle = usageAtCost(selectedCategory);
   const manualSteps = manualCostSteps(hasUsage || usageStep, manualOnly);
   const manualIndex = manualSteps.indexOf(manualCostWizardStep);
-  const recurringOpen = flow === 'recurring';
-  const recurringSteps = assetLockedForFlow && recurringWizardStep !== 1 ? [3, 4, 5, 6] : [1, 3, 4, 5, 6];
-  const recurringErrors: Record<string, string> = {};
-  if (recurringOpen && !recurringAssetPickerOpen) {
-    if (recurringWizardStep === 1 && !recurringAssetIds.length) {
-      recurringErrors.assets = recurringAssets.length ? 'Choose at least one saved asset.' : 'Add an asset before creating a recurring cost.';
-    } else if (recurringWizardStep === 3) {
-      recurringErrors[recurringDraft.description.trim() ? 'amount' : 'description'] = recurringDetailsError();
-    } else if (recurringWizardStep === 5) {
-      recurringErrors[recurringDraft.startDate ? 'endDate' : 'startDate'] = recurringScheduleError();
-    }
-  }
-  const recurringGuide = useFuelGuidance(recurringErrors);
-  const { className: recurringAmountClass, ...recurringAmountProps } = recurringGuide.field('amount', fuelStyles.invoiceCurrencyInput);
   const flowTitle = editingAssetChoice ? 'Choose asset' : businessPickerOpen
     ? 'Choose client business'
     : flow === 'asset-first' ? 'Choose client asset' : flow === 'asset-automatic' ? 'Choose asset for uploaded cost' : 'Choose asset for manual cost';
@@ -2019,6 +1910,16 @@ export default function MyInvoicesClient({
   const canChangeReviewAsset = !sharedFlow && !quickLaunchActive && !hasPendingUpload
     && (!assetLockedForFlow || dealerMode) && (!dealerMode || Boolean(pickerBusiness));
   const pastExpense = quickLaunchActive && quickLaunchReturnTo.startsWith('/disposed-assets') && selectedAssetId === initialAssetId;
+  useEffect(() => {
+    if (flow !== 'source-choice' || dealerMode || sharedFlow || desktop.workspace || pastExpense || quickLaunchActive || assetLockedForFlow) return;
+    const controller = new AbortController();
+    void fetch('/api/my-invoices/accounting-state', {cache:'no-store',signal:controller.signal})
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (data?.title && !controller.signal.aborted) setAccountingTitle(data.title); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [flow, dealerMode, sharedFlow, desktop.workspace, pastExpense, quickLaunchActive, assetLockedForFlow]);
+
   const formTitle = manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
     : pastExpense ? 'Add past expense' : 'Enter cost manually';
   const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 'details');
@@ -2080,8 +1981,6 @@ export default function MyInvoicesClient({
     || draftChanged(draft, originalDraft)
     || Object.values(sourceDraftsRef.current).some(saved =>
       saved && saved.draft.source !== draft.source && draftChanged(saved.draft, null))
-    || (initialRecurring && (JSON.stringify(initialRecurring) !== JSON.stringify(recurringDraft)
-      || (!assetLockedForFlow && recurringAssetIds.length)))
   ));
   // Escape handlers and pickers may retain the callback from the start of this step.
   const dirtyRef = useRef(false);
@@ -2100,7 +1999,6 @@ export default function MyInvoicesClient({
     || assetPickerOpen || changingReviewAsset
     || flow === 'upload'
     || formOpen
-    || recurringOpen
     || filterOpen
     || downloadOpen || Boolean(downloadEntry)
     || deleteConfirmOpen
@@ -2315,13 +2213,9 @@ export default function MyInvoicesClient({
   }, [budgetDeleteCandidate, budgetDeletingId]);
 
   useEffect(() => {
-    if ((!recurringOpen && !categoryPickerOpen) || recurringAssetPickerOpen) return undefined;
+    if (!categoryPickerOpen) return undefined;
     const focusFrame = window.requestAnimationFrame(() => {
-      recurringWizardBodyRef.current?.scrollTo({ top: 0, left: 0 });
-      const scopeTarget = recurringScopeTriggerRef.current;
-      const target = recurringOpen && recurringWizardStep === 1
-        ? scopeTarget && !scopeTarget.disabled ? scopeTarget : recurringWizardStepHeadingRef.current
-        : recurringWizardStepHeadingRef.current;
+        const target = categoryHeadingRef.current;
       target?.focus({ preventScroll: true });
     });
 
@@ -2335,7 +2229,7 @@ export default function MyInvoicesClient({
       }
       if (event.key !== 'Tab') return;
 
-      const dialog = recurringWizardStepHeadingRef.current?.closest('[role="dialog"]');
+      const dialog = categoryHeadingRef.current?.closest('[role="dialog"]');
       if (!dialog) return;
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -2356,7 +2250,7 @@ export default function MyInvoicesClient({
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [flow, isSaving, recurringAssetPickerOpen, recurringOpen, recurringWizardStep]);
+  }, [flow, isSaving, categoryPickerOpen]);
 
   useEffect(() => {
     // RecordingWizard remounts its scrolling body for each new step.
@@ -2400,18 +2294,6 @@ export default function MyInvoicesClient({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isSaving, isExtracting, formOpen, costUploadOpen, quickLaunchActive]);
 
-  useEffect(() => {
-    if (!recurringOpen || !recurringAssetPickerOpen) return undefined;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      closeRecurringAssetPicker();
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [recurringAssetPickerOpen, recurringOpen]);
 
   useEffect(() => {
     if ((!filterOpen && !downloadOpen) || !openFilterDropdown) return undefined;
@@ -2984,12 +2866,9 @@ export default function MyInvoicesClient({
   function closeModal() {
     if (isSaving || isExtracting) return;
     if (flow === 'category') {
-      if (manualOnly || (recurringBudget && assetLockedForFlow)) finishModal();
+      if (manualOnly) finishModal();
       else if (assetLockedForFlow) setFlow('source-choice');
-      else if (captureMethod === 'recurring') {
-        setRecurringWizardStep(1);
-        setFlow('recurring');
-      } else setFlow(captureMethod === 'automatic' ? 'asset-automatic' : 'asset-manual');
+      else setFlow(captureMethod === 'automatic' ? 'asset-automatic' : 'asset-manual');
       return;
     }
     if (flow === 'upload') { setFlow('category'); return; }
@@ -3017,15 +2896,8 @@ export default function MyInvoicesClient({
     dirtyRef.current = false;
     setConfirmDiscard(false);
     setOriginalInvoice(null);
-    setInitialRecurring(null);
     setReviewAssetId('');
     sourceDraftsRef.current = {};
-    recurringDraftStartedRef.current = false;
-    setRecurringBudget(null);
-    const budgetTrigger = recurringBudgetTrigger.current;
-    recurringBudgetTrigger.current = null;
-    recurringSaved.current = null;
-    if (budgetTrigger) window.requestAnimationFrame(() => budgetTrigger.focus({ preventScroll: true }));
     if (sharedFlow) { sharedFlow.onClose(); return; }
     const shouldReturn = quickLaunchActive && quickLaunchReturnTo;
     setFlow(null);
@@ -3046,13 +2918,6 @@ export default function MyInvoicesClient({
     setManualCostWizardError('');
     setAssetLockedForFlow(false);
     setDraft(buildEmptyDraft('manual', dealerMode ? dealerDefaults.supplierName : ''));
-    setRecurringDraft(buildRecurringCommitmentDraft());
-    setRecurringAssetIds([]);
-    setRecurringPickerAssetIds([]);
-    setRecurringAssetPickerOpen(false);
-    setRecurringAssetSearch('');
-    setRecurringWizardStep(1);
-    setRecurringError('');
     setQuickLaunchActive(false);
 
     if (shouldReturn) {
@@ -3064,11 +2929,9 @@ export default function MyInvoicesClient({
     }
   }
 
-  const recurringDraftStartedRef = useRef(false);
   function openAddInvoiceModal(assetId = '') {
     if (!desktop.allow('addCosts')) return;
     sourceDraftsRef.current = {};
-    recurringDraftStartedRef.current = false;
     const normalizedAssetId = (pastAssetId && assetId === pastAssetId) || costEntryAssets.some((asset) => asset.id === assetId.trim()) ? assetId.trim() : '';
     setNotice(null);
     setSelectedAssetId(normalizedAssetId);
@@ -3092,14 +2955,15 @@ export default function MyInvoicesClient({
     setFlow(manualOnly ? 'category' : dealerMode && !normalizedAssetId ? 'asset-first' : 'source-choice');
   }
 
+  function reviewImportedCosts() {
+    finishCostFlow();
+    setApprovalsOpen(true);
+  }
+
   function chooseCaptureMethod(method: typeof captureMethod) {
     if (desktop.workspace && method !== 'manual') { desktop.unavailable(); return; }
     setCaptureMethod(method);
     if (assetLockedForFlow) { setFlow('category'); return; }
-    if (method === 'recurring') {
-      startRecurringCommitment('');
-      return;
-    }
     setFlow(method === 'automatic' ? 'asset-automatic' : 'asset-manual');
   }
 
@@ -3110,8 +2974,7 @@ export default function MyInvoicesClient({
   function chooseCostCategory(category: string) {
     setSelectedCategory(category);
     if (changingCategory) { returnToCostForm(); return; }
-    if (captureMethod === 'recurring') startRecurringCommitment(category);
-    else startFlow(captureMethod);
+    startFlow(captureMethod);
   }
 
   function startFlow(source: InvoiceSource) {
@@ -3145,189 +3008,6 @@ export default function MyInvoicesClient({
       : source === 'manual' ? 'asset-manual' : 'asset-automatic');
   }
 
-  function openBudgetRecurringCost(budget: TrackedBudget, onSaved: () => void) {
-    if (!desktop.allow('addCosts')) return;
-    if (budget.assetId && !budgetAssets.some(asset => asset.id === budget.assetId && (!budget.registerId || asset.registerId === budget.registerId))) {
-      setNotice({ tone: 'error', message: 'This budget’s asset is no longer available. Refresh your budgets to try again.' });
-      return;
-    }
-    recurringSaved.current = onSaved;
-    recurringBudgetTrigger.current = document.getElementById(`cost-budget-${budget.id}`)?.querySelector<HTMLElement>('[data-budget-trigger]') ?? null;
-    recurringDraftStartedRef.current = false;
-    setNotice(null);
-    setRecurringBudget(budget);
-    setSelectedAssetId(budget.assetId || '');
-    setAssetLockedForFlow(Boolean(budget.assetId));
-    setCaptureMethod('recurring');
-    if (budget.assetId) setFlow('category');
-    else startRecurringCommitment('');
-  }
-
-  function startRecurringCommitment(category: string) {
-    if (desktop.workspace) { desktop.unavailable(); return; }
-    recurringGuide.reset();
-    if (recurringDraftStartedRef.current) {
-      if (category) setRecurringDraft(current => ({ ...current, category }));
-      setRecurringWizardStep(category ? 3 : 1);
-      setFlow('recurring');
-      return;
-    }
-    recurringDraftStartedRef.current = true;
-    const presetAssetIds = category && selectedAssetId && recurringAssets.some((asset) => asset.id === selectedAssetId)
-      ? [selectedAssetId]
-      : [];
-    setNotice(null);
-    const initial = { ...buildRecurringCommitmentDraft(), category };
-    setInitialRecurring(initial);
-    setSplitMode('unallocated');
-    setShareAmounts({});
-    setRecurringDraft(initial);
-    setRecurringAssetIds(presetAssetIds);
-    setRecurringPickerAssetIds(presetAssetIds);
-    setRecurringAssetPickerOpen(false);
-    setRecurringAssetSearch('');
-    setRecurringWizardStep(presetAssetIds.length ? 3 : 1);
-    setRecurringError('');
-    setFlow('recurring');
-  }
-
-  function openRecurringAssetPicker() {
-    if (assetLockedForFlow) return;
-    recurringGuide.reset();
-    setRecurringPickerAssetIds(recurringAssetIds);
-    setRecurringAssetSearch('');
-    setRecurringAssetPickerOpen(true);
-  }
-
-  function closeRecurringAssetPicker() {
-    setRecurringAssetPickerOpen(false);
-    setRecurringAssetSearch('');
-    window.requestAnimationFrame(() => recurringScopeTriggerRef.current?.focus());
-  }
-
-  function confirmRecurringAssetPicker() {
-    if (!recurringPickerAssetIds.length) return;
-    setRecurringAssetIds(recurringPickerAssetIds);
-    setRecurringError('');
-    setRecurringAssetPickerOpen(false);
-    setRecurringAssetSearch('');
-    setFlow('category');
-  }
-
-  function toggleRecurringAsset(assetId: string) {
-    setRecurringPickerAssetIds((current) => current.includes(assetId)
-      ? current.filter((id) => id !== assetId)
-      : [...current, assetId]);
-  }
-
-  function toggleAllFilteredRecurringAssets() {
-    if (!filteredRecurringAssets.length) return;
-    const visibleIds = new Set(filteredRecurringAssets.map((asset) => asset.id));
-    setRecurringPickerAssetIds((current) => allFilteredRecurringAssetsSelected
-      ? current.filter((id) => !visibleIds.has(id))
-      : Array.from(new Set([...current, ...visibleIds])));
-  }
-
-  function setRecurringField<K extends keyof RecurringCommitmentDraft>(key: K, value: RecurringCommitmentDraft[K]) {
-    setRecurringError('');
-    setRecurringDraft((current) => ({ ...current, [key]: value }));
-  }
-
-  function recurringDetailsError(): string {
-    if (!recurringDraft.description.trim()) return 'Add a short description for this recurring cost.';
-    if (!Number.isFinite(recurringAmountValue) || recurringAmountValue <= 0) return 'Enter an amount greater than R 0.';
-    return '';
-  }
-
-  function recurringScheduleError(): string {
-    if (!recurringDraft.startDate) return 'Choose a start date.';
-    if (recurringDraft.endDate && recurringDraft.endDate < recurringDraft.startDate) {
-      return 'The end date cannot be before the start date.';
-    }
-    return '';
-  }
-
-  function continueRecurringWizard() {
-    setRecurringError('');
-    if (!recurringGuide.validate()) return;
-    if (recurringWizardStep === 3 && shareError) {
-      setRecurringError(shareError);
-      return;
-    }
-    if (recurringWizardStep === 1) {
-      setFlow('category');
-      return;
-    }
-    setRecurringWizardStep((current) => Math.min(6, current + 1) as RecurringWizardStep);
-  }
-
-  function goBackRecurringWizard() {
-    setRecurringError('');
-    recurringGuide.reset();
-    if (recurringWizardStep === 1) {
-      if (recurringBudget) finishModal();
-      else setFlow('source-choice');
-      return;
-    }
-    if (recurringWizardStep === 3) {
-      setFlow('category');
-      return;
-    }
-    setRecurringWizardStep(current => (current - 1) as RecurringWizardStep);
-  }
-
-  async function submitRecurringCommitment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setRecurringError('');
-    if (recurringWizardStep !== 6) {
-      continueRecurringWizard();
-      return;
-    }
-    if (!recurringAssetIds.length) {
-      setRecurringWizardStep(1);
-      setRecurringError('Choose at least one saved asset.');
-      return;
-    }
-    const validationError = recurringDetailsError() || shareError;
-    if (validationError) {
-      setRecurringWizardStep(3);
-      setRecurringError(validationError);
-      return;
-    }
-    const scheduleError = recurringScheduleError();
-    if (scheduleError) {
-      setRecurringWizardStep(5);
-      setRecurringError(scheduleError);
-      return;
-    }
-    setIsSaving(true);
-    try {
-      const response = await desktop.request(accountScopedUrl('/api/recurring-commitments'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...recurringDraft,
-          amount: recurringDraft.amount.replace(/\s/g, '').replace(',', '.'),
-          assetIds: recurringAssetIds,
-          splitMode,
-          shareAmounts: splitMode === 'individual' ? Object.fromEntries(recurringAssetIds.map(id => [id, shareAmounts[id]])) : undefined,
-          status: 'active',
-        }),
-      });
-      const payload = await response.json() as RecurringCommitmentResponse;
-      if (!response.ok || !payload.ok) throw new Error(payload.error || 'The recurring cost could not be saved.');
-      const returnToPayments = recurringSaved.current;
-      if (returnToPayments) recurringBudgetTrigger.current = null;
-      resetCostFlow();
-      returnToPayments?.();
-      setNotice({ tone: 'success', message: 'Recurring cost saved.' });
-      if (budgetsPage) void reloadBudgets().catch(() => setBudgetLoadError('Refresh budgets to see the saved recurring cost.'));
-    } catch (error) {
-      setRecurringError(error instanceof Error ? error.message : 'The recurring cost could not be saved.');
-    } finally {
-      setIsSaving(false);
-    }
-  }
 
   function chooseReviewAsset() {
     if (isSaving || !manualCostReviewOpen || !canChangeReviewAsset) return;
@@ -3877,7 +3557,6 @@ export default function MyInvoicesClient({
           budgets={budgetLaunchAssetId ? costBudgets.filter((budget) => budget.assetId === budgetLaunchAssetId || budget.groupAssetIds?.includes(budgetLaunchAssetId)) : costBudgets} loading={budgetsLoading} error={budgetLoadError}
           onRetry={() => { setBudgetsLoading(true); setBudgetLoadError(''); void reloadBudgets().catch(error => setBudgetLoadError(error instanceof Error ? error.message : 'Budgets could not be loaded.')).finally(() => setBudgetsLoading(false)); }}
           onRefresh={reloadBudgets}
-          onAddRecurring={openBudgetRecurringCost}
           onAdd={openCreateBudget}
           onEdit={id => { const budget = costBudgets.find(item => item.id === id); if (budget) openEditBudget(budget); }}
           onDelete={id => { const budget = costBudgets.find(item => item.id === id); if (budget) askToDeleteBudget(budget); }}
@@ -4261,9 +3940,7 @@ export default function MyInvoicesClient({
                   <div className={styles.budgetGrid}>
                     {filteredCostBudgets.map((budget) => {
                       const progress = Math.max(0, Math.min(100, budget.percentUsed));
-                      const statusLabel = budget.status === 'over_budget'
-                        ? 'Over budget'
-                          : 'Within budget';
+                      const statusLabel = budgetStatusLabel(budget);
                       return (
                         <article
                           id={`cost-budget-${budget.id}`}
@@ -4870,8 +4547,7 @@ export default function MyInvoicesClient({
         <div className={`${styles.modalBackdrop} ${downloadStyles.backdrop}`} data-website-overlay>
           <section className={`${downloadStyles.dialog} ${categoryStyles.dialog}`} data-download-dialog="true" role="dialog" aria-modal="true" aria-labelledby="cost-category-title">
             <header className={categoryStyles.categoryHeader} data-download-header="true">
-              <div><h2 id="cost-category-title" ref={recurringWizardStepHeadingRef} tabIndex={-1}>Choose a cost category</h2>
-                {recurringBudget && <p>{recurringBudget.assetTitle}</p>}
+              <div><h2 id="cost-category-title" ref={categoryHeadingRef} tabIndex={-1}>Choose a cost category</h2>
               </div>
               <div className={categoryStyles.search}>
                 <SearchIcon aria-hidden="true" />
@@ -4882,7 +4558,7 @@ export default function MyInvoicesClient({
               <button type="button" onClick={finishModal} aria-label="Close cost categories" data-modal-close="true">×</button>
             </header>
             <CostCategoryGrid visibleCategories={visibleCategories} selectedCategory={changingCategory ? selectedCategory : undefined} chooseCostCategory={chooseCostCategory} />
-            <footer data-download-footer="true"><button type="button" onClick={changingCategory ? returnToCostForm : closeModal}>{recurringBudget && assetLockedForFlow ? 'Cancel' : 'Back'}</button></footer>
+            <footer data-download-footer="true"><button type="button" onClick={changingCategory ? returnToCostForm : closeModal}>Back</button></footer>
           </section>
         </div>
       ) : null}
@@ -4910,7 +4586,8 @@ export default function MyInvoicesClient({
           subtitle={dealerMode && selectedAsset ? selectedAsset.title : 'How would you like to capture this cost?'}
           onManual={() => chooseCaptureMethod('manual')}
           onBulk={!dealerMode && !sharedFlow && !quickLaunchActive && !assetLockedForFlow ? () => setFlow('bulk') : undefined}
-          onRecurring={!pastExpense && !dealerMode && !sharedFlow ? () => chooseCaptureMethod('recurring') : undefined}
+          accountingTitle={accountingTitle}
+          onAccounting={!approvalRestricted && !desktop.workspace && !pastExpense && !dealerMode && !sharedFlow && !assetLockedForFlow && !quickLaunchActive ? () => accountingTitle === 'Review imported costs' ? reviewImportedCosts() : window.location.assign('/account/accounting') : undefined}
           onUpload={() => chooseCaptureMethod('automatic')}
           onBack={dealerMode && !quickLaunchActive ? () => setFlow('asset-first') : undefined}
           backLabel="Change asset"
@@ -4919,362 +4596,6 @@ export default function MyInvoicesClient({
         />
       ) : null}
 
-      {recurringOpen ? (
-        <div
-          className={`${fuelStyles.accountFuelBackdrop} ${wizardStyles.overlay} ${recurringAssetPickerOpen ? '' : fuelStyles.fuelSlipFlowBackdrop}`}
-          data-website-overlay data-page-scroll-lock data-fuel-recording
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={recurringAssetPickerOpen ? 'recurring-asset-picker-title' : 'recurring-modal-title'}
-        >
-          {recurringAssetPickerOpen ? (
-            <div className={[styles.assetModal, styles.budgetAssetPickerModal, styles.accountCostModal, styles.accountAssetPickerModal, pickerStyles.modal, accountStyles.modalTheme, fuelStyles.accountFuelModal, costPickerStyles.picker, recurringStyles.picker].join(' ')} data-asset-choice-surface="true" data-asset-choice-modal="true">
-              <div className={styles.modalHeader} data-asset-choice-header="true">
-                <div>
-                  <h2 id="recurring-asset-picker-title">Choose Saved Assets</h2>
-                  <p>Select every asset covered by this recurring cost.</p>
-                </div>
-                <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={finishModal} aria-label="Close recurring cost" data-modal-close="true">
-                  <span aria-hidden="true">×</span>
-                </button>
-              </div>
-              <div className={styles.modalDivider} />
-              <div className={[styles.pickerToolbar, styles.budgetAssetPickerToolbar].join(' ')} data-asset-choice-toolbar="true">
-                <input
-                  type="search"
-                  value={recurringAssetSearch}
-                  onChange={(event) => setRecurringAssetSearch(event.target.value)}
-                  placeholder="Search assets..."
-                  aria-label="Search saved assets"
-                  autoComplete="off"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className={`${styles.secondaryButton} ${styles.budgetSelectAllButton}`}
-                  onClick={toggleAllFilteredRecurringAssets}
-                  disabled={!filteredRecurringAssets.length}
-                  aria-pressed={allFilteredRecurringAssetsSelected}
-                >
-                  {allFilteredRecurringAssetsSelected
-                    ? `Unselect shown (${filteredRecurringAssets.length})`
-                    : `Select all shown (${filteredRecurringAssets.length})`}
-                </button>
-                <button type="button" className={styles.secondaryButton} onClick={() => setRecurringAssetSearch('')}>
-                  Clear
-                </button>
-              </div>
-              <div className={[styles.assetList, styles.budgetAssetList].join(' ')} data-asset-choice-list="true">
-                {filteredRecurringAssets.length ? filteredRecurringAssets.map((asset) => {
-                  const isSelected = recurringPickerAssetIds.includes(asset.id);
-                  return (
-                    <button
-                      type="button"
-                      key={asset.id}
-                      className={[styles.assetRow, styles.budgetScopeRow].join(' ')}
-                      data-asset-choice-row="true"
-                      data-asset-choice-selected={isSelected ? 'true' : undefined}
-                      onClick={() => toggleRecurringAsset(asset.id)}
-                      aria-pressed={isSelected}
-                    >
-                      <span className={styles.assetInfo} data-asset-choice-copy="true">
-                        {asset.ownerName && asset.ownerName !== asset.meta ? <small data-asset-choice-meta="true">{asset.ownerName}</small> : null}
-                        <strong>{asset.title}</strong>
-                        {asset.meta && <small data-asset-choice-meta="true">{asset.meta}</small>}
-                        <AssetPickerDetail>{asset.categoryLabel} · {asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail>
-                        <AssetSerialNumber value={asset.serialNumber} />
-                      </span>
-                      <span className={styles.assetValue} data-asset-choice-value="true">
-                        <span className={`${pickerStyles.select} ${pickerStyles.multi}`}>
-                          <i aria-hidden="true">{isSelected ? '✓' : ''}</i>
-                          <strong>{isSelected ? 'Selected' : 'Select'}</strong>
-                        </span>
-                      </span>
-                    </button>
-                  );
-                }) : <div className={styles.emptyState} role="status">No matching assets.</div>}
-              </div>
-              <div className={[styles.modalFooter, styles.budgetAssetPickerFooter].join(' ')} data-asset-choice-footer="true">
-                <span className={styles.budgetAssetSelectionCount} aria-live="polite">
-                  {recurringPickerAssetIds.length
-                    ? `${recurringPickerAssetIds.length.toLocaleString('en-ZA')} ${recurringPickerAssetIds.length === 1 ? 'asset' : 'assets'} selected`
-                    : 'Select one or more assets'}
-                </span>
-                {recurringPickerAssetIds.length ? (
-                  <button type="button" className={styles.secondaryButton} onClick={() => setRecurringPickerAssetIds([])}>Clear selection</button>
-                ) : null}
-                <button type="button" className={styles.secondaryButton} onClick={closeRecurringAssetPicker}>Cancel</button>
-                <button type="button" className={`${styles.primaryButton} ${recurringPickerAssetIds.length ? fuelNext : ''}`} data-asset-choice-action="primary" onClick={confirmRecurringAssetPicker} disabled={!recurringPickerAssetIds.length}>
-                  Done
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form
-              className={[styles.invoiceDropCodeModal, styles.budgetWizardModal, styles.recurringWizardModal,
-                fuelStyles.formModal, fuelStyles.costFormModal, fuelStyles.fuelSlipCostFormModal, fuelStyles.fuelSlipWizardModal,
-                fuelStyles.manualFuelSlipModal, fuelStyles.accountFuelModal, accountStyles.modalTheme, wizardStyles.dialog].join(' ')}
-              noValidate
-              onSubmit={submitRecurringCommitment}
-            >
-              <div className={`${fuelStyles.modalHeader} ${wizardStyles.header}`}>
-                <div className={wizardStyles.headerText}>
-                  <h2 className={recurringStyles.title} ref={recurringWizardStep > 1 ? recurringWizardStepHeadingRef : undefined} tabIndex={recurringWizardStep > 1 ? -1 : undefined} id="recurring-modal-title">{recurringWizardStep === 1 ? 'Add recurring cost' : recurringWizardStep === 3 ? 'Recurring cost details' : recurringWizardStep === 4 ? 'How often?' : recurringWizardStep === 5 ? 'Payment dates' : 'Review recurring cost'}</h2>
-                  <p>{recurringBudget?.assetId ? `${recurringBudget.assetTitle} · ${recurringCategoryLabel}` : recurringWizardStep === 1 ? 'Choose which assets this cost covers.'
-                    : recurringWizardStep === 3 ? recurringSelectedAssets.length > 1 ? `Enter one payment covering all ${recurringSelectedAssets.length} assets.` : 'Describe the cost and add the amount per payment.'
-                    : recurringWizardStep === 4 ? 'Choose how often you pay this cost.'
-                    : recurringWizardStep === 5 ? 'Set the start date and any end or renewal dates.'
-                    : 'Check the details before saving.'}</p>
-                </div>
-                <RecordingProgress index={recurringSteps.indexOf(recurringWizardStep)} count={recurringSteps.length} />
-                <button type="button" className={`${fuelStyles.closeButton} ${wizardStyles.closeButton} ${fuelStyles.accountFuelClose} ${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} onClick={closeModal} disabled={isSaving} aria-label="Close recurring cost" data-modal-close="true">
-                  <span aria-hidden="true">×</span>
-                </button>
-              </div>
-
-              <div ref={recurringWizardBodyRef} className={`${fuelStyles.formModalScrollBody} ${wizardStyles.body}`}>
-
-                {recurringWizardStep === 1 ? (
-                  <section className={`${styles.invoiceDropWizardPanel} ${fuelStyles.fuelSlipWizardPanel} ${wizardStyles.panel}`} aria-labelledby="recurring-coverage-title">
-                    <h3 className={fuelStyles.activityQuestion} ref={recurringWizardStepHeadingRef} id="recurring-coverage-title" tabIndex={-1}>What should this cost cover?</h3>
-
-                    <button
-                      ref={recurringScopeTriggerRef}
-                      type="button"
-                      {...recurringGuide.field('assets', styles.budgetScopeTrigger)}
-                      onClick={openRecurringAssetPicker}
-                      disabled={isSaving || assetLockedForFlow || !recurringAssets.length}
-                      aria-haspopup="dialog"
-                    >
-                      <span className={styles.budgetScopeCopy}>
-                        <strong>Choose assets</strong>
-                        <small>{assetLockedForFlow
-                          ? recurringSelectedAssets[0]?.title || 'This asset is fixed for this quick add.'
-                          : recurringSelectedAssets.length === 1
-                            ? recurringSelectedAssets[0]?.title
-                            : recurringSelectedAssets.length > 1
-                              ? `${recurringSelectedAssets.length} assets selected`
-                              : recurringAssets.length
-                                ? 'Select every asset covered by this recurring cost.'
-                                : 'Add an asset first.'}</small>
-                      </span>
-                      {assetLockedForFlow ? <span className={styles.budgetScopeAction}>Locked</span> : <AssetChooseIcon />}
-                    </button>
-                    {recurringGuide.hint('assets')}
-                  </section>
-                ) : null}
-
-                {recurringWizardStep === 3 ? (
-                  <section className={`${fuelStyles.fuelSlipWizardPanel} ${wizardStyles.panel}`} aria-labelledby="recurring-modal-title">
-                    <div className={`${fuelStyles.formGrid} ${fuelStyles.fuelUsageGrid}`}>
-                      <label>
-                        <span className={fuelStyles.fuelEntryLabel}>Description</span>
-                        <span className={fuelStyles.fuelEntryInput}>
-                          <RecurringFieldIcon kind="description" />
-                          <input
-                            {...recurringGuide.field('description')}
-                            type="text"
-                            value={recurringDraft.description}
-                            onChange={(event) => setRecurringField('description', event.target.value)}
-                            placeholder="Monthly insurance premium"
-                            autoComplete="off"
-                            required
-                            disabled={isSaving}
-                          />
-                        </span>
-                        {recurringGuide.hint('description')}
-                      </label>
-                      <label className={fuelStyles.invoiceCurrencyField}>
-                        <span className={fuelStyles.fuelEntryLabel}>{recurringSelectedAssets.length > 1 ? 'Total per payment' : 'Amount'}</span>
-                        <div className={recurringAmountClass}>
-                          <span aria-hidden="true">R</span>
-                          <input
-                            {...recurringAmountProps}
-                            type="text"
-                            inputMode="decimal"
-                            value={recurringDraft.amount}
-                            onChange={(event) => setRecurringField('amount', formatInvoiceMoneyInput(event.target.value))}
-                            placeholder="1 500.00"
-                            autoComplete="off"
-                            required
-                            disabled={isSaving}
-                          />
-                        </div>
-                        {recurringGuide.hint('amount')}
-                      </label>
-                    </div>
-
-                    {recurringSelectedAssets.length > 1 && (
-                      <fieldset className={costReviewStyles.split} disabled={isSaving}>
-                        <legend>How should this payment be shared?</legend>
-                        <div>
-                          {(['unallocated','equal','individual'] as const).map(mode => (
-                            <button key={mode} type="button" aria-pressed={mode === splitMode}
-                              onClick={() => { setSplitMode(mode); setRecurringError(''); }}>
-                              {mode === 'equal' ? 'Split equally' : mode === 'individual' ? 'Enter amounts' : 'Leave unallocated'}
-                            </button>
-                          ))}
-                        </div>
-                        {splitMode === 'individual' && recurringSelectedAssets.map(asset => (
-                          <label key={asset.id}>{asset.title}
-                            <input inputMode="decimal" placeholder="Amount (R)" value={shareAmounts[asset.id] ?? ''}
-                              onChange={event => {
-                                const value = formatInvoiceMoneyInput(event.target.value);
-                                setShareAmounts(prev => ({...prev, [asset.id]: value}));
-                                setRecurringError('');
-                              }} />
-                          </label>
-                        ))}
-                      </fieldset>
-                    )}
-                    <details className={recurringStyles.optionalFields}>
-                      <summary><RecurringFieldIcon kind="note" className={recurringStyles.fieldIcon} /><span>Reference &amp; note <small>(optional)</small></span><ChevronDownIcon className={recurringStyles.optionalChevron} /></summary>
-                      <div className={`${fuelStyles.formGrid} ${fuelStyles.fuelUsageGrid}`}>
-                        <label>
-                          <span className={fuelStyles.fuelEntryLabel}>Source / reference</span>
-                          <input value={recurringDraft.sourceReference} onChange={(event) => setRecurringField('sourceReference', event.target.value)} placeholder="Policy or agreement number" autoComplete="off" disabled={isSaving} />
-                        </label>
-                        <label>
-                          <span className={fuelStyles.fuelEntryLabel}>Note</span>
-                          <textarea value={recurringDraft.note} onChange={(event) => setRecurringField('note', event.target.value)} rows={2} placeholder="Anything useful to remember" disabled={isSaving} />
-                        </label>
-                      </div>
-                    </details>
-                  </section>
-                ) : null}
-
-                {recurringWizardStep === 4 ? (
-                  <section className={recurringStyles.panel} aria-labelledby="recurring-modal-title">
-                    <div className={recurringStyles.frequencyGrid} role="group" aria-label="Recurring cost frequency">
-                      {RECURRING_FREQUENCY_OPTIONS.map((option, index) => (
-                        <button
-                          type="button"
-                          key={option.value}
-                          className={recurringStyles.frequencyCard}
-                          onClick={() => {
-                            setRecurringField('frequency', option.value);
-                            setRecurringWizardStep(5);
-                          }}
-                          aria-pressed={recurringDraft.frequency === option.value}
-                          disabled={isSaving}
-                        >
-                          <span className={recurringStyles.iconTile}><RecurringFieldIcon kind={option.value} className={recurringStyles.frequencyIcon} /></span>
-                          <span className={recurringStyles.selectionMark} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{recurringDraft.frequency === option.value ? <path d="m6 12 4 4 8-8" /> : <path d="M5 12h14m-5-5 5 5-5 5" />}</svg></span>
-                          <strong>{option.label}</strong>
-                          <small>{['Every month', 'Every three months', 'Twice a year', 'Once a year'][index]}</small>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
-
-                {recurringWizardStep === 5 ? (
-                  <section className={`${fuelStyles.fuelSlipWizardPanel} ${wizardStyles.panel}`} aria-labelledby="recurring-modal-title">
-                    <div className={fuelStyles.formGrid}>
-                      <label>
-                        <span className={fuelStyles.fuelEntryLabel}>Start date</span>
-                        <DateInput {...recurringGuide.field('startDate')} aria-label="Start date" value={recurringDraft.startDate} onValueChange={(value) => setRecurringField('startDate', value)} required disabled={isSaving} />
-                        {recurringGuide.hint('startDate')}
-                      </label>
-                      <label>
-                        <span className={fuelStyles.fuelEntryLabel}>End date <small>(optional)</small></span>
-                        <DateInput {...recurringGuide.field('endDate')} aria-label="End date" value={recurringDraft.endDate} onValueChange={(value) => setRecurringField('endDate', value)} disabled={isSaving} />
-                        {recurringGuide.hint('endDate')}
-                      </label>
-                      <label>
-                        <span className={fuelStyles.fuelEntryLabel}>Renewal date <small>(optional)</small></span>
-                        <DateInput aria-label="Renewal date" value={recurringDraft.renewalDate} onValueChange={(value) => setRecurringField('renewalDate', value)} disabled={isSaving} />
-                      </label>
-                    </div>
-
-                    <p className={recurringStyles.dateHint}>Past dates are welcome. For an existing commitment, enter its original start date.</p>
-                    <p className={recurringStyles.scheduleSummary}>
-                      {formatReviewMoney(recurringAmountValue)} {recurringDraft.frequency === 'monthly' ? 'every month' : recurringDraft.frequency === 'quarterly' ? 'every three months' : recurringDraft.frequency === 'six_monthly' ? 'every six months' : 'every year'}
-                      {recurringDraft.startDate ? `, starting ${new Date(`${recurringDraft.startDate}T12:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}.` : '. Choose a start date.'}
-                    </p>
-                  </section>
-                ) : null}
-
-                {recurringWizardStep === 6 ? (
-                  <section className={recurringStyles.panel} aria-labelledby="recurring-modal-title">
-                    <dl className={recurringStyles.review}>
-                      <div className={recurringStyles.wide}>
-                        <dt>Assets</dt>
-                        <dd title={recurringSelectedAssets.map((asset) => asset.title).join(', ')}>{recurringSelectedAssets.map((asset) => asset.title).join(', ')}</dd>
-                      </div>
-                      <div className={recurringStyles.wide}>
-                        <dt>Description</dt>
-                        <dd>{recurringDraft.description.trim()}</dd>
-                      </div>
-                      <div>
-                        <dt>Category</dt>
-                        <dd>{recurringCategoryLabel}</dd>
-                      </div>
-                      <div className={recurringStyles.amount}>
-                        <dt>{recurringSelectedAssets.length > 1 ? 'Total per payment' : 'Amount'}</dt>
-                        <dd>{formatReviewMoney(recurringAmountValue)}</dd>
-                      </div>
-                      <div>
-                        <dt>Frequency</dt>
-                        <dd>{recurringFrequencyLabel}</dd>
-                      </div>
-                      <div>
-                        <dt>Starts</dt>
-                        <dd>{formatDate(recurringDraft.startDate)}</dd>
-                      </div>
-                      <div>
-                        <dt>Ends</dt>
-                        <dd>{recurringDraft.endDate ? formatDate(recurringDraft.endDate) : 'No end date'}</dd>
-                      </div>
-                      <div>
-                        <dt>Renewal</dt>
-                        <dd>{recurringDraft.renewalDate ? formatDate(recurringDraft.renewalDate) : 'Not set'}</dd>
-                      </div>
-                      <div>
-                        <dt>Reference</dt>
-                        <dd>{recurringDraft.sourceReference.trim() || 'Not set'}</dd>
-                      </div>
-                      <div className={recurringStyles.wide}>
-                        <dt>Note</dt>
-                        <dd>{recurringDraft.note.trim() || 'None'}</dd>
-                      </div>
-                    </dl>
-                    {shares && <div className={costReviewStyles.split}>
-                      <strong>Per payment · {splitMode === 'equal' ? 'Split equally' : 'Individual amounts'}</strong>
-                      {recurringSelectedAssets.map(asset => <div key={asset.id}>
-                        <span>{asset.title}</span><strong>{formatReviewMoney(shareById.get(asset.id))}</strong>
-                      </div>)}
-                    </div>}
-                    <p className={styles.recurringReviewNotice}>{recurringSelectedAssets.length > 1 && <>One payment covers all {recurringSelectedAssets.length} assets. {!shares && 'Individual shares are unallocated. '}</>}Actual paid invoices remain separate in the Cost Ledger.</p>
-                  </section>
-                ) : null}
-
-                {recurringError ? <div className={styles.budgetFormError} role="alert">{recurringError}</div> : null}
-              </div>
-
-              <div className={`${fuelStyles.modalFooter} ${wizardStyles.footer}`}>
-                <button
-                  type="button"
-                  className={`${fuelStyles.secondaryButton} ${wizardStyles.secondaryAction}`}
-                  onClick={goBackRecurringWizard}
-                  disabled={isSaving}
-                >
-                  Back
-                </button>
-                {recurringWizardStep === 4 ? null : recurringWizardStep < 6 ? (
-                  <button key="recurring-next" type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${recurringError ? '' : recurringGuide.action}`} onClick={continueRecurringWizard} disabled={isSaving}>
-                    Next
-                  </button>
-                ) : (
-                  <button key="recurring-save" type="submit" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${recurringError ? '' : recurringGuide.action}`} disabled={isSaving}>
-                    {isSaving ? 'Saving...' : 'Save recurring cost'}
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-        </div>
-      ) : null}
 
       {filterOpen ? (
         <FilterFlow title={downloadOpen ? 'Download Cost Ledger' : 'Filter cost records'}

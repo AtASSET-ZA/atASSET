@@ -286,7 +286,7 @@ export const pageHelp = {
     actions: [
       "Choose a separate limit for each asset or one shared limit for a group.",
       "Review the suggested limit based on past spending, or enter your own.",
-      "See what’s spent, reserved and available. Review imported payments under Manage → Recurring costs.",
+      "Open View details to check spending by asset or category and see how much of your budget remains.",
     ],
     start: "Choose Add Budget, then select your assets, costs, period and limit.",
   },

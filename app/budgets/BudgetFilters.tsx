@@ -28,7 +28,7 @@ export default function BudgetFilterSteps({ value, change, assets, close, clear,
       options={[{value:'all',label:'Monthly and annual'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
       onChange={period => change({...value, period, month:period === 'annual' ? 'all' : value.month})} />
     <FilterQuestion label="Which budget status?" presentation="cards" value={value.status}
-      options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'over_budget',label:'At or over limit'}, {value:'overdue',label:'Overdue payments'}]}
+      options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'approaching',label:'Approaching limit'}, {value:'reached',label:'Budget reached'}, {value:'over_budget',label:'Over budget'}]}
       onChange={status => change({...value, status})} />
     <FilterQuestion label="Which year?" presentation="year" value={value.year ?? 'all'}
       options={[{value:'all',label:'All years'}]} onChange={year => change({...value, year, month:year === value.year ? value.month : 'all'})} />

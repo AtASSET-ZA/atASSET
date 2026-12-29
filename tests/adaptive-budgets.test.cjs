@@ -3,43 +3,9 @@ const assert=require('node:assert/strict');
 const {PGlite}=require('@electric-sql/pglite');
 const load=require('./helpers/load-ts.cjs');
 const {randomUUID}=require('node:crypto');
-const {matchPayments}=load('lib/budget-matches.ts',{'./db':{}});
-const {budgetRecurringCosts}=load('lib/budget-expected.ts',{'./budget-matches':{},'./accounting-collaboration':{}});
 const {adjustGroupAmount}=load('lib/budget-tracking.ts');
 const {uploadOnly}=load('lib/shared-cost-mode.ts');
 const A=randomUUID(), B=randomUUID();
-const schedule={id:'s',trackingFrom:'2026-01-01',startDate:'2026-01-31',frequency:'monthly',status:'active',
-  amount:500,category:'insurance',description:'Policy premium',assets:[{assetId:A}]};
-const entry={asset:A,bill:'inv',total:500,category:'insurance',date:'2026-02-28',reference:'policy premium'};
-const due='2026-02-28';
-function forecast(rows,item=schedule){
-  return budgetRecurringCosts({assetId:A,periodStart:'2026-02-01',periodEnd:'2026-04-01'},
-    [item],new Map([[A,'register']]),'2026-03-10',matchPayments([item],rows))[0];
-}
-test('one posted line releases only the matching month, never the schedule',()=>{
-  const actual=forecast([entry]);
-  assert.equal(actual.expected,1000); // January overdue and March upcoming
-  assert.deepEqual(actual.payments.map(p=>p.state),['overdue','recorded','upcoming']);
-  assert.equal(actual.payments[1].match.automatic,true);
-  for(const row of [{asset:B},{date:'2025-12-31'},{category:'service'},{total:510}])
-    assert.equal(forecast([{...entry,...row}]).expected,1500);
-  assert.equal(forecast([entry],{...schedule,sourceReference:'policy-55'}).expected,1500);
-  assert.equal(forecast([entry],{...schedule,paymentStates:{[due]:{state:'reserved'}}}).expected,1500);
-  assert.equal(forecast([entry],{...schedule,paymentStates:{[due]:{state:'skipped'}}}).payments[1].state,'skipped');
-  assert.equal(forecast([entry],{...schedule,pauseWindows:[{start:due,end:'2026-03-01'}]}).payments.length,2);
-  assert.equal(forecast([]).expected,1500);
-});
-test('ambiguous schedules, different amounts and incomplete multi-asset splits stay reserved',()=>{
-  const match=(items,rows)=>matchPayments(items,rows).get('s/'+due);
-  assert.equal(match([schedule,{...schedule,id:'two'}],[entry]).automatic,false);
-  assert.equal(match([schedule],[{...entry,total:405}]).automatic,false);
-  assert.equal(match([schedule],[entry,{...entry}]).automatic,false);
-  const shared={...schedule,assets:[{assetId:A,annualAllocation:1200},{assetId:B,annualAllocation:4800}]};
-  const parts=[{...entry,total:100},{...entry,asset:B,total:400}];
-  assert.equal(match([shared],parts).automatic,true);
-  assert.equal(match([shared],[parts[0]]).automatic,false);
-  assert.equal(match([shared],[parts[0],{...parts[1],bill:'another'}]).automatic,false);
-});
 test('proportional limits round once, work both ways and ignore reordering',()=>{
   const ten=Array.from({length:10},(_,i)=>String(i)), twelve=ten.concat('10','11');
   assert.equal(adjustGroupAmount(500000,ten,twelve).proportional,600000);
@@ -48,12 +14,9 @@ test('proportional limits round once, work both ways and ignore reordering',()=>
   assert.equal(adjustGroupAmount(100,['a','b'],['b','a']),null);
   assert.equal(adjustGroupAmount(100,['a','b'],['b','c']).proportional,null);
 });
-test('only posted imports qualify and only the syncing register defaults to invoice uploads',async()=>{
+test('only the syncing register defaults to invoice uploads',async()=>{
   const pg=new PGlite(), key=randomUUID();
   try{
-    const service=load('lib/budget-matches.ts',{'./db':{getDb:()=>pg}});
-    const list=()=>service.postedPaymentMatches('owner',[schedule],'2026-03-01');
-    assert.equal((await list()).size,0);
     await pg.exec(`create table asset_register_items(id uuid,user_id text,register_id text);
       insert into asset_register_items values('${A}','owner','r'),('${B}','owner','other');
       create table sage_za_connections(owner_id text,sync_register text,company_id int);
@@ -74,11 +37,6 @@ test('only posted imports qualify and only the syncing register defaults to invo
     assert.equal(await mode(A,{link:true,invoiceOnly:false}),false);
     await pg.exec("update dealer_maintenance_access set invoice_only=false");
     assert.equal(await mode(A,{link:false}),false);
-    assert.equal((await list()).size,0);
-    await pg.exec("update accounting_cost_imports set state='posted'");
-    assert.equal((await list()).get('s/'+due).automatic,true);
-    await pg.exec("update accounting_cost_imports set owner_id='stranger'");
-    assert.equal((await list()).size,0);
   }finally{await pg.close();}
 });
 

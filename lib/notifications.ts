@@ -36,6 +36,7 @@ import { listMarketplaceSourcingRequestNotifications } from './marketplace-sourc
 
 export type HeaderNotificationCategory =
   | 'billing'
+  | 'budget_warning'
   | 'admin_message'
   | 'partner_note'
   | 'lead'
@@ -888,6 +889,7 @@ export async function listComputedHeaderNotifications(input: ListHeaderNotificat
   const notificationGroups = accountType === 'owner'
     ? await Promise.all([
         workshopNotifications(input.userId),
+        import("./budget-alerts").then(m=>m.budgetNotifications(input.userId)).catch(()=>[]),
         listOwnerDealerAssetCorrectionNotifications(input.userId),
         listOwnerDealerMaintenanceScheduleNotifications(input.userId),
         listOwnerDealerCostNotifications(input.userId),

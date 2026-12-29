@@ -9,7 +9,6 @@ import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
 import BudgetFilterSteps from './BudgetFilters';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
-import RecurringCostsSwitch from '../../components/RecurringCostsSwitch';
 import ReportDownloadFlow, { type ReportSelection } from '../../components/ReportDownloadFlow';
 import umbrellaStyles from '../../components/asset-register/AssetGroupManagerModal.module.css';
 import registerStyles from '../asset-register/page.module.css';
@@ -17,7 +16,7 @@ import budgetModalStyles from '../../components/BudgetModal.module.css';
 import ListPagination, { type ListPageSize } from '../../components/ListPagination';
 import downloadStyles from '../../components/ReportDownload.module.css';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
-import BudgetCostDetails, { BudgetPaymentSettings, BudgetSummary, type BudgetSection } from './BudgetCostDetails';
+import BudgetCostDetails, { BudgetSummary, type BudgetSection } from './BudgetCostDetails';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { budgetAssetUnavailable, budgetFilterLabel, budgetPosition, budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
 import { downloadCanonicalReportFile, openCanonicalReportUrl } from '../../lib/report-open';
@@ -91,8 +90,8 @@ function useBudgetPeriods(year?: string, month = 'all', assetId = '') {
     error:result?.key === key ? result.error : undefined, retry:() => refresh(n => n + 1)};
 }
 
-export default function BudgetTracking({ budgets, loading, error, onRetry, onRefresh, onAddRecurring, onAdd, onEdit, onDelete, scopeAssetId = '', reportAssets = [] }: {
-  onRefresh: () => Promise<void>; onAddRecurring: (budget: TrackedBudget, onSaved: () => void) => void;
+export default function BudgetTracking({ budgets, loading, error, onRetry, onRefresh, onAdd, onEdit, onDelete, scopeAssetId = '', reportAssets = [] }: {
+  onRefresh: () => Promise<void>;
   scopeAssetId?: string;
   reportAssets?: Array<{ id: string; title: string; serialNumber?: string; meta?: string }>;
   budgets: TrackedBudget[]; loading: boolean; error: string; onRetry: () => void;
@@ -100,6 +99,9 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
 }) {
   const desktop = useDesktopControls();
   const exportAssets = scopeAssetId ? reportAssets.filter(asset => asset.id === scopeAssetId) : reportAssets;
+  const [includeDetails,setIncludeDetails]=useState(false);
+  const [warnings,setWarnings] = useState(false);
+  const linked = useRef('');
   const [pageSize, setPageSize] = useState<ListPageSize>(6);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
@@ -125,42 +127,24 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   }, [expandedId]);
   const [filters, setFilters] = useState(EMPTY_BUDGET_FILTERS);
   const [draftFilters, setDraftFilters] = useState<typeof filters | null>(null);
-  const [paymentView, setPaymentView] = useState<{id: string; costId?: string; overdue?: boolean; fromManage?: boolean} | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
   const [download, setDownload] = useState<{ budget?: TrackedBudget } | null>(null);
 
-  const [downloadChoice, setDownloadChoice] = useState<{scope: string; included: boolean} | null>(null);
-  const reportScope = (selection: ReportSelection) => [selection.assetId, selection.year, selection.month, selection.fields.period, selection.fields.status].join('/');
   const [showPreview, setShowPreview] = useState(false);
   const [preview, setPreview] = useState<ReportSelection>();
   const previewPeriods = useBudgetPeriods(showPreview && download && !download.budget ? preview?.year : undefined, preview?.month);
   const previewFilters = preview && {asset:preview.assetId, period:preview.fields.period, status:preview.fields.status};
   const previewMatching = previewFilters ? filterTrackedBudgets(previewPeriods.rows, '', previewFilters) : [];
-  const overrideForPreview = preview && downloadChoice?.scope === reportScope(preview) ? downloadChoice.included : undefined;
-  const canDownload = !!download?.budget || !!(previewFilters && filterTrackedBudgets(previewPeriods.rows, '', previewFilters, overrideForPreview).length);
-  function recurringReportOption(selection: ReportSelection) {
-    if (download?.budget?.closedPeriod) return <p>{download.budget.periodLabel} · Recorded costs only</p>;
+  const canDownload = !!download?.budget || !!(previewFilters && previewMatching.length);
+  function reportOptions() {
+    const toggle=desktop.workspace ? null : <label className={styles.includeDetails}><input type="checkbox" checked={includeDetails} onChange={e=>setIncludeDetails(e.target.checked)}/> Include recorded costs</label>;
+    if (download?.budget) return toggle;
     if (previewPeriods.loading) return <p role="status">Checking budget periods…</p>;
     if (previewPeriods.error) return <p role="alert">{previewPeriods.error} <button onClick={previewPeriods.retry}>Retry</button></p>;
-    const matching = download?.budget ? [download.budget] : previewMatching;
-    const active = matching.filter(budget => !budget.closedPeriod);
-    if (!matching.length) return <p>No matching budgets. Go back to change the filters.</p>;
-    if (!active.length) return <p>{matching.length} closed budget {matching.length === 1 ? 'period' : 'periods'} · Recorded costs only</p>;
-    const count = active.filter(budget => budget.includeRecurringCosts !== false).length;
-    const saved = count === 0 ? false : count === active.length ? true : 'mixed';
-    const scope = reportScope(selection);
-    const override = downloadChoice?.scope === scope ? downloadChoice.included : null;
-    return <div className={styles.reportSwitch}>
-      {!canDownload && <p role="status">No matching budgets with this recurring cost setting.</p>}
-      <RecurringCostsSwitch checked={override ?? saved} disabled={!matching.length}
-        hint={override !== null ? 'For this download only.' : saved === 'mixed' ? `Using saved settings · ${count} of ${active.length} current budgets include recurring costs.` : 'Starts with your saved budget setting.'}
-        onChange={included => setDownloadChoice({scope, included})} />
-      {override !== null && <button type="button" className={styles.resetChoice} onClick={() => setDownloadChoice(null)}>Use saved settings</button>}
-    </div>;
+    return canDownload ? toggle : <p role="status">No matching budgets.</p>;
   }
 
   const history = useBudgetPeriods(filters.year, filters.month, scopeAssetId);
-  // Live rows stay connected to edits and scheduled payments in the parent.
   const periods = filters.year ? history.rows.flatMap(row => {
     if (scopeAssetId && row.assetId !== scopeAssetId && !row.groupAssetIds?.includes(scopeAssetId)) return [];
     return row.closedPeriod ? [row] : budgets.filter(b => b.id === row.id && b.periodKey === row.periodKey);
@@ -172,9 +156,18 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const pagedBudgets = visible.slice((safePage - 1) * pageLimit, safePage * pageLimit);
   useEffect(() => { setPage(1); }, [query, filters]);
   useEffect(() => { setPage(current => Math.min(current, pageCount)); }, [pageCount]);
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('budgetId');
+    if (!id || linked.current === id || loading) return;
+    const index = visible.findIndex(b=>rowKey(b)===id);
+    if (index < 0) return;
+    linked.current = id;
+    setPage(Math.floor(index/pageLimit)+1);
+    setExpandedId(id);
+    requestAnimationFrame(()=>document.getElementById('cost-budget-'+id)?.scrollIntoView({block:'center'}));
+  }, [loading, visible, pageLimit]);
   const hasExpandedCard = pagedBudgets.some(budget => rowKey(budget) === expandedId);
   const count = Object.values(filters).filter(v => v && v !== 'all').length + (filters.year === 'all' ? 1 : 0);
-  const payments = budgets.find(b => b.id === paymentView?.id);
   const resultLabel = visible.some(budget => budget.closedPeriod) ? 'budget period' : 'budget';
   const selected = budgets.find(b => b.id === manageId);
   const missingAsset = selected && budgetAssetUnavailable(selected, reportAssets);
@@ -188,6 +181,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   async function exportBudget(params: URLSearchParams, format: 'pdf' | 'xlsx') {
     if (!desktop.allow('exportCosts')) return;
     if (scopeAssetId) params.set('disposedAssetId', scopeAssetId);
+    if (includeDetails && !desktop.workspace) params.set('details','1');
     params.set('format', format === 'pdf' ? 'html' : 'xlsx');
     const url = desktop.url('/api/my-invoices/budgets/report?' + params);
     if (format === 'xlsx') await downloadCanonicalReportFile(url);
@@ -198,6 +192,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     <section className={ledger.pageTitleBlock}>
       <div className={styles.budgetHeader}>
         <PageHelpHeading topic="budgets"><h1>BUDGETS</h1></PageHelpHeading>
+        {!desktop.workspace && !scopeAssetId && <button type="button" className={ledger.secondaryButtonSmall} onClick={()=>setWarnings(true)}>Budget warnings</button>}
         <WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" />
       </div>
     </section>
@@ -209,7 +204,6 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       <button type="button" className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`}
         onClick={() => {
           if (!desktop.allow('exportCosts')) return;
-          setDownloadChoice(null);
           setPreview(undefined);
           setShowPreview(false);
           setDownload({});
@@ -262,13 +256,6 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
               <p className={ledger.invoiceReference}>{subtitle}</p>
               {!budget.closedPeriod && budget.groupAssetIds?.some(id => !reportAssets.some(asset=>asset.id===id)) &&
                 <button type="button" className={styles.overdueLink} onClick={() => onEdit(budget.id)}>Review unavailable assets</button>}
-              {!budget.closedPeriod && budget.recurringCosts?.some(c=>!c.paused && c.payments?.some(p=>p.match && !p.match.automatic)) &&
-                <button type="button" className={styles.overdueLink} onClick={()=>setPaymentView({id:budget.id})}>Review imported payments</button>}
-              {folded && !budget.closedPeriod && position.overdue > 0 && <button type="button" className={styles.overdueLink}
-                aria-haspopup="dialog" onClick={() => setPaymentView({id: budget.id, overdue: true})}>
-                <IconBase><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></IconBase>
-                {position.overdue} overdue {position.overdue === 1 ? 'payment' : 'payments'}
-              </button>}
             </div>
           </div>
           {folded && <BudgetSummary budget={budget} folded />}
@@ -278,13 +265,13 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
               <span>{expandedId === rowKey(budget) ? 'Hide details' : 'View details'}</span>
             </button>
             {budget.closedPeriod ? <button className={ledger.secondaryButtonSmall} onClick={() => {
-              if (desktop.allow('exportCosts')) { setDownloadChoice(null); setDownload({budget}); }
+              if (desktop.allow('exportCosts')) { setDownload({budget}); }
             }}>Download</button> : <button className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`} aria-haspopup="dialog" data-budget-trigger={rowKey(budget)} onClick={() => setManageId(budget.id)}><ManageCostIcon className={ledger.buttonIcon} /><span>Manage</span></button>}
           </div>
         </div>
         {expandedId === rowKey(budget) && <BudgetSummary budget={budget} />}
         {expandedId === rowKey(budget) ? <section id={`budget-details-${rowKey(budget)}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-          {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onReview={costId => setPaymentView({id: budget.id, costId})} />}
+          {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} />}
         </section> : null}
       </LedgerDetailsCard>;
     }) : null}
@@ -302,15 +289,9 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           <button type="button" data-action-tone="edit" disabled={missingAsset} className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManageId(null); onEdit(selected.id); }}>
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget</strong><small className={umbrellaStyles.menuOptionSubtitle}>{missingAsset ? 'This asset is unavailable for editing here.' : 'Change assets, costs or the spending limit.'}</small></span>
           </button>
-          <button type="button" data-action-tone="recurring" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`}
-            onClick={() => { setManageId(null); setPaymentView({id: selected.id, fromManage:true}); }}>
-            <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="calendar" /></i>
-            <span><strong>Recurring costs</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage scheduled payments.</small></span>
-          </button>
           <button type="button" data-action-tone="download" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} onClick={() => {
             if (!desktop.allow('exportCosts')) return;
             setManageId(null);
-            setDownloadChoice(null);
             setDownload({ budget: selected });
           }}>
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><Icon kind="download" /></i>
@@ -322,20 +303,13 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         </WholeRowGrid>
       </Dialog>
     ) : null}
-    {payments && paymentView ? (
-      <Dialog title={paymentView.costId ? 'Review payment' : paymentView.overdue ? 'Overdue payments' : 'Recurring costs'} subtitle={`${payments.assetTitle} · ${payments.periodLabel}`} onClose={() => setPaymentView(null)}>
-        <BudgetPaymentSettings key={payments.id} budget={payments} reviewId={paymentView.costId} onRefresh={onRefresh} overdueOnly={paymentView.overdue}
-          onBack={() => { setPaymentView(null); if (paymentView.fromManage) setManageId(payments.id); }}
-          onAddRecurring={() => {
-            setPaymentView(null);
-            onAddRecurring(payments, () => setPaymentView(paymentView));
-          }} />
-      </Dialog>
-    ) : null}
+    {warnings && <Dialog title="Budget warnings" onClose={()=>setWarnings(false)}>
+      <WarningSettings close={()=>setWarnings(false)} />
+    </Dialog>}
     {draftFilters && <BudgetFilterSteps value={draftFilters} assets={exportAssets} change={setDraftFilters}
       close={() => setDraftFilters(null)} clear={() => setFilters(EMPTY_BUDGET_FILTERS)}
       apply={() => { setFilters({...draftFilters, year:draftFilters.year ?? 'all', month:draftFilters.month ?? 'all'}); setDraftFilters(null); }} />}
-    {desktop.dialog}{download ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title={download.budget?.assetTitle ?? 'Budget reports'} scopeKind="budgets" allLabel={download.budget?.periodLabel ?? 'All budgets'} assets={exportAssets} lockedAssetId={download.budget ? 'all' : scopeAssetId || undefined} skipTimeline={Boolean(download.budget)} budgetPeriods formatOptions={recurringReportOption}
+    {desktop.dialog}{download ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title={download.budget?.assetTitle ?? 'Budget reports'} scopeKind="budgets" allLabel={download.budget?.periodLabel ?? 'All budgets'} assets={exportAssets} lockedAssetId={download.budget ? 'all' : scopeAssetId || undefined} skipTimeline={Boolean(download.budget)} budgetPeriods formatOptions={reportOptions}
       fields={[{key:'period',label:'Budget period',initial:filters.period,options:[]},{key:'status',label:'Budget status',initial:filters.status,options:[]}]}
       currentResults={!download.budget && !scopeAssetId ? {
         description, empty: !visible.length || history.loading || !!history.error,
@@ -356,7 +330,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         }}
         close={() => setDownload(null)} clear={() => {}} back={back} returning={returning}
         apply={() => { setShowPreview(true); next(); }} />}
-      onClose={()=>setDownload(null)} onDownload={async selection=>{
+      onClose={()=>{setIncludeDetails(false);setDownload(null);}} onDownload={async selection=>{
         const params=new URLSearchParams({format:selection.format === 'pdf' ? 'html' : 'xlsx',asset:selection.assetId,period:selection.fields.period,status:selection.fields.status});
         if (download.budget) {
           params.set('budgetId', download.budget.id);
@@ -367,9 +341,40 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           params.set('year',selection.year);
           params.set('month',selection.month);
         }
-        if (downloadChoice?.scope === reportScope(selection)) params.set('recurring', String(downloadChoice.included));
         await exportBudget(params, selection.format);
       }} /> : null}
   </div>;
 }
 
+
+function WarningSettings({close}:{close:()=>void}) {
+  const [settings,setSettings]=useState<{email:boolean;inbox:boolean}>();
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const url='/api/my-invoices/budgets/warnings';
+  useEffect(()=>{
+    const controller=new AbortController();
+    void fetch(url,{signal:controller.signal,cache:'no-store'}).then(async response=>{
+      if (!response.ok) throw new Error();
+      setSettings(await response.json());
+    }).catch(()=>{if(!controller.signal.aborted) setError('Only the owner can change warnings. Close and reopen to retry.');});
+    return ()=>controller.abort();
+  },[]);
+  async function save(){
+    setBusy(true);
+    try {
+      const result=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+      if (!result.ok) throw new Error();
+      close();
+    } catch { setError('Could not save warnings. Try again.'); setBusy(false); }
+  }
+  return <div className={styles.warnings}>
+    <p>Warn me when recorded spending reaches 80%, 90%, 100% or goes over budget. Each period starts fresh. If an import crosses several limits, only the highest warning is sent.</p>
+    {settings ? <>
+      <label><input type="checkbox" checked={settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})}/> In-app notifications</label>
+      <label><input type="checkbox" checked={settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})}/> Email my verified account address</label>
+      <button type="button" disabled={busy} onClick={save}>{busy?'Saving…':'Save warnings'}</button>
+    </> : !error && <p role="status">Loading preferences…</p>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}

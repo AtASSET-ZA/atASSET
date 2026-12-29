@@ -38,7 +38,10 @@ export function authorize(c: Config, state: string) {
 
 async function json(url: string | URL, init: RequestInit) {
   const res = await fetch(url,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
-  if (!res.ok) throw new Error('Accounting provider request failed.');
+  if (!res.ok) {
+    if (res.status === 400 && (await res.json().catch(()=>null))?.error === 'invalid_grant') throw new Error('Accounting authorisation expired.');
+    throw new Error('Accounting provider request failed.');
+  }
   return res.json();
 }
 

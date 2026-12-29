@@ -6,7 +6,7 @@ const puppeteer = require('puppeteer-core');
 const root = path.resolve(__dirname,'..');
 const fixture = path.join(root,'app/budget-validation');
 const base={id:'budget-one',assetId:'tractor',assetTitle:'New Holland TT4.90',period:'monthly',periodLabel:'September 2026',periodKey:'2026-09',periodStart:'2026-09-01',periodEnd:'2026-10-01',amount:50000,spent:0,remaining:50000,overBy:0,percentUsed:0,includeFuelSlipCosts:false,status:'on_track',revision:1};
-let budgets=[{...base,expected:4000},{...base,id:'budget-two',expected:125.50,categories:['insurance','repair'],assetId:'truck',assetTitle:'Toyota Hilux',spent:45000,remaining:5000,percentUsed:90,status:'on_track'},{...base,id:'budget-three',assetId:null,assetTitle:'All saved assets',period:'annual',periodLabel:'2026',periodKey:'2026',spent:60000,remaining:0,overBy:10000,percentUsed:120,status:'over_budget'}];
+let budgets=[{...base,byCategory:[]},{...base,id:'budget-two',byCategory:[{id:"insurance",title:"Insurance",spent:45000,hasEntries:true}],categories:['insurance','repair'],assetId:'truck',assetTitle:'Toyota Hilux',spent:45000,remaining:5000,percentUsed:90,status:'on_track'},{...base,id:'budget-three',assetId:null,assetTitle:'All saved assets',period:'annual',periodLabel:'2026',periodKey:'2026',spent:60000,remaining:0,overBy:10000,percentUsed:120,status:'over_budget'}];
 const assets=[{id:'tractor',title:'New Holland TT4.90',kind:'tractor',categoryLabel:'Tractor',yearModel:2022,usageReading:1276,usageMetric:'hours',condition:'Good',value:200000,serialNumber:'TEST-001',meta:''},{id:'truck',title:'Toyota Hilux',kind:'vehicle',categoryLabel:'Vehicle',yearModel:2020,usageReading:100000,usageMetric:'km',condition:'Good',value:200000,serialNumber:'TEST-002',meta:''}];
 async function main(){let server,browser;const created=[];try{
  await fs.mkdir(fixture);created.push(fixture);
@@ -15,7 +15,7 @@ async function main(){let server,browser;const created=[];try{
  const logs=[];server.stdout.on('data',d=>logs.push(String(d)));server.stderr.on('data',d=>logs.push(String(d)));
  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Server timeout')),60000);server.stdout.on('data',d=>{if(String(d).includes('Ready')){clearTimeout(timer);resolve();}});server.once('exit',()=>reject(Error(logs.join(''))));});
  browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH || await require('@sparticuz/chromium').executablePath(),headless:true,ignoreDefaultArgs:['--hide-scrollbars'],pipe:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote']});
- const page=await browser.newPage(),errors=[],requests=[],savedCosts=[];const pdfBytes=await page.pdf({format:'A4'});page.on('pageerror',e=>errors.push(e.message));
+ const page=await browser.newPage(),errors=[],requests=[];const pdfBytes=await page.pdf({format:'A4'});page.on('pageerror',e=>errors.push(e.message));
  await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>innerWidth});localStorage.setItem('aim4price.website-canvas.v2.intro','seen');});
  await page.setRequestInterception(true);page.on('request',r=>{const u=new URL(r.url());if(u.pathname.startsWith('/api/')){
  requests.push(u.pathname+u.search);
@@ -24,20 +24,6 @@ async function main(){let server,browser;const created=[];try{
  let body={ok:true,assets,items:[],invoices:[],requests:[],notifications:[],groups:[],registers:[],budgets};
  if(u.pathname==='/api/my-invoices/budgets' && r.method()==='POST'){const input=JSON.parse(r.postData());budgets.push({...base,...input,amount:Number(input.amount.replaceAll(' ','').replace(',','.')),id:'new-budget',assetTitle:input.groupName || 'New budget',members:input.groupAssetIds?.map(id=>({id,title:assets.find(asset=>asset.id===id).title,spent:id==='truck'?5:0}))});body={ok:true,budgets,assets};}
  if(u.pathname.startsWith('/api/my-invoices/budgets/') && r.method()==='DELETE'){budgets=budgets.filter(b=>b.id!==u.pathname.split('/').pop());body={ok:true};}
- if(u.pathname==='/api/my-invoices/budgets/budget-two' && r.method()==='PATCH'){
-   budgets.find(b=>b.id==='budget-two').includeRecurringCosts=JSON.parse(r.postData()).includeRecurringCosts;
- }
- if(u.pathname==='/api/recurring-commitments/test-cost' && r.method()==='DELETE'){
-   assert.equal(JSON.parse(r.postData()).deleteSaved,true);
-   const budget=budgets.find(b=>b.id==='budget-two');budget.recurringCosts=[];budget.expected=0;
- }
- if(u.pathname==='/api/recurring-commitments' && r.method()==='POST'){
-   const input=JSON.parse(r.postData());savedCosts.push(input);
-   const budget=budgets.find(b=>b.assetId===input.assetIds[0]);
-   budget.expected=Number(input.amount);
-   budget.recurringCosts=[{...input,id:'test-cost',count:1,expected:budget.expected,editableAmount:budget.expected,instalment:budget.expected}];
-   body={ok:true};
- }
  if(u.pathname==='/api/me')body={ok:true,signedIn:true,user};
  if(u.pathname==='/api/account-profile')body={ok:true,profile:{...user,userId:user.id,displayName:user.name,extraPhotoUrls:[]}};
  if(u.pathname==='/api/my-invoices') body={ok:true,assets,invoices:[{id:'invoice-one',assetId:'tractor',invoiceNumber:'INV-001',supplierName:'Workshop',invoiceDate:'2026-09-10',totalIncVat:10000,source:'manual',assetTitle:'New Holland TT4.90',blocks:[]},{id:'invoice-fuel',assetId:'tractor',invoiceNumber:'FUEL-001',supplierName:'Fuel depot',invoiceDate:'2026-09-11',totalIncVat:500,source:'fuel_slip',blocks:[]}]};
@@ -195,77 +181,22 @@ async function main(){let server,browser;const created=[];try{
  await click('PDF report');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
  assert.ok(requests.some(u=>u.includes('/budgets/report?')&&u.includes('format=html')));
 
- const openPayments = async id => {
-   await page.click('[data-budget-trigger="' + id + '"]');
-   await click('Recurring costs');
-   await page.waitForSelector('[role="dialog"] [role="switch"]');
- };
  const checkDetails = async id => {
    const card = '#cost-budget-' + id;
    const trigger = 'button[aria-controls="budget-details-' + id + '"]';
    const start = requests.length;
-   assert.deepEqual(await page.$$eval(card+' dt',els=>els.map(item=>item.textContent)), ['Budget','Spent','Reserved']);
    await page.click(trigger);
    await page.waitForSelector('#budget-details-' + id);
    const panel = await page.$eval(card,e=>e.innerText);
    assert.match(panel, /Recorded costs/);
+   assert.match(panel, /Spending by category/);
+   assert.doesNotMatch(panel, /Reserved for payments|Upcoming payments/);
    assert.doesNotMatch(panel, /Workshop|Fuel depot/);
    assert.ok(!requests.slice(start).some(u=>u.split('?')[0]==='/api/my-invoices'), 'Expanding a budget should not fetch ledger rows');
    await page.click(trigger);
-   await openPayments(id);
-   const expectedTotal = id === 'budget-one' ? 'R 4 000' : 'R 125,50';
-   const controls = await page.$eval('[role="dialog"]',e=>e.innerText);
-   assert.ok(controls.includes(expectedTotal));
-   assert.match(controls, /Add recurring cost/);
-   await click('Back');await page.keyboard.press('Escape');
-   await page.waitForSelector('[role=dialog]',{hidden:true});
  };
  await checkDetails('budget-one');
  await checkDetails('budget-two');
- // Start from the second card to catch accidental selection of the first saved asset.
- await openPayments('budget-two');
- await click('+ Add recurring cost');
- assert.deepEqual(await page.$$eval('[data-category]', buttons => buttons.map(b=>b.dataset.category)), ['repair','insurance']);
- await page.click('[data-category="insurance"]');
- await page.waitForSelector('#recurring-modal-title');
- assert.match(await page.$eval('[role="dialog"]', e=>e.textContent), /Recurring cost details.*Toyota Hilux/);
- await page.type('input[placeholder="Monthly insurance premium"]','Fleet cover');
- await page.type('input[inputmode="decimal"]','1800');
- await click('Back');
- await page.click('[data-category="repair"]');
- assert.equal(await page.$eval('input[placeholder="Monthly insurance premium"]', e=>e.value), 'Fleet cover');
- await click('Next');await click('Monthly');await click('Next');
- assert.match(await page.$eval('[role="dialog"] dl',e=>e.textContent), /AssetsToyota Hilux/);
- await click('Save recurring cost');
- const recurring='[role=dialog]';
- await page.waitForSelector('[aria-label="Manage Fleet cover"]');
- assert.equal(savedCosts.length,1);
- assert.deepEqual(savedCosts[0].assetIds,['truck']);
- assert.equal(savedCosts[0].category,'repair');
- const toggle=recurring+' [role="switch"]';
- await page.click(toggle);
- await page.waitForSelector(toggle+'[aria-checked="false"]');
- assert.match(await page.$eval(recurring,e=>e.innerText),/ignores scheduled payments/);
- await page.click(toggle);
- await page.waitForSelector(toggle+'[aria-checked="true"]');
- await page.click('[aria-label="Manage Fleet cover"]');
- await click('Delete');await click('Cancel');
- assert.match(await page.$eval(recurring,e=>e.innerText),/Fleet cover/);
- await click('Delete');
- const options='[role="dialog"] [role="radiogroup"] input';
- assert.deepEqual(await page.$$eval(options,inputs=>inputs.map(input=>input.checked)),[true,false]);
- await page.click('[role="dialog"] label:nth-child(2) input');
- await click('Delete permanently');
- await page.waitForFunction(selector=>!document.querySelector(selector).textContent.includes('Fleet cover'),{},recurring);
- await click('+ Add recurring cost');await click('Cancel');
- await page.waitForFunction(()=>!document.querySelector('[role="dialog"]'));
-
- // Budgets spanning more than one asset still need the coverage picker.
- await openPayments('budget-three');
- await click('+ Add recurring cost');
- await click('Choose assets');
- assert.equal(await page.$$eval('[data-asset-choice-row]',rows=>rows.length),2);
- await click('Cancel');await page.click('[aria-label="Close recurring cost"]');
  await page.goto('http://localhost:3031/budget-validation?page=cost&view=costs',{waitUntil:'networkidle0'});
  await page.waitForSelector('article[data-ledger-card]');
  const ledgerLayout = await measureLedgerLayout();
@@ -287,14 +218,8 @@ async function main(){let server,browser;const created=[];try{
  await click('Clear filters');
  assert.equal(await page.$eval(ledgerSearch,input=>input.value),'');
  assert.equal(await page.$(ledgerFilter+' strong'),null);
- await click('+Add Cost');await click('Add recurring cost');
- await click('Choose assets');await click('Select all shown (2)');await click('Done');
- await page.click('[data-category="insurance"]');
- assert.match(await page.$eval('#recurring-modal-title',e=>e.textContent),/Recurring cost details/);
- await page.click('[aria-label="Close recurring cost"]');
- await click('Discard changes');
- await page.waitForSelector('#recurring-modal-title',{hidden:true});
- assert.equal(savedCosts.length,1,'Cancelling a draft should not create another cost');
+ await click('+Add Cost');assert.ok(await page.$eval('[role=dialog]',el=>el.textContent.includes('Connect accounting')));
+ await page.keyboard.press('Escape');
  await page.setViewport({width:430,height:932});
  await page.goto('http://localhost:3031/budget-validation',{waitUntil:'domcontentloaded',timeout:120000});
  await page.waitForSelector('article[data-status]');await page.screenshot({path:'/tmp/budget-mobile.png',fullPage:true});
@@ -329,7 +254,7 @@ async function main(){let server,browser;const created=[];try{
  await page.waitForFunction(sel=>document.querySelector(sel)?.scrollTop===0,{},list);
  assert.equal(await page.$$eval(rows+'[data-asset-choice-selected="true"]',items=>items.length),1);
  assert.deepEqual(errors,[]);
- console.log('PASS: desktop/mobile cards, filters, single and multiple assets, export, details and recurring costs');
+ console.log('PASS: desktop/mobile cards, filters, single and multiple assets, export, details and category breakdowns');
  }finally{for(const dir of created){await fs.rm(dir,{recursive:true,force:true});await fs.rm(path.join(root,'.next/types',path.relative(root,dir)),{recursive:true,force:true});}if(browser)await browser.close();if(server)server.kill();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

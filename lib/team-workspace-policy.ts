@@ -26,7 +26,6 @@ export function teamWorkspacePermission(path: string, method: string): TeamPermi
   if (/^\/api\/fuel\/slips\/[^/]+$/.test(path)) return method === 'PATCH' ? 'editFuel' : method === 'DELETE' ? 'voidFuel' : null;
   if (/^\/api\/fuel\/storage\/[^/]+$/.test(path)) return ['PATCH', 'DELETE'].includes(method) ? 'manageFuelStorage' : null;
   if (/^\/api\/my-invoices\/documents\/[^/]+\/download$/.test(path)) return method === 'GET' ? 'viewCostDocuments' : null;
-  if (/^\/api\/recurring-commitments\/[^/]+$/.test(path)) return method === 'PATCH' ? 'editCosts' : method === 'DELETE' ? 'deleteCosts' : null;
   if (/^\/api\/my-invoices\/budgets\/[^/]+\/estimate$/.test(path)) return method === 'POST' ? 'manageBudgets' : null;
   if (path === '/api/my-invoices/budgets/suggestions') return method === 'POST' ? 'manageBudgets' : null;
   if (path === '/api/my-invoices/budgets/report') return method === 'GET' ? 'exportCosts' : null;

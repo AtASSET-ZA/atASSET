@@ -41,65 +41,17 @@
 .dialog.manageDialog header p { overflow-wrap: anywhere; }
 
 .page .budgetHeader {
+  display:flex; align-items:center; justify-content:center; gap:1rem; flex-wrap:wrap;
   background: var(--app-surface, #fff);
 }
 
-.recurringBar, .recurringList li, .editCost { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.25rem; }
-.recurringBar { justify-content: space-between; padding: 1rem 0; margin-top: 1.2rem; border-top: 1px solid var(--app-line,#cfdfd6); }
-.recurringBar > span { color: var(--app-text,#25483c); font-size: .96rem; font-weight: 600; line-height: 1.45; }
-.recurringBar strong { display: block; font-size: 1.85rem; color: var(--app-text,#073b30); font-weight: 750; font-variant-numeric: tabular-nums; }
-.manageCosts, .addPayment, .costControls button, .resetChoice {
+.manageCosts {
   padding: .65rem 1rem; border-radius: .8rem; border: 1px solid var(--app-line,#b7d2c3); color: var(--app-accent,#155a40);
   background: var(--app-surface,#fff); font: inherit; font-size: .9rem; font-weight: 750; cursor: pointer;
 }
-.manageCosts:hover, .addPayment:hover, .costControls button:hover, .resetChoice:hover { background: var(--app-surface-soft,#eff7f2); }
-.recurringList { list-style: none; margin: .7rem 0 0; padding: 0; }
-.recurringList li { padding: .7rem .55rem; }
-.recurringList li + li { border-top: 1px solid var(--budget-line); }
-.paymentIcon {
-  display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: .9rem;
-  color: var(--app-accent,#087446); background: var(--app-surface-soft,#eaf7ef);
-}
-.paymentIcon svg { width: 2rem; height: 2rem; }
-.recurringList li strong { font-size: 1.16rem; }
-.recurringList li > strong { font-size: 1.32rem; font-variant-numeric: tabular-nums; }
-.reviewPayment {
-  background: linear-gradient(180deg,#116747,#064631); color: white; border: 0; border-radius: .8rem;
-  padding: .85rem 1.4rem; font: inherit; font-weight: 750; cursor: pointer; white-space: nowrap;
-}
-.reviewPayment:hover { background: #073b30; }
-.overdueCount, .paymentCopy time[data-overdue] { color: var(--app-danger,#aa3434); font-weight: 750; }
-.overdueCount svg, .paymentCopy time svg {
-  width: 1.15em; height: 1.15em; margin-right: .35em; vertical-align: -.2em;
-  stroke: currentColor; stroke-width: 2; fill: none;
-}
-.paymentCopy { flex: 1 1 13rem; min-width: 0; display: grid; gap: .2rem; }
-.recurringList strong { color: var(--app-text,#123f32); overflow-wrap: anywhere; font-size: 1rem; }
-.recurringList small { color: var(--app-muted,#536c60); font-weight: 600; font-size: .87rem; }
-.costControls { display: flex; flex-wrap: wrap; gap: .5rem; }
-.editCost { width: 100%; justify-content: flex-end; }
-.editCost label { display: grid; gap: .35rem; color: var(--app-text,#123f32); font-weight: 700; }
-.editCost input { width: 12rem; max-width: 100%; padding: .65rem; color: var(--app-text,#123f32); background: var(--app-surface,#fff); border: 1px solid var(--app-line,#b7d2c3); border-radius: .65rem; font: inherit; }
-.paymentSettings .recurringBar .addPayment, .costControls .saveCost { background: #145c43; color: white; }
-.paymentSettings .recurringBar .addPayment:hover, .costControls .saveCost:hover { background: #104c37; }
+.manageCosts:hover { background: var(--app-surface-soft,#eff7f2); }
 .details .negative { color: var(--app-danger,#a83333); }
-.reportSwitch { margin-bottom: 1rem; }
-.resetChoice { margin-top: .45rem; }
-
-.costControls .deleteCost { color: var(--app-danger, #a83333); border-color: var(--app-danger-line, #ddb5b5); }
-
-.deleteChoices { display: grid; grid-column: 1 / -1; gap: .65rem; }
-.deleteChoices label { display: flex; align-items: center; gap: .85rem; padding: .9rem 1rem; border: 1px solid var(--app-line, #c5d9d0); border-radius: .85rem; cursor: pointer; }
-.deleteChoices label:has(:checked) { border-color: var(--app-accent, #187556); background: var(--app-surface-soft, #eef7f2); }
-.deleteChoices input { accent-color: var(--app-accent, #187556); }
-.deleteChoices span { display: grid; gap: .25rem; }
-
-.deleteChoices small { color: var(--app-text, #25483c); font-size: .94rem; font-weight: 650; line-height: 1.45; }
-
-.recurringContent { padding-top: .35rem; }
-
-.deleteButton,
-.deleteCost {
+.deleteButton {
   composes: appRedAction from global;
 }
 
@@ -110,7 +62,8 @@
   background: var(--app-surface, #fff);
   color: var(--app-text, #083a2e);
 }
-.card[data-status=over_budget] { --budget-color: var(--app-danger, #aa3434); }
+.card[data-status=approaching] { --budget-color: var(--app-warning, #ad5500); }
+.card[data-status=reached], .card[data-status=over_budget] { --budget-color: var(--app-danger, #aa3434); }
 .cardHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.3rem; }
 .cardHeading:not([data-folded]) { padding-bottom: 1.1rem; border-bottom: 1px solid var(--budget-line); }
 .card:has(> .cardHeading[data-folded]) { container-type: inline-size; }
@@ -145,7 +98,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   border-radius: 1rem;
   overflow: hidden;
 }
-.metrics:where([data-reserved]) { grid-template-columns: 1fr .9fr 1.15fr 1.25fr; }
 .metrics > div { position: relative; display: flex; flex-direction: column; justify-content: center; gap: .45rem; padding: 1rem 1.3rem; min-width: 0; }
 .metrics > div + div::before { content: ''; position: absolute; inset: 1rem auto 1rem 0; width: 1px; background: var(--app-line, #bdd6cb); }
 .metrics dt, .spending thead { color: var(--app-muted, #455562); font-size: .97rem; font-weight: 700; line-height: 1.35; }
@@ -176,8 +128,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 }
 .disclosure > button span { color: var(--app-muted,#455562); font-size: .96rem; font-weight: 600; text-align: right; }
 .disclosure > button:hover, .disclosure > button[aria-expanded=true] { color: var(--app-accent,#04733e); }
-.paymentSettings { container-type: inline-size; width: 100%; color: var(--app-text,#083a2e); }
-.paymentSettings .negative { color: var(--app-danger,#a83333); }
 .spending { width: 100%; margin-top: 1rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .spending th, .spending td { text-align: left; padding: .8rem .55rem; overflow-wrap: anywhere; }
 .spending thead th:first-child { width: 45%; }
@@ -222,8 +172,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 }
 @media(max-width: 900px) {
   :global(:where(html:not(:has([data-website-canvas])))) .metrics { grid-template-columns: 1fr 1fr; }
-  :global(:where(html:not(:has([data-website-canvas])))) .metrics:not([data-reserved]) .balance { grid-column: 1 / -1; }
-  :global(:where(html:not(:has([data-website-canvas])))) .metrics[data-reserved] > div:nth-child(3)::before { display: none; }
+  :global(:where(html:not(:has([data-website-canvas])))) .metrics .balance { grid-column: 1 / -1; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading { flex-direction: column; gap: 1rem; }
 }
 @media(max-width: 600px) {
@@ -245,9 +194,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   .spending td.entryPanel { padding-left: .4rem; }
   .assetAmount { gap: .3rem; }
   .share { grid-template-columns: minmax(0,1fr); gap: .35rem; }
-  .recurringList li { gap: .65rem; }
-  .paymentCopy { flex-basis: calc(100% - 5rem); }
-  .reviewPayment { margin-left: auto; padding-inline: .9rem; }
 }
 .disclosure > button { padding-inline: .6rem; border-radius: .65rem; }
 .disclosure > button:is(:hover, :focus-visible, [aria-expanded=true]),
@@ -274,20 +220,8 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   45% { box-shadow: 0 0 0 .3rem color-mix(in srgb, var(--app-accent,#087446) 24%, transparent); }
 }
 
-.budgetMenu.budgetMenu { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
-.paymentSettings .addPayment { min-height: 3rem; font-size: 1rem; }
-.scheduleList { list-style: none; padding: .25rem; margin: 0; display: grid; gap: .85rem; }
-.scheduleList li {
-  display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;
-  border: 1px solid var(--app-line, #cfdfd6); border-radius: 1.1rem;
-  background: var(--app-surface, white); padding: 1rem 1.2rem;
-}
-.scheduleList li > div { display: grid; gap: .4rem; min-width: 0; overflow-wrap: anywhere; }
-.scheduleList li > div:first-child { flex: 1 1 13rem; }
-.scheduleList li > div:nth-child(2) { text-align: right; }
-.scheduleList strong { font-size: 1.2rem; font-weight: 800; }
-.scheduleList span, .paymentEditor small { font-size: .98rem; color: var(--app-muted, #455562); font-weight: 650; line-height: 1.4; }
-.scheduleList [data-overdue] time, .page .overdueLink { color: var(--app-danger, #a83333); font-weight: 750; }
+.budgetMenu.budgetMenu { grid-template-columns: repeat(3, minmax(0,1fr)) !important; }
+.page .overdueLink { color: var(--app-danger, #a83333); font-weight: 750; }
 .page .overdueLink {
   display: inline-flex; align-items: center; gap: .4rem; width: fit-content;
   padding: 0; background: transparent; border: none; cursor: pointer;
@@ -297,38 +231,16 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .page .overdueLink:is(:hover,:focus-visible) { text-decoration-thickness: 2px; }
 .page .availableBlock strong { color: var(--budget-color); }
 .scheduleHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .7rem; }
-.paymentEditor { display: grid; gap: .85rem; min-width: 0; padding: .35rem; overflow-wrap: anywhere; }
-.scheduleHeading h3, .paymentEditor h4 { margin: 0; font-size: 1.2rem; font-weight: 800; }
-.scheduleHeading h3:focus { outline: none; }
-.paymentEditor .costControls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,12rem),1fr)); gap: .85rem; }
-.paymentEditor .costControls button, .scheduleList button { min-height: 3.2rem; font-size: 1rem; }
-.paymentEditor .costControls .deleteCost { background: var(--app-danger-soft,#fff4f4); }
-.paymentEditor .instalment { background: var(--app-surface-soft,#eff7f2); border-radius: 1rem; padding: 1rem; margin: 0; }
-.paymentEditor .instalment .costControls { flex: 1 0 100%; }
-.paymentEditor .instalment label { font-weight: 650; }
-.paymentFooter { display: flex; justify-content: flex-end; border-top: 1px solid var(--app-line,#cfdfd6); margin-top: 1.3rem; padding-top: 1.1rem; }
-.paymentFooter button { min-width: 9rem; }
 @container (max-width: 50rem) {
   .budgetMenu.budgetMenu { grid-template-columns: minmax(0,1fr) !important; }
-  .scheduleList li > div:nth-child(2) { text-align: left; }
-  .scheduleList li button { flex-grow: 1; }
 }
 
-.instalment { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--app-line,#cfdfd6); padding-bottom: .85rem; margin-bottom: .85rem; }
-.instalment label { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; min-width: 0; }
-.instalment select { max-width: 100%; font: inherit; border-radius: .65rem; padding: .55rem; color: inherit; background: var(--app-surface,#fff); border: 1px solid var(--app-line,#bfd7ca); }
-.instalment small { width: 100%; }
-
-.reserved { display: inline-flex; align-items: center; gap: .4rem; }
-.reserved::before { content: ''; width: .58rem; height: .58rem; background: #e99a28; border-radius: 50%; flex: none; }
 .page .cardActions button:is(:hover,:focus-visible) { transform: none; }
 .page .cardActions button:focus-visible { outline: 2px solid var(--app-accent,#167254); outline-offset: 3px; }
-.budgetMenu.budgetMenu button[data-action-tone="recurring"] {
-  background: linear-gradient(120deg,var(--app-surface,#fff),var(--app-purple-soft,#f3eef9)) !important;
-  border-color: #a787cc !important;
-}
-.budgetMenu button[data-action-tone="recurring"] i { color: #7543aa !important; border-color: #a787cc !important; }
 .budgetMenu.budgetMenu button[data-action-tone="danger"] { color: var(--app-danger,#ad3838); border-color: var(--app-danger-line,#da949d); }
 .budgetMenu.budgetMenu button small { text-wrap: balance; }
-.instalment [data-payment-state="overdue"] { color: var(--app-danger,#a83333); }
-.instalment [data-payment-state="recorded"] { color: var(--app-accent,#087446); }
+.warnings { display:grid; gap:1rem; font-weight:600; line-height:1.5; }
+.warnings label { display:flex; align-items:center; gap:.8rem; cursor:pointer; }
+.warnings input { width:1.4rem; height:1.4rem; accent-color:var(--app-accent,#006947); }
+.entries a { color:var(--app-text,#143d35); font-weight:700; }
+.includeDetails { display:flex; gap:.7rem; align-items:center; font-weight:700; }

@@ -34,7 +34,7 @@ async function withBudgetLedger(run) {
     const result = params ? await db.query(sql,params) : (await db.exec(sql)).at(-1);
     return {...result,rowCount:result.rows.length};
   };
-  const deps = {'./db':{getDb:() => ({query,connect:async()=>({query,release(){}})})},'./my-invoices':{ensureMyInvoiceTables:async()=>{}},
+  const deps = {'./budget-tracking':load('budget-tracking',{}),'./db':{getDb:() => ({query,connect:async()=>({query,release(){}})})},'./my-invoices':{ensureMyInvoiceTables:async()=>{}},
     './asset-history-schema':{installAssetHistoryTriggers:async()=>{}},'./asset-register-db':{getAssetRegisterItemById:async()=>({})}};
   deps['./financial-asset-history'] = load('financial-asset-history',deps);
   deps['./cost-categories'] = load('cost-categories',{});
@@ -47,7 +47,7 @@ async function withBudgetLedger(run) {
       create table asset_register_items(id uuid primary key,user_id text,title text,register_id uuid);
       create table asset_invoices(user_id text,asset_register_item_id uuid,invoice_date date,cost_category text,total_inc_vat numeric,
         source text,created_by_dealer_user_id text,owner_storage_status text,created_at timestamptz,updated_at timestamptz, subtotal_ex_vat numeric, vat_amount numeric,
-        id uuid default gen_random_uuid(), supplier_name text, invoice_number text, historical_asset_id uuid);`);
+        id uuid default gen_random_uuid(), supplier_name text, invoice_number text, historical_asset_id uuid, notes text);`);
     await query('insert into asset_registers values ($1,$2,$3)', [register,'owner','Farm']);
     await query('insert into asset_register_items values ($1,$2,$3,$4)',[asset,'owner','JCB',register]);
     await run({api, register, asset, query, db});
@@ -98,13 +98,6 @@ test('register and category budgets count incurred costs once and exclude pendin
     }
     const options={period:'annual',amount:60000};
     const overall = await api.createCostBudget('owner', {...options, assetId: asset}, {});
-    assert.equal(overall.includeRecurringCosts, true);
-    await api.setBudgetRecurringPreference('owner', overall, false);
-    const [afterToggle] = await api.listCostBudgetsWithProgress('owner');
-    assert.equal(afterToggle.includeRecurringCosts, false);
-    assert.equal(afterToggle.revision, overall.revision);
-    assert.equal(afterToggle.spent, overall.spent);
-    await assert.rejects(api.setBudgetRecurringPreference('other', overall, true), /NOT_FOUND/);
     const repairs = {...options, assetId: asset, categories: ['service', 'repair']};
     const service = await api.createCostBudget('owner', repairs, {});
     assert.equal(overall.includeVat, true);
@@ -123,7 +116,7 @@ test('register and category budgets count incurred costs once and exclude pendin
     assert.equal(net.includeVat, false);
     assert.equal(net.spent, 5800);
     assert.equal(net.remaining, 100);
-    assert.equal(net.status, 'on_track');
+    assert.equal(net.status, 'approaching');
     const reopened = (await api.listCostBudgetsWithProgress('owner')).find(b => b.id === overall.id);
     assert.equal(reopened.includeVat, false);
     const retained = await api.updateCostBudget('owner', overall.id, {...options, assetId:asset}, {});
@@ -190,6 +183,14 @@ test('register and category budgets count incurred costs once and exclude pendin
              ('other',$1,$2,'service',150,130,'manual',null,null,'Another owner','X1')`,[asset,period.start,period.end]);
     const scope = {...fleet,period:'monthly',categories:['service','fuel'],includeVat:false};
     const netFleet = await api.updateCostBudget('owner',combined.id,{...scope,includeFuelSlipCosts:true},{});
+    assert.deepEqual(netFleet.byCategory.map(c=>[c.id,c.spent]),[['fuel',100],['service',10]]);
+    assert.equal(await api.listBudgetCostEntries('owner',combined.id,'all',1,[asset],'service'), null);
+    const services = await api.listBudgetCostEntries('owner',combined.id,'all',1,[asset,truck],'service');
+    assert.equal(services.total,2);
+    assert.equal(services.entries.reduce((sum,c)=>sum+c.amount,0),10);
+    const report = (await api.listCostBudgetsWithProgress('owner',{details:true})).find(b=>b.id===combined.id);
+    assert.equal(report.entries.length,3);
+    assert.equal(report.entries.reduce((sum,c)=>sum+c.amount,0),netFleet.spent);
     const netPage = await entries([asset,truck]);
     assert.equal(netPage.periodKey, period.key);
     assert.equal(netPage.revision, netFleet.revision);
@@ -214,45 +215,4 @@ test('register and category budgets count incurred costs once and exclude pendin
     assert.equal(new Set(first.entries.concat(second.entries).map(entry => entry.id)).size,26);
     assert.deepEqual((await entries(null,3)).entries,[]);
   });
-});
-
-test('expected instalments respect the period, allocation and month end',()=>{
-  const {expectedCommitmentAmount} = load('budget-expected',{});
-  const budget={assetId:'tractor',categories:['insurance'],periodStart:'2026-02-01',periodEnd:'2026-04-01'};
-  const item={status:'active',category:'insurance',startDate:'2026-01-31',frequency:'monthly',amount:1100,assets:[{assetId:'tractor',annualAllocation:7200},{assetId:'truck'}]};
-  assert.equal(expectedCommitmentAmount({...budget,assetId:null,groupAssetIds:['tractor','truck']},[item],new Map(),'2026-02-28'),2200);
-  assert.equal(expectedCommitmentAmount(budget,[item],new Map(),'2026-02-28'),1200);
-  assert.equal(expectedCommitmentAmount(budget,[item],new Map(),'2026-03-01'),600);
-  assert.equal(expectedCommitmentAmount(budget,[{...item,category:'lease'}],new Map(),'2026-02-01'),0);
-});
-
-test('paused and unallocated shared costs are visible without inflating available funds', () => {
-  const {budgetRecurringCosts} = load('budget-expected',{});
-  const budget = {assetId:'a',periodStart:'2026-11-01',periodEnd:'2026-12-01'};
-  const registers = new Map([['a','r']]);
-  const schedule = {id:'insurance',description:'Cover',status:'paused',frequency:'monthly',startDate:'2026-01-30',amount:2000,assets:[{assetId:'a'}]};
-  const [paused] = budgetRecurringCosts(budget,[schedule],registers,'2026-11-26');
-  assert.equal(paused.expected,0);
-  assert.equal(paused.editableAmount,2000);
-  const [shared] = budgetRecurringCosts(budget,[{...schedule,status:'active',assets:[{assetId:'a'},{assetId:'b'}]}],registers,'2026-11-26');
-  assert.equal(shared.editableAmount,null);
-  assert.equal(shared.allocationNeeded,true);
-  assert.equal(shared.expected,0);
-  assert.equal(shared.nextDue,'2026-11-30');
-});
-
-test('reserves carry across periods until recorded or skipped without resurrecting old or paused payments',()=>{
- const {budgetRecurringCosts} = load('budget-expected',{});
- const budget={assetId:'truck',periodStart:'2027-01-01',periodEnd:'2027-02-01'};
- const item={status:'active',startDate:'2025-01-31',trackingFrom:'2026-11-01',frequency:'monthly',amount:2000,assets:[{assetId:'truck'}]};
- const forecast=options=>budgetRecurringCosts(budget,[{...item,...options}],new Map(),'2027-01-03')[0];
- assert.equal(forecast({}).expected,6000);
- assert.equal(forecast({}).overdueCount,2);
- assert.equal(forecast({}).nextDue,'2026-11-30');
- assert.equal(forecast({endDate:'2026-11-30'}).expected,2000);
- assert.equal(forecast({pauseWindows:[{start:'2026-11-03',end:'2026-12-31'}]}).expected,4000);
- const cleared=forecast({paymentStates:{'2026-11-30':{state:'recorded'},'2026-12-31':{state:'skipped'}}});
- assert.equal(cleared.expected,2000);
- assert.equal(cleared.overdueCount,0);
- assert.equal(cleared.nextDue,'2027-01-31');
 });

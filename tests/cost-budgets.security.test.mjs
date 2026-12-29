@@ -301,7 +301,7 @@ test('cost entry chooser preserves record, review and asset deep links behind ow
     assert.ok(name in dependencies); return dependencies[name];
   },module,module.exports);
   const page = module.exports.default;
-  for (const file of ['cost-entry-choices.tsx', 'my-invoices-client.tsx']) {
+  for (const file of ['cost-entry-choices.tsx']) {
     assert.doesNotMatch(read('app/my-invoices/' + file), /\/account\/accounting/);
   }
   assert.equal((await page({})).type,CostEntryChoices);

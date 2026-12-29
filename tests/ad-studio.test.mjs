@@ -250,8 +250,9 @@ test('Advert Studio is limited to dealer accounts and uses a four-step guided se
   assert.match(client, /activeStep === 4/);
   assert.match(client, /(?:Brand kits|advert templates)/i);
   assert.match(client, /studioMode === 'creator' \? 'CREATE ADVERT' : 'YOUR ADVERT TEMPLATE'/);
-  assert.match(client, /registerStyles\.registerChangeButton/);
-  assert.match(client, /data-tooltip=\{studioMode === 'creator' \? 'Switch to Advert Template' : 'Switch to Create Advert'\}/);
+  assert.match(client, /styles\.modeSwitch/);
+  assert.match(client, /'Advert template' : 'Create advert'/);
+  assert.match(client, /aria-label=\{studioMode === 'creator' \? 'Switch to Advert Template' : 'Switch to Create Advert'\}/);
   assert.doesNotMatch(client, /Back to Advert Studio/);
   assert.match(client, /setDefaultKit/);
   assert.match(client, /deleteKit\(kit\)/);

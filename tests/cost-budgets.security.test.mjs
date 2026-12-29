@@ -85,7 +85,7 @@ test('no new budget notifications and no prior threshold alerts in either inbox'
 test('Cost Ledger exposes total-spend controls only to the direct owner experience', () => {
   assert.match(costClient, /const canManageBudgets = !dealerMode/);
   assert.match(costClient, /Spending budgets/);
-  assert.match(costClient, /htmlFor="budget-limit-amount".*Budget amount/);
+  assert.match(costClient, /htmlFor="budget-limit-amount".*periodName \+ ' budget amount'/);
   assert.match(costClient, /included: budgetCountsFuel && budgetDraft\.includeFuelSlipCosts/);
   assert.doesNotMatch(costClient, /warningPercent|budgetAttentionCount/);
   assert.match(costClient, /budgetId/);
@@ -237,7 +237,7 @@ test('budget overview has its own owner page and cost links preserve budget scop
   assert.match(costClient, /setBudgetDeleteError\(error instanceof Error/);
 });
 
-test('budget setup uses a wider six-step wizard and shared searchable asset picker', () => {
+test('budget setup uses a shared searchable asset picker followed by four or five steps', () => {
   const modalStart = costClient.indexOf('{budgetModalOpen ?');
   const modalEnd = costClient.indexOf('{budgetDeleteCandidate ?', modalStart);
   const budgetModal = costClient.slice(modalStart, modalEnd);
@@ -255,7 +255,7 @@ test('budget setup uses a wider six-step wizard and shared searchable asset pick
   assert.match(budgetModal, /toggleAllFilteredBudgetAssets/);
   assert.match(budgetModal, /budgetPickerAssetIds/);
   assert.match(budgetModal, /budgetDialogRef/);
-  assert.match(budgetModal, /Which costs should count towards this budget/);
+  assert.match(budgetModal, /Which costs should count/);
   assert.match(budgetModal, /filteredBudgetAssets/);
   assert.doesNotMatch(budgetModal, /<select\b/);
   assert.doesNotMatch(budgetModal, /Asset scope|Limit &amp; alert|Cost control/);

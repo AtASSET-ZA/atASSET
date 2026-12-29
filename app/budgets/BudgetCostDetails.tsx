@@ -38,18 +38,17 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
       <strong>{percentage}</strong>
     </div>
   );
-  if (folded) return <>
-    <div className={styles.progressLabels}>
-      <span>{limit} budget</span>
-      <span className={styles.spentKey}>{money(budget.spent)} spent</span>
-      {reserved > 0 && <span className={styles.reserved}>{money(reserved)} reserved</span>}
-    </div>
-    {track}
-  </>;
-
   const spent = money(budget.spent);
   const reserve = money(reserved);
   const wideAmounts = [limit, spent, reserve, balance].some(value => value.length > 14);
+  if (folded) return <>
+    <dl className={styles.progressLabels} data-wide-amounts={wideAmounts || undefined}>
+      <div><dt>Budget</dt><dd>{limit}</dd></div>
+      <div><dt className={styles.spentKey}>Spent</dt><dd>{spent}</dd></div>
+      <div><dt className={styles.reserved}>Reserved</dt><dd>{reserve}</dd></div>
+    </dl>
+    {track}
+  </>;
   return <>
     <dl className={styles.metrics} data-wide-amounts={wideAmounts || undefined} data-reserved={reserved > 0 || undefined}>
       <div><dt>{budget.period === 'monthly' ? 'Monthly' : 'Annual'} budget</dt><dd>{limit}</dd></div>

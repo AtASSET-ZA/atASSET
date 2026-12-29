@@ -1,7 +1,7 @@
 'use client';
 
 import WholeRowGrid from './WholeRowGrid';
-import { useId, useState, type Ref } from 'react';
+import { useId, useState, type Ref, type ReactNode } from 'react';
 import { allCostCategoriesSelected, costCategories, toggleCostCategory } from '../lib/cost-categories';
 import RecurringFieldIcon from '../app/my-invoices/RecurringFieldIcon';
 import styles from '../app/my-invoices/cost-categories.module.css';
@@ -15,6 +15,7 @@ type Props = {
   pulseToggles?: boolean;
   question?: string;
   headingRef?: Ref<HTMLHeadingElement>;
+  headingAction?: ReactNode;
   fuelSlips?: {
     included: boolean;
     onChange: (included: boolean) => void;
@@ -24,7 +25,7 @@ type Props = {
 };
 
 export default function OwnershipReportCategories({
-  selected, onChange, fuelSlips, headingRef, specificOnly = false, searchable = false, categoryColours = false, pulseToggles = false,
+  selected, onChange, fuelSlips, headingRef, headingAction, specificOnly = false, searchable = false, categoryColours = false, pulseToggles = false,
   question = 'Which costs should this report include?',
 }: Props) {
   const headingId = useId();
@@ -56,6 +57,7 @@ export default function OwnershipReportCategories({
           {fuelSlips.included && <span aria-hidden="true">✓ </span>}Fuel slips
         </button>}
       </div>}
+      {headingAction}
     </div>
     {searchable && !matches.length && <p role="status">No matching categories. Try another search.</p>}
     <WholeRowGrid className={styles.cards}>

@@ -68,7 +68,7 @@ test('wizard steps reset their scroll position without focus-induced jumps', () 
 
 test('editing starts at asset selection with the existing asset retained', () => {
   const edit = slice('function openEditBudget(', 'function confirmBudgetAssetPicker(');
-  assert.match(edit, /setBudgetWizardStep\(1\)/);
+  assert.match(edit, /setBudgetWizardStep\(0\)/);
   assert.match(edit, /setBudgetSelectedAssetIds\(budget.groupAssetIds\?\.length \? budget.groupAssetIds : budget.assetId \? \[budget.assetId\] : \[\]\)/);
-  assert.match(budgetModal, /budgetWizardStep === 0 \? closeBudgetModal : goBackBudgetWizard/);
+  assert.match(budgetModal, /budgetReviewEdit \? goBackBudgetWizard : closeBudgetModal/);
 });

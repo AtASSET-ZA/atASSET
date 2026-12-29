@@ -50,12 +50,12 @@ function dismissBudget({ step = 1, editing = false, launched = false, manager = 
 test('both budget exits and Escape dismiss the wizard, while the footer keeps a separate Back action', () => {
   assert.equal((source.match(/onClick=\{closeBudgetModal\} disabled=\{budgetSaving\} aria-label="Close budget"/g) ?? []).length, 2);
   assert.match(source, /if \(event.key === 'Escape' && !budgetSaving\) \{\s*event.preventDefault\(\);\s*closeBudgetModal\(\);/);
-  assert.match(source, /onClick=\{editingBudgetId && !budgetReviewEdit \? closeBudgetModal : goBackBudgetWizard\}/);
-  assert.match(source, /onClick=\{budgetWizardStep === 0 \? closeBudgetModal : goBackBudgetWizard\}/);
+  assert.match(source, /onClick=\{budgetReviewEdit \? goBackBudgetWizard : closeBudgetModal\}/);
+  assert.match(source, /onClick=\{goBackBudgetWizard\}/);
 });
 
 test('dirty budgets ask before closing without leaving the asset or losing edits', () => {
-  for (const step of [1, 2, 3, 4, 5]) {
+  for (const step of [0, 1, 2, 3, 4, 5]) {
     assert.deepEqual(dismissBudget({ step, dirty: true, launched: true }), { ask: true });
     assert.deepEqual(dismissBudget({ step, dirty: true, editing: true }), { ask: true });
     assert.deepEqual(dismissBudget({ step, dirty: true, saving: true }), {});
@@ -64,11 +64,11 @@ test('dirty budgets ask before closing without leaving the asset or losing edits
 
 test('clean budgets can exit every step without saving', () => {
   for (const step of [0, 1, 2, 3, 4, 5]) {
-    for (const editing of step ? [false, true] : [false]) {
+    for (const editing of step === 1 ? [false] : [false, true]) {
       assert.deepEqual(dismissBudget({ step, editing }), {
         BudgetModalOpen: false, BudgetReviewEdit: null, BudgetSpecific: false, GroupBudget: false, GroupName: '',
         OriginalBudgetAssets: [], ShowMoreBudgetAssets: false, BudgetAssetSearch: '',
-        BudgetSelectedAssetIds: [], BudgetPickerAssetIds: [], BudgetWizardStep: 1,
+        BudgetSelectedAssetIds: [], BudgetPickerAssetIds: [], BudgetWizardStep: 0,
         EditingBudgetId: null, BudgetDraft: { amount: '' }, BudgetFormError: '',
       });
     }

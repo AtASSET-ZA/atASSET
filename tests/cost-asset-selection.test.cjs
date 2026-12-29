@@ -49,11 +49,14 @@ function run(name, initial, args = []) {
   const state = {...initial};
   const context = {...initial, args};
   if (name === 'confirmBudgetAssetPicker') {
-    // Include the derived selection rules used by the handler in the client.
-    const start = source.indexOf('const editingBudget = costBudgets.find');
+    // Compile only the picker rules and handler, excluding intervening JSX.
+    const start = source.indexOf('const availableBudgetIds =');
     declaration = source.slice(start, source.indexOf('function confirmBudgetAssetPicker()', start)) + declaration;
-    context.costBudgets = initial.costBudgets ?? [];
-    context.groupBudget = initial.groupBudget ?? false;
+    Object.assign(context, {
+      useMemo: fn => fn(), originalBudgetAssets: [], editingBudget: null,
+      budgetSelectedAssetIds: [], requiresGroup: false, keepExistingScope: false, groupBudget: false, budgetReviewEdit: null,
+      budgetAssets: ['tractor', 'truck'].map(id => ({ id })), ...initial,
+    });
   }
   for (const setter of declaration.match(/\bset[A-Z]\w+/g) ?? []) {
     const key = setter[3].toLowerCase() + setter.slice(4);
@@ -62,19 +65,40 @@ function run(name, initial, args = []) {
   vm.runInNewContext(ts.transpile(declaration + `\n${name}(...args);`), context);
   return state;
 }
-test('budget confirmation advances directly for one or multiple assets', () => {
+test('budget confirmation skips limit type only for a single asset', () => {
   for (const ids of [['tractor'], ['tractor', 'truck']]) {
-    const result = run('confirmBudgetAssetPicker', {editingBudgetId:null, budgetPickerAssetIds:ids, budgetDraft:{}, budgetWizardStep:1});
-    assert.equal(result.budgetWizardStep, 2);
+    const result = run('confirmBudgetAssetPicker', {editingBudgetId:null, budgetPickerAssetIds:ids, budgetDraft:{}, budgetWizardStep:0});
+    assert.equal(result.budgetWizardStep, ids.length === 1 ? 2 : 1);
     assert.deepEqual(result.budgetSelectedAssetIds, ids);
     assert.equal(result.budgetDraft.assetId, ids[0]);
   }
 });
+test('returning from a shared draft to one asset releases the old group total', () => {
+  const result = run('confirmBudgetAssetPicker', {
+    editingBudgetId: null, budgetPickerAssetIds: ['truck'], budgetWizardStep: 0,
+    groupBudget: true, budgetDraft: {amount: '50 000', manualAmount: true, reviewed: {amount: '50 000'}},
+  });
+  assert.equal(result.budgetWizardStep, 2);
+  assert.equal(result.groupBudget, false);
+  assert.equal(result.budgetDraft.amount, '');
+  assert.equal(result.budgetDraft.manualAmount, false);
+  assert.equal(result.budgetDraft.reviewed, undefined);
+});
+test('adding another asset keeps a manual limit with the original asset only', () => {
+  const result = run('confirmBudgetAssetPicker', {
+    editingBudgetId: null, budgetPickerAssetIds: ['truck', 'tractor'], budgetWizardStep: 0,
+    budgetSelectedAssetIds: ['tractor'], budgetDraft: { amount: '1 250', manualAmount: true },
+  });
+  assert.equal(result.budgetWizardStep, 1);
+  assert.deepEqual({...result.budgetDraft.individualAmounts}, {tractor:'1 250'});
+  assert.equal(result.budgetDraft.manualAmount, false);
+  assert.equal(result.budgetDraft.amount, '');
+});
 test('empty selections never advance or clear the current selection', () => {
   for (const [name, initial, step] of [
-    ['confirmBudgetAssetPicker', {editingBudgetId:null, budgetPickerAssetIds:[], budgetWizardStep:1}, 'budgetWizardStep'],
+    ['confirmBudgetAssetPicker', {editingBudgetId:null, budgetPickerAssetIds:[], budgetWizardStep:0}, 'budgetWizardStep'],
     ['confirmRecurringAssetPicker', {recurringPickerAssetIds:[], recurringWizardStep:1}, 'recurringWizardStep'],
-  ]) assert.equal(run(name, initial)[step], 1);
+  ]) assert.equal(run(name, initial)[step], initial[step]);
 });
 test('recurring confirmation advances directly and preserves all selected assets', () => {
   const ids = ['tractor', 'truck'];

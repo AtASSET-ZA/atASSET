@@ -36,7 +36,7 @@ function Icon({ kind }: { kind: 'download' | 'copy' | 'marketplace' | 'groups' |
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]} /></svg>;
 }
 
-export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareAdvert, initialCaption, onAdvertUsed }: { listing: MarketplaceListing; onClose: () => void; whatsappUrl?: string; prepareAdvert?: () => Promise<File>; initialCaption?: string; onAdvertUsed?: () => void }) {
+export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareAdvert, initialCaption, onAdvertUsed, onShare }: { listing: MarketplaceListing; onClose: () => void; whatsappUrl?: string; prepareAdvert?: () => Promise<File>; initialCaption?: string; onAdvertUsed?: () => void; onShare?: () => void }) {
   const [step, setStep] = useState(1);
   const [mode, setMode] = useState<'ad' | 'details' | null>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -114,6 +114,7 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
   async function shareFiles() {
     try {
       await navigator.share({ files, ...(mode === 'details' ? { text: caption } : {}) });
+      onShare?.();
       onAdvertUsed?.();
       setFeedback('Share menu closed.');
     } catch (error) {
@@ -128,7 +129,7 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
     <div className={styles.body}>
       {isWhatsApp && mode && <div className={styles.stageLabel}><Icon kind={mode === 'ad' ? 'photo' : 'details'} /><span>{mode === 'ad' ? 'Send Ad' : 'Send Marketplace Ad Details'}</span></div>}
       {isWhatsApp && !mode ? <div className={styles.options}>
-        {whatsappUrl ? <a href={`https://wa.me/?text=${encodeURIComponent(`${marketplaceListingToAdContent(listing).title}\n${whatsappUrl}`)}`} target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="link" /></span><span className={styles.optionCopy}><strong>Send atASSET Link</strong><small>Open the listing inside atASSET.</small></span></a> : <p>Publish your advert to share an atASSET link.</p>}
+        {whatsappUrl ? <a onClick={onShare} href={`https://wa.me/?text=${encodeURIComponent(`${marketplaceListingToAdContent(listing).title}\n${whatsappUrl}`)}`} target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="link" /></span><span className={styles.optionCopy}><strong>Send atASSET Link</strong><small>Open the listing inside atASSET.</small></span></a> : <p>Publish your advert to share an atASSET link.</p>}
         <button type="button" onClick={() => void prepareFiles('ad')}><span className={styles.optionIcon}><Icon kind="photo" /></span><span className={styles.optionCopy}><strong>Send Ad</strong><small>Share the ad image created by atASSET.</small></span></button>
         <button type="button" onClick={() => void prepareFiles('details')}><span className={styles.optionIcon}><Icon kind="details" /></span><span className={styles.optionCopy}><strong>Send Marketplace Ad Details</strong><small>Share the photos and Facebook caption.</small></span></button>
       </div> : null}
@@ -141,7 +142,7 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
       </section></div>}
 
       {!isWhatsApp && step === 2 && <>
-        <div className={styles.destinations}><a href="https://www.facebook.com/marketplace/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="marketplace" /></span><span className={styles.optionCopy}><strong>Facebook Marketplace</strong><small>Create a listing</small></span></a><a href="https://www.facebook.com/groups/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="groups" /></span><span className={styles.optionCopy}><strong>Facebook Groups</strong><small>Post in a group</small></span></a></div>
+        <div className={styles.destinations}><a onClick={onShare} href="https://www.facebook.com/marketplace/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="marketplace" /></span><span className={styles.optionCopy}><strong>Facebook Marketplace</strong><small>Create a listing</small></span></a><a onClick={onShare} href="https://www.facebook.com/groups/" target="_blank" rel="noopener noreferrer"><span className={styles.optionIcon}><Icon kind="groups" /></span><span className={styles.optionCopy}><strong>Facebook Groups</strong><small>Post in a group</small></span></a></div>
         <small>On Facebook, upload your photos and paste your caption.</small>
 
       </>}
@@ -151,7 +152,7 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
           <div className={styles.fileActions}>
           {canShareFiles && <button type="button" className={styles.primary} onClick={() => void shareFiles()}><Icon kind="share" />Share files</button>}
           <button type="button" className={mode === 'details' ? styles.download : undefined} onClick={() => { files.forEach(file => downloadMarketplaceAd(file, file.name)); onAdvertUsed?.(); }}><Icon kind="download" />Download {mode === 'ad' ? 'ad' : 'photos'}</button>
-          <a href={`https://wa.me/?text=${encodeURIComponent(mode === 'details' ? caption : '')}`} target="_blank" rel="noopener noreferrer"><Icon kind="chat" />Open WhatsApp</a></div>
+          <a onClick={onShare} href={`https://wa.me/?text=${encodeURIComponent(mode === 'details' ? caption : '')}`} target="_blank" rel="noopener noreferrer"><Icon kind="chat" />Open WhatsApp</a></div>
           <small>{canShareFiles ? 'Choose WhatsApp in the share menu. If the caption is omitted, copy and paste it into your message.' : 'Download the files, open WhatsApp and attach them to your message. The caption is included for Marketplace Ad Details.'}</small>
         </> : <button type="button" onClick={() => void prepareFiles(mode)}>Try again</button>}
 
@@ -165,9 +166,9 @@ export function MarketplaceShareDialog({ listing, onClose, whatsappUrl, prepareA
   </dialog>, document.body);
 }
 
-export default function FacebookAdvertActions({ listing, children }: { listing: MarketplaceListing; children?: ReactNode }) {
+export default function FacebookAdvertActions({ listing, children, onShare }: { listing: MarketplaceListing; onShare?: () => void; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  return <><button type="button" className={styles.trigger} onClick={() => setOpen(true)}>{children || 'Share on Facebook'}</button>{open && <MarketplaceShareDialog listing={listing} onClose={() => setOpen(false)} />}</>;
+  return <><button type="button" className={styles.trigger} onClick={() => setOpen(true)}>{children || 'Share on Facebook'}</button>{open && <MarketplaceShareDialog listing={listing} onShare={onShare} onClose={() => setOpen(false)} />}</>;
 }
 
 function AdPreview({ file }: { file: File }) {
@@ -180,7 +181,7 @@ function AdPreview({ file }: { file: File }) {
   return url ? <img className={styles.adPreview} src={url} alt="atASSET ad preview" /> : null;
 }
 
-export function WhatsAppAdvertActions({ listing, shareUrl, children }: { listing: MarketplaceListing; shareUrl: string; children: ReactNode }) {
+export function WhatsAppAdvertActions({ listing, shareUrl, children, onShare }: { listing: MarketplaceListing; onShare?: () => void; shareUrl: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  return <><button type="button" className={styles.trigger} onClick={() => setOpen(true)}>{children}</button>{open && <MarketplaceShareDialog listing={listing} whatsappUrl={shareUrl} onClose={() => setOpen(false)} />}</>;
+  return <><button type="button" className={styles.trigger} onClick={() => setOpen(true)}>{children}</button>{open && <MarketplaceShareDialog listing={listing} onShare={onShare} whatsappUrl={shareUrl} onClose={() => setOpen(false)} />}</>;
 }

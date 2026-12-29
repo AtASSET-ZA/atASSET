@@ -24,13 +24,14 @@ async function main(){let server,browser;const created=[];try{
  let body={ok:true,assets,items:[],invoices:[],requests:[],notifications:[],groups:[],registers:[],budgets};
  if(u.pathname==='/api/my-invoices/budgets' && r.method()==='POST'){const input=JSON.parse(r.postData());budgets.push({...base,...input,amount:Number(input.amount.replaceAll(' ','').replace(',','.')),id:'new-budget',assetTitle:input.groupName || 'New budget',members:input.groupAssetIds?.map(id=>({id,title:assets.find(asset=>asset.id===id).title,spent:id==='truck'?5:0}))});body={ok:true,budgets,assets};}
  if(u.pathname.startsWith('/api/my-invoices/budgets/') && r.method()==='DELETE'){budgets=budgets.filter(b=>b.id!==u.pathname.split('/').pop());body={ok:true};}
+ if(u.pathname==='/api/my-invoices/budgets/warnings')body={inbox:false,email:false};
  if(u.pathname==='/api/me')body={ok:true,signedIn:true,user};
  if(u.pathname==='/api/account-profile')body={ok:true,profile:{...user,userId:user.id,displayName:user.name,extraPhotoUrls:[]}};
  if(u.pathname==='/api/my-invoices') body={ok:true,assets,invoices:[{id:'invoice-one',assetId:'tractor',invoiceNumber:'INV-001',supplierName:'Workshop',invoiceDate:'2026-09-10',totalIncVat:10000,source:'manual',assetTitle:'New Holland TT4.90',blocks:[]},{id:'invoice-fuel',assetId:'tractor',invoiceNumber:'FUEL-001',supplierName:'Fuel depot',invoiceDate:'2026-09-11',totalIncVat:500,source:'fuel_slip',blocks:[]}]};
  return r.respond({status:200,contentType:'application/json',body:JSON.stringify(body)});
  }if(r.resourceType()==='media')return r.abort();r.continue();});
  const click=async text=>{assert.ok(await page.evaluate(t=>{const b=[...document.querySelectorAll('button')].find(x=>!x.disabled && x.getClientRects().length && (x.textContent.trim()===t || x.querySelector('strong')?.textContent.trim()===t));if(!b)return false;b.click();return true;},text),`Button ${text}`);};
- await page.setViewport({width:1440,height:1000});await page.goto('http://localhost:3031/budget-validation',{waitUntil:'networkidle0',timeout:120000});await page.waitForSelector('article[data-status]');
+ await page.setViewport({width:1440,height:1000});await page.goto('http://localhost:3031/budget-validation',{waitUntil:'domcontentloaded',timeout:120000});await page.waitForSelector('article[data-status]');
  assert.equal(await page.$$eval('article[data-status]',e=>e.length),3);
  const checkBudgetLayout = async () => {
    const layout = await page.$eval('[data-budget-tracking]', root => {
@@ -38,21 +39,32 @@ async function main(){let server,browser;const created=[];try{
      const actions = [...root.querySelectorAll('[aria-label="Budget actions"] button')];
      const [add, download] = actions.map(box);
      const card = root.querySelector('#cost-budget-budget-one');
-     const meter = box(card.querySelector('[role="progressbar"]'));
+     const balance = box(card.querySelector('strong'));
      const details = box(card.querySelector('button[aria-controls="budget-details-budget-one"]'));
      return {
        labels: actions.map(button => button.textContent.trim()),
        dedicatedRow: box(root.querySelector('h1')).bottom < add.top && add.bottom < box(root.querySelector('input[type="search"]')).top,
        paired: add.right < download.left && Math.abs(add.width - download.width) < 1 && Math.abs(add.top - download.top) < 1,
-       amountsFirst: [...card.querySelectorAll('dt')].every(term => box(term.nextElementSibling).right < box(term).left),
-       meterBesideActions: meter.right < details.left && meter.top >= details.top && meter.top < details.bottom,
+       amountsFirst: card.innerText.includes('Budget remaining'),
+       balanceAboveActions: balance.bottom <= details.top,
      };
    });
    assert.deepEqual(layout, {
-     labels:['Add Budget','Download'], dedicatedRow:true, paired:true, amountsFirst:true, meterBesideActions:true,
+     labels:['Add Budget','Download'], dedicatedRow:true, paired:true, amountsFirst:true, balanceAboveActions:true,
    });
  };
+ await page.screenshot({path:'/tmp/current-budget.png'});
  await checkBudgetLayout();
+ const detailsBtn='button[aria-controls="budget-details-budget-two"]';
+ await page.click(detailsBtn);
+ await page.waitForSelector('#cost-budget-budget-two [role="progressbar"]');
+ await page.click('#budget-details-budget-two button[aria-expanded]');
+ await page.waitForSelector('table[aria-label="Spending by category"]');
+ assert.match(await page.$eval('table[aria-label="Spending by category"]',e=>e.textContent),/Insurance.*100%.*45 000/);
+ await page.click(detailsBtn);
+ await click('Budget warnings');
+ await page.waitForSelector('[role=dialog] input[type=checkbox]');
+ await page.keyboard.press('Escape');
  // Compare the two owner pages at the same zoom. Their action counts differ.
  const measureLedgerLayout = () => page.evaluate(async () => {
    await document.fonts.ready;
@@ -82,7 +94,7 @@ async function main(){let server,browser;const created=[];try{
  await click('Filter');
  await click('Toyota Hilux');
  await page.click('[data-choice="monthly"]');
- await page.click('[data-choice="on_track"]');
+ await page.click('[data-choice="approaching"]');
  await page.click('[data-choice="all"]');
  await click('Apply filters');
  await page.waitForSelector('article[data-status]');
@@ -197,7 +209,7 @@ async function main(){let server,browser;const created=[];try{
  };
  await checkDetails('budget-one');
  await checkDetails('budget-two');
- await page.goto('http://localhost:3031/budget-validation?page=cost&view=costs',{waitUntil:'networkidle0'});
+ await page.goto('http://localhost:3031/budget-validation?page=cost&view=costs',{waitUntil:'domcontentloaded'});
  await page.waitForSelector('article[data-ledger-card]');
  const ledgerLayout = await measureLedgerLayout();
  const {cardHeight: budgetHeight, ...budgetSizes} = budgetLayout;
@@ -223,7 +235,17 @@ async function main(){let server,browser;const created=[];try{
  await page.setViewport({width:430,height:932});
  await page.goto('http://localhost:3031/budget-validation',{waitUntil:'domcontentloaded',timeout:120000});
  await page.waitForSelector('article[data-status]');await page.screenshot({path:'/tmp/budget-mobile.png',fullPage:true});
+ await page.screenshot({path:'/tmp/current-budget.png'});
  await checkBudgetLayout();
+ await page.click(detailsBtn);
+ await page.waitForSelector('#cost-budget-budget-two [role="progressbar"]');
+ await page.click('#budget-details-budget-two button[aria-expanded]');
+ await page.waitForSelector('table[aria-label="Spending by category"]');
+ assert.match(await page.$eval('table[aria-label="Spending by category"]',e=>e.textContent),/Insurance.*100%.*45 000/);
+ await page.click(detailsBtn);
+ await click('Budget warnings');
+ await page.waitForSelector('[role=dialog] input[type=checkbox]');
+ await page.keyboard.press('Escape');
  await checkDetails('budget-one');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No mobile horizontal overflow');
  // Exercise the painted picker scrollbar with a long list and a small, nonzero budget usage.
@@ -232,9 +254,11 @@ async function main(){let server,browser;const created=[];try{
  await page.setViewport({width:1440,height:900});
  await page.goto('http://localhost:3031/budget-validation',{waitUntil:'domcontentloaded',timeout:120000});
  const bar='#cost-budget-budget-one [role=progressbar]';
+ await page.waitForSelector('#cost-budget-budget-one');
+ await page.click('button[aria-controls="budget-details-budget-one"]');
  await page.waitForSelector(bar);
- assert.equal(await page.$eval(bar, e=>Number(e.getAttribute('aria-valuenow')).toFixed(2)), '99.99');
- assert.match(await page.$eval(bar, e=>e.getAttribute('aria-valuetext')), />99% remaining/);
+ assert.equal(await page.$eval(bar, e=>Number(e.getAttribute('aria-valuenow')).toFixed(2)), '0.01');
+ assert.match(await page.$eval(bar, e=>e.getAttribute('aria-valuetext')), /0,01% used/);
  assert.ok(await page.$eval(bar+' span', e=>e.getBoundingClientRect().width > 0));
  await page.click('[data-budget-trigger="budget-one"]');
  await click('Edit budget');

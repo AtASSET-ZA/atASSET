@@ -93,7 +93,7 @@ function useBudgetPeriods(year?: string, month = 'all', assetId = '') {
 export default function BudgetTracking({ budgets, loading, error, onRetry, onRefresh, onAdd, onEdit, onDelete, scopeAssetId = '', reportAssets = [] }: {
   onRefresh: () => Promise<void>;
   scopeAssetId?: string;
-  reportAssets?: Array<{ id: string; title: string; serialNumber?: string; meta?: string }>;
+  reportAssets?: Array<{ id: string; title: string; budgetPhoto?: string; serialNumber?: string; meta?: string }>;
   budgets: TrackedBudget[]; loading: boolean; error: string; onRetry: () => void;
   onAdd: () => void; onEdit: (id: string) => void; onDelete: (id: string) => void;
 }) {
@@ -192,7 +192,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     <section className={ledger.pageTitleBlock}>
       <div className={styles.budgetHeader}>
         <PageHelpHeading topic="budgets"><h1>BUDGETS</h1></PageHelpHeading>
-        {!desktop.workspace && !scopeAssetId && <button type="button" className={ledger.secondaryButtonSmall} onClick={()=>setWarnings(true)}>Budget warnings</button>}
+        {!desktop.workspace && !scopeAssetId && <button type="button" className={styles.warningTrigger} onClick={()=>setWarnings(true)}>Budget warnings</button>}
         <WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" />
       </div>
     </section>
@@ -271,7 +271,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         </div>
         {expandedId === rowKey(budget) && <BudgetSummary budget={budget} />}
         {expandedId === rowKey(budget) ? <section id={`budget-details-${rowKey(budget)}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-          {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} />}
+          <BudgetCostDetails budget={budget} photos={new Map(reportAssets.map(asset=>[asset.id,asset.budgetPhoto]))} onRefresh={onRefresh} section={section} onSectionChange={setSection} />
         </section> : null}
       </LedgerDetailsCard>;
     }) : null}

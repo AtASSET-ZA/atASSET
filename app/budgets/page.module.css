@@ -41,7 +41,6 @@
 .dialog.manageDialog header p { overflow-wrap: anywhere; }
 
 .page .budgetHeader {
-  display:flex; align-items:center; justify-content:center; gap:1rem; flex-wrap:wrap;
   background: var(--app-surface, #fff);
 }
 
@@ -112,12 +111,14 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .forecastNote { margin: .8rem 0 0; font-weight: 600; line-height: 1.4; }
 .balance[data-shortfall] { background: var(--app-danger-soft, #ffeded); }
 .balance[data-shortfall] dd { color: var(--app-danger, #a83333); }
-/* Match the tank gauge. The balance is green, commitments amber and spending slate. */
+
 .remainingMeter { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; color: var(--app-text, #163d32); }
 .remainingMeter strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
 .track { display: flex; flex: 1 1 6rem; height: .66rem; overflow: hidden; background: #738694; border-radius: 1rem; }
-.track span { background: linear-gradient(100deg,#18644e,#1bae68); }
-.track b { background: #e99a28; }
+.track span { background: var(--budget-color); }
+.assetLabel { display:flex; gap:.65rem; align-items:center; overflow-wrap:anywhere; }
+.assetLabel img { width:3rem; height:2.6rem; object-fit:cover; flex-shrink:0; border-radius:.5rem; background:#e2e6e5; }
+.assetLabel img[src="/brand/Tractor.png"] { object-fit:contain; }
 .details { cursor: default; }
 .details:not(:empty) { margin-top: 1rem; }
 .disclosure { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
@@ -244,3 +245,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .warnings input { width:1.4rem; height:1.4rem; accent-color:var(--app-accent,#006947); }
 .entries a { color:var(--app-text,#143d35); font-weight:700; }
 .includeDetails { display:flex; gap:.7rem; align-items:center; font-weight:700; }
+.warningTrigger { white-space:nowrap; font:inherit; font-weight:700; background:var(--app-surface-soft,#eef8f2); border:1px solid var(--app-line,#b7d2c3); color:var(--app-accent,#155a40); border-radius:1rem; padding:.85rem 1rem; cursor:pointer; }
+@media(max-width:600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .page .budgetHeader { flex-wrap:wrap; }
+}

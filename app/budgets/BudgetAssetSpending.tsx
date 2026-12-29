@@ -61,7 +61,7 @@ export function AssetEntries({ budget, assetId = 'all', category = '', onRefresh
         </svg>
         <div>
           <strong>{entry.supplier || entry.category}</strong>
-          <span>{[entry.asset, entry.source.replace(/_/g,' '), entry.description].filter(Boolean).join(' · ')}</span>
+          <span>{[entry.asset, (entry.source || 'manual').replace(/_/g,' '), entry.description].filter(Boolean).join(' · ')}</span>
           {!desktop.workspace && <a href={'/my-invoices?invoiceId=' + encodeURIComponent(entry.id)}>View original cost</a>}
           <span><time dateTime={entry.date}>{entryDate.format(new Date(entry.date + 'T00:00:00Z'))}</time>
             {entry.supplier && ` · ${entry.category}`}
@@ -77,11 +77,11 @@ export function AssetEntries({ budget, assetId = 'all', category = '', onRefresh
   </>;
 }
 
-export default function BudgetAssetSpending({ budget, categories = false, onRefresh }: { categories?: boolean; budget: TrackedBudget; onRefresh: Refresh }) {
+export default function BudgetAssetSpending({ budget, photos, categories = false, onRefresh }: { photos?: Map<string,string|undefined>; categories?: boolean; budget: TrackedBudget; onRefresh: Refresh }) {
   const [interacted, setInteracted] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const desktop = useDesktopControls();
-  const canView = desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
+  const canView = !budget.closedPeriod && desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
   const prefix = useId();
   const { rows, hasCredits } = budgetMemberBreakdown(categories ? {...budget,members:budget.byCategory} : budget);
   return <>
@@ -104,7 +104,11 @@ export default function BudgetAssetSpending({ budget, categories = false, onRefr
         const id = prefix + row.id;
         return <Fragment key={row.id}>
           <tr className={styles.assetRow} data-open={open || undefined}>
-            <th scope="row">{row.title || 'Saved asset'}</th>
+            <th scope="row"><span className={styles.assetLabel}>
+              {!categories && <img src={photos?.get(row.id) || '/brand/Tractor.png'} alt="" loading="lazy"
+                onError={e=>{if(!e.currentTarget.src.endsWith('/brand/Tractor.png')) e.currentTarget.src='/brand/Tractor.png';}} />}
+              {row.title || 'Saved asset'}
+            </span></th>
             <td>{row.share === null ? '—' : <div className={styles.share}>
               <span aria-hidden="true"><span style={{width: `${row.share}%`}} /></span>
               {budgetPercentage(row.share)}

@@ -19,6 +19,7 @@ export type MyInvoiceOwnerStorageStatus = 'owner' | 'pending' | 'approved' | 'de
 export type MyInvoiceDealerDeletionStatus = 'active' | 'pending' | 'kept';
 
 export type MyInvoiceAssetOption = {
+  budgetPhoto?: string;
   registerId?: string | null;
   id: string;
   title: string;
@@ -920,7 +921,7 @@ export async function ensureMyInvoiceTables(): Promise<void> {
   return myInvoiceTablesPromise;
 }
 
-export async function listMyInvoiceAssets(userId: string, requestedId?: string | null): Promise<MyInvoiceAssetOption[]> {
+export async function listMyInvoiceAssets(userId: string, requestedId?: string | null, budgetPhotos = false): Promise<MyInvoiceAssetOption[]> {
   try {
     const registers = await listAssetRegisters(userId);
     const assetGroups = await Promise.all(
@@ -938,7 +939,10 @@ export async function listMyInvoiceAssets(userId: string, requestedId?: string |
 
     for (const asset of assetGroups.flat()) {
       if (!assetOptionsById.has(asset.id)) {
-        assetOptionsById.set(asset.id, mapMyInvoiceAssetOption(asset));
+        const option = mapMyInvoiceAssetOption(asset);
+        const photo = asset.photos?.[0];
+        if (budgetPhotos && photo && /^\/(?!\/)/.test(photo)) option.budgetPhoto = photo;
+        assetOptionsById.set(asset.id, option);
       }
     }
 

@@ -110,7 +110,7 @@ export async function GET(request: Request) {
   try {
     const [allBudgets, allAssets] = await Promise.all([
       listCostBudgetsWithProgress(access.ownerUserId, {dates, details: access.sessionKind === 'account' && params.get('details') === '1' && new URL(request.url).pathname.endsWith('/budgets/report')}),
-      listMyInvoiceAssets(access.ownerUserId, access.sessionKind === 'account' ? new URL(request.url).searchParams.get('disposedAssetId') : null),
+      listMyInvoiceAssets(access.ownerUserId, access.sessionKind === 'account' ? new URL(request.url).searchParams.get('disposedAssetId') : null, access.sessionKind === 'account'),
     ]);
     const visible = allBudgets.filter((budget) => visibleBudget(access, budget));
     const assets = allAssets.filter((asset) => ownerAppCanAccessAsset(access, asset.id));

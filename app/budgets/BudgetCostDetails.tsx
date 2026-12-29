@@ -47,14 +47,15 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
 }
 
 export type BudgetSection = 'assets' | 'categories' | 'entries';
-export default function BudgetCostDetails({ budget, onRefresh, section, onSectionChange }: {
+export default function BudgetCostDetails({ budget, photos, onRefresh, section, onSectionChange }: {
+  photos?: Map<string,string|undefined>;
   section: BudgetSection | null; onSectionChange: (section: BudgetSection | null) => void;
   budget: TrackedBudget; onRefresh: () => Promise<void>;
 }) {
   const [interacted, setInteracted] = useState(false);
   const panelId = useId();
   const desktop = useDesktopControls();
-  const showCosts = desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
+  const showCosts = !budget.closedPeriod && desktop.can('viewBudgets') && desktop.can('viewCosts') && desktop.can('viewFuelCosts');
   const assets = budget.members?.length ?? 0;
   function disclosure(key: BudgetSection, label: string, summary: React.ReactNode, content: React.ReactNode) {
     const id = panelId + '-' + key;
@@ -81,7 +82,7 @@ export default function BudgetCostDetails({ budget, onRefresh, section, onSectio
 
   return <>
     {assets > 0 && disclosure('assets', 'Spending by asset', assets + (assets === 1 ? ' asset' : ' assets'),
-      <BudgetAssetSpending budget={budget} onRefresh={onRefresh} />)}
+      <BudgetAssetSpending photos={photos} budget={budget} onRefresh={onRefresh} />)}
     {disclosure('categories', 'Spending by category', String(budget.byCategory?.length ?? 0),
       budget.byCategory?.length ? <BudgetAssetSpending categories budget={budget} onRefresh={onRefresh} /> : <p>No costs recorded for this period.</p>)}
     {showCosts && disclosure('entries', 'Recorded costs', money(budget.spent),

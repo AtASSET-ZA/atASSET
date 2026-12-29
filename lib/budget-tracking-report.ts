@@ -11,7 +11,7 @@ function includesFuelSlips(budget: TrackedBudget) {
 function budgetSection(b: TrackedBudget) {
   const position = budgetPosition(b);
   const members = b.members ?? [];
-  const metadata = [b.period === 'monthly' ? 'Monthly' : 'Annual', b.periodLabel,
+  const metadata = [b.period === 'monthly' ? 'Monthly' : 'Annual', b.periodLabel, b.closedPeriod ? 'Closed period' : 'Current period',
     b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT', categorySummary(b.categories)].join(' · ');
   return `<article class="assetReportSection">
     <header class="budgetHeading"><h2>${escape(b.assetTitle)}</h2><strong>${escape(position.label)}</strong></header>
@@ -45,7 +45,7 @@ export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: strin
   dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 12px 0; background: var(--brand-wash); padding: 10px; }
   dd { margin: 3px 0 0; font-size: 17px; font-weight: 700; }
   .track { height: 7px; background: var(--line); border-radius: 6px; overflow: hidden; }
-  .fill { height: 100%; background: var(--brand-secondary); } .over_budget { background: #b44242; }
+  .fill { height: 100%; background: var(--brand-secondary); } .approaching { background: #ad5500; } .reached, .over_budget { background: #b44242; }
   table { width: 100%; border-collapse: collapse; } th,td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--line); }
   th:last-child,td:last-child { text-align: right; } li { break-inside: avoid; }
   h2,h3,dl,.budgetHeading { break-inside: avoid; } h3,.budgetHeading { break-after: avoid; }
@@ -64,12 +64,12 @@ export function buildBudgetReportHtml(budgets: TrackedBudget[], generated: strin
   <footer class="assetReportFooter">Actual spending comes from Cost Ledger records dated within each budget period. Budgets may overlap.</footer></main></body></html>`;
 }
 export function buildBudgetWorkbook(budgets: TrackedBudget[], generated: string, filterLabel = 'Selected budget periods'): XlsxSheet[] {
-  const sheets: XlsxSheet[] = [{ name: 'Budgets', orientation: 'landscape', freezeRow: 4, columns: [42,16,24,20,20,20,20,18,18,26,26,18], rows: [
+  const sheets: XlsxSheet[] = [{ name: 'Budgets', orientation: 'landscape', freezeRow: 4, columns: [42,16,24,20,20,20,20,18,18,26,26,18,20], rows: [
     [{ value: 'Budget Tracking Report', style: 'title' }],
     [{ value: `Generated ${generated} · ${filterLabel}`, style: 'subtitle' }],
     [{ value: 'Budgets may overlap. Do not add their totals together.', style: 'note' }],
-    ['Asset scope','Period','Budget period','Budget','Recorded spending','Budget remaining','Over budget','Used','Fuel slips included','Status','Categories','VAT basis'].map(value => ({ value, style: 'tableHeader' })),
-    ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },includesFuelSlips(b),budgetStatusLabel(b),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT']),
+    ['Asset scope','Period','Budget period','Budget','Recorded spending','Budget remaining','Over budget','Used','Fuel slips included','Status','Categories','VAT basis','Period status'].map(value => ({ value, style: 'tableHeader' })),
+    ...budgets.map(b => [b.assetTitle,b.period,b.periodLabel,...[b.amount,b.spent,b.remaining,b.overBy].map(value => ({ value, style: 'currency' as const })),{ value: b.percentUsed / 100, style: 'percent' as const },includesFuelSlips(b),budgetStatusLabel(b),categorySummary(b.categories),b.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',b.closedPeriod ? 'Closed period' : 'Current period']),
   ] }];
   const memberRows = budgets.flatMap(budget => (budget.members ?? []).map(member => [
     budget.assetTitle, budget.periodLabel, member.title, {value: member.spent, style: 'currency' as const},

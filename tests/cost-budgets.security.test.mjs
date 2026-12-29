@@ -41,7 +41,7 @@ test('budget API is finance-authorized and always uses the authenticated owner s
 
 test('budget asset choices include every accessible saved asset regardless of fuel exclusion', () => {
   assert.match(collectionRoute, /listMyInvoiceAssets/);
-  assert.match(collectionRoute, /Promise\.all\(\[[\s\S]*?listCostBudgetsWithProgress\(access\.ownerUserId, \{dates\}\)[\s\S]*?listMyInvoiceAssets\(access\.ownerUserId, access\.sessionKind === 'account' \? new URL\(request\.url\)\.searchParams\.get\('disposedAssetId'\) : null\)/);
+  assert.match(collectionRoute, /Promise\.all\(\[[\s\S]*?listCostBudgetsWithProgress\(access\.ownerUserId, \{dates, details: access\.sessionKind === 'account'[^\n]+[\s\S]*?listMyInvoiceAssets\(access\.ownerUserId, access\.sessionKind === 'account' \? new URL\(request\.url\)\.searchParams\.get\('disposedAssetId'\) : null, access\.sessionKind === 'account'\)/);
   assert.match(collectionRoute, /allAssets\.filter\(\(asset\) => ownerAppCanAccessAsset\(access, asset\.id\)\)/);
   assert.match(collectionRoute, /NextResponse\.json\(\{ ok: true, budgets, assets, registers \}/);
   assert.doesNotMatch(collectionRoute, /workUseExcluded|work_use_excluded|fuel_asset_exclusions/);
@@ -74,7 +74,7 @@ test('budget and alert schema is additive, constrained and concurrency-safe', ()
   assert.match(accountDeletion, /'asset_cost_budgets'/);
 });
 
-test('no new budget notifications and no prior threshold alerts in either inbox', () => {
+test('legacy budget alerts stay retired in both inboxes', () => {
   assert.doesNotMatch(budgets, /recordCrossedBudgetAlerts|listCurrentCostBudgetAlertEvents|insert into public.asset_cost_budget_alerts/);
   assert.doesNotMatch(notifications + ownerNotificationsRoute + ownerNotificationsClient + appHeader, /cost_budget|includeCostBudgetNotifications/);
   assert.match(inbox, /and category <> 'cost_budget'/);

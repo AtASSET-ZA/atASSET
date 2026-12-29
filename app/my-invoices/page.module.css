@@ -5761,7 +5761,7 @@
 
 /* Recurring costs use the same compact, guided pattern as Spending budgets. */
 
-/* Manual costs use the same guided, review-before-save pattern as recurring costs. */
+/* Manual costs use the guided review before saving. */
 .manualCostWizardModal {
   width: min(1120px, var(--website-dialog-reference-width, 100%)) !important;
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.94), 880px);

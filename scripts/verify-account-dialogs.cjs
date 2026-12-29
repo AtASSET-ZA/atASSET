@@ -570,7 +570,7 @@ async function main(){
           await page.waitForSelector('dialog[open] [data-editor="overview"]');
           await verifyManagementTiles(role === 'restricted' ? showroomActions : [...showroomActions, 'Advert template']);
           await page.screenshot({path:path.join(output,'showroom-overview-'+role+'.png')});
-          const links = await page.$eval('dialog[open] a', nodes => nodes.map(el => el.getAttribute('href')));
+          const links = await page.$$eval('dialog[open] a', nodes => nodes.map(el => el.getAttribute('href')));
           assert.deepEqual(links, role === 'restricted' ? [] : ['/' + role + '/ad-studio?mode=template']);
         }
       }

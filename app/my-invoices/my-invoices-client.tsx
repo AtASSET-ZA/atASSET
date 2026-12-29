@@ -2235,6 +2235,8 @@ export default function MyInvoicesClient({
   useEffect(() => {
     if (!budgetModalOpen || budgetWizardStep === 0) return undefined;
     const focusFrame = window.requestAnimationFrame(() => {
+      // A fast click into the amount field can precede this frame. Keep typing there.
+      if (document.activeElement instanceof HTMLInputElement && budgetWizardBodyRef.current?.contains(document.activeElement)) return;
       budgetWizardBodyRef.current?.scrollTo({ top: 0, left: 0 });
       const target = budgetDeleteReturnFocusRef.current ? budgetDeleteButtonRef.current : budgetWizardStepHeadingRef.current;
       (target ?? budgetWizardStepHeadingRef.current)?.focus({ preventScroll: true });

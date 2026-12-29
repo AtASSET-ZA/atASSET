@@ -34,8 +34,8 @@ export function toggleCostCategory(selected: readonly string[], value: string) {
   return allCostCategoriesSelected(next) ? ['all'] : next;
 }
 
-export function categorySummary(values?: readonly string[]) {
-  if (!values?.length || allCostCategoriesSelected(values)) return 'All costs';
+export function categorySummary(values?: readonly string[], allLabel = 'All costs') {
+  if (!values?.length || allCostCategoriesSelected(values)) return allLabel;
   return values.map(value => value === 'fuel_slip' ? 'Fuel slips' : costCategory(value)?.label ?? value).join(', ');
 }
 

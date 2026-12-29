@@ -126,7 +126,7 @@ test('the recurring cost hint shows the last covered day including leap days', (
   assert.equal(tracking.budgetThroughDate('2026-03-01'),'28 Feb 2026');
 });
 
-test('folded budgets keep usage visible and reserve the four figures for details', () => {
+test('folded cards show the three cost figures, even with no payments reserved', () => {
  const { renderToStaticMarkup } = require('react-dom/server');
  const { BudgetSummary } = load('app/budgets/BudgetCostDetails.tsx', {
   '../../lib/budget-tracking': tracking,
@@ -143,8 +143,9 @@ test('folded budgets keep usage visible and reserve the four figures for details
  assert.match(expanded, /Monthly budget.*Spent.*Reserved for payments.*Available to spend.*R 300/);
  assert.doesNotMatch(render(false), /Reserved for payments/);
  assert.match(render(false, { ...base, expected: 600 }), /Projected shortfall.*R 100/);
- assert.doesNotMatch(compact, /<dl/);
- assert.match(compact, /R 1 000 budget.*R 500 spent/);
+ assert.equal(compact.match(/<dd>/g)?.length, 3);
+ assert.match(compact, /Budget.*R 1 000.*Spent.*R 500.*Reserved.*R 0/);
+ assert.match(render(true, { ...base, expected: 200 }), /Reserved.*R 200.*30% remaining/);
  assert.doesNotMatch(compact, /Alert at|Approaching limit/);
  assert.match(compact, /50% remaining.*R 500 available to spend/i);
  const projected = {...base,expected:600};

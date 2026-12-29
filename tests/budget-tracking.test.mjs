@@ -261,3 +261,22 @@ test('overdue payments can be filtered independently of warning and shortfall', 
  assert.equal(tracking.budgetPosition(ok).balanceLabel, 'Available to spend');
  assert.equal(tracking.budgetFilterLabel({...tracking.EMPTY_BUDGET_FILTERS,status:'overdue'}),'Overdue payments · Current period');
 });
+
+test('asset budgets missing from this picker retain their reporting scope', () => {
+  const assets = [{id: 'truck'}];
+  assert.equal(tracking.budgetAssetUnavailable(base, assets), true);
+  assert.equal(tracking.budgetAssetUnavailable(base, [...assets, {id: 'tractor'}]), false);
+  assert.equal(tracking.budgetAssetUnavailable(warning, assets), false);
+  assert.equal(tracking.budgetAssetUnavailable({...warning, groupAssetIds: ['tractor', 'truck']}, assets), false);
+  assert.deepEqual(tracking.filterTrackedBudgets([base], '', tracking.EMPTY_BUDGET_FILTERS), [base]);
+  assert.deepEqual(tracking.filterTrackedBudgets([base], '', {...tracking.EMPTY_BUDGET_FILTERS, asset:'overall'}), []);
+});
+
+test('short asset references take precedence over generated codes without losing search data', () => {
+  const code = '1a'.repeat(16);
+  const identifiers = [code, 'A4P-000123', 'CA 12345'];
+  assert.equal(tracking.budgetAssetReference({identifiers}), 'A4P-000123 · CA 12345');
+  assert.equal(identifiers[0], code);
+  assert.equal(tracking.budgetAssetReference({identifiers: [code]}), code);
+  assert.equal(tracking.budgetAssetReference({}), '');
+});

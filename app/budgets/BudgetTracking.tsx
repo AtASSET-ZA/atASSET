@@ -19,7 +19,7 @@ import downloadStyles from '../../components/ReportDownload.module.css';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
 import BudgetCostDetails, { BudgetPaymentSettings, BudgetSummary, type BudgetSection } from './BudgetCostDetails';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { budgetFilterLabel, budgetPosition, budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
+import { budgetAssetUnavailable, budgetFilterLabel, budgetPosition, budgetAmountLabel, filterTrackedBudgets, EMPTY_BUDGET_FILTERS, type TrackedBudget } from '../../lib/budget-tracking';
 import { downloadCanonicalReportFile, openCanonicalReportUrl } from '../../lib/report-open';
 import ledger from '../my-invoices/page.module.css';
 import styles from './page.module.css';
@@ -178,6 +178,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const payments = budgets.find(b => b.id === paymentView?.id);
   const resultLabel = visible.some(budget => budget.closedPeriod) ? 'budget period' : 'budget';
   const selected = budgets.find(b => b.id === manageId);
+  const missingAsset = selected && budgetAssetUnavailable(selected, reportAssets);
   const ready = !loading && !error;
   const currentScope = scopeAssetId || filters.asset;
   const description = [
@@ -269,8 +270,8 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     {selected ? (
       <Dialog title="Manage budget" subtitle={`${selected.assetTitle} · ${selected.periodLabel}`} onClose={() => setManageId(null)}>
         <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid} ${umbrellaStyles.softActions} ${styles.budgetMenu}`}>
-          <button type="button" data-action-tone="edit" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManageId(null); onEdit(selected.id); }}>
-            <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget &amp; alerts</strong><small className={umbrellaStyles.menuOptionSubtitle}>Set limits and alerts.</small></span>
+          <button type="button" data-action-tone="edit" disabled={missingAsset} className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManageId(null); onEdit(selected.id); }}>
+            <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget &amp; alerts</strong><small className={umbrellaStyles.menuOptionSubtitle}>{missingAsset ? 'This asset is unavailable for editing here.' : 'Set limits and alerts.'}</small></span>
           </button>
           <button type="button" data-action-tone="recurring" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`}
             onClick={() => { setManageId(null); setPaymentView({id: selected.id, fromManage:true}); }}>

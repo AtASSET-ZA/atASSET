@@ -45,7 +45,7 @@ import ListPagination, { type ListPageSize } from '../../components/ListPaginati
 import pickerStyles from '../../components/AssetPicker.module.css';
 import { normalizeInternalReturnPath } from '../../lib/internal-return-path';
 import BudgetTracking from '../budgets/BudgetTracking';
-import { budgetAmountLabel, budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
+import { budgetAmountLabel, budgetAssetReference, budgetAssetUnavailable, budgetUsageLabel, budgetWarningPreview, type TrackedBudget } from '../../lib/budget-tracking';
 import { useRouter } from 'next/navigation';
 import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
@@ -2489,6 +2489,12 @@ export default function MyInvoicesClient({
 
   function openEditBudget(budget: CostBudgetProgress) {
     if (!desktop.allow('manageBudgets')) return;
+    if (budgetAssetUnavailable(budget, budgetAssets)) {
+      const notice: Notice = { tone: 'error', message: 'This asset is unavailable for editing here. You can still view and download the budget.' };
+      if (budgetManagerOpen) setBudgetManagerNotice(notice);
+      else setNotice(notice);
+      return;
+    }
     budgetManagerReturnFocusRef.current = budget.id;
     setBudgetManagerNotice(null);
     setGroupBudget(Boolean(budget.groupAssetIds?.length));
@@ -2520,7 +2526,13 @@ export default function MyInvoicesClient({
     && budgetPickerAssetIds.length === originalBudgetAssets.length
     && originalBudgetAssets.every(id => budgetPickerAssetIds.includes(id));
   const requiresGroup = editingBudget ? Boolean(editingBudget.groupAssetIds?.length) : groupBudget;
-  const validAssetSelection = keepExistingScope || budgetPickerAssetIds.length >= (requiresGroup ? 2 : 1);
+  const availableBudgetIds = useMemo(() => new Set(budgetAssets.map(asset => asset.id)), [budgetAssets]);
+  const hasMoreBudgetAssets = editingBudgetId && (
+    originalBudgetAssets.length < availableBudgetIds.size ||
+    originalBudgetAssets.filter(id => availableBudgetIds.has(id)).length < availableBudgetIds.size
+  );
+  const missingBudgetIds = budgetPickerAssetIds.filter(id => !availableBudgetIds.has(id));
+  const validAssetSelection = !missingBudgetIds.length && (keepExistingScope || budgetPickerAssetIds.length >= (requiresGroup ? 2 : 1));
 
   function confirmBudgetAssetPicker() {
     if (!validAssetSelection) return;
@@ -2672,6 +2684,12 @@ export default function MyInvoicesClient({
 
   async function saveCostBudget() {
     if (budgetWizardStep !== 5 || budgetSaving) return;
+    if (budgetSelectedAssetIds.some(id => !availableBudgetIds.has(id))) {
+      setBudgetPickerAssetIds(budgetSelectedAssetIds);
+      setBudgetAssetSearch('');
+      setBudgetWizardStep(1);
+      return;
+    }
     if (!budgetLimitIsValid) {
       setBudgetWizardStep(4);
       setBudgetFormError(budgetLimitError);
@@ -4258,7 +4276,7 @@ export default function MyInvoicesClient({
                   autoComplete="off"
                   autoFocus
                 />
-                {editingBudgetId && !showMoreBudgetAssets && originalBudgetAssets.length < budgetAssets.length ?
+                {hasMoreBudgetAssets && !showMoreBudgetAssets ?
                   <button type="button" className={styles.secondaryButton} onClick={() => setShowMoreBudgetAssets(true)}>More assets</button> :
                 <button
                   type="button"
@@ -4277,6 +4295,16 @@ export default function MyInvoicesClient({
                 </button>
               </div>
               <div className={[styles.assetList, styles.budgetAssetList].join(' ')} data-asset-choice-list="true" tabIndex={0} aria-label="Budget assets" role="region">
+                {missingBudgetIds.map(id => (
+                  <button key={id} type="button" className={`${styles.assetRow} ${styles.budgetScopeRow}`}
+                    onClick={() => toggleBudgetPickerAsset(id)}>
+                    <span className={styles.assetInfo}>
+                      <strong>{editingBudget?.members?.find(member => member.id === id)?.title || editingBudget?.assetTitle || 'Unavailable asset'}</strong>
+                      <small>This asset is unavailable. Remove it from the selection to continue.</small>
+                    </span>
+                    <strong>Remove from selection</strong>
+                  </button>
+                ))}
                 {filteredBudgetAssets.length ? filteredBudgetAssets.map((asset) => {
                   const isSelected = budgetPickerAssetIds.includes(asset.id);
                   return (
@@ -4293,7 +4321,7 @@ export default function MyInvoicesClient({
                         <strong>{asset.title}</strong>
                         <AssetSerialNumber value={asset.serialNumber} />
                         {!!asset.identifiers?.length && !asset.serialNumber && (
-                          <AssetPickerDetail serial>{asset.identifiers.join(' · ')}</AssetPickerDetail>
+                          <AssetPickerDetail serial>{budgetAssetReference(asset)}</AssetPickerDetail>
                         )}
                         {asset.meta && <small data-asset-choice-meta="true">{asset.meta}</small>}
                         <AssetPickerDetail>{asset.categoryLabel} · {asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail>
@@ -4306,7 +4334,7 @@ export default function MyInvoicesClient({
                       </span>
                     </button>
                   );
-                }) : (
+                }) : missingBudgetIds.length ? null : (
                   <div className={styles.emptyState} role="status">{budgetAssets.length ? 'No matching assets.' : 'Add a saved asset to create a budget.'}</div>
                 )}
               </div>
@@ -4351,7 +4379,7 @@ export default function MyInvoicesClient({
                     : budgetWizardStep === 3
                       ? (groupBudget ? `One shared limit for ${selectedBudgetAssets.length} assets.` : budgetRegisterName ? `One shared limit for ${budgetRegisterName}.`
                         : selectedBudgetAssets.length > 1 ? `Separate limits for ${selectedBudgetAssets.length} assets.`
-                        : selectedBudgetAsset?.title || 'Applies to all saved assets.')
+                        : budgetDraft.assetId === 'all' ? 'Applies to all saved assets.' : budgetScopeTitle)
                       : sharedBudget
                         ? `Set one ${budgetDraft.period} limit for ${groupBudget ? selectedBudgetAssets.length + ' assets' : budgetScopeTitle}.`
                         : 'Set a limit for each asset and choose when to get a warning.'}</p>}
@@ -4544,7 +4572,7 @@ export default function MyInvoicesClient({
                       {selectedBudgetAssets.length ? <details className={reviewStyles.assetList} open={selectedBudgetAssets.length <= 3}>
                         <summary>{selectedBudgetAssets.length} {selectedBudgetAssets.length === 1 ? 'asset' : 'assets'}</summary>
                         <ul>{selectedBudgetAssets.map(asset => <li key={asset.id}>{asset.title}
-                          {asset.serialNumber ? ' · Serial / VIN: ' + asset.serialNumber : asset.identifiers?.length ? ' · ' + asset.identifiers.join(' · ') : asset.meta ? ' · ' + asset.meta : ''}
+                          {asset.serialNumber ? ' · Serial / VIN: ' + asset.serialNumber : asset.identifiers?.length ? ' · ' + budgetAssetReference(asset) : asset.meta ? ' · ' + asset.meta : ''}
                         </li>)}</ul>
                       </details> : <span>{budgetScopeTitle}</span>}
                       <button type="button" disabled={budgetSaving} onClick={() => editBudgetSection(1)}>Edit assets</button>

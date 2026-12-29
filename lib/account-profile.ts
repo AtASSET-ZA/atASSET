@@ -59,6 +59,7 @@ export type AccountProfile = {
   partnerLongitude: number | null;
   partnerServiceRadiusKm: number | null;
   partnerBrandFocus: string;
+  partnerServiceArea?: string;
   partnerServices: string;
   createdAtIso: string | null;
   updatedAtIso: string | null;
@@ -98,6 +99,7 @@ export type UpsertAccountProfileInput = {
   partnerLongitude?: string | number | null;
   partnerServiceRadiusKm?: string | number | null;
   partnerBrandFocus?: string | null;
+  partnerServiceArea?: string | null;
   partnerServices?: string | null;
   syncPrimaryLogoToRegister?: boolean | null;
 };
@@ -136,6 +138,7 @@ type AccountProfileRow = {
   partner_longitude: string | number | null;
   partner_service_radius_km: string | number | null;
   partner_brand_focus: string | null;
+  partner_service_area?: string | null;
   partner_services: string | null;
   created_at: string | null;
   updated_at: string | null;
@@ -710,6 +713,9 @@ async function ensureAccountProfileColumnsOnce(): Promise<void> {
   `));
 
   if (schemaReady) {
+    if (!await isDatabaseSchemaReady(() => db.query('select partner_service_area from account_profiles where false'))) {
+      await db.query('alter table account_profiles add column if not exists partner_service_area text');
+    }
     if (!await isDatabaseSchemaReady(() => db.query('select share_archived_adverts from account_profiles where false'))) {
       await db.query('alter table account_profiles add column if not exists share_archived_adverts boolean not null default false');
     }
@@ -753,6 +759,7 @@ async function ensureAccountProfileColumnsOnce(): Promise<void> {
       partner_longitude double precision,
       partner_service_radius_km integer,
       partner_brand_focus text,
+      partner_service_area text,
       partner_services text,
       scan_pin_hash text,
       scan_pin_enabled boolean not null default false,
@@ -800,6 +807,7 @@ async function ensureAccountProfileColumnsOnce(): Promise<void> {
       add column if not exists partner_longitude double precision,
       add column if not exists partner_service_radius_km integer,
       add column if not exists partner_brand_focus text,
+      add column if not exists partner_service_area text,
       add column if not exists partner_services text,
       add column if not exists scan_pin_hash text,
       add column if not exists scan_pin_enabled boolean not null default false,
@@ -963,6 +971,7 @@ function mapAccountProfileRow(
     partnerLongitude: asNullableNumber(row?.partner_longitude),
     partnerServiceRadiusKm: asNullableInteger(row?.partner_service_radius_km),
     partnerBrandFocus: asText(row?.partner_brand_focus),
+    partnerServiceArea: asText(row?.partner_service_area),
     partnerServices: asText(row?.partner_services),
     createdAtIso: row?.created_at ?? null,
     updatedAtIso: row?.updated_at ?? null,
@@ -1162,6 +1171,7 @@ export async function getAccountProfile(user: {
         partner_longitude,
         partner_service_radius_km,
         partner_brand_focus,
+        partner_service_area,
         partner_services,
         created_at,
         updated_at
@@ -1270,13 +1280,14 @@ export async function upsertAccountProfile(
         partner_longitude,
         partner_service_radius_km,
         partner_brand_focus,
+        partner_service_area,
         partner_services,
         created_at,
         updated_at
       )
       values (
         $1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-        $17, $18, $19, coalesce($29::boolean, false), $20, $21, $22, $23, $24, $25, $26, $27, $28, now(), now()
+        $17, $18, $19, coalesce($29::boolean, false), $20, $21, $22, $23, $24, $25, $26, $27, $30, $28, now(), now()
       )
       on conflict (user_id)
       do update set
@@ -1306,6 +1317,7 @@ export async function upsertAccountProfile(
         partner_longitude = excluded.partner_longitude,
         partner_service_radius_km = excluded.partner_service_radius_km,
         partner_brand_focus = excluded.partner_brand_focus,
+        partner_service_area = coalesce(excluded.partner_service_area, account_profiles.partner_service_area),
         partner_services = excluded.partner_services,
         updated_at = now()
       returning
@@ -1340,6 +1352,7 @@ export async function upsertAccountProfile(
         partner_longitude,
         partner_service_radius_km,
         partner_brand_focus,
+        partner_service_area,
         partner_services,
         created_at,
         updated_at
@@ -1374,6 +1387,7 @@ export async function upsertAccountProfile(
       asText(input.partnerBrandFocus) || null,
       asText(input.partnerServices) || null,
       typeof input.shareArchivedAdverts === "boolean" ? input.shareArchivedAdverts : null,
+      asText(input.partnerServiceArea) || null,
     ],
   );
 

@@ -52,7 +52,7 @@ test('account directory combines parameterized area matching with business name 
  const list=new Function(...Object.keys(mocks),code+';return listPartnerDirectory;')(...Object.values(mocks));
  await list({currentUserId:'owner',search:'Workshop',area:'George, Western Cape'});
  assert.ok(params.includes('%workshop%'));assert.ok(params.includes('%george%'));assert.ok(params.includes('%western cape%'));
- assert.match(sql,/concat_ws\(' ', town_city, province, address_line_1\)/);assert.equal(externalInput.area,'George, Western Cape');
+ assert.match(sql,/concat_ws\(' ', town_city, province, address_line_1, partner_service_area\)/);assert.equal(externalInput.area,'George, Western Cape');
 });
 
 test('internal business categories use registered account identities, approved listings and work types', async () => {
@@ -72,8 +72,8 @@ test('internal business categories use registered account identities, approved l
   const list=new Function(...Object.keys(context),compiled+';return listPartnerDirectory;')(...Object.values(context));
   await db.exec(`CREATE TABLE "user"(id text PRIMARY KEY,email text);
    CREATE TABLE account_profiles(user_id text,account_type text,account_subtype text,account_status text, partner_directory_enabled boolean,partner_directory_status text,
-    display_name text,business_name text,phone text,marketplace_email text,province text,town_city text,address_line_1 text,logo_url text,
-    website_url text,extra_photo_urls text[],partner_description text,partner_latitude numeric,partner_longitude numeric,partner_service_radius_km int,partner_brand_focus text,partner_services text);
+    display_name text,business_name text,phone text,marketplace_email text,province text,town_city text,address_line_1 text,address_line_2 text,logo_url text,
+    website_url text,extra_photo_urls text[],partner_description text,partner_latitude numeric,partner_longitude numeric,partner_service_radius_km int,partner_brand_focus text,partner_services text,partner_service_area text);
    CREATE TABLE account_directory_listings(user_id text,business_id int,logo_data text);
    CREATE TABLE business_network(id int,name text,details jsonb,status text,accepted_at timestamptz);
    INSERT INTO business_network VALUES(1,'Published books','{"brandFocus":"Small businesses"}','active',now()),(2,'Hidden','{}','paused',now()),(3,'External only','{}','active',now());
@@ -99,6 +99,12 @@ test('internal business categories use registered account identities, approved l
     assert.deepEqual(rows.map(row=>row.userId).sort(), expected);
     assert.ok(rows.every(row=>row.shareAudience===audience));
   }
+  await db.query("UPDATE account_profiles SET partner_service_area='Northern Cape' WHERE user_id='dealer'");
+  const areaSearch=area=>list({currentUserId:'sender',partnerType:'dealer',internalShare:true,area});
+  assert.deepEqual((await areaSearch('Northern Cape')).map(p=>p.userId),['dealer']);
+  assert.equal((await areaSearch('Gauteng')).length,0);
+  await db.query("UPDATE account_profiles SET partner_service_area='Nationwide' WHERE user_id='dealer'");
+  assert.equal((await areaSearch('Gauteng')).length,1);
   const books=await list({currentUserId:'sender',partnerType:'finance',search:'Published books',internalShare:true});
   assert.deepEqual(books.map(p=>[p.userId,p.brandFocus]),[['books','Small businesses']]);
   const lenders=await list({currentUserId:'sender',partnerType:'finance',financeAudience:'Financier',internalShare:true});

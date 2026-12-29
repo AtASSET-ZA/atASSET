@@ -2,7 +2,7 @@
 import FilterFlow, {FilterQuestion} from '../../components/FilterFlow';
 import SharedInboxRow from '../../components/leads/SharedInboxRow';
 import {useRouter} from 'next/navigation';
-import {useEffect, useState, useTransition} from 'react';
+import {useEffect, useRef, useState, useTransition} from 'react';
 import type {registerInbox} from '../../lib/received-register';
 import PartsInbox from '../../components/PartsInbox';
 import {WorkspaceTitlePanel, workspaceStyles} from '../../components/WorkspacePrimitives';
@@ -58,7 +58,10 @@ export default function BusinessSharedAssets({shares:initial,remaining,unreadCou
   const [draft,setDraft] = useState<typeof defaults | null>(null);
   const [removed,setRemoved] = useState<string[]>([]);
   const removal = (id:string) => ({id,onRemoved:()=>{setRemoved(current=>[...current,id.slice(7)]);router.refresh();}});
+  const filterButton = useRef<HTMLButtonElement>(null);
   const {status} = applied;
+  const period = [months.find(month => month.value === applied.month)?.label, applied.year].filter(Boolean).join(' ');
+  const activeFilter = [period, status === 'new' ? 'New' : status === 'viewed' ? 'Viewed' : ''].filter(Boolean).join(' · ');
   const [query,setQuery] = useState('');
   useEffect(()=>{
     const refresh = () => router.refresh();
@@ -100,11 +103,19 @@ export default function BusinessSharedAssets({shares:initial,remaining,unreadCou
               </button>
             </div>
           </div>
-          <div className={lead.leadToolbarActions}>
-            <button type="button" className={`${asset.secondaryButton} ${workspaceStyles.actionButton} ${workspaceStyles.actionMint} ${lead.leadFilterButton} ${asset.filterTriggerButton}`} aria-haspopup="dialog" aria-expanded={draft !== null} onClick={()=>setDraft(applied)}>
+          <div className={`${card.inboxFilters} ${workspaceStyles.actionMint}`}>
+            <button type="button" ref={filterButton} aria-haspopup="dialog" aria-expanded={draft !== null}
+              aria-label={activeFilter ? `Filter shared assets, ${activeFilter}` : 'Filter shared assets'}
+              data-tooltip={activeFilter ? 'Change filters' : 'Filter shared assets'} onClick={()=>setDraft(applied)}>
               <svg className={asset.buttonIcon} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M6 12h12M9 18h6"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/></svg>
-              Filter shared assets
-            </button></div>
+              {activeFilter || 'Filter shared assets'}
+            </button>
+            {activeFilter && <button type="button" aria-label="Clear filters" data-tooltip="Clear filters"
+              onClick={() => {
+                setApplied(defaults);
+                filterButton.current?.focus({preventScroll:true});
+              }}><span>Clear</span></button>}
+          </div>
         </div>
         <div className={lead.leadStack}>{rows.map(share=><article key={share.owner} className={card.frame}>
           <SharedInboxRow removal={removal('sender:'+share.owner)} fullRegister title={share.assets.length ? 'Shared asset register' : 'Password-protected share'} assetCount={share.assets.length || undefined}

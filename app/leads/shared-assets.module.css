@@ -155,6 +155,43 @@
   .registerRow .registerActions { justify-content: flex-start; }
 }
 
+.inboxFilters {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  min-height: 3.25rem;
+  border: 1px solid var(--app-success-line, #74b59f);
+  border-radius: 1.1rem;
+  font-size: .98rem;
+  font-weight: 750;
+}
+.inboxFilters button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  padding: .6rem 1.15rem;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-radius: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.inboxFilters button:first-child { flex: 1; }
+.inboxFilters button svg { flex-shrink: 0; }
+.inboxFilters button + button {
+  padding-inline: 0 .9rem;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.inboxFilters button + button span {
+  padding-inline-start: .85rem;
+  line-height: 1.1;
+  border-left: 1px solid currentColor;
+}
+.inboxFilters button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
 .inboxSearch { align-self: stretch; }
 .inboxSearch input { flex: 1 1 0%; min-width: 0; }
 .refreshEnd {
@@ -185,14 +222,19 @@ button.inboxRefresh {
 }
 @keyframes inboxRefreshSpin { to { transform: rotate(360deg); } }
 
-.inboxRow { cursor: default; background: var(--app-surface, #fff); }
+.inboxRow { position: relative; isolation: isolate; background: var(--app-surface, #fff); }
 .inboxRow[data-new="true"] { background: var(--app-success-soft, #f5fbf7); }
-.inboxRow .heading h3 { font-size: 1.25rem; line-height: 1.25; }
-.inboxRow .heading small { font-size: 1rem; font-weight: 650; white-space: nowrap; }
+.inboxRow .heading h3 { font-size: 1.5rem; }
 .inboxMetadata { margin: .4rem 0 0; font-size: 1rem; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
-.inboxRow .actions a { text-decoration: none; }
+/* One native link covers the row. Keep the independent removal control above it.
+   HoverLabels hides tooltip pseudo-elements, so the hit area is a real span. */
+.inboxRow .actions a { position: static; text-decoration: none; }
+.openSurface { position: absolute; inset: 0; z-index: 1; border-radius: 1.45rem; }
+.inboxRow .actions > span { position: relative; z-index: 2; }
+.inboxRow:has(a:focus-visible) { outline: 2px solid var(--app-accent, #197454); outline-offset: 2px; }
 @container (max-width: 38rem) {
   .inboxRow .icon { align-self: center; }
+  .inboxRow .heading h3 { font-size: 1.25rem; }
 }
 
 .inboxIcon {

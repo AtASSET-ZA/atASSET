@@ -12,7 +12,8 @@ export default function PartsDescription({ description, details }: { description
   const visible = details.filter(detail => detail.value?.trim());
   const condition = visible.find(field => field.id === 'condition' || field.label.toLowerCase() === 'condition');
   const extra = visible.filter(field => field !== condition);
-  const label = extra.length === 1 && extra[0].label.toLowerCase() === 'notes' ? 'Notes' : 'Details';
+  const note = extra.find(field => !field.private && field.label.trim().toLowerCase() === 'notes');
+  const fields = extra.filter(field => field !== note);
   const detailRow = (field: Detail) => (
     <div key={field.id} className={styles.partDetailRow}>
       <dt>{field === condition ? 'Condition' : field.label}{field.private ? ' (private)' : ''}:</dt>
@@ -25,11 +26,12 @@ export default function PartsDescription({ description, details }: { description
       {condition && <dl className={styles.partCondition}>{detailRow(condition)}</dl>}
       {!!extra.length && <button type="button" aria-expanded={expanded} aria-controls={id}
         onClick={() => setExpanded(!expanded)} className={styles.moreDetails}>
-        <span aria-hidden="true">{expanded ? '−' : '+'}</span>{label}
+        <span aria-hidden="true">{expanded ? '−' : '+'}</span>Details
       </button>}
     </div>}
-    {!!extra.length && <dl id={id} className={styles.partExtraDetails} hidden={!expanded}>
-      {extra.map(detailRow)}
-    </dl>}
+    {!!extra.length && <div id={id} className={styles.partExtraDetails} hidden={!expanded}>
+      {note && <div className={styles.partNote}>{note.value}</div>}
+      {!!fields.length && <dl className={styles.partFields}>{fields.map(detailRow)}</dl>}
+    </div>}
   </>;
 }

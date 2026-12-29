@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { StockChoices } from '../lib/parts-network-search';
 import ListPagination from './ListPagination';
 import PricingVatToggle from './PricingVatToggle';
+import PartsDescription from './PartsDescription';
 import PartsTableRegion from './PartsTableRegion';
 import { StockFilterPanel, StockHeadings, useStockControls } from './PartsStockControls';
 import styles from '../app/dealer/parts/parts.module.css';
@@ -11,6 +12,7 @@ import styles from '../app/dealer/parts/parts.module.css';
 type Match = {
   network_id: string; own_stock: boolean; list_name: string; business_name: string; town: string;
   part_number: string; description: string; brand: string; quantity: number;
+  public_fields: {id: string; label: string; value: string}[];
   price: string | null; vat_included: boolean;
 };
 type Matches = StockChoices & { rows: Match[]; total: number };
@@ -76,9 +78,9 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
             <th scope="col" className={styles.contactColumn} aria-label="Open stocklist"/>
           </tr></thead>
           <tbody>{data.rows.map((row, index) => (
-            <tr key={row.network_id + '/' + index}>
+            <tr key={row.network_id + '/' + row.part_number + '/' + index}>
               <td data-label="Part number" className={styles.partIdentity}><strong>{row.part_number}</strong></td>
-              <td data-label="Description" className={styles.partDescription}><strong className={styles.partName}>{row.description || '—'}</strong></td>
+              <td data-label="Description" className={styles.partDescription}><PartsDescription description={row.description} details={row.public_fields ?? []}/></td>
               <td data-label="Brand" className={styles.partBrand}>{row.brand || '—'}</td>
               <td data-label="Quantity" className={styles.partQuantity}>{row.quantity}</td>
               <td data-label={vat ? 'Unit price incl. VAT' : 'Unit price excl. VAT'} className={styles.numeric}>

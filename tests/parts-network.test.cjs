@@ -1049,13 +1049,13 @@ test("Stocklist search ranks exact codes, filters and sorts all authorised stock
       await db.query("INSERT INTO parts_networks(id,name,created_by,list_mode,archived) VALUES($1,$2,$3,true,$4)",[id,"List "+i,dealer,id===archived]);
       await db.query(`INSERT INTO parts_network_members(network_id,dealer_id,role,status,visible,business_name,vat_included,extra_fields)
         VALUES($1,$2,'admin','active',$3,$4,$5,$6)`, [id,dealer,id!==hidden && id!==own,"Supplier "+i,i===1,
-        JSON.stringify([{id:"condition",label:"Condition",private:i!==0}])]);
+        JSON.stringify([{id:"condition",label:"Condition",private:i!==0},{id:"notes",label:"Notes",private:false}])]);
       if (i && id!==outsider) await db.query(`INSERT INTO parts_network_members(network_id,dealer_id,role,status)
         VALUES($1,'me','viewer',$2)`,[id,id===suspended?'suspended':id===pending?'pending':'active']);
       const code = i===0 ? "01.1423579" : i===1 ? "011423579" : "011423579-"+i;
       await db.query(`INSERT INTO parts_network_rows(network_id,dealer_id,part_key,part_number,quantity,price,brand,description,details)
         VALUES($1,$2,$3,$3,5,$4,$5,'Hydraulic filter',$6)`,[id,dealer,code,i===0?100:110,
-        i<2?"Landini":"Secret"+i,JSON.stringify({condition:i===0?"New":"Private"})]);
+        i<2?"Landini":"Secret"+i,JSON.stringify({condition:i===0?"New":"Private",notes:"Sold in pairs",unlisted:"Private"})]);
     }
     await db.query(`INSERT INTO parts_network_rows(network_id,dealer_id,part_key,part_number,quantity,price,brand,description)
       VALUES($1,'supplier1','NONE','NONE',0,10,'Sold out','Hydraulic filter'),
@@ -1068,6 +1068,9 @@ test("Stocklist search ranks exact codes, filters and sorts all authorised stock
     assert.equal(flexible.total,2);
     assert.deepEqual(flexible.brands,["Landini"]);
     assert.deepEqual(flexible.conditions,["New"]);
+    assert.deepEqual(flexible.rows.find(r=>r.network_id===shared).public_fields,
+      [{id:"notes",label:"Notes",value:"Sold in pairs"}]);
+    assert.deepEqual(flexible.rows.find(r=>r.network_id===own).public_fields.map(f=>f.id),["condition","notes"]);
     assert.ok(!JSON.stringify(flexible).includes("Private"));
     assert.ok(!("details" in flexible.rows[0]) && !("phone" in flexible.rows[0]));
     assert.equal((await lookup("landini")).total,3);

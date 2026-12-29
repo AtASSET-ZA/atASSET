@@ -84,7 +84,11 @@ export async function readStock(
     ? columns[options.sort as keyof typeof columns] : '';
   const order = sort ? `${sort} ${options.direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST, ` : ranking;
   const select = scope.kind === 'lookup'
-    ? `n.id AS network_id,n.name AS list_name,m.business_name,m.town,m.vat_included,(r.dealer_id=${actor}) AS own_stock`
+    ? `n.id AS network_id,n.name AS list_name,m.business_name,m.town,m.vat_included,(r.dealer_id=${actor}) AS own_stock,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id',f->>'id','label',f->>'label','value',r.details->>(f->>'id')) ORDER BY pos)
+          FROM jsonb_array_elements(m.extra_fields) WITH ORDINALITY AS fields(f,pos)
+          WHERE f->>'private'='false' AND btrim(r.details->>(f->>'id'))<>''
+        ),'[]'::jsonb) AS public_fields`
     : scope.kind === 'link' ? 'r.details'
     : `r.product_photo IS NOT NULL AS has_photo,r.dealer_id,r.details,m.extra_fields,
         m.business_name,m.town,m.phone,m.email,m.vat_included,m.uploaded_at`;

@@ -32,7 +32,7 @@ const storages = assets.map((asset, i) => ({ ...times, id: asset.id, name: name(
 const slips = assets.map((asset, i) => ({ ...times, id: asset.id, sourceType: 'fuel_slip', sourceLabel: 'Fuel Slip', targetType: 'asset', assetId: asset.id, assetTitle: name(i), storageId: '', storageName: '', supplierName: name(i), slipNumber: name(i), transactionNumber: '', documentDate: '2026-09-01', documentTime: '12:00', fuelType: 'diesel', litres: 10, pricePerLitre: 20, totalAmount: 200, vatAmount: 0, vatIncluded: true, vatRate: 15, paymentMethod: '', cardType: '', cardNumberMasked: '', cardLast4: '', operatorName: '', activityText: '', workAreaText: '', note: '', extractionStatus: 'manual', ocrConfidence: null, reviewRequired: false, rawExtractedText: '', extractionWarnings: [], workUseExcluded: false, workUseExclusionReason: '', recordStatus: 'active', voidedAtIso: null, voidedByName: '', voidReason: '' }));
 const scenarios = [
  ['map','map',['Download']], ['register','register',['Download','Owner']],
- ['registers','registers',['Download']], ['budgets','budgets',['Download']],
+ ['registers','registers',['Download','Owner']], ['budgets','budgets',['Download']],
  ['costs','costs',['Download']], ['maintenance-scope','maintenance',['Download']],
  ['maintenance-format','maintenance',['Download','All maintenance']],
  ['fuel','fuel',['Download']], ['slips','fuel&view=slips',['Download']],
@@ -41,7 +41,7 @@ const scenarios = [
  ['dealer-costs','dealer-costs',[]], ['dealer-maintenance','dealer-maintenance',[]],
  ['group','group',[]], ['owner','owner',[]],
  ['register-options','register',['Download','Owner','PDF report']],
- ['registers-format','registers',['Download','All registers']],
+ ['registers-format','registers',['Download','Owner','All registers']],
  ['cost-timeline','costs',['Download','PDF']],
  ['slip-timeline','fuel&view=slips',['Download','All fuel slips']],
  ['group-format','group',['Maintenance report']],
@@ -190,7 +190,16 @@ function verifyDetails(actual, reference, name) {
       for(const [name,mode,clicks] of scenarios.filter(([name])=>!process.env.REPORT_SCENARIOS||process.env.REPORT_SCENARIOS.split(',').includes(name))){
         try {
           await page.goto(`http://localhost:3036/report-validation?mode=${mode}`,{waitUntil:'networkidle2',timeout:120000});
-          for(const text of clicks)await click(page,text);
+          for(const text of clicks) {
+            await click(page,text);
+            if(mode === 'registers' && text === 'Download') {
+              await page.waitForSelector('[aria-label="Close audience selection"]',{timeout:15000});
+              const labels = await page.$eval('[role="dialog"] button', buttons => buttons.map(b => b.textContent.trim()));
+              for(const label of ['Owner','Dealer or Supplier','Financier','Accountant','Insurer','Licence renewal partner']) {
+                assert.ok(labels.some(text => text.startsWith(label)), 'Missing recipient ' + label);
+              }
+            }
+          }
           await page.waitForSelector('[data-download-dialog="true"]',{timeout:15000});
           if(name==='dealer-maintenance')await page.waitForSelector('[data-export-formats]',{timeout:15000});
           await page.evaluate(()=>document.activeElement?.blur());await page.mouse.move(0,0);await delay(200);

@@ -598,11 +598,11 @@ export function MiddlemanShowroomManager({
               </div>
               <span data-active={showroom.isPublic}>{showroom.isPublic ? 'Public' : 'Private'}</span>
             </div>
-            <div className={styles.listingManagerActions}>
+            <div data-management-tiles className={`${styles.listingManagerActions} ${styles.managementTiles}`}>
               {([
-                { key: 'details', icon: 'marketplace', title: 'Showroom details', text: 'Edit your logo and introduction.', changed: detailsChanged },
-                { key: 'link', icon: 'link', title: 'Public link', text: 'Edit or copy your link.', changed: linkChanged },
-                { key: 'visibility', icon: 'eye', title: 'Visibility', text: 'Choose who can see your showroom.', changed: visibilityChanged },
+                { key: 'details', icon: 'marketplace', title: 'Showroom details', text: 'Edit logo and intro', changed: detailsChanged },
+                { key: 'link', icon: 'link', title: 'Public link', text: 'Edit or copy your link', changed: linkChanged },
+                { key: 'visibility', icon: 'eye', title: 'Visibility', text: 'Choose who can view', changed: visibilityChanged },
               ] as const).map(item => <button type="button" key={item.key} onClick={() => { setSavedSection(null); setMessage(''); setSettingsSection(item.key); }}>
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name={item.icon} /></span>
                 <span className={styles.listingManagerActionCopy}>
@@ -616,7 +616,7 @@ export function MiddlemanShowroomManager({
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="share" /></span>
                 <span className={styles.listingManagerActionCopy}>
                   <strong>Share showroom</strong>
-                  <small>{showroom.isPublic ? 'Share one link to all your live adverts.' : 'Make your showroom public to share it.'}</small>
+                  <small>{showroom.isPublic ? 'Share all live adverts' : 'Make public to share'}</small>
                 </span>
               </button>
               {!ownerAccount && advertDesignHref ? (
@@ -624,7 +624,7 @@ export function MiddlemanShowroomManager({
                   <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="template" /></span>
                   <span className={styles.listingManagerActionCopy}>
                     <strong>Advert template</strong>
-                    <small>{hasUnsavedShowroomChanges ? 'Open the editor in a new tab.' : 'Edit your design in Advert Studio.'}</small>
+                    <small>{hasUnsavedShowroomChanges ? 'Opens in a new tab' : 'Edit your design'}</small>
                   </span>
                 </Link>
               ) : null}
@@ -639,6 +639,7 @@ export function MiddlemanShowroomManager({
                   <strong>Delete showroom</strong>
                   <small>{listings.length === 0 ? 'Advert history, valuations and assets stay saved.'
                     : listings.length === 1 ? 'Remove the live advert and record its outcome first.'
+                    : listings.length === 2 ? 'Remove both live adverts and record their outcomes first.'
                     : `Remove all ${listings.length} live adverts and record their outcomes first.`}</small>
                 </span>
                 {listings.length > 0 ? <ShowroomManageActionIcon name="lock" /> : null}
@@ -918,7 +919,7 @@ export function MiddlemanShowroomManager({
               <AdvertSummary listing={manageListingTarget} included={showroomVatIncluded} />
             </div>
 
-            <div className={styles.listingManagerActions}>
+            <div data-management-tiles className={`${styles.listingManagerActions} ${styles.managementTiles}`}>
               {manageListingTarget.sourceAssetId ? (
                 <Link
                   href={dealerAppMode
@@ -926,7 +927,7 @@ export function MiddlemanShowroomManager({
                     : `/asset-register?assetId=${encodeURIComponent(manageListingTarget.sourceAssetId)}&action=marketplace-edit`}
                 >
                   <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="edit" /></span>
-                  <span className={styles.listingManagerActionCopy}><strong>Edit advert</strong><small>Change price, details or seller info.</small></span>
+                  <span className={styles.listingManagerActionCopy}><strong>Edit advert</strong><small>Update your advert</small></span>
                 </Link>
               ) : (
                 <button
@@ -946,16 +947,16 @@ export function MiddlemanShowroomManager({
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="download" /></span>
                 <span className={styles.listingManagerActionCopy}>
                   <strong>Preview &amp; download</strong>
-                  <small>View the advert or save a PNG.</small>
+                  <small>View or save a PNG</small>
                 </span>
               </button>
               <Link
                 href={`${dealerAppMode ? `${dealerAppRoot}/marketplace` : '/marketplace'}?listing=${encodeURIComponent(manageListingTarget.id)}&manage=1`}
               >
                 <span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="marketplace" /></span>
-                <span className={styles.listingManagerActionCopy}><strong>Open in Marketplace</strong><small>See what buyers see.</small></span>
+                <span className={styles.listingManagerActionCopy}><strong>Open Marketplace</strong><small>See what buyers see</small></span>
               </Link>
-              <button type="button" onClick={() => setShareTarget(manageListingTarget)}><span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="share" /></span><span className={styles.listingManagerActionCopy}><strong>Share advert</strong><small>Use WhatsApp, Facebook or a link.</small></span></button>
+              <button type="button" onClick={() => setShareTarget(manageListingTarget)}><span className={styles.listingManagerActionIcon}><ShowroomManageActionIcon name="share" /></span><span className={styles.listingManagerActionCopy}><strong>Share advert</strong><small>Share with buyers</small></span></button>
             </div>
             <div className={`${styles.listingManagerActions} ${styles.removeActions}`}>
               <button

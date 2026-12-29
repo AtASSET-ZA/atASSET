@@ -554,7 +554,7 @@ const appCode =
     await click('Filters (5)');
     await click('Clear filters');
     await click('Apply filters');
-    await page.waitForSelector('tbody tr');
+    await page.waitForFunction(()=>document.querySelectorAll('tbody tr').length===12 && document.querySelector('tbody tr:first-child td')?.innerText.includes('01.1423579'));
     await page.click('tbody tr:first-child td:first-child',{clickCount:2});
     await page.waitForSelector('[role=dialog] form');
     assert.equal(await page.$eval('[role=dialog] input',el=>el.value),'01.1423579');

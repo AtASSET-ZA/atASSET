@@ -26,6 +26,7 @@ async function main(){
     await page.setRequestInterception(true);
     const jobPath='/maintenance-reminder/job-10000000-0000-4000-8000-000000000001';
     let groupOpens = 0;
+    let expectShowroomSave = false;
     page.on('request',r=>{
       const u=new URL(r.url());
       if(!u.pathname.startsWith('/api/'))return r.continue();
@@ -39,6 +40,16 @@ async function main(){
       if(u.pathname==='/api/access-pins' && u.searchParams.get('kind')==='job' && ['dealer','self'].includes(u.searchParams.get('id'))
         && r.method()==='POST' && r.postData()==='{"action":"share"}'){
         return r.respond({status:200,contentType:'application/json',body:JSON.stringify({active:true,path:jobPath})});
+      }
+      if(expectShowroomSave && u.pathname==='/api/middleman-showroom' && r.method()==='PUT'){
+        expectShowroomSave = false;
+        const payload = JSON.parse(r.postData());
+        if (payload.slug==='example' && payload.bio==='Farm' && payload.isPublic===true && payload.logoUrl==='') {
+          return r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,showroom:{
+            userId:'fixture',slug:'example',bio:'Farm',isPublic:true,name:'Example showroom',websiteUrl:'',
+            phone:'',email:'',location:'Example town',showroomLogoUrl:'',inheritedLogoUrl:'/brand/atasset-icon.png'
+          }})});
+        }
       }
       if(!['GET','HEAD'].includes(r.method()))mutations.push({path:u.pathname,method:r.method()});
       // Leads mounts the private Parts inbox alongside asset leads. Keep its
@@ -380,6 +391,12 @@ async function main(){
         assert.ok(await page.$('footer a[href="/valuation"]'));
       }
       await visit('showroom');
+      const toolbar = '[aria-label="Showroom actions"]';
+      await page.waitForSelector(toolbar);
+      assert.deepEqual(await page.$$eval(toolbar+' button', buttons=>buttons.map(b=>b.textContent.trim())), ['+ Create advert','Manage showroom','Open showroom']);
+      assert.equal(await page.$('[aria-label="Showroom summary"]'), null);
+      await page.evaluate(()=>document.fonts.ready);
+      await page.screenshot({path:path.join(output,'showroom-manager-'+width+'.png'),fullPage:true});
       await clickText('Open showroom');
       const introClose = '[aria-label="Close showroom introduction"]';
       await capture('showroom-intro-'+width, introClose);
@@ -407,7 +424,14 @@ async function main(){
         };
       });
       assert.ok(overview.count && overview.locked && overview.overflow <= 2, JSON.stringify(overview));
-      assert.equal(overview.heights.length, 3);
+      assert.equal(overview.heights.length, 4);
+      await clickText('Share showroom');
+      const shareModal = 'dialog[open][aria-label="Share showroom"]';
+      await page.waitForSelector(shareModal);
+      assert.ok(await page.$eval(shareModal+' input', input=>input.value.endsWith('/showroom/example')));
+      await page.keyboard.press('Escape');
+      await page.waitForSelector(shareModal,{hidden:true});
+      assert.ok(await page.$('dialog[open] [data-editor="overview"]'));
       assert.equal(await page.$('dialog[open] a[href*="ad-studio"]'), null);
       assert.ok(Math.max(...overview.heights) - Math.min(...overview.heights) <= 1);
       assert.ok(overview.arrows.every(value => value === 'none' || value === 'normal'));
@@ -424,7 +448,18 @@ async function main(){
       assert.ok(detailsLayout[4]);
       await page.type(detailsSelector + ' textarea', 'Farm');
       assert.ok(await page.$eval(detailsSelector, el => el.textContent.includes('4 / 500') && !el.querySelector('footer [data-keyboard-action]').disabled));
-      await clickText('Back');
+      if(width===1440){
+        expectShowroomSave = true;
+        await clickText('Save changes');
+        const confirmation = 'dialog[open] [data-saved="true"]';
+        await page.waitForSelector(confirmation);
+        assert.equal(expectShowroomSave,false);
+        assert.ok(await page.$eval(confirmation, el=>el.textContent.includes('Saved') && el.closest('button').textContent.includes('Showroom details')));
+        assert.ok(await page.evaluate(()=>!document.body.textContent.includes('Changes saved.')));
+        await page.waitForSelector(confirmation,{hidden:true,timeout:6000});
+      } else {
+        await clickText('Back');
+      }
       await clickText('Public link');
       await capture(`showroom-link-${width}`, 'dialog[open] [aria-label="Close public showroom link"]');
       assert.ok(await page.$('dialog[open] #showroom-public-link'));

@@ -1,3 +1,4 @@
+import { readStock } from "./parts-network-search";
 import { lockTeamPermission, auditTeam } from './team-access';
 import {
   createHash,
@@ -137,12 +138,29 @@ export async function listPartsNetworks(actor: PartsActor) {
     await getDb().query(
       `SELECT n.id,n.name,n.list_mode,(n.created_by=$1) AS owned,
  owner.business_name AS owner_business_name,owner.town AS owner_town,owner.vat_included AS owner_vat_included,owner.uploaded_at AS owner_uploaded_at,
- (SELECT count(*)::int FROM parts_network_rows r WHERE r.network_id=n.id AND (NOT n.list_mode OR r.dealer_id=n.created_by)) AS part_count,
+ CASE WHEN n.list_mode THEN owner.visible ELSE m.visible END AS stock_visible,
+ CASE WHEN n.created_by=$1 AND NOT $2::boolean THEN (
+   SELECT count(*)::int FROM (
+     SELECT x.dealer_id FROM parts_network_members x
+     WHERE x.network_id=n.id AND x.dealer_id<>n.created_by AND x.status='active'
+     UNION
+     SELECT l.recipient_id FROM parts_share_links l WHERE l.network_id=n.id AND l.revoked_at IS NULL
+       AND l.recipient_id IS NOT NULL AND l.recipient_id<>n.created_by
+   ) businesses
+ ) END AS business_count,
+ CASE WHEN n.created_by=$1 AND NOT $2::boolean THEN (
+   SELECT count(*)::int FROM parts_share_links l
+   WHERE l.network_id=n.id AND l.revoked_at IS NULL AND l.recipient_id IS NULL
+ ) END AS link_count,
+ (SELECT count(*)::int FROM parts_network_rows r JOIN parts_network_members seller
+     ON seller.network_id=r.network_id AND seller.dealer_id=r.dealer_id
+   WHERE r.network_id=n.id AND (NOT n.list_mode OR r.dealer_id=n.created_by)
+     AND m.status='active' AND (r.dealer_id=$1 OR (seller.visible AND seller.status='active' AND r.quantity>0))) AS part_count,
  (SELECT max(uploaded_at) FROM parts_network_members u WHERE u.network_id=n.id) AS last_updated,m.status,m.role, m.revision,m.visible,m.business_name,m.town,m.phone,m.email,m.vat_included,m.uploaded_at
  FROM parts_networks n LEFT JOIN parts_network_members owner ON owner.network_id=n.id AND owner.dealer_id=n.created_by
  LEFT JOIN parts_network_members m ON m.network_id=n.id AND m.dealer_id=$1
  WHERE m.dealer_id=$1 AND n.archived=false ORDER BY n.name`,
-      [actor.id],
+      [actor.id, actor.staff || !!actor.viewerOnly],
     )
   ).rows.filter(row => !actor.team || actor.team.grant.partsListIds?.includes(row.id));
 }
@@ -155,6 +173,15 @@ export async function partsReportOwnerId(actor: PartsActor, id: string): Promise
   });
 }
 
+export async function searchStocklists(actor: PartsActor, search: string, page: number, options: Record<string, unknown>) {
+  const query = str(search, 200);
+  if (!query) return { rows: [], total: 0, brands: [], conditions: [] };
+  return transaction(async db => {
+    const grant = actor.team ? await lockTeamPermission(db, actor.team, 'viewParts') : null;
+    return readStock(db, {kind:'lookup', actor:actor.id, allowed: actor.team ? grant?.partsListIds ?? [] : null},
+      query, Math.min(100000,page), 20, options);
+  });
+}
 export async function partsData(
   actor: PartsActor,
   id: string,
@@ -163,6 +190,7 @@ export async function partsData(
   page: number,
   download = false,
   pageSize: number | "all" = 50,
+  options: Record<string, unknown> = {},
 ) {
   return transaction(async (db) => {
     const member = await access(
@@ -186,34 +214,22 @@ export async function partsData(
           )
         ).rows,
       };
-    const mine = view === "mine";
-    const query = str(search, 100).toUpperCase();
     const size = pageSize === "all" ? "all" : [20, 40, 60].includes(pageSize) ? pageSize : 50;
-    const offset = size === "all" ? 0 : Math.max(0, Math.min(10000, Math.floor(page) || 0)) * size;
-    // strpos is literal, preserving punctuation and leading zeros in part numbers.
-    const where = `r.network_id=$1 AND EXISTS (SELECT 1 FROM parts_networks n WHERE n.id=r.network_id AND (NOT n.list_mode OR n.created_by=r.dealer_id)) AND ($2::boolean AND r.dealer_id=$3 OR NOT $2::boolean AND m.status='active' AND m.visible=true AND r.quantity>0) AND ($4='' OR strpos(r.part_key,$4)>0 OR strpos(upper(coalesce(r.description,'')),$4)>0 OR strpos(upper(coalesce(r.brand,'')),$4)>0)`;
-    const args = [id, mine, actor.id, query];
-    const rows = await db.query(
-      `SELECT r.product_photo IS NOT NULL AS has_photo,r.dealer_id,r.part_number,r.quantity,r.price,r.brand,r.description,r.details,m.extra_fields,m.business_name,m.town,m.phone,m.email,m.vat_included,m.uploaded_at FROM parts_network_rows r JOIN parts_network_members m ON m.network_id=r.network_id AND m.dealer_id=r.dealer_id WHERE ${where} ORDER BY (r.part_key=$4) DESC,r.part_key,m.business_name,r.dealer_id LIMIT ${download ? 50001 : size === "all" ? "ALL" : size} OFFSET $5`,
-      [...args, download ? 0 : offset],
-    );
-    if (download && rows.rows.length > 50000) throw new PartsError("Narrow your search to download up to 50,000 parts at a time.");
-    const count = await db.query(
-      `SELECT count(*)::int total FROM parts_network_rows r JOIN parts_network_members m ON m.network_id=r.network_id AND m.dealer_id=r.dealer_id WHERE ${where}`,
-      args,
-    );
+    const result = await readStock(db, {kind:"list",id,actor:actor.id,mine:view==="mine"},
+      search, Math.min(10000,page), download ? 50001 : size, options, download);
+    if (download && result.rows.length > 50000) throw new PartsError("Narrow your search to download up to 50,000 parts at a time.");
     await db.query(
       "UPDATE parts_network_members SET last_viewed_at=now() WHERE network_id=$1 AND dealer_id=$2",
       [id, actor.id],
     );
     const fields = new Map<string, PartDetailField>();
     for (const f of (member.extra_fields || []) as PartDetailField[]) fields.set(f.id, f);
-    const safeRows = rows.rows.map(({extra_fields, details, ...row}) => {
+    const safeRows = result.rows.map(({extra_fields, details, ...row}) => {
       const visible = (extra_fields as PartDetailField[] || []).filter(f => !f.private || row.dealer_id === actor.id);
       visible.forEach(f => fields.set(f.id, f));
       return {...row, details:Object.fromEntries(visible.filter(f=>details?.[f.id]).map(f=>[f.id,details[f.id]]))};
     });
-    return { rows: safeRows, total: count.rows[0].total, member, fields:[...fields.values()] };
+    return { ...result, rows: safeRows, member, fields:[...fields.values()] };
   });
 }
 export async function createPartsNetwork(

@@ -45,4 +45,16 @@ CREATE INDEX IF NOT EXISTS parts_enquiries_recipient ON parts_enquiries(recipien
 CREATE TABLE IF NOT EXISTS parts_network_audit (
  id uuid PRIMARY KEY, network_id uuid NOT NULL REFERENCES parts_networks(id), actor_id text NOT NULL,
  action text NOT NULL, target text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
-);`;
+);
+CREATE TABLE IF NOT EXISTS parts_share_links (
+ id uuid PRIMARY KEY, network_id uuid NOT NULL REFERENCES parts_networks(id), owner_id text NOT NULL,
+ token text UNIQUE NOT NULL, recipient_id text, recipient_name text NOT NULL DEFAULT '',
+ password_hash text, allow_download boolean NOT NULL DEFAULT false, allow_enquiry boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz,
+ consent_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS parts_share_sessions (
+ token_hash text PRIMARY KEY, link_id uuid NOT NULL REFERENCES parts_share_links(id) ON DELETE CASCADE,
+ expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS parts_share_active_by_network ON parts_share_links(network_id,recipient_id) WHERE revoked_at IS NULL;`;

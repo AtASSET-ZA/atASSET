@@ -54,21 +54,21 @@ export const pageHelp = {
     title: "Parts Stocklists",
     purpose: "Help dealers and suppliers find parts across businesses and give slow-moving stock another route to a buyer.",
     actions: [
-      "Open an owned or shared list to search for parts.",
+      "Search all your stocklists by list name, part number, description or brand.",
       "Use Add parts list to make your own list if your account has access.",
       "Share a list you own, or accept an invitation to a list another business controls.",
     ],
-    start: "Looking for a part? Open the relevant list. Sharing your own stock? Start with Add parts list.",
+    start: "Enter a part number with or without dots, spaces or hyphens. Open a result to see it in its stocklist.",
   },
   partsList: {
     title: "Parts List",
     purpose: "Make it easier to find the right part and contact the supplier from one stocklist.",
     actions: [
-      "Search by part number, description or brand, then check the listed quantity and price.",
+      "Search by part number, description or brand. Use Filters or select a column heading to sort.",
       "Enquire where available to confirm price and availability with the supplier.",
       "Use Add / edit parts if you can edit the list, or Download a PDF or Excel copy.",
     ],
-    start: "Search by part number first. Use Edit a specific part for a single change or Edit in a sheet for bulk changes.",
+    start: "Expand Notes or Details on a part. If you have editing access, double-click its row or select Edit.",
   },
   adStudio: {
     title: "Advert Studio",

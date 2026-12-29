@@ -364,6 +364,20 @@ async function main(){
       await page.waitForSelector(controls);
       assert.equal(await page.$$eval(controls+' button',buttons=>buttons.length),3);
       await page.screenshot({path:path.join(output,'showroom-public-'+width+'.png'),fullPage:true});
+      await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText: async url => {window.copiedPublicAddress = url;}
+      }}));
+      await page.$eval('article button[aria-label="Share listing"]', b=>b.click());
+      const marketShare = 'dialog[open][aria-labelledby="advert-share-title"]';
+      await capture('showroom-marketplace-share-'+width, marketShare+' [data-modal-close]');
+      assert.deepEqual(await page.$$eval(marketShare+' button', buttons=>buttons.slice(1,5).map(b=>b.textContent.trim())), ['WhatsApp','Facebook','Copy link','Create Ad']);
+      await page.click(marketShare+' button[aria-controls="advert-direct-link"]');
+      const direct = marketShare+' input[aria-label="Direct link"]';
+      await page.waitForSelector(direct,{visible:true});
+      await clickText('Copy link');
+      await page.waitForFunction(sel=>window.copiedPublicAddress===document.querySelector(sel).value,{},direct);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector(marketShare,{hidden:true});
       if (width === 1440) {
         const layout = await page.evaluate(() => {
           const rail = document.querySelector('[aria-label="Showroom filters"]');
@@ -412,24 +426,10 @@ async function main(){
         await page.waitForFunction(sel => document.querySelector(sel)?.textContent.includes('Good value'), {}, rating);
         await page.click('button[aria-label="Share showroom"]');
         await verifyShowroomSharing('public');
-        await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
-          writeText: async url => {window.copiedPublicAddress = url;}
-        }}));
         await clickText('Copy link');
         await page.waitForFunction(()=>window.copiedPublicAddress?.endsWith('/showroom/example'));
         await page.keyboard.press('Escape');
         await page.waitForSelector(share,{hidden:true});
-        await page.$eval('article button[aria-label="Share listing"]', b=>b.click());
-        const marketShare = 'dialog[open][aria-labelledby="advert-share-title"]';
-        await capture('showroom-marketplace-share-'+width, marketShare+' [data-modal-close]');
-        assert.deepEqual(await page.$$eval(marketShare+' button', buttons=>buttons.slice(1,5).map(b=>b.textContent.trim())), ['WhatsApp','Facebook','Copy link','Create Ad']);
-        await page.click(marketShare+' button[aria-controls="advert-direct-link"]');
-        const direct = marketShare+' input[aria-label="Direct link"]';
-        await page.waitForSelector(direct,{visible:true});
-        await clickText('Copy link');
-        await page.waitForFunction(sel=>window.copiedPublicAddress===document.querySelector(sel).value,{},direct);
-        await page.keyboard.press('Escape');
-        await page.waitForSelector(marketShare,{hidden:true});
         await page.$eval(controls, bar=>bar.querySelectorAll('button')[1].click());
         const slider = 'dialog[open] #website-zoom-slider';
         await page.waitForSelector(slider);

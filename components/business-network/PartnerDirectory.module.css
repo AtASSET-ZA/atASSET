@@ -106,7 +106,7 @@
 .row .description > span { display:flex; align-items:center; gap:.45rem; font-weight:750; color:var(--app-text,#14392f); }
 .description svg { flex:none; width:1.15rem; height:1.15rem; color:var(--app-accent,#146b50); }
 .profile {
-  box-sizing:border-box; width:min(48rem,94vw); max-height:90dvh; padding:0; border:0;
+  box-sizing:border-box; width:min(48rem,calc(var(--website-dialog-reference-width, 100vw) - 2rem)); max-height:calc(var(--website-visible-height, 100dvh) - 2rem); padding:0; border:0;
   border-radius:1.4rem; background:var(--app-surface,#fff); color:var(--app-text,#14392f);
   font:inherit; text-align:left; box-shadow:0 1rem 4rem #092b2340; overflow-wrap:anywhere;
 }
@@ -131,8 +131,8 @@
 .navigation .footer { margin:0; padding:0; border:none; gap:1rem; }
 .back,.profile footer button:first-child { background:var(--app-info-soft,#e7f1fb); border-color:var(--app-info-line,#a2bfd9); }
 @media(max-width:700px) {
-  .profile dl div { grid-template-columns:minmax(0,1fr); gap:.1rem; }
-  .profile header,.profile section,.profile footer { padding:1rem; }
-  .filters .province { flex:1; }
-  .navigation .footer { flex-wrap:wrap; }
+  :global(body:not(:has([data-website-canvas]))) .profile dl div { grid-template-columns:minmax(0,1fr); gap:.1rem; }
+  :global(body:not(:has([data-website-canvas]))) .profile header, :global(body:not(:has([data-website-canvas]))) .profile section, :global(body:not(:has([data-website-canvas]))) .profile footer { padding:1rem; }
+  :global(body:not(:has([data-website-canvas]))) .filters .province { flex:1; }
+  :global(body:not(:has([data-website-canvas]))) .navigation .footer { flex-wrap:wrap; }
 }

@@ -213,7 +213,9 @@ test("business lifecycle and request access use actual PostgreSQL constraints", 
     assert.equal(directory.length, 1);
     assert.equal(directory[0].isExternalBusiness, true);
     assert.equal((await network.listExternalBusinesses({ search: 'Workshop' })).length, 1);
-    assert.equal((await network.listExternalBusinesses({ search: 'Brakes' })).length, 0, 'Lookup matches business names, not service tags');
+    assert.equal((await network.listExternalBusinesses({ search: 'Brakes' })).length, 1, 'Owners can find published services');
+    assert.equal((await network.listExternalBusinesses({ search: 'brakes George' })).length, 1);
+    assert.equal((await network.listExternalBusinesses({ search: 'brakes Pretoria' })).length, 0);
 
     assert.equal(
       (

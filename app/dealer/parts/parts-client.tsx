@@ -23,6 +23,7 @@ import {
 } from "../../../components/WorkspacePrimitives";
 
 import type { PartDetailField } from "../../../lib/parts-network-csv";
+import { entryLabel, listError, ListTypeContext, type ListType } from '../../../components/ListTypeContext';
 import PartsImportForm from "../../../components/PartsImportForm";
 import ListPagination, { type ListPageSize } from "../../../components/ListPagination";
 import PartsShareFlow from "../../../components/PartsShareFlow";
@@ -43,6 +44,7 @@ import styles from "./parts.module.css";
 import reportStyles from "../../../components/ReportDownload.module.css";
 import { appRealmForPath } from "../../../lib/app-realm";
 type Network = {
+  list_type?: ListType;
   owner_business_name?: string;
   owner_town?: string;
   owner_vat_included?: boolean;
@@ -98,7 +100,7 @@ const date = (s: string) =>
         month: "short",
         year: "numeric",
       })
-    : "No parts added";
+    : "No entries yet";
 async function api(body?: Record<string, unknown>, query = "", signal?: AbortSignal) {
   const url = new URL("/api/parts-network" + query, window.location.origin);
   const membership = new URLSearchParams(window.location.search).get("desktopMembershipId");
@@ -294,6 +296,7 @@ export default function PartsClient({
       | "access"
       | "upload"
       | "invite"
+      | "choose-type"
       | "create"
       | "manage"
       | "delete"
@@ -365,6 +368,11 @@ export default function PartsClient({
     return basePath + (query.size ? "?" + query : "");
   }
   const current = networks.find((n) => n.id === network);
+  const isStock = current?.list_type === 'stock';
+  useEffect(() => {
+    if (listId) document.title = isStock ? 'Stocklist | atASSET' : 'Parts list | atASSET';
+  }, [listId, isStock]);
+  const [listType, setListType] = useState<ListType>('parts');
   const singleDealer = Boolean(current?.list_mode);
   const showBrand = !!choices.brands.length || rows.some((row) => row.brand?.trim());
   const dealerName = singleDealer ? current?.owner_business_name || (current?.owned ? current.business_name : "") : "";
@@ -476,7 +484,7 @@ export default function PartsClient({
   function downloadParts(downloadFormat: 'pdf' | 'xlsx') {
     if (busy || !reportName.trim()) return;
     void run(async () => {
-      const fileName = reportName.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\.+$/g, "") || "Parts";
+      const fileName = reportName.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\.+$/g, "") || (isStock ? "Items" : "Parts");
       const query = new URLSearchParams({...controls.filters,network,view:opened ? view : "mine",search,format:downloadFormat,vat:displayVatIncluded ? "incl" : "excl",title:reportName.trim()});
       const membership = new URLSearchParams(window.location.search).get("desktopMembershipId");
       if (membership) query.set("desktopMembershipId", membership);
@@ -492,7 +500,7 @@ export default function PartsClient({
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");link.href=url;link.download=fileName+"."+downloadFormat;
       document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      setModal(null);setNotice("Parts download ready.");
+      setModal(null);setNotice((isStock ? "Items download ready." : "Parts download ready."));
     });
   }
 
@@ -524,7 +532,7 @@ export default function PartsClient({
   async function loadStock() {
       const data = await api(undefined, `?network=${encodeURIComponent(network)}&view=mine&download=true`);
       if (!Number.isInteger(data.member?.revision) || !Array.isArray(data.rows) || data.total !== data.rows.length)
-        throw new Error("Could not load the complete parts list. Try again.");
+        throw new Error((isStock ? "Could not load the complete stocklist. Try again." : "Could not load the complete parts list. Try again."));
       setStock({rows: data.rows, revision: data.member.revision,fields:data.fields || []});
       return data;
   }
@@ -582,7 +590,7 @@ export default function PartsClient({
     }
   }
   function openDownload() {
-    setReportName(current?.name || "Parts");
+    setReportName(current?.name || (isStock ? "Items" : "Parts"));
     setError("");
     setModal("download");
   }
@@ -591,7 +599,7 @@ export default function PartsClient({
       {admin && (
         <button
           className={styles.shareAction}
-          data-tooltip="Share this parts list with another dealer or supplier."
+          data-tooltip="Share this list with another dealer or supplier."
           data-tooltip-style="description"
           onClick={() => {
             setInviteEmail("");
@@ -604,15 +612,15 @@ export default function PartsClient({
         </button>
       )}
       {canUpload && (
-        <button className={styles.addPartsAction} onClick={openUpload} data-tooltip="Add parts manually or import your stocklist." data-tooltip-style="description">
+        <button className={styles.addPartsAction} onClick={openUpload} data-tooltip={isStock ? "Add stock manually or import your stocklist." : "Add parts manually or import your stocklist."} data-tooltip-style="description">
           <Icon kind="upload" />
-          Add / edit parts
+          {isStock ? "Add / edit stock" : "Add / edit parts"}
         </button>
       )}
       {admin && (
         <button
           className={styles.manageAction}
-          data-tooltip="Rename the list, update parts or manage shared access."
+          data-tooltip="Edit the list or manage shared access."
           data-tooltip-style="description"
           onClick={() => {
             setName(current?.name || "");
@@ -631,7 +639,7 @@ export default function PartsClient({
             switchView(current?.owned ? "mine" : "search")
           }
         >
-          View parts
+          {isStock ? "View items" : "View parts"}
         </button>
       )}
     </div>
@@ -640,7 +648,7 @@ export default function PartsClient({
     <>
       {error && (
         <p role="alert" className={styles.error}>
-          {error}
+          {listError(error, isStock)}
         </p>
       )}
       {notice && (
@@ -651,6 +659,7 @@ export default function PartsClient({
     </>
   );
   return (
+    <ListTypeContext.Provider value={listId || modal ? current?.list_type ?? 'parts' : 'mixed'}>
     <main className={`${styles.page} ${listId ? styles.detailPage : ""}`}>
       <div className={`${workspaceStyles.shell} ${styles.shell}`}>
         {!listId && <WorkspaceTitlePanel title="PARTS & STOCKLISTS" helpTopic="partsStock" className={styles.title} />}
@@ -658,11 +667,11 @@ export default function PartsClient({
             <div className={styles.search}>
               <Icon kind="search" />
               <input
-                aria-label="Search parts lists"
-                aria-description="Search by stocklist name, part number, description or brand."
-                data-tooltip="Find a list or search for a part across all your stocklists."
+                aria-label="Search lists"
+                aria-description="Search by list name, part number, stock code, description or brand."
+                data-tooltip="Find a list or search across all your lists."
                 data-tooltip-style="description"
-                placeholder="Search stocklists, part numbers, descriptions or brands"
+                placeholder="Search lists, part numbers, stock codes, descriptions or brands"
                 type="search" maxLength={200}
                 value={listSearch}
                 onChange={(e) => {
@@ -682,11 +691,11 @@ export default function PartsClient({
               data-tooltip-style="description"
               onClick={() => {
                 setName("");
-                setModal("create");
+                setModal("choose-type");
               }}
             >
               <Icon kind="plus" />
-              Add stocklist
+              Add list
             </button>
           )}
         </div>}
@@ -706,7 +715,7 @@ export default function PartsClient({
                   <article
                     key={n.id}
                     className={styles.card}
-                    data-tooltip="Open this list to browse its parts stock."
+                    data-tooltip="Open this list to browse its contents."
                     data-tooltip-style="description"
                     onClick={(e) => {
                       if (
@@ -724,14 +733,14 @@ export default function PartsClient({
                         <div className={styles.cardDetails}>
                           <span className={styles.cardKind}>
                             <Icon kind="list" />
-                            {n.owned ? "Your parts list" : "Shared parts list"}
+                            {n.list_type === "stock" ? (n.owned ? "Your stocklist" : "Shared stocklist") : (n.owned ? "Your parts list" : "Shared parts list")}
                           </span>
-                          <span>{n.last_updated ? `Updated ${date(n.last_updated)}` : "No parts added"}</span>
+                          <span>{n.last_updated ? `Updated ${date(n.last_updated)}` : n.list_type === "stock" ? "No items added" : "No parts added"}</span>
                         </div>
                       </div>
                       <div className={styles.cardCount}>
                         <strong>{(n.part_count || 0).toLocaleString("en-ZA")}</strong>{" "}
-                        <span>{n.part_count === 1 ? "part" : "parts"}</span>
+                        <span>{n.list_type === "stock" ? (n.part_count === 1 ? "item" : "items") : (n.part_count === 1 ? "part" : "parts")}</span>
                       </div>
                     </div>
                     <div className={styles.cardFooter}>
@@ -757,7 +766,7 @@ export default function PartsClient({
                         {n.owned && !staff && contribute && (
                           <button
                             className={styles.shareAction}
-                            data-tooltip="Share this parts list with another dealer or supplier."
+                            data-tooltip="Share this list with another dealer or supplier."
                             data-tooltip-style="description"
                             onClick={() => {
                               setNetwork(n.id);
@@ -773,7 +782,7 @@ export default function PartsClient({
                         )}
                         <button
                           className={styles.openAction}
-                          data-tooltip="Browse parts, quantities and prices in this list."
+                          data-tooltip="Browse items, quantities and prices in this list."
                           data-tooltip-style="description"
                           onClick={() => {
                             openList(n.id);
@@ -785,7 +794,7 @@ export default function PartsClient({
                         {n.owned && !staff && contribute && (
                           <button
                             className={styles.manageAction}
-                            data-tooltip="Rename the list, update parts or manage shared access."
+                            data-tooltip="Edit the list or manage shared access."
                             data-tooltip-style="description"
                             onClick={() => {
                               setNetwork(n.id);
@@ -803,13 +812,13 @@ export default function PartsClient({
                   </article>
                 ))}
             </div>
-            <ListPagination label="Stocklists pagination" itemCount={filteredLists.length} itemLabel="stocklist" page={visibleListPage} pageCount={listPageCount} pageSize={listPageSize} onPageChange={setListPage} onPageSizeChange={size => { setListPageSize(size); setListPage(1); }} />
+            <ListPagination label="Lists pagination" itemCount={filteredLists.length} itemLabel="list" page={visibleListPage} pageCount={listPageCount} pageSize={listPageSize} onPageChange={setListPage} onPageSizeChange={size => { setListPageSize(size); setListPage(1); }} />
             </>}
             {!loading && !networks.length && !listSearch.trim() && (
                 <div className={styles.empty}>
-                  <h2>Parts lists</h2>
+                  <h2>Parts &amp; Stocklists</h2>
                   <p>
-                    {contribute ? "Add a list or accept an invitation from a dealer or supplier to get started." : "Accept a parts invitation to see the lists shared with you."}
+                    {contribute ? "Add a list or accept an invitation from a dealer or supplier to get started." : "Accept a list invitation to see the lists shared with you."}
                   </p>
                 </div>
               )}
@@ -822,8 +831,8 @@ export default function PartsClient({
               {loading
                 ? "Loading…"
                 : staff
-                  ? "This parts list is unavailable. Contact your account owner."
-                  : "This parts list is unavailable. Return to your parts lists."}
+                  ? "This list is unavailable. Contact your account owner."
+                  : "This list is unavailable. Return to Parts & Stocklists."}
             </div>
           ) : !active ? (
             <div className={styles.empty}>
@@ -832,7 +841,7 @@ export default function PartsClient({
                   ? "Awaiting approval"
                   : "Access suspended"}
               </h2>
-              <p>The list owner controls access to these parts.</p>
+              <p>The list owner controls access to this list.</p>
               <button
                 onClick={() =>
                   void run(async () => {
@@ -849,7 +858,7 @@ export default function PartsClient({
                 <div>
                   <section className={`${workspaceStyles.titlePanel} ${styles.title} ${styles.stocklistTitle}`}>
                     <div>
-                      <PageHelpHeading topic="partsList"><h1>{current?.name || "Parts list"}</h1></PageHelpHeading>
+                      <PageHelpHeading topic="partsList"><h1>{current?.name || (isStock ? "Stocklist" : "Parts list")}</h1></PageHelpHeading>
                       <WorkspaceViewSwitch href={stocklistsHref()} label="Back to Parts & Stocklists" />
                     </div>
                   </section>
@@ -863,7 +872,7 @@ export default function PartsClient({
                   <div className={styles.listContext}>
                     {dealerName && <PartsListOwner name={dealerName} town={dealerTown} />}
                     <div className={styles.listStatus}>
-                      <span aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString()} ${search.trim() || hasFilters ? "matching " : ""}${total === 1 ? "part" : "parts"}`}</span>
+                      <span aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString()} ${search.trim() || hasFilters ? "matching " : ""}${entryLabel(isStock, total)}`}</span>
                       {uploadedAt && <span>Updated {date(uploadedAt)}</span>}
                     </div>
                     <PricingVatToggle label="Display prices with or without VAT" included={displayVatIncluded} onChange={included=>{setDisplayVatPreference(included);controls.changeVat(included);}}/>
@@ -872,8 +881,8 @@ export default function PartsClient({
                   <div className={styles.search}>
                     <Icon kind="search" />
                     <input
-                      aria-label="Search part number"
-                      placeholder="Search part number, description or brand"
+                      aria-label={isStock ? "Search stock code" : "Search part number"}
+                      placeholder={isStock ? "Search stock code, description or brand" : "Search part number, description or brand"}
                       type="search" maxLength={200}
                       value={search}
                       onChange={(e) => {
@@ -887,7 +896,7 @@ export default function PartsClient({
                   </div>
                   <StockFilterPanel vat={displayVatIncluded} controls={controls} choices={choices} own={view === "mine"} multi={!singleDealer}/>
                   {!current?.owned && <div className={styles.selectionBar}>
-                    <span>{selectedParts.length} selected · Choose up to 50 parts from one dealer or supplier</span>
+                    <span>{selectedParts.length} {isStock ? "selected · Choose up to 50 items from one dealer or supplier" : "selected · Choose up to 50 parts from one dealer or supplier"}</span>
                     <button disabled={desktop || !selectedParts.length} onClick={()=>startEnquiry(selectedParts)}>Enquire about selected</button>
                     {!!selectedParts.length && <button onClick={()=>setSelectedParts([])}>Clear selection</button>}
                   </div>}
@@ -898,7 +907,7 @@ export default function PartsClient({
                         <tr>
                           {!current?.owned && <th className={styles.selectColumn}>Select</th>}
                           <StockHeadings controls={controls} showBrand={showBrand} multi={!singleDealer}/>
-                          <th className={styles.contactColumn} aria-label={current?.owned && canUpload ? undefined : "Open part"}>{current?.owned && canUpload ? "Edit" : ""}</th>
+                          <th className={styles.contactColumn} aria-label={current?.owned && canUpload ? undefined : (isStock ? "Open item" : "Open part")}>{current?.owned && canUpload ? "Edit" : ""}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -909,7 +918,7 @@ export default function PartsClient({
                               startPartEdit(r, rowRevision, false);
                             } : undefined}>
                             {!current?.owned && <td data-label="Select"><input type="checkbox" aria-label={`Select ${r.part_number}`} checked={selectedParts.some(p=>p.dealer_id===r.dealer_id&&p.part_number===r.part_number)} disabled={selectedParts.length>0 && selectedParts[0].dealer_id!==r.dealer_id || selectedParts.length>=50 && !selectedParts.some(p=>p.dealer_id===r.dealer_id&&p.part_number===r.part_number)} onChange={e=>setSelectedParts(e.target.checked?[...selectedParts,r]:selectedParts.filter(p=>p.dealer_id!==r.dealer_id||p.part_number!==r.part_number))}/></td>}
-                            <td data-label="Part number" className={styles.partIdentity}>
+                            <td data-label={isStock ? "Stock code" : "Part number"} className={styles.partIdentity}>
                               {r.has_photo && <button type="button" title="View product photo" aria-label={'View photo for '+r.part_number} onClick={()=>void run(async()=>{
                                 const data=await api(undefined,'?'+new URLSearchParams({view:'photo',network,dealer:r.dealer_id,code:r.part_number}));
                                 setPhoto({number:r.part_number,src:data.photo});
@@ -938,11 +947,11 @@ export default function PartsClient({
                             </td></>}
                             <td className={styles.partAction}>
                               {current?.owned && canUpload && view === "mine" ? <button className={`${styles.partContactButton} ${styles.editIconButton}`} disabled={rowRevision === null}
-                                title="Edit this part" aria-label={`Edit ${r.part_number}`}
+                                title={isStock ? "Edit this item" : "Edit this part"} aria-label={`Edit ${r.part_number}`}
                                 onClick={() => startPartEdit(r, rowRevision!, false)}>
                                 <Icon kind="edit" />
                               </button> : <PartsEnquireButton
-                                title="Open part details and contact options"
+                                title={isStock ? "Open item details and contact options" : "Open part details and contact options"}
                                 aria-label={`Open ${r.part_number} from ${r.business_name}`}
                                 onClick={() => {
                                   startEnquiry([r]);
@@ -958,8 +967,8 @@ export default function PartsClient({
                     {!rows.length && (
                       <div className={styles.tableEmpty}>
                         <Icon kind={search.trim() ? "search" : "upload"} />
-                        <strong>{loading ? "Loading parts…" : search.trim() || hasFilters ? "No matching parts" : !uploadedAt ? "No parts added yet" : "No parts available"}</strong>
-                        {!loading && !search.trim() && !hasFilters && canUpload && <p>Add parts manually or import your stocklist.</p>}
+                        <strong>{loading ? (isStock ? "Loading items…" : "Loading parts…") : search.trim() || hasFilters ? (isStock ? "No matching items" : "No matching parts") : !uploadedAt ? (isStock ? "No items added yet" : "No parts added yet") : (isStock ? "No items available" : "No parts available")}</strong>
+                        {!loading && !search.trim() && !hasFilters && canUpload && <p>{isStock ? "Add stock manually or import your stocklist." : "Add parts manually or import your stocklist."}</p>}
                         {!loading && hasFilters && !controls.open && <button onClick={controls.clear}>Clear filters</button>}
                         {!loading && search.trim() && <button onClick={() => { setSearch(""); setPage(0); }}>Clear search</button>}
                       </div>
@@ -971,7 +980,7 @@ export default function PartsClient({
                       Confirm availability and price with the dealer or supplier.
                     </small>
                   </div>
-                  <ListPagination label="Parts pagination" itemCount={total} itemLabel="part" page={page + 1} pageCount={partsPageSize === "all" ? 1 : Math.max(1, Math.ceil(total / partsPageSize))} pageSize={partsPageSize} pageSizeOptions={[20, 40, 60, "all"] as const} disabled={loading} onPageChange={next => setPage(next - 1)} onPageSizeChange={size => { setPartsPageSize(size); setPage(0); }} />
+                  <ListPagination label={isStock ? "Items pagination" : "Parts pagination"} itemCount={total} itemLabel={isStock ? "item" : "part"} page={page + 1} pageCount={partsPageSize === "all" ? 1 : Math.max(1, Math.ceil(total / partsPageSize))} pageSize={partsPageSize} pageSizeOptions={[20, 40, 60, "all"] as const} disabled={loading} onPageChange={next => setPage(next - 1)} onPageSizeChange={size => { setPartsPageSize(size); setPage(0); }} />
                 </>
               )}
 
@@ -1019,8 +1028,8 @@ export default function PartsClient({
         {modal === "manage" && (
           <Modal
             manage
-            title={current?.name || "Parts list"}
-            subtitle={`${current?.part_count || 0} ${current?.part_count === 1 ? "part" : "parts"} · ${date(current?.last_updated || "")}`}
+            title={current?.name || (isStock ? "Stocklist" : "Parts list")}
+            subtitle={`${current?.part_count || 0} ${entryLabel(isStock, current?.part_count)} · ${date(current?.last_updated || "")}`}
             onClose={close}
             busy={busy}
           >
@@ -1034,16 +1043,16 @@ export default function PartsClient({
                 >
                   <Icon kind="upload" />
                   <span>
-                    <strong>Add / edit parts</strong>
-                    <small>Enter parts or import a stocklist.</small>
+                    <strong>{isStock ? "Add / edit stock" : "Add / edit parts"}</strong>
+                    <small>{isStock ? "Enter items or import a stocklist." : "Enter parts or import a stocklist."}</small>
                   </span>
                 </button>
               )}
-              <button onClick={() => setModal("rename")}>
+              <button onClick={() => {setName(current?.name ?? ""); setListType(current?.list_type ?? "parts"); setModal("rename");}}>
                 <Icon kind="edit" />
                 <span>
-                  <strong>Rename list</strong>
-                  <small>Change this list’s name.</small>
+                  <strong>Edit list</strong>
+                  <small>Change the list name or type.</small>
                 </span>
               </button>
               <button data-tone="green" onClick={openDownload}>
@@ -1100,7 +1109,13 @@ export default function PartsClient({
           </Modal>
         )}
         {modal === "rename" && (
-          <Modal title="Rename parts list" onClose={close} busy={busy}>
+          <Modal title="Edit list" onClose={close} busy={busy}>
+            <label>List type
+              <select value={listType} onChange={event=>setListType(event.target.value as ListType)} disabled={busy}>
+                <option value="parts">Parts list</option>
+                <option value="stock">Stocklist</option>
+              </select>
+            </label>
             <label>
               List name
               <input
@@ -1116,27 +1131,27 @@ export default function PartsClient({
                 disabled={busy || !name.trim()}
                 onClick={() =>
                   void run(async () => {
-                    await mutate({ action: "rename", name });
+                    await mutate({ action: "rename", name, listType });
                     setModal(null);
                   })
                 }
               >
-                Save name
+                Save changes
               </button>
             </div>
             {feedback}
           </Modal>
         )}
         {modal === "delete" && (
-          <Modal destructive title="Delete this parts list?" onClose={close} busy={busy}>
+          <Modal destructive title={isStock ? "Delete this stocklist?" : "Delete this parts list?"} onClose={close} busy={busy}>
             <p id="delete-parts-copy" className={styles.deleteCopy}>
               This removes the list from Parts &amp; Stocklists and stops shared access.
               Your master stock records and cost ledger stay unchanged.
             </p>
             <div className={styles.deleteSummary}>
-              <span>Selected parts list</span>
-              <strong>{current?.name || "Parts list"}</strong>
-              {current?.part_count != null && <small>{current.part_count.toLocaleString()} {current.part_count === 1 ? "part" : "parts"}</small>}
+              <span>{isStock ? "Selected stocklist" : "Selected parts list"}</span>
+              <strong>{current?.name || (isStock ? "Stocklist" : "Parts list")}</strong>
+              {current?.part_count != null && <small>{current.part_count.toLocaleString()} {entryLabel(isStock, current.part_count)}</small>}
             </div>
             {feedback}
             <div className={styles.deleteFooter}>
@@ -1153,25 +1168,41 @@ export default function PartsClient({
                   })
                 }
               >
-                {busy ? "Deleting…" : "Yes, delete parts list"}
+                {busy ? "Deleting…" : (isStock ? "Yes, delete stocklist" : "Yes, delete parts list")}
+              </button>
+            </div>
+          </Modal>
+        )}
+        {modal === "choose-type" && (
+          <Modal title="Add list" subtitle="What type of list would you like to create?" onClose={close} busy={busy}>
+            <div className={styles.typeChoices}>
+              <button type="button" onClick={()=>{setListType("parts"); setModal("create");}}>
+                <span><Icon kind="manage"/></span>
+                <strong>Parts list</strong>
+                <small>Spare parts, components and replacements.</small>
+              </button>
+              <button type="button" onClick={()=>{setListType("stock"); setModal("create");}}>
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg></span>
+                <strong>Stocklist</strong>
+                <small>Products, equipment and general stock.</small>
               </button>
             </div>
           </Modal>
         )}
         {modal === "create" && (
           <Modal
-            title="Add stocklist"
-            subtitle="Create a list to organise and share your parts or stock."
+            key="name-list"
+            title={listType === "stock" ? "Name your stocklist" : "Name your parts list"}
             onClose={close}
             busy={busy}
           >
             <label className={styles.stocklistName}>
-              Stocklist name
+              List name
               <span className={name.trim() ? undefined : pulse.entry}>
                 <input
                   autoFocus
                   required
-                  placeholder="Enter stocklist name"
+                  placeholder="Enter list name"
                   aria-describedby="stocklist-name-hint"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -1180,26 +1211,26 @@ export default function PartsClient({
               </span>
             </label>
             <p id="stocklist-name-hint">
-              For example, Spare Parts, Workshop Stock or Clearance Stock.
+              {listType === "stock" ? "For example, Workshop Stock or Clearance Stock." : "For example, Spare Parts or Replacement Filters."}
             </p>
             {feedback}
             <div className={styles.modalFooter}>
-              <button disabled={busy} onClick={close}>
-                Cancel
+              <button disabled={busy} onClick={()=>setModal("choose-type")}>
+                Back
               </button>
               <button
                 className={styles.primary}
                 disabled={busy || !name.trim()}
                 onClick={() =>
                   void run(async () => {
-                    const d = await api({ action: "create", name });
+                    const d = await api({ action: "create", name, listType });
                     await loadNetworks();
                     openList(d.id);
                   })
                 }
               >
                 <Icon kind="plus" />
-                Create stocklist
+                Create list
               </button>
             </div>
           </Modal>
@@ -1207,8 +1238,8 @@ export default function PartsClient({
         {modal === "share" && current?.list_mode && <PartsShareFlow name={current.name} count={current.part_count || 0} network={network} api={api} onClose={() => {close(); void loadNetworks().catch(e=>setError(e.message));}}/> }
         {modal === "share" && !current?.list_mode && (
           <Modal
-            title={current?.name || "Parts list"}
-            subtitle={`${current?.part_count || 0} ${current?.part_count === 1 ? "part" : "parts"} · Private dealer or supplier sharing`}
+            title={current?.name || (isStock ? "Stocklist" : "Parts list")}
+            subtitle={`${current?.part_count || 0} ${entryLabel(isStock, current?.part_count)} · Private dealer or supplier sharing`}
             onClose={close}
             busy={busy}
           >
@@ -1303,9 +1334,9 @@ export default function PartsClient({
                     </div>
                   </> : <label>Recipient email<input type="email" autoComplete="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="name@business.co.za"/></label>}
                   <PartsChoice label="Their access" value={inviteRole} onChange={setInviteRole} options={[
-                    {value:"viewer",label:"View and enquire",hint:"View and download parts, and send enquiries. Cannot edit parts or manage sharing."},
+                    {value:"viewer",label:"View and enquire",hint:(isStock ? "View and download items, and send enquiries. Cannot edit items or manage sharing." : "View and download parts, and send enquiries. Cannot edit parts or manage sharing.")},
                     ...(!current?.list_mode ? [
-                      {value:"contributor",label:"View and contribute",hint:"View, enquire and update their own business’s parts. Cannot manage sharing.",disabled:channel==='direct' && !recipients.find(r=>r.email===inviteEmail)?.can_contribute},
+                      {value:"contributor",label:"View and contribute",hint:(isStock ? "View, enquire and update their own business’s items. Cannot manage sharing." : "View, enquire and update their own business’s parts. Cannot manage sharing."),disabled:channel==='direct' && !recipients.find(r=>r.email===inviteEmail)?.can_contribute},
                       {value:"admin",label:"View, contribute and manage sharing",hint:"Also invite accounts, approve access and manage network members.",disabled:channel==='direct' && !recipients.find(r=>r.email===inviteEmail)?.can_contribute}
                     ] : [])
                   ]}/>
@@ -1366,15 +1397,15 @@ export default function PartsClient({
           <img src={photo.src} alt={'Product photo for '+photo.number} style={{width:'100%',maxHeight:'65dvh',objectFit:'contain'}}/>
         </Modal>}
         {modal === "upload" && (
-          <Modal entry progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? "Choose a specific part" : importStage === "review" ? "Review parts before saving" : importStage === "settings" ? "Parts settings" : importStage === "choose" && editStep === "add" ? "Choose how to add parts" : importStage === "file" ? "Upload or paste parts" : importStage === "mapping" ? "Match file columns" : "Enter or edit parts"}} title={editStep === "add" && importStage.startsWith("import-") ? "Import parts" : {intent:"Add / edit parts",add:"Add parts",edit:"Edit parts",picker:"Choose part",sheet:"Edit parts"}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+          <Modal entry progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? (isStock ? "Choose a specific item" : "Choose a specific part") : importStage === "review" ? (isStock ? "Review items before saving" : "Review parts before saving") : importStage === "settings" ? (isStock ? "Stock settings" : "Parts settings") : importStage === "choose" && editStep === "add" ? (isStock ? "Choose how to add items" : "Choose how to add parts") : importStage === "file" ? (isStock ? "Upload or paste items" : "Upload or paste parts") : importStage === "mapping" ? "Match file columns" : (isStock ? "Enter or edit items" : "Enter or edit parts")}} title={editStep === "add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts") : {intent:(isStock ? "Add / edit stock" : "Add / edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
             {(editStep === "intent" || editStep === "edit") && <>
               <div className={`${styles.shareChoices} ${styles.entryMethods} ${styles.partsIntent}`}>
                 {editStep === "intent" ? <>
-                  <button data-tone="blue" disabled={busy} onClick={() => setEditStep("add")}><Icon kind="plus"/><span><strong>Add parts</strong><small>Enter or import new parts</small></span></button>
-                  <button data-tone="green" disabled={busy} onClick={() => setEditStep("edit")}><Icon kind="edit"/><span><strong>Edit parts</strong><small>Change parts already on this list</small></span></button>
+                  <button data-tone="blue" disabled={busy} onClick={() => setEditStep("add")}><Icon kind="plus"/><span><strong>{isStock ? "Add stock" : "Add parts"}</strong><small>{isStock ? "Enter or import new items" : "Enter or import new parts"}</small></span></button>
+                  <button data-tone="green" disabled={busy} onClick={() => setEditStep("edit")}><Icon kind="edit"/><span><strong>{isStock ? "Edit stock" : "Edit parts"}</strong><small>{isStock ? "Change items already on this list" : "Change parts already on this list"}</small></span></button>
                 </> : <>
-                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>Edit a specific part</strong><small>Search and select a specific part</small></span></button>
-                  <button data-tone="green" disabled={busy} onClick={() => void openStockEditor("sheet")}><Icon kind="table"/><span><strong>Edit in a sheet</strong><small>Change multiple parts together</small></span></button>
+                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>{isStock ? "Edit a specific item" : "Edit a specific part"}</strong><small>{isStock ? "Search and select a specific item" : "Search and select a specific part"}</small></span></button>
+                  <button data-tone="green" disabled={busy} onClick={() => void openStockEditor("sheet")}><Icon kind="table"/><span><strong>Edit in a sheet</strong><small>{isStock ? "Change multiple items together" : "Change multiple parts together"}</small></span></button>
                 </>}
               </div>
               {feedback}
@@ -1382,20 +1413,20 @@ export default function PartsClient({
             </>}
             {editStep === "picker" && stock && <>
               <div className={styles.partPickerSearch}><Icon kind="search"/>
-                <input aria-label="Search parts to edit" placeholder="Search part number, description or brand" value={partQuery} onChange={e => {setPartQuery(e.target.value);}} />
+                <input aria-label={isStock ? "Search items to edit" : "Search parts to edit"} placeholder={isStock ? "Search stock code, description or brand" : "Search part number, description or brand"} value={partQuery} onChange={e => {setPartQuery(e.target.value);}} />
                 <button disabled={!partQuery} onClick={() => {setPartQuery("");}}>Clear</button>
               </div>
               <p className={styles.partPickerCount} role="status">
-                {matchingParts.length.toLocaleString()} {partQuery.trim() ? "matching " : ""}{matchingParts.length === 1 ? "part" : "parts"}
+                {matchingParts.length.toLocaleString()} {partQuery.trim() ? "matching " : ""}{entryLabel(isStock, matchingParts.length)}
               </p>
-              <div key={partQuery} className={styles.partPickerResults} role="region" aria-label="Parts to edit" tabIndex={0}>
+              <div key={partQuery} className={styles.partPickerResults} role="region" aria-label={isStock ? "Items to edit" : "Parts to edit"} tabIndex={0}>
                 {matchingParts.map(r => (
                   <button key={r.part_number} onClick={() => startPartEdit(r, stock.revision, true)}>
                     <span><strong>{r.part_number}</strong>{r.description && <small>{r.description}</small>}<small>{[r.brand, `Quantity: ${r.quantity}`].filter(Boolean).join(" · ")}</small></span>
-                    <span className={styles.partPickerEdit}><Icon kind="edit"/>Edit part</span>
+                    <span className={styles.partPickerEdit}><Icon kind="edit"/>{isStock ? "Edit item" : "Edit part"}</span>
                   </button>
                 ))}
-                {!matchingParts.length && <p>{partQuery.trim() ? "No matching parts." : "There are no parts to edit yet."}</p>}
+                {!matchingParts.length && <p>{partQuery.trim() ? (isStock ? "No matching items." : "No matching parts.") : (isStock ? "There are no items to edit yet." : "There are no parts to edit yet.")}</p>}
               </div>
               <div className={`${styles.actions} ${styles.partEditFooter}`}><button onClick={() => setEditStep("edit")}>Back</button><button onClick={close}>Cancel</button></div>
             </>}
@@ -1416,16 +1447,16 @@ export default function PartsClient({
                 setRefresh(n => n + 1);
                 if (!addAnother) setModal(null);
                 switchView("mine");
-                setNotice("Parts list updated successfully.");
+                setNotice((isStock ? "Stocklist updated successfully." : "Parts list updated successfully."));
               }}
             />}
           </Modal>
         )}
-        {modal === "download" && <Modal title="Download parts" onClose={close} busy={busy} download>
+        {modal === "download" && <Modal title={isStock ? "Download stock" : "Download parts"} onClose={close} busy={busy} download>
           <div data-download-body="true">
-            <label className={styles.downloadName}>PARTS LIST / REPORT NAME<input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} /></label>
-            <ExportFormatCards label="Parts download format" disabled={busy || !reportName.trim()} onChoose={downloadParts} />
-            <p className={styles.downloadScope}>{[search.trim() && `Matching parts for “${search.trim()}”`,stockFilterSummary(controls.filters)].filter(Boolean).join(' · ') || "Complete parts list"} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
+            <label className={styles.downloadName}>{isStock ? "STOCKLIST / REPORT NAME" : "PARTS LIST / REPORT NAME"}<input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} /></label>
+            <ExportFormatCards label={isStock ? "Items download format" : "Parts download format"} disabled={busy || !reportName.trim()} onChoose={downloadParts} />
+            <p className={styles.downloadScope}>{[search.trim() && `${isStock ? "Matching items for “" : "Matching parts for “"}${search.trim()}”`,stockFilterSummary(controls.filters)].filter(Boolean).join(' · ') || (isStock ? "Complete stocklist" : "Complete parts list")} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
           </div>
           {feedback}
           <footer data-download-footer="true">
@@ -1437,7 +1468,7 @@ export default function PartsClient({
           backLabel={fromPicker ? "Back" : "Cancel"} onBack={fromPicker ? () => {setEditingPart(null);setError("");setModal("upload");} : close}
           onSave={()=>void run(async()=>{
             await api({action:"edit-part",network,...editingPart,price:editingPart.price.trim() ? (Number(editingPart.price) * (editingPart.storedVatIncluded ? 1.15 : 1)).toFixed(2) : ""});
-            setEditingPart(null);setRefresh(n=>n+1);await loadNetworks();setNotice("Part updated successfully.");
+            setEditingPart(null);setRefresh(n=>n+1);await loadNetworks();setNotice((isStock ? "Item updated successfully." : "Part updated successfully."));
           })}/>}
         {contact && <PartsEnquiryDialog dealer={contact} listName={current?.name} parts={requestedParts}
           owned={Boolean(current?.owned)} desktop={desktop} ledgerHref={contribute && website ? "/dealer-costs" : undefined}
@@ -1450,7 +1481,7 @@ export default function PartsClient({
             <p>
               {confirm.status === "active"
                 ? "Confirm that you have verified this business and approve its access."
-                : "This stops the business and its staff accessing this parts list and hides its contributions."}
+                : (isStock ? "This stops the business and its staff accessing this stocklist and hides its contributions." : "This stops the business and its staff accessing this parts list and hides its contributions.")}
             </p>
             <p>Role: {confirm.role}</p>
             {feedback}
@@ -1470,5 +1501,6 @@ export default function PartsClient({
         )}
       </div>
     </main>
+    </ListTypeContext.Provider>
   );
 }

@@ -64,9 +64,9 @@ export async function managePartsShare(actor: PartsActor, network: string, input
 export type PartsShareViewer = {id:string;email:string} | null;
 async function linkFor(token: string, viewer: PartsShareViewer) {
  await ensure();
- if(!/^[a-f0-9]{64}$/.test(token)) throw new PartsError('This parts link is unavailable.',404);
- const link=(await getDb().query(`SELECT s.*,n.name,m.business_name,m.town,m.phone,m.email,m.uploaded_at,m.vat_included,m.extra_fields FROM parts_share_links s JOIN parts_networks n ON n.id=s.network_id JOIN parts_network_members m ON m.network_id=n.id AND m.dealer_id=n.created_by WHERE s.token=$1 AND s.revoked_at IS NULL AND NOT n.archived AND m.visible AND m.status='active'`,[token])).rows[0];
- if(!link) throw new PartsError('This parts link is unavailable or has been revoked.',404);
+ if(!/^[a-f0-9]{64}$/.test(token)) throw new PartsError('This shared link is unavailable.',404);
+ const link=(await getDb().query(`SELECT s.*,n.name,n.list_type,m.business_name,m.town,m.phone,m.email,m.uploaded_at,m.vat_included,m.extra_fields FROM parts_share_links s JOIN parts_networks n ON n.id=s.network_id JOIN parts_network_members m ON m.network_id=n.id AND m.dealer_id=n.created_by WHERE s.token=$1 AND s.revoked_at IS NULL AND NOT n.archived AND m.visible AND m.status='active'`,[token])).rows[0];
+ if(!link) throw new PartsError('This shared link is unavailable or has been revoked.',404);
  if(link.recipient_id && viewer?.id!==link.recipient_id && viewer?.id!==link.owner_id) throw new PartsError('Sign in with the business account this list was shared with.',401);
  return link;
 }
@@ -75,7 +75,7 @@ export async function openPartsShare(token:string, viewer:PartsShareViewer, sess
  // Welcome metadata only: protected rows remain behind the password check below.
  if(input.action==='landing') {
   const total=Number((await getDb().query('SELECT count(*) FROM parts_network_rows WHERE network_id=$1 AND dealer_id=$2 AND quantity>0',[link.network_id,link.owner_id])).rows[0].count);
-  return {name:link.name,owner:link.business_name,total};
+  return {name:link.name,list_type:link.list_type,owner:link.business_name,total};
  }
  if(input.action==='unlock') {
   await limitBusinessAction(`parts-password:${link.id}`,30);
@@ -105,9 +105,9 @@ export async function openPartsShare(token:string, viewer:PartsShareViewer, sess
  if(action==='enquire') {
   const message=typeof input.message==='string'?input.message.trim():'';
   if(!message||message.length>2000) throw new PartsError('Enter an enquiry of up to 2,000 characters.');
-  if(viewer!.id===link.owner_id) throw new PartsError('This is your own parts list.');
+  if(viewer!.id===link.owner_id) throw new PartsError('This is your own list.');
   await limitBusinessAction(`parts-enquiry:${viewer!.id}`,10);
-  await getDb().query(`INSERT INTO parts_enquiries(id,network_id,sender_id,recipient_id,part_number,message,reply_email) VALUES($1,$2,$3,$4,$5,$6,$7)`,[randomUUID(),link.network_id,viewer!.id,link.owner_id,'Parts list enquiry',message,viewer!.email]);
+  await getDb().query(`INSERT INTO parts_enquiries(id,network_id,sender_id,recipient_id,part_number,message,reply_email) VALUES($1,$2,$3,$4,$5,$6,$7)`,[randomUUID(),link.network_id,viewer!.id,link.owner_id,link.list_type==='stock'?'Stocklist enquiry':'Parts list enquiry',message,viewer!.email]);
   return {ok:true};
  }
  const page=Math.max(0,Math.min(100000,Math.floor(Number(input.page)||0)));
@@ -115,7 +115,7 @@ export async function openPartsShare(token:string, viewer:PartsShareViewer, sess
  const fields=(link.extra_fields||[]).filter((f:any)=>!f.private);
  const download=action==='download';
  const result=await readStock(getDb(),{kind:'link',id:link.network_id,owner:link.owner_id},search,page,download?50001:30,input,download);
- if(download && result.rows.length>50000) throw new PartsError('Narrow your search to download up to 50,000 parts at a time.');
+ if(download && result.rows.length>50000) throw new PartsError('Narrow your search to download up to 50,000 items at a time.');
  const rows=result.rows.map(r=>({...r,details:Object.fromEntries(fields.filter((f:any)=>r.details?.[f.id]).map((f:any)=>[f.label,r.details[f.id]]))}));
- return {name:link.name,owner:link.business_name,town:link.town,updatedAt:link.uploaded_at,ownerId:link.owner_id,vatIncluded:link.vat_included,allowDownload:link.allow_download,allowEnquiry:link.allow_enquiry,signedIn:!!viewer,...result,rows,page};
+ return {name:link.name,list_type:link.list_type,owner:link.business_name,town:link.town,updatedAt:link.uploaded_at,ownerId:link.owner_id,vatIncluded:link.vat_included,allowDownload:link.allow_download,allowEnquiry:link.allow_enquiry,signedIn:!!viewer,...result,rows,page};
 }

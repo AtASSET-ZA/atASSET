@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
     const actor = await getPartsActor(Boolean(token), request.nextUrl.searchParams.get("desktopMembershipId") || undefined);
     if (!actor)
       return reply(
-        { error: "Sign in to view parts shared with your account." },
+        { error: "Sign in to view lists shared with your account." },
         403,
       );
     if (token) return reply(await resolvePartsShare(actor, token));
@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
       });
     if (q.get("format") === "pdf" || q.get("format") === "xlsx") {
       const data = await partsData(actor, networkId(q.get("network")), q.get("view") === "mine" ? "mine" : "search", q.get("search") || "", 0, true, 50, options);
-      if (!("rows" in data)) throw new PartsError("Choose a parts list to download.");
+      if (!("rows" in data)) throw new PartsError("Choose a list to download.");
       const { buildPartsStockReportHtml } = await import("../../../lib/parts-network-report");
       const { renderReportHtmlToPdf } = await import("../../../lib/report-pdf");
       const { normaliseReportPdfFileName } = await import("../../../lib/report-pdf-request");
@@ -98,7 +98,8 @@ export async function GET(request: NextRequest) {
       const logoUrl = await resolveReportLogoUrlForHtml(rawLogoUrl, request.url);
       const included = q.get("vat") === "incl";
       const vat = included ? "Incl. VAT" : "Excl. VAT";
-      const title = (q.get("title") || "Parts stock list").slice(0, 150);
+      const isStock = data.member.list_type === "stock";
+      const title = (q.get("title") || (isStock ? "Stocklist" : "Parts list")).slice(0, 150);
       const rows = (data.rows || []).map(row => ({
         details:Object.fromEntries((data.fields || []).filter(f=>row.details?.[f.id]).map(f=>[f.label+(f.private ? " (private)" : ""),row.details[f.id]])),
         part: row.part_number, description: row.description || "", brand: row.brand || "", quantity: row.quantity,
@@ -107,23 +108,23 @@ export async function GET(request: NextRequest) {
       }));
       const countReport = async () => {
         if (request.method === 'HEAD') return;
-        if (actor.metered) await (await import('../../../lib/business-credits')).recordBusinessReport(actor.id,'Generated a parts report');
+        if (actor.metered) await (await import('../../../lib/business-credits')).recordBusinessReport(actor.id,isStock?'Generated a stock report':'Generated a parts report');
       };
       if (q.get("format") === "xlsx") {
         const {buildPartsWorkbook} = await import("../../../lib/parts-network-report");
-        const book = await buildPartsWorkbook(rows);
+        const book = await buildPartsWorkbook(rows, isStock);
         const bytes = new Uint8Array(await book.xlsx.writeBuffer());
         await countReport();
         return new NextResponse(bytes,{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Cache-Control':'private, no-store'}});
       }
       const scope = [
-        q.get("search")?.trim() && `Matching parts for “${q.get("search")!.trim()}”`,
+        q.get("search")?.trim() && `Matching ${isStock ? "items" : "parts"} for “${q.get("search")!.trim()}”`,
         q.get('brand'), q.get('condition'), q.get('availability') === 'in' ? 'In stock' : q.get('availability') === 'out' ? 'Out of stock' : '',
         q.get('priceMode') === 'request' ? 'Price on request' : q.get('priceMode') === 'range' ? 'Price range' : '',
         q.get('detailFilters') && 'Filtered by details',
-      ].filter(Boolean).join(' · ') || 'Complete parts list';
+      ].filter(Boolean).join(' · ') || (isStock ? 'Complete stocklist' : 'Complete parts list');
       const date = new Intl.DateTimeFormat("en-ZA", {dateStyle:"medium",timeZone:"Africa/Johannesburg"}).format(new Date());
-      const pdf = await renderReportHtmlToPdf(buildPartsStockReportHtml(title, rows, vat, scope, date, {logoUrl}), {baseUrl:request.url,cookie:request.headers.get("cookie") || ""});
+      const pdf = await renderReportHtmlToPdf(buildPartsStockReportHtml(title, rows, vat, scope, date, {logoUrl,isStock}), {baseUrl:request.url,cookie:request.headers.get("cookie") || ""});
       const filename = normaliseReportPdfFileName(title).replace(/[^\x20-\x7e]/g, "_");
       await countReport();
       return new NextResponse(pdf, {headers:{"Content-Type":"application/pdf","Content-Disposition":`attachment; filename="${filename}"`,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -193,7 +194,7 @@ export async function POST(request: NextRequest) {
       );
     if (actor.team && !["preview", "import", "edit-part"].includes(String(body.action))) return reply({error:"Stocklist administration and external communication stay with the account holder."},403);
     if (body.action === "create")
-      return reply(await createPartsNetwork(actor, body.name, true));
+      return reply(await createPartsNetwork(actor, body.name, true, body.listType));
     if (body.action === "send-pin")
       return reply(await partsInvitePin(actor, body.token));
     if (body.action === "accept")
@@ -211,7 +212,7 @@ export async function POST(request: NextRequest) {
     }
     if (body.action === "edit-part") return reply(await editPartsRow(actor, id, body));
     if (body.action === "rename" || body.action === "archive") {
-      await managePartsList(actor, id, body.name, body.action === "archive");
+      await managePartsList(actor, id, body.name, body.action === "archive", body.listType);
       return reply({ ok: true });
     }
     if (body.action === "enquire") {

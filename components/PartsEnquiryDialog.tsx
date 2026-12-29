@@ -1,4 +1,5 @@
 "use client";
+import { entryLabel, useStockList } from './ListTypeContext';
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "./WebsitePortal";
 import ShareModalCloseButton from "./asset-register/ShareModalCloseButton";
@@ -22,10 +23,11 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
   ledgerHref?: string; busy: boolean; error?: string; combinedMessageLimit?: number;
   onClose: () => void; onSend: (request: PartsEnquiryRequest) => void;
 }) {
+  const isStock = useStockList();
   const [requestedParts,setRequestedParts] = useState(parts);
   const [enquiryCompose,setEnquiryCompose] = useState(false);
   const [enquiryPage,setEnquiryPage] = useState(0);
-  const [enquiry,setEnquiry] = useState("Please confirm price and availability for these parts.");
+  const [enquiry,setEnquiry] = useState((isStock ? "Please confirm price and availability for these items." : "Please confirm price and availability for these parts."));
   const quantityErrorId = useId();
   const ref = useLeadDialog(onClose, busy);
   useEffect(() => {
@@ -38,14 +40,14 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
   const enquiryText = partsText + '\n\n' + enquiry;
   const messageLimit = combinedMessageLimit ? Math.max(0,combinedMessageLimit-partsText.length-2) : 2000;
   return createPortal(<div className={styles.backdrop} data-website-overlay>
-    <section ref={ref} className={`${styles.modal} ${styles.enquiryModal}`} role="dialog" aria-modal="true" aria-label="Parts enquiry">
+    <section ref={ref} className={`${styles.modal} ${styles.enquiryModal}`} role="dialog" aria-modal="true" aria-label={isStock ? "Stock enquiry" : "Parts enquiry"}>
       <div className={styles.closeWrap}><ShareModalCloseButton onClick={onClose} disabled={busy}/></div>
       <header className={`${styles.dialogHeader} ${styles.enquiryHeader}`}>
-        <div><h2>Parts enquiry</h2>{listName && <p>{listName}</p>}</div>
+        <div><h2>{isStock ? "Stock enquiry" : "Parts enquiry"}</h2>{listName && <p>{listName}</p>}</div>
       </header>
       <div className={styles.enquiryBody}>
-        <section className={styles.enquiryRequest} aria-label="Requested parts">
-          <div className={styles.enquirySectionHeading}><h3>Requested parts</h3><span>{requestedParts.length} {requestedParts.length === 1 ? "part" : "parts"}</span></div>
+        <section className={styles.enquiryRequest} aria-label={isStock ? "Requested items" : "Requested parts"}>
+          <div className={styles.enquirySectionHeading}><h3>{isStock ? "Requested items" : "Requested parts"}</h3><span>{requestedParts.length} {entryLabel(isStock, requestedParts.length)}</span></div>
           <div className={styles.enquiryRequestCard}>
             <section className={styles.enquiryDealer} aria-label="Dealer or Supplier details">
               <h3>{dealer.business_name}</h3>
@@ -56,7 +58,7 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
             </section>
             <div className={styles.enquiryTableWrap}>
               <table className={styles.enquiryTable}>
-                <thead><tr><th scope="col">Part number</th><th scope="col">Quantity</th></tr></thead>
+                <thead><tr><th scope="col">{isStock ? "Stock code" : "Part number"}</th><th scope="col">Quantity</th></tr></thead>
                 <tbody>{requestedParts.slice(enquiryPage * 2, enquiryPage * 2 + 2).map((r,i)=>{
                   const valid = /^\d+$/.test(r.quantity) && Number(r.quantity)>0 && Number(r.quantity)<=999999999;
                   return <tr key={r.partNumber}>
@@ -67,12 +69,12 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
               </table>
             </div>
           </div>
-          {requestedParts.length > 2 && <nav className={styles.enquiryPagination} aria-label="Requested parts pages">
+          {requestedParts.length > 2 && <nav className={styles.enquiryPagination} aria-label={isStock ? "Requested items pages" : "Requested parts pages"}>
             <button disabled={enquiryPage === 0} onClick={()=>setEnquiryPage(p=>p-1)}>Previous</button>
             <span>{enquiryPage + 1} / {Math.ceil(requestedParts.length / 2)}</span>
             <button disabled={(enquiryPage + 1) * 2 >= requestedParts.length} onClick={()=>setEnquiryPage(p=>p+1)}>Next</button>
           </nav>}
-          {!enquiryValid && <p id={quantityErrorId} role="alert" className={styles.error}>Enter a positive whole quantity for each part.</p>}
+          {!enquiryValid && <p id={quantityErrorId} role="alert" className={styles.error}>{isStock ? "Enter a positive whole quantity for each item." : "Enter a positive whole quantity for each part."}</p>}
         </section>
         {enquiryCompose && !owned && <label className={styles.enquiryMessage}>
           Message to dealer or supplier
@@ -89,7 +91,7 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
               <span className={styles.enquiryContactIcon}><Icon kind="phone" /></span><span><strong>Call</strong><small>{dealer.phone}</small></span>
             </a>}
             {dealer.email && <a className={styles.enquiryContact} data-tone="blue" onClick={e=>{if(!enquiryValid)e.preventDefault();}} aria-disabled={!enquiryValid}
-              href={`mailto:${encodeURIComponent(dealer.email)}?subject=${encodeURIComponent("Parts enquiry: " + listName)}&body=${encodeURIComponent(enquiryText)}`}>
+              href={`mailto:${encodeURIComponent(dealer.email)}?subject=${encodeURIComponent((isStock ? "Stock enquiry: " : "Parts enquiry: ") + listName)}&body=${encodeURIComponent(enquiryText)}`}>
               <span className={styles.enquiryContactIcon}><Icon kind="mail" /></span><span><strong>Email</strong><small>{dealer.email}</small></span>
             </a>}
             {dealer.phone && <a className={styles.enquiryContact} data-tone="green" target="_blank" rel="noopener noreferrer" onClick={e=>{if(!enquiryValid)e.preventDefault();}} aria-disabled={!enquiryValid}

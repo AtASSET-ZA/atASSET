@@ -136,6 +136,7 @@ const appCode =
     let tableReadability = false;
     let accessInvites = [];
     const network = {
+      list_type: 'parts',
       id: "11111111-1111-4111-8111-111111111111",
       name: "Landini parts",
       owned: true,
@@ -186,8 +187,8 @@ const appCode =
         sharedActions.push(input);
         if(input.action==='download')return r.respond({contentType:'application/pdf',body:'%PDF-1.7 fixture'});
         if(input.action==='enquire')return r.respond({contentType:'application/json',body:JSON.stringify({ok:true})});
-        if(input.action==='landing')return r.respond({contentType:'application/json',body:JSON.stringify({name:'Landini Parts List',owner:'Example Agricultural',total:1})});
-        if(input.action==='unlock'){if(input.password!=='example-password')return r.respond({status:403,contentType:'application/json',body:JSON.stringify({error:'The password is incorrect.'})});shareLocked=false;return r.respond({contentType:'application/json',body:JSON.stringify({name:'Landini Parts List',owner:'Example Agricultural',total:1,page:0,signedIn:shareAccess==='active',access:shareAccess,allowDownload:true,allowEnquiry:true,vatIncluded:false,rows:[{...row,details:{}}]})});}
+        if(input.action==='landing')return r.respond({contentType:'application/json',body:JSON.stringify({list_type:network.list_type,name:'Landini Parts List',owner:'Example Agricultural',total:1})});
+        if(input.action==='unlock'){if(input.password!=='example-password')return r.respond({status:403,contentType:'application/json',body:JSON.stringify({error:'The password is incorrect.'})});shareLocked=false;return r.respond({contentType:'application/json',body:JSON.stringify({list_type:network.list_type,name:'Landini Parts List',owner:'Example Agricultural',total:1,page:0,signedIn:shareAccess==='active',access:shareAccess,allowDownload:true,allowEnquiry:true,vatIncluded:false,rows:[{...row,details:{}}]})});}
         if(shareLocked)return r.respond({status:423,contentType:'application/json',body:JSON.stringify({error:'Enter the password from the list owner.'})});
         if(input.action==='contact'){
           if(shareAccess!=='active')return r.respond({status:401,contentType:'application/json',body:JSON.stringify({error:'Sign in to continue.',access:shareAccess})});
@@ -195,7 +196,7 @@ const appCode =
           return r.respond({contentType:'application/json',body:JSON.stringify({contact:{business_name:row.business_name,town:row.town,uploaded_at:row.uploaded_at,phone:shareContactDetails?row.phone:'',email:shareContactDetails?row.email:'',owned:false}})});
         }
         const sharedRows=input.search==='not-found'||input.search==='slow' ? [] : [{...row,details:{Condition:'New',Notes:'Compatible asset models'}}];
-        const response={contentType:'application/json',body:JSON.stringify({name:'Landini Parts List',owner:'Example Agricultural',town:'George',updatedAt:row.uploaded_at,total:sharedRows.length,page:0,signedIn:shareAccess==='active',access:shareAccess,allowDownload:true,allowEnquiry:true,vatIncluded:false,rows:sharedRows})};
+        const response={contentType:'application/json',body:JSON.stringify({list_type:network.list_type,name:'Landini Parts List',owner:'Example Agricultural',town:'George',updatedAt:row.uploaded_at,total:sharedRows.length,page:0,signedIn:shareAccess==='active',access:shareAccess,allowDownload:true,allowEnquiry:true,vatIncluded:false,rows:sharedRows})};
         if(input.search==='slow'){setTimeout(()=>r.respond(response).catch(()=>{}),900);return;}
         return r.respond(response);
       }
@@ -317,14 +318,14 @@ const appCode =
         cards.every((c) => c.width > 1000 && c.x === cards[0].x),
       "Parts lists use full-width Leads-style cards",
     );
-    await page.type('input[aria-label="Search parts lists"]', "John Deere");
+    await page.type('input[aria-label="Search lists"]', "John Deere");
     await page.waitForFunction(
       () => document.querySelectorAll("article").length === 1,
     );
     assert.ok(
       await page.$eval("article", (e) => e.textContent.includes("John Deere")),
     );
-    await page.click('input[aria-label="Search parts lists"]', {
+    await page.click('input[aria-label="Search lists"]', {
       clickCount: 3,
     });
     await page.keyboard.press("Backspace");
@@ -335,14 +336,14 @@ const appCode =
     paginationFixture = true;
     await page.reload({waitUntil:"domcontentloaded"});
     await page.waitForFunction(() => document.querySelectorAll("article").length === 6);
-    await page.click('[aria-label="Stocklists pagination"] [aria-label="Next page"]');
-    await page.waitForFunction(() => document.querySelector('[aria-label="Stocklists pagination"]').textContent.includes("7–12 of 19 stocklists"));
-    await page.type('input[aria-label="Search parts lists"]', "John Deere");
+    await page.click('[aria-label="Lists pagination"] [aria-label="Next page"]');
+    await page.waitForFunction(() => document.querySelector('[aria-label="Lists pagination"]').textContent.includes("7–12 of 19 lists"));
+    await page.type('input[aria-label="Search lists"]', "John Deere");
     await page.waitForFunction(() => document.querySelectorAll("article").length === 1);
-    assert.match(await page.$eval('[aria-label="Stocklists pagination"]', e=>e.textContent), /1 stocklist/);
-    await page.click('input[aria-label="Search parts lists"]', {clickCount:3});
+    assert.match(await page.$eval('[aria-label="Lists pagination"]', e=>e.textContent), /1 list/);
+    await page.click('input[aria-label="Search lists"]', {clickCount:3});
     await page.keyboard.press("Backspace");
-    await page.select('[aria-label="Stocklists pagination"] select', 'all');
+    await page.select('[aria-label="Lists pagination"] select', 'all');
     await page.waitForFunction(() => document.querySelectorAll("article").length === 19);
     paginationFixture = false;
     await page.reload({waitUntil:"domcontentloaded"});
@@ -350,7 +351,7 @@ const appCode =
 
     const click = async (text) => {
       await page.waitForFunction(t => [...([...document.querySelectorAll("dialog[open]")].at(-1) || document).querySelectorAll("button")].some(b => (b.textContent.trim() === t || b.getAttribute("aria-label") === t || b.querySelector("strong")?.textContent.trim() === t) && !b.matches(":disabled")), {}, text);
-      const navigation = text === "Open" ? page.waitForNavigation({waitUntil:"domcontentloaded"}) : null;
+      const navigation = text === "Open" && !page.url().includes("/parts-share/") ? page.waitForNavigation({waitUntil:"domcontentloaded"}) : null;
       assert.ok(
         await page.evaluate((t) => {
           const b = [...([...document.querySelectorAll("dialog[open]")].at(-1) || document).querySelectorAll("button")].find(
@@ -398,8 +399,8 @@ const appCode =
       if (width===390) await page.screenshot({path:path.join(output,'lists-phone.png')});
     }
     await page.setViewport(desktopSize);
-    await page.type('input[aria-label="Search parts lists"]','001ABC');
-    await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
+    await page.type('input[aria-label="Search lists"]','001ABC');
+    await page.waitForSelector('[aria-label="Items across lists"] tbody tr');
     assert.equal(await page.$$eval('article',els=>els.length),0);
     assert.ok(await page.$eval('tbody',el=>el.innerText.includes('001-ABC')&&el.innerText.includes('Example Agricultural')));
     async function verifyInlineDetails(text) {
@@ -421,31 +422,48 @@ const appCode =
     assert.equal(await page.$eval('[aria-label="Display prices with or without VAT"]',el=>el.getAttribute('aria-checked')),'true');
     assert.equal(await page.$eval('thead',el=>el.textContent.includes('VAT')),false);
     await Promise.all([page.waitForNavigation(),page.click('[aria-label="Back to Parts & Stocklists"]')]);
-    await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
-    assert.equal(await page.$eval('input[aria-label="Search parts lists"]',el=>el.value),'001ABC');
+    await page.waitForSelector('[aria-label="Items across lists"] tbody tr');
+    assert.equal(await page.$eval('input[aria-label="Search lists"]',el=>el.value),'001ABC');
     await page.goto('https://example.test/parts');await page.waitForSelector('article');
     assert.ok(
       !(await page.evaluate(() => document.body.innerText.includes("network"))),
     );
-    await click("Add stocklist");
+    await click("Add list");
     await page.waitForSelector('[role="dialog"]');
-    const createDialog = '[role="dialog"][aria-label="Add stocklist"]';
+    assert.equal(await page.$('[role="dialog"] input'),null);
+    await page.screenshot({path:path.join(output,'choose-list-type.png')});
+    await click("Parts list");
+    await page.waitForSelector('[role="dialog"][aria-label="Name your parts list"] input');
+    await click("Back");
+    await click("Stocklist");
+    const createDialog = '[role="dialog"][aria-label="Name your stocklist"]';
+    await page.waitForSelector(createDialog+' input');
     assert.ok(await page.$eval(createDialog, dialog =>
-      dialog.textContent.includes('Create a list to organise and share your parts or stock.') &&
-      dialog.textContent.includes('Spare Parts, Workshop Stock or Clearance Stock') &&
-      dialog.querySelector('input').labels[0].textContent.trim() === 'Stocklist name' &&
-      dialog.querySelector('button:last-child:disabled')?.textContent.trim() === 'Create stocklist'
+      dialog.textContent.includes('Workshop Stock or Clearance Stock') &&
+      dialog.querySelector('input').labels[0].textContent.trim() === 'List name' &&
+      dialog.querySelector('button:last-child:disabled')?.textContent.trim() === 'Create list'
     ));
     await page.screenshot({path:path.join(output,'add-stocklist.png')});
     await page.type(createDialog+' input','Workshop Stock');
     assert.ok(await page.$eval(createDialog, dialog =>
-      [...dialog.querySelectorAll('button')].some(b=>b.textContent.trim()==='Create stocklist' && !b.disabled)
+      [...dialog.querySelectorAll('button')].some(b=>b.textContent.trim()==='Create list' && !b.disabled)
     ));
     await page.setViewport({width:390,height:844});
     assert.ok(await page.$eval(createDialog,d=>d.scrollWidth<=d.clientWidth+1));
     await page.screenshot({path:path.join(output,'add-stocklist-mobile.png')});
     await page.setViewport(desktopSize);
     await page.keyboard.press("Escape");
+    network.list_type = 'stock';
+    await page.goto('https://example.test/parts');
+    await page.waitForSelector('article');
+    assert.match(await page.$eval('article', el => el.innerText), /Your stocklist/);
+    await page.goto('https://example.test/parts/' + network.id);
+    await page.waitForSelector('tbody tr');
+    assert.match(await page.$eval('thead', el => el.innerText), /Stock code/);
+    assert.match(await page.evaluate(() => document.body.innerText), /Add \/ edit stock/);
+    network.list_type = 'parts';
+    await page.goto('https://example.test/parts');
+    await page.waitForSelector('article');
     await click("Share");
     await page.waitForSelector('[role="dialog"]');
     assert.ok(
@@ -1335,7 +1353,7 @@ const appCode =
     assert.ok(
       await page.evaluate(
         () =>
-          document.body.innerText.includes("Rename list") &&
+          document.body.innerText.includes("Edit list") &&
           document.body.innerText.includes("Delete list"),
       ),
     );
@@ -1343,7 +1361,7 @@ const appCode =
       Boolean(dialog.closest("#aim4price-website-overlays")),
     ), "Parts dialogs use the shared website overlay host");
     assert.deepEqual(await page.$$eval('[role=dialog] button strong',els=>els.map(el=>el.textContent)),
-      ['Add / edit parts','Rename list','Download','Manage access','Hide my list','Delete list']);
+      ['Add / edit parts','Edit list','Download','Manage access','Hide my list','Delete list']);
     assert.deepEqual(await page.$$eval('[role=dialog] button strong',els=>{
       const rows = new Map();
       for (const el of els) {
@@ -1378,12 +1396,12 @@ const appCode =
     await page.screenshot({path:path.join(output,"delete-parts.png")});
     await click("Cancel");
     assert.ok(!actions.some(a=>a.action==="archive"), "Cancel does not delete the list");
-    await click("Rename list");
+    await click("Edit list");
     await page.waitForFunction(
       () =>
         document
           .querySelector('[role="dialog"]')
-          ?.getAttribute("aria-label") === "Rename parts list",
+          ?.getAttribute("aria-label") === "Edit list",
     );
     await click("Back");
     const accessUrl = page.url();
@@ -1644,7 +1662,7 @@ const appCode =
     assert.equal(actions.filter(a=>a.action==='delete-share').at(-1).id,'share-1');
     viewerFixture=true;
     await page.goto('https://example.test/parts');await page.waitForSelector('article');
-    assert.ok(await page.evaluate(()=>![...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add stocklist')));
+    assert.ok(await page.evaluate(()=>![...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add list')));
     viewerFixture=false;
     emptyFixture = true;
     network.part_count = 0;
@@ -1661,10 +1679,18 @@ const appCode =
     await page.setViewport({width:390,height:844});
     await page.screenshot({path:path.join(output,"invitation-phone.png")});
     await page.setViewport({width:1440,height:1000});
+    network.list_type = 'stock';
     await page.goto('https://example.test/parts-share/'+'a'.repeat(64));
-    await page.waitForFunction(()=>document.body.innerText.includes('Open parts list'));
+    await page.waitForFunction(()=>document.body.innerText.includes('1 item shared'));
+    assert.match(await page.$eval('h1', el => el.innerText), /Stock details/);
+    await click('Open');
+    await page.waitForSelector('tbody tr');
+    assert.match(await page.$eval('thead', el => el.innerText), /Stock code/);
+    network.list_type = 'parts';
+    await page.goto('https://example.test/parts-share/'+'a'.repeat(64));
+    await page.waitForFunction(()=>document.body.innerText.includes('Shared by Example Agricultural'));
     await page.screenshot({path:path.join(output,'shared-parts-landing.png')});
-    await click('Open parts list');
+    await click('Open');
     await page.waitForSelector('tbody tr');
     assert.equal(await page.$('[aria-label="Stocklist actions"]'),null,'Shared list has no owner action bar');
     await page.click('tbody tr:first-child td:first-child',{clickCount:2});
@@ -1721,8 +1747,8 @@ const appCode =
     await page.setViewport({width:1440,height:900});
     shareAccess='sign-in';
     await page.goto('https://example.test/parts-share/'+'a'.repeat(64));
-    await page.waitForFunction(()=>document.body.innerText.includes('Open parts list'));
-    await click('Open parts list');await page.waitForSelector('tbody tr');
+    await page.waitForFunction(()=>document.body.innerText.includes('Shared by Example Agricultural'));
+    await click('Open');await page.waitForSelector('tbody tr');
     await verifyInlineDetails('Compatible asset models');
     assert.equal(await page.$('dialog'),null,'Signed-out readers can browse without an account prompt');
     assert.ok(!(await page.evaluate(()=>document.body.innerText)).includes('Verify your email'));
@@ -1770,8 +1796,8 @@ const appCode =
     shareContactAllowed=true;
     shareAccess='sign-in';
     await page.goto('https://example.test/parts-share/'+'a'.repeat(64));
-    await page.waitForFunction(()=>document.body.innerText.includes('Open parts list'));
-    await click('Open parts list');await page.waitForSelector('tbody tr');
+    await page.waitForFunction(()=>document.body.innerText.includes('Shared by Example Agricultural'));
+    await click('Open');await page.waitForSelector('tbody tr');
     const downloadsBefore=sharedActions.filter(a=>a.action==='download').length;
     await click('Download PDF');await page.waitForSelector('dialog');
     assert.equal(sharedActions.filter(a=>a.action==='download').length,downloadsBefore);
@@ -1781,9 +1807,9 @@ const appCode =
     shareAccess='sign-in';
     shareLocked=true;
     await page.goto('https://example.test/parts-share/'+'a'.repeat(64));
-    await page.waitForFunction(()=>document.body.innerText.includes('Open parts list'));
+    await page.waitForFunction(()=>document.body.innerText.includes('Shared by Example Agricultural'));
     assert.equal(await page.$('input[type=password]'),null,'Welcome screen appears before the password prompt');
-    await click('Open parts list');
+    await click('Open');
     await page.screenshot({path:path.join(output,'shared-parts-protected-landing.png')});
     await page.waitForSelector('input[type=password]');
     assert.equal(await page.$('tbody tr'),null,'Locked links do not render parts');

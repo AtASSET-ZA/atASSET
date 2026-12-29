@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS parts_networks (
  id uuid PRIMARY KEY, name text NOT NULL, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE parts_networks ADD COLUMN IF NOT EXISTS list_mode boolean NOT NULL DEFAULT false;
+ALTER TABLE parts_networks ADD COLUMN IF NOT EXISTS list_type text NOT NULL DEFAULT 'parts' CHECK (list_type IN ('parts','stock'));
 ALTER TABLE parts_networks ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS parts_network_members (
  network_id uuid NOT NULL REFERENCES parts_networks(id), dealer_id text NOT NULL,

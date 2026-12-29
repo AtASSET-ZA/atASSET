@@ -476,7 +476,8 @@ test("named lists isolate CSVs, direct shares, enquiries and archived access", a
   const buyer = { ...owner, id: "buyer", email: "buyer@example.test" };
   const stranger = { ...owner, id: "stranger", email: "stranger@example.test" };
   const a = (await parts.createPartsNetwork(owner, "Landini", true)).id;
-  const b = (await parts.createPartsNetwork(owner, "John Deere", true)).id;
+  const b = (await parts.createPartsNetwork(owner, "John Deere", true, "stock")).id;
+  assert.equal((await parts.listPartsNetworks(owner)).find(n=>n.id===b).list_type, "stock");
   const input = {
     csv: "Part,Qty,Price\n001,3,12",
     columns,
@@ -621,7 +622,12 @@ test("named lists isolate CSVs, direct shares, enquiries and archived access", a
     "viewer",
     "link",
   );
+  await assert.rejects(() => parts.createPartsNetwork(owner, "Invalid", true, "invalid"), /Select Parts/);
+  await assert.rejects(() => parts.managePartsList(buyer, a, "bad", false, "stock"));
+  await parts.managePartsList(owner, a, "Landini", false, "stock");
+  assert.equal((await parts.listPartsNetworks(owner)).find(n=>n.id===a).list_type,"stock");
   await parts.managePartsList(owner, a, "Landini spares");
+  assert.equal((await parts.listPartsNetworks(owner)).find(n=>n.id===a).list_type,"stock");
   assert.equal(
     (await parts.listPartsNetworks(owner)).find((n) => n.id === a).name,
     "Landini spares",
@@ -882,6 +888,8 @@ test("Excel extra details preserve text identifiers and export column mapping", 
   const Excel = require('exceljs');
   const restored = new Excel.Workbook();
   await restored.xlsx.load(buffer);
+  const stockBook = await buildPartsWorkbook([], true);
+  assert.equal(stockBook.getWorksheet('Stock').getCell('A1').value, 'Stock code');
   const sheet = restored.getWorksheet('Parts');
   assert.equal(sheet.getCell('I2').value,'000012');
   assert.equal(sheet.getCell('J2').value,'=1+1');
@@ -901,7 +909,7 @@ test("Parts PDF uses parts access, full filtered rows, VAT conversion and privat
     '../../../lib/parts-network': {
       PartsError, networkId:value=>value,
       partsReportOwnerId:async (caller,id)=>{assert.equal(caller.id,"dealer-1");assert.equal(id,"list-1");return "list-owner";},
-      partsData:async (...args)=>{requestArgs=args;if(denied)throw new PartsError('No access',403);return {rows:[{part_number:'001',quantity:2,price:'100',vat_included:false,business_name:'Dealer',description:'Filter'},{part_number:'002',quantity:0,price:null,vat_included:false,business_name:'Dealer'}]};},
+      partsData:async (...args)=>{requestArgs=args;if(denied)throw new PartsError('No access',403);return {member:{list_type:'parts'},rows:[{part_number:'001',quantity:2,price:'100',vat_included:false,business_name:'Dealer',description:'Filter'},{part_number:'002',quantity:0,price:null,vat_included:false,business_name:'Dealer'}]};},
     },
     '../../../lib/parts-network-report': {buildPartsStockReportHtml:(...args)=>{reportArgs=args;return '<html>report</html>';}},
     '../../../lib/report-pdf': {renderReportHtmlToPdf:async()=>{renderCalls++;return Buffer.from('%PDF-1.7');}},
@@ -921,7 +929,7 @@ test("Parts PDF uses parts access, full filtered rows, VAT conversion and privat
   assert.equal(reportArgs[1][0].price,115);
   assert.equal(reportArgs[1][1].price,null);
   assert.equal(reportArgs[2],'Incl. VAT');
-  assert.deepEqual(reportArgs[5],{logoUrl:'data:image/png;base64,OWNER'});
+  assert.deepEqual(reportArgs[5],{isStock:false,logoUrl:'data:image/png;base64,OWNER'});
   denied=true;
   assert.equal((await GET(request)).status,403);
   actor=null;

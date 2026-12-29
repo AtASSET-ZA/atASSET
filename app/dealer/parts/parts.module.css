@@ -617,6 +617,40 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+.modal:has(> .stocklistName) {
+  width: min(60rem, var(--website-dialog-reference-width, 100%), 100%);
+  padding: clamp(1.25rem, var(--website-design-vw, 1vw) * 2.4, 2rem);
+}
+.modal:has(> .stocklistName) .dialogHeader {
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+.modal:has(> .stocklistName) .dialogHeader h2 {
+  font-size: clamp(1.5rem, var(--website-design-vw, 1vw) * 2.3, 2rem);
+}
+.modal:has(> .stocklistName) .dialogHeader p,
+.modal .stocklistName + p {
+  margin: .6rem 0 0;
+  color: var(--app-text, #173e32);
+  font-weight: 550;
+  line-height: 1.45;
+}
+.modal .stocklistName { font-size: 1.0625rem; font-weight: 750; }
+.stocklistName > span { position: relative; border-radius: 10px; }
+.stocklistName input { font-weight: 550; background: var(--app-surface-soft, #eff8f3); }
+.stocklistName input:focus { outline: 2px solid var(--app-accent, #176448); outline-offset: -2px; }
+.stocklistName ~ .modalFooter { flex-wrap: wrap; margin-top: 1.5rem; padding-top: 1.25rem; }
+.stocklistName ~ .modalFooter button { min-height: 3rem; padding-inline: 1.5rem; }
+.stocklistName ~ .modalFooter button:first-child {
+  background: var(--app-info-soft, #eaf3fb);
+  border-color: var(--app-info-line, #90b7d7);
+  color: var(--app-text, #173e32);
+}
+@media (max-width: 480px) {
+  .stocklistName ~ .modalFooter { gap: .5rem; }
+  .stocklistName ~ .modalFooter button { padding-inline: .55rem; font-size: .875rem; }
+}
+
 .manageGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -782,7 +816,6 @@
   text-align: center;
   min-height: 176px;
 }
-.manageGrid button[data-tone="amber"],
 .shareChoices :is(button, a:where(.choiceLink))[data-tone="amber"] {
   --action-tint: var(--app-warning-soft, color-mix(in srgb, var(--app-surface, #fff) 94%, #d6a44c));
   --action-line: var(--app-warning-line, #efd0a5);
@@ -1576,7 +1609,6 @@
 .manageGrid button[data-tone="blue"],
 .shareChoices :is(button, a:where(.choiceLink))[data-tone="blue"] { --choice-colour: #347bc4; }
 .entryModal .entryMethods :is(button, a:where(.choiceLink))[data-tone="amber"],
-.manageGrid button[data-tone="amber"],
 .shareChoices :is(button, a:where(.choiceLink))[data-tone="amber"] { --choice-colour: #c47b23; }
 .manageGrid .deleteAction { --choice-colour: #b34242; }
 .entryModal .entryMethods :is(button, a:where(.choiceLink)) small,

@@ -1,4 +1,5 @@
 "use client";
+import pulse from '../../../components/asset-register/RegisterFieldPulse.module.css';
 import AtAssetSelect from '../../../components/AdminSelect';
 import ExportFormatCards from '../../../components/ExportFormatCards';
 import WholeRowGrid from '../../../components/WholeRowGrid';
@@ -676,7 +677,7 @@ export default function PartsClient({
           {!staff && contribute && !listId && (
             <button
               className={styles.addButton}
-              data-tooltip="Create a list to add and share your parts stock."
+              data-tooltip="Create a list to organise and share your parts or stock."
               data-tooltip-style="description"
               onClick={() => {
                 setName("");
@@ -684,7 +685,7 @@ export default function PartsClient({
               }}
             >
               <Icon kind="plus" />
-              Add parts list
+              Add stocklist
             </button>
           )}
         </div>}
@@ -1047,13 +1048,6 @@ export default function PartsClient({
               <button data-tone="green" onClick={openDownload}>
                 <Icon kind="download" /><span><strong>Download</strong><small>Export this list as PDF or Excel.</small></span>
               </button>
-              <button type="button" data-tone="amber" onClick={() => setModal("share")}>
-                <Icon kind="share" />
-                <span>
-                  <strong>Share</strong>
-                  <small>Share this parts list.</small>
-                </span>
-              </button>
               <button
                 onClick={() => {
                   setModal("access");
@@ -1164,17 +1158,28 @@ export default function PartsClient({
           </Modal>
         )}
         {modal === "create" && (
-          <Modal title="Add parts list" onClose={close} busy={busy}>
-            <label>
-              List name
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={80}
-              />
+          <Modal
+            title="Add stocklist"
+            subtitle="Create a list to organise and share your parts or stock."
+            onClose={close}
+            busy={busy}
+          >
+            <label className={styles.stocklistName}>
+              Stocklist name
+              <span className={name.trim() ? undefined : pulse.entry}>
+                <input
+                  autoFocus
+                  required
+                  placeholder="Enter stocklist name"
+                  aria-describedby="stocklist-name-hint"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={80}
+                />
+              </span>
             </label>
-            <p>
-              For example: Landini parts, John Deere parts or Second-hand parts.
+            <p id="stocklist-name-hint">
+              For example, Spare Parts, Workshop Stock or Clearance Stock.
             </p>
             {feedback}
             <div className={styles.modalFooter}>
@@ -1193,7 +1198,7 @@ export default function PartsClient({
                 }
               >
                 <Icon kind="plus" />
-                Create list
+                Create stocklist
               </button>
             </div>
           </Modal>

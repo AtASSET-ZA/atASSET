@@ -153,3 +153,11 @@ test('register estimates tolerate minor spelling fixes only for the same asset a
  assert.equal(matches('Trator T6050','456'),false);
  assert.equal(matches('Trator T6050','123',{year:'2021'}),false);
 });
+
+test('unfinished advert dialog defers replacement and preserves the selected source', async () => {
+ const ui = await fs.readFile('components/AdvertCreator.tsx','utf8');
+ assert.doesNotMatch(ui,/window\.confirm\(/);
+ assert.match(ui,/if \(hasDraft && !published\) \{\s*setPendingStart\(\{asset\}\);\s*return;/);
+ assert.match(ui,/onClose=\{\(\) => setPendingStart\(null\)\}/);
+ assert.match(ui,/data-resume-advert[\s\S]*?goTo\(resumeStep\);[\s\S]*?beginAdvert\(pendingStart.asset\);/);
+});

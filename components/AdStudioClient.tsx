@@ -628,7 +628,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
         </div>
       ) : null}
       {!loading && creatorStarted ? <div style={studioMode === 'creator' ? undefined : { display: 'none' }}>
-        <AdvertCreator showroomHref={dealerAppMode ? `${dealerAppRoot}/showroom` : "/my-showroom"} draftScope={draftScope} key={creatorTemplate.revision} initialBrandId={creatorTemplate.id} onEditBranding={() => { setStudioMode('style'); }} middlemanMode={middlemanMode || dealerAppRoot === '/middleman'} assetsEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/assets` : '/api/ad-studio/assets'} kits={kits} fallbackBrand={kitFromDefaults(profileDefaults)} estimateHref={dealerAppMode ? `${dealerAppRoot}/valuation` : '/valuation'} estimatesEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/estimates` : '/api/ad-studio/estimates'} />
+        <AdvertCreator showroomHref={dealerAppMode ? `${dealerAppRoot}/showroom` : "/my-showroom"} draftScope={draftScope} key={creatorTemplate.revision} initialBrandId={creatorTemplate.id} onEditBranding={() => { setStudioMode('style'); }} middlemanMode={middlemanMode || dealerAppRoot === '/middleman'} assetsEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/assets` : '/api/ad-studio/assets'} kits={kits} fallbackBrand={kitFromDefaults(profileDefaults)} estimateHref={dealerAppMode ? `${dealerAppRoot}/valuation` : '/valuation'} />
       </div> : null}
       {!loading ? (
         <div style={studioMode === 'style' ? undefined : { display: 'none' }}>

@@ -6,8 +6,8 @@ import { useState } from 'react';
 import GroupedCurrencyInput, { parseCurrencyInput } from './GroupedCurrencyInput';
 import styles from './MarketplacePriceInput.module.css';
 
-export default function MarketplacePriceInput({ compact, cue, value, onChange, disabled = false, vatIncluded, noVat=false, onVatIncludedChange }: {
-  compact?: boolean; cue?: string; value: string; onChange: (value: string) => void; disabled?: boolean; vatIncluded?: boolean; noVat?:boolean; onVatIncludedChange?: (included: boolean) => void;
+export default function MarketplacePriceInput({ compact, showVatToggle = true, cue, value, onChange, disabled = false, vatIncluded, noVat=false, onVatIncludedChange }: {
+  compact?: boolean; showVatToggle?: boolean; cue?: string; value: string; onChange: (value: string) => void; disabled?: boolean; vatIncluded?: boolean; noVat?:boolean; onVatIncludedChange?: (included: boolean) => void;
 }) {
   const [localIncluded, setLocalIncluded] = useState(false);
   const included = !noVat && (vatIncluded ?? localIncluded);
@@ -24,7 +24,7 @@ export default function MarketplacePriceInput({ compact, cue, value, onChange, d
         const canonical = parsed === null ? '' : String(Math.round(parsed / (included ? 1.15 : 1) * 100) / 100);
         setEntry({ canonical, text, included }); onChange(canonical);
       }} /></label>
-      {noVat ? <span>No VAT</span> : <PricingVatToggle label="Asking price VAT basis" included={included} disabled={disabled} onChange={next=>{setIncluded(next);setEntry(null);}}/>}
+      {noVat ? <span>No VAT</span> : !showVatToggle ? <span>{included ? 'Incl. VAT' : 'Excl. VAT'}</span> : <PricingVatToggle label="Asking price VAT basis" included={included} disabled={disabled} onChange={next=>{setIncluded(next);setEntry(null);}}/>}
     </div>
     <p>{compact && !noVat && amount !== null ? `R ${amount.toLocaleString('en-ZA')} excl. VAT · R ${amountIncludingVat(amount).toLocaleString('en-ZA',{maximumFractionDigits:2})} incl. VAT` : noVat ? 'No VAT applies to this advert.' : included ? 'Includes 15% VAT. The excluding-VAT price is calculated automatically.' : 'Excludes VAT. Buyers can also view the price including 15% VAT.'}</p>
   </div>;

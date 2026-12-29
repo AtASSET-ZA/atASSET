@@ -37,7 +37,7 @@ export default async function MarketplaceManualPage({ realm = '' }: { realm?: ''
       marketplaceHref={realm ? `${realm}/marketplace` : '/marketplace/browse'}
       middlemanMode={isMiddlemanAccountSubtype(profile.accountSubtype)}
       assetRegisterHref={realm === '/owner-app' ? '/owner-app/assets' : realm ? '/dealer/inventory' : '/asset-register'}
-      estimateHref={`${realm}/valuation?marketplace=1`} estimatesEndpoint="/api/ad-studio/estimates" />
+      estimateHref={`${realm}/valuation?marketplace=1`} />
   </main>
   </>;
 }

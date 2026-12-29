@@ -135,3 +135,21 @@ test('guidance follows required fields, signposts submit errors and never pulses
  assert.equal(advertGuidance({phone:'phone'},{}).field,'phone');
  assert.equal(advertGuidance({},missing).ready,true);
 });
+
+test('Create Advert keeps valuation at source selection and only offers ratings for matched estimates', async () => {
+ const ui = await fs.readFile('components/AdvertCreator.tsx','utf8');
+ assert.doesNotMatch(ui,/Add a valuation|Choose saved estimate|estimatesEndpoint|loadEstimates/);
+ assert.match(ui,/href=\{estimateHref\}/);
+ assert.match(ui,/hasEstimate && estimate && \([\s\S]*?Show value rating/);
+ assert.match(ui,/showDealRating: hasEstimate && showRating/);
+});
+
+test('register estimates tolerate minor spelling fixes only for the same asset and specifications',async()=>{
+ const {estimateMatchesAdvert}=await load('lib/advert-creator.ts');
+ const linked={...estimate,id:'asset:123',title:'Tractor T6050'};
+ const matches=(title,source='123',patch={})=>estimateMatchesAdvert(linked,{...details,title,...patch},source);
+ for(const title of ['Tractor  T6050','TRACTOR t6050','Trator T6050','Tractro T6050','Tracter T6050','Tractorr T6050']) assert.ok(matches(title),title);
+ for(const title of ['Tractor T6051','Tractor T6050 Plus','Loader T6050','']) assert.equal(matches(title),false);
+ assert.equal(matches('Trator T6050','456'),false);
+ assert.equal(matches('Trator T6050','123',{year:'2021'}),false);
+});

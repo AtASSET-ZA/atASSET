@@ -16,7 +16,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
   const { limit, warning } = budgetWarningPreview(budget.amount, budget.warningPercent);
   const percent = Math.min(100, Math.max(0, budget.percentUsed));
   const used = budgetPercentage(budget.percentUsed) + ' spent';
-  const { available, reserved, incomplete, overdue, label } = budgetPosition(budget);
+  const { available, reserved, incomplete, overdue, label, balanceLabel, near } = budgetPosition(budget);
   const balance = money(Math.abs(available));
   const summary = available < 0 ? balance + (reserved ? ' projected shortfall' : ' over budget')
     : incomplete ? 'Allocation needed' : available === 0 ? label : balance + (budget.includeRecurringCosts === false && budget.expected ? ' before payments' : ' available');
@@ -29,7 +29,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
   const track = (
     <div className={styles.track} role="progressbar" aria-label={`${budget.assetTitle} budget used`}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-      aria-valuetext={[used, reserved > 0 && money(reserved) + ' reserved', summary].filter(Boolean).join(', ')}>
+      aria-valuetext={[used + ' of ' + limit, reserved > 0 && money(reserved) + ' reserved', summary].filter(Boolean).join(', ')}>
       <span style={{ width: `${percent}%` }} />
       {reserveWidth > 0 && <b aria-hidden="true" style={{ left: percent + '%', width: reserveWidth + '%' }} />}
       <i style={{ left: `${budget.warningPercent}%` }} aria-hidden="true" />
@@ -38,9 +38,10 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
   if (folded) return <>
     {track}
     <div className={styles.progressLabels}>
-      <span>{used} of {limit}</span>
+      <span>{money(budget.spent)} spent of {limit} ({budgetPercentage(budget.percentUsed)})</span>
       {reserved > 0 && <span className={styles.reserved}>{money(reserved)} reserved</span>}
-      <strong>{summary}{overdue ? ' · ' + overdue + ' overdue' : ''}</strong>
+      <span className={styles.markerLabel}>Alert at {budget.warningPercent}%</span>
+      {available > 0 && (near || incomplete) && <strong>{incomplete ? 'Allocation needed' : 'Approaching limit'}</strong>}
     </div>
   </>;
 
@@ -53,7 +54,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
       <div><dt>Spent</dt><dd>{spent}</dd></div>
       {reserved > 0 && <div><dt><span className={styles.reserved}>Reserved for payments</span></dt><dd>{reserve}</dd></div>}
       <div className={styles.balance} data-shortfall={available < 0 || undefined}>
-        <dt>{available < 0 ? label : incomplete ? 'Before unallocated costs' : 'Available to spend'}</dt>
+        <dt>{balanceLabel}</dt>
         <dd>{balance}</dd>
       </div>
     </dl>
@@ -68,11 +69,18 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
 
 export type BudgetSection = 'assets' | 'recurring';
 
-export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBack }: {
+export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBack, overdueOnly }: {
+  overdueOnly?: boolean;
   onBack: () => void;
   budget: TrackedBudget; onRefresh: () => Promise<void>; onAddRecurring: () => void;
 }) {
   const desktop = useDesktopControls();
+  const [initialCost] = useState(() => {
+    const due = budget.recurringCosts?.filter(cost => !cost.paused && cost.overdueCount > 0) ?? [];
+    return overdueOnly && due.length === 1 && due[0].editableAmount !== null &&
+      (desktop.can('editCosts') || desktop.can('deleteCosts')) ? due[0].id : '';
+  });
+  const [activeCost, setActiveCost] = useState(initialCost);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const included = budget.includeRecurringCosts !== false;
@@ -89,6 +97,7 @@ export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBac
         if (response.status === 409) await onRefresh();
         throw new Error((await response.json()).error || 'The change could not be saved.');
       }
+      if (method === 'DELETE') setActiveCost('');
       try { await onRefresh(); }
       catch { setError('Change saved. Refresh to see the latest figures.'); }
       return true;
@@ -101,12 +110,15 @@ export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBac
   }
 
   return <div className={styles.paymentSettings}>
-    <RecurringCostsSwitch plain checked={included} disabled={busy || !desktop.can('manageBudgets')} hint={hint}
-      onChange={value => void save('/api/my-invoices/budgets/' + budget.id, {includeRecurringCosts: value})} />
+    {!activeCost && !overdueOnly && <RecurringCostsSwitch plain checked={included} disabled={busy || !desktop.can('manageBudgets')} hint={hint}
+      onChange={value => void save('/api/my-invoices/budgets/' + budget.id, {includeRecurringCosts: value})} />}
     {error && <p role="alert" className={styles.negative}>{error}</p>}
-    <BudgetRecurringCosts budget={budget} controls={{busy, save, onAdd: onAddRecurring}} />
+    <BudgetRecurringCosts budget={budget} controls={{busy, save, onAdd: onAddRecurring, activeCost, setActiveCost, overdueOnly}} />
     <footer className={styles.paymentFooter}>
-      <button type="button" className={ledger.secondaryButton} disabled={busy} onClick={onBack}>Back</button>
+      <button type="button" className={ledger.secondaryButton} disabled={busy} onClick={() => {
+        if (activeCost && !initialCost) { setError(''); setActiveCost(''); }
+        else onBack();
+      }}>Back</button>
     </footer>
   </div>;
 }

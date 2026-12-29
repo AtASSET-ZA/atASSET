@@ -24,11 +24,11 @@ export default function BudgetFilterSteps({ value, change, assets, close, clear,
       assetPicker={{title: 'Choose asset for budget filters', assets}}
       options={[{value:'all', label:'All assets'}, ...assets.map(asset => ({value:asset.id, label:asset.title}))]}
       onChange={asset => change({...value, asset})} />}
-    <FilterQuestion label="Which budget period?" presentation="cards" value={value.period}
-      options={[{value:'all',label:'All periods'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
+    <FilterQuestion label="Which budget type?" presentation="cards" value={value.period}
+      options={[{value:'all',label:'Monthly and annual'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
       onChange={period => change({...value, period, month:period === 'annual' ? 'all' : value.month})} />
     <FilterQuestion label="Which budget status?" presentation="cards" value={value.status}
-      options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'All alerts'}, {value:'warning',label:'Warnings'}, {value:'over_budget',label:'Limit reached or exceeded'}]}
+      options={[{value:'all',label:'All statuses'}, {value:'on_track',label:'Within budget'}, {value:'attention',label:'All alerts'}, {value:'warning',label:'Approaching limit'}, {value:'over_budget',label:'Limit reached or exceeded'}, {value:'overdue',label:'Overdue payments'}]}
       onChange={status => change({...value, status})} />
     <FilterQuestion label="Which year?" presentation="year" value={value.year ?? 'all'}
       options={[{value:'all',label:'All years'}]} onChange={year => change({...value, year, month:year === value.year ? value.month : 'all'})} />

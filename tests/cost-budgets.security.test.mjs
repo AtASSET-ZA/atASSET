@@ -257,7 +257,7 @@ test('budget overview has its own owner page and cost links preserve budget scop
   assert.match(costClient, /setBudgetDeleteError\(error instanceof Error/);
 });
 
-test('budget setup uses a wider five-step wizard and shared searchable asset picker', () => {
+test('budget setup uses a wider six-step wizard and shared searchable asset picker', () => {
   const modalStart = costClient.indexOf('{budgetModalOpen ?');
   const modalEnd = costClient.indexOf('{budgetDeleteCandidate ?', modalStart);
   const budgetModal = costClient.slice(modalStart, modalEnd);
@@ -280,7 +280,7 @@ test('budget setup uses a wider five-step wizard and shared searchable asset pic
   assert.doesNotMatch(budgetModal, /<select\b/);
   assert.doesNotMatch(budgetModal, /Asset scope|Limit &amp; alert|Cost control/);
   assert.match(costStyles, /\.budgetWizardModal\b/);
-  assert.match(costStyles, /\.downloadModal\.budgetWizardModal\s*\{[^}]*width:\s*min\(1280px, 100%\) !important;/);
+  assert.match(costStyles, /\.downloadModal\.budgetWizardModal\s*\{[^}]*width:\s*min\(1280px, var\(--website-dialog-reference-width, 100%\)\) !important;/);
   assert.match(costStyles, /\.budgetWizardPeriodChoices\b/);
   assert.match(costStyles, /\.budgetReviewGrid\b/);
   assert.match(costStyles, /\.budgetAssetChoiceSelected\b/);

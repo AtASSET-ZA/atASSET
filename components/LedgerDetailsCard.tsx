@@ -5,11 +5,12 @@ import styles from '../app/asset-register/page.module.css';
 
 type Props = ComponentPropsWithoutRef<'article'> & {
   expanded: boolean;
+  showHint?: boolean;
   onToggle: () => void;
 };
 
 /** Match the Asset Register's hover hint and card-wide details toggle. */
-export default function LedgerDetailsCard({ expanded, onToggle, className = '', children, ...props }: Props) {
+export default function LedgerDetailsCard({ expanded, showHint = true, onToggle, className = '', children, ...props }: Props) {
   return (
     <article {...props} className={`${className} ${styles.cardToggleSurface}`} onClick={(event) => {
       if (window.getSelection()?.toString()) return;
@@ -20,7 +21,7 @@ export default function LedgerDetailsCard({ expanded, onToggle, className = '', 
       if (control && event.currentTarget.contains(control)) return;
       onToggle();
     }}>
-      <span aria-hidden="true" className={`${styles.controlTooltip} ${styles.cardToggleHint}`} data-tooltip={expanded ? 'Hide details' : 'View details'} />
+      {showHint && <span aria-hidden="true" className={`${styles.controlTooltip} ${styles.cardToggleHint}`} data-tooltip={expanded ? 'Hide details' : 'View details'} />}
       {children}
     </article>
   );

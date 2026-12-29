@@ -11,7 +11,7 @@
   background: linear-gradient(var(--app-surface, #fff), var(--app-info-soft, #e7f3fd));
 }
 .page .alertButton[aria-pressed=true] { background: var(--app-info-soft, #eaf3ff); border-color: var(--app-info-line, #6daee8); box-shadow: inset 0 0 0 1px var(--app-shadow-colour, #80afe8); }
-.results { display: flex; justify-content: space-between; gap: 1rem; color: var(--app-info, #627386); }
+.results { display: flex; justify-content: space-between; gap: 1rem; font-weight: 650; color: var(--app-text, #25483c); }
 .results { margin-bottom: 1rem; }
 .results button { border: 0; background: transparent; color: var(--app-text, #14583f); font: inherit; cursor: pointer; text-decoration: underline; }
 .overlay { position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; padding: 24px; background: var(--modal-backdrop-color);
@@ -118,9 +118,9 @@
   grid-area: 2 / 1 / 3 / -1;
   border-top: 1px solid var(--budget-line);
 }
-.spentBlock { display: grid; justify-items: end; gap: .35rem; overflow-wrap: anywhere; }
+.availableBlock { display: grid; justify-items: end; gap: .35rem; overflow-wrap: anywhere; }
 .foldedProgress { min-width: 0; }
-.foldedProgress .progressLabels { font-size: .85rem; color: var(--app-muted, #515f6e); margin-top: .4rem; }
+.foldedProgress .progressLabels { font-size: .98rem; color: var(--app-text, #25483c); margin-top: .55rem; }
 .foldedProgress .track { height: .46rem; }
 .foldedProgress .track i { width: 2px; }
 .identity { min-width: 0; display: grid; gap: .45rem; }
@@ -210,7 +210,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button { grid-template-columns: 1fr auto; gap: .3rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button span { grid-row: 2; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
-  :global(:where(html:not(:has([data-website-canvas])))) .spentBlock { justify-items: start; }
+  :global(:where(html:not(:has([data-website-canvas])))) .availableBlock { justify-items: start; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions { align-self: stretch; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions button { min-width: 0; padding-inline: .4rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics > div { padding: .75rem; }
@@ -253,29 +253,43 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 
 .budgetMenu.budgetMenu { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
 .paymentSettings .addPayment { min-height: 3rem; font-size: 1rem; }
-.paymentTable {
-  width: 100%; border-spacing: 0; border: 1px solid var(--app-line,#cfdfd6);
-  border-radius: .85rem; overflow: hidden; text-align: left; font-weight: 600;
+.scheduleList { list-style: none; padding: .25rem; margin: 0; display: grid; gap: .85rem; }
+.scheduleList li {
+  display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;
+  border: 1px solid var(--app-line, #cfdfd6); border-radius: 1.1rem;
+  background: var(--app-surface, white); padding: 1rem 1.2rem;
 }
-.paymentTable :is(td,th) { padding: .8rem 1rem; overflow-wrap: anywhere; }
-.paymentTable thead { background: var(--app-surface-soft,#edf7f2); }
-.paymentTable tbody :is(td,th) { border-top: 1px solid var(--app-line,#cfdfd6); }
-.paymentTable small { display: block; color: var(--app-muted,#455562); }
-.paymentTable tr > :nth-child(4) { font-weight: 800; font-variant-numeric: tabular-nums; }
-.paymentTable tr > :nth-child(5) { width: 1%; white-space: nowrap; text-align: right; }
-.paymentEditor { background: var(--app-surface-soft,#edf7f2); }
-.paymentEditor .costControls { justify-content: flex-end; }
+.scheduleList li > div { display: grid; gap: .4rem; min-width: 0; overflow-wrap: anywhere; }
+.scheduleList li > div:first-child { flex: 1 1 13rem; }
+.scheduleList li > div:nth-child(2) { text-align: right; }
+.scheduleList strong { font-size: 1.2rem; font-weight: 800; }
+.scheduleList span, .paymentEditor small { font-size: .98rem; color: var(--app-muted, #455562); font-weight: 650; line-height: 1.4; }
+.scheduleList [data-overdue] time, .page .overdueLink { color: var(--app-danger, #a83333); font-weight: 750; }
+.page .overdueLink {
+  display: inline-flex; align-items: center; width: fit-content;
+  padding: .3rem 0; background: transparent; border: none; cursor: pointer;
+  font-family: inherit; font-size: 1rem; text-decoration: underline; text-underline-offset: .2em;
+}
+.page .overdueLink:is(:hover,:focus-visible) { text-decoration-thickness: 2px; }
+.page .availableBlock strong { color: var(--budget-color); }
+.markerLabel { display: inline-flex; gap: .45rem; align-items: center; }
+.markerLabel::before { content: ''; height: .85rem; width: 2px; background: var(--app-text, #144939); }
+.scheduleHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .7rem; }
+.paymentEditor { display: grid; gap: .85rem; min-width: 0; padding: .35rem; overflow-wrap: anywhere; }
+.scheduleHeading h3, .paymentEditor h4 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+.scheduleHeading h3:focus { outline: none; }
+.paymentEditor .costControls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,12rem),1fr)); gap: .85rem; }
+.paymentEditor .costControls button, .scheduleList button { min-height: 3.2rem; font-size: 1rem; }
+.paymentEditor .costControls .deleteCost { background: var(--app-danger-soft,#fff4f4); }
+.paymentEditor .instalment { background: var(--app-surface-soft,#eff7f2); border-radius: 1rem; padding: 1rem; margin: 0; }
+.paymentEditor .instalment .costControls { flex: 1 0 100%; }
+.paymentEditor .instalment label { font-weight: 650; }
 .paymentFooter { display: flex; justify-content: flex-end; border-top: 1px solid var(--app-line,#cfdfd6); margin-top: 1.3rem; padding-top: 1.1rem; }
 .paymentFooter button { min-width: 9rem; }
 @container (max-width: 50rem) {
   .budgetMenu.budgetMenu { grid-template-columns: minmax(0,1fr) !important; }
-  .paymentTable, .paymentTable tbody { display: block; }
-  .paymentTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .paymentTable tr { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: .5rem; }
-  .paymentTable tr + tr { border-top: 1px solid var(--app-line,#cfdfd6); }
-  .paymentTable tbody :is(td,th) { padding: .4rem; border: none; }
-  .paymentTable tr > :nth-child(5) { width: auto; }
-  .paymentTable :is(th,.paymentEditor) { grid-column: 1 / -1; }
+  .scheduleList li > div:nth-child(2) { text-align: left; }
+  .scheduleList li button { flex-grow: 1; }
 }
 
 .instalment { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--app-line,#cfdfd6); padding-bottom: .85rem; margin-bottom: .85rem; }
@@ -298,6 +312,5 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .budgetMenu button[data-action-tone="recurring"] i { color: #7543aa !important; border-color: #a787cc !important; }
 .budgetMenu.budgetMenu button[data-action-tone="danger"] { color: var(--app-danger,#ad3838); border-color: var(--app-danger-line,#da949d); }
 .budgetMenu.budgetMenu button small { text-wrap: balance; }
-.paymentTable tbody tr:has(.negative) > :is(th,td) { background: color-mix(in srgb, var(--app-danger,#ad3838) 5%,var(--app-surface,#fff)); }
 .instalment [data-payment-state="overdue"] { color: var(--app-danger,#a83333); }
 .instalment [data-payment-state="recorded"] { color: var(--app-accent,#087446); }

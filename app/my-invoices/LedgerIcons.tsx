@@ -32,7 +32,9 @@ export function ReportFileIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-export function BudgetChoiceIcon({ kind }: { kind: 'separate' | 'shared' | 'monthly' | 'annual' }) {
+export function BudgetChoiceIcon({ kind }: { kind: 'all' | 'specific' | 'separate' | 'shared' | 'monthly' | 'annual' }) {
+  if (kind === 'all') return <IconBase><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4" /></IconBase>;
+  if (kind === 'specific') return <IconBase><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17l2.5 2.5L22 14" /></IconBase>;
   const cube = <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10" />;
   if (kind === 'separate') return <IconBase>{cube}</IconBase>;
   if (kind === 'shared') return (

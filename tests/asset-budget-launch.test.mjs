@@ -28,14 +28,14 @@ function dismissBudget({ step = 1, editing = false, launched = false, manager = 
   const effects = {};
   const values = {
     budgetSaving: saving, budgetWizardStep: step, editingBudgetId: editing ? 'budget' : null,
-    budgetBeforeCostEdit: step === 2 && editing ? { amount: '500' } : null,
+    budgetReviewEdit: editing ? { draft: {amount: '500'}, name: 'Group', picker: ['a','b'] } : null,
     budgetDeleteReturnFocusRef: { current: false },
     budgetManagerOpen: manager, closeBudgetManager: () => { effects.managerClosed = true; },
     assetBudgetLaunchActive: { current: launched }, budgetLaunchReturnTo: returnPath,
     window: { location: { assign: path => { effects.destination = path; } } },
     buildEmptyCostBudgetDraft: () => ({ amount: '' }),
   };
-  for (const field of ['BudgetModalOpen', 'BudgetBeforeCostEdit', 'GroupBudget', 'GroupName',
+  for (const field of ['BudgetModalOpen', 'BudgetReviewEdit', 'BudgetSpecific', 'GroupBudget', 'GroupName',
     'OriginalBudgetAssets', 'ShowMoreBudgetAssets', 'BudgetAssetSearch', 'BudgetSelectedAssetIds',
     'BudgetPickerAssetIds', 'BudgetWizardStep', 'EditingBudgetId', 'BudgetDraft', 'BudgetFormError']) {
     values['set' + field] = value => { effects[field] = value; };
@@ -48,7 +48,7 @@ function dismissBudget({ step = 1, editing = false, launched = false, manager = 
 test('both budget exits and Escape dismiss the wizard, while the footer keeps a separate Back action', () => {
   assert.equal((source.match(/onClick=\{closeBudgetModal\} disabled=\{budgetSaving\} aria-label="Close budget"/g) ?? []).length, 2);
   assert.match(source, /if \(event.key === 'Escape' && !budgetSaving\) \{\s*event.preventDefault\(\);\s*closeBudgetModal\(\);/);
-  assert.match(source, /onClick=\{editingBudgetId \? closeBudgetModal : goBackBudgetWizard\}/);
+  assert.match(source, /onClick=\{editingBudgetId && !budgetReviewEdit \? closeBudgetModal : goBackBudgetWizard\}/);
   assert.match(source, /onClick=\{budgetWizardStep === 0 \? closeBudgetModal : goBackBudgetWizard\}/);
 });
 
@@ -56,7 +56,7 @@ test('exit abandons every create and edit step, including the review shortcut, w
   for (const step of [0, 1, 2, 3, 4, 5]) {
     for (const editing of step ? [false, true] : [false]) {
       assert.deepEqual(dismissBudget({ step, editing }), {
-        BudgetModalOpen: false, BudgetBeforeCostEdit: null, GroupBudget: false, GroupName: '',
+        BudgetModalOpen: false, BudgetReviewEdit: null, BudgetSpecific: false, GroupBudget: false, GroupName: '',
         OriginalBudgetAssets: [], ShowMoreBudgetAssets: false, BudgetAssetSearch: '',
         BudgetSelectedAssetIds: [], BudgetPickerAssetIds: [], BudgetWizardStep: 1,
         EditingBudgetId: null, BudgetDraft: { amount: '' }, BudgetFormError: '',

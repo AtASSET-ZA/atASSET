@@ -42,41 +42,25 @@
 .dialog.manageDialog header p { overflow-wrap: anywhere; }
 
 .page .budgetHeader {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: .8rem 1.5rem;
-  min-height: 5rem;
-  padding: .9rem 1.5rem;
+  min-height: 6.35rem;
+  padding: 1rem 1.6rem;
+  border-radius: 1.35rem;
+  background: var(--app-surface, #fff);
 }
-.headingTools, .budgetActions { display: flex; align-items: center; gap: .85rem; max-width: 100%; }
-.headingTools > div { width: auto; }
-.headingTools > :is(a, button) { width: 2.75rem; height: 2.75rem; margin-left: 0; }
-.budgetHeader .headingTools h1 { font-size: 2.6rem; }
-.budgetActions { margin-left: auto; flex-wrap: wrap; }
-.budgetActions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .55rem;
-  min-height: 3rem;
-  padding: .65rem 1.4rem;
-  border-radius: 1rem;
-  font: inherit;
-  font-weight: 750;
-  cursor: pointer;
+.page .budgetActions {
+  gap: .75rem;
+  margin-bottom: 1.25rem;
 }
-.budgetActions .download {
-  border: 1px solid var(--app-info-line, #90acc8);
-  background: var(--app-surface, white);
-  color: var(--app-info, #143c65);
+.page .budgetActions button {
+  min-height: 4.42rem;
+  font-size: 1.55rem;
+  font-weight: 790;
 }
-.budgetActions .download:hover:enabled { background: var(--app-info-soft, #edf5fc); }
-.budgetActions .add { border: 1px solid #11583f; color: white; background: linear-gradient(#166349, #0d4d39); }
-.budgetActions .add:hover:enabled { background: #126042; }
-.page .searchToolbar { margin-bottom: 1.1rem; }
-
+.page .budgetActions button svg { width: 1.6rem; height: 1.6rem; }
+.page .searchToolbar { margin-bottom: 1.25rem; }
+.searchToolbar input[type="search"] { font-size: 1.2rem; }
+.searchToolbar button[aria-haspopup="dialog"] { min-width: 12.5rem; font-size: 1.32rem; }
+.searchToolbar svg { width: 1.35rem; height: 1.35rem; }
 
 .recurringBar, .recurringList li, .editCost { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.25rem; }
 .recurringBar { justify-content: space-between; padding: 1rem 0; margin-top: 1.2rem; border-top: 1px solid var(--app-line,#cfdfd6); }
@@ -133,7 +117,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
   align-items: center;
-  gap: .85rem 1.45rem;
+  gap: 1.1rem 1.6rem;
 }
 .cardHeading[data-folded]::before {
   content: '';
@@ -145,21 +129,25 @@
 .availableBlock {
   display: grid;
   justify-items: end;
-  gap: .25rem;
+  gap: .16rem;
   font-weight: 700;
   color: var(--app-muted, #495b68);
-  font-size: 1rem;
+  font-size: 1.12rem;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .availableBlock strong { font-size: 2.3rem; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; }
-.cardHeading > .remainingMeter { grid-column: 1 / -1; order: 1; }
-.metadata { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; }
-.metadata .overdueLink { padding: 0; }
+.foldedProgress { display: grid; min-width: 0; gap: .75rem; }
+.foldedProgress .track { height: .8rem; }
+.foldedProgress .remainingMeter { gap: .45rem 1.1rem; }
+.foldedProgress .remainingMeter strong { font-size: 1.24rem; font-weight: 740; }
+.metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.35rem; }
 .identity { min-width: 0; display: grid; gap: .45rem; }
-.identity p { display: block; color: var(--app-muted, #515f6e); font-size: .98rem; }
+.identity h2 { font-size: 2.05rem; font-weight: 800; }
+.identity p { display: block; color: var(--app-muted, #515f6e); font-size: 1.12rem; }
 .cardActions { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; flex-shrink: 0; }
-.cardActions button { min-width: 9.5rem; gap: .55rem; white-space: nowrap; }
+.cardActions button { min-width: 11.9rem; font-size: 1.16rem; gap: .6rem; white-space: nowrap; }
+.cardActions button svg { width: 1.35rem; height: 1.35rem; }
 .chevron { transition: transform 160ms ease; }
 button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .metrics {
@@ -192,21 +180,31 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .track span { background: linear-gradient(100deg,#18644e,#1bae68); }
 .track b { background: #e99a28; }
 .progressLabels {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1.4rem;
   margin: 0;
-  min-width: 0;
-  max-width: 41rem;
+  font-size: 1.18rem;
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
-.progressLabels > div { min-width: 0; padding-right: .65rem; }
-.progressLabels > div + div { padding-left: 1.45rem; border-left: 1px solid var(--budget-line); }
-.progressLabels dt { color: var(--app-muted, #455562); font-weight: 700; line-height: 1.3; }
-.progressLabels dd { margin: .22rem 0 0; font-size: 1.5rem; font-weight: 775; line-height: 1.2; overflow-wrap: anywhere; }
-.progressLabels[data-wide-amounts] { max-width: none; }
-.progressLabels[data-wide-amounts] dd { font-size: 1.1rem; }
-.spentKey { display: inline-flex; align-items: center; gap: .4rem; }
-.spentKey::before { content: ''; width: .58rem; height: .58rem; background: #738694; border-radius: 50%; flex: none; }
+.progressLabels > div { display: flex; align-items: center; gap: .32rem; min-width: 0; }
+.progressLabels dt { font-weight: 640; text-transform: lowercase; }
+/* Keep each term before its value for assistive technology. */
+.progressLabels dd { order: -1; margin: 0; font-weight: 770; overflow-wrap: anywhere; }
+.progressLabels > div + div::before {
+  content: '';
+  order: -2;
+  flex: none;
+  width: .72rem;
+  height: .72rem;
+  margin-right: .25rem;
+  border-radius: 50%;
+  background: #738694;
+}
+.progressLabels > div:last-child::before { background: #e99a28; }
+.progressLabels[data-wide-amounts] { gap: .45rem .8rem; font-size: 1rem; }
 .details { cursor: default; }
 .details:not(:empty) { margin-top: 1rem; }
 .disclosure { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
@@ -256,12 +254,12 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button span { grid-row: 2; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded]::before { grid-row: 3; }
-  :global(:where(html:not(:has([data-website-canvas])))) .progressLabels > div + div { padding-left: .4rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .progressLabels dd { font-size: 1rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .budgetHeader .headingTools h1 { font-size: 1.8rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .progressLabels { gap: .4rem 1rem; font-size: 1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .budgetActions button { font-size: 1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .budgetHeader h1 { font-size: 1.8rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .availableBlock { justify-items: start; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions { align-self: stretch; }
-  :global(:where(html:not(:has([data-website-canvas])))) .cardActions button { min-width: 0; padding-inline: .4rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .cardActions button { min-width: 0; padding-inline: .4rem; font-size: .95rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics > div { padding: .75rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics dd { font-size: 1.2rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .share { grid-template-columns: 1fr; gap: .4rem; }
@@ -284,7 +282,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   background: color-mix(in srgb, var(--app-accent,#087446) 11%, var(--app-surface,#fff));
 }
 .assetRow button { display: flex; align-items: center; gap: .6rem; }
-.page .chevron {
+.details .chevron {
   box-sizing: content-box;
   padding: .25rem;
   border: 1px solid var(--app-line,#bfd7ca);
@@ -315,10 +313,11 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .scheduleList span, .paymentEditor small { font-size: .98rem; color: var(--app-muted, #455562); font-weight: 650; line-height: 1.4; }
 .scheduleList [data-overdue] time, .page .overdueLink { color: var(--app-danger, #a83333); font-weight: 750; }
 .page .overdueLink {
-  display: inline-flex; align-items: center; width: fit-content;
-  padding: .3rem 0; background: transparent; border: none; cursor: pointer;
-  font-family: inherit; font-size: 1rem; text-decoration: underline; text-underline-offset: .2em;
+  display: inline-flex; align-items: center; gap: .55rem; width: fit-content;
+  padding: 0; background: transparent; border: none; cursor: pointer;
+  font-family: inherit; font-size: 1.13rem; text-decoration: underline; text-underline-offset: .2em;
 }
+.page .overdueLink svg { width: 1.75rem; height: 1.75rem; }
 .page .overdueLink:is(:hover,:focus-visible) { text-decoration-thickness: 2px; }
 .page .availableBlock strong { color: var(--budget-color); }
 .scheduleHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .7rem; }

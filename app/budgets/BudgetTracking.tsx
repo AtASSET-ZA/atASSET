@@ -195,7 +195,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   }
 
   return <div className={styles.page} data-budget-tracking>
-    <section className={ledger.pageTitleBlock}><div><PageHelpHeading topic="budgets"><h1>BUDGET TRACKING SYSTEM</h1></PageHelpHeading><WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" /></div></section>
+    <section className={ledger.pageTitleBlock}><div><PageHelpHeading topic="budgets"><h1>BUDGETS</h1></PageHelpHeading><WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" /></div></section>
     <section className={ledger.costActionGrid} aria-label="Budget actions">
       <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`} data-budget-trigger="add" onClick={onAdd} disabled={!ready}><Icon kind="add" />Add Budget</button>
       <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setShowPreview(false); setDownload({}); }}} disabled={!ready || history.loading || !!history.error} aria-busy={history.loading}><Icon kind="download" />Download</button>

@@ -40,7 +40,7 @@ test('budget persistence is guarded behind the explicit Review save action', () 
   assert.doesNotMatch(budgetModal, /onSubmit=\{saveCostBudget\}/);
   assert.match(
     budgetModal,
-    /key="budget-next" type="button"[\s\S]*?onClick=\{continueBudgetWizard\}[\s\S]*?>\s*Next\s*</,
+    /key="budget-next" type="button"[\s\S]*?onClick=\{continueBudgetWizard\}[\s\S]*?>\s*\{budgetWizardStep === 4 \? 'Review budget' : 'Next'\}\s*</,
   );
   assert.match(
     budgetModal,

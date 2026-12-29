@@ -85,7 +85,7 @@ test('no new budget notifications and no prior threshold alerts in either inbox'
 test('Cost Ledger exposes total-spend controls only to the direct owner experience', () => {
   assert.match(costClient, /const canManageBudgets = !dealerMode/);
   assert.match(costClient, /Spending budgets/);
-  assert.match(costClient, /htmlFor="budget-limit-amount".*Budget per asset/);
+  assert.match(costClient, /htmlFor="budget-limit-amount".*Budget amount/);
   assert.match(costClient, /included: budgetCountsFuel && budgetDraft\.includeFuelSlipCosts/);
   assert.doesNotMatch(costClient, /warningPercent|budgetAttentionCount/);
   assert.match(costClient, /budgetId/);

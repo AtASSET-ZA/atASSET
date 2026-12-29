@@ -71,15 +71,18 @@ test('budget suggestions respect calendar boundaries, VAT, ownership, approval, 
     }
     const suggest = (ids,shared,params={}) => api.suggestCostBudgets('owner',ids,shared,
       {period:'monthly',includeVat:false,includeFuelSlipCosts:false,...params},now);
-    assert.deepEqual(await suggest([asset],false),[{assetId:asset,amount:250,months:12,projected:false}]);
+    const history = [{assetId:asset,total:3000,months:12}];
+    assert.deepEqual(await suggest([asset],false),[{assetId:asset,amount:250,months:12,projected:false,history}]);
     assert.equal((await suggest([asset],false,{includeVat:true}))[0].amount,287.5);
     assert.equal((await suggest([asset],false,{includeFuelSlipCosts:true,categories:['fuel']}))[0].amount,1000);
     assert.deepEqual(await suggest([asset],false,{includeFuelSlipCosts:true,categories:['fuel'],period:'annual'}),[]);
     assert.deepEqual(await suggest([asset,truck],true,{includeFuelSlipCosts:true,categories:['fuel']}),[]);
-    assert.deepEqual(await suggest([asset,truck],true,{period:'annual'}),[{assetId:null,amount:9000,months:3,projected:true}]);
+    const [shared] = await suggest([asset,truck],true,{period:'annual'});
+    assert.deepEqual({...shared,history:shared.history.sort((a,b)=>b.months-a.months)},
+      {assetId:null,amount:9000,months:3,projected:true,history:[...history,{assetId:truck,total:1500,months:3}]});
     const separate = await suggest([asset,truck],false);
     assert.deepEqual(separate.map(x=>x.amount).sort((a,b)=>a-b),[250,500]);
-    assert.deepEqual(await suggest([asset],false,{period:'annual'}),[{assetId:asset,amount:3000,months:12,projected:false}]);
+    assert.deepEqual(await suggest([asset],false,{period:'annual'}),[{assetId:asset,amount:3000,months:12,projected:false,history}]);
     await assert.rejects(suggest([asset,asset],true),/ASSET_INVALID/);
     await assert.rejects(suggest([asset],false,{categories:['bogus']}),/CATEGORY_INVALID/);
     await assert.rejects(api.suggestCostBudgets('stranger',[asset],false,{period:'monthly'},now),/NOT_FOUND/);

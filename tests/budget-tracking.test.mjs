@@ -144,20 +144,28 @@ test('folded budgets keep usage visible and reserve the four figures for details
  assert.doesNotMatch(render(false), /Reserved for payments/);
  assert.match(render(false, { ...base, expected: 600 }), /Projected shortfall.*R 100/);
  assert.doesNotMatch(compact, /<dl/);
- assert.match(compact, /R 500 spent of R 1 000/);
+ assert.match(compact, /R 1 000 budget.*R 500 spent/);
  assert.doesNotMatch(compact, /Alert at|Approaching limit/);
- assert.match(compact, /50% spent of R 1 000.*R 500 available/);
+ assert.match(compact, /50% remaining.*R 500 available to spend/i);
  const projected = {...base,expected:600};
- assert.match(render(true, projected), /R 100 projected shortfall/);
+ assert.match(render(true, projected), /0% remaining.*R 100 projected shortfall/);
  assert.doesNotMatch(render(false, projected), /Within budget/);
- assert.match(render(true, {...projected,includeRecurringCosts:false}), /R 500 before payments/);
+ assert.match(render(true, {...projected,includeRecurringCosts:false}), /R 500 before scheduled payments/);
  assert.equal(expanded.match(/<dd>/g)?.length, 4);
  assert.doesNotMatch(expanded, /Alert at|Approaching limit/);
  for (const html of [compact, expanded]) {
   assert.equal(html.match(/role="progressbar"/g)?.length, 1);
-  assert.match(html, /aria-valuenow="50"/);
-  assert.match(html, /50% spent/);
+  assert.match(html, /budget remaining/);
  }
+ assert.match(compact, /aria-valuenow="50"/);
+ assert.match(expanded, /aria-valuenow="30"/);
+ assert.match(expanded, /30% remaining/);
+ assert.match(render(true,{...base,spent:10,expected:2000,amount:50000}), /96% remaining/);
+ assert.match(render(true,{...base,spent:500,expected:500}), /0% remaining/);
+ assert.match(render(true,{...base,spent:999.99}), /&lt;1% remaining/);
+ assert.match(render(true,{...base,spent:0,expected:600,includeRecurringCosts:false}), /100% remaining/);
+ assert.match(render(true,{...base,spent:1200}), /0% remaining.*R 200 over budget/);
+ assert.match(render(true,{...base,recurringCosts:[{count:1,allocationNeeded:true}]}), /before allocation/);
 });
 
 test('group budgets retain asset spending when scheduled payments are excluded', () => {

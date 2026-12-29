@@ -22,6 +22,8 @@ import costPickerStyles from './cost-asset-picker.module.css';
 import recurringStyles from './recurring-wizard.module.css';
 import RecurringFieldIcon from './RecurringFieldIcon';
 import reviewStyles from '../../components/BudgetReview.module.css';
+import { Calculation, FillBlanks } from '../budgets/BudgetLimitControls';
+import { limitValue, sameSelection, summariseLimits } from '../../lib/budget-limits';
 import { useBudgetSuggestions, suggestionBasis } from '../budgets/useBudgetSuggestions';
 import WorkspaceViewSwitch from '../../components/WorkspaceViewSwitch';
 import AllocationCards from './allocations/AllocationCards';
@@ -902,6 +904,10 @@ function formatGroupedInteger(value: unknown): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
+function formatBudgetInput(value: string) {
+  return formatInvoiceMoneyInput(value).replace('.', ',');
+}
+
 function formatInvoiceMoneyInput(value: unknown): string {
   const raw = String(value ?? '')
     .replace(/zar/gi, '')
@@ -1350,6 +1356,7 @@ export default function MyInvoicesClient({
   const budgetManagerTriggerRef = useRef<HTMLButtonElement>(null);
   const budgetManagerDialogRef = useRef<HTMLDivElement>(null);
   const budgetManagerReturnFocusRef = useRef('');
+  const budgetDiscardRef = useRef<HTMLDialogElement>(null);
   const budgetDialogRef = useRef<HTMLDivElement>(null);
   const recurringScopeTriggerRef = useRef<HTMLButtonElement>(null);
   const recurringWizardStepHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -1665,9 +1672,13 @@ export default function MyInvoicesClient({
     [budgetAssets, budgetSelectedAssetIds],
   );
   const selectedBudgetAssets = useMemo(
-    () => budgetAssets.filter((asset) => budgetSelectedAssetIds.includes(asset.id)),
+    () => {
+      const selected = new Set(budgetSelectedAssetIds);
+      return budgetAssets.filter(asset => selected.has(asset.id));
+    },
     [budgetAssets, budgetSelectedAssetIds],
   );
+  const budgetAssetTitles = useMemo(() => new Map(selectedBudgetAssets.map(asset => [asset.id, asset.title])), [selectedBudgetAssets]);
   const budgetRegisterName = budgetRegisters.find(register => register.value === budgetDraft.registerId)?.label;
   // Budgets store all costs as an empty array. In the picker, an empty array means nothing is selected.
   const budgetCategoryFilter = budgetDraft.categories.includes('all') ? [] : budgetDraft.categories;
@@ -1690,18 +1701,18 @@ export default function MyInvoicesClient({
   const suggestion = !separateLimits ? perAsset.get(sharedBudget ? null : budgetSelectedAssetIds[0]) : undefined;
   const automatic = !editingBudgetId && !budgetDraft.manualAmount;
   const reviewed = budgetWizardStep === 5 && !editingBudgetId ? budgetDraft.reviewed : undefined;
-  const individual = separateLimits && (reviewed ? !!reviewed.byAsset
-    : automatic && (!!perAsset.size || !!budgetDraft.individualAmounts));
-  const formatLimit = (amount?: number) => amount ? formatInvoiceMoneyInput(formatMoneyWithCents(amount)) : '';
+  const individual = separateLimits && (reviewed ? !!reviewed.byAsset : automatic);
+  const formatLimit = (amount?: number) => amount ? formatBudgetInput(formatMoneyWithCents(amount)) : '';
   const limitText = reviewed ? reviewed.byAsset?.[budgetSelectedAssetIds[0]] ?? reviewed.amount : automatic
     ? (sharedBudget ? undefined : budgetDraft.individualAmounts?.[budgetSelectedAssetIds[0]]) ?? formatLimit(suggestion?.amount)
     : budgetDraft.amount;
   const individualText = (id: string) => reviewed?.byAsset?.[id] ??
     budgetDraft.individualAmounts?.[id] ?? formatLimit(perAsset.get(id)?.amount);
-  const limitValue = (text: string) => Number(text.replace(/\s/g, '').replace(',', '.'));
   const budgetAmountValue = limitValue(limitText);
-  const validAmount = (amount: number) => Number.isFinite(amount) && amount >= 1 && amount <= 999_999_999_999.99;
-  const invalidAsset = individual ? budgetSelectedAssetIds.find(id => !validAmount(limitValue(individualText(id)))) : undefined;
+  // Validate in display order so the first blank field receives focus.
+  const limitSummary = summariseLimits(separateLimits ? selectedBudgetAssets.map(asset => asset.id) : [],
+    individual ? individualText : () => limitText);
+  const invalidAsset = individual ? limitSummary.firstInvalid : undefined;
   const budgetLimitError = individual ? (invalidAsset ? 'Enter a valid limit of at least R 1 for each asset.' : '')
     : !Number.isFinite(budgetAmountValue) || budgetAmountValue < 1 ? 'Enter a budget of at least R 1.'
     : budgetAmountValue > 999_999_999_999.99 ? 'Enter a budget below R 1 000 000 000 000.' : '';
@@ -1710,9 +1721,22 @@ export default function MyInvoicesClient({
   const budgetPulse = `${guidanceStyles.invalid} ${guidanceStyles.attention}`;
   const budgetErrorId = 'budget-form-error';
   const budgetLimitIsValid = !budgetLimitError;
-  const budgetTotal = individual
-    ? budgetSelectedAssetIds.reduce((sum, id) => sum + Math.round(limitValue(individualText(id)) * 100), 0) / 100
-    : Math.round(budgetAmountValue * 100) * (separateLimits ? budgetSelectedAssetIds.length : 1) / 100;
+  const budgetTotal = separateLimits ? limitSummary.total : budgetAmountValue;
+  const periodName = budgetDraft.period === 'annual' ? 'Annual' : 'Monthly';
+  const budgetContext = groupBudget ? 'Shared limit · ' + selectedBudgetAssets.length + ' assets'
+    : separateLimits ? 'Separate limits · ' + selectedBudgetAssets.length + ' assets'
+    : budgetRegisterName || (budgetDraft.assetId === 'all' ? 'All saved assets' : selectedBudgetAsset?.title);
+  // Browsing a suggested amount doesn't create a draft that needs confirmation.
+  const budgetDirty = budgetModalOpen && (editingBudget
+    ? !sameSelection(budgetPickerAssetIds, originalBudgetAssets)
+      || (groupBudget && groupName.trim() !== (editingBudget.groupAssetIds?.length ? editingBudget.assetTitle : ''))
+      || limitValue(budgetDraft.amount) !== editingBudget.amount
+      || budgetDraft.period !== editingBudget.period || budgetDraft.includeVat !== (editingBudget.includeVat !== false)
+      || budgetDraft.includeFuelSlipCosts !== editingBudget.includeFuelSlipCosts
+      || !sameSelection(budgetDraft.categories, editingBudget.categories?.length ? editingBudget.categories : ['all'])
+    : !!groupName.trim() || !!budgetDraft.amount || Object.values(budgetDraft.individualAmounts ?? {}).some(Boolean)
+      || budgetPickerAssetIds.length > 1 || budgetCategoryFilter.length > 0
+      || !budgetDraft.includeVat || !budgetDraft.includeFuelSlipCosts);
   const budgetScopeTitle = groupBudget ? groupName.trim()
     : budgetDraft.registerId ? budgetRegisterName || 'Selected register'
     : budgetDraft.assetId === 'all' ? 'All saved assets'
@@ -2216,6 +2240,8 @@ export default function MyInvoicesClient({
     if (!budgetModalOpen) return undefined;
 
     function handleKeyDown(event: KeyboardEvent) {
+      // Native confirmation dialogs handle their own focus and Escape.
+      if (budgetDialogRef.current?.querySelector('dialog[open]')) return;
       if (event.key === 'Escape' && !budgetSaving) {
         event.preventDefault();
         closeBudgetModal();
@@ -2227,7 +2253,7 @@ export default function MyInvoicesClient({
       if (!dialog) return;
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
-      ));
+      )).filter(control => control.getClientRects().length);
       if (!focusable.length) return;
       const activeIndex = focusable.indexOf(document.activeElement as HTMLElement);
       if (event.shiftKey && activeIndex <= 0) {
@@ -2241,7 +2267,7 @@ export default function MyInvoicesClient({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [budgetModalOpen, budgetSaving, budgetLaunchReturnTo, budgetManagerOpen]);
+  }, [budgetModalOpen, budgetSaving, budgetLaunchReturnTo, budgetManagerOpen, budgetDirty]);
 
   useEffect(() => {
     if (!budgetDeleteCandidate) return undefined;
@@ -2527,7 +2553,7 @@ export default function MyInvoicesClient({
     setBudgetDraft({
       assetId: budget.assetId || (budget.groupAssetIds?.length ? 'group' : 'all'),
       period: budget.period,
-      amount: formatInvoiceMoneyInput(formatMoneyWithCents(budget.amount)),
+      amount: formatBudgetInput(formatMoneyWithCents(budget.amount)),
       registerId: budget.registerId || '', categories: budget.categories?.length ? budget.categories : ['all'],
       includeVat: budget.includeVat !== false,
       includeFuelSlipCosts: budget.includeFuelSlipCosts,
@@ -2587,7 +2613,7 @@ export default function MyInvoicesClient({
     setBudgetSelectedAssetIds(selectedIds);
     setBudgetDraft(current => ({
       ...current,
-      ...(changed && editingBudget ? {amount:formatInvoiceMoneyInput(formatMoneyWithCents(editingBudget.amount))} : {}),
+      ...(changed && editingBudget ? {amount:formatBudgetInput(formatMoneyWithCents(editingBudget.amount))} : {}),
       assetId: selectedIds[0] || 'all',
       registerId: keepExistingScope ? editingBudget.registerId || '' : '',
     }));
@@ -2648,6 +2674,16 @@ export default function MyInvoicesClient({
 
   function closeBudgetModal() {
     if (budgetSaving) return;
+    if (budgetDirty) {
+      budgetDiscardRef.current?.showModal();
+      return;
+    }
+    finishBudgetExit();
+  }
+
+  function finishBudgetExit() {
+    if (budgetSaving) return;
+    budgetDiscardRef.current?.close();
     const returnToAsset = assetBudgetLaunchActive.current && budgetLaunchReturnTo;
     resetBudgetWizard();
     if (returnToAsset) window.location.assign(returnToAsset);
@@ -2657,7 +2693,9 @@ export default function MyInvoicesClient({
   function showBudgetFieldError(message: string) {
     setBudgetFormError(message);
     requestAnimationFrame(() => {
-      budgetWizardBodyRef.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
+      const target = budgetWizardBodyRef.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+      target?.focus({preventScroll: true});
+      target?.scrollIntoView({block: 'center', inline: 'nearest'});
     });
   }
 
@@ -4418,17 +4456,11 @@ export default function MyInvoicesClient({
                   <h2 className={reviewStyles.title} ref={budgetWizardStep >= 4 ? budgetWizardStepHeadingRef : undefined} tabIndex={budgetWizardStep >= 4 ? -1 : undefined} id="budget-modal-title">{budgetWizardStep === 5 ? 'Review budget' : editingBudgetId ? 'Edit budget' : budgetLaunchAssetId && budgetLaunchReturnTo.startsWith('/disposed-assets') ? 'Record past budget' : 'Spending budget'}</h2>
                   {budgetWizardStep === 0 ? (
                     <h3 id="budget-type-title" className={styles.budgetChoiceQuestion} ref={budgetWizardStepHeadingRef} tabIndex={-1}>How should the spending limit apply?</h3>
-                  ) : budgetWizardStep === 5 ? (
-                    <p className={reviewStyles.asset}>{budgetScopeTitle}</p>
-                  ) : <p>{budgetWizardStep === 2
-                    ? (budgetSpecific ? 'Choose one or more categories.' : 'Choose which costs to track.')
-                    : budgetWizardStep === 3
-                      ? (groupBudget ? `One shared limit for ${selectedBudgetAssets.length} assets.` : budgetRegisterName ? `One shared limit for ${budgetRegisterName}.`
-                        : selectedBudgetAssets.length > 1 ? `Separate limits for ${selectedBudgetAssets.length} assets.`
-                        : budgetDraft.assetId === 'all' ? 'Applies to all saved assets.' : budgetScopeTitle)
-                      : sharedBudget
-                        ? `Set one ${budgetDraft.period} limit for ${groupBudget ? selectedBudgetAssets.length + ' assets' : budgetScopeTitle}.`
-                        : `Set a ${budgetDraft.period} spending limit for each asset.`}</p>}
+                  ) : <p className={reviewStyles.asset}>
+                    {budgetWizardStep === 5 ? budgetScopeTitle : budgetContext}
+                    {(budgetWizardStep >= 4 || editingBudgetId || budgetReviewEdit) && ' · ' + periodName}
+                    {budgetWizardStep === 4 && ' · ' + categorySummary(budgetDraft.categories)}
+                  </p>}
                 </div>
                 <RecordingProgress index={budgetWizardStep} count={6} />
                 <button type="button" className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton} ${styles.accountCostClose}`} onClick={closeBudgetModal} disabled={budgetSaving} aria-label="Close budget" data-modal-close="true"><span aria-hidden="true">×</span></button>
@@ -4576,61 +4608,84 @@ export default function MyInvoicesClient({
                           ' The spending estimate uses costs to date plus the remaining share of last '+(budgetDraft.period==='annual'?'year':'month')+' for the assets that changed.'}
                       </small>
                     </div>}
-                    {suggestionKey && <div className={styles.budgetSuggestion} role="status" aria-live="polite">
-                      {!suggested ? <span>Checking past spending…</span> : suggested.failed
-                        ? <span>Past spending is unavailable. You can still enter a limit.</span>
-                        : !perAsset.size ? <span>{budgetDraft.period === 'annual'
-                          ? 'An annual suggestion needs at least three completed months of spending history per asset.'
-                          : sharedBudget ? 'A shared suggestion needs past spending for every selected asset.'
-                          : 'No past spending for this selection in the last 12 completed months.'} Enter your own limit.</span>
-                        : separateLimits ? <>
-                          <span><strong>Based on past spending</strong>
-                            {perAsset.size === budgetSelectedAssetIds.length ? ' · All assets' : ' · ' + perAsset.size + ' of ' + budgetSelectedAssetIds.length + ' assets'}</span>
+                    {separateLimits ? (
+                      <div className={styles.budgetSuggestion}>
+                        <span role="status">
+                          {suggestionKey && !suggested ? 'Checking past spending…'
+                            : suggested?.failed ? 'Past spending unavailable. Enter your own limits.'
+                            : perAsset.size ? <strong>{perAsset.size} of {budgetSelectedAssetIds.length} assets have suggestions</strong>
+                            : 'Enter a spending limit for each asset.'}
+                        </span>
+                        {individual && limitSummary.empty.length > 0 && (!suggestionKey || suggested) ?
+                          <FillBlanks count={limitSummary.empty.length} format={formatBudgetInput} apply={amount => {
+                            const updates = Object.fromEntries(limitSummary.empty.map(id => [id, amount]));
+                            setBudgetFormError('');
+                            setBudgetDraft(current => ({ ...current, individualAmounts: { ...current.individualAmounts, ...updates } }));
+                          }} /> :
                           <button type="button" onClick={() => {
                             setBudgetFormError('');
                             setBudgetDraft(current => ({...current, manualAmount: individual}));
-                          }}>{individual ? 'Set the same amount for all' : 'Use individual limits'}</button>
-                        </> : suggestion ? <>
-                          <span><strong>Suggested {budgetAmountLabel(suggestion.amount)}</strong>
-                            <small>{suggestionBasis(suggestion, budgetDraft.period === 'annual', sharedBudget)}</small></span>
-                          {budgetAmountValue !== suggestion.amount && <button type="button" onClick={() => {
-                            setBudgetFormError('');
-                            if (editingBudgetId) chooseLimit(suggestion.amount);
-                            else setBudgetDraft(current => ({...current, manualAmount: false, individualAmounts: undefined}));
-                          }}>Use suggestion</button>}
-                        </> : null}
-                    </div>}
-                    {individual ? <div className={styles.assetLimits}>
+                          }}>{individual ? 'Set the same amount for all' : 'Use individual limits'}</button>}
+                      </div>
+                    ) : suggestionKey ? (
+                      <div className={styles.budgetSuggestion}>
+                        {!suggested ? <span role="status">Checking past spending…</span> : suggested.failed
+                          ? <span role="status">Past spending is unavailable. You can still enter a limit.</span>
+                          : !suggestion ? <span role="status">{budgetDraft.period === 'annual'
+                            ? 'An annual suggestion needs at least three completed months of spending history per asset.'
+                            : sharedBudget ? 'A shared suggestion needs past spending for every selected asset.'
+                            : 'No past spending for this selection in the last 12 completed months.'}
+                            {!editingBudgetId && ' Enter your own limit.'}</span>
+                          : <>
+                            <div>
+                              <span role="status"><strong>Suggested {budgetAmountLabel(suggestion.amount)}</strong>
+                                <small>{suggestionBasis(suggestion, budgetDraft.period === 'annual', sharedBudget)}</small>
+                              </span>
+                              <Calculation suggestion={suggestion} annual={budgetDraft.period === 'annual'} assets={budgetAssetTitles} />
+                            </div>
+                            {budgetAmountValue !== suggestion.amount && <button type="button" onClick={() => {
+                              setBudgetFormError('');
+                              if (editingBudgetId) chooseLimit(suggestion.amount);
+                              else setBudgetDraft(current => ({...current, manualAmount: false, individualAmounts: undefined}));
+                            }}>Use suggestion</button>}
+                          </>}
+                      </div>
+                    ) : null}
+                    <div className={styles.limitLabels}>
+                      {individual ? <strong>Limit per asset</strong> :
+                        <label htmlFor="budget-limit-amount">{groupBudget ? 'Group budget amount' : sharedBudget ? 'Shared budget' : separateLimits ? 'Same limit per asset' : 'Budget amount'}</label>}
                       <PricingVatToggle label="Count costs including VAT" included={budgetDraft.includeVat} disabled={budgetSaving}
                         onChange={includeVat => setBudgetDraft(current => ({ ...current, includeVat }))} />
-                      {selectedBudgetAssets.map(asset => {
+                    </div>
+                    <div className={styles.budgetLimitGrid}>
+                      {individual ? selectedBudgetAssets.map(asset => {
                         const proposed = perAsset.get(asset.id);
                         const invalid = invalidBudgetField === 'amount' && invalidAsset === asset.id;
-                        return <label key={asset.id}>
-                          <span>{asset.title}
+                        return <div key={asset.id} className={styles.assetLimit}>
+                          <div>
+                            <label htmlFor={'limit-' + asset.id}>{asset.title}</label>
                             <small>{asset.serialNumber || budgetAssetReference(asset)}</small>
-                            <small>{proposed ? 'Suggested ' + budgetAmountLabel(proposed.amount) + ' · ' +
-                              suggestionBasis(proposed, budgetDraft.period === 'annual', false) : 'Enter your own limit.'}</small>
-                          </span>
-                          <span className={invalid ? budgetPulse : undefined}>R
-                            <input aria-label={'Budget for ' + asset.title} type="text" inputMode="decimal"
+                            {proposed && <>
+                              <small>Suggested {budgetAmountLabel(proposed.amount)} · {proposed.months} {proposed.months === 1 ? 'month' : 'months'}{proposed.projected ? ' projected to a year' : ''}</small>
+                              <Calculation suggestion={proposed} annual={budgetDraft.period === 'annual'} />
+                            </>}
+                          </div>
+                          <div className={[styles.budgetMoneyInput, invalid ? budgetPulse : ''].join(' ')}>
+                            <span aria-hidden="true">R</span>
+                            <input id={'limit-' + asset.id} aria-label={'Budget for ' + asset.title} type="text" inputMode="decimal"
                               aria-invalid={invalid || undefined} aria-describedby={invalid ? budgetErrorId : undefined}
                               placeholder="Enter amount" value={individualText(asset.id)} disabled={budgetSaving}
-                              onChange={event => {
-                                const amount = formatInvoiceMoneyInput(event.target.value);
+                              autoComplete="off" required onChange={event => {
+                                const amount = formatBudgetInput(event.target.value);
                                 setBudgetFormError('');
                                 setBudgetDraft(current => ({ ...current, individualAmounts: {
                                   ...current.individualAmounts, [asset.id]: amount,
                                 }}));
                               }} />
-                          </span>
-                        </label>;
-                      })}
-                    </div> : (
-                    <div className={styles.budgetLimitGrid}>
-                      <div className={styles.budgetField}>
-                        <label htmlFor="budget-limit-amount">{groupBudget ? 'Group budget amount' : sharedBudget ? 'Shared budget' : 'Budget per asset'}</label>
-                        <div className={`${styles.budgetMoneyInput} ${invalidBudgetField === 'amount' ? budgetPulse : ''}`}>
+                          </div>
+                        </div>;
+                      }) : (
+                        <div className={[styles.budgetMoneyInput, invalidBudgetField === 'amount' ? budgetPulse : ''].join(' ')}>
                           <span aria-hidden="true">R</span>
                           <input
                             id="budget-limit-amount"
@@ -4641,22 +4696,17 @@ export default function MyInvoicesClient({
                             value={limitText}
                             onChange={(event) => {
                               setBudgetFormError('');
-                              const amount = formatInvoiceMoneyInput(event.target.value);
-                              setBudgetDraft((current) => ({
-                                ...current, manualAmount: true, amount,
-                              }));
+                              const amount = formatBudgetInput(event.target.value);
+                              setBudgetDraft(current => ({ ...current, manualAmount: true, amount }));
                             }}
                             placeholder="Enter amount"
                             autoComplete="off"
                             required
                             disabled={budgetSaving}
                           />
-                          <PricingVatToggle label="Count costs including VAT" included={budgetDraft.includeVat} disabled={budgetSaving}
-                            onChange={includeVat => setBudgetDraft(current => ({ ...current, includeVat }))} />
                         </div>
-                      </div>
+                      )}
                     </div>
-                    )}
                   </section>
                 ) : null}
 
@@ -4701,6 +4751,12 @@ export default function MyInvoicesClient({
               </div>
 
               <div className={[styles.modalFooter, styles.invoiceDropWizardFooter, styles.budgetWizardFooter, wizardStyles.footer, reviewStyles.footer].join(' ')}>
+                {budgetWizardStep === 4 && separateLimits && (
+                  <div className={styles.liveBudgetTotal} role="status" aria-live="polite">
+                    <strong>{periodName} {limitSummary.outstanding ? 'subtotal' : 'total'} · {budgetAmountLabel(budgetTotal)}</strong>
+                    {limitSummary.outstanding > 0 && <small>{limitSummary.outstanding} of {budgetSelectedAssetIds.length} limits outstanding</small>}
+                  </div>
+                )}
                 {budgetWizardStep === 5 && editingBudgetId ? (
                   <button
                     ref={budgetDeleteButtonRef}
@@ -4722,7 +4778,7 @@ export default function MyInvoicesClient({
                 </button>
                 {budgetWizardStep === 0 || budgetWizardStep === 3 ? null : budgetWizardStep < 5 ? (
                   <button key="budget-next" type="button" data-step-action="primary" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={continueBudgetWizard} disabled={budgetSaving || (budgetWizardStep === 2 && !budgetDraft.categories.length)}>
-                    Next
+                    {budgetWizardStep === 4 ? 'Review budget' : 'Next'}
                   </button>
                 ) : (
                   <button key="budget-save" type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={() => void saveCostBudget()} disabled={budgetSaving}>
@@ -4732,6 +4788,18 @@ export default function MyInvoicesClient({
               </div>
             </form>
           )}
+          <dialog ref={budgetDiscardRef} className={fuelStyles.slipDiscard} aria-labelledby="discard-budget-title" aria-describedby="discard-budget-message">
+            <div className={fuelStyles.modalHeader}>
+              <h3 id="discard-budget-title">Discard unsaved changes?</h3>
+              <button type="button" data-modal-close="true" aria-label="Close discard confirmation"
+                onClick={() => budgetDiscardRef.current?.close()}>×</button>
+            </div>
+            <p id="discard-budget-message">Your budget changes haven’t been saved.</p>
+            <div className={fuelStyles.deleteConfirmActions}>
+              <button type="button" className={fuelStyles.secondaryButton} onClick={() => budgetDiscardRef.current?.close()}>Keep editing</button>
+              <button type="button" className={[fuelStyles.primaryButton, fuelStyles.deleteConfirmButton].join(' ')} onClick={finishBudgetExit}>Discard</button>
+            </div>
+          </dialog>
         </div>
       ) : null}
       {budgetDeleteCandidate ? (

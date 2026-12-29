@@ -319,19 +319,29 @@ async function main(){
       await capture(`tracker-history-empty-${width}`,'[aria-label="Close maintenance history"]');
       data.asset.loggedProblems=savedProblems;
       await visit('public-showroom');
-      await page.waitForSelector('#showroom-inventory-title');
+      await page.waitForSelector('[aria-label="Showroom listings"] article');
+      assert.equal(await page.$('#showroom-inventory-title'), null);
+      assert.ok(await page.$('h1'));
+      assert.ok(await page.$('a[href^="https://wa.me/27123456789"]'));
       await page.evaluate(()=>document.fonts.ready);
       await page.screenshot({path:path.join(output,'showroom-public-'+width+'.png'),fullPage:false});
       if (width === 1440) {
         const layout = await page.evaluate(() => {
-          const title = document.querySelector('#showroom-inventory-title');
-          const rail = document.querySelector('[aria-label="Showroom filters"]').getBoundingClientRect();
-          const results = title.closest('section');
-          const cards = [...results.querySelectorAll('article')].map(card => card.getBoundingClientRect());
-          return {left:rail.left, right:rail.right, heading:title.getBoundingClientRect().left,
-            widths:cards.map(card => card.width / results.getBoundingClientRect().width)};
+          const rail = document.querySelector('[aria-label="Showroom filters"]');
+          const search = rail.querySelector('input').closest('label').getBoundingClientRect();
+          const chat = document.querySelector('a[href^="https://wa.me/"]').getBoundingClientRect();
+          const name = document.querySelector('h1').getBoundingClientRect();
+          const seller = document.querySelector('h1').closest('section').getBoundingClientRect();
+          const cards = [...document.querySelectorAll('[aria-label="Showroom listings"] article')];
+          const results = cards[0].closest('section').getBoundingClientRect();
+          return { left:rail.getBoundingClientRect().left, sellerLeft:seller.left,
+            rightGap:document.documentElement.clientWidth-seller.right,
+            aligned:Math.abs(search.top-cards[0].getBoundingClientRect().top),
+            chatBesideName:chat.left >= name.right-1 && chat.bottom <= seller.bottom,
+            widths:cards.map(card => card.getBoundingClientRect().width / results.width)};
         });
-        assert.ok(Math.abs(layout.left) <= 2 && layout.right <= layout.heading, JSON.stringify(layout));
+        assert.ok(Math.abs(layout.left) <= 2 && layout.aligned <= 2, JSON.stringify(layout));
+        assert.ok(Math.abs(layout.sellerLeft) <= 2 && Math.abs(layout.rightGap) <= 2 && layout.chatBesideName, JSON.stringify(layout));
         assert.ok(layout.widths.length === 2 && layout.widths.every(w => w > 0 && w < .35), JSON.stringify(layout));
       }
       await visit('showroom');

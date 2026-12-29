@@ -26,7 +26,7 @@ import { disposalDocumentLabels } from '../../lib/disposal-document-options';
 import {matchingBalloonBasis, type BalloonBasis, type RepaymentData} from '../../lib/finance-repayments';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { publicSiteUrl } from '../../lib/public-site-url';
-import { DirectoryBusiness, DirectoryReset, ProvinceFilter } from '../../components/business-network/DirectoryBusiness';
+import { DirectoryBusiness, DirectoryReset, DirectorySearch, ProvinceFilter } from '../../components/business-network/DirectoryBusiness';
 import { provinces as directoryProvinces } from '../../lib/directory-options';
 import { audienceDisplayLabel, dealerOrSupplier } from '../../lib/asset-partner-labels';
 import { financePaperworkLabel, readFinanceUseReason, type FinanceUseReason, assetFinanceStatus, parseFinanceMoney, financeLabels, financeCardLabel, withoutActiveFinance } from '../../lib/asset-finance-status';
@@ -1814,7 +1814,7 @@ const ASSET_QUOTE_OPTIONS: AssetQuoteOption[] = [
     title: 'Finance & accounting',
     shortTitle: 'Finance help',
     description: 'Share with an accountant, financier or bank.',
-    mapTitle: 'Choose an accountant, financier or bank.',
+    mapTitle: 'Choose an accountant, financier or bank',
     sendLabel: 'Send finance request',
     emptyPartnerText: 'No listed accountants, financiers or banks found yet. Businesses can list their services in the Business Network.',
   },
@@ -1824,7 +1824,7 @@ const ASSET_QUOTE_OPTIONS: AssetQuoteOption[] = [
     title: 'Insurance',
     shortTitle: 'Insurance help',
     description: 'Share with an insurer or broker.',
-    mapTitle: 'Choose an insurer or broker.',
+    mapTitle: 'Choose an insurer or broker',
     sendLabel: 'Send insurance request',
     emptyPartnerText: 'No listed insurers or brokers found yet. Insurance accounts must enable their directory listing under Account details.',
   },
@@ -1833,7 +1833,7 @@ const ASSET_QUOTE_OPTIONS: AssetQuoteOption[] = [
     partnerType: 'dealer',
     ...dealerOrSupplier,
     shortTitle: dealerOrSupplier.title,
-    mapTitle: 'Choose a dealer or supplier.',
+    mapTitle: 'Choose a dealer or supplier',
     sendLabel: 'Send replacement price request',
     emptyPartnerText: 'No listed dealers or suppliers found yet. Business accounts must enable their directory listing under Account details.',
   },
@@ -1843,7 +1843,7 @@ const ASSET_QUOTE_OPTIONS: AssetQuoteOption[] = [
     title: 'Licence renewal',
     shortTitle: 'Licence renewal',
     description: 'Share with a renewal expert.',
-    mapTitle: 'Choose a licence renewal expert.',
+    mapTitle: 'Choose a licence renewal expert',
     sendLabel: 'Send licence renewal request',
     emptyPartnerText: 'No listed licence renewal experts found yet. Licensing accounts must enable their directory listing under Account details.',
   },
@@ -19232,7 +19232,7 @@ export default function AssetRegisterClient({
           <div className={styles.modalBackdrop} data-website-overlay onClick={selectedQuoteOption ? closeAssetQuoteModal : backFromShareModal} />
 
           <div
-            className={`${styles.optionsModal} ${styles.assetQuoteModal} ${selectedQuoteOption ? styles.businessDirectoryDialog : ''} ${!selectedQuoteOption && assetShareDestination === 'choice' ? styles.assetShareDestinationModal : ''} ${!selectedQuoteOption && assetShareDestination === 'inside' ? styles.assetShareInsideModal : ''} ${isExternalAssetShareView ? `${styles.externalAssetShareModal} ${styles.modalCard} ${styles.assetEntryModal} ${styles.registerShareAccountModal} ${styles.registerShareModal} ${accountStyles.modalTheme}` : ''} ${selectedQuoteOption && quoteDirectoryStage === 'directory' ? styles.assetQuotePartnerPickerModal : ''} ${selectedQuoteOption && quoteDirectoryStage === 'location' ? styles.assetQuoteLocationPickerModal : ''}`}
+            className={`${styles.optionsModal} ${styles.assetQuoteModal} ${selectedQuoteOption ? `${styles.businessDirectoryDialog} ${directoryStyles.picker}` : ''} ${!selectedQuoteOption && assetShareDestination === 'choice' ? styles.assetShareDestinationModal : ''} ${!selectedQuoteOption && assetShareDestination === 'inside' ? styles.assetShareInsideModal : ''} ${isExternalAssetShareView ? `${styles.externalAssetShareModal} ${styles.modalCard} ${styles.assetEntryModal} ${styles.registerShareAccountModal} ${styles.registerShareModal} ${accountStyles.modalTheme}` : ''} ${selectedQuoteOption && quoteDirectoryStage === 'directory' ? styles.assetQuotePartnerPickerModal : ''} ${selectedQuoteOption && quoteDirectoryStage === 'location' ? styles.assetQuoteLocationPickerModal : ''}`}
             role="dialog"
             aria-modal="true"
             aria-hidden={externalShareReportScope === 'asset' ? true : undefined}
@@ -19241,7 +19241,7 @@ export default function AssetRegisterClient({
             <div className={`${styles.modalHeader} ${styles.optionsModalHeader} ${styles.assetQuoteModalHeader} ${isExternalAssetShareView ? styles.registerShareModalHeader : ''}`}>
               <div className={styles.modalHeaderText}>
                 <h3 id="asset-quote-title" tabIndex={-1}>{selectedQuoteOption
-                  ? (financeAudience === 'Financier' ? 'Choose a financier.' : financeAudience === 'Accountant' ? 'Choose an accountant.' : selectedQuoteOption.mapTitle)
+                  ? (financeAudience === 'Financier' ? 'Choose a financier' : financeAudience === 'Accountant' ? 'Choose an accountant' : selectedQuoteOption.mapTitle)
                   : assetShareDestination === 'inside'
                     ? 'Share inside atASSET'
                     : assetShareDestination === 'outside'
@@ -19271,7 +19271,7 @@ export default function AssetRegisterClient({
               />
             </div>
 
-            <div className={`${styles.modalScrollBody} ${styles.optionsScrollBody} ${styles.assetQuoteScrollBody} ${isExternalAssetShareView ? `${styles.registerShareModalBody} ${externalShareStyles.accountShareTheme}` : ''}`}>
+            <div className={`${styles.modalScrollBody} ${styles.optionsScrollBody} ${styles.assetQuoteScrollBody} ${selectedQuoteOption ? directoryStyles.viewport : ''} ${isExternalAssetShareView ? `${styles.registerShareModalBody} ${externalShareStyles.accountShareTheme}` : ''}`}>
               {!selectedQuoteOption ? (
                 assetShareDestination === 'choice' ? (
                   <AssetShareDestinationPicker
@@ -19323,11 +19323,10 @@ export default function AssetRegisterClient({
                   </div>
                 )
               ) : (
-                <div className={styles.assetQuoteContent}>
+                <div className={`${styles.assetQuoteContent} ${directoryStyles.content}`}>
                   <div className={directoryStyles.controls}>
                     <form className={directoryStyles.filters} onSubmit={applyQuoteDirectoryFilters}>
-                      <label>Search businesses<input type="search" value={quotePartnerSearch} onChange={event => setQuotePartnerSearch(event.target.value)}
-                        placeholder="Business, service, speciality or location" /></label>
+                      <DirectorySearch value={quotePartnerSearch} change={setQuotePartnerSearch} />
                       <ProvinceFilter value={quoteLocationInput} change={area => {
                         setQuoteLocationInput(area);
                         quoteDirectoryBoundsRef.current = null;
@@ -19343,7 +19342,7 @@ export default function AssetRegisterClient({
                           ? `${quotePartners.length} ${quotePartners.length === 1 ? 'business' : 'businesses'}` : 'No businesses found'}
                       </div>
                       {!isLoadingQuotePartners && (quotePartners.length ? (
-                        <div className={directoryStyles.list}>
+                        <div className={`${directoryStyles.list} ${directoryStyles.businessList}`}>
                           {quotePartners.map(partner => <DirectoryBusiness key={partner.userId} partner={partner}
                             selected={selectedQuotePartnerIds.includes(partner.userId)} choose={() => toggleQuotePartnerSelection(partner)} />)}
                         </div>
@@ -19367,9 +19366,6 @@ export default function AssetRegisterClient({
                         </div>
                         <button type="button" className={directoryStyles.back} aria-label="Back to previous share step" onClick={backFromShareModal}>Back</button>
                         {!isLoadingQuotePartners && quotePartners.length > 0 && <div className={directoryStyles.footer}>
-                          <span>{selectedQuotePartners.length
-                            ? `${selectedQuotePartners.length} ${selectedQuotePartners.length === 1 ? 'business' : 'businesses'} selected`
-                            : isAssetGroupShare ? 'Select companies' : 'Select one company'}</span>
                           <button type="button" className={styles.primaryButton} onClick={openQuoteLeadMessage}
                             disabled={!selectedQuotePartners.length || isSendingQuoteLead}>
                             {selectedQuotePartners.length ? `Continue with ${selectedQuotePartners.length}` : 'Continue'}

@@ -55,3 +55,17 @@
 .suggestions { display:flex; flex-direction:column; }
 .suggestions .option { flex:none; min-height:2.8rem; font-size:1rem; font-weight:700; }
 .suggestions .active { outline:2px solid var(--app-accent,#27845f); outline-offset:-2px; }
+
+/* Province menu uses the same accessible popup, sized to its trigger. */
+.menu[data-menu-variant="province"] { padding:0; border-radius:.85rem; }
+.menu[data-menu-variant="province"] .option {
+  min-height:44px; padding:.55rem 1rem; border:0; border-radius:0;
+  font-size:1rem; font-weight:650;
+}
+.menu[data-menu-variant="province"] .option:first-child { border-bottom:1px solid var(--app-line,#d6e2dc); }
+.menu[data-menu-variant="province"] .option[aria-selected="true"] {
+  background:var(--app-surface-soft,#e3f4ed); color:var(--app-text,#14392f); font-weight:800;
+}
+.menu[data-menu-variant="province"] .option span[aria-hidden="true"] {
+  background:transparent; color:var(--app-accent,#146b50); font-size:1.2rem;
+}

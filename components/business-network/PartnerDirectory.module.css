@@ -105,7 +105,7 @@
 .row .description > span { display:flex; align-items:center; gap:.45rem; font-weight:750; color:var(--app-text,#14392f); }
 .description svg { flex:none; width:1.15rem; height:1.15rem; color:var(--app-accent,#146b50); }
 .profile {
-  box-sizing:border-box; width:min(48rem,calc(var(--website-dialog-reference-width, 100vw) - 2rem)); max-height:calc(var(--website-visible-height, 100dvh) - 2rem); padding:0; border:0;
+  box-sizing:border-box; width:min(56rem,calc(var(--website-dialog-reference-width, 100vw) - 2rem)); max-height:calc(var(--website-visible-height, 100dvh) - 2rem); padding:0; border:0;
   border-radius:1.4rem; background:var(--app-surface,#fff); color:var(--app-text,#14392f);
   font:inherit; text-align:left; box-shadow:0 1rem 4rem #092b2340; overflow-wrap:anywhere;
 }
@@ -114,11 +114,11 @@
 .profile header,.profile footer,.contacts,.navigation { display:flex; align-items:center; gap:.8rem; flex-wrap:wrap; }
 .profile header,.profile footer { padding:1rem 1.6rem; flex:none; }
 .profile header { justify-content:space-between; border-bottom:1px solid var(--app-line,#dce6e0); }
-.profile h3 { margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-.03em; }
+.profile h3 { margin:0; font-size:1.75rem; font-weight:800; letter-spacing:-.03em; }
 .profile section { padding:1.4rem 1.6rem; overflow:auto; overscroll-behavior:contain; line-height:1.5; }
-.profile .identity strong { font-size:1.35rem; }
+.profile .identity strong { font-size:1.55rem; }
 .profile p { white-space:pre-line; }
-.profile dl { display:grid; gap:.6rem; }
+.profile dl { display:grid; border-top:1px solid var(--app-line,#dce6e0); }
 .profile dl div { display:grid; grid-template-columns:minmax(9rem,30%) minmax(0,1fr); gap:.75rem; }
 .profile dt { font-weight:750; }
 .profile dd { margin:0; font-weight:550; }
@@ -142,4 +142,71 @@
   :global(body:not(:has([data-website-canvas]))) .profile header, :global(body:not(:has([data-website-canvas]))) .profile section, :global(body:not(:has([data-website-canvas]))) .profile footer { padding:1rem; }
   :global(body:not(:has([data-website-canvas]))) .filters .province { flex:1; }
   :global(body:not(:has([data-website-canvas]))) .navigation .footer { flex-wrap:wrap; }
+}
+
+/* Only results scroll in the directory. Keep the outer rail for short windows. */
+.picker[role="dialog"] .viewport:has(> .content) {
+  scrollbar-gutter:auto !important;
+  padding-right:0 !important;
+  flex-direction:column;
+}
+.picker[role="dialog"] .viewport > .content {
+  flex:1 1 auto !important;
+  min-height:0;
+}
+.content .layout { flex:1 1 auto; grid-template-rows:minmax(0,1fr); }
+.results > .navigation { flex:none; }
+.businessList {
+  flex:0 1 auto;
+  max-height:25rem;
+  padding:.15rem 0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-color:var(--app-accent,#166b50) var(--app-surface-soft,#edf5f1);
+}
+.businessList .row { margin:0; padding:.9rem 1rem; }
+.businessList > .row > .identity img,.businessList > .row > .identity .initial { width:5rem; height:5rem; padding:.12rem; }
+.businessList .identity strong { font-size:1.15rem; }
+.businessList .rowActions button,.filters:has(.search) button,.navigation .invitation button[aria-haspopup=dialog] {
+  box-sizing:border-box; min-height:3rem; font-size:1rem; font-weight:750;
+}
+.filters .search { position:relative; }
+.search svg {
+  position:absolute; left:1rem; width:1.3rem; height:1.3rem; top:50%; transform:translateY(-50%);
+  color:var(--app-text,#14392f); pointer-events:none;
+}
+.filters .search input { padding-left:3rem; background:var(--app-surface-soft,#edf5f1); }
+.filters .province button[role="combobox"] { height:3rem; min-height:3rem; }
+.filters .province button[aria-expanded="true"] { outline:2px solid var(--app-accent,#146b50); outline-offset:-2px; }
+.filters .search ~ button[type="submit"] { min-width:7rem; }
+.navigation .invitation button[aria-haspopup=dialog] { display:inline-flex; flex-direction:row-reverse; align-items:center; gap:.65rem; }
+.navigation .invitation button[aria-haspopup=dialog] > span[aria-hidden="true"] { font-size:1.4rem; line-height:1; }
+.navigation .invitation[data-primary="false"] button[aria-haspopup=dialog],
+.ownerInvite[data-primary="false"]:not([open]) {
+  background:var(--app-info-soft,#e7f1fb); border-color:var(--app-info-line,#a2bfd9);
+}
+.ownerInvite[data-primary] > summary { justify-content:flex-start; }
+.profile .identity img,.profile .initial { width:6rem; height:6rem; padding:.12rem; }
+.profile .identity small { font-size:1.05rem; }
+.profile header button { padding:0; width:2.75rem; min-height:2.75rem; font-size:1.2rem; }
+.profile dl div { padding:.7rem 0; border-bottom:1px solid var(--app-line,#dce6e0); }
+.profile dt,.contacts a { display:flex; align-items:center; gap:.7rem; }
+.profile dt svg,.contacts svg { flex:none; width:1.4rem; height:1.4rem; color:currentColor; }
+.contacts a {
+  flex:1 1 auto; justify-content:center; min-width:0; min-height:3rem; padding:.4rem .8rem;
+  box-sizing:border-box; border:1px solid var(--app-line,#a7cdbb); border-radius:.8rem;
+  background:var(--app-surface-soft,#eaf6ef); color:var(--app-text,#14392f); text-decoration:none;
+}
+.contacts a:hover,.contacts a:focus-visible { border-color:var(--app-accent,#146b50); text-decoration:underline; }
+.profile footer button { min-width:8rem; }
+@media (max-width:700px) {
+  :global(body:not(:has([data-website-canvas]))) .profile h3 { font-size:1.25rem; }
+  :global(body:not(:has([data-website-canvas]))) .profile header { flex-wrap:nowrap; gap:.4rem; }
+  :global(body:not(:has([data-website-canvas]))) .profile header button { flex:none; }
+  :global(body:not(:has([data-website-canvas]))) .businessList .rowActions { flex-wrap:wrap; }
+  :global(body:not(:has([data-website-canvas]))) .profile .identity img,
+  :global(body:not(:has([data-website-canvas]))) .profile .initial { width:4rem; height:4rem; }
+  :global(body:not(:has([data-website-canvas]))) .profile .identity strong { font-size:1.15rem; }
+  :global(body:not(:has([data-website-canvas]))) .profile footer button { min-width:0; padding:.65rem .8rem; }
+  :global(body:not(:has([data-website-canvas]))) .contacts a { flex-basis:100%; }
 }

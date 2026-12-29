@@ -22,6 +22,7 @@ function readOptions(children: ReactNode, groupDisabled = false): Option[] {
 
 type AdminSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   'data-fuel-control'?: string;
+  menuVariant?: "province";
   compact?: boolean;
   narrow?: boolean;
   leadingIcon?: ReactNode;
@@ -32,7 +33,7 @@ type AdminSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
 
 /** Owner account styling with native form/change semantics and a keyboard-accessible popup. */
 export default function AdminSelect({
-  children, className, autoFocus, 'data-fuel-control': fuelControl, compact = false, narrow = false, leadingIcon, triggerLabel, valueSuffix, triggerClassName, ...props
+  children, className, autoFocus, menuVariant, 'data-fuel-control': fuelControl, compact = false, narrow = false, leadingIcon, triggerLabel, valueSuffix, triggerClassName, ...props
 }: AdminSelectProps) {
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -133,12 +134,12 @@ export default function AdminSelect({
       if (!anchor) return;
       const rect = websiteLogicalRect(anchor.getBoundingClientRect());
       const viewport = websiteVisibleViewport();
-      const width = Math.min(Math.max(rect.width, narrow ? 156 : compact ? 320 : 280), viewport.width - 24);
+      const width = Math.min(Math.max(rect.width, menuVariant === "province" ? 0 : narrow ? 156 : compact ? 320 : 280), viewport.width - 24);
       const below = viewport.top + viewport.height - rect.bottom - 20;
       const above = rect.top - viewport.top - 20;
       const preferredHeight = narrow ? options.length * 50 + 14 : compact ? 112 : 220;
       const aboveTrigger = below < preferredHeight && above > below;
-      const height = Math.min(400, narrow ? preferredHeight : options.length * 55 + (searchable ? 70 : 16), Math.max(64, aboveTrigger ? above : below));
+      const height = Math.min(menuVariant === "province" ? 480 : 400, narrow ? preferredHeight : options.length * 55 + (searchable ? 70 : 16), Math.max(64, aboveTrigger ? above : below));
       const anchorLeft = compact ? rect.left + (rect.width - width) / 2 : rect.left;
       setPosition({ width, maxHeight: height, left: Math.max(viewport.left + 12, Math.min(anchorLeft, viewport.left + viewport.width - width - 12)), top: aboveTrigger ? Math.max(viewport.top + 12, rect.top - height - 8) : rect.bottom + 8 });
     }
@@ -165,7 +166,7 @@ export default function AdminSelect({
       window.visualViewport?.removeEventListener("resize", queue);
       window.visualViewport?.removeEventListener("scroll", queue);
     };
-  }, [open, props.disabled, options.length, searchable, compact, narrow]);
+  }, [open, props.disabled, options.length, searchable, compact, narrow, menuVariant]);
   const mountPopup = useCallback((element: HTMLDivElement | null) => {
     popup.current = element;
     if (element) (search.current ?? listbox.current ?? element).focus({ preventScroll: true });
@@ -193,7 +194,7 @@ export default function AdminSelect({
       {!triggerLabel && <svg className={owner.chevron} viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>}
     </button>
     {open && position && typeof document !== "undefined" ? createPortal(
-      <div ref={mountPopup} className={`${owner.ownerSelect} ${owner.menu} ${styles.menu} ${compact ? styles.compactMenu : ""}`} style={position} data-admin-select-menu data-dropdown-overlay-portal="true" onKeyDown={handleKeys}>
+      <div ref={mountPopup} className={`${owner.ownerSelect} ${owner.menu} ${styles.menu} ${compact ? styles.compactMenu : ""}`} style={position} data-menu-variant={menuVariant} data-admin-select-menu data-dropdown-overlay-portal="true" onKeyDown={handleKeys}>
         {searchable ? <input ref={search} className={styles.search} type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label={`Search ${label.toLocaleLowerCase()}`} placeholder="Search options" value={query} onChange={event => { setQuery(event.target.value); setActive(Math.max(0, options.filter(option => option.label.toLocaleLowerCase().includes(event.target.value.toLocaleLowerCase())).findIndex(option => !option.disabled))); }} aria-controls={id} aria-activedescendant={visible[active] ? `${id}-${active}` : undefined} /> : null}
         <div ref={listbox} id={id} tabIndex={-1} role="listbox" data-dropdown-overlay-contained="true" aria-label={label} aria-activedescendant={visible[active] ? `${id}-${active}` : undefined} className={styles.options}>
           {visible.map((option, index) => <button key={option.value} id={`${id}-${index}`} type="button" role="option" tabIndex={-1} aria-selected={option.value === value} disabled={option.disabled}

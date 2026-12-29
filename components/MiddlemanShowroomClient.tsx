@@ -2,6 +2,7 @@
 import ShareDisclosureDialog from './asset-register/ShareDisclosureDialog';
 import ShareLinkDelivery from './asset-register/ShareLinkDelivery';
 import deliveryStyles from './business-network/BusinessListingInvite.module.css';
+import { emptyReport, periods, type AdvertReport } from '../lib/advert-analytics';
 import PricingVatToggle from './PricingVatToggle';
 import { publicSiteUrl } from '../lib/public-site-url';
 import { marketplaceDealComparison } from '../lib/selling-price';
@@ -206,7 +207,60 @@ function ShowroomManageActionIcon({ name }: { name: ShowroomManageActionIconName
   );
 }
 
-function AdvertSummary({ listing, included, showRating = false }: {
+function useAdvertReport(period: string, enabled: boolean) {
+  const [report, setReport] = useState<AdvertReport | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    setReport(null);
+    setFailed(false);
+    void fetch('/api/marketplace/advert-analytics?period=' + period, { cache: 'no-store', signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.json() as Promise<AdvertReport>;
+      }).then(data => { if (!controller.signal.aborted) setReport(data); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [period, enabled, retry]);
+  return { report, failed, refresh: () => setRetry(count => count + 1) };
+}
+
+function AdvertActivity({ data, period, title }: { data: AdvertReport[string]; period: string; title: string }) {
+  const [open, setOpen] = useState(false);
+  const { views, shares, whatsapp } = data.total;
+  const label = periods.find(option => option.value === period)?.label;
+  return <>
+    <button type="button" className={styles.activityRow} aria-haspopup="dialog"
+      title="View advert analytics" onClick={() => setOpen(true)}>
+      <span className={styles.visuallyHidden}>Advert analytics for {title}, {label}</span>
+      <span><ShowroomManageActionIcon name="eye" /><b>{views}</b> {views === 1 ? 'view' : 'views'}</span>
+      <span><ShowroomManageActionIcon name="share" /><b>{shares}</b> {shares === 1 ? 'share' : 'shares'}</span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.4-5A9.4 9.4 0 1 1 8 19.6Z" /><path d="M8 7c-2 2 3 10 8 9l1-2-3-1.5-1 1C12 13 11 12 10 10.5l1-1L9.5 7Z" /></svg>
+        <b>{whatsapp}</b> WhatsApp {whatsapp === 1 ? 'click' : 'clicks'}</span>
+    </button>
+    {open && <ShowroomDialog title="Advert analytics" subtitle={title} onClose={() => setOpen(false)}>
+      <div className={styles.activityDetails}>
+        <table>
+          <caption>{label}</caption>
+          <thead><tr><th scope="col">Source</th><th scope="col">Views</th><th scope="col">Shares</th><th scope="col">WhatsApp clicks</th></tr></thead>
+          <tbody>
+            {(['marketplace', 'showroom', 'total', 'previous'] as const).map(key =>
+              key === 'previous' && period === 'all' ? null :
+              <tr key={key}><th scope="row">{{ marketplace: 'Marketplace', showroom: 'Showroom', total: 'Total', previous: 'Previous ' + period + ' days' }[key]}</th>
+                <td>{data[key].views}</td><td>{data[key].shares}</td><td>{data[key].whatsapp}</td></tr>)}
+          </tbody>
+        </table>
+        <p>Views count advert opens. Shares count copied links or advert text and sharing actions. WhatsApp clicks count taps to contact the seller.</p>
+        <p>Tracking starts when analytics go live. Clicks don’t confirm that a message was sent.</p>
+      </div>
+    </ShowroomDialog>}
+  </>;
+}
+
+function AdvertSummary({ listing, included, showRating = false, activity }: {
+  activity?: ReactNode;
   listing: MarketplaceListing;
   included: boolean;
   showRating?: boolean;
@@ -227,6 +281,7 @@ function AdvertSummary({ listing, included, showRating = false }: {
           {rating.label}<span className={styles.visuallyHidden}> {rating.difference}</span>
         </span>
       </div> : null}
+      {activity}
     </div>
     <div className={styles.advertPrice}>
       <b>{money(listing.askingPriceExVat * (included ? 1.15 : 1))}</b>
@@ -264,6 +319,8 @@ export function MiddlemanShowroomManager({
   const [sort, setSort] = useState('newest');
   const [showroom, setShowroom] = useState(initialShowroom);
   const [listings, setListings] = useState(initialListings);
+  const [period, setPeriod] = useState('30');
+  const { report, failed, refresh } = useAdvertReport(period, listings.length > 0);
   const [slug, setSlug] = useState(initialShowroom.slug);
   const [bio, setBio] = useState(initialShowroom.bio);
   const [isPublic, setIsPublic] = useState(initialShowroom.isPublic);
@@ -555,13 +612,20 @@ export function MiddlemanShowroomManager({
           {listings.length ? <div className={styles.inventoryTools}>
             <label className={styles.inventorySearch}><span className={styles.visuallyHidden}>Search adverts</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search adverts by asset or details" /></label>
             <AssetModalSelect className={styles.inventorySort} label="Sort adverts" value={sort} onChange={setSort} usePortal={false} options={[{ value: 'newest', label: 'Newest first' }, { value: 'price-low', label: 'Price: low to high' }, { value: 'price-high', label: 'Price: high to low' }]} />
+            <div className={styles.periodField}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg>
+              <AssetModalSelect className={styles.inventorySort} label="Analytics period" buttonLabel={'Analytics period, ' + periods.find(item => item.value === period)?.label}
+                value={period} options={periods} onChange={setPeriod} usePortal={false} />
+            </div>
           </div> : null}
+          {failed && <p role="status">Advert analytics unavailable. <button type="button" className={styles.secondaryButton} onClick={refresh}>Retry</button></p>}
           {listings.length > 0 && !visibleListings.length ? <div className={styles.emptyStock}><h3>No matching adverts</h3><button type="button" className={styles.secondaryButton} onClick={() => setQuery('')}>Clear search</button></div> : null}
           {listings.length ? (
             <div className={styles.managerListings}>
               {visibleListings.map(listing => (
                 <article className={styles.managerListing} key={listing.id}>
-                  <AdvertSummary listing={listing} included={showroomVatIncluded} showRating />
+                  <AdvertSummary listing={listing} included={showroomVatIncluded} showRating
+                    activity={report && <AdvertActivity data={report[listing.id] ?? emptyReport()} period={period} title={showroomListingTitle(listing)} />} />
                   <div className={styles.listingActions}>
                     <button
                       type="button"

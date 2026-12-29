@@ -70,6 +70,22 @@ async function main(){
       // response shape realistic so this read-only dialog fixture can render.
       if(u.pathname==='/api/parts-network' && r.method()==='GET')return r.respond({status:200,contentType:'application/json',body:JSON.stringify({invitations:[],enquiries:[],shared:[]})});
       const fixture=body=>r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,...body})});
+      if(u.pathname==='/api/ad-studio/assets' && r.method()==='GET'){
+        const scope=u.searchParams.get('scope');
+        if(scope==='registers')return fixture({registers:[
+          {id:'shop',name:'My shop',kind:'business',count:1},
+          {id:'farm',name:'Client Farm',kind:'client',count:1},
+          {id:'other',name:'Other client',kind:'client',count:0},
+        ]});
+        const own=scope==='business';
+        const registerId=own?'shop':'farm';
+        if(!own && u.searchParams.get('registerId')!=='farm')return fixture({choices:[]});
+        const title=own?'Shop loader':'Farm tractor';
+        if(u.searchParams.get('assetId')===registerId+'-asset' && u.searchParams.get('registerId')===registerId){
+          return fixture({asset:{id:registerId+'-asset',details:{title,year:'2021',askingPrice:'250000'},photos:[],province:'',area:'',estimate:null}});
+        }
+        return fixture({choices:[{id:registerId+'-asset',registerId,title,serialNumber:'SN123',client:own?'My shop':'Client Farm'}]});
+      }
       if(u.pathname==='/api/ad-studio/brand-kits' && r.method()==='GET')return fixture({kits:[],profileDefaults:{},canManage:true});
       if(u.pathname==='/api/maintenance') {
         const schedule={...data.asset.nextMaintenance,status:'upcoming',assetId:'tractor',assetTitle:'2018 Massey Ferguson 4708',assetMeta:'Usage: 3 200 hours',
@@ -484,13 +500,45 @@ async function main(){
         })));
         assert.deepEqual(cards.map(card=>card.heading),role==='dealer' ? ['Manual entry','Asset Register','Value Asset'] : ['Manual entry','Value Asset']);
         assert.ok(cards.every(card=>card.radio==='none' && Math.abs(card.width-cards[0].width)<1));
-        assert.ok(cards.slice(1).every(card=>card.href));
+        assert.ok(cards.at(-1).href);
+        if(role==='dealer')assert.equal(cards[1].href,null);
         await page.screenshot({path:path.join(output,'creator-'+role+'-'+width+'.png')});
         await page.click('button[aria-label="Switch to Advert Template"]');
         const backToCreator = 'button[aria-label="Switch to Create Advert"]';
         await page.waitForSelector(backToCreator,{visible:true});
         await page.click(backToCreator);
         await page.waitForSelector(manual,{visible:true});
+        if(role==='dealer'){
+          const entry=page.url();
+          const pick=async selector=>{
+            await page.waitForSelector(selector,{visible:true});
+            await page.click(selector);
+          };
+          const assetSearch='input[aria-label="Search assets"]';
+          const clientSearch='input[aria-label="Search clients or businesses"]';
+          for(const kind of ['business','client']){
+            await pick('[data-source="asset"]');
+            await pick('[data-manage-kind="'+kind+'"]:enabled');
+            if(kind==='client'){
+              await page.waitForSelector(clientSearch);
+              await page.type(clientSearch,'Farm');
+              await pick('button[data-asset-choice-row]');
+              await page.waitForSelector(assetSearch);
+              await clickText('Back');
+              await page.waitForSelector(clientSearch);
+              assert.equal(await page.$eval(clientSearch,el=>el.value),'Farm');
+              await pick('button[data-asset-choice-row]');
+            }
+            await page.waitForSelector(assetSearch);
+            await page.type(assetSearch,'SN123');
+            await pick('label[data-asset-choice-row]');
+            await pick('[data-asset-choice-action="primary"]:enabled');
+            await page.waitForSelector('input[aria-label="Listing title"]',{visible:true});
+            assert.equal(page.url(),entry);
+            assert.equal(await page.$eval('input[aria-label="Listing title"]',el=>el.value),kind==='business'?'Shop loader':'Farm tractor');
+            await clickText('Change source');
+          }
+        }
         await page.click(manual);
         await page.waitForFunction(()=>Array.from(document.querySelectorAll('h2')).some(h=>h.textContent==='Advert details'));
       }

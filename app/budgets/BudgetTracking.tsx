@@ -274,7 +274,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           {folded && <BudgetSummary budget={budget} folded />}
           <div className={`${ledger.rowActions} ${styles.cardActions}`}>
             <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
-              <ChevronDownIcon className={styles.chevron} />
+              <ChevronDownIcon className={folded ? ledger.invoiceDetailsChevron : styles.chevron} />
               <span>{expandedId === rowKey(budget) ? 'Hide details' : 'View details'}</span>
             </button>
             {budget.closedPeriod ? <button className={ledger.secondaryButtonSmall} onClick={() => {

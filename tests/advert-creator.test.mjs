@@ -135,3 +135,11 @@ test('guidance follows required fields, signposts submit errors and never pulses
  assert.equal(advertGuidance({phone:'phone'},{}).field,'phone');
  assert.equal(advertGuidance({},missing).ready,true);
 });
+
+test('Create Advert keeps valuation at source selection and only offers ratings for matched estimates', async () => {
+ const ui = await fs.readFile('components/AdvertCreator.tsx','utf8');
+ assert.doesNotMatch(ui,/Add a valuation|Choose saved estimate|estimatesEndpoint|loadEstimates/);
+ assert.match(ui,/href=\{estimateHref\}/);
+ assert.match(ui,/hasEstimate && estimate && \([\s\S]*?Show value rating/);
+ assert.match(ui,/showDealRating: hasEstimate && showRating/);
+});

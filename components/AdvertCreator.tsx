@@ -1,7 +1,6 @@
 'use client';
 import { advertWorkspace, type AdvertPreferences, type AdvertWorkspace } from './advertDraft';
 import AdvertRegisterPicker from './AdvertRegisterPicker';
-import AtAssetSelect from './AdminSelect';
 import { publicSiteUrl } from '../lib/public-site-url';
 
 import Link from 'next/link';
@@ -37,8 +36,8 @@ const ADVERT_STEPS = [
   { id: 3, label: 'Preview & share', icon: 'review' },
 ] as const;
 
-export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom", kits, fallbackBrand, estimateHref, estimatesEndpoint, assetRegisterHref = '/asset-register', assetsEndpoint, middlemanMode = false, initialBrandId, initialManual = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
-  draftScope?: string; showroomHref?: string; kits: AdBrandKit[]; fallbackBrand: AdBrandSnapshot; estimateHref: string; estimatesEndpoint: string; assetRegisterHref?: string; assetsEndpoint?: string; middlemanMode?: boolean; initialBrandId?: string; initialManual?: boolean; publishEndpoint?: string; includeShowroom?: boolean; marketplaceHref?: string; onEditBranding?: () => void;
+export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom", kits, fallbackBrand, estimateHref, assetRegisterHref = '/asset-register', assetsEndpoint, middlemanMode = false, initialBrandId, initialManual = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
+  draftScope?: string; showroomHref?: string; kits: AdBrandKit[]; fallbackBrand: AdBrandSnapshot; estimateHref: string; assetRegisterHref?: string; assetsEndpoint?: string; middlemanMode?: boolean; initialBrandId?: string; initialManual?: boolean; publishEndpoint?: string; includeShowroom?: boolean; marketplaceHref?: string; onEditBranding?: () => void;
 }) {
   const defaultKit = kits.find(kit => kit.id === initialBrandId) ?? kits.find(kit => kit.isDefault) ?? kits[0];
   const [brandId, setBrandId] = useState(defaultKit?.id ?? '');
@@ -61,11 +60,8 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   const fieldA11y = (key: keyof AdvertFieldErrors) => ({ 'aria-invalid': Boolean(fieldErrors[key]), 'aria-describedby': fieldErrors[key] ? `advert-error-${key}` : undefined });
   const [photos, setPhotos] = useState<string[]>([]);
   const photosRef = useRef(photos);
-  const [estimates, setEstimates] = useState<AdvertEstimate[]>([]);
   const [estimate, setEstimate] = useState<AdvertEstimate | null>(null);
   const [showRating, setShowRating] = useState(false);
-  const [estimateStatus, setEstimateStatus] = useState('');
-  const [estimateLoading, setEstimateLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -294,23 +290,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     setFurthestStep(current => Math.max(current, next));
     setStep(next);
   }
-  async function loadEstimates() {
-    setEstimateLoading(true); setEstimateStatus('');
-    try {
-      const response = await fetch(estimatesEndpoint, { cache: 'no-store' });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error(payload.error || 'Could not load estimates.');
-      setEstimates(payload.estimates);
-      if (!payload.estimates.length) setEstimateStatus('No saved estimates yet. You can create your advert without one.');
-    } catch (e) { setEstimateStatus(e instanceof Error ? e.message : 'Could not load estimates.'); }
-    finally { setEstimateLoading(false); }
-  }
-  function useEstimate(id: string) {
-    const selected = estimates.find(item => item.id === id) ?? null;
-    setEstimate(selected); setShowRating(false); setFieldErrors({});
-    if (selected) setDetails(current => ({ ...current, title: selected.title, year: selected.year, usage: selected.usage, usageUnit: selected.usageUnit, condition: selected.condition }));
-  }
-  function startAdvert(asset?: AdvertSourceAsset, savedEstimate?: AdvertEstimate) {
+  function startAdvert(asset?: AdvertSourceAsset) {
     if (publishLock.current) return;
     if (hasDraft && !published && !window.confirm('Replace your unfinished advert? Its details and photos will be discarded.')) return;
     setHasDraft(true);
@@ -319,17 +299,16 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     sourceAssetId.current = asset?.id ?? '';
     setRecorded(null);
     publicationId.current = crypto.randomUUID(); setPublished(null); setFinishedAdvert(null);
-    setAdvertSource(asset ? 'asset' : savedEstimate ? 'estimate' : 'manual');
+    setAdvertSource(asset ? 'asset' : 'manual');
     const chosen = brand;
     const saved = preferences?.brandId === brandId ? preferences : undefined;
     setDetails({ title: '', year: '', usage: '', usageUnit: 'hours', condition: 'good', askingPrice: '',
       vatLabel: saved?.vatLabel ?? chosen.vatLabel, location: '', description: '', contactName: chosen.contactName,
       phone: chosen.phone, email: chosen.email, businessName: chosen.businessName,
-      ...saved?.sellers[0], ...(asset?.details ?? {}), ...(savedEstimate ? { title: savedEstimate.title, year: savedEstimate.year,
-        usage: savedEstimate.usage, usageUnit: savedEstimate.usageUnit, condition: savedEstimate.condition } : {}),
+      ...saved?.sellers[0], ...(asset?.details ?? {}),
     });
     changePhotos(asset?.photos ?? []); setProvince(asset?.province || saved?.province || ''); setArea(asset?.province || asset?.area ? asset.area : saved?.area || '');
-    setEstimate(asset?.estimate ?? savedEstimate ?? null); setShowRating(false);
+    setEstimate(asset?.estimate ?? null); setShowRating(false);
     setFieldErrors({}); setError(''); setStatus(''); setFurthestStep(1); setStep(1);
   }
   async function uploadPhotos(files: File[]): Promise<string[]> {
@@ -500,16 +479,20 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
 
         </div></section>
 <div className={styles.priceColumn}>            <section className={marketplaceStyles.marketplacePricePanel} tabIndex={-1} {...fieldA11y('askingPrice')}><MarketplacePriceInput compact cue={cue('askingPrice')} noVat={details.vatLabel === 'no-vat'} value={details.askingPrice} onChange={value => update('askingPrice', value)} vatIncluded={details.vatLabel === 'vat-included'} onVatIncludedChange={included => update('vatLabel', included ? 'vat-included' : 'plus-vat')} />{fieldError('askingPrice')}
-        <AssetModalSelect<AdvertDetails['vatLabel']> label="VAT label on advert" buttonLabel="VAT label on advert" className={styles.detailsSelect} menuClassName={styles.detailsMenu} usePortal={false} showDescriptions={false} value={details.vatLabel} onChange={value => update('vatLabel', value)} options={[{value:'plus-vat',label:'+ VAT'},{value:'vat-included',label:'VAT included'},{value:'no-vat',label:'No VAT'}]} /></section>{advertSource !== 'manual' && <details className={styles.estimateDisclosure} open={hasEstimate || undefined}><summary>{hasEstimate ? 'atASSET value rating' : 'Add a valuation'} <span>— optional</span></summary>      <section className={styles.optionCard} aria-labelledby="price-rating-title">
-        <p id="price-rating-title" className={styles.help}>Reuse an estimate to show a value comparison. Your advert can also be created without one.</p>
-        <div className={styles.actions}><a className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} href={estimateHref} target="_blank" rel="noreferrer">Value an asset</a><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={estimateLoading} onClick={loadEstimates}>{estimateLoading ? 'Loading…' : estimates.length ? 'Refresh estimates' : 'Choose saved estimate'}</button></div>
-        {estimateStatus ? <p role="status">{estimateStatus}</p> : null}
-        {estimates.length ? <label className={styles.field}>Use an estimate<AtAssetSelect value={estimate?.id ?? ''} onChange={e => useEstimate(e.target.value)}><option value="">Without an estimate</option>{estimates.map(item => <option value={item.id} key={item.id}>{item.title} · {item.year || 'Year not specified'} · {new Date(item.createdAt).toLocaleDateString('en-ZA')}</option>)}</AtAssetSelect><small>Loads the estimated machinery details. Editing those details removes the rating link.</small></label> : null}
-      <div className={styles.ratingPanel}>
-      <label className={styles.toggle}><input type="checkbox" role="switch" aria-describedby="price-rating-help" checked={hasEstimate && showRating} disabled={!hasEstimate} onChange={e => setShowRating(e.target.checked)} />Show value rating</label>
-      <p id="price-rating-help" className={styles.help}>{hasEstimate ? `atASSET estimate: R ${estimate!.valueExVat.toLocaleString('en-ZA')} excluding VAT · ${new Date(estimate!.createdAt).toLocaleDateString('en-ZA')}. ${showRating ? `Rating: ${rating.label}.` : 'The rating strip is hidden on your advert.'}` : 'Link an estimate above to enable this switch.'}</p>
-      </div></section>
-</details>}</div></div>
+        <AssetModalSelect<AdvertDetails['vatLabel']> label="VAT label on advert" buttonLabel="VAT label on advert" className={styles.detailsSelect} menuClassName={styles.detailsMenu} usePortal={false} showDescriptions={false} value={details.vatLabel} onChange={value => update('vatLabel', value)} options={[{value:'plus-vat',label:'+ VAT'},{value:'vat-included',label:'VAT included'},{value:'no-vat',label:'No VAT'}]} />
+        {hasEstimate && estimate && (
+          <div className={styles.ratingPanel}>
+            <label className={styles.toggle}>
+              <input type="checkbox" role="switch" aria-describedby="price-rating-help" checked={showRating} onChange={e => setShowRating(e.target.checked)} />
+              Show value rating
+            </label>
+            <p id="price-rating-help" className={styles.help}>
+              atASSET estimate: R {estimate.valueExVat.toLocaleString('en-ZA')} excl. VAT · {new Date(estimate.createdAt).toLocaleDateString('en-ZA')}
+              {showRating && Number(details.askingPrice) > 0 && ` · ${rating.label}`}
+            </p>
+          </div>
+        )}
+      </section></div></div>
       <div className={`${styles.formFooter} ${marketplaceStyles.marketplaceActions}`}><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} onClick={() => { setResumeStep(step); setStep(0); }}>Change source</button><button type="submit" data-cue={!uploading && guidance.ready ? 'green' : undefined} className={`${styles.primary} ${marketplaceStyles.primaryButton}`}>Continue</button></div>
       </form></div> : null}
     {step === 2 ? <div className={styles.card}>

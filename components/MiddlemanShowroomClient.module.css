@@ -289,6 +289,9 @@
 .introduction button, .publicShare { border: 0; background: none; padding: 0; color: var(--app-text, #105f49); font-weight: 700; cursor: pointer; }
 .introduction button { padding-block: .35rem; text-decoration: underline; text-underline-offset: .18em; font-size: .94rem; }
 .publicContactActions { display: flex; flex-wrap: wrap; gap: 1rem 2.4rem; align-items: center; }
+.showroomZoom:empty { display: none; }
+.showroomZoom { display: flex; align-items: center; }
+.showroomZoom > [data-site-workspace-zoom-controls] { color: var(--app-text, #153b31); }
 .publicShare, .publicWhatsappContact, .valuationPrompt a {
   display: inline-flex;
   justify-content: center;
@@ -508,8 +511,8 @@
 .inventoryTools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; }
 .inventoryTools > label { display: grid; gap: .5rem; flex: 1 1 20rem; font-size: .85rem; font-weight: 700; }
 .inventoryTools > div { flex: 0 1 16rem; min-width: 14rem; }
-.inventoryTools input, .shareAddress input { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--app-line, #cddbd5); border-radius: 12px; padding: .8rem 1rem; font: inherit; color: var(--app-text, #17362c); background: var(--app-surface-soft, #edf6f2); }
-.inventoryTools input:focus-visible, .shareAddress input:focus-visible { outline: 3px solid var(--app-accent, #43836a); outline-offset: 3px; }
+.inventoryTools input { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--app-line, #cddbd5); border-radius: 12px; padding: .8rem 1rem; font: inherit; color: var(--app-text, #17362c); background: var(--app-surface-soft, #edf6f2); }
+.inventoryTools input:focus-visible { outline: 3px solid var(--app-accent, #43836a); outline-offset: 3px; }
 .managerListing { min-height: 124px; }
 .emptyStock { min-height: 200px; padding: 2rem 1rem; }
 .nativeDialog { width: min(700px, calc(100% - 2rem)); max-width: calc(100% - 2rem); max-height: calc(var(--website-visible-height, 100dvh) - 2rem); padding: 0; border: 1px solid var(--app-line, #d6e4de); border-radius: 24px; background: var(--app-surface, #fff); color: var(--app-text, #17362c); font-family: 'Montserrat', sans-serif; }
@@ -523,7 +526,6 @@
 .nativeDialog .settingsActions > button { flex: 0 1 16rem; }
 .dialogContent { padding: 1.5rem; display: grid; gap: 1rem; }
 .dialogContent p { margin: 0; color: var(--app-muted, #677b74); line-height: 1.5; }
-.shareAddress { display: grid; gap: .5rem; font-size: .85rem; font-weight: 650; }
 .advertPreviewImage { display: block; width: 100%; max-height: calc(var(--website-visible-height, 100dvh) - 16rem); object-fit: contain; border-radius: 14px; }
 .heroActions .secondaryButton:hover { border-color: var(--app-accent, #43836a); box-shadow: 0 0 0 3px var(--app-accent-soft, #e5f2eb); }
 @media (max-width: 760px) {

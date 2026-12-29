@@ -1,4 +1,5 @@
 'use client';
+import AdvertRegisterPicker from './AdvertRegisterPicker';
 import AtAssetSelect from './AdminSelect';
 import { publicSiteUrl } from '../lib/public-site-url';
 
@@ -35,8 +36,8 @@ const ADVERT_STEPS = [
   { id: 3, label: 'Preview & share', icon: 'review' },
 ] as const;
 
-export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estimatesEndpoint, assetRegisterHref = '/asset-register', middlemanMode = false, initialBrandId, initialManual = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
-  kits: AdBrandKit[]; fallbackBrand: AdBrandSnapshot; estimateHref: string; estimatesEndpoint: string; assetRegisterHref?: string; middlemanMode?: boolean; initialBrandId?: string; initialManual?: boolean; publishEndpoint?: string; includeShowroom?: boolean; marketplaceHref?: string; onEditBranding?: () => void;
+export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estimatesEndpoint, assetRegisterHref = '/asset-register', assetsEndpoint, middlemanMode = false, initialBrandId, initialManual = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
+  kits: AdBrandKit[]; fallbackBrand: AdBrandSnapshot; estimateHref: string; estimatesEndpoint: string; assetRegisterHref?: string; assetsEndpoint?: string; middlemanMode?: boolean; initialBrandId?: string; initialManual?: boolean; publishEndpoint?: string; includeShowroom?: boolean; marketplaceHref?: string; onEditBranding?: () => void;
 }) {
   const defaultKit = kits.find(kit => kit.id === initialBrandId) ?? kits.find(kit => kit.isDefault) ?? kits[0];
   const [brandId, setBrandId] = useState(defaultKit?.id ?? '');
@@ -50,6 +51,7 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
     contactName: (defaultKit ?? fallbackBrand).contactName, phone: (defaultKit ?? fallbackBrand).phone,
     email: (defaultKit ?? fallbackBrand).email, businessName: (defaultKit ?? fallbackBrand).businessName,
   }));
+  const [pickingAsset, setPickingAsset] = useState(false);
   const [step, setStep] = useState(initialManual ? 1 : 0);
   const [advertSource, setAdvertSource] = useState<'manual' | 'asset' | 'estimate'>('manual');
   const [furthestStep, setFurthestStep] = useState(1);
@@ -310,7 +312,13 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
     } finally { setBusy(false); }
   }
 
-  return <section className={`${styles.creator} ${marketplaceStyles.managementAccountModal}`} aria-label="Advert Creator">
+  const registerCard = <>
+    <span className={styles.optionIcon}><StudioIcon name="box" /></span><strong>Asset Register</strong><span>Use a saved asset</span>
+  </>;
+  return <>
+    {pickingAsset && assetsEndpoint && !middlemanMode && <AdvertRegisterPicker endpoint={assetsEndpoint}
+      onClose={() => setPickingAsset(false)} onSelect={asset => { setPickingAsset(false); startAdvert(asset); }} />}
+    <section className={`${styles.creator} ${marketplaceStyles.managementAccountModal}`} aria-label="Advert Creator">
     {step > 0 ? (
       <nav className={`${studioStyles.stepper} ${styles.studioStepper}`} aria-label="Create advert steps">
         {ADVERT_STEPS.map(({ id, label, icon }) => (
@@ -339,9 +347,9 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
         <button type="button" className={styles.sourceCard} data-source="manual" onClick={() => startAdvert()}>
           <span className={styles.optionIcon}><StudioIcon name="edit" /></span><strong>Manual entry</strong><span>Add details and photos</span>
         </button>
-        {!middlemanMode ? <Link href={assetRegisterHref} className={styles.sourceCard} data-source="asset">
-          <span className={styles.optionIcon}><StudioIcon name="box" /></span><strong>Asset Register</strong><span>Use a saved asset</span>
-        </Link> : null}
+        {!middlemanMode && (assetsEndpoint
+          ? <button type="button" className={styles.sourceCard} data-source="asset" aria-haspopup="dialog" onClick={() => setPickingAsset(true)}>{registerCard}</button>
+          : <Link href={assetRegisterHref} className={styles.sourceCard} data-source="asset">{registerCard}</Link>)}
         <Link href={estimateHref} className={styles.sourceCard} data-source="estimate">
           <span className={styles.optionIcon}><StudioIcon name="calculator" /></span><strong>Value Asset</strong><span>Get an estimate first</span>
         </Link>
@@ -462,5 +470,5 @@ export default function AdvertCreator({ kits, fallbackBrand, estimateHref, estim
         <div className={styles.dialogBody}><canvas ref={largeCanvasRef} width={1600} height={900} aria-label="Enlarged advert" /></div>
       </dialog>
     </div> : null}
-  </section>;
+  </section></>;
 }

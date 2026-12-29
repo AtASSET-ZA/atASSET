@@ -490,7 +490,7 @@ test('budget progress covers full current period, respects fuel settings and nev
     assert.equal(second.records.length,1);
     assert.equal(second.records[0].spent,'115');
     assert.equal(second.records[0].remaining,'85');
-    assert.equal(second.records[0].status,'warning');
+    assert.equal(second.records[0].status,'on_track');
     assert.equal(second.records[0].include_fuel_slip_costs,false);
     assert.equal(second.records[0].include_vat,true);
     await db.exec('ALTER TABLE asset_cost_budgets ADD COLUMN include_vat boolean NOT NULL DEFAULT true');

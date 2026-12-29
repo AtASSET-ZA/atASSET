@@ -18,7 +18,7 @@ export async function withAppNotificationHistory(who:PushIdentity,access:NonNull
     select $1,value->>'id',value from jsonb_array_elements($2::jsonb)
     on conflict(viewer_key,event_id) do update set event=excluded.event`,[viewer,JSON.stringify(current)]);
   const stored=await getDb().query<{event:PushEvent}>(`select event from app_notification_history where viewer_key=$1
-    and first_seen_at>now()-interval '30 days' order by first_seen_at desc,event_id limit 500`,[viewer]);
+    and event_id not like 'cost-budget:%' and first_seen_at>now()-interval '30 days' order by first_seen_at desc,event_id limit 500`,[viewer]);
   const currentIds=new Set(current.map(item=>item.id));
   const events=new Map(current.map(item=>[item.id,item]));
   let allowedMaintenanceAssets:Set<string>|null=null;

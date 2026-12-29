@@ -324,7 +324,7 @@ test('Manage map setup is a focused workflow without the Settings back button', 
   const directMapStylesStart = styles.indexOf('/* Focused Map Asset flow opened from the Manage modal. */');
   const directMapStyles = styles.slice(
     directMapStylesStart,
-    styles.indexOf('/* === Cost budget warning state === */', directMapStylesStart),
+    styles.indexOf('/* Dealer accounts deliberately', directMapStylesStart),
   );
 
   assert.match(client, /const isManageMapLocationFlow = assetModalReturnRef\.current\?\.origin === 'manage'[\s\S]*?assetModalReturnRef\.current\.action === 'manage-map-location'/);

@@ -73,18 +73,15 @@ function budgetError(error: unknown): NextResponse {
     code === 'COST_BUDGET_ASSET_INVALID'
     || code === 'COST_BUDGET_PERIOD_INVALID'
     || code === 'COST_BUDGET_AMOUNT_INVALID'
-    || code === 'COST_BUDGET_WARNING_INVALID'
   ) {
     return NextResponse.json(
       {
         ok: false,
         error: code === 'COST_BUDGET_AMOUNT_INVALID'
           ? 'Enter a budget amount of at least R1.'
-          : code === 'COST_BUDGET_WARNING_INVALID'
-            ? 'Choose a warning level from 1% to 99%.'
-            : code === 'COST_BUDGET_PERIOD_INVALID'
-              ? 'Choose a monthly or annual budget.'
-              : 'Choose a valid asset.',
+          : code === 'COST_BUDGET_PERIOD_INVALID'
+            ? 'Choose a monthly or annual budget.'
+            : 'Choose a valid asset.',
       },
       { status: 400, headers: responseHeaders() },
     );

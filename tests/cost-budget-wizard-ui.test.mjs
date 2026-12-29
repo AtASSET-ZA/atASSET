@@ -29,7 +29,7 @@ test('spending budget uses six steps with progress and Close beside the title', 
   assert.match(budgetModal, /styles\.invoiceDropWizardPanel/);
   assert.match(budgetModal, /Which costs should count towards this budget\?/);
   assert.match(budgetModal, /When should the spending limit reset/);
-  assert.match(budgetModal, /Set a limit for each asset and choose when to get a warning/);
+  assert.match(budgetModal, /spending limit for each asset/);
   assert.match(budgetModal, /Review budget/);
   assert.match(budgetModal, /onClick=\{continueBudgetWizard\}/);
   assert.match(budgetModal, /goBackBudgetWizard/);
@@ -124,7 +124,7 @@ test('cost editing returns to review, but still checks for period conflicts and 
   function navigate({ step = 2, editing = true, conflict = false, back = false, assetId = 'a', specific = false } = {}) {
     const result = { step };
     const values = {
-      budgetWizardStep: step, budgetSpecific: specific, budgetLimitIsValid: true,
+      editingBudgetId: editing ? 'existing' : null, budgetWizardStep: step, budgetSpecific: specific, budgetLimitIsValid: true,
       budgetReviewEdit: editing ? {draft: original, name: 'Group', picker: ['a', 'b']} : null,
       budgetDraft: { ...original, categories: ['fuel'], assetId }, groupBudget: false,
       budgetSelectedAssetIds: assetId === 'all' ? [] : [assetId],
@@ -158,33 +158,31 @@ test('cost editing returns to review, but still checks for period conflicts and 
 test('limit validation happens before review and the review preserves every choice', () => {
   assert.match(client, /!Number\.isFinite\(budgetAmountValue\) \|\| budgetAmountValue < 1/);
   assert.match(client, /const budgetLimitIsValid = !budgetLimitError/);
-  assert.match(client, /budgetWarningValue >= 1/);
-  assert.match(client, /budgetWarningValue <= 99/);
   assert.match(client, /if \(!budgetLimitIsValid\)[\s\S]*?setBudgetFormError/);
-  assert.match(budgetModal, /budgetMoneyInput[\s\S]*?id="budget-limit-amount"[\s\S]*?<PricingVatToggle[\s\S]*?<BudgetWarningInput/);
-  assert.match(budgetModal, /role="status" aria-atomic="true"/);
+  assert.match(budgetModal, /budgetMoneyInput[\s\S]*?id="budget-limit-amount"[\s\S]*?<PricingVatToggle/);
+  assert.match(budgetModal, /role="status" aria-live="polite"/);
   assert.match(budgetModal, /budgetDraft.period === 'monthly' \? 'Monthly' : 'Annual'\} budget/);
-  assert.match(budgetModal, /Warning at \{budgetWarningValue\}%/);
   assert.match(budgetModal, /budgetCountsFuel && \(budgetFuelOption.included \? ' · Fuel slips included' : ' · Fuel slips excluded'/);
   assert.match(client, /included: budgetCountsFuel && budgetDraft.includeFuelSlipCosts/);
   assert.match(budgetModal, /categorySummary\(budgetDraft.categories\)/);
   for (const [index, label] of ['assets', 'costs', 'period', 'limit &amp; VAT'].entries()) {
     assert.ok(budgetModal.includes('editBudgetSection(' + (index + 1) + ')}>Edit ' + label));
   }
-  for (const value of ['warning', 'remaining']) {
-    assert.equal(budgetModal.split(`budgetPreview.${value}`).length - 1, 2, 'preview and review use the same ' + value);
-  }
+  assert.doesNotMatch(budgetModal, /BudgetWarningInput|Warning at|Alert at/);
+  assert.match(budgetModal, /Use suggestion/);
+  assert.match(budgetModal, /budgetAmountLabel\(budgetTotal\)/);
 });
 
 test('users can choose separate limits or one group budget', () => {
-  assert.match(budgetModal, /Each gets its own spending limit/);
+  assert.match(budgetModal, /Each asset has its own spending limit/);
+  assert.match(budgetModal, /'Shared limit' : separateLimits/);
+  assert.match(budgetModal, /individualText\(asset.id\)/);
+  assert.match(client, /amount: individual && assetId \? individualText\(assetId\) : limitText/);
+
   assert.doesNotMatch(budgetModal, /Whole register|registerChoice|registers\.map|Choose umbrella/i);
-  assert.match(budgetModal, /'Group budget amount' : sharedBudget \? 'Shared budget' : 'Budget per asset'/);
   assert.match(client, /budgetDraft.registerId \? budgetRegisterName/);
   assert.match(budgetModal, /\{budgetScopeTitle\}/);
   assert.match(budgetModal, /<summary>\{selectedBudgetAssets.length\}[\s\S]*?selectedBudgetAssets.map\(asset => <li[\s\S]*?asset.serialNumber/);
-  assert.match(budgetModal, /sharedBudget \? 'Shared limit' : 'Per asset'/);
-  assert.match(budgetModal, /!sharedBudget && selectedBudgetAssets.length > 1[\s\S]*?× \{budgetPreview.limit\} = [\s\S]*?in total/);
   assert.match(client, /assetIdsToSave: Array<string \| null> = groupBudget \? \[null\] : editingBudgetId[\s\S]*?: budgetSelectedAssetIds;/);
 });
 
@@ -196,40 +194,23 @@ test('multi-asset creation saves one independently editable budget per selected 
   assert.match(client, /spending budgets created/);
 });
 
-test('warning-level asset budget cards and notifications are red priority alerts', () => {
-  assert.match(client, /data-budget-status=\{budget\.status\}/);
-  assert.match(client, /budget\.status === 'warning'[\s\S]*?'budgetCardWarning'/);
-  assert.match(styles, /\.budgetCardWarning\s*\{[^}]*--budget-accent:\s*#b42318;[^}]*--budget-accent-soft:\s*#fff0ef;/);
-  assert.match(styles, /\.budgetCardWarning\.budgetCardFocused/);
-
-  assert.match(assetRegisterClient, /ownerFetch\('\/api\/my-invoices\/budgets'/);
-  assert.match(assetRegisterClient, /costBudgetStatusByAssetId\[asset\.id\]/);
-  assert.match(assetRegisterClient, /styles\.assetCardBudgetWarning/);
-  assert.match(assetRegisterClient, /data-cost-budget-status=\{costBudgetStatus \|\| undefined\}/);
-  assert.match(assetRegisterClient, /Budget warning/);
-  assert.match(assetRegisterStyles, /\.page \.assetCardBudgetWarning\s*\{[^}]*#b42318/);
-  assert.match(assetRegisterStyles, /\.badgeBudgetWarning\s*\{/);
-
-  const budgetNotifications = notifications.slice(
-    notifications.indexOf('async function listOwnerCostBudgetNotifications'),
-    notifications.indexOf('function correctionActor'),
-  );
-  assert.match(budgetNotifications, /tone: 'warning'/);
-  assert.match(budgetNotifications, /priority: true/);
+test('existing limits and manual edits win over suggestions', () => {
+  assert.match(client, /automatic = !editingBudgetId && !budgetDraft.manualAmount/);
+  assert.match(client, /manualAmount: true, amount/);
+  assert.doesNotMatch(client, /budgetWarningValue|warningPercent/);
+  assert.doesNotMatch(notifications + assetRegisterClient + assetRegisterStyles, /listOwnerCostBudgetNotifications|assetCardBudgetWarning/);
 });
 
-
 test('budget errors target the first invalid field only after an unsuccessful attempt', () => {
-  const validation = client.slice(client.indexOf('  const budgetAmountValue ='), client.indexOf('  const budgetPulse ='));
+  const validation = client.slice(client.indexOf('  const budgetLimitError ='), client.indexOf('  const budgetPulse ='));
   const field = new Function('budgetDraft', 'groupName', 'groupBudget', 'budgetFormError', 'budgetWizardStep',
-    validation + '\nreturn invalidBudgetField;');
-  const draft = { amount: '', warningPercent: '' };
+    "const individual = false, budgetAmountValue = Number(budgetDraft.amount.replaceAll(' ',''));" + validation + '\nreturn invalidBudgetField;');
+  const draft = { amount: '' };
   assert.equal(field(draft, '', true, '', 4), null);
   assert.equal(field(draft, '', true, 'Missing', 4), 'name');
   assert.equal(field(draft, '', false, 'Missing', 4), 'amount');
   assert.equal(field({ ...draft, amount: '0' }, 'Group', true, 'Invalid', 4), 'amount');
-  assert.equal(field({ amount: '50 000', warningPercent: '100' }, '', false, 'Invalid', 4), 'warning');
-  assert.equal(field({ amount: '50 000', warningPercent: '80' }, '', false, '', 4), null);
+  assert.equal(field({ amount: '50 000' }, '', false, '', 4), null);
   assert.equal(field(draft, '', true, 'Conflict', 3), null);
 });
 

@@ -13,24 +13,23 @@ function load(path, dependencies = {}) {
 }
 const tracking = load('lib/budget-tracking.ts');
 const reports = load('lib/budget-tracking-report.ts', { './cost-categories': load('lib/cost-categories.ts'), './budget-tracking': tracking, './report-theme': load('lib/report-theme.ts') });
-const base = { id:'one', assetId:'tractor', assetTitle:'Tractor', period:'monthly',periodLabel:'September 2026',periodKey:'2026-09',amount:1000,spent:500,remaining:500,overBy:0,percentUsed:50,warningPercent:80,includeFuelSlipCosts:false,status:'on_track' };
-const warning = { ...base, id:'two',assetId:null, assetTitle:'All saved assets',status:'warning',spent:850,remaining:150,percentUsed:85 };
+const base = { id:'one', assetId:'tractor', assetTitle:'Tractor', period:'monthly',periodLabel:'September 2026',periodKey:'2026-09',amount:1000,spent:500,remaining:500,overBy:0,percentUsed:50,includeFuelSlipCosts:false,status:'on_track' };
+const warning = { ...base, id:'two',assetId:null, assetTitle:'All saved assets',status:'on_track',spent:850,remaining:150,percentUsed:85 };
 const over = { ...base,id:'three',period:'annual',status:'over_budget',spent:1250,remaining:0,overBy:250,percentUsed:125 };
-test('warning preview keeps cents and shows the first spend that reaches the percentage', () => {
-  assert.deepEqual(tracking.budgetWarningPreview(500000, 80), {limit:'R 500 000', warning:'R 400 000', remaining:'R 100 000'});
-  assert.deepEqual(tracking.budgetWarningPreview(100.01, 25), {limit:'R 100,01', warning:'R 25,01', remaining:'R 75'});
-  assert.deepEqual(tracking.budgetWarningPreview(250.50, 80), {limit:'R 250,50', warning:'R 200,40', remaining:'R 50,10'});
-  assert.deepEqual(tracking.budgetWarningPreview(1, 99), {limit:'R 1', warning:'R 0,99', remaining:'R 0,01'});
+test('thresholds are retired and percentage markers do not change the balance', () => {
+ assert.equal(tracking.budgetStatusLabel({...base,warningPercent:10}),'Within budget');
+ assert.equal(tracking.budgetPosition(base).available,500);
+ assert.equal(tracking.budgetAmountLabel(100.01),'R 100,01');
 });
-test('budget filters combine search, scope, period and attention without mixing overall budgets', () => {
- assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'tractor',{asset:'tractor',period:'annual',status:'attention'}),[over]);
+test('budget filters combine search, scope, period and limit status without mixing overall budgets', () => {
+ assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'tractor',{asset:'tractor',period:'annual',status:'over_budget'}),[over]);
  assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'',{...tracking.EMPTY_BUDGET_FILTERS,asset:'overall'}),[warning]);
- assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'within budget',tracking.EMPTY_BUDGET_FILTERS),[base]);
+ assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'within budget',tracking.EMPTY_BUDGET_FILTERS),[base,warning]);
  assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'missing',tracking.EMPTY_BUDGET_FILTERS),[]);
 });
 test('reaching the limit is distinguished from overspending', () => {
  assert.equal(tracking.budgetStatusLabel(base),'Within budget');
- assert.equal(tracking.budgetStatusLabel(warning),'Approaching limit');
+ assert.equal(tracking.budgetStatusLabel(warning),'Within budget');
  assert.equal(tracking.budgetStatusLabel(over),'Over budget');
  assert.equal(tracking.budgetStatusLabel({...base,spent:1000,status:'over_budget'}),'Budget reached');
 });
@@ -41,8 +40,8 @@ test('PDF escapes asset text and preserves amounts beyond 100 percent', () => {
 test('Excel keeps money numeric and percentages correctly scaled', () => {
  const sheet = reports.buildBudgetWorkbook([over],'15 September')[0];
  assert.equal(sheet.rows[4][3].value,1000); assert.equal(sheet.rows[4][6].value,250);
- assert.equal(sheet.rows[4][7].value,1.25); assert.equal(sheet.rows[4][8].value,.8);
- assert.equal(sheet.rows[4][9],false);
+ assert.equal(sheet.rows[4][7].value,1.25); assert.equal(sheet.rows[3].length, sheet.rows[4].length);
+ assert.equal(sheet.rows[4][8],false);
 });
 test('export propagates authorization errors and exports only authorized matching budgets', async () => {
  const {NextResponse} = require('next/server');
@@ -70,11 +69,12 @@ test('export propagates authorization errors and exports only authorized matchin
  assert.doesNotMatch(html,/All saved assets/);
  assert.match(html, /Save PDF \/ Print/);
  assert.match(html, /data-report-pdf href="[^"]*format=pdf&amp;budgetId=fleet"/);
- request.nextUrl.search = '?format=html&period=monthly&status=attention&recurring=false';
+ request.nextUrl.search = '?format=html&period=monthly&status=on_track&recurring=false';
  const filtered = await (await route.GET(request)).text();
  assert.match(filtered, /All saved assets/);
- assert.doesNotMatch(filtered, /Delivery Fleet/);
- assert.match(filtered, /format=pdf&amp;period=monthly&amp;status=attention&amp;recurring=false/);
+ assert.match(filtered, /Delivery Fleet/);
+ assert.doesNotMatch(filtered, /Alert at|Approaching limit/);
+ assert.match(filtered, /format=pdf&amp;period=monthly&amp;status=on_track&amp;recurring=false/);
  request.nextUrl.searchParams.set('budgetId','unavailable');
  assert.equal((await route.GET(request)).status,404);
 });
@@ -85,9 +85,9 @@ test('budget downloads inherit each saved switch and can override it without cha
  const disabled = {...base,...forecast,id:'two',includeRecurringCosts:false};
  const budgets = [enabled,disabled];
  const saved = reports.buildBudgetWorkbook(budgets,'Today');
- assert.equal(saved[0].rows[4][13].value,300);
- assert.equal(saved[0].rows[4][14].value,200);
- assert.equal(saved[0].rows[5][13],null);
+ assert.equal(saved[0].rows[4][12].value,300);
+ assert.equal(saved[0].rows[4][13].value,200);
+ assert.equal(saved[0].rows[5][12],null);
  assert.equal(saved[1].rows.length,2);
  assert.equal(reports.buildBudgetWorkbook(budgets,'Today',false).length,1);
  assert.equal(reports.buildBudgetWorkbook(budgets,'Today',true)[1].rows.length,3);
@@ -144,14 +144,15 @@ test('folded budgets keep usage visible and reserve the four figures for details
  assert.doesNotMatch(render(false), /Reserved for payments/);
  assert.match(render(false, { ...base, expected: 600 }), /Projected shortfall.*R 100/);
  assert.doesNotMatch(compact, /<dl/);
- assert.match(compact, /R 500 spent of R 1 000 .*Alert at 80%/);
+ assert.match(compact, /R 500 spent of R 1 000/);
+ assert.doesNotMatch(compact, /Alert at|Approaching limit/);
  assert.match(compact, /50% spent of R 1 000.*R 500 available/);
  const projected = {...base,expected:600};
  assert.match(render(true, projected), /R 100 projected shortfall/);
  assert.doesNotMatch(render(false, projected), /Within budget/);
  assert.match(render(true, {...projected,includeRecurringCosts:false}), /R 500 before payments/);
  assert.equal(expanded.match(/<dd>/g)?.length, 4);
- assert.match(expanded, /Alert at 80%/);
+ assert.doesNotMatch(expanded, /Alert at|Approaching limit/);
  for (const html of [compact, expanded]) {
   assert.equal(html.match(/role="progressbar"/g)?.length, 1);
   assert.match(html, /aria-valuenow="50"/);
@@ -230,33 +231,33 @@ test('payment manager separates instalments from period totals and respects work
  assert.doesNotMatch(render({activeCost:'fuel'}), /Skip this payment|Edit amount|Pause<|Delete/);
 });
 
-test('projected balances agree across list, filters, alerts, workbook and HTML', () => {
+test('projected balances agree across list, filters, workbook and HTML', () => {
  const fleet = {...base,amount:50000,spent:38000,percentUsed:76,remaining:12000,expected:15000};
- const alerts = {...tracking.EMPTY_BUDGET_FILTERS,status:'attention'};
+ const alerts = {...tracking.EMPTY_BUDGET_FILTERS,status:'over_budget'};
  assert.deepEqual(tracking.filterTrackedBudgets([fleet],'',alerts),[fleet]);
  assert.deepEqual(tracking.filterTrackedBudgets([fleet],'',alerts,false),[]);
  assert.equal(tracking.budgetPosition(fleet).available,-3000);
  assert.equal(tracking.budgetStatusLabel(fleet),'Projected shortfall');
  assert.equal(tracking.budgetStatusLabel({...fleet,expected:12000}),'Fully committed');
- assert.equal(tracking.budgetStatusLabel({...fleet,expected:2000}),'Approaching limit');
+ assert.equal(tracking.budgetStatusLabel({...fleet,expected:2000}),'Within budget');
  assert.equal(tracking.budgetStatusLabel({...fleet,expected:1999.99}),'Within budget');
  assert.equal(tracking.budgetStatusLabel({...fleet,expected:100,recurringCosts:[{count:1,overdueCount:1}]}),'Payment overdue');
  assert.equal(tracking.budgetStatusLabel({...fleet,expected:0,recurringCosts:[{count:1,allocationNeeded:true}]}),'Allocation needed');
  assert.match(reports.buildBudgetReportHtml([fleet],'Today'), /Projected shortfall/);
  assert.doesNotMatch(reports.buildBudgetReportHtml([fleet],'Today',false), /Projected shortfall/);
- assert.equal(reports.buildBudgetWorkbook([fleet],'Today')[0].rows[4][10],'Projected shortfall');
+ assert.equal(reports.buildBudgetWorkbook([fleet],'Today')[0].rows[4][9],'Projected shortfall');
 });
 
-test('overdue payments can be filtered independently of warning and shortfall', () => {
+test('overdue payments can be filtered independently of shortfall', () => {
  const payment = {count:1, overdueCount:1};
  const withOverdue = b => ({...b, recurringCosts:[payment]});
  const ok = withOverdue(base), near = withOverdue(warning), short = withOverdue(over);
  const budgets = [ok, near, short, {...base,recurringCosts:[{...payment,paused:true}]}, {...ok,includeRecurringCosts:false}];
  const filter = status => tracking.filterTrackedBudgets(budgets, '', {...tracking.EMPTY_BUDGET_FILTERS, status});
  assert.deepEqual(filter('overdue'), [ok,near,short]);
- assert.deepEqual(filter('warning'), [near]);
+ assert.deepEqual(filter('warning'), []);
  assert.deepEqual(filter('over_budget'), [short]);
- assert.deepEqual(filter('attention'), [ok,near,short]);
+ assert.deepEqual(filter('attention'), []);
  assert.equal(tracking.budgetPosition(short).balanceLabel, 'Over budget');
  assert.equal(tracking.budgetPosition(ok).balanceLabel, 'Available to spend');
  assert.equal(tracking.budgetFilterLabel({...tracking.EMPTY_BUDGET_FILTERS,status:'overdue'}),'Overdue payments · Current period');

@@ -3266,13 +3266,6 @@
   transition: box-shadow 180ms ease, transform 180ms ease, border-color 180ms ease;
 }
 
-.budgetCardWarning {
-  --budget-accent: #b42318;
-  --budget-accent-soft: #fff0ef;
-  --budget-accent-border: #e8aaa6;
-  box-shadow: 0 14px 30px var(--app-shadow-colour, rgba(180, 35, 24, 0.14)), inset 0 3px 0 var(--app-shadow-colour, var(--budget-accent));
-}
-
 .budgetCardOver {
   --budget-accent: #941f1b;
   --budget-accent-soft: #ffeceb;
@@ -3285,7 +3278,6 @@
   transform: translateY(-1px);
 }
 
-.budgetCardWarning.budgetCardFocused,
 .budgetCardOver.budgetCardFocused {
   box-shadow: 0 0 0 4px var(--app-shadow-colour, rgba(180, 35, 24, 0.2)), 0 18px 38px var(--app-shadow-colour, rgba(148, 31, 27, 0.2));
 }
@@ -4043,7 +4035,7 @@
   --budget-control-height: 3.8rem;
   --budget-label-line: 1.35rem;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
 }
 
@@ -4075,7 +4067,7 @@
   line-height: var(--budget-label-line);
 }
 
-.budgetPreview {
+.budgetSuggestion {
   display: flex;
   align-items: center;
   gap: .9rem;
@@ -4088,8 +4080,8 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.budgetPreview svg { width: 1.45rem; height: 1.45rem; flex: none; }
-.budgetPreview strong { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.budgetSuggestion strong { font-weight: 800; font-variant-numeric: tabular-nums; }
 
 .budgetField,
 .budgetPeriodField {
@@ -7251,12 +7243,6 @@
   overflow-wrap: anywhere;
 }
 .budgetMetrics > div:last-child dd { color: var(--app-warning, var(--budget-accent)); }
-.budgetManagerModal .budgetCardWarning {
-  --budget-accent: #946000;
-  --budget-accent-soft: #fff8e9;
-  --budget-accent-border: #e8d3a4;
-  box-shadow: 0 10px 24px var(--app-shadow-colour, rgba(16, 41, 36, 0.045)), inset 0 3px 0 var(--app-shadow-colour, var(--budget-accent));
-}
 .budgetManagerModal .budgetMeta { flex-wrap: wrap; }
 .budgetManagerModal .budgetProgressTrack { height: 0.5rem; }
 
@@ -7758,3 +7744,16 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
 .adjustLimit button[aria-pressed="true"] { border-color:#18734d; box-shadow:inset 0 0 0 1px #18734d; color:var(--app-accent,#105f41); }
 .adjustLimit button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .adjustLimit small { font-size:.94rem; line-height:1.35; }
+
+.budgetSuggestion { justify-content:space-between; flex-wrap:wrap; font-size:1rem; }
+.budgetSuggestion small, .assetLimits small { display:block; font-size:.95rem; font-weight:550; line-height:1.4; }
+.budgetSuggestion button { background:transparent; border:none; color:inherit; cursor:pointer; font:inherit; font-weight:700; text-decoration:underline; text-underline-offset:.18em; padding:.45rem 0; }
+.assetLimits { display:grid; gap:.8rem; color:var(--app-text,#12352d); }
+.assetLimits > button { justify-self:end; }
+.assetLimits > label { display:grid; grid-template-columns:minmax(0,1fr) minmax(12rem,32%); gap:1rem; align-items:center; border-top:1px solid var(--app-line,#cddbd6); padding-block:.75rem; font-weight:700; overflow-wrap:anywhere; }
+.assetLimits > label > span:last-child { display:flex; gap:.55rem; align-items:center; border:1px solid var(--app-border,#acc4b9); border-radius:.8rem; padding:.8rem; background:var(--app-surface,#fff); }
+.assetLimits > label > span:focus-within { outline: 2px solid var(--app-accent,#107452); }
+.assetLimits > label input[type="text"] { width:100%; min-width:0; font:inherit; padding:0; color:inherit; border:0; outline:0; background:transparent; }
+@media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .assetLimits > label { grid-template-columns:1fr; }
+}

@@ -42,16 +42,16 @@ export async function runExtendedRead(db: Reader, userId: string, name: string, 
       AND (b.asset_register_item_id IS NULL OR EXISTS(SELECT 1 FROM public.asset_register_items a WHERE a.id=b.asset_register_item_id AND a.user_id=$1))`;
     const total = Number((await db.query(`SELECT count(*) FROM public.asset_cost_budgets b WHERE ${where}`, scope)).rows[0].count);
     const records = (await db.query(`WITH budgets AS (
-      SELECT b.id,b.asset_register_item_id AS asset_id,b.period,b.amount,b.warning_percent,b.include_fuel_slip_costs,b.revision,b.updated_at,
+      SELECT b.id,b.asset_register_item_id AS asset_id,b.period,b.amount,b.include_fuel_slip_costs,b.revision,b.updated_at,
       coalesce((to_jsonb(b)->>'include_vat')::boolean,true) AS include_vat,
       date_trunc(CASE WHEN b.period='monthly' THEN 'month' ELSE 'year' END,$3::date)::date AS start_date,
       (date_trunc(CASE WHEN b.period='monthly' THEN 'month' ELSE 'year' END,$3::date) + CASE WHEN b.period='monthly' THEN interval '1 month' ELSE interval '1 year' END)::date AS end_date
       FROM public.asset_cost_budgets b WHERE ${where} ORDER BY b.id LIMIT $4 OFFSET $5
-    ) SELECT b.id,b.asset_id,b.period,b.amount::text,b.warning_percent,b.include_vat,b.include_fuel_slip_costs,b.revision,b.updated_at,
+    ) SELECT b.id,b.asset_id,b.period,b.amount::text,b.include_vat,b.include_fuel_slip_costs,b.revision,b.updated_at,
       b.start_date::text AS period_start,b.end_date::text AS period_end_exclusive,
       s.missing_amount_count,s.spent::text, greatest(b.amount-s.spent,0)::text AS remaining,greatest(s.spent-b.amount,0)::text AS over_by,
       round(s.spent/nullif(b.amount,0)*100,1)::text AS percent_used,
-      CASE WHEN s.missing_amount_count>0 THEN 'incomplete' WHEN s.spent>=b.amount THEN 'over_budget' WHEN round(s.spent/nullif(b.amount,0)*100,1)>=b.warning_percent THEN 'warning' ELSE 'on_track' END AS status
+      CASE WHEN s.missing_amount_count>0 THEN 'incomplete' WHEN s.spent>=b.amount THEN 'over_budget' ELSE 'on_track' END AS status
       FROM budgets b CROSS JOIN LATERAL (
         SELECT count(*) FILTER (WHERE cost.amount IS NULL) AS missing_amount_count,
           greatest(coalesce(sum(cost.amount),0),0) AS spent FROM public.asset_invoices i

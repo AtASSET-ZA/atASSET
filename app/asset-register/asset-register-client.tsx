@@ -174,7 +174,7 @@ import { websiteLogicalRect, websiteVisibleViewport, currentWebsiteScale, WEBSIT
 
 import Link from 'next/link';
 import { createPortal } from '../../components/WebsitePortal';
-import { PublishActions, type RegisterActions, type BudgetWarning } from './OverviewActions';
+import { PublishActions, type RegisterActions } from './OverviewActions';
 import { useContext, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent as ReactDragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import DropdownOverlay from '../../components/DropdownOverlay';
 import AppHeader from '../../components/AppHeader';
@@ -296,17 +296,7 @@ type OutcomeInfluence = 'yes' | 'no' | 'unsure';
 type AssetTransferAction = 'archive' | 'claim_code';
 
 type AssetMoveDestination = 'register' | 'umbrella';
-type AssetCostBudgetStatus = 'warning' | 'over_budget';
-
-type AssetCostBudgetResponse = {
-  ok?: boolean;
-  budgets?: Array<{
-    id?: string;
-    periodKey?: string;
-    assetId?: string | null;
-    status?: 'on_track' | AssetCostBudgetStatus;
-  }>;
-};
+type AssetCostBudgetResponse = {ok?: boolean; budgets?: {assetId?: string | null}[]};
 
 const ASSET_GROUP_DRAG_DATA_TYPE = 'application/x-aim4price-asset-id';
 const ASSET_GROUP_AUTO_SCROLL_EDGE_PX = 140;
@@ -5669,8 +5659,6 @@ export default function AssetRegisterClient({
   const valuesRestricted = Boolean(desktopAccess && !desktopAccess.data.permissions.viewValues);
   const hiddenValue = <span className={styles.restrictedValue} aria-label="Value restricted"><span aria-hidden="true">R ••• •••</span></span>;
   const [assets, setAssets] = useState<RegisterAsset[]>([]);
-  const [budgetWarnings, setBudgetWarnings] = useState<BudgetWarning[]>([]);
-  const [costBudgetStatusByAssetId, setCostBudgetStatusByAssetId] = useState<Record<string, AssetCostBudgetStatus>>({});
   const [budgetAssetIds, setBudgetAssetIds] = useState<Set<string>>(new Set());
   const [budgetLookupState, setBudgetLookupState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [assetGroups, setAssetGroups] = useState<AssetGroup[]>([]);
@@ -6119,7 +6107,7 @@ export default function AssetRegisterClient({
     let cancelled = false;
 
     let revision = 0;
-    async function loadCostBudgetStatuses() {
+    async function loadBudgetAssetIds() {
       const request = ++revision;
       if (desktopAccess) { setBudgetLookupState('ready'); return; }
       if (!cancelled) setBudgetLookupState('loading');
@@ -6133,26 +6121,13 @@ export default function AssetRegisterClient({
         if (!response.ok || !data?.ok) throw new Error('Budget lookup failed.');
         setBudgetAssetIds(new Set((data.budgets ?? []).map((budget) => String(budget.assetId ?? '').trim()).filter(Boolean)));
         setBudgetLookupState('ready');
-
-        const next: Record<string, AssetCostBudgetStatus> = {};
-        const warnings: BudgetWarning[] = [];
-        for (const budget of data.budgets ?? []) {
-          const assetId = String(budget.assetId ?? '').trim();
-          const status = budget.status;
-          if (!assetId || (status !== 'warning' && status !== 'over_budget')) continue;
-          if (budget.id) warnings.push({id: budget.id, assetId, status, periodKey: budget.periodKey});
-          if (status === 'over_budget' || !next[assetId]) next[assetId] = status;
-        }
-        setBudgetWarnings(warnings);
-        setCostBudgetStatusByAssetId(next);
       } catch {
         if (!cancelled && request === revision) setBudgetLookupState('error');
-        // Budget highlighting is supplemental; the Asset Register remains usable if it cannot load.
       }
     }
 
-    const handleCostLedgerUpdated = () => void loadCostBudgetStatuses();
-    void loadCostBudgetStatuses();
+    const handleCostLedgerUpdated = () => void loadBudgetAssetIds();
+    void loadBudgetAssetIds();
     window.addEventListener('aim4price:cost-ledger-updated', handleCostLedgerUpdated);
     window.addEventListener('focus', handleCostLedgerUpdated);
 
@@ -7022,9 +6997,9 @@ export default function AssetRegisterClient({
       });
     }
     const owner = accountProfile?.accountType === 'owner';
-    publishOverview({byAsset, owner, budgets: owner && budgetLookupState === 'ready' ? budgetWarnings : [], budgetState: budgetLookupState});
+    publishOverview({byAsset, owner});
     return () => publishOverview(null);
-  }, [publishOverview, desktopAccess, disposedMode, assets, pendingValueAssets, valuesRestricted, accountProfile?.accountType, budgetWarnings, budgetLookupState]);
+  }, [publishOverview, desktopAccess, disposedMode, assets, pendingValueAssets, valuesRestricted, accountProfile?.accountType]);
 
   const canManageRegisterStructure = canUseOwnerOnlyAssetActions;
   const canManageAssetGroups = canUseOwnerOnlyAssetActions;
@@ -16462,7 +16437,6 @@ export default function AssetRegisterClient({
                     const flaggedUmbrella = assetGroup?.isFlagged ? assetGroup : persistedAssetGroup?.isFlagged ? persistedAssetGroup : null;
                     const isFlagged = Boolean(flaggedUmbrella) || isAssetFlagged(asset);
                     const isFlagBusy = busyFlagAssetId === asset.id || Boolean(flaggedUmbrella && busyFlagGroupId);
-                    const costBudgetStatus = costBudgetStatusByAssetId[asset.id] ?? null;
                     const isExpanded = expandedAssetId === asset.id;
                     const isAssetRowMuted = expandedAssetId
                       ? !isExpanded
@@ -16552,10 +16526,9 @@ export default function AssetRegisterClient({
                           )}
                         </div>
 
-                        {isFlagged || costBudgetStatus ? (
+                        {isFlagged ? (
                           <div className={styles.badgeRow}>
                             {isFlagged && <span className={`${styles.badge} ${styles.badgeDanger}`}>{flaggedUmbrella ? 'Flagged by asset group' : 'Flagged'}</span>}
-                            {costBudgetStatus && <span className={`${styles.badge} ${styles.badgeDanger} ${styles.badgeBudgetWarning}`}>{costBudgetStatus === 'over_budget' ? 'Over budget' : 'Budget warning'}</span>}
                           </div>
                         ) : null}
                         {isLive ? (
@@ -16649,8 +16622,7 @@ export default function AssetRegisterClient({
                               guardViewClick(event);
                             }
                           } : undefined}
-                          className={`${styles.assetCard} ${styles.cardToggleSurface} ${isExpanded ? styles.assetCardExpanded : ''} ${isFlagged ? styles.assetCardFlagged : ''} ${costBudgetStatus ? styles.assetCardBudgetWarning : ''} ${estimateNeedsUpdate ? styles.assetCardEstimateStale : ''} ${openPartnerNote ? `${styles.assetCardPartnerNote} ${partnerNoteToneClass}` : ''} ${maintenanceAlert || licenseRenewalAlert ? styles.assetCardMaintenanceUpcoming : ''} ${latestMaintenanceStatus ? styles.assetCardMaintenanceDone : ''} ${latestIssueNoteStatus ? styles.assetCardIssueNote : ''} ${dealerAssetCorrection ? styles.assetCardDealerCorrection : ''} ${dealerCorrectionRevaluationAlert ? styles.assetCardDealerCorrectionWarning : ''}`}
-                          data-cost-budget-status={costBudgetStatus || undefined}
+                          className={`${styles.assetCard} ${styles.cardToggleSurface} ${isExpanded ? styles.assetCardExpanded : ''} ${isFlagged ? styles.assetCardFlagged : ''} ${estimateNeedsUpdate ? styles.assetCardEstimateStale : ''} ${openPartnerNote ? `${styles.assetCardPartnerNote} ${partnerNoteToneClass}` : ''} ${maintenanceAlert || licenseRenewalAlert ? styles.assetCardMaintenanceUpcoming : ''} ${latestMaintenanceStatus ? styles.assetCardMaintenanceDone : ''} ${latestIssueNoteStatus ? styles.assetCardIssueNote : ''} ${dealerAssetCorrection ? styles.assetCardDealerCorrection : ''} ${dealerCorrectionRevaluationAlert ? styles.assetCardDealerCorrectionWarning : ''}`}
                           onClick={(event) => {
                             if (draggingAssetId || window.getSelection()?.toString()) return;
                             const target = event.target as HTMLElement;

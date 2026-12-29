@@ -17,7 +17,7 @@ const USER_ID_TABLES = [
   // Outcome snapshots contain seller and actor identifiers and must not
   // survive a full account deletion, even though their asset FKs use SET NULL.
   'marketplace_listing_outcomes',
-  // Budget alerts cascade from budgets; budgets must precede asset deletion
+  // Budgets must precede asset deletion
   // so all-assets rows without an asset foreign key are also removed.
   'asset_cost_budgets',
   'asset_cost_budget_history',

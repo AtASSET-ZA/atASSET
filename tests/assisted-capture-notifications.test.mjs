@@ -44,6 +44,6 @@ test('notification clients keep capture approval as a generic navigation link', 
   assert.match(header, /captureRequestId\?: string/);
   assert.doesNotMatch(header, /captureRequestId[\s\S]{0,180}notificationApproveButton/);
   assert.match(ownerNotifications, /captureRequestId\?: string/);
-  assert.match(ownerNotifications, /\(item\.category === 'capture' \|\| item\.category === 'cost_budget'\) && item\.href/);
+  assert.match(ownerNotifications, /item\.category === 'capture' && item\.href/);
   assert.match(ownerNotifications, /item\.category === 'dealer_cost' \|\| item\.category === 'capture'/);
 });

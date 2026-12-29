@@ -16,15 +16,14 @@ function visibleToOwner(access:OwnerAppAccess,item:NotificationInboxItem) {
   if(item.category==='asset_transfer')return access.sessionKind==='account';
   if(item.category==='billing')return access.sessionKind==='account';
   if(access.assetScope==='selected' && (!item.assetId || !access.accessibleAssetIds.includes(item.assetId)))return false;
-  if(['dealer_cost','capture','cost_budget'].includes(item.category))return ownerAppCan(access,'manage_finance');
+  if(['dealer_cost','capture'].includes(item.category))return ownerAppCan(access,'manage_finance');
   if(['lead','asset_discovery','marketplace_sourcing'].includes(item.category))return ownerAppCan(access,'manage_marketplace');
   if(['dealer_correction','dealer_schedule'].includes(item.category))return ownerAppCan(access,'manage_assets');
   if (!ownerAppCan(access,'manage_assets')) return ownerAppCan(access,'viewMaintenance') && ['maintenance','maintenance_reminder','qr_scan','licensing'].includes(item.category);
   return true;
 }
 export async function listOwnerNotificationInbox(access:OwnerAppAccess):Promise<NotificationInboxItem[]> {
-  const inbox=await listNotificationInbox({userId:access.ownerUserId,accountType:'owner',viewerKey:access.viewerKey,
-    includeCostBudgetNotifications:ownerAppCan(access,'manage_finance')&&access.assetScope==='all'});
+  const inbox=await listNotificationInbox({userId:access.ownerUserId,accountType:'owner',viewerKey:access.viewerKey});
   const result=inbox.filter(item=>visibleToOwner(access,item)).map(item=>({...item,
     href:item.id.startsWith('maintenance-reminder:') && item.assetId
       ? `/owner-app/assets/${encodeURIComponent(item.assetId)}/maintenance?maintenanceId=${encodeURIComponent(item.id.split(':')[1])}`

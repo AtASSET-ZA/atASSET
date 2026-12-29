@@ -74,32 +74,12 @@ test('budget and alert schema is additive, constrained and concurrency-safe', ()
   assert.match(accountDeletion, /'asset_cost_budgets'/);
 });
 
-test('threshold alerts are stable, revision-aware and permission scoped', () => {
-  assert.match(notifications, /\| 'cost_budget'/);
-  assert.match(notifications, /category: 'cost_budget'/);
-  assert.match(
-    notifications,
-    /cost-budget:\$\{alert\.budgetId\}:r\$\{alert\.budgetRevision\}:\$\{alert\.periodKey\}:\$\{alert\.alertKind\}/,
-  );
-  assert.match(notifications, /alert\.alertKind === 'over_budget'/);
-  const budgetNotificationBuilder = notifications.slice(
-    notifications.indexOf('async function listOwnerCostBudgetNotifications'),
-    notifications.indexOf('function correctionActor'),
-  );
-  assert.match(budgetNotificationBuilder, /priority: true/);
-  assert.match(inbox, /includeCostBudgetNotifications/);
-  assert.match(inbox, /category <> 'cost_budget'/);
-  const actionRequired = inbox.slice(
-    inbox.indexOf('function isActionRequired'),
-    inbox.indexOf('function payloadFor'),
-  );
-  assert.doesNotMatch(actionRequired, /cost_budget|costBudget/i);
-
-  assert.match(ownerNotificationsRoute, /ownerAppCan\(access,\s*'manage_finance'\)/);
-  assert.match(ownerNotificationsRoute, /access\.assetScope\s*===\s*'all'/);
-  assert.match(ownerNotificationsRoute, /includeCostBudgetNotifications:ownerAppCan\(access,'manage_finance'\)&&access\.assetScope==='all'/);
-  assert.match(ownerNotificationsClient, /item\.category === 'cost_budget'/);
-  assert.match(appHeader, /'cost_budget'/);
+test('no new budget notifications and no prior threshold alerts in either inbox', () => {
+  assert.doesNotMatch(budgets, /recordCrossedBudgetAlerts|listCurrentCostBudgetAlertEvents|insert into public.asset_cost_budget_alerts/);
+  assert.doesNotMatch(notifications + ownerNotificationsRoute + ownerNotificationsClient + appHeader, /cost_budget|includeCostBudgetNotifications/);
+  assert.match(inbox, /and category <> 'cost_budget'/);
+  assert.match(read('lib/app-notification-history.ts'), /event_id not like 'cost-budget:%'/);
+  assert.match(ownerNotificationsRoute, /ownerAppCan.*'manage_finance'/);
 });
 
 test('Cost Ledger exposes total-spend controls only to the direct owner experience', () => {
@@ -107,7 +87,7 @@ test('Cost Ledger exposes total-spend controls only to the direct owner experien
   assert.match(costClient, /Spending budgets/);
   assert.match(costClient, /htmlFor="budget-limit-amount".*Budget per asset/);
   assert.match(costClient, /included: budgetCountsFuel && budgetDraft\.includeFuelSlipCosts/);
-  assert.match(costClient, /warningPercent/);
+  assert.doesNotMatch(costClient, /warningPercent|budgetAttentionCount/);
   assert.match(costClient, /budgetId/);
   assert.match(costClient, /focusedBudgetId/);
   assert.match(costClient, /invoice\.source === 'fuel_slip'/);
@@ -147,13 +127,13 @@ test('owner Cost Ledger presents cost actions and a header budget switch', () =>
     previousActionIndex = actionIndex;
   }
 
-  assert.match(costClient, /WorkspaceViewSwitch label="Switch to Budgets" onClick=\{openBudgetManager\} buttonRef=\{budgetManagerTriggerRef\} count=\{budgetAttentionCount\}/);
+  assert.match(costClient, /WorkspaceViewSwitch label="Switch to Budgets" onClick=\{openBudgetManager\} buttonRef=\{budgetManagerTriggerRef\}/);
   assert.match(actionGrid, /Needs approval/);
   assert.match(actionGrid, /aria-pressed=\{approvalsOpen\}/);
   assert.match(actionGrid, /\{canReviewCaptureRequests \? \(\s*<button/);
   assert.match(costClient, /<AllocationCards rows=\{pendingApprovals\}/);
-  assert.match(costClient, /costBudgets\.filter\(\(budget\) => budget\.status !== 'on_track'\)\.length/);
-  assert.match(costClient, /count=\{budgetAttentionCount\}/);
+  assert.doesNotMatch(costClient, /costBudgets\.filter\(\(budget\) => budget\.status !== 'on_track'\)\.length/);
+  assert.doesNotMatch(costClient, /count=\{budgetAttentionCount\}/);
   assert.doesNotMatch(costClient, /styles\.invoiceDropCodeBanner/);
 
   assert.match(
@@ -287,23 +267,10 @@ test('budget setup uses a wider six-step wizard and shared searchable asset pick
   assert.match(costStyles, /\.budgetAssetCheck\b/);
 });
 
-test('warning-level budget cards and notifications use the red priority treatment', () => {
-  assert.match(costClient, /data-budget-status=\{budget\.status\}/);
-  assert.match(costClient, /budget\.status === 'warning'[\s\S]*?'budgetCardWarning'/);
-  assert.match(costStyles, /\.budgetCardWarning\s*\{[^}]*--budget-accent:\s*#b42318;[^}]*--budget-accent-soft:\s*#fff0ef;/);
-  assert.match(costStyles, /\.budgetCardWarning\.budgetCardFocused/);
-  assert.match(assetRegisterClient, /ownerFetch\('\/api\/my-invoices\/budgets'/);
-  assert.match(assetRegisterClient, /styles\.assetCardBudgetWarning/);
-  assert.match(assetRegisterClient, /data-cost-budget-status=\{costBudgetStatus \|\| undefined\}/);
-  assert.match(assetRegisterStyles, /\.page \.assetCardBudgetWarning\s*\{[^}]*#b42318/);
-  assert.match(assetRegisterStyles, /\.badgeBudgetWarning\s*\{/);
-
-  const budgetNotificationBuilder = notifications.slice(
-    notifications.indexOf('async function listOwnerCostBudgetNotifications'),
-    notifications.indexOf('function correctionActor'),
-  );
-  assert.match(budgetNotificationBuilder, /tone: 'warning'/);
-  assert.match(budgetNotificationBuilder, /priority: true/);
+test('register retains budget navigation without warning states or badges', () => {
+  assert.doesNotMatch(assetRegisterClient + assetRegisterStyles, /assetCardBudgetWarning|badgeBudgetWarning|data-cost-budget-status/);
+  assert.match(assetRegisterClient, /budgetAssetIds.has/);
+  assert.doesNotMatch(costClient + costStyles, /budgetCardWarning|BudgetWarningInput/);
 });
 
 test('cost entry chooser preserves record, review and asset deep links behind owner access', async () => {

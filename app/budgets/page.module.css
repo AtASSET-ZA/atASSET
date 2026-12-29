@@ -1,16 +1,6 @@
 .page { display: block; }
 .page svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
 .page a { text-decoration: none; }
-.page .alertButton {
-  color: var(--app-info, #164578);
-  border-color: var(--app-info-line, #91bbf1);
-  background: linear-gradient(var(--app-surface, #fff), var(--app-info-soft, #f0f7ff));
-}
-.page .alertButton:hover:not(:disabled) {
-  border-color: var(--app-info-line, #6daee8);
-  background: linear-gradient(var(--app-surface, #fff), var(--app-info-soft, #e7f3fd));
-}
-.page .alertButton[aria-pressed=true] { background: var(--app-info-soft, #eaf3ff); border-color: var(--app-info-line, #6daee8); box-shadow: inset 0 0 0 1px var(--app-shadow-colour, #80afe8); }
 .results { display: flex; justify-content: space-between; gap: 1rem; font-weight: 650; color: var(--app-text, #25483c); }
 .results { margin-bottom: 1rem; }
 .results button { border: 0; background: transparent; color: var(--app-text, #14583f); font: inherit; cursor: pointer; text-decoration: underline; }
@@ -51,7 +41,7 @@
 }
 .dialog.manageDialog header p { overflow-wrap: anywhere; }
 
-.page > section[aria-label="Budget actions"] { gap: .85rem; margin-bottom: .8rem; }
+.page > section[aria-label="Budget actions"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin-bottom: .8rem; }
 .page .searchToolbar { margin-bottom: 1.1rem; }
 
 
@@ -103,7 +93,6 @@
   background: var(--app-surface, #fff);
   color: var(--app-text, #083a2e);
 }
-.card[data-status=warning] { --budget-color: var(--app-warning, #90560c); }
 .card[data-status=over_budget] { --budget-color: var(--app-danger, #aa3434); }
 .cardHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.3rem; }
 .cardHeading:not([data-folded]) { padding-bottom: 1.1rem; border-bottom: 1px solid var(--budget-line); }
@@ -122,7 +111,6 @@
 .foldedProgress { min-width: 0; }
 .foldedProgress .progressLabels { font-size: .98rem; color: var(--app-text, #25483c); margin-top: .55rem; }
 .foldedProgress .track { height: .46rem; }
-.foldedProgress .track i { width: 2px; }
 .identity { min-width: 0; display: grid; gap: .45rem; }
 .identity p { display: block; color: var(--app-muted, #515f6e); font-size: .98rem; }
 .cardActions { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; flex-shrink: 0; }
@@ -149,7 +137,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .metrics .balance dd { font-size: 2.15rem; font-weight: 800; }
 .metrics[data-wide-amounts] .balance dd { font-size: 1.4rem; }
 .balance dd { color: var(--budget-color); }
-.card[data-status=warning] .balance { background: color-mix(in srgb,var(--budget-color) 10%,transparent); }
 .forecastNote { margin: .8rem 0 0; font-weight: 600; line-height: 1.4; }
 .card .track span { background: var(--app-accent,#087446); }
 .card .track[aria-valuenow="100"] span { background: var(--budget-color); }
@@ -158,7 +145,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .track { position: relative; height: .56rem; background: var(--app-line, #e3ecea); border-radius: 1rem; }
 .track span { display: block; height: 100%; background: var(--budget-color); border-radius: inherit; }
 .track[aria-valuenow]:not([aria-valuenow="0"]) span { min-width: 2px; }
-.track i { position: absolute; inset-block: -.14rem; width: 3px; background: var(--app-warning, #ed9a20); transform: translateX(-50%); }
 .progressLabels { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .6rem; font-weight: 700; line-height: 1.35; }
 .progressLabels strong { color: var(--budget-color); }
 .details { cursor: default; }
@@ -272,8 +258,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 }
 .page .overdueLink:is(:hover,:focus-visible) { text-decoration-thickness: 2px; }
 .page .availableBlock strong { color: var(--budget-color); }
-.markerLabel { display: inline-flex; gap: .45rem; align-items: center; }
-.markerLabel::before { content: ''; height: .85rem; width: 2px; background: var(--app-text, #144939); }
 .scheduleHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .7rem; }
 .paymentEditor { display: grid; gap: .85rem; min-width: 0; padding: .35rem; overflow-wrap: anywhere; }
 .scheduleHeading h3, .paymentEditor h4 { margin: 0; font-size: 1.2rem; font-weight: 800; }
@@ -300,7 +284,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .page .card .track { height: .62rem; background: var(--app-line, #e3ebef); }
 .page .card .track span { background: linear-gradient(100deg,#18644e,#1bae68); }
 .track b { position: absolute; top: 0; height: 100%; border-radius: inherit; background: #e99a28; }
-.page .track i { background: var(--app-text, #144939); }
 .reserved { display: inline-flex; align-items: center; gap: .4rem; }
 .reserved::before { content: ''; width: .58rem; height: .58rem; background: #e99a28; border-radius: 50%; flex: none; }
 .page .cardActions button:is(:hover,:focus-visible) { transform: none; }

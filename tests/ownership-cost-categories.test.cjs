@@ -28,7 +28,7 @@ test('All costs and individual category selections stay in sync', () => {
   assert.deepEqual(toggleCostCategory([], 'repair'), ['repair']);
 });
 
-test('register and category budgets count incurred costs once and exclude pending dealer records', async () => {
+async function withBudgetLedger(run) {
   const db = new PGlite();
   const query = async (sql, params) => {
     const result = params ? await db.query(sql,params) : (await db.exec(sql)).at(-1);
@@ -50,11 +50,50 @@ test('register and category budgets count incurred costs once and exclude pendin
         id uuid default gen_random_uuid(), supplier_name text, invoice_number text, historical_asset_id uuid);`);
     await query('insert into asset_registers values ($1,$2,$3)', [register,'owner','Farm']);
     await query('insert into asset_register_items values ($1,$2,$3,$4)',[asset,'owner','JCB',register]);
+    await run({api, register, asset, query, db});
+  } finally {await db.close();}
+}
+
+test('budget suggestions respect calendar boundaries, VAT, ownership, approval, filters and missing history', async () => {
+  await withBudgetLedger(async ({api, register, asset, query}) => {
+    // The first day of February in Johannesburg is still January in UTC.
+    const now = new Date('2024-01-31T22:01:00Z');
+    const truck = '20000000-0000-4000-8000-000000000002';
+    await query('insert into asset_register_items values ($1,$2,$3,$4)',[truck,'owner','Truck',register]);
+    for (const [id, day, gross, source, dealer, storage] of [
+      [asset,'2023-01-31',50000], [asset,'2023-02-01',1150], [asset,'2024-01-31',2300],
+      [asset,'2024-01-04',1150,'fuel_slip'], [asset,'2024-02-01',50000],
+      [asset,'2023-12-31',50000,'manual','dealer','pending'],
+      [truck,'2023-11-01',1150,'manual','dealer','approved'], [truck,'2024-01-01',575],
+    ]) {
+      await query('insert into asset_invoices(user_id,asset_register_item_id,invoice_date,cost_category,total_inc_vat,source,created_by_dealer_user_id,owner_storage_status,subtotal_ex_vat) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        ['owner',id,day,'repair',gross,source||'manual',dealer||null,storage||'owner',Math.round(gross/1.15)]);
+    }
+    const suggest = (ids,shared,params={}) => api.suggestCostBudgets('owner',ids,shared,
+      {period:'monthly',includeVat:false,includeFuelSlipCosts:false,...params},now);
+    assert.deepEqual(await suggest([asset],false),[{assetId:asset,amount:250,months:12,projected:false}]);
+    assert.equal((await suggest([asset],false,{includeVat:true}))[0].amount,287.5);
+    assert.equal((await suggest([asset],false,{includeFuelSlipCosts:true,categories:['fuel']}))[0].amount,1000);
+    assert.deepEqual(await suggest([asset],false,{includeFuelSlipCosts:true,categories:['fuel'],period:'annual'}),[]);
+    assert.deepEqual(await suggest([asset,truck],true,{includeFuelSlipCosts:true,categories:['fuel']}),[]);
+    assert.deepEqual(await suggest([asset,truck],true,{period:'annual'}),[{assetId:null,amount:9000,months:3,projected:true}]);
+    const separate = await suggest([asset,truck],false);
+    assert.deepEqual(separate.map(x=>x.amount).sort((a,b)=>a-b),[250,500]);
+    assert.deepEqual(await suggest([asset],false,{period:'annual'}),[{assetId:asset,amount:3000,months:12,projected:false}]);
+    await assert.rejects(suggest([asset,asset],true),/ASSET_INVALID/);
+    await assert.rejects(suggest([asset],false,{categories:['bogus']}),/CATEGORY_INVALID/);
+    await assert.rejects(api.suggestCostBudgets('stranger',[asset],false,{period:'monthly'},now),/NOT_FOUND/);
+    assert.equal((await query('select count(*)::int as count from asset_cost_budgets')).rows[0].count,0);
+  });
+});
+
+test('register and category budgets count incurred costs once and exclude pending dealer records', async () => {
+  await withBudgetLedger(async ({api, register, asset, query, db}) => {
     const date = api.currentCostBudgetPeriodWindow('annual').start;
     for (const [category,amount,dealer] of [['repair',5000,null],['insurance',1000,null],['service',800,'dealer']]) {
       await query('insert into asset_invoices values ($1,$2,$3,$4,$5,$6,$7,$8,now(),now())',['owner',asset,date,category,amount,'manual',dealer,dealer?'pending':'owner']);
     }
-    const options={period:'annual',amount:60000,warningPercent:80};
+    const options={period:'annual',amount:60000};
     const overall = await api.createCostBudget('owner', {...options, assetId: asset}, {});
     assert.equal(overall.includeRecurringCosts, true);
     await api.setBudgetRecurringPreference('owner', overall, false);
@@ -81,7 +120,7 @@ test('register and category budgets count incurred costs once and exclude pendin
     assert.equal(net.includeVat, false);
     assert.equal(net.spent, 5800);
     assert.equal(net.remaining, 100);
-    assert.equal(net.status, 'warning');
+    assert.equal(net.status, 'on_track');
     const reopened = (await api.listCostBudgetsWithProgress('owner')).find(b => b.id === overall.id);
     assert.equal(reopened.includeVat, false);
     const retained = await api.updateCostBudget('owner', overall.id, {...options, assetId:asset}, {});
@@ -171,7 +210,7 @@ test('register and category budgets count incurred costs once and exclude pendin
     assert.ok(first.entries[0].date > second.entries[0].date);
     assert.equal(new Set(first.entries.concat(second.entries).map(entry => entry.id)).size,26);
     assert.deepEqual((await entries(null,3)).entries,[]);
-  } finally {await db.close();}
+  });
 });
 
 test('expected instalments respect the period, allocation and month end',()=>{

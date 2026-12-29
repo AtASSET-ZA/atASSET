@@ -285,8 +285,8 @@ export const pageHelp = {
     purpose: "Help you spot rising costs by comparing actual spending with the amount you planned.",
     actions: [
       "Choose a separate limit for each asset or one shared limit for a group.",
-      "The bar shows recorded spending. Alerts also flag projected shortfalls and overdue payments.",
-      "Use Manage → Recurring costs to release a payment once it’s in the Cost Ledger.",
+      "Review the suggested limit based on past spending, or enter your own.",
+      "See what’s spent, reserved and available. Review imported payments under Manage → Recurring costs.",
     ],
     start: "Choose Add Budget, then select your assets, costs, period and limit.",
   },

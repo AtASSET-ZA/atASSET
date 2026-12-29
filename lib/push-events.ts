@@ -57,8 +57,7 @@ export async function listPushEvents(who: PushIdentity, access: NonNullable<Awai
       for (const item of current) {
         if (!unread.has(item.id)) continue;
         const category = ['lead','asset_discovery','marketplace_sourcing'].includes(item.category) ? 'enquiries'
-          : ['dealer_correction','dealer_schedule','dealer_cost','capture'].includes(item.category) ? 'approvals'
-          : item.category === 'cost_budget' ? 'costs' : null;
+          : ['dealer_correction','dealer_schedule','dealer_cost','capture'].includes(item.category) ? 'approvals' : null;
         if (category) events.push({ ...item, category, href: root + '/notifications' });
       }
     }

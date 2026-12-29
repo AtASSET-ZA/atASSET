@@ -19,7 +19,7 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding-block: 1.25rem;
   background: var(--app-surface-soft, #eff6f2);

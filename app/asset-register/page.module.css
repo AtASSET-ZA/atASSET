@@ -39467,39 +39467,6 @@ button.documentOpenLink {
   }
 }
 
-/* === Cost budget warning state === */
-.page .assetCardBudgetWarning {
-  border-color: var(--app-danger-line, rgba(210, 54, 45, 0.78)) !important;
-  background:
-    radial-gradient(circle at 0% 0%, var(--app-danger-soft, rgba(220, 38, 38, 0.12)) 0%, rgba(220, 38, 38, 0) 38%),
-    linear-gradient(180deg, var(--app-danger-soft, #fff8f7) 0%, var(--app-danger-soft, #ffefee) 100%) !important;
-  box-shadow:
-    0 20px 46px var(--app-shadow-colour, rgba(171, 39, 32, 0.16)),
-    inset 4px 0 0 var(--app-shadow-colour, #b42318),
-    inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 0.98)) !important;
-}
-
-.page .assetCardBudgetWarning:hover,
-.page .assetCardBudgetWarning.assetCardExpanded {
-  border-color: var(--app-danger-line, rgba(180, 35, 24, 0.92)) !important;
-  box-shadow:
-    0 24px 52px var(--app-shadow-colour, rgba(171, 39, 32, 0.21)),
-    inset 4px 0 0 var(--app-shadow-colour, #a51f16),
-    inset 0 1px 0 var(--app-shadow-colour, #ffffff) !important;
-}
-
-.page .assetCardBudgetWarning[data-cost-budget-status='over_budget'] {
-  border-color: var(--app-danger-line, rgba(148, 31, 27, 0.9)) !important;
-  background:
-    radial-gradient(circle at 0% 0%, var(--app-danger-soft, rgba(185, 28, 28, 0.16)) 0%, rgba(185, 28, 28, 0) 40%),
-    linear-gradient(180deg, var(--app-danger-soft, #fff5f4) 0%, var(--app-danger-soft, #ffe8e6) 100%) !important;
-}
-
-.badgeBudgetWarning {
-  color: var(--app-danger, #8f1f18) !important;
-  border-color: var(--app-danger-line, #efb3ae) !important;
-  background: var(--app-danger-soft, #ffe4e1) !important;
-}
 /* Dealer accounts deliberately keep their own assets separate from registers
    they maintain for clients. Both destinations still reuse this full register. */
 .dealerRegisterGateway {
@@ -41573,7 +41540,6 @@ button.documentOpenLink {
 }
 .page .badgeRow > .badge, .page .umbrellaAttentionPills > span { --register-pill-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M12%2011v6m0-10h.01%22%2F%3E%3C%2Fsvg%3E"); }
 .page .badgeRow > .badgeDanger { --register-pill-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%2021V4c4-4%2010%204%2014%200v10c-4%204-10-4-14%200%22%2F%3E%3C%2Fsvg%3E"); }
-.page .badgeRow > .badgeBudgetWarning { --register-pill-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203v18h18M7%2016v-5m5%205V7m5%209v-3%22%2F%3E%3C%2Fsvg%3E"); }
 .page .badgeRow > .badgeWarning { --register-pill-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20%207v5h-5M4%2017v-5h5M6%207a7%207%200%200%201%2011-1l3%203M4%2015l3%203a7%207%200%200%200%2011-1%22%2F%3E%3C%2Fsvg%3E"); }
 .page .badgeRow > .badgeInfo { --register-pill-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M14%203H5v18h14V8l-5-5Zm0%200v5h5M8%2012h8m-8%204h5%22%2F%3E%3C%2Fsvg%3E"); }
 .page .badgeRow > .badgeMaintenanceUpcoming { --register-pill-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M14%206a5%205%200%200%200-6%206l-5%205a2.1%202.1%200%200%200%203%203l5-5a5%205%200%200%200%206-6l-3%203-3-3%203-3Z%22%2F%3E%3C%2Fsvg%3E"); }

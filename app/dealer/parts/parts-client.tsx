@@ -138,6 +138,7 @@ function Icon({
     | "share"
     | "manage"
     | "plus"
+    | "folder"
     | "open"
     | "edit"
     | "delete"
@@ -155,6 +156,7 @@ function Icon({
       "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M9 10l6-4 M9 14l6 4",
     manage:
       "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.72l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    folder: "M3 19a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v2M3 19h16l3-9H6Z",
     open: "M8 10l4 4 4-4",
     edit: "M4 20l1-5L16 4l4 4L9 19Z M14 6l4 4",
     delete: "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
@@ -649,7 +651,7 @@ export default function PartsClient({
   return (
     <main className={`${styles.page} ${listId ? styles.detailPage : ""}`}>
       <div className={`${workspaceStyles.shell} ${styles.shell}`}>
-        {!listId && <WorkspaceTitlePanel title="PARTS STOCKLISTS" helpTopic="partsStock" className={styles.title} />}
+        {!listId && <WorkspaceTitlePanel title="PARTS & STOCKLISTS" helpTopic="partsStock" className={styles.title} />}
         {!opened && <div className={styles.listToolbar}>
             <div className={styles.search}>
               <Icon kind="search" />
@@ -714,78 +716,87 @@ export default function PartsClient({
                       openList(n.id);
                     }}
                   >
-                    <div className={styles.cardContent}>
-                      <h2>{n.name}</h2>
-                      <p>{n.last_updated ? `Updated ${date(n.last_updated)}` : "No parts added"}</p>
-                      {n.status === 'active' && <div className={styles.cardMeta}>
-                        <span data-hidden={!(n.stock_visible ?? n.visible)}>{(n.stock_visible ?? n.visible) ? "Visible" : "Hidden"}</span>
-                        {n.business_count != null && <span>{n.business_count} {n.business_count === 1 ? 'business' : 'businesses'} {n.stock_visible === false ? 'paused' : 'with access'}</span>}
-                        {!!n.link_count && <span>{n.link_count} {n.stock_visible === false ? 'paused' : 'active'} {n.link_count === 1 ? 'link' : 'links'}</span>}
-                        {!n.owned && n.owner_business_name && <span>{n.owner_business_name}</span>}
-                      </div>}
-                      {n.status !== "active" && (
-                        <p>
-                          {n.status === "pending"
-                            ? "Awaiting approval"
-                            : "Access suspended"}
-                        </p>
-                      )}
-                      <span className={styles.cardKind}>
-                        <Icon kind="list" />
-                        {n.owned ? "Your parts list" : "Shared parts list"}
-                      </span>
-                    </div>
-                    <div className={styles.cardAside}>
-                      <div className={styles.cardCount}>
-                        <strong>{(n.part_count || 0).toLocaleString("en-ZA")}</strong>
-                        <span>{n.part_count === 1 ? "Part" : "Parts"}</span>
+                    <div className={styles.cardHeader}>
+                      <div className={styles.cardContent}>
+                        <h2>{n.name}</h2>
+                        <div className={styles.cardDetails}>
+                          <span className={styles.cardKind}>
+                            <Icon kind="list" />
+                            {n.owned ? "Your parts list" : "Shared parts list"}
+                          </span>
+                          <span>{n.last_updated ? `Updated ${date(n.last_updated)}` : "No parts added"}</span>
+                        </div>
                       </div>
-                    <div className={styles.cardActions}>
-                      {n.owned && !staff && contribute && (
-                        <button
-                          className={styles.shareAction}
-                          data-tooltip="Share this parts list with another dealer or supplier."
-                          data-tooltip-style="description"
-                          onClick={() => {
-                            setNetwork(n.id);
-                            setInviteEmail("");
-                            setInviteUrl("");
-                            setInviteRole("viewer");
-                            setModal("share");
-                          }}
-                        >
-                          <Icon kind="share" />
-                          Share
-                        </button>
-                      )}
-                      <button
-                        className={styles.openAction}
-                        data-tooltip="Browse parts, quantities and prices in this list."
-                        data-tooltip-style="description"
-                        onClick={() => {
-                          openList(n.id);
-                        }}
-                      >
-                        <Icon kind="open" />
-                        Open
-                      </button>
-                      {n.owned && !staff && contribute && (
-                        <button
-                          className={styles.manageAction}
-                          data-tooltip="Rename the list, update parts or manage shared access."
-                          data-tooltip-style="description"
-                          onClick={() => {
-                            setNetwork(n.id);
-                            setName(n.name);
-                            setNotice("");
-                            setModal("manage");
-                          }}
-                        >
-                          <Icon kind="manage" />
-                          Manage
-                        </button>
-                      )}
+                      <div className={styles.cardCount}>
+                        <strong>{(n.part_count || 0).toLocaleString("en-ZA")}</strong>{" "}
+                        <span>{n.part_count === 1 ? "part" : "parts"}</span>
+                      </div>
                     </div>
+                    <div className={styles.cardFooter}>
+                      <div className={styles.cardMeta}>
+                        {n.status === "active" ? (
+                          <>
+                            <span data-hidden={!(n.stock_visible ?? n.visible)}>
+                              {(n.stock_visible ?? n.visible) ? "Visible" : "Hidden"}
+                            </span>
+                            {n.business_count != null && (
+                              <span><Icon kind="users" />{n.business_count} {n.business_count === 1 ? "business" : "businesses"} {n.stock_visible === false ? "paused" : "with access"}</span>
+                            )}
+                            {!!n.link_count && (
+                              <span><Icon kind="link" />{n.link_count} {n.stock_visible === false ? "paused" : "active"} {n.link_count === 1 ? "link" : "links"}</span>
+                            )}
+                            {!n.owned && n.owner_business_name && <span><Icon kind="building" />{n.owner_business_name}</span>}
+                          </>
+                        ) : (
+                          <span data-hidden="true">{n.status === "pending" ? "Awaiting approval" : "Access suspended"}</span>
+                        )}
+                      </div>
+                      <div className={styles.cardActions}>
+                        {n.owned && !staff && contribute && (
+                          <button
+                            className={styles.shareAction}
+                            data-tooltip="Share this parts list with another dealer or supplier."
+                            data-tooltip-style="description"
+                            onClick={() => {
+                              setNetwork(n.id);
+                              setInviteEmail("");
+                              setInviteUrl("");
+                              setInviteRole("viewer");
+                              setModal("share");
+                            }}
+                          >
+                            <Icon kind="share" />
+                            Share
+                          </button>
+                        )}
+                        <button
+                          className={styles.openAction}
+                          data-tooltip="Browse parts, quantities and prices in this list."
+                          data-tooltip-style="description"
+                          onClick={() => {
+                            openList(n.id);
+                          }}
+                        >
+                          <Icon kind="folder" />
+                          Open
+                        </button>
+                        {n.owned && !staff && contribute && (
+                          <button
+                            className={styles.manageAction}
+                            data-tooltip="Rename the list, update parts or manage shared access."
+                            data-tooltip-style="description"
+                            onClick={() => {
+                              setNetwork(n.id);
+                              setName(n.name);
+                              setNotice("");
+                              setModal("manage");
+                            }}
+                          >
+                            <Icon kind="manage" />
+                            Manage
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 ))}
@@ -837,7 +848,7 @@ export default function PartsClient({
                   <section className={`${workspaceStyles.titlePanel} ${styles.title} ${styles.stocklistTitle}`}>
                     <div>
                       <PageHelpHeading topic="partsList"><h1>{current?.name || "Parts list"}</h1></PageHelpHeading>
-                      <WorkspaceViewSwitch href={stocklistsHref()} label="Back to parts stocklists" />
+                      <WorkspaceViewSwitch href={stocklistsHref()} label="Back to Parts & Stocklists" />
                     </div>
                   </section>
 
@@ -1124,7 +1135,7 @@ export default function PartsClient({
         {modal === "delete" && (
           <Modal destructive title="Delete this parts list?" onClose={close} busy={busy}>
             <p id="delete-parts-copy" className={styles.deleteCopy}>
-              This removes the list from Parts Stock and stops shared access.
+              This removes the list from Parts &amp; Stocklists and stops shared access.
               Your master stock records and cost ledger stay unchanged.
             </p>
             <div className={styles.deleteSummary}>
@@ -1330,7 +1341,7 @@ export default function PartsClient({
                       else {
                         setModal(null);
                         setNotice(
-                          "Shared inside atASSET. The recipient can accept it in Parts Stock or Leads.",
+                          "Shared inside atASSET. The recipient can accept it in Parts & Stocklists or Leads.",
                         );
                       }
                       setRefresh((n) => n + 1);

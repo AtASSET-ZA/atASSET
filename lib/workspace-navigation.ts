@@ -51,7 +51,7 @@ const cards = {
   storage: ['Fuel Storage','/fuel?view=storage'],
   documents: ['Documents','/documents'],
   shared: ['Shared Assets','/leads'],
-  parts: ['Parts & Stock','/parts'],
+  parts: ['Parts & Stocklists','/parts'],
   tracking: ['Maintenance Tracking','/tracking'],
   businessCosts: ['Cost Ledger','/dealer-costs'],
   showroom: ['My Showroom','/my-showroom'],

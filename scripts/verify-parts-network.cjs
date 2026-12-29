@@ -235,12 +235,12 @@ const appCode =
               {
                 ...network,
                 id: "22222222-2222-4222-8222-222222222222",
-                name: "John Deere parts",
+                name: "John Deere parts", part_count: 42, business_count: 0,
               },
               {
                 ...network,
                 id: "33333333-3333-4333-8333-333333333333",
-                name: "Second-hand parts",
+                name: "Second-hand parts", stock_visible: false,
               },
               {
                 ...network,
@@ -303,7 +303,7 @@ const appCode =
     await page.waitForSelector("article");
     assert.ok(
       await page.$eval("h1", (e) =>
-        e.textContent.trim() === "PARTS STOCKLISTS",
+        e.textContent.trim() === "PARTS & STOCKLISTS",
       ),
     );
     const cards = await page.$$eval("article", (nodes) =>
@@ -372,6 +372,32 @@ const appCode =
     await page.screenshot({ path: path.join(output, "lists-desktop.png") });
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Stocklist cards fit without horizontal scrolling');
     assert.ok(await page.$eval("article",el=>el.innerText.includes('2 businesses with access')&&el.innerText.includes('1 active link')));
+    const stockCards = await page.$$eval('article', elements => elements.map(card => ({
+      summary:card.firstElementChild.textContent,
+      access:card.lastElementChild.textContent,
+      actions:Array.from(card.querySelectorAll('button'), button=>button.textContent.trim()),
+    })));
+    assert.match(stockCards[0].summary,/Your parts listUpdated .*1 part$/);
+    assert.match(stockCards[1].summary,/42 parts$/);
+    assert.ok(stockCards[1].access.includes('0 businesses with access'));
+    assert.ok(stockCards[2].access.includes('Hidden') && stockCards[2].access.includes('1 paused link'));
+    assert.deepEqual(stockCards[0].actions,['Share','Open','Manage']);
+    assert.deepEqual(stockCards[3].actions,['Open']);
+    assert.ok(stockCards[3].access.includes('Example Agricultural') && !stockCards[3].access.includes('with access'));
+    const desktopSize = page.viewport();
+    for (const width of [1024,390,320]) {
+      await page.setViewport({width,height:840});
+      assert.ok(await page.$$eval('article', cards=>cards.every(card=>card.scrollWidth<=card.clientWidth+1 &&
+        [...card.querySelectorAll('button')].every(btn=>{
+          // Measure the label and icon independently of the hover tooltip.
+          const range = document.createRange();
+          range.selectNodeContents(btn);
+          const content = range.getBoundingClientRect(), box = btn.getBoundingClientRect();
+          return content.left >= box.left-1 && content.right <= box.right+1 && content.top >= box.top-1 && content.bottom <= box.bottom+1;
+        }))), 'Card controls fit '+width);
+      if (width===390) await page.screenshot({path:path.join(output,'lists-phone.png')});
+    }
+    await page.setViewport(desktopSize);
     await page.type('input[aria-label="Search parts lists"]','001ABC');
     await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
     assert.equal(await page.$$eval('article',els=>els.length),0);
@@ -383,7 +409,7 @@ const appCode =
     assert.equal(await page.$eval('input[aria-label="Search part number"]',el=>el.value),'001-ABC');
     assert.equal(await page.$eval('[aria-label="Display prices with or without VAT"]',el=>el.getAttribute('aria-checked')),'true');
     assert.equal(await page.$eval('thead',el=>el.textContent.includes('VAT')),false);
-    await Promise.all([page.waitForNavigation(),page.click('[aria-label="Back to parts stocklists"]')]);
+    await Promise.all([page.waitForNavigation(),page.click('[aria-label="Back to Parts & Stocklists"]')]);
     await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
     assert.equal(await page.$eval('input[aria-label="Search parts lists"]',el=>el.value),'001ABC');
     await page.goto('https://example.test/parts');await page.waitForSelector('article');
@@ -413,12 +439,12 @@ const appCode =
     await page.keyboard.press("Escape");
     await click("Open");
     await page.waitForSelector("tbody tr");
-    const returnSwitch = await page.$('a[aria-label="Back to parts stocklists"]');
+    const returnSwitch = await page.$('a[aria-label="Back to Parts & Stocklists"]');
     assert.ok(returnSwitch, "Open stocklists have a header switch");
     assert.equal(await returnSwitch.evaluate(el => el.getAttribute("href")), "/parts");
     await Promise.all([page.waitForNavigation(), returnSwitch.click()]);
     await page.waitForSelector("article");
-    assert.equal(await page.$eval("h1", el => el.textContent.trim()), "PARTS STOCKLISTS");
+    assert.equal(await page.$eval("h1", el => el.textContent.trim()), "PARTS & STOCKLISTS");
     await click("Open");
     await page.waitForSelector("tbody tr");
 

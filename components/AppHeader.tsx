@@ -245,7 +245,7 @@ const OWNER_NAV_ITEMS: NavItem[] = [
 ];
 
 const ACCOUNT_MENU_ITEMS: AccountMenuItem[] = [
-  { href: '/parts', label: 'Parts & Stock', accountTypes: ['dealer'] },
+  { href: '/parts', label: 'Parts & Stocklists', accountTypes: ['dealer'] },
   { href: '/valuation', label: 'Value Asset' },
   { href: '/asset-map', label: 'Asset Map', accountTypes: ['owner'] },
   { href: '/asset-register', label: 'Asset Register', accountTypes: ['owner', 'dealer'] },
@@ -1050,7 +1050,7 @@ export default function AppHeader({
     }
     if (role) return [...workspaceHeader(role, receivedAssetsHref(session?.accountType, session?.sharingPlan))];
     const items = buildNavItems(navAccountType, session?.accountSubtype);
-    return partsAccess ? [...items, {key:'parts', href:'/parts', label:'Parts & Stock'}] : items;
+    return partsAccess ? [...items, {key:'parts', href:'/parts', label:'Parts & Stocklists'}] : items;
   }, [accountHref, disposedRegister, disposedAssetsHref, disposedDocumentsHref, role, navAccountType, partsAccess, session?.accountType, session?.accountSubtype, session?.sharingPlan]);
   const mobileNavItems = useMemo(() => {
     if (disposedRegister || !session?.accountType) return navItems;
@@ -2485,7 +2485,7 @@ export default function AppHeader({
                                       { href: '/valuation', label: 'Value Asset' },
                                       { href: session?.accountType === 'business' ? '/business' : '/shared-enquiries', label: 'Shared Assets' },
                                       ...(session?.accountType === 'business' ? [] : [{ href: '/pricing', label: 'Subscriptions' }]),
-                                      ...(partsAccess ? [{ href: '/parts', label: 'Parts & Stock' }] : []),
+                                      ...(partsAccess ? [{ href: '/parts', label: 'Parts & Stocklists' }] : []),
                                     ]
                                   : ACCOUNT_MENU_ITEMS.filter((item) => isAccountMenuItemVisible(item, session?.accountType))
                             ).filter(item=>desktopAllows(item.href)).map((item) => {

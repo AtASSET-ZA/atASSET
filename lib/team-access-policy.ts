@@ -42,7 +42,7 @@ export const CLIENT_TEAM_PERMISSIONS = [
     { key: 'manageClientEnquiries', label: 'Update enquiry status', detail: 'Accept, mark quoted or decline selected enquiries. Does not create or send a quotation, change client assets or re-share them.' },
 ] as const;
 export const PARTS_TEAM_PERMISSIONS = [
-    { key: 'viewParts', label: 'View assigned Parts Stocklists', detail: 'Part numbers, quantities, selling prices and supplier contacts on assigned lists.' },
+    { key: 'viewParts', label: 'View assigned parts lists', detail: 'Part numbers, quantities, selling prices and supplier contacts on assigned lists.' },
     { key: 'manageParts', label: 'Update parts stock', detail: 'Add, edit and import rows on assigned lists. Imports can replace existing rows. Cannot share, archive or change membership.' },
 ] as const;
 export const TEAM_PERMISSIONS = [...OWNER_TEAM_PERMISSIONS, ...CLIENT_TEAM_PERMISSIONS, ...PARTS_TEAM_PERMISSIONS] as const;

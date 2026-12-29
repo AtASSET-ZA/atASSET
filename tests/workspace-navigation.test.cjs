@@ -74,7 +74,7 @@ test('both Business tiers keep the same inventory with their own inbox and perso
   assert.equal(free.find(card=>card.key==='shared').href,'/business');
   assert.equal(paid.find(card=>card.key==='shared').href,'/leads');
   assert.equal(free.find(card=>card.key==='parts').locked,false);
-  assert.equal(paid.find(card=>card.key==='parts').label,'Parts & Stock');
+  assert.equal(paid.find(card=>card.key==='parts').label,'Parts & Stocklists');
   assert.ok(paid.every(card=>!card.locked));
   assert.ok(free.every(card=>!card.locked));
   for (const role of ['business','middleman']) {

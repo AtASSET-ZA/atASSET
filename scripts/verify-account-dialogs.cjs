@@ -363,16 +363,20 @@ async function main(){
           const results = card.closest('section');
           const before = results.style.cssText;
           try {
+            // The fixture viewport is fixed at 1440px. Allow the test panel
+            // to exceed its parent track, as it would on a wider canvas.
+            results.style.maxWidth = 'none';
             results.style.boxSizing = 'content-box';
             return [1579,1580,2089,2090].map(width => {
               results.style.width = width + 'px';
-              return getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+              return [parseFloat(getComputedStyle(results).width),
+                getComputedStyle(grid).gridTemplateColumns.split(' ').length];
             });
           } finally {
             results.style.cssText = before;
           }
         });
-        assert.deepEqual(columnCounts, [3,4,4,5]);
+        assert.deepEqual(columnCounts, [[1579,3],[1580,4],[2089,4],[2090,5]]);
         assert.ok(layout.widths.length === 2 && layout.widths.every(w => w > 0 && w < .35), JSON.stringify(layout));
         assert.ok(await page.$eval('footer', footer => footer.textContent.includes('What’s your machinery worth?') && footer.scrollWidth <= footer.clientWidth + 2));
         assert.ok(await page.$eval('[aria-label="Showroom filters"]', el => !['auto','scroll'].includes(getComputedStyle(el).overflowY)));

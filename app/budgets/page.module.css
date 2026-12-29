@@ -54,8 +54,26 @@
 }
 .manageCosts:hover, .addPayment:hover, .costControls button:hover, .resetChoice:hover { background: var(--app-surface-soft,#eff7f2); }
 .recurringList { list-style: none; margin: .7rem 0 0; padding: 0; }
-.recurringList li { padding: .8rem .35rem; border-top: 1px solid var(--app-line,#cfdfd6); }
-.recurringList li > div:first-child { flex: 1 1 13rem; min-width: 0; display: grid; gap: .2rem; }
+.recurringList li { padding: .7rem .55rem; }
+.recurringList li + li { border-top: 1px solid var(--budget-line); }
+.paymentIcon {
+  display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: .9rem;
+  color: var(--app-accent,#087446); background: var(--app-surface-soft,#eaf7ef);
+}
+.paymentIcon svg { width: 2rem; height: 2rem; }
+.recurringList li strong { font-size: 1.16rem; }
+.recurringList li > strong { font-size: 1.32rem; font-variant-numeric: tabular-nums; }
+.reviewPayment {
+  background: linear-gradient(180deg,#116747,#064631); color: white; border: 0; border-radius: .8rem;
+  padding: .85rem 1.4rem; font: inherit; font-weight: 750; cursor: pointer; white-space: nowrap;
+}
+.reviewPayment:hover { background: #073b30; }
+.overdueCount, .paymentCopy time[data-overdue] { color: var(--app-danger,#aa3434); font-weight: 750; }
+.overdueCount svg, .paymentCopy time svg {
+  width: 1.15em; height: 1.15em; margin-right: .35em; vertical-align: -.2em;
+  stroke: currentColor; stroke-width: 2; fill: none;
+}
+.paymentCopy { flex: 1 1 13rem; min-width: 0; display: grid; gap: .2rem; }
 .recurringList strong { color: var(--app-text,#123f32); overflow-wrap: anywhere; font-size: 1rem; }
 .recurringList small { color: var(--app-muted,#536c60); font-weight: 600; font-size: .87rem; }
 .costControls { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -172,8 +190,8 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .paymentSettings .negative { color: var(--app-danger,#a83333); }
 .spending { width: 100%; margin-top: 1rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .spending th, .spending td { text-align: left; padding: .8rem .55rem; overflow-wrap: anywhere; }
-.spending thead th:first-child { width: 36%; }
-.spending thead th:nth-child(2) { width: 37%; }
+.spending thead th:first-child { width: 45%; }
+.spending thead th:nth-child(2) { width: 30%; }
 .spending thead th:last-child, .spending td:last-child:not(.entryPanel) { text-align: right; font-weight: 750; }
 .spending tbody :is(td, th) { border-top: 1px solid var(--budget-line); }
 .assetRow { position: relative; }
@@ -182,17 +200,24 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   text-align: left; cursor: pointer; overflow-wrap: anywhere;
 }
 .assetRow button::after { content: ''; position: absolute; inset: 0; }
-.assetRow:is(:hover,:focus-within,[data-open]) button { text-decoration: underline; text-underline-offset: .2rem; }
+.assetAmount { display: grid; grid-template-columns: minmax(0,1fr) 1.8rem; align-items: center; gap: 1rem; }
+.spending thead th:last-child { padding-right: 3.35rem; }
+.assetRow th { font-weight: 750; }
+.assetRow:has(button) { cursor: pointer; }
+.assetRow[data-open] th { border-radius: .65rem 0 0 .65rem; }
+.assetRow[data-open] td:last-child { border-radius: 0 .65rem .65rem 0; }
 .share { display: grid; grid-template-columns: minmax(0, 1fr) 5.4rem; gap: 1rem; align-items: center; font-weight: 650; }
 .share > span { background: var(--app-line,#e2efea); height: .56rem; border-radius: .25rem; overflow: hidden; }
 .share > span > span { display: block; height: 100%; background: var(--app-accent,#108850); border-radius: inherit; }
-.spending tfoot { font-size: 1.07rem; }
-.spending tfoot > tr > * { background: var(--app-surface-soft,#e9f5ef); font-weight: 800; }
-.spending tfoot th { border-radius: .7rem 0 0 .7rem; }
-.spending tfoot td { border-radius: 0 .7rem .7rem 0; }
-.spending td.entryPanel { padding: .4rem 1rem; background: var(--app-surface,#fff); }
-.entries { padding: 0; margin: 0; list-style: none; font-size: .94rem; }
-.entries li { display: grid; grid-template-columns: 8rem 1fr 2fr auto; align-items: baseline; gap: .4rem 1rem; padding: .6rem 0; }
+.spending td.entryPanel { padding: .5rem 3.35rem .5rem 1.4rem; border: 0; background: var(--app-surface,#fff); }
+.entries { padding: 0; margin: .6rem 0; list-style: none; font-size: .94rem; }
+.entries li {
+  display: grid; grid-template-columns: 1.8rem minmax(0,1fr) auto; align-items: center;
+  gap: .85rem; padding: .35rem 0 .35rem 1rem; border-left: 3px solid var(--app-accent,#087446);
+}
+.entries li > div { display: grid; gap: .2rem; overflow-wrap: anywhere; }
+.entries svg { width: 100%; color: var(--app-accent,#087446); }
+.entries strong { font-size: 1.04rem; }
 .entries li + li { border-top: 1px solid var(--budget-line); }
 .entries li span, .entries time { color: var(--app-muted,#465b56); font-weight: 600; }
 .entryPages, .entryMessage { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; flex-wrap: wrap; }
@@ -220,22 +245,22 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics > div { padding: .75rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics dd { font-size: 1.2rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .share { grid-template-columns: 1fr; gap: .4rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .entries li { grid-template-columns: 1fr 1fr; }
-  :global(:where(html:not(:has([data-website-canvas])))) .entries li strong { text-align: right; }
 }
-
-/* Separate the active breakdown from the figures above and the other rows. */
-.card:has(.disclosure[data-open]) > :is(.metrics, .remainingMeter, .forecastNote),
-.card:has(.disclosure[data-open]) .identity,
-.details:has(.disclosure[data-open]) .disclosure:not([data-open], :hover, :focus-within),
-.spending:has(.assetRow[data-open]) .assetRow:not([data-open], :hover, :focus-within),
-.spending:has(.assetRow[data-open]) tfoot {
-  filter: blur(1.6px);
-  opacity: .42;
+.details { container-type: inline-size; }
+@container (max-width: 40rem) {
+  .spending thead th:first-child { width: 40%; }
+  .spending thead th:nth-child(2) { width: 24%; }
+  .spending thead th:last-child, .spending td.entryPanel { padding-right: .4rem; }
+  .spending td.entryPanel { padding-left: .4rem; }
+  .assetAmount { gap: .3rem; }
+  .share { grid-template-columns: minmax(0,1fr); gap: .35rem; }
+  .recurringList li { gap: .65rem; }
+  .paymentCopy { flex-basis: calc(100% - 5rem); }
+  .reviewPayment { margin-left: auto; padding-inline: .9rem; }
 }
 .disclosure > button { padding-inline: .6rem; border-radius: .65rem; }
 .disclosure > button:is(:hover, :focus-visible, [aria-expanded=true]),
-.assetRow:has(button):is(:hover, :focus-within, [data-open]) {
+.assetRow:has(button):is(:hover, :focus-within, [data-open]) > * {
   background: color-mix(in srgb, var(--app-accent,#087446) 11%, var(--app-surface,#fff));
 }
 .assetRow button { display: flex; align-items: center; gap: .6rem; }

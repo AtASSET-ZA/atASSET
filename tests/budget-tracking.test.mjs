@@ -213,16 +213,18 @@ test('payment manager separates instalments from period totals and respects work
   '../../components/asset-register/AssetAccessSettingsDialog': {},
   '../../components/asset-register/DeleteAllHistoryDialog': {},
   '../../components/asset-register/AssetLocationHistoryDialog.module.css': {},
+  '../../lib/cost-categories': load('lib/cost-categories.ts'),
+  '../my-invoices/RecurringFieldIcon': load('app/my-invoices/RecurringFieldIcon.tsx'),
   '../my-invoices/LedgerIcons': { ManageCostIcon: () => null },
   '../my-invoices/page.module.css': { default: {} },
   './page.module.css': { default: {} },
  });
- const diesel = { id: 'fuel', frequency: 'monthly', description: 'Diesel', count: 2,
+ const diesel = { id: 'fuel', category: 'fuel', frequency: 'monthly', description: 'Diesel', count: 2,
   nextDue: '2026-11-27', editableAmount: 2000, instalment: 2000, expected: 4000 };
  const budget = { ...base, period: 'annual', expected: 4000, recurringCosts: [
   diesel, { ...diesel, id: 'cover', description: 'Insurance', paused: true, expected: 0 },
  ] };
- const render = controls => renderToStaticMarkup(require('react').createElement(Costs, { budget, controls }));
+ const render = controls => renderToStaticMarkup(require('react').createElement(Costs, { budget, controls, onReview: () => {} }));
  const manager = render({});
  assert.match(manager, /Due this year.*R 4 000/);
  assert.match(manager, /Diesel.*27 Nov 2026.*R 2 000.*Manage Diesel/);
@@ -232,6 +234,11 @@ test('payment manager separates instalments from period totals and respects work
  diesel.overdueCount = 1;
  diesel.payments = [{date:'2026-11-27',state:'overdue'}, {date:'2026-12-27',state:'upcoming'}];
  assert.doesNotMatch(render({overdueOnly:true}), /Insurance|Add recurring cost/);
+ assert.match(render(), /Overdue since 27 Nov.*R 4 000.*Review payment for Diesel/);
+ assert.doesNotMatch(render(), /Manage recurring costs|Review payment for Insurance/);
+ diesel.editableAmount = null;
+ assert.doesNotMatch(render(), /Review payment/);
+ diesel.editableAmount = 2000;
  const editor = render({activeCost:'fuel', overdueOnly:true});
  assert.match(editor, /Overdue.*Already in Cost Ledger.*Skip this payment/);
  assert.match(editor, /Edit amount.*Pause.*Delete/);
@@ -239,6 +246,7 @@ test('payment manager separates instalments from period totals and respects work
  assert.match(render({activeCost:'fuel'}), /Upcoming/);
  desktop.workspace = {};
  desktop.can = () => false;
+ assert.doesNotMatch(render(), /Review payment/);
  assert.doesNotMatch(render({}), /Manage Diesel|Add recurring cost/);
  assert.doesNotMatch(render({activeCost:'fuel'}), /Skip this payment|Edit amount|Pause<|Delete/);
 });
@@ -292,4 +300,28 @@ test('short asset references take precedence over generated codes without losing
   assert.equal(identifiers[0], code);
   assert.equal(tracking.budgetAssetReference({identifiers: [code]}), code);
   assert.equal(tracking.budgetAssetReference({}), '');
+});
+
+test('asset rows offer cost details only for accessible entries, including offsetting credits', () => {
+ const {renderToStaticMarkup} = require('react-dom/server');
+ const desktop = {can: () => true};
+ const {default: Spending} = load('app/budgets/BudgetAssetSpending.tsx', {
+  '../../components/ListPagination': {default: () => null},
+  '../../components/DesktopWorkspace': {useDesktopControls: () => desktop},
+  '../../lib/budget-tracking': tracking,
+  './page.module.css': {default: {}},
+ });
+ const budget = {...base, members: [
+  {id:'a', title:'Tractor', spent:500, hasEntries:true},
+  {id:'b', title:'Trailer', spent:0, hasEntries:false},
+  {id:'c', title:'Truck', spent:0, hasEntries:true},
+ ]};
+ const render = () => renderToStaticMarkup(require('react').createElement(Spending, {budget}));
+ const html = render();
+ assert.match(html, /Costs for Tractor/);
+ assert.match(html, /Costs for Truck/);
+ assert.match(html, /Trailer/);
+ assert.doesNotMatch(html, /Costs for Trailer|Total spent/);
+ desktop.can = permission => permission !== 'viewCosts';
+ assert.doesNotMatch(render(), /Costs for/);
 });

@@ -56,13 +56,20 @@ export function AssetEntries({ budget, assetId, onRefresh }: { budget: TrackedBu
   return <>
     {result.entries.length ? <ul className={styles.entries} aria-label="Cost entries">
       {result.entries.map(entry => <li key={entry.id}>
-        <time dateTime={entry.date}>{entryDate.format(new Date(entry.date + 'T00:00:00Z'))}</time>
-        <span>{entry.category}</span>
-        <span>{[entry.supplier, entry.invoiceNumber].filter(Boolean).join(' · ')}</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M4 2h16v20l-4-3-4 3-4-3-4 3zM8 7h8M8 11h8M8 15h5"/>
+        </svg>
+        <div>
+          <strong>{entry.supplier || entry.category}</strong>
+          <span><time dateTime={entry.date}>{entryDate.format(new Date(entry.date + 'T00:00:00Z'))}</time>
+            {entry.supplier && ` · ${entry.category}`}
+            {entry.invoiceNumber && ` · Invoice #${entry.invoiceNumber.replace(/^#/, '')}`}
+          </span>
+        </div>
         <strong>{money(entry.amount)}</strong>
       </li>)}
     </ul> : <p>No costs recorded for this period.</p>}
-    {result.total > 0 && <ListPagination compact label="Budget cost pages" itemLabel="cost"
+    {result.total > result.pageSize && <ListPagination compact label="Budget cost pages" itemLabel="cost"
       itemCount={result.total} pageSize={result.pageSize} page={page}
       pageCount={Math.ceil(result.total / result.pageSize)} onPageChange={setPage} />}
   </>;
@@ -89,24 +96,25 @@ export default function BudgetAssetSpending({ budget, onRefresh }: { budget: Tra
       }}>
       <thead><tr><th scope="col">Asset</th><th scope="col">Share of spending</th><th scope="col">Amount spent</th></tr></thead>
       <tbody>{rows.map(row => {
-        const open = canView && openId === row.id;
+        // A credit can cancel a charge without removing either entry.
+        const expandable = canView && (row.hasEntries ?? row.spent !== 0);
+        const open = expandable && openId === row.id;
         const id = prefix + row.id;
         return <Fragment key={row.id}>
           <tr className={styles.assetRow} data-open={open || undefined}>
-            <th scope="row">
-              {canView ? <button type="button" aria-expanded={open} aria-controls={open ? id : undefined}
-                data-cue={!interacted || undefined}
-                onClick={() => { setInteracted(true); setOpenId(open ? null : row.id); }}>
-                <svg className={styles.chevron} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
-                {row.title || 'Saved asset'}
-              </button>
-                : row.title || 'Saved asset'}
-            </th>
+            <th scope="row">{row.title || 'Saved asset'}</th>
             <td>{row.share === null ? '—' : <div className={styles.share}>
               <span aria-hidden="true"><span style={{width: `${row.share}%`}} /></span>
               {budgetPercentage(row.share)}
             </div>}</td>
-            <td>{money(row.spent)}</td>
+            <td><div className={styles.assetAmount}>
+              {money(row.spent)}
+              {expandable && <button type="button" aria-label={`Costs for ${row.title || 'Saved asset'}`} aria-expanded={open} aria-controls={open ? id : undefined}
+                data-cue={!interacted || undefined}
+                onClick={() => { setInteracted(true); setOpenId(open ? null : row.id); }}>
+                <svg className={styles.chevron} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+              </button>}
+            </div></td>
           </tr>
           {/* Keep touch browsers from redirecting taps on an entry to the adjacent asset button at small scales. */}
           {open && <tr><td colSpan={3} id={id} className={styles.entryPanel} onClick={event => event.stopPropagation()}>
@@ -114,7 +122,6 @@ export default function BudgetAssetSpending({ budget, onRefresh }: { budget: Tra
           </td></tr>}
         </Fragment>;
       })}</tbody>
-      <tfoot><tr><th scope="row" colSpan={2}>Total spent</th><td>{money(budget.spent)}</td></tr></tfoot>
     </table>
     {hasCredits && <p className={styles.detailsNote}>Shares are hidden because an asset has a net credit. The budget counts spending down to zero.</p>}
   </>;

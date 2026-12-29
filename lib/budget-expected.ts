@@ -6,6 +6,7 @@ const intervalMonths = { monthly: 1, quarterly: 3, six_monthly: 6, annual: 12 };
 export type BudgetRecurringCost = {
   id: string;
   description: string;
+  category: string;
   frequency: RecurringCommitmentRecord['frequency'];
   paused: boolean;
   shared: boolean;
@@ -56,7 +57,7 @@ export function budgetRecurringCosts(budget: CostBudgetProgress, commitments: Re
     const dates = payments.filter(p => p.state !== 'recorded' && p.state !== 'skipped').map(p => p.date);
     costs.push({
       payments, overdueCount: dates.filter(date => date < today).length,
-      id: item.id, description: item.description, frequency: item.frequency, paused: item.status === 'paused',
+      id: item.id, description: item.description, category: item.category, frequency: item.frequency, paused: item.status === 'paused',
       shared: item.assets.length > 1, editableAmount: item.assets.every(asset => registers.has(asset.assetId)) ? item.amount : null,
       allocationNeeded: !entireSchedule && scoped.some(asset => asset.annualAllocation === null || asset.annualAllocation === undefined),
       instalment, count: dates.length, nextDue: dates[0] ?? null,

@@ -125,7 +125,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   }, [expandedId]);
   const [filters, setFilters] = useState(EMPTY_BUDGET_FILTERS);
   const [draftFilters, setDraftFilters] = useState<typeof filters | null>(null);
-  const [paymentView, setPaymentView] = useState<{id: string; overdue?: boolean; fromManage?: boolean} | null>(null);
+  const [paymentView, setPaymentView] = useState<{id: string; costId?: string; overdue?: boolean; fromManage?: boolean} | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
   const [download, setDownload] = useState<{ budget?: TrackedBudget } | null>(null);
 
@@ -264,7 +264,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
                 <button type="button" className={styles.overdueLink} onClick={() => onEdit(budget.id)}>Review unavailable assets</button>}
               {!budget.closedPeriod && budget.recurringCosts?.some(c=>!c.paused && c.payments?.some(p=>p.match && !p.match.automatic)) &&
                 <button type="button" className={styles.overdueLink} onClick={()=>setPaymentView({id:budget.id})}>Review imported payments</button>}
-              {!budget.closedPeriod && position.overdue > 0 && <button type="button" className={styles.overdueLink}
+              {folded && !budget.closedPeriod && position.overdue > 0 && <button type="button" className={styles.overdueLink}
                 aria-haspopup="dialog" onClick={() => setPaymentView({id: budget.id, overdue: true})}>
                 <IconBase><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></IconBase>
                 {position.overdue} overdue {position.overdue === 1 ? 'payment' : 'payments'}
@@ -284,7 +284,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         </div>
         {expandedId === rowKey(budget) && <BudgetSummary budget={budget} />}
         {expandedId === rowKey(budget) ? <section id={`budget-details-${rowKey(budget)}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-          {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onPayments={() => { setPaymentView({id: budget.id}); }} />}
+          {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onReview={costId => setPaymentView({id: budget.id, costId})} />}
         </section> : null}
       </LedgerDetailsCard>;
     }) : null}
@@ -323,8 +323,8 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       </Dialog>
     ) : null}
     {payments && paymentView ? (
-      <Dialog title={paymentView.overdue ? 'Overdue payments' : 'Recurring costs'} subtitle={`${payments.assetTitle} · ${payments.periodLabel}`} onClose={() => setPaymentView(null)}>
-        <BudgetPaymentSettings key={payments.id} budget={payments} onRefresh={onRefresh} overdueOnly={paymentView.overdue}
+      <Dialog title={paymentView.costId ? 'Review payment' : paymentView.overdue ? 'Overdue payments' : 'Recurring costs'} subtitle={`${payments.assetTitle} · ${payments.periodLabel}`} onClose={() => setPaymentView(null)}>
+        <BudgetPaymentSettings key={payments.id} budget={payments} reviewId={paymentView.costId} onRefresh={onRefresh} overdueOnly={paymentView.overdue}
           onBack={() => { setPaymentView(null); if (paymentView.fromManage) setManageId(payments.id); }}
           onAddRecurring={() => {
             setPaymentView(null);

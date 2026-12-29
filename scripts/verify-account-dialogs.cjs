@@ -70,6 +70,7 @@ async function main(){
       // response shape realistic so this read-only dialog fixture can render.
       if(u.pathname==='/api/parts-network' && r.method()==='GET')return r.respond({status:200,contentType:'application/json',body:JSON.stringify({invitations:[],enquiries:[],shared:[]})});
       const fixture=body=>r.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,...body})});
+      if(u.pathname==='/api/ad-studio/brand-kits' && r.method()==='GET')return fixture({kits:[],profileDefaults:{},canManage:true});
       if(u.pathname==='/api/maintenance') {
         const schedule={...data.asset.nextMaintenance,status:'upcoming',assetId:'tractor',assetTitle:'2018 Massey Ferguson 4708',assetMeta:'Usage: 3 200 hours',
           assetUsageMetric:'hours',usageMetric:'hours',currentUsage:3200,dueUsage:3450,remainingUsage:250};
@@ -470,6 +471,28 @@ async function main(){
         await page.waitForSelector('button[aria-label="Share showroom"]');
         assert.equal(await page.$('#showroom-introduction, h1 a, a[href^="https://wa.me/"]'),null);
         assert.ok(await page.$('footer a[href="/valuation"]'));
+      }
+      for (const role of ['dealer','middleman']) {
+        await visit('creator-'+role);
+        const manual = '[data-source="manual"]';
+        await page.waitForSelector(manual,{visible:true});
+        const cards = await page.$$eval('[data-source="manual"],[data-source="asset"],[data-source="estimate"]',items=>items.map(el=>({
+          heading:el.querySelector('strong').textContent,
+          radio:getComputedStyle(el,'::after').content,
+          width:el.getBoundingClientRect().width,
+          href:el.getAttribute('href'),
+        })));
+        assert.deepEqual(cards.map(card=>card.heading),role==='dealer' ? ['Manual entry','Asset Register','Value Asset'] : ['Manual entry','Value Asset']);
+        assert.ok(cards.every(card=>card.radio==='none' && Math.abs(card.width-cards[0].width)<1));
+        assert.ok(cards.slice(1).every(card=>card.href));
+        await page.screenshot({path:path.join(output,'creator-'+role+'-'+width+'.png')});
+        await page.click('button[aria-label="Switch to Advert Template"]');
+        const backToCreator = 'button[aria-label="Switch to Create Advert"]';
+        await page.waitForSelector(backToCreator,{visible:true});
+        await page.click(backToCreator);
+        await page.waitForSelector(manual,{visible:true});
+        await page.click(manual);
+        await page.waitForFunction(()=>Array.from(document.querySelectorAll('h2')).some(h=>h.textContent==='Advert details'));
       }
       await visit('showroom');
       const toolbar = '[aria-label="Showroom actions"]';

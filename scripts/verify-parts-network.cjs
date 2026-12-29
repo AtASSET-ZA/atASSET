@@ -381,7 +381,8 @@ const appCode =
     await Promise.all([page.waitForNavigation(),page.click('tbody button')]);
     await page.waitForSelector('tbody tr');
     assert.equal(await page.$eval('input[aria-label="Search part number"]',el=>el.value),'001-ABC');
-    assert.equal(await page.$eval('thead [class*=priceBasis]',el=>el.innerText.trim()),'Incl. VAT');
+    assert.equal(await page.$eval('[aria-label="Display prices with or without VAT"]',el=>el.getAttribute('aria-checked')),'true');
+    assert.equal(await page.$eval('thead',el=>el.textContent.includes('VAT')),false);
     await Promise.all([page.waitForNavigation(),page.click('[aria-label="Back to parts stocklists"]')]);
     await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
     assert.equal(await page.$eval('input[aria-label="Search parts lists"]',el=>el.value),'001ABC');
@@ -467,13 +468,14 @@ const appCode =
     assert.ok(await page.$eval('tbody tr:first-child',el=>el.innerText.includes('Fits Landini')));
     assert.ok(await page.$eval('tbody tr:nth-child(2)',el=>!el.innerText.includes('Fits Landini')));
     await page.click('tbody tr:first-child [aria-expanded="true"]');
-    await page.click('thead th:nth-child(4) button');
+    assert.equal(await page.$('thead :is(button,svg)'),null);
+    await click('Filters');
+    await page.select('select[aria-label="Sort parts"]','quantity-asc');
     await page.waitForSelector('th[aria-sort="ascending"]');
     await page.waitForSelector('tbody tr');
-    await page.click('thead th:nth-child(4) button');
+    await page.select('select[aria-label="Sort parts"]','quantity-desc');
     await page.waitForSelector('th[aria-sort="descending"]');
     await page.waitForSelector('tbody tr');
-    await click('Filters');
     await page.waitForSelector('[aria-label="Filter and sort parts"]');
     const selectFilter = async (name,value,param) => {
       const request=page.waitForRequest(r=>new URL(r.url()).searchParams.get(param)===value);
@@ -541,7 +543,7 @@ const appCode =
     assert.equal(await page.evaluate(()=>window.exportBlob.type),'application/pdf');
     await page.click('[aria-label="Display prices with or without VAT"][role=switch]');
 
-    assert.deepEqual(await page.$$eval("thead th", cells => cells.map(c => c.textContent.trim())), ["Part number", "Description", "Brand", "Quantity", "Unit price Excl. VAT", "Edit"]);
+    assert.deepEqual(await page.$$eval("thead th", cells => cells.map(c => c.textContent.trim())), ["Part number", "Description", "Brand", "Quantity", "Unit price", "Edit"]);
     assert.deepEqual(await page.$$eval("tbody tr:first-child td", cells => cells.slice(0, 3).map(c => c.textContent.trim())), ["001-ABC", "Diff washer domed", "Landini"]);
     await page.setViewport({ width: 390, height: 844 });
     assert.ok(await page.$eval('[aria-label="Parts results"]',el=>el.scrollWidth<=el.clientWidth+1),'Narrow rows reflow without horizontal scrolling');
@@ -554,7 +556,9 @@ const appCode =
     await page.waitForFunction(() => document.body.innerText.includes("No matching parts"));
     await click("Clear search");
     await page.waitForSelector("tbody tr");
-    await click("Edit");
+    const pencil='tbody button[aria-label="Edit 001-ABC"]';
+    assert.ok(await page.$eval(pencil,b=>!b.textContent.trim() && b.querySelector('svg') && b.offsetWidth===b.offsetHeight));
+    await page.click(pencil);
     await page.waitForSelector('[role=dialog] form');
     assert.equal(await page.$eval('[role=dialog] input',e=>e.value),'001-ABC');
     assert.equal(await page.$eval('[aria-label^="Unit price,"]',e=>e.value),'850');
@@ -1438,6 +1442,8 @@ const appCode =
     await click('Share link');
     await page.screenshot({path:path.join(output,'share-access-choice.png')});
     assert.equal(await page.$('[role=dialog] input[type=password]'),null,'Permissions and password use separate slides');
+    assert.ok(await page.$('[data-asset-access-mode] [data-access-choices]'));
+    assert.equal(await page.$('[aria-label="Allow updating"]'), null);
     await click('Choose permissions');
     async function checkChoiceText(selector) {
       for (const width of [390, 1024, 1440]) {
@@ -1451,7 +1457,17 @@ const appCode =
         assert.deepEqual(failures,[],`Choice text should fit at ${width}px`);
       }
     }
-    await checkChoiceText('[data-parts-permissions] :is(p,strong,label > span)');
+    await page.waitForSelector('[data-parts-permissions] table');
+    for (const width of [390,1024,1440]) {
+      await page.setViewport({width,height:800});
+      assert.ok(await page.$eval('[role=dialog]',d=>d.scrollWidth<=d.clientWidth+2),'Permission table fits '+width);
+    }
+    await page.click('[aria-label="Select all permissions"]');
+    assert.equal(await page.$$eval('[data-parts-permissions] tbody input:checked',els=>els.length),2);
+    await page.click('[aria-label="Clear all permissions"]');
+    await click('Back');
+    await click('Choose permissions');
+    assert.equal(await page.$$eval('[data-parts-permissions] tbody input:checked',els=>els.length),0);
     await page.click('[aria-label="Download parts"]');
     await page.screenshot({path:path.join(output,'share-permissions-only.png')});
     await click('Continue');
@@ -1550,7 +1566,11 @@ const appCode =
     assert.equal(await page.$('[aria-label="Stocklist actions"]'),null,'Shared list has no owner action bar');
     await page.click('tbody tr:first-child td:first-child',{clickCount:2});
     assert.equal(await page.$('[role=dialog] form'),null,'A shared link never opens the editor');
-    await page.click('thead th:nth-child(5) button');
+    await click('Filters');
+    const priceSorted = page.waitForRequest(r=>r.url().includes('/api/parts-share/')&&JSON.parse(r.postData()||'{}').sort==='price');
+    await page.select('select[aria-label="Sort parts"]','price-asc');
+    await priceSorted;
+    await click('Filters');
     await page.waitForFunction(()=>!document.body.innerText.includes('Searching…'));
     assert.ok(sharedActions.some(a=>a.action==='view'&&a.sort==='price'&&a.direction==='asc'));
     assert.ok(await page.$('[role=search] button[type="button"]'),'Download is beside search');

@@ -7,7 +7,7 @@ import ShareDisclosureDialog from './asset-register/ShareDisclosureDialog';
 import styles from './PartsShareFlow.module.css';
 import AssetAccessSettingsDialog from './asset-register/AssetAccessSettingsDialog';
 import ShareLinkPasswordStep, { type LinkPasswordChoice } from './asset-register/ShareLinkPasswordStep';
-import layout from './asset-register/AssetAccessSettingsDialog.module.css';
+import matrix from './asset-register/AssetPermissionDialog.module.css';
 import ShareDisclaimer from './asset-register/ShareDisclaimer';
 import ShareLinkDelivery from './asset-register/ShareLinkDelivery';
 import ownerStyles from './business-network/BusinessListingInvite.module.css';
@@ -33,7 +33,7 @@ export default function PartsShareFlow({name,count,network,api,onClose}:{name:st
  const actionsClass = `${assetStyles.formActions} ${assetStyles.exportActions} ${assetStyles.quoteTrackingSettingsActions}`;
  function chooseAccess(viewOnly=false) {
    if(viewOnly) { setDownload(false); setEnquiry(false); }
-   setStartWithGuide(false);
+   setStartWithGuide(viewOnly);
    setAccepted(false);
    setStep(editing?'settings-password':'password');
  }
@@ -66,32 +66,68 @@ export default function PartsShareFlow({name,count,network,api,onClose}:{name:st
    {!confirm?<footer><button className={historyStyles.backButton} disabled={busy} onClick={()=>{setConfirm(null);setSelected(null);setStep('choose');}}>Share options</button>{links.length>0 && <ListPagination compact label="Parts link pages" itemLabel="link" itemCount={links.length} pageSize={4} page={page+1} pageCount={Math.ceil(links.length/4)} disabled={busy} onPageChange={next=>setPage(next-1)}/>}</footer>:null}
   </div>
  </AssetAccessSettingsDialog>;
- if(step==='settings'||step==='permissions') return <AssetAccessSettingsDialog key={step} title="Parts link settings" assetTitle={name} onClose={onClose}
-   guideLayout linkSettings={startWithGuide} onViewOnly={()=>chooseAccess(true)}
-   guideDescription={channel==='direct'?'Only your chosen business can view the list.':'Anyone with the link can view the list.'}
-   permissionsDescription="Choose downloads and enquiries."
-   footer={<div data-access-actions className={actionsClass}>
-     <button type="button" className={assetStyles.secondaryButton} disabled={busy} onClick={()=>step==='settings'?void run(history):setStep(channel==='direct'?'recipient':'choose')}>Back</button>
-     <button type="button" className={assetStyles.primaryButton} disabled={busy} onClick={()=>chooseAccess()}>Continue</button>
-   </div>}>
-   <div className={layout.guideBody} data-parts-permissions>
-     <p className={layout.guideHeading} id={titleId}>Recipient permissions</p>
-     <p className={layout.guideDescription}>Sign-in required for both options.</p>
-     <div className={layout.accessChoices} role="group" aria-labelledby={titleId}>
-       <label className={`${layout.accessChoice} ${layout.permissionsChoice}`}>
-         <input className={styles.permissionCheck} type="checkbox" aria-label="Download parts" checked={download} onChange={e=>{setDownload(e.target.checked);setAccepted(false);}}/>
-         <strong className={layout.choiceTitle}>Download parts</strong>
-         <span className={layout.choiceDescription}>Save the parts PDF.</span>
-       </label>
-       <label className={`${layout.accessChoice} ${layout.viewChoice}`}>
-         <input className={styles.permissionCheck} type="checkbox" aria-label="Send enquiries" checked={enquiry} onChange={e=>{setEnquiry(e.target.checked);setAccepted(false);}}/>
-         <strong className={layout.choiceTitle}>Send enquiries</strong>
-         <span className={layout.choiceDescription}>Ask about listed parts.</span>
-       </label>
+ if(step==='settings'||step==='permissions') {
+   if (startWithGuide) return <AssetAccessSettingsDialog key="parts-access"
+     title="What access should they have?" assetTitle={name} onClose={onClose} linkSettings
+     viewDescription={channel==='direct' ? 'Only the selected business can view the list.' : 'Anyone with the link can view the list.'}
+     permissionsDescription="Allow downloads or enquiries."
+     onViewOnly={()=>chooseAccess(true)} onChoosePermissions={()=>setStartWithGuide(false)}>
+     {null}
+   </AssetAccessSettingsDialog>;
+
+   const permissions = [
+     { label:'Download parts', description:'Save the parts list as a PDF.', checked:download, set:setDownload,
+       path:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5' },
+     { label:'Send enquiries', description:'Ask about listed parts.', checked:enquiry, set:setEnquiry,
+       path:'M3 4h18v13H9l-6 4V4Zm5 5h8m-8 4h5' },
+   ];
+   const all = download && enquiry;
+   const icon = (path:string) => <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={path}/></svg>;
+   return <AssetAccessSettingsDialog key="parts-permissions" title="Parts permissions" assetTitle={name}
+     guideLayout onClose={onClose} focusSelector="[data-parts-permissions] input"
+     footer={<div className={matrix.footer}>
+       <span className={matrix.hint}>{icon('M5 10h14v11H5Zm3 0V7a4 4 0 1 1 8 0v3m-4 4v3')}Recipient sign-in required for both options.</span>
+       <div data-access-actions className={actionsClass}>
+         <button type="button" className={assetStyles.secondaryButton} disabled={busy} onClick={()=>setStartWithGuide(true)}>Back</button>
+         <button type="button" className={assetStyles.primaryButton} disabled={busy} onClick={()=>chooseAccess()}>Continue</button>
+       </div>
+     </div>}>
+     <div className={matrix.frame} data-share-permissions="parts" data-parts-permissions>
+       <table className={matrix.matrix} aria-label="Parts permissions">
+         <thead><tr>
+           <th scope="col" className={matrix.permission}>Permission</th>
+           <th scope="col" className={matrix.includes}>Includes</th>
+           <th scope="col" data-column="view">Allow</th>
+         </tr></thead>
+         <tbody>
+           {permissions.map(row=><tr key={row.label}>
+             <th scope="row"><div className={matrix.name}>
+               <span className={matrix.icon}>{icon(row.path)}</span>
+               <span>{row.label}<small>{row.description}</small></span>
+             </div></th>
+             <td className={matrix.includes}>{row.description}</td>
+             <td data-column="view"><label>
+               <input type="checkbox" aria-label={row.label} checked={row.checked}
+                 onChange={e=>{row.set(e.target.checked);setAccepted(false);}}/>
+             </label></td>
+           </tr>)}
+         </tbody>
+         <tfoot><tr>
+           <th scope="row"><div className={matrix.name}>
+             <span className={matrix.icon}>{icon('m4 7 5 5 10-10M4 16l5 5 10-10')}</span>Select all
+           </div></th>
+           <td className={matrix.includes}/>
+           <td data-column="view"><label>
+             <input type="checkbox" aria-label={all ? 'Clear all permissions' : 'Select all permissions'}
+               checked={all} ref={el=>{if(el) el.indeterminate=download!==enquiry;}}
+               onChange={e=>{setDownload(e.target.checked);setEnquiry(e.target.checked);setAccepted(false);}}/>
+           </label></td>
+         </tr></tfoot>
+       </table>
      </div>
-   </div>
-   {error && <p role="alert" className={styles.error}>{error}</p>}
- </AssetAccessSettingsDialog>;
+   </AssetAccessSettingsDialog>;
+ }
  if(step==='password'||step==='settings-password') return <AssetAccessSettingsDialog key={step} title="Protect your parts link" assetTitle={name} guideLayout onClose={onClose}
    focusSelector="[data-link-password-choices] button"
    footer={<div data-access-actions className={actionsClass}>

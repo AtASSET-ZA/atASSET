@@ -143,7 +143,7 @@ test('Marketplace and My Showroom use one managed outcome flow', async () => {
   assert.match(showroom, /<MarketplaceOutcomeModal/);
   assert.match(showroom, /source="showroom"/);
   assert.match(showroom, /Manage advert/);
-  assert.match(showroom, /Open in Marketplace/);
+  assert.match(showroom, /<strong>Open Marketplace<\/strong>/);
   assert.match(showroom, /setListings\(\(current\) => current\.filter\(\(item\) => item\.id !== listing\.id\)\)/);
   assert.match(showroom, /Editing requires a saved asset\./);
   assert.match(showroom, /design: usesSavedBrandDesign && listing\.adBrand \? 'saved-brand' : 'aim4price-marketplace'/);

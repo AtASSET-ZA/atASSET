@@ -117,6 +117,14 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   const [loaded, setLoaded] = useState(!draftScope);
   const [storageError, setStorageError] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
+  const unfinishedRef = useRef<HTMLDialogElement>(null);
+  const [pendingStart, setPendingStart] = useState<{asset?: AdvertSourceAsset} | null>(null);
+  useEffect(() => {
+    const dialog = unfinishedRef.current;
+    if (!pendingStart || !dialog || dialog.open) return;
+    dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>('[data-resume-advert]')?.focus();
+  }, [pendingStart]);
   const [resumeStep, setResumeStep] = useState(1);
   const photoFiles = useRef(new Map<string,Blob>());
   const preferredLayout = useRef<AdTemplateId | undefined>(defaultKit?.templateId);
@@ -292,7 +300,13 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   }
   function startAdvert(asset?: AdvertSourceAsset) {
     if (publishLock.current) return;
-    if (hasDraft && !published && !window.confirm('Replace your unfinished advert? Its details and photos will be discarded.')) return;
+    if (hasDraft && !published) {
+      setPendingStart({asset});
+      return;
+    }
+    beginAdvert(asset);
+  }
+  function beginAdvert(asset?: AdvertSourceAsset) {
     setHasDraft(true);
     setResumeStep(1);
     uploadedPhotos.current.clear();
@@ -424,6 +438,44 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     {pickingAsset && assetsEndpoint && !middlemanMode && <AdvertRegisterPicker endpoint={assetsEndpoint}
       onClose={() => setPickingAsset(false)} onSelect={asset => { setPickingAsset(false); startAdvert(asset); }} />}
     <section className={`${styles.creator} ${marketplaceStyles.managementAccountModal}`} aria-label="Advert Creator" ref={container}>
+    {pendingStart && (
+      <dialog ref={unfinishedRef} className={`${styles.dialog} ${styles.unfinishedDialog}`}
+        aria-labelledby="unfinished-title" aria-describedby="unfinished-description unfinished-draft"
+        onClose={() => setPendingStart(null)}
+        onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+        <div className={styles.unfinishedBody}>
+          <div className={styles.dialogHeader}>
+            <h2 id="unfinished-title">Unfinished advert</h2>
+            <button type="button" data-modal-close aria-label="Close unfinished advert" onClick={() => unfinishedRef.current?.close()}>×</button>
+          </div>
+          <p id="unfinished-description">Would you like to continue where you left off?</p>
+          <div className={styles.draftSummary} id="unfinished-draft">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 2h10l5 5v15H5zM14 2v6h6"/></svg>
+            <div><strong>{details.title.trim() || 'Untitled advert'}</strong>
+              <span>{storageError || !draftScope ? 'Current draft' : 'Saved draft'}</span>
+            </div>
+          </div>
+          <div className={`${styles.sourceGrid} ${styles.sourceGridTwo}`}>
+            <button type="button" className={styles.sourceCard} data-resume-advert onClick={() => {
+              unfinishedRef.current?.close();
+              goTo(resumeStep);
+            }}>
+              <span className={styles.optionIcon}><StudioIcon name="edit" /></span>
+              <strong>Continue current advert</strong>
+              <span>Keep your details and photos</span>
+            </button>
+            <button type="button" className={`${styles.sourceCard} ${styles.replaceDraft}`} onClick={() => {
+              unfinishedRef.current?.close();
+              beginAdvert(pendingStart.asset);
+            }}>
+              <span className={styles.optionIcon}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 2h10l5 5v15H5zM14 2v6h6M9 15h7m-3.5-3.5v7"/></svg></span>
+              <strong>Start new advert</strong>
+              <span>Discard this draft and its photos</span>
+            </button>
+          </div>
+        </div>
+      </dialog>
+    )}
     {storageError && <p role="alert">Could not save on this device. Keep this page open until you finish.</p>}
     {step > 0 ? (
       <nav className={`${studioStyles.stepper} ${styles.studioStepper}`} aria-label="Create advert steps">

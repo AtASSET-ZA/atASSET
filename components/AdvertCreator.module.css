@@ -406,3 +406,40 @@
 .dialog.successDialog { height:fit-content; width:min(920px,calc(100% - 32px)); padding:1.65rem; }
 .successDialog .successBody { padding:0; }
 .successDialog .successBody p { margin:0; }
+
+.dialog.unfinishedDialog {
+  width: min(54rem, calc(var(--website-design-vw, 1vw) * 100 - 32px));
+  height: fit-content;
+  padding: 0;
+  border-radius: 1.75rem;
+}
+.unfinishedBody { padding: clamp(1rem, calc(3 * var(--website-design-vw, 1vw)), 2.25rem); }
+.unfinishedBody .dialogHeader { flex-wrap: nowrap; align-items: flex-start; }
+.unfinishedBody h2 { font-size: 2.4rem; font-weight: 850; line-height: 1.15; letter-spacing: -.045em; }
+.unfinishedBody > p {
+  margin: .55rem 0 1.25rem;
+  padding-bottom: 1.4rem;
+  border-bottom: 1px solid var(--app-line, #d5e1db);
+  color: var(--app-muted, #526b60);
+  font-weight: 650;
+  line-height: 1.4;
+}
+.draftSummary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: .9rem 1.3rem;
+  background: color-mix(in srgb, var(--app-surface, #fff) 90%, #21bf78);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+.draftSummary svg { width: 2.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.draftSummary strong { font-size: 1.2rem; font-weight: 800; }
+.draftSummary span { display: block; margin-top: .2rem; font-weight: 650; color: var(--app-muted, #526b60); }
+.unfinishedBody .sourceCard { min-height: 10rem; border-width: 1px; }
+.unfinishedBody .replaceDraft {
+  --source-colour: #df603e;
+  color: color-mix(in srgb, var(--app-text, #173e30) 40%, #a5361e);
+}
+.replaceDraft .optionIcon, .replaceDraft > span:last-child { color: inherit; }
+:global(html[data-app-theme='dark']) .unfinishedBody .replaceDraft { color: #ffbcaa; }

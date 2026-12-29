@@ -524,9 +524,26 @@
 .nativeDialog .settingsCard > label, .nativeDialog .settingsCard > .publicLinkField { margin-top: 0; }
 .nativeDialog .settingsActions { justify-content: flex-end; }
 .nativeDialog .settingsActions > button { flex: 0 1 16rem; }
-.dialogContent { padding: 1.5rem; display: grid; gap: 1rem; }
+.dialogContent { padding: 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.previewFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+  padding-top: 1rem;
+  border-top: 1px solid var(--app-line, #dce5e0);
+}
+.managerPage .previewFooter button { min-height: 3rem; border-radius: .95rem; font-size: 1rem; }
+.previewFooter .secondaryButton {
+  min-width: 8.75rem;
+  background: var(--app-info-soft, #e6eff7);
+  border-color: var(--app-info-line, #91b4d3);
+}
+.previewFooter .primaryButton { color: white; background: #165f49; }
+.previewFooter svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .dialogContent p { margin: 0; color: var(--app-muted, #677b74); line-height: 1.5; }
-.advertPreviewImage { display: block; width: 100%; max-height: calc(var(--website-visible-height, 100dvh) - 16rem); object-fit: contain; border-radius: 14px; }
+.advertPreviewImage { display: block; width: 100%; max-height: max(8rem, calc(var(--website-visible-height, 100dvh) - 17rem)); object-fit: contain; }
 .heroActions .secondaryButton:hover { border-color: var(--app-accent, #43836a); box-shadow: 0 0 0 3px var(--app-accent-soft, #e5f2eb); }
 @media (max-width: 760px) {
   :global(:where(html:not(:has([data-website-canvas])))) .nativeDialog .settingsCard { grid-template-columns: minmax(0, 1fr); }
@@ -908,14 +925,16 @@
 .managerPage .managementDialog {
   width: min(70rem, var(--website-dialog-reference-width, 100%));
   container-type: inline-size;
-  --account-dialog-title-size: 1.75rem;
 }
 .managerPage .nativeDialog.managementDialog { width: min(70rem, calc(100% - 2rem)); }
 .managerPage .nativeDialog.managementDialog:has(.managementTiles > :nth-child(5)) {
   width: min(76rem, calc(100% - 2rem));
 }
 .managementDialog .settingsCard.settingsManager { padding: 0; }
-.managementDialog > header { --account-dialog-padding: 1rem 1.25rem; }
+.managementDialog > header, .wideDialog > header {
+  --account-dialog-padding: 1.25rem;
+  --account-dialog-subtitle-gap: .5rem;
+}
 .listingManagerSummary, .showroomIdentity {
   margin: 1rem 1.25rem;
   padding: .75rem .9rem;
@@ -1037,14 +1056,14 @@
   box-shadow: 0 3px 12px color-mix(in srgb, var(--tile-color) 14%, transparent);
 }
 .managementDialog .managementTiles .listingManagerActionIcon {
-  width: 4rem;
-  height: 4rem;
+  width: 3.5rem;
+  height: 3.5rem;
   color: color-mix(in srgb, var(--tile-color) 80%, var(--app-text, #12352d));
   background: color-mix(in srgb, var(--tile-color) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--tile-color) 60%, transparent);
 }
-.managementDialog .managementTiles .listingManagerActionIcon svg { width: 2rem; height: 2rem; }
-.managementTiles .listingManagerActionCopy { max-width: 100%; gap: .35rem; }
+.managementDialog .managementTiles .listingManagerActionIcon svg { width: 2rem; height: 2rem; stroke-width: 1.8; }
+.managementTiles .listingManagerActionCopy { max-width: 100%; gap: .3rem; }
 @container (max-width: 70rem) {
   .managementTiles:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .managementTiles > :nth-child(5) { grid-column: 1 / -1; }
@@ -1073,11 +1092,12 @@
   width: 1.6rem;
   height: 1.6rem;
 }
-.managementDialog .listingManagerActionCopy strong { font-size: 1.15rem; }
+.managementDialog .listingManagerActionCopy strong { font-size: 1.125rem; line-height: 1.3; letter-spacing: -.02em; }
 .managementDialog .listingManagerActionCopy small {
-  color: var(--app-text, #12352d);
-  font-size: .95rem;
-  font-weight: 500;
+  color: var(--app-muted, #64746a);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.45;
 }
 .listingManagerActions > :is(a,button):hover:not(:disabled) { border-color: currentColor; }
 .listingManagerActions > :is(a,button):focus-visible { outline: 3px solid var(--app-accent, #187053); outline-offset: 2px; }

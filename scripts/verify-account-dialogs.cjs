@@ -528,7 +528,10 @@ async function main(){
       assert.equal(detailsLayout[1], 500);
       assert.match(detailsLayout[2], /Tell buyers/);
       assert.ok(detailsLayout[4]);
-      await page.type(detailsSelector + ' textarea', 'Farm');
+      const introField = detailsSelector + ' textarea';
+      await page.click(introField);
+      await page.waitForSelector(introField + ':focus');
+      await page.keyboard.insertText('Farm');
       await page.waitForFunction(selector => {
         const editor = document.querySelector(selector);
         return editor?.querySelector('textarea')?.value === 'Farm'

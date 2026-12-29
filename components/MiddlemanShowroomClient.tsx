@@ -591,7 +591,7 @@ export function MiddlemanShowroomManager({
         overview: 'What would you like to manage?',
         details: 'Choose the logo and introduction buyers see in your showroom.',
         link: 'Copy your showroom link or edit the last part of the address.',
-        visibility: `Who can view the ${showroom.name} showroom?`,
+        visibility: 'Who can view your showroom?',
       })[settingsSection]} overview={settingsSection === 'overview'} onClose={() => { setSavedSection(null); setMessage(''); setSettingsOpen(false); }}>
         <section data-editor={settingsSection} className={`${styles.settingsCard} ${styles.settingsManager} ${managementStyles.manager} ${managementStyles.ownerManager}`}>
           {settingsSection === 'overview' ? <>

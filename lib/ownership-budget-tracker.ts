@@ -1,11 +1,11 @@
 import type { CostBudgetProgress } from './cost-budgets';
 import type { MyInvoiceRecord } from './my-invoices';
 
-export type OwnershipBudget = Pick<CostBudgetProgress, 'id' | 'assetId' | 'period' | 'periodLabel' | 'periodStart' | 'periodEnd' | 'amount' | 'warningPercent' | 'includeVat' | 'includeFuelSlipCosts' | 'categories'> & { effectiveFrom?: string; effectiveTo?: string | null };
+export type OwnershipBudget = Pick<CostBudgetProgress, 'id' | 'assetId' | 'period' | 'periodLabel' | 'periodStart' | 'periodEnd' | 'amount' | 'includeVat' | 'includeFuelSlipCosts' | 'categories'> & { effectiveFrom?: string; effectiveTo?: string | null };
 export type OwnershipBudgetVersion = Omit<OwnershipBudget, 'periodLabel' | 'periodStart' | 'periodEnd'>;
 export type OwnershipBudgetStep = {
   budget: OwnershipBudget; spent: number; remaining: number; overBy: number;
-  percent: number; status: 'good' | 'warning' | 'reached'; excluded: boolean;
+  percent: number; status: 'good' | 'reached'; excluded: boolean;
 };
 export const BUDGET_TRACKER_NOTE = 'Budget tracker: monthly / annual asset budgets matched to each cost date using the saved VAT setting. Each bar includes earlier costs in that period, even outside the report filter; fuel follows that budget version’s setting. Changes apply from their South African calendar date. Saved history is used where available; previously overwritten or deleted budgets cannot be reconstructed. Account-wide budgets are not shown.';
 
@@ -43,7 +43,7 @@ export function buildOwnershipBudgetTracker(invoices: MyInvoiceRecord[], budgets
       const difference = Math.round((budget.amount - spent) * 100) / 100;
       const percent = Math.round(spent / budget.amount * 1000) / 10;
       steps.push({ budget, spent, remaining: Math.max(0, difference), overBy: Math.max(0, -difference), percent,
-        status: spent >= budget.amount ? 'reached' : percent >= budget.warningPercent ? 'warning' : 'good', excluded });
+        status: spent >= budget.amount ? 'reached' : 'good', excluded });
     }
     result.set(invoice.id, steps);
   }

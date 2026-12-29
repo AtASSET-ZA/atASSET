@@ -64,16 +64,13 @@ function budgetError(error: unknown): NextResponse {
     || code === 'COST_BUDGET_ASSET_INVALID'
     || code === 'COST_BUDGET_PERIOD_INVALID'
     || code === 'COST_BUDGET_AMOUNT_INVALID'
-    || code === 'COST_BUDGET_WARNING_INVALID'
   ) {
     return errorResponse(
       code === 'COST_BUDGET_AMOUNT_INVALID'
         ? 'Enter a budget amount of at least R1.'
-        : code === 'COST_BUDGET_WARNING_INVALID'
-          ? 'Choose a warning level from 1% to 99%.'
-          : code === 'COST_BUDGET_PERIOD_INVALID'
-            ? 'Choose a monthly or annual budget.'
-            : 'The budget details are invalid.',
+        : code === 'COST_BUDGET_PERIOD_INVALID'
+          ? 'Choose a monthly or annual budget.'
+          : 'The budget details are invalid.',
       400,
     );
   }

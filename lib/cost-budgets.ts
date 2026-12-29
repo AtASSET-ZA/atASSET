@@ -8,8 +8,7 @@ import { getDb } from './db';
 import { ensureMyInvoiceTables } from './my-invoices';
 
 export type CostBudgetPeriod = 'monthly' | 'annual';
-export type CostBudgetStatusName = 'on_track' | 'warning' | 'over_budget';
-export type CostBudgetAlertKind = 'warning' | 'over_budget';
+export type CostBudgetStatusName = 'on_track' | 'over_budget';
 
 export type CostBudgetProgress = {
   closedPeriod?: boolean;
@@ -24,8 +23,6 @@ export type CostBudgetProgress = {
   assetTitle: string;
   period: CostBudgetPeriod;
   amount: number;
-  warningPercent: number;
-  warningAmount: number;
   registerId?: string | null;
   categories?: string[];
   includeVat: boolean;
@@ -51,26 +48,10 @@ export type CostBudgetInput = {
   assetId?: unknown;
   period?: unknown;
   amount?: unknown;
-  warningPercent?: unknown;
   registerId?: unknown;
   categories?: unknown;
   includeVat?: unknown;
   includeFuelSlipCosts?: unknown;
-};
-
-export type CostBudgetAlertEvent = {
-  id: string;
-  budgetId: string;
-  budgetRevision: number;
-  assetId: string | null;
-  assetTitle: string;
-  period: CostBudgetPeriod;
-  periodKey: string;
-  alertKind: CostBudgetAlertKind;
-  spent: number;
-  amount: number;
-  warningPercent: number;
-  triggeredAtIso: string;
 };
 
 type CostBudgetRow = {
@@ -84,7 +65,6 @@ type CostBudgetRow = {
   asset_title: string | null;
   period: string;
   amount: string | number;
-  warning_percent: string | number;
   register_id: string | null;
   register_name: string | null;
   categories: string[];
@@ -98,22 +78,6 @@ type CostBudgetRow = {
   updated_at: string | Date;
 };
 
-type CostBudgetAlertRow = {
-  group_name: string | null;
-  id: string;
-  budget_id: string;
-  budget_revision: string | number;
-  asset_register_item_id: string | null;
-  asset_title: string | null;
-  period: string;
-  period_key: string;
-  alert_kind: string;
-  spent_amount: string | number;
-  budget_amount: string | number;
-  threshold_percent: string | number;
-  created_at: string | Date;
-};
-
 type PeriodWindow = {
   key: string;
   label: string;
@@ -123,8 +87,6 @@ type PeriodWindow = {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BUDGET_AMOUNT = 999_999_999_999.99;
-const MIN_WARNING_PERCENT = 1;
-const MAX_WARNING_PERCENT = 99;
 
 let ensureCostBudgetTablesPromise: Promise<void> | null = null;
 
@@ -187,10 +149,15 @@ function normalizeBudgetId(value: unknown): string {
   return id;
 }
 
-function normalizeInput(input: CostBudgetInput) {
+function normalizeCategories(input: CostBudgetInput) {
   const raw = input.categories ?? [];
   if (!Array.isArray(raw) || raw.some(value => !costCategory(value))) throw new Error('COST_BUDGET_CATEGORY_INVALID');
   const categories = Array.from(new Set<string>(raw)).sort();
+  return categories;
+}
+
+function normalizeInput(input: CostBudgetInput) {
+  const categories = normalizeCategories(input);
   const assetIdText = asText(input.assetId);
   const assetId = !assetIdText || assetIdText === 'all' ? null : assetIdText;
   if (assetId && !UUID_PATTERN.test(assetId)) throw new Error('COST_BUDGET_ASSET_INVALID');
@@ -207,18 +174,12 @@ function normalizeInput(input: CostBudgetInput) {
     throw new Error('COST_BUDGET_AMOUNT_INVALID');
   }
 
-  const warningPercent = Number(input.warningPercent);
-  if (!Number.isInteger(warningPercent) || warningPercent < MIN_WARNING_PERCENT || warningPercent > MAX_WARNING_PERCENT) {
-    throw new Error('COST_BUDGET_WARNING_INVALID');
-  }
-
   return {
     assetId,
     groupAssetIds: members, groupName: members.length ? groupName : null,
     categories, registerId,
     period: normalizePeriod(input.period),
     amount,
-    warningPercent,
     includeVat: asBoolean(input.includeVat, true),
     includeFuelSlipCosts: asBoolean(input.includeFuelSlipCosts, true),
   };
@@ -312,36 +273,6 @@ async function ensureCostBudgetTablesOnce(): Promise<void> {
       on public.asset_cost_budgets (user_id, updated_at desc)
   `);
   await db.query(`
-    create table if not exists public.asset_cost_budget_alerts (
-      id uuid primary key default gen_random_uuid(),
-      budget_id uuid not null,
-      user_id text not null,
-      budget_revision integer not null,
-      period_key text not null,
-      alert_kind text not null,
-      spent_amount numeric(14,2) not null,
-      budget_amount numeric(14,2) not null,
-      threshold_percent smallint not null,
-      created_at timestamptz not null default now(),
-      constraint asset_cost_budget_alerts_budget_fk
-        foreign key (budget_id, user_id)
-        references public.asset_cost_budgets(id, user_id)
-        on delete cascade,
-      constraint asset_cost_budget_alerts_kind_check
-        check (alert_kind in ('warning', 'over_budget')),
-      constraint asset_cost_budget_alerts_revision_check check (budget_revision > 0),
-      constraint asset_cost_budget_alerts_period_key_check check (btrim(period_key) <> ''),
-      constraint asset_cost_budget_alerts_threshold_check check (threshold_percent between 1 and 100),
-      constraint asset_cost_budget_alerts_amount_check check (spent_amount >= 0 and budget_amount > 0),
-      constraint asset_cost_budget_alerts_event_unique
-        unique (budget_id, budget_revision, period_key, alert_kind)
-    )
-  `);
-  await db.query(`
-    create index if not exists asset_cost_budget_alerts_user_idx
-      on public.asset_cost_budget_alerts (user_id, created_at desc)
-  `);
-  await db.query(`
     create index if not exists asset_invoices_budget_lookup_idx
       on public.asset_invoices (user_id, asset_register_item_id, invoice_date)
   `);
@@ -378,60 +309,6 @@ function isUniqueViolation(error: unknown): boolean {
   return Boolean(error && typeof error === 'object' && (error as { code?: unknown }).code === '23505');
 }
 
-async function recordCrossedBudgetAlerts(budgets: CostBudgetProgress[]): Promise<void> {
-  const crossed = budgets
-    .filter((budget) => budget.status !== 'on_track')
-    .map((budget) => ({
-      budget_id: budget.id,
-      user_id: budget.userId,
-      budget_revision: budget.revision,
-      period_key: budget.periodKey,
-      alert_kind: budget.status,
-      spent_amount: budget.spent,
-      budget_amount: budget.amount,
-      threshold_percent: budget.status === 'over_budget' ? 100 : budget.warningPercent,
-    }));
-  if (!crossed.length) return;
-
-  await getDb().query(
-    `
-      insert into public.asset_cost_budget_alerts (
-        budget_id,
-        user_id,
-        budget_revision,
-        period_key,
-        alert_kind,
-        spent_amount,
-        budget_amount,
-        threshold_percent,
-        created_at
-      )
-      select
-        event.budget_id::uuid,
-        event.user_id,
-        event.budget_revision,
-        event.period_key,
-        event.alert_kind,
-        event.spent_amount,
-        event.budget_amount,
-        event.threshold_percent,
-        now()
-      from jsonb_to_recordset($1::jsonb) as event(
-        budget_id text,
-        user_id text,
-        budget_revision integer,
-        period_key text,
-        alert_kind text,
-        spent_amount numeric,
-        budget_amount numeric,
-        threshold_percent smallint
-      )
-      on conflict (budget_id, budget_revision, period_key, alert_kind) do nothing
-    `,
-    [JSON.stringify(crossed)],
-  );
-}
-
 // One definition for both the group total and its individual entries.
 // $2/$3 and $4/$5 are the monthly and annual date windows (end exclusive).
 const BUDGET_INVOICE_AMOUNT = `case when budget.include_vat then invoice.total_inc_vat
@@ -464,6 +341,59 @@ function invoiceMatch(window: string) {
   )`;
 }
 const BUDGET_INVOICE_MATCH = invoiceMatch(invoiceWindow);
+
+export type BudgetSuggestion = {
+  assetId: string | null;
+  amount: number;
+  months: number;
+  projected: boolean;
+};
+
+// Use completed local calendar months. Quiet months count, but time before
+// the first eligible cost does not. No recurring reserves enter this query.
+export async function suggestCostBudgets(
+  owner: string, ids: string[], shared: boolean, input: CostBudgetInput, now = new Date(),
+): Promise<BudgetSuggestion[]> {
+  if (!ids.length || ids.some(id => !UUID_PATTERN.test(id)) || ids.length !== new Set(ids).size) {
+    throw new Error('COST_BUDGET_ASSET_INVALID');
+  }
+  const categories = normalizeCategories(input);
+  const annual = normalizePeriod(input.period) === 'annual';
+  const end = currentCostBudgetPeriodWindow('monthly', now).start;
+  await ensureCostBudgetTables();
+  await verifyGroupMembers(owner, ids);
+  const { rows } = await getDb().query<{asset: string; months: number; total: number}>(`
+    with budget as (
+      select $1::text as user_id, $2::uuid[] as group_asset_ids, $3::text[] as categories,
+        $4::boolean as include_vat, $5::boolean as include_fuel_slip_costs,
+        null::uuid as register_id, null::uuid as asset_register_item_id, null::uuid as historical_asset_id
+    )
+    select coalesce(invoice.asset_register_item_id, invoice.historical_asset_id)::text as asset,
+      least(12, (extract(year from $6::date) - extract(year from min(invoice.invoice_date))) * 12
+        + extract(month from $6::date) - extract(month from min(invoice.invoice_date)))::int as months,
+      coalesce(sum(${BUDGET_INVOICE_AMOUNT}) filter (
+        where invoice.invoice_date >= $6::date - interval '12 months'), 0)::float8 as total
+    from public.asset_invoices invoice cross join budget
+    where ${invoiceMatch('invoice.invoice_date < $6::date')}
+    group by 1`, [owner, ids, categories, input.includeVat !== false, input.includeFuelSlipCosts !== false, end]);
+
+  const minimum = annual ? 3 : 1;
+  const samples = rows.filter(row => row.months >= minimum && row.total > 0);
+  // A fleet estimate must cover every member. A missing history is not zero spend.
+  if (shared && samples.length !== ids.length) return [];
+  const factor = annual ? 12 : 1;
+  const estimates = samples.map(row => ({
+    assetId: row.asset, months: row.months, cents: Math.round(row.total * 100) * factor / row.months,
+  }));
+  const results = shared ? [{
+    assetId: null,
+    months: Math.min(...estimates.map(item => item.months)),
+    cents: estimates.reduce((total, item) => total + item.cents, 0),
+  }] : estimates;
+  return results.map(({ assetId, months, cents }) => ({
+    assetId, months, amount: Math.round(cents) / 100, projected: annual && months < 12,
+  })).filter(item => item.amount >= 1 && item.amount <= MAX_BUDGET_AMOUNT);
+}
 
 // Apply the same VAT, source, storage and category filters as the live budget.
 // Removed members leave this period's scope, including their expenditure to date.
@@ -578,7 +508,7 @@ const budgetWindows = `
     order by v.id, v.period, d.start_at, v.revision desc
   )`;
 
-export async function listCostBudgetsWithProgress(userId: string, options: { dates?: BudgetDates; recordAlerts?: boolean } = {}): Promise<CostBudgetProgress[]> {
+export async function listCostBudgetsWithProgress(userId: string, options: { dates?: BudgetDates } = {}): Promise<CostBudgetProgress[]> {
   await ensureCostBudgetTables();
   const now = new Date();
   const monthly = currentCostBudgetPeriodWindow('monthly', now);
@@ -595,7 +525,6 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
         coalesce(nullif(trim(asset.title), ''), 'Saved asset') as asset_title,
         budget.period,
         budget.amount,
-        budget.warning_percent,
         coalesce(preference.include_recurring_costs, true) as include_recurring_costs,
         budget.group_name, budget.group_asset_ids,
         (select jsonb_agg(jsonb_build_object('id', member.id, 'title', member.title,
@@ -640,16 +569,11 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
     const current = period === 'annual' ? annual : monthly;
     const window = row.window_start ? currentCostBudgetPeriodWindow(period, new Date(row.window_start + 'T12:00:00Z')) : current;
     const amount = Math.max(0, Number(row.amount) || 0);
-    const warningPercent = Math.max(MIN_WARNING_PERCENT, Math.min(MAX_WARNING_PERCENT, Number(row.warning_percent) || 80));
     const spent = Math.max(0, Math.round((Number(row.spent) || 0) * 100) / 100);
     const remaining = Math.max(0, Math.round((amount - spent) * 100) / 100);
     const overBy = Math.max(0, Math.round((spent - amount) * 100) / 100);
     const percentUsed = amount > 0 ? spent * 100 / amount : 0;
-    const status: CostBudgetStatusName = spent >= amount
-      ? 'over_budget'
-      : percentUsed >= warningPercent
-        ? 'warning'
-        : 'on_track';
+    const status: CostBudgetStatusName = spent >= amount ? 'over_budget' : 'on_track';
 
     return {
       id: row.id,
@@ -659,8 +583,6 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
       groupAssetIds: row.group_asset_ids, members: row.members ?? [],
       period,
       amount,
-      warningPercent,
-      warningAmount: Math.round(amount * warningPercent) / 100,
       registerId: row.register_id, categories: row.categories,
       includeVat: row.include_vat,
       includeRecurringCosts: row.include_recurring_costs !== false,
@@ -682,68 +604,7 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
     } satisfies CostBudgetProgress;
   });
 
-  if (!dates && options.recordAlerts !== false) await recordCrossedBudgetAlerts(budgets);
   return budgets;
-}
-
-export async function listCurrentCostBudgetAlertEvents(userId: string): Promise<CostBudgetAlertEvent[]> {
-  const budgets = await listCostBudgetsWithProgress(userId);
-  const activeBudgets = new Map(
-    budgets
-      .filter((budget) => budget.status !== 'on_track')
-      .map((budget) => [budget.id, budget]),
-  );
-  if (!activeBudgets.size) return [];
-
-  const result = await getDb().query<CostBudgetAlertRow>(
-    `
-      select
-        alert.id::text,
-        alert.budget_id::text,
-        alert.budget_revision, budget.group_name,
-        coalesce(budget.asset_register_item_id,budget.historical_asset_id)::text as asset_register_item_id,
-        coalesce(nullif(trim(asset.title), ''), 'Saved asset') as asset_title,
-        budget.period,
-        alert.period_key,
-        alert.alert_kind,
-        alert.spent_amount,
-        alert.budget_amount,
-        alert.threshold_percent,
-        alert.created_at
-      from public.asset_cost_budget_alerts alert
-      join public.asset_cost_budgets budget
-        on budget.id = alert.budget_id
-       and budget.user_id = alert.user_id
-       and budget.revision = alert.budget_revision
-      left join ${financialAssets} asset
-        on asset.id = coalesce(budget.asset_register_item_id,budget.historical_asset_id)
-       and asset.user_id = budget.user_id
-      where alert.user_id = $1
-      order by alert.created_at desc, alert.id desc
-    `,
-    [userId],
-  );
-
-  return result.rows.flatMap((row) => {
-    const budget = activeBudgets.get(row.budget_id);
-    const alertKind: CostBudgetAlertKind = row.alert_kind === 'over_budget' ? 'over_budget' : 'warning';
-    if (!budget || row.period_key !== budget.periodKey || alertKind !== budget.status) return [];
-
-    return [{
-      id: row.id,
-      budgetId: row.budget_id,
-      budgetRevision: Math.max(1, Number(row.budget_revision) || 1),
-      assetId: row.asset_register_item_id,
-      assetTitle: row.group_name || (row.asset_register_item_id ? asText(row.asset_title) || 'Saved asset' : 'All saved assets'),
-      period: row.period === 'annual' ? 'annual' : 'monthly',
-      periodKey: row.period_key,
-      alertKind,
-      spent: Math.max(0, Number(row.spent_amount) || 0),
-      amount: Math.max(0, Number(row.budget_amount) || 0),
-      warningPercent: Math.max(1, Math.min(100, Number(row.threshold_percent) || 1)),
-      triggeredAtIso: toIsoString(row.created_at) || new Date(0).toISOString(),
-    } satisfies CostBudgetAlertEvent];
-  });
 }
 
 async function budgetWrite(sql: string, values: unknown[], guard?: WorkspaceWriteGuard, actorId?: string) {
@@ -789,15 +650,14 @@ export async function createCostBudget(userId: string, input: CostBudgetInput, g
           asset_register_item_id,
           period,
           amount,
-          warning_percent,
           include_fuel_slip_costs, categories, register_id, include_vat, group_asset_ids, group_name,
           revision,
           created_at,
           updated_at
-        ) values ($1, $2::uuid, $3, $4, $5, $6, $7::text[], $8::uuid, $9, $10::uuid[], $11, 1, now(), now())
+        ) values ($1, $2::uuid, $3, $4, $5, $6::text[], $7::uuid, $8, $9::uuid[], $10, 1, now(), now())
         returning id::text
       `,
-      [userId, budget.assetId, budget.period, budget.amount, budget.warningPercent, budget.includeFuelSlipCosts, budget.categories, budget.registerId, budget.includeVat, budget.groupAssetIds, budget.groupName],
+      [userId, budget.assetId, budget.period, budget.amount, budget.includeFuelSlipCosts, budget.categories, budget.registerId, budget.includeVat, budget.groupAssetIds, budget.groupName],
       guard, userId,
     );
     const id = result.rows[0]?.id;
@@ -830,17 +690,16 @@ export async function updateCostBudget(
           asset_register_item_id = $3::uuid,
           period = $4,
           amount = $5,
-          warning_percent = $6,
-          include_fuel_slip_costs = $7, categories = $8::text[], register_id = $9::uuid,
-          group_asset_ids = $11::uuid[], group_name = $12,
-          include_vat = coalesce($10::boolean, include_vat),
+          include_fuel_slip_costs = $6, categories = $7::text[], register_id = $8::uuid,
+          group_asset_ids = $10::uuid[], group_name = $11,
+          include_vat = coalesce($9::boolean, include_vat),
           revision = revision + 1,
           updated_at = now()
         where id = $1::uuid
           and user_id = $2
           and historical_asset_id is null
-          and (cardinality($11::uuid[]) > 0 or $3::uuid=any(group_asset_ids) or (cardinality(group_asset_ids) = 0 and ($3::uuid is not null or
-               (asset_register_item_id is null and register_id is not distinct from $9::uuid))))
+          and (cardinality($10::uuid[]) > 0 or $3::uuid=any(group_asset_ids) or (cardinality(group_asset_ids) = 0 and ($3::uuid is not null or
+               (asset_register_item_id is null and register_id is not distinct from $8::uuid))))
         returning id::text
       `,
       [
@@ -849,7 +708,6 @@ export async function updateCostBudget(
         budget.assetId,
         budget.period,
         budget.amount,
-        budget.warningPercent,
         budget.includeFuelSlipCosts, budget.categories, budget.registerId,
         input.includeVat === undefined ? null : budget.includeVat, budget.groupAssetIds, budget.groupName,
       ],

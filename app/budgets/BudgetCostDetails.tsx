@@ -5,7 +5,7 @@ import { useDesktopControls } from '../../components/DesktopWorkspace';
 import RecurringCostsSwitch from '../../components/RecurringCostsSwitch';
 import {
   budgetPosition, budgetAmountLabel as money, budgetThroughDate,
-  budgetPercentage, budgetWarningPreview, type TrackedBudget,
+  budgetPercentage, type TrackedBudget,
 } from '../../lib/budget-tracking';
 import BudgetAssetSpending, { AssetEntries } from './BudgetAssetSpending';
 import BudgetRecurringCosts from './BudgetRecurringCosts';
@@ -13,10 +13,10 @@ import styles from './page.module.css';
 import ledger from '../my-invoices/page.module.css';
 
 export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudget; folded?: boolean }) {
-  const { limit, warning } = budgetWarningPreview(budget.amount, budget.warningPercent);
+  const limit = money(budget.amount);
   const percent = Math.min(100, Math.max(0, budget.percentUsed));
   const used = budgetPercentage(budget.percentUsed) + ' spent';
-  const { available, reserved, incomplete, overdue, label, balanceLabel, near } = budgetPosition(budget);
+  const { available, reserved, incomplete, overdue, label, balanceLabel } = budgetPosition(budget);
   const balance = money(Math.abs(available));
   const summary = available < 0 ? balance + (reserved ? ' projected shortfall' : ' over budget')
     : incomplete ? 'Allocation needed' : available === 0 ? label : balance + (budget.includeRecurringCosts === false && budget.expected ? ' before payments' : ' available');
@@ -32,7 +32,6 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
       aria-valuetext={[used + ' of ' + limit, reserved > 0 && money(reserved) + ' reserved', summary].filter(Boolean).join(', ')}>
       <span style={{ width: `${percent}%` }} />
       {reserveWidth > 0 && <b aria-hidden="true" style={{ left: percent + '%', width: reserveWidth + '%' }} />}
-      <i style={{ left: `${budget.warningPercent}%` }} aria-hidden="true" />
     </div>
   );
   if (folded) return <>
@@ -40,8 +39,7 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
     <div className={styles.progressLabels}>
       <span>{money(budget.spent)} spent of {limit} ({budgetPercentage(budget.percentUsed)})</span>
       {reserved > 0 && <span className={styles.reserved}>{money(reserved)} reserved</span>}
-      <span className={styles.markerLabel}>Alert at {budget.warningPercent}%</span>
-      {available > 0 && (near || incomplete) && <strong>{incomplete ? 'Allocation needed' : 'Approaching limit'}</strong>}
+      {available > 0 && incomplete && <strong>Allocation needed</strong>}
     </div>
   </>;
 
@@ -61,7 +59,6 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
     {track}
     <div className={styles.progressLabels}>
       <span>{used}{available > 0 && !incomplete && !overdue && <strong> · {label}</strong>}</span>
-      <span>Alert at {budget.warningPercent}% · {warning}</span>
     </div>
     {explanation && <p className={styles.forecastNote}>{explanation}</p>}
   </>;

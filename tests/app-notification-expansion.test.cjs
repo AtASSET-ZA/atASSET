@@ -90,7 +90,7 @@ test('history keeps resolved updates but removes revoked asset shares and newly 
  const result=await f.withAppNotificationHistory(who,{categories:['maintenance','enquiries'],canSource:false},[]);
  assert.deepEqual(result.map(x=>x.id),['completed']);assert.equal(result[0].isRead,true);
 });
-test('owners receive invoice approvals and cost warnings without re-pushing checked decisions',async()=>{
+test('owners receive invoice approvals without retired budget alerts or checked decisions',async()=>{
  const f=load('lib/push-events.ts',{
   './listing-alerts':{listMatchingListingEvents:async()=>[]},'./app-notification-state':{readAppNotificationKeys:async()=>new Set()},
   './notifications':{listComputedHeaderNotifications:async()=>[{id:'invoice',category:'capture',createdAtIso:'2026-09-10'},{id:'budget',category:'cost_budget',createdAtIso:'2026-09-10'},{id:'read',category:'capture',createdAtIso:'2026-09-10'}]},
@@ -98,5 +98,5 @@ test('owners receive invoice approvals and cost warnings without re-pushing chec
   './asset-maintenance':{listAssetMaintenanceRecords:async()=>[]},'./asset-license-renewal':{},'./dealer-maintenance-notification-inbox':{},'./db':{getDb:()=>({query:async()=>({rows:[]})})},
  });
  const result=await f.listPushEvents({...who,app:'owner'},{admin:true,categories:['approvals','costs'],viewerKey:'user:member'});
- assert.deepEqual(result.map(x=>[x.id,x.category]),[['invoice','approvals'],['budget','costs']]);
+ assert.deepEqual(result.map(x=>[x.id,x.category]),[['invoice','approvals']]);
 });

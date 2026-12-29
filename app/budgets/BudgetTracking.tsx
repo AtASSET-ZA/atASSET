@@ -34,7 +34,7 @@ function Icon({ kind }: { kind: string }) {
   if (kind === 'edit') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg>;
   if (kind === 'delete') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>;
   if (kind === 'search') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>;
-  return <svg className={kind === 'download' ? umbrellaStyles.manageMenuIconGlyph : undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={kind === 'add' ? 'M12 5v14M5 12h14' : kind === 'download' ? 'M12 3v12m-5-5 5 5 5-5M5 20h14' : kind === 'filter' ? 'M4 6h16M7 12h10M10 18h4' : kind === 'alerts' ? 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4' : kind === 'manage' ? 'M4 7h16M4 17h16M8 4v6M16 14v6' : 'M5 3h14v18H5zM9 7h6M9 12h6M9 17h6'} /></svg>;
+  return <svg className={kind === 'download' ? umbrellaStyles.manageMenuIconGlyph : undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={kind === 'add' ? 'M12 5v14M5 12h14' : kind === 'download' ? 'M12 3v12m-5-5 5 5 5-5M5 20h14' : kind === 'filter' ? 'M4 6h16M7 12h10M10 18h4' : kind === 'manage' ? 'M4 7h16M4 17h16M8 4v6M16 14v6' : 'M5 3h14v18H5zM9 7h6M9 12h6M9 17h6'} /></svg>;
 }
 function Dialog({ title, onClose, children, report = false, subtitle }: { subtitle?: string; report?: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -173,7 +173,6 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   useEffect(() => { setPage(1); }, [query, filters]);
   useEffect(() => { setPage(current => Math.min(current, pageCount)); }, [pageCount]);
   const hasExpandedCard = pagedBudgets.some(budget => rowKey(budget) === expandedId);
-  const attention = filterTrackedBudgets(budgets, query, {...filters, status:'attention'}).length;
   const count = Object.values(filters).filter(v => v && v !== 'all').length + (filters.year === 'all' ? 1 : 0);
   const payments = budgets.find(b => b.id === paymentView?.id);
   const resultLabel = visible.some(budget => budget.closedPeriod) ? 'budget period' : 'budget';
@@ -199,7 +198,6 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     <section className={ledger.pageTitleBlock}><div><PageHelpHeading topic="budgets"><h1>BUDGET TRACKING SYSTEM</h1></PageHelpHeading><WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" /></div></section>
     <section className={ledger.costActionGrid} aria-label="Budget actions">
       <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`} data-budget-trigger="add" onClick={onAdd} disabled={!ready}><Icon kind="add" />Add Budget</button>
-      <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.toolbarFilterButton} ${styles.alertButton}`} onClick={() => setFilters({ asset: filters.asset, period: filters.period, status: filters.status === 'attention' && !filters.year ? 'all' : 'attention' })} aria-pressed={!filters.year && filters.status === 'attention'} disabled={!ready} data-tooltip={!filters.year && filters.status === 'attention' ? 'Show all budgets again.' : 'Show current budgets that need attention.'} data-tooltip-style="description"><Icon kind="alerts" />Alerts {attention ? `(${attention})` : ''}</button>
       <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setShowPreview(false); setDownload({}); }}} disabled={!ready || history.loading || !!history.error} aria-busy={history.loading}><Icon kind="download" />Download</button>
     </section>
     <div className={`${ledger.invoiceToolbar} ${ledger.ownerInvoiceToolbar} ${styles.searchToolbar}`}>
@@ -216,14 +214,13 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       </div>
     </div>
     {(count || query) && !history.loading && ready ? <div className={styles.results}><span>{description}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
-    {history.error ? <p role="alert">{history.error} <button onClick={history.retry}>Retry</button></p> : loading || history.loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{filters.year ? 'No matching budgets for this period.' : budgets.length ? filters.status === 'attention' ? 'No alerts for these budgets.' : 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
+    {history.error ? <p role="alert">{history.error} <button onClick={history.retry}>Retry</button></p> : loading || history.loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{filters.year ? 'No matching budgets for this period.' : budgets.length ? 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
     {ready ? pagedBudgets.map(budget => {
       const position = budgetPosition(budget);
-      const overdueOnly = position.status === 'warning' && !position.near && !position.incomplete;
       return <LedgerDetailsCard showHint={false} expanded={expandedId === rowKey(budget)}
         onToggle={() => toggleBudget(rowKey(budget), true)} id={`cost-budget-${rowKey(budget)}`} key={rowKey(budget)}
         className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== rowKey(budget) ? focusStyles.muted : ''}`}
-        data-status={overdueOnly ? 'overdue' : position.status}>
+        data-status={position.status}>
         <div className={styles.cardHeading} data-folded={expandedId !== rowKey(budget) || undefined}>
           <div className={styles.identity}>
             <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
@@ -275,7 +272,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       <Dialog title="Manage budget" subtitle={`${selected.assetTitle} · ${selected.periodLabel}`} onClose={() => setManageId(null)}>
         <WholeRowGrid className={`${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid} ${umbrellaStyles.softActions} ${styles.budgetMenu}`}>
           <button type="button" data-action-tone="edit" disabled={missingAsset} className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManageId(null); onEdit(selected.id); }}>
-            <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget &amp; alerts</strong><small className={umbrellaStyles.menuOptionSubtitle}>{missingAsset ? 'This asset is unavailable for editing here.' : 'Set limits and alerts.'}</small></span>
+            <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget</strong><small className={umbrellaStyles.menuOptionSubtitle}>{missingAsset ? 'This asset is unavailable for editing here.' : 'Change assets, costs or the spending limit.'}</small></span>
           </button>
           <button type="button" data-action-tone="recurring" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`}
             onClick={() => { setManageId(null); setPaymentView({id: selected.id, fromManage:true}); }}>

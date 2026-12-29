@@ -83,17 +83,17 @@ export async function ensureCostBudgetHistory(): Promise<void> {
 export async function readCostBudgetHistory(userId: string): Promise<OwnershipBudgetVersion[]> {
   const result = await getDb().query<{
     id: string; asset_id: string | null; period: 'monthly' | 'annual'; amount: string;
-    categories: string[]; warning_percent: number; include_fuel_slip_costs: boolean; include_vat: boolean; effective_from: string; effective_to: string | null;
+    categories: string[]; include_fuel_slip_costs: boolean; include_vat: boolean; effective_from: string; effective_to: string | null;
   }>(`
     select budget_id::text || ':' || revision::text as id, asset_register_item_id::text as asset_id,
-      period, amount, warning_percent, include_fuel_slip_costs, include_vat, categories,
+      period, amount, include_fuel_slip_costs, include_vat, categories,
       (valid_from at time zone 'Africa/Johannesburg')::date::text as effective_from,
       (valid_to at time zone 'Africa/Johannesburg')::date::text as effective_to
     from public.asset_cost_budget_history where user_id = $1
     order by valid_from, revision
   `, [userId]);
   return result.rows.map(row => ({ id: row.id, assetId: row.asset_id, period: row.period,
-    amount: Number(row.amount), warningPercent: Number(row.warning_percent),
+    amount: Number(row.amount),
     includeVat: row.include_vat, categories: row.categories, includeFuelSlipCosts: row.include_fuel_slip_costs,
     effectiveFrom: row.effective_from, effectiveTo: row.effective_to }));
 }

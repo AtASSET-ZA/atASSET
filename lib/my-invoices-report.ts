@@ -323,7 +323,7 @@ export function buildMyInvoicesAccountingCsv(invoices: MyInvoiceRecord[]): strin
 function renderBudgetSteps(steps: OwnershipBudgetStep[] = []): string {
   if (!steps.length) return '<div class="assetReportMaintenanceDetail assetReportMaintenanceDetailWide"><span>Budget tracker</span><strong>No asset budget available for this cost period.</strong></div>';
   return steps.map(step => {
-    const colour = step.status === 'reached' ? '#b44242' : step.status === 'warning' ? '#a76b12' : '#197454';
+    const colour = step.status === 'reached' ? '#b44242' : '#197454';
     const label = `${step.budget.periodLabel} · ${step.percent}% used · ${formatMoneyWithCents(step.spent)} of ${formatMoneyWithCents(step.budget.amount)} ${step.budget.includeVat === false ? 'excl.' : 'incl.'} VAT`;
     return `<div class="assetReportMaintenanceDetail assetReportMaintenanceDetailWide assetReportBudgetStep">
       <span>${escapeHtml(step.budget.period === 'monthly' ? 'Monthly budget' : 'Annual budget')} · after this cost</span>
@@ -1352,7 +1352,7 @@ export function buildMyInvoicesWorkbook(options: MyInvoicesReportOptions): XlsxS
     for (const step of steps) budgetRows.push([...prefix,
       styled(step.budget.periodLabel, 'text'), styled(step.budget.amount, 'currency'), styled(step.spent, 'currency'),
       styled(step.remaining, 'currency'), styled(step.overBy, 'currency'), styled(step.percent / 100, 'percent'),
-      styled(`${step.overBy > 0 ? 'Over budget' : step.status === 'reached' ? 'Budget reached' : step.status === 'warning' ? 'Approaching limit' : 'Within budget'}${step.excluded ? ' · Cost excluded' : ''}`, step.status === 'reached' ? 'statusBad' : step.status === 'warning' ? 'statusWarn' : 'statusGood'),
+      styled(`${step.overBy > 0 ? 'Over budget' : step.status === 'reached' ? 'Budget reached' : 'Within budget'}${step.excluded ? ' · Cost excluded' : ''}`, step.status === 'reached' ? 'statusBad' : 'statusGood'),
       styled(step.budget.includeVat === false ? 'Excl. VAT' : 'Incl. VAT', 'text'),
     ]);
   }
@@ -1521,7 +1521,7 @@ export function buildMyInvoicesWorkbook(options: MyInvoicesReportOptions): XlsxS
       dataBars: budgetRows.flatMap((row, index) => {
         if (index < 4 || row.length < 11) return [];
         const status = (row[10] as { style?: XlsxCellStyle }).style;
-        return [{ column: 10, fromRow: index + 1, toRow: index + 1, max: 1, color: status === 'statusBad' ? 'B44242' : status === 'statusWarn' ? 'A76B12' : '197454' }];
+        return [{ column: 10, fromRow: index + 1, toRow: index + 1, max: 1, color: status === 'statusBad' ? 'B44242' : '197454' }];
       }),
     },
     {

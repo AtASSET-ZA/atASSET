@@ -131,7 +131,7 @@ async function fixtures() {
   ownershipOptions.budgets = [{
     id: 'demo-budget', assetId: asset.id, period: 'monthly', periodLabel: 'September 2026',
     periodStart: '2026-09-01', periodEnd: '2026-10-01', amount: 20000,
-    warningPercent: 80, includeFuelSlipCosts: false,
+    includeFuelSlipCosts: false,
   }];
   reports.ownership = invoices.buildMyInvoicesReportHtml(ownershipOptions);
   assert.ok(reports.ownership.includes('115% used'), 'ownership running budget includes all costs');

@@ -28,7 +28,7 @@ export async function POST(request: Request,{params}:{params:{budgetId:string}})
     allowed=id=>ownerAppCanAccessAsset(access,id);
   }
   if(!ids.every(allowed)) return unavailable();
-  const budgets=await listCostBudgetsWithProgress(owner,{recordAlerts:false});
+  const budgets=await listCostBudgetsWithProgress(owner);
   const budget=budgets.find(b=>b.id===params.budgetId);
   if(!budget || budget.revision!==body.revision || (budget.assetId && !allowed(budget.assetId))
     || budget.groupAssetIds?.some(id=>!allowed(id))) return unavailable();

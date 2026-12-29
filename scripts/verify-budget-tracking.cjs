@@ -5,8 +5,8 @@ const {spawn} = require('node:child_process');
 const puppeteer = require('puppeteer-core');
 const root = path.resolve(__dirname,'..');
 const fixture = path.join(root,'app/budget-validation');
-const base={id:'budget-one',assetId:'tractor',assetTitle:'New Holland TT4.90',period:'monthly',periodLabel:'September 2026',periodKey:'2026-09',periodStart:'2026-09-01',periodEnd:'2026-10-01',amount:50000,spent:0,remaining:50000,overBy:0,percentUsed:0,warningPercent:80,includeFuelSlipCosts:false,status:'on_track',revision:1};
-let budgets=[{...base,expected:4000},{...base,id:'budget-two',expected:125.50,categories:['insurance','repair'],assetId:'truck',assetTitle:'Toyota Hilux',spent:45000,remaining:5000,percentUsed:90,status:'warning'},{...base,id:'budget-three',assetId:null,assetTitle:'All saved assets',period:'annual',periodLabel:'2026',periodKey:'2026',spent:60000,remaining:0,overBy:10000,percentUsed:120,status:'over_budget'}];
+const base={id:'budget-one',assetId:'tractor',assetTitle:'New Holland TT4.90',period:'monthly',periodLabel:'September 2026',periodKey:'2026-09',periodStart:'2026-09-01',periodEnd:'2026-10-01',amount:50000,spent:0,remaining:50000,overBy:0,percentUsed:0,includeFuelSlipCosts:false,status:'on_track',revision:1};
+let budgets=[{...base,expected:4000},{...base,id:'budget-two',expected:125.50,categories:['insurance','repair'],assetId:'truck',assetTitle:'Toyota Hilux',spent:45000,remaining:5000,percentUsed:90,status:'on_track'},{...base,id:'budget-three',assetId:null,assetTitle:'All saved assets',period:'annual',periodLabel:'2026',periodKey:'2026',spent:60000,remaining:0,overBy:10000,percentUsed:120,status:'over_budget'}];
 const assets=[{id:'tractor',title:'New Holland TT4.90',kind:'tractor',categoryLabel:'Tractor',yearModel:2022,usageReading:1276,usageMetric:'hours',condition:'Good',value:200000,serialNumber:'TEST-001',meta:''},{id:'truck',title:'Toyota Hilux',kind:'vehicle',categoryLabel:'Vehicle',yearModel:2020,usageReading:100000,usageMetric:'km',condition:'Good',value:200000,serialNumber:'TEST-002',meta:''}];
 async function main(){let server,browser;const created=[];try{
  await fs.mkdir(fixture);created.push(fixture);
@@ -50,7 +50,7 @@ async function main(){let server,browser;const created=[];try{
  await click('Filter');
  await click('Toyota Hilux');
  await page.click('[data-choice="monthly"]');
- await page.click('[data-choice="warning"]');
+ await page.click('[data-choice="on_track"]');
  await page.click('[data-choice="all"]');
  await click('Apply filters');
  await page.waitForSelector('article[data-status]');
@@ -62,10 +62,10 @@ async function main(){let server,browser;const created=[];try{
  assert.equal(await page.$eval(filterButton+' strong',e=>e.textContent),'4');
  await page.click(filterButton);await page.click('[role=dialog] footer button:first-child');
  assert.equal(await page.$$eval('article[data-status]',cards=>cards.length),3);
- await click('Alerts (2)');assert.equal(await page.$$eval('article[data-status]',e=>e.length),2);await click('Clear filters');
+ assert.doesNotMatch(await page.$eval('main',e=>e.innerText),/Alerts|Alert at|Approaching limit/);
  await page.type('input[aria-label="Search budgets"]','Toyota');await page.waitForFunction(()=>document.querySelectorAll('article[data-status]').length===1);await click('Clear search');
  await page.click('[data-budget-trigger="budget-one"]');
- await click('Edit budget & alerts');
+ await click('Edit budget');
  const rows = '[data-asset-choice-row]';
  await page.waitForSelector(rows);
  assert.deepEqual(await page.$$eval(rows, items => items.map(item => item.dataset.assetChoiceSelected)), ['true']);
@@ -225,7 +225,7 @@ async function main(){let server,browser;const created=[];try{
  assert.equal(await page.$eval(bar, e=>e.getAttribute('aria-valuenow')), '0.01');
  assert.ok(await page.$eval(bar+' span', e=>getComputedStyle(e).minWidth === '2px' && e.getBoundingClientRect().width > 0));
  await page.click('[data-budget-trigger="budget-one"]');
- await click('Edit budget & alerts');
+ await click('Edit budget');
  await click('More assets');
  const list='[data-asset-choice-list]';
  const thumb=await page.$eval(list,e=>{
@@ -242,7 +242,7 @@ async function main(){let server,browser;const created=[];try{
  await page.waitForFunction(sel=>document.querySelector(sel)?.scrollTop===0,{},list);
  assert.equal(await page.$$eval(rows+'[data-asset-choice-selected="true"]',items=>items.length),1);
  assert.deepEqual(errors,[]);
- console.log('PASS: desktop/mobile cards, alerts, asset filter, add/edit modal launch, export choices and budget details ending at the recurring-costs panel');
+ console.log('PASS: desktop/mobile cards, asset filter, add/edit modal launch, export choices and budget details ending at the recurring-costs panel');
  }finally{for(const dir of created){await fs.rm(dir,{recursive:true,force:true});await fs.rm(path.join(root,'.next/types',path.relative(root,dir)),{recursive:true,force:true});}if(browser)await browser.close();if(server)server.kill();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

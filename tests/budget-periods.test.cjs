@@ -47,13 +47,13 @@ test('budget dates use Johannesburg windows, revision limits and actual costs wi
     const march = await read(2024,3);
     assert.deepEqual(march.map(b => [b.periodKey,b.amount,b.spent,b.overBy,b.status,b.closedPeriod]),
       [['2024-03',100,120,20,'over_budget',true]]);
-    assert.equal((await read(2024,4))[0].status,'warning');
+    assert.equal((await read(2024,4))[0].status,'on_track');
     assert.equal((await read(2024,2)).length,0);
     const rows = await read(2024,null);
     assert.equal(rows.length,11);
     assert.equal(rows.find(b => b.period === 'annual').spent,300);
     assert.ok((await read(null,3)).every(b => b.periodKey.endsWith('-03')));
-    assert.equal((await db.query('select * from asset_cost_budget_alerts')).rows.length,0);
-    assert.equal((await listCostBudgetsWithProgress('owner',{recordAlerts:false})).length,2);
+    assert.equal((await db.query("select to_regclass('public.asset_cost_budget_alerts') as retired")).rows[0].retired,null);
+    assert.equal((await listCostBudgetsWithProgress('owner')).length,2);
   } finally { await db.close(); }
 });

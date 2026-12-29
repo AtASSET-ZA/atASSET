@@ -1144,7 +1144,7 @@ export default function AssetRegistersClient({
   const registersApiUrl = "/api/asset-registers";
   const registerItemsApiUrl = (registerId: string) => `/api/asset-register?registerId=${encodeURIComponent(registerId)}`;
   const [allRegisters, setAllRegisters] = useState<AssetRegisterSummary[]>([]);
-  const [registerKind, setRegisterKind] = useState<RegisterKind>(businessRegisters ? initialRegisterKind : undefined);
+  const [registerKind, setRegisterKind] = useState<RegisterKind | undefined>(businessRegisters ? initialRegisterKind : undefined);
   const [switching, setSwitching] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const grouped = useMemo(() => groupRegisters(allRegisters), [allRegisters]);

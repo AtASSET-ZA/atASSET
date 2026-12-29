@@ -39,6 +39,10 @@ test('managed shares enforce passwords, permissions, directory identity, private
  assert.equal((await api.openPartsShare(token,null,proof,{action:'view',availability:'out'})).total,0);
  assert.equal((await api.openPartsShare(token,null,proof,{action:'view',condition:'Secret'})).total,0);
  assert.deepEqual(data.conditions,[]);
+ assert.deepEqual(data.detailChoices,[]);
+ assert.equal((await api.openPartsShare(token,null,proof,{action:'view',priceMode:'range',maxPrice:'0'})).total,1);
+ assert.equal((await api.openPartsShare(token,null,proof,{action:'view',priceMode:'request'})).total,0);
+ assert.equal((await api.openPartsShare(token,null,proof,{action:'view',detailFilters:JSON.stringify({Condition:'Secret'})})).total,0);
  assert.equal((await api.openPartsShare(token,null,proof,{action:'view',search:'%'})).total,0);
  await assert.rejects(()=>api.openPartsShare(token,null,proof,{action:'download'}),e=>e.status===401);
  await assert.rejects(()=>api.openPartsShare(token,null,proof,{action:'enquire',message:'Hi'}),e=>e.status===401);

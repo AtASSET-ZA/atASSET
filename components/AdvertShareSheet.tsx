@@ -90,7 +90,7 @@ export function AdvertShareDialog({
         if (!closeOnBackdrop || event.target !== event.currentTarget) return;
         const box = event.currentTarget.getBoundingClientRect();
         if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose();
-      } aria-labelledby="advert-share-title">
+      }} aria-labelledby="advert-share-title">
       <header className={dialogStyles.header}>
         <div><h2 id="advert-share-title">Share advert</h2><p>How would you like to share this advert?</p></div>
         <button type="button" className={dialogStyles.close} data-modal-close="true" aria-label="Close sharing" onClick={onClose}>×</button>

@@ -40,6 +40,7 @@ import entryStyles from '../app/marketplace/marketplace-entry.module.css';
 import SettingsDetailIcon from './SettingsDetailIcon';
 
 type AdStudioClientProps = {
+  draftScope?: string;
   initialMode?: 'home' | 'style' | 'creator';
   dealerAppMode?: boolean;
   middlemanMode?: boolean;
@@ -162,7 +163,7 @@ function createPreviewPhotoId(): string {
   return `studio-preview-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export default function AdStudioClient({ initialMode = 'home', dealerAppMode = false, middlemanMode = false }: AdStudioClientProps) {
+export default function AdStudioClient({ draftScope, initialMode = 'home', dealerAppMode = false, middlemanMode = false }: AdStudioClientProps) {
   const dealerAppRoot = useDealerAppRoot();
   const brandKitsEndpoint = dealerAppMode ? `/api${dealerAppRoot}/ad-studio/brand-kits` : '/api/ad-studio/brand-kits';
   const [studioMode, setStudioMode] = useState<'home' | 'style' | 'creator'>(initialMode);
@@ -627,7 +628,7 @@ export default function AdStudioClient({ initialMode = 'home', dealerAppMode = f
         </div>
       ) : null}
       {!loading && creatorStarted ? <div style={studioMode === 'creator' ? undefined : { display: 'none' }}>
-        <AdvertCreator key={creatorTemplate.revision} initialBrandId={creatorTemplate.id} onEditBranding={() => { setCreatorStarted(false); setStudioMode('style'); }} middlemanMode={middlemanMode || dealerAppRoot === '/middleman'} assetsEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/assets` : '/api/ad-studio/assets'} kits={kits} fallbackBrand={kitFromDefaults(profileDefaults)} estimateHref={dealerAppMode ? `${dealerAppRoot}/valuation` : '/valuation'} estimatesEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/estimates` : '/api/ad-studio/estimates'} />
+        <AdvertCreator showroomHref={dealerAppMode ? `${dealerAppRoot}/showroom` : "/my-showroom"} draftScope={draftScope} key={creatorTemplate.revision} initialBrandId={creatorTemplate.id} onEditBranding={() => { setStudioMode('style'); }} middlemanMode={middlemanMode || dealerAppRoot === '/middleman'} assetsEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/assets` : '/api/ad-studio/assets'} kits={kits} fallbackBrand={kitFromDefaults(profileDefaults)} estimateHref={dealerAppMode ? `${dealerAppRoot}/valuation` : '/valuation'} estimatesEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/estimates` : '/api/ad-studio/estimates'} />
       </div> : null}
       {!loading ? (
         <div style={studioMode === 'style' ? undefined : { display: 'none' }}>

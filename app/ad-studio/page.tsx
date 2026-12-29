@@ -22,7 +22,7 @@ export default async function AdStudioPage({searchParams}: {searchParams?: {mode
   return (
     <main>
       <AppHeader active="ad-studio" />
-      <AdStudioClient key={searchParams?.mode} initialMode={searchParams?.mode === 'template' ? 'style' : searchParams?.mode === 'create' ? 'creator' : 'home'} middlemanMode={isMiddlemanAccountSubtype(profile.accountSubtype)} />
+      <AdStudioClient draftScope={JSON.stringify([session.user.id, session.session.userId])} key={searchParams?.mode} initialMode={searchParams?.mode === 'template' ? 'style' : searchParams?.mode === 'create' ? 'creator' : 'home'} middlemanMode={isMiddlemanAccountSubtype(profile.accountSubtype)} />
     </main>
   );
 }

@@ -28,6 +28,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ok:true,listing,showroomUrl:`/showroom/${showroom.slug}`,showroomPublic:showroom.isPublic});
   } catch (error) {
     if (error instanceof Error && error.message === 'Your monthly Business credits have been used.') return NextResponse.json({error:error.message,code:'BUSINESS_CREDIT_LIMIT'},{status:402});
+    if (error instanceof Error && error.message === 'ADVERT_ALREADY_LIVE') {
+      return NextResponse.json({ok:false,error:'This asset already has a live advert. Manage it in My Showroom.'},{status:409});
+    }
     console.error('Advert Studio publication failed',error);
     return NextResponse.json({ok:false,error:'Could not publish your advert. Your draft is saved on this page; please try again.'},{status:500});
   }

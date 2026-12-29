@@ -28,7 +28,7 @@ export default async function DealerAdStudioPage({ searchParams }: { searchParam
 
   return (
     <div className={`${styles.module} ${styles.compactWorkspace}`}>
-      <AdStudioClient
+      <AdStudioClient draftScope={JSON.stringify([session.user.id, "dealerApp" in session ? session.dealerApp.staffId : null, session.session.userId])}
         key={searchParams?.mode}
         initialMode={searchParams?.mode === 'template' ? 'style' : 'home'}
         dealerAppMode

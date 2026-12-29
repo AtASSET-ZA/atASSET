@@ -234,18 +234,32 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     {history.error ? <p role="alert">{history.error} <button onClick={history.retry}>Retry</button></p> : loading || history.loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{filters.year ? 'No matching budgets for this period.' : budgets.length ? 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
     {ready ? pagedBudgets.map(budget => {
       const position = budgetPosition(budget);
+      const folded = expandedId !== rowKey(budget);
+      const assetCount = budget.groupAssetIds?.length ?? 0;
+      const period = budget.period === 'annual' ? `Annual ${budget.periodLabel}` : budget.periodLabel;
+      const subtitle = [
+        assetCount ? `${assetCount} ${assetCount === 1 ? 'asset' : 'assets'}` : '',
+        ...(folded ? [
+          categorySummary(budget.categories, ''),
+          period,
+          `${budgetAmountLabel(budget.amount)} budget`,
+        ] : [
+          budget.period === 'monthly' ? `Monthly · ${period}` : period,
+          categorySummary(budget.categories, 'All categories'),
+          !budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) && 'Excl. fuel slips',
+          budget.includeVat === false ? 'Excl. VAT' : 'Incl. VAT',
+        ]),
+        budget.closedPeriod && 'Closed period',
+      ].filter(Boolean).join(' · ');
       return <LedgerDetailsCard showHint={false} expanded={expandedId === rowKey(budget)}
         onToggle={() => toggleBudget(rowKey(budget), true)} id={`cost-budget-${rowKey(budget)}`} key={rowKey(budget)}
         className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== rowKey(budget) ? focusStyles.muted : ''}`}
         data-status={position.status}>
-        <div className={styles.cardHeading} data-folded={expandedId !== rowKey(budget) || undefined}>
+        <div className={styles.cardHeading} data-folded={folded || undefined}>
           <div className={styles.identity}>
             <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
             <div className={styles.metadata}>
-              <p className={ledger.invoiceReference}>
-              {budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
-                {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories, 'All categories')}{!budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) ? ' · Excl. fuel slips' : ''}{budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT'}{budget.closedPeriod && ' · Closed period'}
-              </p>
+              <p className={ledger.invoiceReference}>{subtitle}</p>
               {!budget.closedPeriod && budget.groupAssetIds?.some(id => !reportAssets.some(asset=>asset.id===id)) &&
                 <button type="button" className={styles.overdueLink} onClick={() => onEdit(budget.id)}>Review unavailable assets</button>}
               {!budget.closedPeriod && budget.recurringCosts?.some(c=>!c.paused && c.payments?.some(p=>p.match && !p.match.automatic)) &&
@@ -257,13 +271,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
               </button>}
             </div>
           </div>
-          {expandedId !== rowKey(budget) && <>
-            <div className={styles.availableBlock}>
-              <strong className={ledger.invoiceTitle}>{budgetAmountLabel(Math.abs(position.available))}</strong>
-              <span className={ledger.invoiceVatLabel}>{position.balanceLabel}</span>
-            </div>
-            <BudgetSummary budget={budget} folded />
-          </>}
+          {folded && <BudgetSummary budget={budget} folded />}
           <div className={`${ledger.rowActions} ${styles.cardActions}`}>
             <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
               <ChevronDownIcon className={styles.chevron} />

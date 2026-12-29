@@ -95,18 +95,25 @@
 .card[data-status=over_budget] { --budget-color: var(--app-danger, #aa3434); }
 .cardHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.3rem; }
 .cardHeading:not([data-folded]) { padding-bottom: 1.1rem; border-bottom: 1px solid var(--budget-line); }
+.card:has(> .cardHeading[data-folded]) { container-type: inline-size; }
 .cardHeading[data-folded] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  grid-template-columns: minmax(0, 1fr) fit-content(32%) auto;
   align-items: center;
   gap: .45rem 1.6rem;
 }
-.cardHeading[data-folded]::before {
-  content: '';
-  grid-column: 1 / -1;
-  grid-row: 2;
-  height: 1px;
-  background: var(--budget-line);
+.cardHeading[data-folded] .identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 1.1rem;
+}
+.cardHeading[data-folded] .metadata { display: contents; }
+.cardHeading[data-folded] .metadata p { order: 1; flex-basis: 100%; overflow-wrap: anywhere; }
+.cardHeading[data-folded] .cardActions button[aria-expanded=false]:not(:hover) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 .availableBlock {
   display: grid;
@@ -115,7 +122,7 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.foldedProgress { display: grid; min-width: 0; gap: .55rem; }
+
 .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
 .identity { min-width: 0; display: grid; gap: .45rem; }
 .identity p { display: block; color: var(--app-muted, #515f6e); }
@@ -151,32 +158,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .track { display: flex; flex: 1 1 6rem; height: .66rem; overflow: hidden; background: #738694; border-radius: 1rem; }
 .track span { background: linear-gradient(100deg,#18644e,#1bae68); }
 .track b { background: #e99a28; }
-.progressLabels {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .4rem 1rem;
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
-}
-.progressLabels > div { display: flex; align-items: center; gap: .32rem; min-width: 0; }
-.progressLabels dt { font-weight: 640; text-transform: lowercase; }
-/* Keep each term before its value for assistive technology. */
-.progressLabels dd { order: -1; margin: 0; font-weight: 770; overflow-wrap: anywhere; }
-.progressLabels > div + div::before {
-  content: '';
-  order: -2;
-  flex: none;
-  width: .58rem;
-  height: .58rem;
-  margin-right: .25rem;
-  border-radius: 50%;
-  background: #738694;
-}
-.progressLabels > div:last-child::before { background: #e99a28; }
-.progressLabels[data-wide-amounts] { gap: .45rem .8rem; }
 .details { cursor: default; }
 .details:not(:empty) { margin-top: 1rem; }
 .disclosure { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
@@ -215,6 +196,15 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .entries li + li { border-top: 1px solid var(--budget-line); }
 .entries li span, .entries time { color: var(--app-muted,#465b56); font-weight: 600; }
 .entryPages, .entryMessage { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; flex-wrap: wrap; }
+@container (max-width: 52rem) {
+  .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr) fit-content(45%); }
+  .cardHeading[data-folded] .cardActions { grid-column: 1 / -1; justify-self: end; }
+}
+@container (max-width: 32rem) {
+  .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
+  .cardHeading[data-folded] .availableBlock { justify-items: start; text-align: left; }
+  .cardHeading[data-folded] .cardActions { justify-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media(max-width: 900px) {
   :global(:where(html:not(:has([data-website-canvas])))) .metrics { grid-template-columns: 1fr 1fr; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics:not([data-reserved]) .balance { grid-column: 1 / -1; }
@@ -225,7 +215,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button { grid-template-columns: 1fr auto; gap: .3rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .disclosure > button span { grid-row: 2; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
-  :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded]::before { grid-row: 3; }
   :global(:where(html:not(:has([data-website-canvas])))) .availableBlock { justify-items: start; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions { align-self: stretch; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics > div { padding: .75rem; }

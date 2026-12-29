@@ -28,6 +28,10 @@ test('budget filters combine search, scope, period and limit status without mixi
  assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'missing',tracking.EMPTY_BUDGET_FILTERS),[]);
 });
 test('reaching the limit is distinguished from overspending', () => {
+  const filters = {...tracking.EMPTY_BUDGET_FILTERS, status:'over_budget'};
+  const reached = {...base, spent:1000};
+  assert.deepEqual(tracking.filterTrackedBudgets([base,reached,over], '', filters), [reached,over]);
+  assert.equal(tracking.budgetFilterLabel(filters), 'At or over limit · Current period');
  assert.equal(tracking.budgetStatusLabel(base),'Within budget');
  assert.equal(tracking.budgetStatusLabel(warning),'Within budget');
  assert.equal(tracking.budgetStatusLabel(over),'Over budget');
@@ -126,7 +130,7 @@ test('the recurring cost hint shows the last covered day including leap days', (
   assert.equal(tracking.budgetThroughDate('2026-03-01'),'28 Feb 2026');
 });
 
-test('folded cards show the three cost figures, even with no payments reserved', () => {
+test('folded cards show the available balance and reserve the breakdown for expanded cards', () => {
  const { renderToStaticMarkup } = require('react-dom/server');
  const { BudgetSummary } = load('app/budgets/BudgetCostDetails.tsx', {
   '../../lib/budget-tracking': tracking,
@@ -143,30 +147,29 @@ test('folded cards show the three cost figures, even with no payments reserved',
  assert.match(expanded, /Monthly budget.*Spent.*Reserved for payments.*Available to spend.*R 300/);
  assert.doesNotMatch(render(false), /Reserved for payments/);
  assert.match(render(false, { ...base, expected: 600 }), /Projected shortfall.*R 100/);
- assert.equal(compact.match(/<dd>/g)?.length, 3);
- assert.match(compact, /Budget.*R 1 000.*Spent.*R 500.*Reserved.*R 0/);
- assert.match(render(true, { ...base, expected: 200 }), /Reserved.*R 200.*30% remaining/);
- assert.doesNotMatch(compact, /Alert at|Approaching limit/);
- assert.match(compact, /50% remaining.*R 500 available to spend/i);
+ assert.match(compact, /R 500.*Available to spend/);
+ assert.doesNotMatch(compact, /Spent|Reserved|progressbar|remaining|<dd>/);
+ assert.match(render(true, { ...base, expected: 200 }), /R 300.*Available to spend/);
  const projected = {...base,expected:600};
- assert.match(render(true, projected), /0% remaining.*R 100 projected shortfall/);
+ assert.match(render(true, projected), /R 100.*Projected shortfall/);
+ assert.match(render(false, projected), /0% remaining.*R 100 projected shortfall/);
  assert.doesNotMatch(render(false, projected), /Within budget/);
- assert.match(render(true, {...projected,includeRecurringCosts:false}), /R 500 before scheduled payments/);
+ assert.match(render(true, {...projected,includeRecurringCosts:false}), /R 500.*Before scheduled payments/);
  assert.equal(expanded.match(/<dd>/g)?.length, 4);
  assert.doesNotMatch(expanded, /Alert at|Approaching limit/);
- for (const html of [compact, expanded]) {
+ for (const html of [render(false), expanded]) {
   assert.equal(html.match(/role="progressbar"/g)?.length, 1);
   assert.match(html, /budget remaining/);
  }
- assert.match(compact, /aria-valuenow="50"/);
+ assert.match(render(false), /aria-valuenow="50"/);
  assert.match(expanded, /aria-valuenow="30"/);
  assert.match(expanded, /30% remaining/);
- assert.match(render(true,{...base,spent:10,expected:2000,amount:50000}), /96% remaining/);
- assert.match(render(true,{...base,spent:500,expected:500}), /0% remaining/);
- assert.match(render(true,{...base,spent:999.99}), /&lt;1% remaining/);
- assert.match(render(true,{...base,spent:0,expected:600,includeRecurringCosts:false}), /100% remaining/);
- assert.match(render(true,{...base,spent:1200}), /0% remaining.*R 200 over budget/);
- assert.match(render(true,{...base,recurringCosts:[{count:1,allocationNeeded:true}]}), /before allocation/);
+ assert.match(render(false,{...base,spent:10,expected:2000,amount:50000}), /96% remaining/);
+ assert.match(render(false,{...base,spent:500,expected:500}), /0% remaining/);
+ assert.match(render(false,{...base,spent:999.99}), /&lt;1% remaining/);
+ assert.match(render(false,{...base,spent:0,expected:600,includeRecurringCosts:false}), /100% remaining/);
+ assert.match(render(false,{...base,spent:1200}), /0% remaining.*R 200 over budget/);
+ assert.match(render(false,{...base,recurringCosts:[{count:1,allocationNeeded:true}]}), /before allocation/);
 });
 
 test('group budgets retain asset spending when scheduled payments are excluded', () => {

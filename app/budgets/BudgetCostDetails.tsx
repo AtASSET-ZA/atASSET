@@ -16,6 +16,10 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
   const limit = money(budget.amount);
   const { available, reserved, incomplete, balanceLabel } = budgetPosition(budget);
   const balance = money(Math.abs(available));
+  if (folded) return <div className={styles.availableBlock}>
+    <strong className={ledger.invoiceTitle}>{balance}</strong>
+    <span className={ledger.invoiceVatLabel}>{balanceLabel}</span>
+  </div>;
   const explanation = incomplete ? 'Allocate shared costs to see the full impact on this budget.'
     : available < 0 && reserved ? `After scheduled payments, you’ll be ${balance} over budget.`
     : reserved && available === 0 ? 'Scheduled payments use the rest of this budget.'
@@ -41,14 +45,6 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
   const spent = money(budget.spent);
   const reserve = money(reserved);
   const wideAmounts = [limit, spent, reserve, balance].some(value => value.length > 14);
-  if (folded) return <div className={styles.foldedProgress}>
-    <dl className={styles.progressLabels} data-wide-amounts={wideAmounts || undefined}>
-      <div><dt>Budget</dt><dd>{limit}</dd></div>
-      <div><dt>Spent</dt><dd>{spent}</dd></div>
-      <div><dt>Reserved</dt><dd>{reserve}</dd></div>
-    </dl>
-    {track}
-  </div>;
   return <>
     <dl className={styles.metrics} data-wide-amounts={wideAmounts || undefined} data-reserved={reserved > 0 || undefined}>
       <div><dt>{budget.period === 'monthly' ? 'Monthly' : 'Annual'} budget</dt><dd>{limit}</dd></div>

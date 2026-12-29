@@ -86,7 +86,7 @@ export function budgetMemberBreakdown(budget: Pick<TrackedBudget, 'members' | 's
 }
 
 export function budgetFilterLabel(filters: BudgetFilters, search = '') {
-  const statuses: Record<string, string> = {on_track:'Within budget', overdue:'Overdue payments', over_budget:'Limit reached or exceeded'};
+  const statuses: Record<string, string> = {on_track:'Within budget', overdue:'Overdue payments', over_budget:'At or over limit'};
   const month = Number(filters.month);
   const date = !filters.year ? 'Current period' : [
     month >= 1 && month <= 12 && new Date(2000, month - 1).toLocaleString('en-ZA', {month:'long'}),

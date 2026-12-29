@@ -25,15 +25,17 @@ function Choice({kind, adding, choose}: {
   </button>;
 }
 
-export function ManageRegisterDialog({counts, onChoose, onClose, onRetry}: {
+export function ManageRegisterDialog({counts, onChoose, onClose, onRetry, forAdvert = false}: {
+  forAdvert?: boolean;
   counts?: Record<RegisterKind, number>;
   onChoose: (kind: RegisterKind) => void;
   onClose: () => void;
   onRetry?: () => void;
 }) {
-  return <LeadActionDialog title="Manage asset registers" assetTitle="Whose registers would you like to manage?"
+  return <LeadActionDialog title={forAdvert ? 'Choose an Asset Register' : 'Manage asset registers'}
+    assetTitle={forAdvert ? 'Where would you like to choose an asset from?' : 'Whose registers would you like to manage?'}
     className={styles.dialog} onClose={onClose} closeLabel="Close"
-    footer={<div className={styles.actions}><button type="button" onClick={onClose}>Cancel</button></div>}>
+    footer={<div className={styles.actions}><button type="button" onClick={onClose}>{forAdvert ? 'Back' : 'Cancel'}</button></div>}>
     {onRetry ? <p role="alert">Could not load registers. <button type="button" className={styles.secondary} onClick={onRetry}>Try again</button></p> :
       <div className={styles.choices}>
         {(['business','client'] as const).map(kind => {
@@ -42,8 +44,8 @@ export function ManageRegisterDialog({counts, onChoose, onClose, onRetry}: {
           return <button key={kind} type="button" className={styles.manageCard} data-manage-kind={kind}
             disabled={!counts} onClick={() => onChoose(kind)}>
             <ContourCardSurface />
-            <strong>{own ? 'My Business' : 'Clients'}</strong>
-            <span>{own ? 'Manage business assets' : 'Manage client assets'}</span>
+            <strong>{forAdvert ? (own ? 'Business Asset Register' : 'Client Asset Registers') : (own ? 'My Business' : 'Clients')}</strong>
+            <span>{forAdvert ? (own ? 'Choose a business asset' : 'Choose a client first') : (own ? 'Manage business assets' : 'Manage client assets')}</span>
             <strong className={styles.count}>{count === undefined ? 'Loading…' : registerCountLabel(count)}</strong>
           </button>;
         })}

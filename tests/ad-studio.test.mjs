@@ -572,7 +572,9 @@ test('showroom manager follows the approved no-bubble layout with consistent lin
   assert.doesNotMatch(manager, /styles\.sectionIcon/);
   assert.match(manager, /className=\{styles\.publicLinkField\}/);
   assert.match(manager, /className=\{styles\.copyLinkButton\}/);
-  assert.match(manager, /Showroom visible to the public/);
+  assert.match(manager, /role="radiogroup" aria-label="Showroom visibility"/);
+  assert.match(manager, /type="radio" name="showroom-visibility" value=\{visible \? 'public' : 'private'\}/);
+  assert.match(manager, /checked=\{isPublic === visible\}/);
   assert.match(manager, /Save changes/);
   assert.match(manager, /No adverts yet/);
   assert.match(manager, /Create your first advert and it will appear here automatically\./);

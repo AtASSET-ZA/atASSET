@@ -47,7 +47,7 @@ export default function ShareLinkPasswordStep({ choice, onChoiceChange, password
       }}>
         <span className={layout.choiceIcon}><PasswordIcon open={option === 'none'} lock={option === 'keep' || option === 'set'} /></span>
         <strong className={layout.choiceTitle}>{protectedLink && option === 'set' ? 'Change password' : options[option].title}</strong>
-        <span className={layout.choiceDescription}>{options[option].description}</span>
+        <span className={layout.choiceDescription}>{protectedLink && option === 'set' ? 'Set a new password.' : options[option].description}</span>
         {protectedLink && choice !== option && <span aria-hidden="true" className={layout.choiceChevron} />}
         {choice === option && <svg className={styles.selectedMark} aria-hidden="true" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="11" fill="currentColor"/>

@@ -25,12 +25,12 @@ function PasswordIcon({ lock = false, open = false }: { lock?: boolean; open?: b
   </svg>;
 }
 
-export default function ShareLinkPasswordStep({ choice, onChoiceChange, password, onPasswordChange, protectedLink = false, disabled = false, partsAudience }: {
+export default function ShareLinkPasswordStep({ choice, onChoiceChange, password, onPasswordChange, protectedLink = false, disabled = false, groupLabel = "Asset link password protection" }: {
   choice: LinkPasswordChoice | null;
   onChoiceChange: (choice: LinkPasswordChoice) => void;
   password: string;
   onPasswordChange: (password: string) => void;
-  partsAudience?: 'public' | 'business';
+  groupLabel?: string;
   protectedLink?: boolean;
   disabled?: boolean;
 }) {
@@ -38,23 +38,17 @@ export default function ShareLinkPasswordStep({ choice, onChoiceChange, password
   const [showPassword, setShowPassword] = useState(false);
   const choices: LinkPasswordChoice[] = protectedLink ? ['keep', 'set', 'remove'] : ['none', 'set'];
 
-  const partsDescriptions = {
-    none: partsAudience === 'business' ? 'Invited business signs in.' : 'Open with the link.',
-    set: protectedLink ? 'Set a new password.' : 'Require a password.',
-    keep: 'Use the same password.',
-    remove: 'Open without a password.',
-  };
-  return <div data-parts-password={partsAudience || undefined} className={`${layout.guideBody} ${styles.passwordSlide}`}>
-    <div className={`${layout.accessChoices} ${styles.passwordChoices} ${!partsAudience && !protectedLink ? layout.linkCards : ''}`} data-link-password-choices
-      data-asset-password={partsAudience ? undefined : protectedLink ? 'protected' : 'pair'} role="group" aria-label={partsAudience ? "Parts link password protection" : "Asset link password protection"}>
+  return <div className={`${layout.guideBody} ${styles.passwordSlide}`}>
+    <div className={`${layout.accessChoices} ${styles.passwordChoices} ${!protectedLink ? layout.linkCards : ''}`} data-link-password-choices
+      data-asset-password={protectedLink ? 'protected' : 'pair'} role="group" aria-label={groupLabel}>
       {choices.map(option => <button key={option} type="button" className={`${layout.accessChoice} ${option === 'set' ? layout.permissionsChoice : layout.viewChoice}`} disabled={disabled} aria-pressed={choice === option} onClick={() => {
         setShowPassword(false);
         onChoiceChange(option);
       }}>
-        <span className={layout.choiceIcon}><PasswordIcon open={!partsAudience && option === 'none'} lock={option === 'keep' || option === 'set'} /></span>
+        <span className={layout.choiceIcon}><PasswordIcon open={option === 'none'} lock={option === 'keep' || option === 'set'} /></span>
         <strong className={layout.choiceTitle}>{protectedLink && option === 'set' ? 'Change password' : options[option].title}</strong>
-        <span className={layout.choiceDescription}>{partsAudience ? partsDescriptions[option] : options[option].description}</span>
-        {!partsAudience && protectedLink && choice !== option && <span aria-hidden="true" className={layout.choiceChevron} />}
+        <span className={layout.choiceDescription}>{options[option].description}</span>
+        {protectedLink && choice !== option && <span aria-hidden="true" className={layout.choiceChevron} />}
         {choice === option && <svg className={styles.selectedMark} aria-hidden="true" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="11" fill="currentColor"/>
           <path d="m7 12 3.5 3.5L17 9" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -69,7 +63,7 @@ export default function ShareLinkPasswordStep({ choice, onChoiceChange, password
           onChange={event => onPasswordChange(event.target.value)} placeholder="At least 8 characters" />
         <button type="button" disabled={disabled} aria-label={showPassword ? 'Hide password' : 'Show password'}
           aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>
-            {!partsAudience && <PasswordIcon />}{showPassword ? 'Hide' : 'Show'}
+            <PasswordIcon />{showPassword ? 'Hide' : 'Show'}
           </button>
       </div>
       {password.length > 0 && password.length < 8 && <small id={`${inputId}-hint`}>Use at least 8 characters.</small>}

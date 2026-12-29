@@ -1453,7 +1453,9 @@ const appCode =
     await page.setViewport({width:1440,height:1000});
     await click('Continue');
     await click('View only');
-    await click('Continue');
+    assert.equal(await page.$$eval('[data-asset-password="pair"] button[aria-pressed="false"]', els=>els.length),2);
+    assert.deepEqual(await page.$$eval('[data-access-actions] button',els=>els.map(b=>b.textContent)),['Back']);
+    await click('No password');
     assert.ok(!actions.some(a=>a.action==='create-share'),'Choosing view only does not create a link');
     assert.ok(await page.$eval('dialog[open] footer button:last-child',b=>b.disabled),'Risk consent is required');
     await page.click('dialog[open] input[type=checkbox]');
@@ -1497,7 +1499,11 @@ const appCode =
     await page.click('[aria-label="Download parts"]');
     await page.screenshot({path:path.join(output,'share-permissions-only.png')});
     await click('Continue');
+    await page.waitForSelector('[aria-label="Parts link password protection"][data-asset-password="pair"]');
+    await page.screenshot({path:path.join(output,'parts-protection.png')});
     await click('Add a password');
+    assert.ok(await page.$('[aria-label="Show password"] svg'));
+    await page.screenshot({path:path.join(output,'parts-protection-selected.png')});
     assert.ok(await page.$eval('[data-access-actions] button:last-child',b=>b.disabled),'Adding protection requires a valid password');
     await page.type('[role=dialog] input[type=password]','example-password');
     await page.click('[aria-label="Show password"]');
@@ -1527,7 +1533,7 @@ const appCode =
     await click('Settings');
     await click('Choose permissions');
     await click('Continue');
-    await checkChoiceText('[data-parts-password] :is(p,strong,button > span:last-child)');
+    await checkChoiceText('[data-asset-password="protected"] :is(strong,button > span:nth-child(3))');
     await click('Change password');
     await page.type('[role=dialog] input[type=password]','replacement-password');
     await page.setViewport({width:1440,height:650});

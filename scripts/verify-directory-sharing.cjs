@@ -204,6 +204,14 @@ async function check(browser, url) {
           await clickText(role);
         }
         await page.waitForFunction(name=>document.querySelector('[aria-label="Available companies"]')?.textContent.includes(name),{},'Test '+role);
+        const picker = await page.$eval('[aria-label="Available companies"]', el => ({
+          title: el.closest('[role="dialog"]').querySelector('h3').textContent,
+          card: el.querySelector('article').textContent,
+          text: el.textContent,
+        }));
+        assert.ok(!picker.title.endsWith('.'));
+        assert.ok(!picker.text.includes('Select one company'));
+        assert.ok(picker.card.includes(role === 'Dealer' ? 'Dealer or Supplier' : role));
         if (finance) {
           const list = await page.$eval('[aria-label="Available companies"]',el=>el.textContent);
           assert.ok(!list.includes(role==='Financier' ? 'Test Accountant' : 'Test Financier'));
@@ -213,6 +221,7 @@ async function check(browser, url) {
           assert.equal(await page.$$eval('select[aria-label="Province"] option', items => items.length), 10);
           await clickText('View business');
           await page.waitForSelector('dialog[open] [aria-label="Close business profile"]');
+          assert.ok(await page.$eval('dialog[open] footer', footer => footer.textContent.includes('Select business')));
           await page.keyboard.press('Escape');
           await page.waitForFunction(() => !document.querySelector('dialog[open]'));
           await page.waitForSelector('[aria-label="Available companies"]');

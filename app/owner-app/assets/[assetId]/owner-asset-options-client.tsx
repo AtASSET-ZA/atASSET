@@ -5,7 +5,7 @@ import { partnerDirectoryCopy } from '../../../../lib/partner-directory-copy';
 import type { Audience } from '../../../../lib/register-paperwork';
 import { dealerOrSupplier } from '../../../../lib/asset-partner-labels';
 import BusinessListingInvite from '../../../../components/business-network/BusinessListingInvite';
-import { DirectoryBusiness, DirectoryReset, ProvinceFilter } from '../../../../components/business-network/DirectoryBusiness';
+import { DirectoryBusiness, DirectoryReset, DirectorySearch, ProvinceFilter } from '../../../../components/business-network/DirectoryBusiness';
 import directory from '../../../../components/business-network/PartnerDirectory.module.css';
 import BusinessInvite from '../../../../components/business-network/BusinessInvite';
 import BusinessSharePreview from '../../../../components/business-network/BusinessSharePreview';
@@ -514,7 +514,7 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
           </div>
 
           <form className={directory.filters} onSubmit={submitSearch}>
-            <label>Search businesses<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Business, service, speciality or location" /></label>
+            <DirectorySearch value={search} change={setSearch} />
             <ProvinceFilter value={area} change={province => {
               setArea(province);
               void loadPartners(selectedOption, search, province);
@@ -524,7 +524,7 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
           <div className={directory.summary} role="status">
             <strong>{loadingPartners ? 'Finding businesses…' : partners.length ? `${partners.length} ${partners.length === 1 ? 'business' : 'businesses'}` : 'No businesses found'}</strong>
           </div>
-          {!loadingPartners && partners.length > 0 && <div className={directory.list}>
+          {!loadingPartners && partners.length > 0 && <div className={`${directory.list} ${directory.businessList}`}>
             {partners.map(partner => <DirectoryBusiness key={partner.userId} partner={partner}
               selected={false} choose={() => choosePartner(partner)} />)}
           </div>}
@@ -536,7 +536,7 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
             }} />
           )}
           <details className={`${styles.ownerDirectoryInvite} ${directory.ownerInvite}`} data-primary={!loadingPartners && partners.length === 0}>
-            <summary>Invite a business <span aria-hidden="true">+</span></summary>
+            <summary><span aria-hidden="true">+</span> Invite a business</summary>
             <BusinessInvite />
           </details>
           <button type="button" className={styles.ownerDirectoryHelp} onClick={() => shareWithExternalBusiness({name:'atASSET',email:ATASSET_CONTACT_EMAIL,phone:'062 572 1650'})}>Ask atASSET for help</button>

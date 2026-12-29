@@ -531,13 +531,22 @@ async function main(){
       const introField = detailsSelector + ' textarea';
       await page.click(introField);
       await page.waitForSelector(introField + ':focus');
-      await page.keyboard.sendCharacter('Farm');
+      await page.$eval(introField, field => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        setter.call(field, 'Farm');
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'Farm', inputType: 'insertText' }));
+      });
       await page.waitForFunction(selector => {
         const editor = document.querySelector(selector);
         return editor?.querySelector('textarea')?.value === 'Farm'
           && editor.textContent.includes('4 / 500')
           && editor.querySelector('footer [data-keyboard-action]')?.disabled === false;
-      }, {timeout: 5000}, detailsSelector);
+      }, {timeout: 5000}, detailsSelector).catch(async err => {
+        console.log('Introduction editor state', await page.$eval(detailsSelector, el => ({
+          value: el.querySelector('textarea').value, text: el.textContent, footer: el.querySelector('footer').innerHTML,
+        })));
+        throw err;
+      });
       if(width===1440){
         expectShowroomSave = true;
         await clickText('Save changes');

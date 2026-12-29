@@ -13,7 +13,7 @@ export type CostBudgetStatusName = 'on_track' | 'over_budget';
 export type CostBudgetProgress = {
   closedPeriod?: boolean;
   groupAssetIds?: string[];
-  members?: {id: string; title: string; spent: number}[];
+  members?: {id: string; title: string; spent: number; hasEntries?: boolean}[];
   expected?: number;
   includeRecurringCosts?: boolean;
   recurringCosts?: import('./budget-expected').BudgetRecurringCost[];
@@ -531,6 +531,7 @@ export async function listCostBudgetsWithProgress(userId: string, options: { dat
         coalesce(preference.include_recurring_costs, true) as include_recurring_costs,
         budget.group_name, budget.group_asset_ids,
         (select jsonb_agg(jsonb_build_object('id', member.id, 'title', member.title,
+            'hasEntries', coalesce(spend.by_asset ? member.id::text, false),
             'spent', coalesce((spend.by_asset ->> member.id::text)::numeric, 0)) order by member.title, member.id)
           from ${financialAssets} member where member.user_id = budget.user_id and member.id = any(budget.group_asset_ids)) as members,
         budget.include_vat, budget.include_fuel_slip_costs, budget.categories, budget.register_id, register.business_name as register_name,

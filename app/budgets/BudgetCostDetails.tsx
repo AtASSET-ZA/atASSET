@@ -62,13 +62,15 @@ export function BudgetSummary({ budget, folded = false }: { budget: TrackedBudge
 
 export type BudgetSection = 'assets' | 'recurring';
 
-export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBack, overdueOnly }: {
+export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBack, overdueOnly, reviewId }: {
+  reviewId?: string;
   overdueOnly?: boolean;
   onBack: () => void;
   budget: TrackedBudget; onRefresh: () => Promise<void>; onAddRecurring: () => void;
 }) {
   const desktop = useDesktopControls();
   const [initialCost] = useState(() => {
+    if (reviewId) return reviewId;
     const due = budget.recurringCosts?.filter(cost => !cost.paused && cost.overdueCount > 0) ?? [];
     return overdueOnly && due.length === 1 && due[0].editableAmount !== null &&
       (desktop.can('editCosts') || desktop.can('deleteCosts')) ? due[0].id : '';
@@ -116,8 +118,8 @@ export function BudgetPaymentSettings({ budget, onRefresh, onAddRecurring, onBac
   </div>;
 }
 
-export default function BudgetCostDetails({ budget, onRefresh, section, onSectionChange, onPayments }: {
-  onPayments?: () => void; section: BudgetSection | null; onSectionChange: (section: BudgetSection | null) => void;
+export default function BudgetCostDetails({ budget, onRefresh, section, onSectionChange, onReview }: {
+  onReview?: (costId: string) => void; section: BudgetSection | null; onSectionChange: (section: BudgetSection | null) => void;
   budget: TrackedBudget; onRefresh: () => Promise<void>;
 }) {
   const [interacted, setInteracted] = useState(false);
@@ -134,7 +136,7 @@ export default function BudgetCostDetails({ budget, onRefresh, section, onSectio
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });
 
-  function disclosure(key: BudgetSection, label: string, summary: string, content: React.ReactNode) {
+  function disclosure(key: BudgetSection, label: string, summary: React.ReactNode, content: React.ReactNode) {
     const id = panelId + '-' + key;
     const open = section === key;
     return <div className={styles.disclosure} data-open={open || undefined}
@@ -163,9 +165,8 @@ export default function BudgetCostDetails({ budget, onRefresh, section, onSectio
     {!assets && budget.assetId && showCosts && disclosure('assets', 'Recorded costs', money(budget.spent),
       <AssetEntries key={`${budget.periodKey}-${budget.revision}-${budget.spent}`} budget={budget} assetId={budget.assetId} onRefresh={onRefresh} />)}
     {payments > 0 && disclosure('recurring', overdue ? 'Payments due' : 'Upcoming payments',
-      overdue ? overdue + ' overdue · ' + money(budget.expected ?? 0) + ' reserved' :
+      overdue ? <><strong className={styles.overdueCount}><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>{overdue} overdue</strong> · {money(budget.expected ?? 0)} reserved</> :
       payments + (payments === 1 ? ' payment' : ' payments') + (date ? ' · ' + (payments > 1 ? 'Next ' : '') + date : ''),
-      <><BudgetRecurringCosts budget={budget} />
-      {onPayments && <button type="button" className={styles.manageCosts} onClick={onPayments}>Manage recurring costs</button>}</>)}
+      <BudgetRecurringCosts budget={budget} onReview={onReview} />)}
   </>;
 }

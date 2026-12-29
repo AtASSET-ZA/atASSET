@@ -10,6 +10,8 @@ import type { BudgetRecurringCost } from '../../lib/budget-expected';
 import { budgetAmountLabel, type TrackedBudget } from '../../lib/budget-tracking';
 import styles from './page.module.css';
 import ledger from '../my-invoices/page.module.css';
+import { costCategory } from '../../lib/cost-categories';
+import RecurringFieldIcon from '../my-invoices/RecurringFieldIcon';
 import { ManageCostIcon } from '../my-invoices/LedgerIcons';
 
 const frequencies = {monthly:'Monthly', quarterly:'Quarterly', six_monthly:'Every six months', annual:'Annual'};
@@ -115,7 +117,8 @@ function CostEditor({ cost, busy, onSave, onDelete, canEdit, canDelete }: {
   </form>;
 }
 
-export default function BudgetRecurringCosts({budget, controls}: {
+export default function BudgetRecurringCosts({budget, controls, onReview}: {
+  onReview?: (costId: string) => void;
   budget: TrackedBudget;
   controls?: {
     activeCost: string;
@@ -197,9 +200,26 @@ export default function BudgetRecurringCosts({budget, controls}: {
 
   return <div className={styles.recurringContent}>
     {due.length ? <ul className={styles.recurringList}>{due.map(cost => <li key={cost.id}>
-      <div><strong>{cost.description}</strong><small>{[frequencies[cost.frequency], cost.nextDue && (cost.overdueCount ? 'Overdue since ' : 'Due ') + dateLabel(cost.nextDue),
-        cost.count > 1 && cost.count + ' × ' + budgetAmountLabel(cost.instalment), cost.shared && 'Shared cost'].filter(Boolean).join(' · ')}</small></div>
+      <span className={styles.paymentIcon} aria-hidden="true">
+        {cost.category === 'fuel' ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M2 21h14M4 21V3h10v18M7 6h4v4H7zM14 12h2a1 1 0 0 1 1 1v4a2 2 0 0 0 4 0V8l-4-4M21 8h-2v2h2"/>
+        </svg> : <RecurringFieldIcon kind={costCategory(cost.category)?.icon ?? 'other'} />}
+      </span>
+      <div className={styles.paymentCopy}>
+        <strong>{cost.description}</strong>
+        <small>{frequencies[cost.frequency]}
+          {cost.nextDue && <> · <time dateTime={cost.nextDue} data-overdue={cost.overdueCount > 0 || undefined}>
+            {cost.overdueCount > 0 && <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>}
+            {cost.overdueCount ? 'Overdue since ' : 'Due '}{dateLabel(cost.nextDue)}
+          </time></>}
+          {cost.count > 1 && ` · ${cost.count} × ${budgetAmountLabel(cost.instalment)}`}
+          {cost.shared && ' · Shared cost'}
+        </small>
+      </div>
       <strong>{cost.allocationNeeded ? 'Allocation needed' : budgetAmountLabel(cost.expected)}</strong>
+      {onReview && canEdit && cost.editableAmount != null && !!cost.payments?.length &&
+        <button type="button" className={styles.reviewPayment} aria-label={`Review payment for ${cost.description}`}
+          aria-haspopup="dialog" onClick={() => onReview(cost.id)}>Review payment</button>}
     </li>)}</ul> : <p className={styles.detailsNote}>No payments due this period.</p>}
     {allocationNote}
   </div>;

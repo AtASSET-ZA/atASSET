@@ -307,7 +307,7 @@ export function MiddlemanShowroomManager({
   const linkCheck = useLinkCheck(settingsOpen && editingLink && linkChanged ? slug : null);
   const linkHint = linkChanged
     ? linkCheck?.hint ?? 'Checking availability…'
-    : showroom.isPublic ? 'You can change the last part of your link.' : 'Make your showroom public to copy the link.';
+    : showroom.isPublic ? '' : 'Make your showroom public to copy the link.';
   const visibilityChanged = isPublic !== showroom.isPublic;
   const sectionChanged = settingsSection === 'details' ? detailsChanged : settingsSection === 'link' ? linkChanged : settingsSection === 'visibility' && visibilityChanged;
 
@@ -587,7 +587,12 @@ export function MiddlemanShowroomManager({
         </section>
       </div>
 
-      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', visibility: 'Showroom visibility' })[settingsSection]} subtitle={settingsSection === 'overview' ? 'What would you like to manage?' : undefined} overview={settingsSection === 'overview'} onClose={() => { setSavedSection(null); setMessage(''); setSettingsOpen(false); }}>
+      {settingsOpen ? <ShowroomDialog title={({ overview: 'Manage showroom', details: 'Showroom details', link: 'Public showroom link', visibility: 'Showroom visibility' })[settingsSection]} subtitle={({
+        overview: 'What would you like to manage?',
+        details: 'Choose the logo and introduction buyers see in your showroom.',
+        link: 'Copy your showroom link or edit the last part of the address.',
+        visibility: `Who can view the ${showroom.name} showroom?`,
+      })[settingsSection]} overview={settingsSection === 'overview'} onClose={() => { setSavedSection(null); setMessage(''); setSettingsOpen(false); }}>
         <section data-editor={settingsSection} className={`${styles.settingsCard} ${styles.settingsManager} ${managementStyles.manager} ${managementStyles.ownerManager}`}>
           {settingsSection === 'overview' ? <>
             <div className={styles.showroomIdentity}>
@@ -689,7 +694,6 @@ export function MiddlemanShowroomManager({
                     ? 'Using your saved brand logo.'
                     : 'Add your showroom logo.'}
               </span>
-              <small id="showroom-logo-help">PNG, JPEG or WebP · Maximum 2 MB</small>
               {showroomLogoUrl ? (
                 <button
                   className={styles.showroomLogoReset}
@@ -729,6 +733,7 @@ export function MiddlemanShowroomManager({
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg>
                 {readingLogo ? 'Reading logo...' : logoPreviewUrl ? 'Replace logo' : 'Upload logo'}
               </button>
+              <small id="showroom-logo-help">PNG, JPEG or WebP · Max 2 MB</small>
               <input
                 ref={logoInputRef}
                 className={styles.showroomLogoInput}
@@ -760,7 +765,7 @@ export function MiddlemanShowroomManager({
                   <label htmlFor="showroom-public-link">Showroom address</label>
                   <div className={styles.linkRow}>
                     <div className={styles.slugField}>
-                      <span className={styles.slugPrefix}>www.atasset.co.za/showroom/</span>
+                      <span className={styles.slugPrefix}><ShowroomManageActionIcon name="lock" />www.atasset.co.za/showroom/</span>
                       <input
                         id="showroom-public-link"
                         value={slug}
@@ -797,31 +802,25 @@ export function MiddlemanShowroomManager({
                 </div>
               ) : null}
               {editingVisibility ? (
-                <div className={styles.visibilityPanel}>
-                  <div className={styles.visibilityHeader}>
-                    {identityLogo}
-                    <strong>{showroom.name}</strong>
-                    <label className={styles.visibilityToggle}>
-                      {isPublic ? 'Public' : 'Private'}
-                      <span className={styles.switchControl}>
-                        <input type="checkbox" role="switch" aria-label="Showroom visible to the public"
-                          aria-describedby="showroom-visibility-description" checked={isPublic} disabled={saving}
-                          onChange={event => { setMessage(''); setIsPublic(event.target.checked); }} />
-                        <span aria-hidden="true" />
-                      </span>
+                <div className={styles.visibilityPanel} role="radiogroup" aria-label="Showroom visibility">
+                  {([true, false] as const).map(visible => (
+                    <label key={String(visible)} className={styles.visibilityChoice}>
+                      <input type="radio" name="showroom-visibility" value={visible ? 'public' : 'private'}
+                        checked={isPublic === visible} disabled={saving}
+                        onChange={() => { setMessage(''); setIsPublic(visible); }} />
+                      <span className={styles.choiceMark} aria-hidden="true">{visible === isPublic ? '✓' : ''}</span>
+                      <span className={styles.choiceIcon}><ShowroomManageActionIcon name={visible ? 'eye' : 'lock'} /></span>
+                      <strong>{visible ? 'Public' : 'Private'}</strong>
+                      <span>{visible ? 'Anyone with the link can see your live adverts and contact details.'
+                        : 'Your showroom is hidden, even from people with the link.'}</span>
                     </label>
-                  </div>
-                  <p id="showroom-visibility-description" aria-live="polite">
-                    <ShowroomManageActionIcon name={isPublic ? 'eye' : 'lock'} />
-                    {isPublic ? 'Anyone with the link can view your live adverts and contact details.'
-                      : 'Your showroom is hidden, even from people with the link.'}
-                  </p>
+                  ))}
                 </div>
               ) : null}
             </div>
             <footer className={`${styles.settingsActions} ${styles.editorActions}`}>
               <button type="button" disabled={saving || readingLogo} onClick={() => { setMessage(''); setSettingsSection('overview'); }}>Back</button>
-              <button className={`${styles.primaryButton} ${managementStyles.primary}`} type="button" data-keyboard-action onClick={saveShowroom} disabled={saving || readingLogo || !sectionChanged || linkCheck?.blocked}>{saving ? 'Saving...' : readingLogo ? 'Reading logo...' : 'Save changes'}</button>
+              <button className={`${styles.primaryButton} ${managementStyles.primary}`} type="button" data-keyboard-action onClick={saveShowroom} disabled={saving || readingLogo || !sectionChanged || (editingLink && (!linkCheck || linkCheck.blocked))}>{saving ? 'Saving...' : readingLogo ? 'Reading logo...' : 'Save changes'}</button>
             </footer>
           </>}
           {message && !editingLink ? <p className={styles.feedback} role="status">{message}</p> : null}

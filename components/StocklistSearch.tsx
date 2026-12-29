@@ -72,7 +72,7 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
       {!loading && data && (data.total ? <PartsTableRegion>
         <table className={styles.stockTable + ' ' + styles.lookupTable}>
           <thead><tr>
-            <StockHeadings controls={controls} vat={vat} lookup/>
+            <StockHeadings controls={controls} lookup/>
             <th scope="col" className={styles.contactColumn} aria-label="Open stocklist"/>
           </tr></thead>
           <tbody>{data.rows.map((row, index) => (

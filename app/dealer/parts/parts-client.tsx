@@ -884,7 +884,7 @@ export default function PartsClient({
                       <thead>
                         <tr>
                           {!current?.owned && <th className={styles.selectColumn}>Select</th>}
-                          <StockHeadings controls={controls} vat={displayVatIncluded} showBrand={showBrand} multi={!singleDealer}/>
+                          <StockHeadings controls={controls} showBrand={showBrand} multi={!singleDealer}/>
                           <th className={styles.contactColumn} aria-label={current?.owned && canUpload ? undefined : "Open part"}>{current?.owned && canUpload ? "Edit" : ""}</th>
                         </tr>
                       </thead>
@@ -924,10 +924,10 @@ export default function PartsClient({
                                 45 * 86400000 && <small>Update overdue</small>}
                             </td></>}
                             <td className={styles.partAction}>
-                              {current?.owned && canUpload && view === "mine" ? <button className={styles.partContactButton} disabled={rowRevision === null}
+                              {current?.owned && canUpload && view === "mine" ? <button className={`${styles.partContactButton} ${styles.editIconButton}`} disabled={rowRevision === null}
                                 title="Edit this part" aria-label={`Edit ${r.part_number}`}
                                 onClick={() => startPartEdit(r, rowRevision!, false)}>
-                                <Icon kind="edit" />Edit
+                                <Icon kind="edit" />
                               </button> : <PartsEnquireButton
                                 title="Open part details and contact options"
                                 aria-label={`Open ${r.part_number} from ${r.business_name}`}

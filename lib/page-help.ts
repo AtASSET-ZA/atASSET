@@ -64,7 +64,7 @@ export const pageHelp = {
     title: "Parts List",
     purpose: "Make it easier to find the right part and contact the supplier from one stocklist.",
     actions: [
-      "Search by part number, description or brand. Use Filters or select a column heading to sort.",
+      "Search by part number, description or brand. Open Filters to narrow the results or change the sort order.",
       "Enquire where available to confirm price and availability with the supplier.",
       "Use Add / edit parts if you can edit the list, or Download a PDF or Excel copy.",
     ],

@@ -2274,15 +2274,14 @@
   font-size:.95rem; font-weight:700; color:var(--app-accent,#17654c);
 }
 .detailPage .stockTable .moreDetails:hover { text-decoration:underline; box-shadow:none; }
-.detailPage .stockTable .stockSort {
-  min-width:0; max-width:100%; min-height:42px; padding:0; gap:4px; border:0; border-radius:6px;
-  background:none; color:inherit; line-height:1.25; font-weight:inherit; text-align:inherit; white-space:normal;
+.detailPage .partsPanel .stockTable thead th { height: 3.25rem; }
+.detailPage .stockTable .partContactButton.editIconButton {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
 }
-.stockSort span { min-width:0; overflow-wrap:anywhere; }
-.stockSort svg { flex:none; }
-.stockTable .stockSort .priceBasis { display:block; font-size:.85rem; font-weight:600; }
-.detailPage .stockTable th[aria-sort]:not([aria-sort="none"]) { background:color-mix(in srgb,var(--app-accent,#17654c) 14%,var(--app-surface,#fff)); }
-.detailPage .stockTable .stockSort:hover { color:var(--app-accent,#17654c); box-shadow:none; text-decoration:underline; }
 .detailPage .stockTable .partBrand, .detailPage .stockTable .supplier { overflow-wrap:anywhere; }
 .page .filterToggle { background:var(--app-surface-soft,#f1f8f5); font-weight:700; }
 .page .filterToggle[aria-expanded="true"] { border-color:var(--app-accent,#17654c); }

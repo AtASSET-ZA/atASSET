@@ -71,22 +71,15 @@ export function StockFilterPanel({ controls, choices, own = false, multi = false
   </div>;
 }
 
-export function StockHeadings({ controls, vat, showBrand = true, multi = false, lookup = false }: {
-  controls: Controls; vat: boolean; showBrand?: boolean; multi?: boolean; lookup?: boolean;
+export function StockHeadings({ controls, showBrand = true, multi = false, lookup = false }: {
+  controls: Controls; showBrand?: boolean; multi?: boolean; lookup?: boolean;
 }) {
-  const { filters, update } = controls;
+  const { filters } = controls;
   function heading(key: keyof typeof labels, className: string) {
-    const selected = filters.sort === key;
-    const direction = selected ? filters.direction : '';
-    return <th className={className} scope="col" aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'}>
-      <button type="button" className={styles.stockSort} title={'Sort by ' + labels[key].toLowerCase()}
-        onClick={() => update(direction === 'desc' ? {sort:'',direction:'asc'} : {sort:key,direction:selected ? 'desc' : 'asc'})}>
-        <span>{labels[key]}{key === 'price' && <span className={styles.priceBasis}> {vat ? 'Incl. VAT' : 'Excl. VAT'}</span>}</span>
-        <svg aria-hidden="true" width="14" height="18" viewBox="0 0 14 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          {direction !== 'desc' && <path d="M3 7l4-4 4 4"/>}
-          {direction !== 'asc' && <path d="M3 11l4 4 4-4"/>}
-        </svg>
-      </button>
+    const sorted = filters.sort === key;
+    return <th className={className} scope="col"
+      aria-sort={sorted ? (filters.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
+      {labels[key]}
     </th>;
   }
   return <>

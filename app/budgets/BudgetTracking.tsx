@@ -125,7 +125,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   }, [expandedId]);
   const [filters, setFilters] = useState(EMPTY_BUDGET_FILTERS);
   const [draftFilters, setDraftFilters] = useState<typeof filters | null>(null);
-  const [paymentsId, setPaymentsId] = useState<string | null>(null);
+  const [paymentView, setPaymentView] = useState<{id: string; overdue?: boolean; fromManage?: boolean} | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
   const [download, setDownload] = useState<{ budget?: TrackedBudget } | null>(null);
 
@@ -175,12 +175,13 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const hasExpandedCard = pagedBudgets.some(budget => rowKey(budget) === expandedId);
   const attention = filterTrackedBudgets(budgets, query, {...filters, status:'attention'}).length;
   const count = Object.values(filters).filter(v => v && v !== 'all').length + (filters.year === 'all' ? 1 : 0);
-  const payments = budgets.find(b => b.id === paymentsId);
+  const payments = budgets.find(b => b.id === paymentView?.id);
+  const resultLabel = visible.some(budget => budget.closedPeriod) ? 'budget period' : 'budget';
   const selected = budgets.find(b => b.id === manageId);
   const ready = !loading && !error;
   const currentScope = scopeAssetId || filters.asset;
   const description = [
-    visible.length + (visible.length === 1 ? ' budget' : ' budgets'),
+    visible.length + ' ' + resultLabel + (visible.length === 1 ? '' : 's'),
     currentScope !== 'all' && (exportAssets.find(a => a.id === currentScope)?.title || 'Selected asset'),
     budgetFilterLabel(filters, query),
   ].filter(Boolean).join(' · ');
@@ -198,14 +199,14 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     <section className={ledger.costActionGrid} aria-label="Budget actions">
       <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`} data-budget-trigger="add" onClick={onAdd} disabled={!ready}><Icon kind="add" />Add Budget</button>
       <button className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.toolbarFilterButton} ${styles.alertButton}`} onClick={() => setFilters({ asset: filters.asset, period: filters.period, status: filters.status === 'attention' && !filters.year ? 'all' : 'attention' })} aria-pressed={!filters.year && filters.status === 'attention'} disabled={!ready} data-tooltip={!filters.year && filters.status === 'attention' ? 'Show all budgets again.' : 'Show current budgets that need attention.'} data-tooltip-style="description"><Icon kind="alerts" />Alerts {attention ? `(${attention})` : ''}</button>
-      <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setShowPreview(false); setDownload({}); }}} disabled={!ready || history.loading || !!history.error} aria-busy={history.loading} data-tooltip="Download your budget reports." data-tooltip-style="description"><Icon kind="download" />Download</button>
+      <button className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`} onClick={() => {if(desktop.allow('exportCosts')) { setDownloadChoice(null); setPreview(undefined); setShowPreview(false); setDownload({}); }}} disabled={!ready || history.loading || !!history.error} aria-busy={history.loading}><Icon kind="download" />Download</button>
     </section>
     <div className={`${ledger.invoiceToolbar} ${ledger.ownerInvoiceToolbar} ${styles.searchToolbar}`}>
       <label className={ledger.searchWrap}><Icon kind="search" /><input className={ledger.searchInput} type="search" placeholder="Search by asset, budget name, period or status…" aria-label="Search budgets" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <div className={ledger.filterControls}>
         <button type="button" className={`${ledger.secondaryButton} ${ledger.toolbarButton} ${ledger.toolbarFilterButton} ${ledger.searchFilterButton}`}
           aria-haspopup="dialog" disabled={!ready} onClick={() => setDraftFilters(filters)}
-          data-tooltip="Filter budgets to narrow your search." data-tooltip-style="description">
+        >
           <svg className={ledger.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <path d="M4 5h16M7 12h10M10 19h4" /><circle cx="15" cy="5" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="19" r="1.5" />
           </svg><span>Filter</span>{count > 0 && <strong>{count}</strong>}
@@ -215,39 +216,50 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     </div>
     {(count || query) && !history.loading && ready ? <div className={styles.results}><span>{description}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
     {history.error ? <p role="alert">{history.error} <button onClick={history.retry}>Retry</button></p> : loading || history.loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{filters.year ? 'No matching budgets for this period.' : budgets.length ? filters.status === 'attention' ? 'No alerts for these budgets.' : 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
-    {ready ? pagedBudgets.map(budget => <LedgerDetailsCard expanded={expandedId === rowKey(budget)} onToggle={() => toggleBudget(rowKey(budget), true)} id={`cost-budget-${rowKey(budget)}`} key={rowKey(budget)} className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== rowKey(budget) ? focusStyles.muted : ''}`} data-status={budgetPosition(budget).status}>
-      <div className={styles.cardHeading} data-folded={expandedId !== rowKey(budget) || undefined}>
-        <div className={styles.identity}>
-          <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
-          <p className={ledger.invoiceReference}>
-            {budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
-            {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{!budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) ? ' · Excl. fuel slips' : ''}{expandedId === rowKey(budget) && (budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT')}
-          </p>
-        </div>
-        {expandedId !== rowKey(budget) && <>
-          <div className={styles.spentBlock}>
-            <strong className={`${ledger.invoiceTitle} ${costCardStyles.amount}`}>{budgetAmountLabel(budget.spent)}</strong>
-            <span className={ledger.invoiceVatLabel}>Spent {budget.includeVat === false ? 'excl.' : 'incl.'} VAT</span>
+    {ready ? pagedBudgets.map(budget => {
+      const position = budgetPosition(budget);
+      const overdueOnly = position.status === 'warning' && !position.near && !position.incomplete;
+      return <LedgerDetailsCard showHint={false} expanded={expandedId === rowKey(budget)}
+        onToggle={() => toggleBudget(rowKey(budget), true)} id={`cost-budget-${rowKey(budget)}`} key={rowKey(budget)}
+        className={`${ledger.invoiceRow} ${styles.card} ${focusStyles.card} ${hasExpandedCard && expandedId !== rowKey(budget) ? focusStyles.muted : ''}`}
+        data-status={overdueOnly ? 'overdue' : position.status}>
+        <div className={styles.cardHeading} data-folded={expandedId !== rowKey(budget) || undefined}>
+          <div className={styles.identity}>
+            <h2 className={ledger.invoiceTitle}>{budget.assetTitle}</h2>
+            <p className={ledger.invoiceReference}>
+              {budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
+              {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{!budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) ? ' · Excl. fuel slips' : ''}{budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT'}{budget.closedPeriod && ' · Closed period'}
+            </p>
+            {!budget.closedPeriod && position.overdue > 0 && <button type="button" className={styles.overdueLink}
+              aria-haspopup="dialog" onClick={() => setPaymentView({id: budget.id, overdue: true})}>
+              {position.overdue} overdue {position.overdue === 1 ? 'payment' : 'payments'}
+            </button>}
           </div>
-          <div className={styles.foldedProgress}><BudgetSummary budget={budget} folded /></div>
-        </>}
-        <div className={styles.cardActions}>
-          <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
-            <ChevronDownIcon className={ledger.invoiceDetailsChevron} />
-            <span>{expandedId === rowKey(budget) ? 'Hide details' : 'View details'}</span>
-          </button>
-          {budget.closedPeriod ? <button className={ledger.secondaryButtonSmall} onClick={() => {
-            if (desktop.allow('exportCosts')) { setDownloadChoice(null); setDownload({budget}); }
-          }}>Download</button> : <button className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`} aria-haspopup="dialog" data-budget-trigger={rowKey(budget)} onClick={() => setManageId(budget.id)}><ManageCostIcon className={ledger.buttonIcon} /><span>Manage</span></button>}
+          {expandedId !== rowKey(budget) && <>
+            <div className={styles.availableBlock}>
+              <strong className={`${ledger.invoiceTitle} ${costCardStyles.amount}`}>{budgetAmountLabel(Math.abs(position.available))}</strong>
+              <span className={ledger.invoiceVatLabel}>{position.balanceLabel}</span>
+            </div>
+            <div className={styles.foldedProgress}><BudgetSummary budget={budget} folded /></div>
+          </>}
+          <div className={styles.cardActions}>
+            <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
+              <ChevronDownIcon className={ledger.invoiceDetailsChevron} />
+              <span>{expandedId === rowKey(budget) ? 'Hide details' : 'View details'}</span>
+            </button>
+            {budget.closedPeriod ? <button className={ledger.secondaryButtonSmall} onClick={() => {
+              if (desktop.allow('exportCosts')) { setDownloadChoice(null); setDownload({budget}); }
+            }}>Download</button> : <button className={`${ledger.secondaryButtonSmall} ${ledger.invoiceManageButton}`} aria-haspopup="dialog" data-budget-trigger={rowKey(budget)} onClick={() => setManageId(budget.id)}><ManageCostIcon className={ledger.buttonIcon} /><span>Manage</span></button>}
+          </div>
         </div>
-      </div>
-      {expandedId === rowKey(budget) && <BudgetSummary budget={budget} />}
-      {expandedId === rowKey(budget) ? <section id={`budget-details-${rowKey(budget)}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
-        {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onPayments={() => { setSection(null); setPaymentsId(budget.id); }} />}
-      </section> : null}
-    </LedgerDetailsCard>) : null}
+        {expandedId === rowKey(budget) && <BudgetSummary budget={budget} />}
+        {expandedId === rowKey(budget) ? <section id={`budget-details-${rowKey(budget)}`} className={styles.details} onClick={event => event.stopPropagation()} aria-label={`Budget details for ${budget.assetTitle}`}>
+          {budget.closedPeriod ? <p>Closed period · Recorded costs only</p> : <BudgetCostDetails budget={budget} onRefresh={onRefresh} section={section} onSectionChange={setSection} onPayments={() => { setPaymentView({id: budget.id}); }} />}
+        </section> : null}
+      </LedgerDetailsCard>;
+    }) : null}
     {ready && visible.length > 0 ? <ListPagination
-      label="Budgets pagination" itemCount={visible.length} itemLabel="budget"
+      label="Budgets pagination" itemCount={visible.length} itemLabel={resultLabel}
       page={safePage}
       pageCount={pageCount}
       pageSize={pageSize}
@@ -261,7 +273,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget &amp; alerts</strong><small className={umbrellaStyles.menuOptionSubtitle}>Set limits and alerts.</small></span>
           </button>
           <button type="button" data-action-tone="recurring" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`}
-            onClick={() => { setManageId(null); setPaymentsId(selected.id); }}>
+            onClick={() => { setManageId(null); setPaymentView({id: selected.id, fromManage:true}); }}>
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="calendar" /></i>
             <span><strong>Recurring costs</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage scheduled payments.</small></span>
           </button>
@@ -280,13 +292,13 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         </WholeRowGrid>
       </Dialog>
     ) : null}
-    {payments ? (
-      <Dialog title="Recurring costs" subtitle={`${payments.assetTitle} · ${payments.periodLabel}`} onClose={() => setPaymentsId(null)}>
-        <BudgetPaymentSettings key={payments.id} budget={payments} onRefresh={onRefresh}
-          onBack={() => { setPaymentsId(null); setManageId(payments.id); }}
+    {payments && paymentView ? (
+      <Dialog title={paymentView.overdue ? 'Overdue payments' : 'Recurring costs'} subtitle={`${payments.assetTitle} · ${payments.periodLabel}`} onClose={() => setPaymentView(null)}>
+        <BudgetPaymentSettings key={payments.id} budget={payments} onRefresh={onRefresh} overdueOnly={paymentView.overdue}
+          onBack={() => { setPaymentView(null); if (paymentView.fromManage) setManageId(payments.id); }}
           onAddRecurring={() => {
-            setPaymentsId(null);
-            onAddRecurring(payments, () => setPaymentsId(payments.id));
+            setPaymentView(null);
+            onAddRecurring(payments, () => setPaymentView(paymentView));
           }} />
       </Dialog>
     ) : null}

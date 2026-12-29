@@ -133,17 +133,18 @@ test('folded budgets keep usage visible and reserve the four figures for details
   '../../components/DesktopWorkspace': {},
   '../../components/RecurringCostsSwitch': {},
   '../my-invoices/page.module.css': { default: {} },
-  './BudgetAssetSpending': {},
-  './BudgetRecurringCosts': {},
+  './BudgetAssetSpending': {default: () => null, AssetEntries: () => null},
+  './BudgetRecurringCosts': {default: () => null},
   './page.module.css': { default: {} },
  });
  const render = (folded, budget = base) => renderToStaticMarkup(require('react').createElement(BudgetSummary, { budget, folded }));
  const compact = render(true);
  const expanded = render(false, { ...base, expected: 200 });
- assert.match(expanded, /Monthly budget.*Spent.*Set aside for payments.*Available to spend.*R 300/);
- assert.doesNotMatch(render(false), /Set aside for payments/);
+ assert.match(expanded, /Monthly budget.*Spent.*Reserved for payments.*Available to spend.*R 300/);
+ assert.doesNotMatch(render(false), /Reserved for payments/);
  assert.match(render(false, { ...base, expected: 600 }), /Projected shortfall.*R 100/);
- assert.doesNotMatch(compact, /<dl|Alert at/);
+ assert.doesNotMatch(compact, /<dl/);
+ assert.match(compact, /R 500 spent of R 1 000 .*Alert at 80%/);
  assert.match(compact, /50% spent of R 1 000.*R 500 available/);
  const projected = {...base,expected:600};
  assert.match(render(true, projected), /R 100 projected shortfall/);
@@ -165,8 +166,8 @@ test('group budgets retain asset spending when scheduled payments are excluded',
   '../../components/DesktopWorkspace': { useDesktopControls: () => ({ can: () => true }) },
   '../../components/RecurringCostsSwitch': { default: ({ hint }) => hint },
   '../my-invoices/page.module.css': { default: {} },
-  './BudgetAssetSpending': {},
-  './BudgetRecurringCosts': {},
+  './BudgetAssetSpending': {default: () => null, AssetEntries: () => null},
+  './BudgetRecurringCosts': {default: () => null},
   './page.module.css': { default: {} },
  });
  const render = options => renderToStaticMarkup(require('react').createElement(Details, {
@@ -215,9 +216,18 @@ test('payment manager separates instalments from period totals and respects work
  assert.match(manager, /Insurance.*Paused/);
  assert.match(manager, /Add recurring cost/);
  assert.doesNotMatch(render(), /Insurance|Manage Diesel|Add recurring cost/);
+ diesel.overdueCount = 1;
+ diesel.payments = [{date:'2026-11-27',state:'overdue'}, {date:'2026-12-27',state:'upcoming'}];
+ assert.doesNotMatch(render({overdueOnly:true}), /Insurance|Add recurring cost/);
+ const editor = render({activeCost:'fuel', overdueOnly:true});
+ assert.match(editor, /Overdue.*Already in Cost Ledger.*Skip this payment/);
+ assert.match(editor, /Edit amount.*Pause.*Delete/);
+ assert.doesNotMatch(editor, /Upcoming|Insurance/);
+ assert.match(render({activeCost:'fuel'}), /Upcoming/);
  desktop.workspace = {};
  desktop.can = () => false;
  assert.doesNotMatch(render({}), /Manage Diesel|Add recurring cost/);
+ assert.doesNotMatch(render({activeCost:'fuel'}), /Skip this payment|Edit amount|Pause<|Delete/);
 });
 
 test('projected balances agree across list, filters, alerts, workbook and HTML', () => {
@@ -235,4 +245,19 @@ test('projected balances agree across list, filters, alerts, workbook and HTML',
  assert.match(reports.buildBudgetReportHtml([fleet],'Today'), /Projected shortfall/);
  assert.doesNotMatch(reports.buildBudgetReportHtml([fleet],'Today',false), /Projected shortfall/);
  assert.equal(reports.buildBudgetWorkbook([fleet],'Today')[0].rows[4][10],'Projected shortfall');
+});
+
+test('overdue payments can be filtered independently of warning and shortfall', () => {
+ const payment = {count:1, overdueCount:1};
+ const withOverdue = b => ({...b, recurringCosts:[payment]});
+ const ok = withOverdue(base), near = withOverdue(warning), short = withOverdue(over);
+ const budgets = [ok, near, short, {...base,recurringCosts:[{...payment,paused:true}]}, {...ok,includeRecurringCosts:false}];
+ const filter = status => tracking.filterTrackedBudgets(budgets, '', {...tracking.EMPTY_BUDGET_FILTERS, status});
+ assert.deepEqual(filter('overdue'), [ok,near,short]);
+ assert.deepEqual(filter('warning'), [near]);
+ assert.deepEqual(filter('over_budget'), [short]);
+ assert.deepEqual(filter('attention'), [ok,near,short]);
+ assert.equal(tracking.budgetPosition(short).balanceLabel, 'Over budget');
+ assert.equal(tracking.budgetPosition(ok).balanceLabel, 'Available to spend');
+ assert.equal(tracking.budgetFilterLabel({...tracking.EMPTY_BUDGET_FILTERS,status:'overdue'}),'Overdue payments · Current period');
 });

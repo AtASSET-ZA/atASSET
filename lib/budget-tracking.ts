@@ -17,7 +17,10 @@ export function budgetPosition(budget: TrackedBudget, included = budget.includeR
     : reached ? (reserved ? 'Fully committed' : 'Budget reached')
     : incomplete ? 'Allocation needed' : overdue ? 'Payment overdue'
     : near ? 'Approaching limit' : 'Within budget';
-  return {reserved, available, overdue, incomplete, status, label};
+  const balanceLabel = available < 0 || reached ? label
+    : incomplete ? 'Before unallocated costs'
+    : !included && budget.expected ? 'Before scheduled payments' : 'Available to spend';
+  return {reserved, available, overdue, incomplete, status, label, balanceLabel, near};
 }
 
 export function budgetStatusLabel(budget: TrackedBudget, included?: boolean) {
@@ -26,11 +29,15 @@ export function budgetStatusLabel(budget: TrackedBudget, included?: boolean) {
 export function filterTrackedBudgets(budgets: TrackedBudget[], query: string, filters: BudgetFilters, included?: boolean) {
   const term = query.trim().toLowerCase();
   return budgets.filter(budget => {
-    const {status, label} = budgetPosition(budget, included);
+    const {status, label, overdue, near} = budgetPosition(budget, included);
+    const matchesStatus = filters.status === 'all' || (filters.status === 'attention' ? status !== 'on_track'
+      : filters.status === 'overdue' ? overdue > 0
+      : filters.status === 'warning' ? near && status !== 'over_budget'
+      : status === filters.status);
     return (filters.asset === 'all' || budget.groupAssetIds?.includes(filters.asset) || (!budget.groupAssetIds?.length && (budget.assetId || 'overall') === filters.asset))
       && (filters.period === 'all' || budget.period === filters.period)
-      && (filters.status === 'all' || (filters.status === 'attention' ? status !== 'on_track' : status === filters.status))
-      && [budget.assetTitle, ...(budget.members ?? []).map(member => member.title), budget.period, budget.periodLabel, label].join(' ').toLowerCase().includes(term);
+      && matchesStatus
+      && [budget.assetTitle, ...(budget.members ?? []).map(member => member.title), budget.period, budget.periodLabel, label, overdue ? 'overdue payments' : ''].join(' ').toLowerCase().includes(term);
   });
 }
 
@@ -82,12 +89,12 @@ export function budgetMemberBreakdown(budget: Pick<TrackedBudget, 'members' | 's
 }
 
 export function budgetFilterLabel(filters: BudgetFilters, search = '') {
-  const statuses: Record<string, string> = {on_track:'Within budget', attention:'Alerts', warning:'Warnings', over_budget:'Limit reached or exceeded'};
+  const statuses: Record<string, string> = {on_track:'Within budget', attention:'Active alerts', overdue:'Overdue payments', warning:'Approaching limit', over_budget:'Limit reached or exceeded'};
   const month = Number(filters.month);
-  const date = !filters.year ? 'Current periods' : [
+  const date = !filters.year ? 'Current period' : [
     month >= 1 && month <= 12 && new Date(2000, month - 1).toLocaleString('en-ZA', {month:'long'}),
     filters.year === 'all' ? 'All years' : filters.year
   ].filter(Boolean).join(' ');
-  return [filters.period === 'monthly' ? 'Monthly' : filters.period === 'annual' ? 'Annual' : 'All periods',
+  return [filters.period === 'monthly' ? 'Monthly' : filters.period === 'annual' ? 'Annual' : '',
     statuses[filters.status], date, search.trim() && 'Search “' + search.trim() + '”'].filter(Boolean).join(' · ');
 }

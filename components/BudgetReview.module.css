@@ -19,18 +19,18 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   padding-block: 1.25rem;
   background: var(--app-surface-soft, #eff6f2);
   border-radius: 1rem;
 }
-.grid > div { padding-inline: 1.75rem; }
+.grid > div { padding-inline: clamp(.75rem, 1.5vw, 1.35rem); min-width: 0; }
 .grid > div + div { border-left: 1px solid var(--app-line, #bed9cf); }
 .grid dt { margin-bottom: .4rem; font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
-.grid dd { margin: 0; font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.grid small { display: block; margin-top: .45rem; font-size: 1rem; line-height: 1.4; font-weight: 550; }
-.costs { display: flex; align-items: center; justify-content: space-between; gap: 1rem; line-height: 1.5; font-weight: 550; }
+.grid dd { margin: 0; font-size: 1.55rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.grid small { display: block; margin-top: .45rem; font-size: 1rem; line-height: 1.4; font-weight: 650; }
+.costs { display: flex; align-items: center; justify-content: space-between; gap: 1rem; line-height: 1.5; font-weight: 650; }
 .costs button {
   flex: none;
   min-height: 2.75rem;
@@ -59,4 +59,11 @@
 
 .assetList { margin-top: .45rem; font-size: .93rem; }
 .assetList summary { width: fit-content; padding-block: .3rem; color: var(--app-accent, #176449); cursor: pointer; font-weight: 650; }
-.assetList ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .45rem 1.25rem; margin: .6rem 0 0; padding-inline-start: 1.2rem; font-size: .9rem; font-weight: 550; }
+.assetList ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .45rem 1.25rem; margin: .6rem 0 0; padding-inline-start: 1.2rem; font-size: .9rem; font-weight: 650; }
+
+.costs > :first-child { min-width: 0; }
+.costs + .costs { border-top: 1px solid var(--app-line, #d7e5df); padding-top: .6rem; }
+.panel .costs button { cursor: pointer; }
+.panel .assetList { margin: 0; }
+.assetList li { overflow-wrap: anywhere; }
+.grid > div:last-child dd { color: var(--app-accent, #176449); }

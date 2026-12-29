@@ -10,6 +10,7 @@ type Props = {
   selected: string[];
   onChange: (categories: string[]) => void;
   searchable?: boolean;
+  specificOnly?: boolean;
   categoryColours?: boolean;
   pulseToggles?: boolean;
   question?: string;
@@ -23,7 +24,7 @@ type Props = {
 };
 
 export default function OwnershipReportCategories({
-  selected, onChange, fuelSlips, headingRef, searchable = false, categoryColours = false, pulseToggles = false,
+  selected, onChange, fuelSlips, headingRef, specificOnly = false, searchable = false, categoryColours = false, pulseToggles = false,
   question = 'Which costs should this report include?',
 }: Props) {
   const headingId = useId();
@@ -43,7 +44,7 @@ export default function OwnershipReportCategories({
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
         <input type="search" aria-label="Search cost categories" placeholder="Search cost categories…" value={query} onChange={e => search(e.target.value)} />
       </label>}
-      <div className={styles.reportToggles} data-pulse={pulsing || undefined}
+      {specificOnly ? <strong role="status">{all ? costCategories.length : selected.length} selected</strong> : <div className={styles.reportToggles} data-pulse={pulsing || undefined}
         onPointerDown={dismissPulse} onKeyDown={dismissPulse} onClick={dismissPulse}>
         <button type="button" aria-pressed={all} onClick={() => onChange(all && !searchable ? [] : ['all'])}>
           {all && <span aria-hidden="true">✓ </span>}All costs
@@ -54,7 +55,7 @@ export default function OwnershipReportCategories({
           onClick={() => fuelSlips.onChange(!fuelSlips.included)}>
           {fuelSlips.included && <span aria-hidden="true">✓ </span>}Fuel slips
         </button>}
-      </div>
+      </div>}
     </div>
     {searchable && !matches.length && <p role="status">No matching categories. Try another search.</p>}
     <WholeRowGrid className={styles.cards}>

@@ -5465,7 +5465,7 @@
   }
 }
 
-/* Spending budget follows the guided Contribution wizard with extra room for the four-step flow. */
+/* Spending budget uses the shared wizard with room for the review. */
 .downloadModal.budgetWizardModal {
   width: min(1280px, var(--website-dialog-reference-width, 100%)) !important;
   max-height: min(calc(var(--website-visible-height, 100dvh) * 0.86), 760px);
@@ -7720,16 +7720,34 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
 .ledgerPeriod label { display: grid; gap: .5rem; }
 .ledgerPeriod [role="alert"] { margin: 0; color: var(--app-danger, #9b2f2f); }
 
-.page [data-budget-header] {
-  display: flex !important;
+/* Budget headers have three siblings, unlike the two-cell account dialog. */
+.accountCostModal.accountCostModal > .modalHeader[data-budget-header] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto 2.75rem !important;
   align-items: center !important;
-  gap: 1rem;
+  gap: 1rem !important;
 }
-.page [data-budget-header] > :first-child { min-width: 0; flex: 1 1 auto; }
-.page [data-budget-header] > :nth-child(2) { flex: none; margin-left: auto; }
+.accountCostModal [data-budget-header] > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.accountCostModal [data-budget-header] > small { margin: 0; }
+.budgetFuelChoice {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin-top: 1rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--app-text, #12352d);
+  cursor: pointer;
+}
+.budgetFuelChoice input { width: 1.2rem; height: 1.2rem; accent-color: var(--app-accent, #176449); }
+.budgetSelectionHint { color: var(--app-text, #12352d); font-weight: 650; }
 .page .budgetWizardBody { min-height: 0; scroll-padding-block: .65rem; }
 .page .budgetWizardBody :is(input,button) { scroll-margin: .4rem; }
 @media (max-width: 600px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .page [data-budget-header] { gap: .5rem; flex-wrap: wrap; }
-  :global(:where(html:not(:has([data-website-canvas])))) .page [data-budget-header] > :first-child { flex-basis: 100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountCostModal.accountCostModal > .modalHeader[data-budget-header] {
+    grid-template-columns: minmax(0, 1fr) 2.75rem !important;
+    gap: .55rem !important;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountCostModal [data-budget-header] > :first-child { grid-column: 1 / -1; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accountCostModal [data-budget-header] > small { justify-self: end; max-width: 100%; }
 }

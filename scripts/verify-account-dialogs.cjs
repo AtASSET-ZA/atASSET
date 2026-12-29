@@ -335,7 +335,7 @@ async function main(){
           const cards = [...document.querySelectorAll('[aria-label="Showroom listings"] article')];
           const results = cards[0].closest('section').getBoundingClientRect();
           return { left:rail.getBoundingClientRect().left, sellerLeft:seller.left,
-            rightGap:document.documentElement.clientWidth-seller.right,
+            rightGap:results.right-seller.right,
             aligned:Math.abs(search.top-cards[0].getBoundingClientRect().top),
             chatBesideName:chat.left >= name.right-1 && chat.bottom <= seller.bottom,
             widths:cards.map(card => card.getBoundingClientRect().width / results.width)};

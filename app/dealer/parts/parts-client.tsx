@@ -515,6 +515,7 @@ export default function PartsClient({
     setRefresh((n) => n + 1);
   }
   function startPartEdit(r: Row, revision: number, picker: boolean) {
+    setNotice("");
     setError("");
     setFromPicker(picker);
     setModal(null);

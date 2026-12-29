@@ -266,9 +266,12 @@
 
 .publicPage { min-height: calc(var(--website-design-vh, 1vh) * 100); background: var(--app-surface, #fff); }
 
-.publicHero { padding: clamp(.85rem,calc(var(--website-design-vw, 1vw) * 1.6),1.5rem); background: var(--app-surface-soft, #f4f8f6); }
-.publicHeroInner { width: min(1560px,100%); margin-inline: auto; border: 1px solid var(--app-line, #d6e4de); border-radius: 20px; padding: clamp(1.25rem,calc(var(--website-design-vw, 1vw) * 2),2rem); background: var(--app-surface, #fff); box-shadow: 0 14px 38px var(--app-shadow-colour, rgba(23,54,44,.05)); }
-.publicHeroMain { display: grid; grid-template-columns: minmax(0,1fr) minmax(27rem,.62fr); align-items: center; gap: clamp(1.25rem,calc(var(--website-design-vw, 1vw) * 2.4),2.4rem); }
+.publicHero { background: var(--app-surface, #fff); }
+:global([data-website-canvas]) .publicHero {
+  margin-inline: min(0px, calc(0px - var(--website-canvas-left, 0px)));
+}
+.publicHeroInner { padding: clamp(1.25rem,calc(var(--website-design-vw, 1vw) * 2),2rem); }
+.publicHeroMain { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 24px; }
 .profileIdentity { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: clamp(.9rem,calc(var(--website-design-vw, 1vw) * 1.5),1.25rem); min-width: 0; }
 .profileIdentity > img, .profileIdentity > span { display: grid; place-items: center; width: clamp(82px,calc(var(--website-design-vw, 1vw) * 6),96px); height: clamp(82px,calc(var(--website-design-vw, 1vw) * 6),96px); border: 1px solid var(--app-line, #d8e5df); border-radius: 15px; padding: .55rem; object-fit: contain; color: var(--app-text, var(--green)); background: var(--app-surface, #fff); font-family: 'Montserrat', sans-serif; font-size: 1.1rem; font-weight: 850; }
 .profileIdentity > div { min-width: 0; }
@@ -289,10 +292,6 @@
 .publicBusinessDetails a:focus-visible { border-radius: 4px; outline: 3px solid var(--app-warning-line, rgba(243,182,64,.55)); outline-offset: 3px; }
 
 .marketplaceInventory { border-top: 0; background: var(--app-surface, #fff); }
-.inventoryIntro { margin-bottom: 1.6rem; }
-.inventoryIntro > div { min-width: 0; }
-.inventoryIntro h2 { margin: 0; font-family: 'Montserrat', sans-serif; font-size: clamp(1.4rem,calc(var(--website-design-vw, 1vw) * 2.25),1.9rem); font-weight: 850; line-height: 1.1; letter-spacing: -.04em; }
-.inventoryIntro p { max-width: 800px; margin: .35rem 0 0; color: var(--app-muted, #657970); font-size: .76rem; line-height: 1.5; }
 
 .publicFooter { border-top: 1px solid var(--app-line, #dce6e2); color: var(--app-text, var(--ink)); background: var(--app-surface, #fff); }
 .publicFooterInner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: min(1720px,100%); margin-inline: auto; padding: 1.6rem clamp(1.2rem,calc(var(--website-design-vw, 1vw) * 4.5),4.5rem); }
@@ -332,8 +331,7 @@
   :global(:where(html:not(:has([data-website-canvas])))) .sectionHeading p { display: none; }
   :global(:where(html:not(:has([data-website-canvas])))) .dangerZone { align-items: stretch; flex-direction: column; }
   :global(:where(html:not(:has([data-website-canvas])))) .dangerZone button { width: 100%; }
-  :global(:where(html:not(:has([data-website-canvas])))) .publicHero { padding: .65rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .publicHeroInner { border-radius: 18px; padding: 1rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .publicHeroInner { padding: 1rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .profileIdentity { align-items: flex-start; }
   :global(:where(html:not(:has([data-website-canvas])))) .profileIdentity > img, :global(:where(html:not(:has([data-website-canvas])))) .profileIdentity > span { width: 68px; height: 68px; border-radius: 13px; }
   :global(:where(html:not(:has([data-website-canvas])))) .profileIdentity h1 { font-size: clamp(1.65rem,8vw,2.25rem); }
@@ -341,7 +339,6 @@
   :global(:where(html:not(:has([data-website-canvas])))) .publicContactActions a { width: 100%; max-width: none; min-width: 0; padding-inline: .8rem; text-align: center; }
   :global(:where(html:not(:has([data-website-canvas])))) .publicContactActions .whatsappButton { grid-column: 1/-1; }
   :global(:where(html:not(:has([data-website-canvas])))) .publicBusinessDetails { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
-  :global(:where(html:not(:has([data-website-canvas])))) .inventoryIntro { margin-bottom: 1rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .publicFooterInner { align-items: stretch; flex-direction: column; }
   :global(:where(html:not(:has([data-website-canvas])))) .publicFooter a { text-align: center; }
 }
@@ -484,7 +481,6 @@
 .createAdvertActions .listingManagerActionCopy small { font-weight: 500; }
 
 /* Approved image preview: original showroom structure, quieter header/footer. */
-.publicPage .publicHeroMain { grid-template-columns: minmax(0, 1fr) auto; gap: 24px; }
 .publicPage .publicContactActions { max-width: none; width: auto; gap: 10px; }
 .publicPage .publicContactActions a { flex: 0 1 auto; max-width: none; min-height: 48px; padding-inline: 16px; gap: 8px; white-space: nowrap; }
 .publicContactActions svg { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -499,7 +495,6 @@
 .publicPage .publicFooterInner { padding-block: 24px; }
 .publicPage .publicFooter a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 1100px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .publicPage .publicHeroMain { grid-template-columns: minmax(0,1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .publicPage .publicContactActions { justify-content: flex-start; }
 }
 @media (max-width: 760px) {
@@ -799,8 +794,7 @@
   :global(:where(html:not(:has([data-website-canvas])))) .inventoryTools > div { flex: 1 1 100%; min-width: 0; }
 }
 
-/* Keep business identity clear; place chat alongside the equipment browsing heading. */
-.publicPage .publicHeroMain { grid-template-columns: minmax(0, 1fr); }
+/* Public showroom contact links */
 .publicPage .publicBusinessDetails > .publicPhoneContact {
   display: flex;
   flex-wrap: wrap;
@@ -817,6 +811,7 @@
 }
 .publicWhatsappContact {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   justify-content: center;
   gap: .45rem;
@@ -826,7 +821,7 @@
   border-radius: .8rem;
   background: var(--app-success-soft, #eef8f2);
   color: var(--app-success, #176448);
-  font-size: .78rem;
+  font-size: .88rem;
   font-weight: 750;
   white-space: nowrap;
   text-decoration: none;
@@ -839,9 +834,6 @@
 .nativeDialog,
 .showroomIntroDialog { --account-dialog-subtitle-gap: .5rem; }
 
-.inventoryIntro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
-.inventoryIntro > div { flex: 1 1 28rem; }
-.inventoryIntro .publicWhatsappContact { flex: 0 0 auto; font-size: .88rem; }
 .publicWhatsappContact:focus-visible { outline: 2px solid var(--app-accent, #31996b); outline-offset: 3px; }
 
 .dangerButton {

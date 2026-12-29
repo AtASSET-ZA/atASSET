@@ -201,9 +201,10 @@ export async function listExternalBusinesses(input: {
   return result.rows
     .filter(({ details: b }) => {
       // Published businesses are recipients, not a category-based marketplace.
-      if (query && !b.name.toLowerCase().includes(query)) return false;
+      const searchable = [b.name, ...(b.services || []), b.brandFocus, b.town, b.province, b.serviceArea].join(' ').toLowerCase();
+      if (query && !query.split(/\s+/).every(term => searchable.includes(term))) return false;
       const areaParts = (input.area || '').toLowerCase().split(',').map(value => value.trim()).filter(Boolean);
-      if (!b.nationwide && !areaParts.every(area => `${b.town} ${b.province || ""} ${b.address} ${b.serviceArea || ""}`.toLowerCase().includes(area))) return false;
+      if (!b.nationwide && b.serviceArea?.trim().toLowerCase() !== 'nationwide' && !areaParts.every(area => `${b.town} ${b.province || ""} ${b.address} ${b.serviceArea || ""}`.toLowerCase().includes(area))) return false;
       const bounds = input.bounds;
       const latitude =
         input.latitude ?? (bounds ? (bounds.south + bounds.north) / 2 : null);

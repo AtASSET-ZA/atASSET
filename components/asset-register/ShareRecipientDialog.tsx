@@ -35,11 +35,12 @@ type Props = {
   onFinance: () => void;
   onSelect: (recipient: Recipient, category: AssetLeadType) => void;
   onClose: () => void;
+  closeFlow?: () => void;
 };
 
-export default function ShareRecipientDialog({ titleId, title, subject, financeStep, onFinance, onSelect, onClose }: Props) {
+export default function ShareRecipientDialog({ titleId, title, subject, financeStep, onFinance, onSelect, onClose, closeFlow }: Props) {
   return <InsideShareDialog key={financeStep ? 'finance' : 'categories'} titleId={titleId} title={title} subject={subject}
-    onClose={onClose} closeLabel={financeStep ? 'Back to recipient categories' : 'Back to share options'}
+    onClose={onClose} closeFlow={closeFlow} closeLabel={financeStep ? 'Back to recipient categories' : 'Back to share options'}
     options={(financeStep ? financeRoles : categories).map(({ category, recipient, title, description }) => ({
       id: recipient ?? category,
       tone: category,

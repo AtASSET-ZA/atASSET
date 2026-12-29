@@ -36,7 +36,7 @@ test('a late search response cannot replace newer directory results',async()=>{
 });
 test('partner picker uses a directory without loading either map provider',()=>{
  assert.doesNotMatch(client,/GoogleDirectoryMap|setupQuoteMap|quoteLeafletMapRef|Business locations map|Expand partner map/);
- assert.match(client,/partner-directory-area/);assert.doesNotMatch(client,/Choose your location/);assert.match(client,/directoryStyles\.layout/);
+ assert.match(client,/<ProvinceFilter/);assert.doesNotMatch(client,/Choose your location/);assert.match(client,/directoryStyles\.layout/);
 });
 test('name and area are sent independently and a new share drops previous recipients',async()=>{
  const x=fixture({selected:['previous'],initial:[{userId:'previous'}]});
@@ -100,6 +100,13 @@ test('internal business categories use registered account identities, approved l
     assert.ok(rows.every(row=>row.shareAudience===audience));
   }
   await db.query("UPDATE account_profiles SET partner_service_area='Northern Cape' WHERE user_id='dealer'");
+  await db.query("UPDATE account_profiles SET partner_services='Parts, Repairs', partner_brand_focus='Case IH', town_city='George', province='Western Cape' WHERE user_id='dealer'");
+  const find=search=>list({currentUserId:'sender',partnerType:'dealer',internalShare:true,search});
+  for (const search of ['Parts','Case IH','George','Western Cape','Northern Cape','parts GEORGE','case repairs']) {
+    assert.deepEqual((await find(search)).map(p=>p.userId),['dealer'],search);
+  }
+  assert.equal((await find('unknown')).length,0);
+  assert.equal((await find('%')).length,0);
   const areaSearch=area=>list({currentUserId:'sender',partnerType:'dealer',internalShare:true,area});
   assert.deepEqual((await areaSearch('Northern Cape')).map(p=>p.userId),['dealer']);
   assert.equal((await areaSearch('Gauteng')).length,0);

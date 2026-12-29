@@ -10,34 +10,38 @@ async function syncPage(config:SageConfig, row:Connection) {
   const db = await sageDatabase();
   const access = await accessGrant({owner:row.owner_id,config},row.connection_id);
   const page = await sageRead(config,access,'SupplierInvoice/Get',row.company_id,row.sync_offset,row.since);
+  let incomplete = false;
+  const returns = await sageRead(config,access,'SupplierReturn/Get',row.company_id,row.sync_offset,row.since)
+    .catch(() => { incomplete = true; return {rows:[] as Record<string,unknown>[], total:0}; });
+  const documents = [...page.rows, ...returns.rows];
   const randIds = new Set<number>();
-  for (let offset=0; page.rows.length; ) {
+  for (let offset=0; documents.length; ) {
     const currencies = await sageRead(config,access,'Currency/Get',row.company_id,offset);
     for (const c of currencies.rows) if (c.Code==='ZAR' && typeof c.ID==='number') randIds.add(c.ID);
     offset += currencies.rows.length;
     if (offset>=currencies.total || !currencies.rows.length) break;
   }
-  const homeCurrency = page.rows.some(b => b.Supplier_CurrencyId == null) ?
+  const homeCurrency = documents.some(b => b.Supplier_CurrencyId == null) ?
     await sageHomeCurrency(config,access,row.company_id) : undefined;
   const {items,registers} = await listAllOwnerAppAssets(row.owner_id);
   if (!registers.some(r=>r.id===row.sync_register)) throw Error('Register unavailable');
   const assets = items.filter(a=>a.registerId===row.sync_register);
-  let incomplete = false;
-  for (const bill of page.rows) {
+  for (const bill of documents) {
+    const isReturn = returns.rows.includes(bill);
     if (!bill.Date || String(bill.Date).slice(0,10)<row.since) continue;
     try {
-      for (const cost of paidBillCosts(bill,randIds,assets,homeCurrency)) {
+      for (const cost of paidBillCosts(bill,randIds,assets,homeCurrency,isReturn)) {
         await importAccountingLine(row.owner_id,{
-          provider:'Sage Accounting SA',company:String(row.company_id),bill:String(bill.ID),line:cost.key,
+          provider:'Sage Accounting SA',company:String(row.company_id),bill:(isReturn?'return:':'')+String(bill.ID),line:cost.key,
         },cost.details,cost.assetId,false,row.connection_id);
       }
     } catch { incomplete = true; }
   }
-  const next = row.sync_offset+page.rows.length;
+  const next = row.sync_offset+Math.max(page.rows.length,returns.rows.length);
   await db.query(`update public.sage_za_connections set sync_offset=$2,
-    sync_note=case when $3 then 'Some paid bills could not be imported. Check their currency and totals in Sage.'
+    sync_note=case when $3 then 'Some bills or credits could not be imported. Check their currency and totals in Sage.'
       when $4 then null else sync_note end where connection_id=$1`,
-    [row.connection_id,next>=page.total || !page.rows.length ? 0 : next,incomplete,row.sync_offset===0]);
+    [row.connection_id,next>=Math.max(page.total,returns.total) || !documents.length ? 0 : next,incomplete,row.sync_offset===0]);
 }
 
 export function startPaidBillImports() {

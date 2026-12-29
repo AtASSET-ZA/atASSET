@@ -255,7 +255,7 @@ const ACCOUNTING_HEADERS = [
 ] as const;
 
 function accountingInvoiceDate(invoice: MyInvoiceRecord): string {
-  return invoice.invoiceDate || invoice.createdAtIso.slice(0, 10);
+  return invoice.invoiceDate || '';
 }
 
 function accountingDescription(invoice: MyInvoiceRecord): string {
@@ -272,8 +272,8 @@ function accountingDescription(invoice: MyInvoiceRecord): string {
 
 function accountingVatRate(invoice: MyInvoiceRecord): string {
   const vat = invoice.vatAmount ?? 0;
-  const exclVat = invoice.subtotalExVat ?? Math.max(0, invoice.totalIncVat - vat);
-  if (vat <= 0 || exclVat <= 0) return 'No VAT';
+  const exclVat = invoice.subtotalExVat ?? (invoice.totalIncVat - vat);
+  if (!vat || !exclVat) return 'No VAT';
 
   const rate = Math.round((vat / exclVat) * 10000) / 100;
   return `${rate.toLocaleString('en-ZA', { maximumFractionDigits: 2 })}%`;
@@ -288,7 +288,7 @@ function accountingAffectingAccount(invoice: MyInvoiceRecord): string {
 
 function accountingValues(invoice: MyInvoiceRecord): XlsxPrimitiveCellValue[] {
   const vat = Math.round((invoice.vatAmount ?? 0) * 100) / 100;
-  const exclVat = Math.round((invoice.subtotalExVat ?? Math.max(0, invoice.totalIncVat - vat)) * 100) / 100;
+  const exclVat = Math.round((invoice.subtotalExVat ?? (invoice.totalIncVat - vat)) * 100) / 100;
   const inclVat = Math.round(invoice.totalIncVat * 100) / 100;
 
   return [

@@ -111,5 +111,14 @@ test('matched lines post once and unassigned lines stay outside totals until all
     await service.postAllocation('owner',comparison.id,1,asset,'repair',[match,newer]);
     assert.equal(await service.countAllocations('owner'),0);
     await assert.rejects(service.postAllocation('owner',comparison.id,1,asset,'repair',[match,newer]),/changed/);
+    await pg.exec("delete from asset_invoices");
+    await db.query("insert into asset_invoices values(gen_random_uuid(),'owner',$1,'Workshop','A','2026-11-26',120,'Earlier date',null,'manual')",[asset]);
+    assert.match(await add('different-day',asset),/Needs approval/);
+    await pg.exec("update asset_invoices set invoice_number=null,invoice_date='2026-11-27'");
+    assert.match(await add('missing-reference',asset),/Needs approval/);
+    const credit=()=>service.importAccountingLine('owner',{...source,line:'credit'},{...details,total:-120,vat:-15},asset);
+    assert.match(await credit(),/Saved/);
+    assert.match(await credit(),/already been imported/);
+    assert.equal((await amounts()).filter(n=>n===-120).length,1);
   }finally{await pg.close();}
 });

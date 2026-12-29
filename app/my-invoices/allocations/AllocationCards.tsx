@@ -134,7 +134,7 @@ export default function AllocationCards({files=[], rows, assets, status, money, 
               </div>
             </div>
             <div className={styles.invoiceHeaderAside}>
-              <div className={styles.invoiceValueBlock}><strong className={styles.invoicePrice}>{money(row.total)}</strong><span className={styles.invoiceVatLabel}>Incl. VAT</span></div>
+              <div className={styles.invoiceValueBlock}><strong className={styles.invoicePrice}>{money(row.total)}</strong><span className={styles.invoiceVatLabel}>{row.total<0?'Credit note · ':''}Incl. VAT</span></div>
               <div className={styles.rowActions}>
                 <button className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} aria-controls={`allocation-${row.id}`} aria-expanded={open} onClick={toggle}><ChevronDownIcon className={styles.invoiceDetailsChevron}/>{open?'Close':'Review'}</button>
                 <button className={`${styles.secondaryButtonSmall} ${action === 'Approve' ? local.approve : styles.invoiceEditButton}`} aria-haspopup="dialog" onClick={()=>begin(row,'allocate')}>{action}</button>
@@ -174,7 +174,7 @@ export default function AllocationCards({files=[], rows, assets, status, money, 
               {!matchingAssets.length && <p>No matching assets.</p>}</div></>}
             {matches.length > 0 && <section className={local.comparison}>
               <strong>Possible duplicate</strong>
-              <p>These costs have the same asset, supplier, invoice number, date and total.</p>
+              <p>Compare the supplier, reference, date and amount before approving.</p>
               <article><strong>Incoming · {item.provider}</strong><p>{item.supplier} · {item.invoice} · {dateLabel(item.date)} · {money(item.total)}</p><p>{item.description}</p></article>
               {matches.map(m => <article key={m.id}><strong>In ledger · {m.source}</strong><p>{m.supplier} · {m.invoice} · {dateLabel(m.date)} · {money(m.total)}</p><p>{m.description}</p></article>)}
               <button type="button" className={styles.secondaryButtonSmall} onClick={()=>setStep('delete')}>Discard incoming cost</button>
@@ -185,8 +185,8 @@ export default function AllocationCards({files=[], rows, assets, status, money, 
             <label className={styles.field}>Supplier<input name="supplier" defaultValue={item.supplier} required maxLength={180}/></label>
             <label className={styles.field}>Invoice number<input name="invoice" defaultValue={item.invoice} required maxLength={120}/></label>
             <label className={styles.field}>Invoice date<DateInput name="date" required defaultValue={item.date} /></label>
-            <label className={styles.field}>Total incl. VAT (R)<input type="number" step="0.01" min="0.01" name="total" required defaultValue={item.total}/></label>
-            <label className={styles.field}>VAT included (R)<input type="number" step="0.01" min="0" name="vat" defaultValue={item.vat ?? ''}/></label>
+            <label className={styles.field}>Total incl. VAT (R)<input type="number" step="0.01" name="total" required defaultValue={item.total}/></label>
+            <label className={styles.field}>VAT included (R)<input type="number" step="0.01" name="vat" defaultValue={item.vat ?? ''}/></label>
             <label className={styles.field}>Category<AtAssetSelect name="category" required defaultValue={item.needsCategory ? '' : item.category}>{item.needsCategory && <option disabled value="">Choose category</option>}{costCategories.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</AtAssetSelect></label>
             <label className={styles.field}>Description<textarea name="description" maxLength={5000} defaultValue={item.description}/></label>
           </div>}

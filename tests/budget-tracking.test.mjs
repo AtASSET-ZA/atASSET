@@ -179,3 +179,11 @@ test('asset rows offer cost details only for accessible entries, including offse
  desktop.can = permission => permission !== 'viewCosts';
  assert.doesNotMatch(render(), /Costs for/);
 });
+
+test('percentage rounding preserves the side of every alert threshold',()=>{
+  assert.equal(tracking.budgetPercentage(99.99998),'<100%');
+  assert.equal(tracking.budgetPercentage(100),'100%');
+  assert.equal(tracking.budgetPercentage(100.00002),'>100%');
+  assert.equal(tracking.budgetPercentage(79.99998),'<80%');
+  assert.equal(tracking.budgetPercentage(89.99998),'<90%');
+});

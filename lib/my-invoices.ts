@@ -124,6 +124,7 @@ export type MyInvoiceSummary = {
 };
 
 export type MyInvoiceListFilters = {
+  pageIds?: string[];
   invoiceId?: string;
   costCategory?: string;
   costCategories?: string[];
@@ -330,7 +331,7 @@ function nonNegativeNumber(value: unknown): number | null {
 }
 
 function normalizeMoney(value: unknown): number | null {
-  const parsed = nonNegativeNumber(value);
+  const parsed = asNumber(value);
   return parsed === null ? null : Math.round(parsed * 100) / 100;
 }
 
@@ -697,7 +698,7 @@ function mapInvoiceRow(row: MyInvoiceRow, document: MyInvoiceDocument | null, bl
     invoiceDate: toDateOnly(row.invoice_date),
     subtotalExVat: asNumber(row.subtotal_ex_vat),
     vatAmount: asNumber(row.vat_amount),
-    totalIncVat: Math.max(0, asNumber(row.total_inc_vat) ?? 0),
+    totalIncVat: asNumber(row.total_inc_vat) ?? 0,
     accountingUsage: row.accounting_usage?.assetId === (row.reported_asset_id || row.asset_register_item_id) ? row.accounting_usage : null,
     usageReading: asNumber(row.usage_reading),
     usageMetric: normalizeUsageMetric(row.usage_metric),
@@ -959,6 +960,10 @@ export async function listMyInvoiceAssets(userId: string, requestedId?: string |
 
 function buildInvoiceFilterClause(filters: MyInvoiceListFilters, values: unknown[]): string {
   const clauses = ['i.user_id = $1'];
+  if (filters.pageIds) {
+    values.push(filters.pageIds);
+    clauses.push(`i.id = any($${values.length}::uuid[])`);
+  }
   if (filters.invoiceId) {
     values.push(filters.invoiceId);
     clauses.push(`i.id = $${values.length}::uuid`);
@@ -1236,20 +1241,22 @@ function normalizeInvoiceDraft(input: MyInvoiceDraftInput, requireAsset = true) 
   const supplierName = asText(input.supplierName).slice(0, 180);
   const invoiceNumber = asText(input.invoiceNumber).slice(0, 120);
   const invoiceDate = normalizeInvoiceDateForDb(input.invoiceDate);
+  if (!invoiceDate || !Number.isFinite(Date.parse(invoiceDate)) ||
+      new Date(invoiceDate).toISOString().slice(0,10) !== invoiceDate) throw Error('Enter a valid invoice date.');
   let subtotalExVat = normalizeMoney(input.subtotalExVat);
   let vatAmount = normalizeMoney(input.vatAmount);
   let totalIncVat = normalizeMoney(input.totalIncVat);
 
   if (vatAmount === null && subtotalExVat !== null && totalIncVat !== null) {
-    vatAmount = Math.max(0, Math.round((totalIncVat - subtotalExVat) * 100) / 100);
+    vatAmount = Math.round((totalIncVat - subtotalExVat) * 100) / 100;
   }
 
   if (subtotalExVat === null && vatAmount !== null && totalIncVat !== null) {
-    subtotalExVat = Math.max(0, Math.round((totalIncVat - vatAmount) * 100) / 100);
+    subtotalExVat = Math.round((totalIncVat - vatAmount) * 100) / 100;
   }
 
   if (totalIncVat === null && subtotalExVat !== null && vatAmount !== null) {
-    totalIncVat = Math.max(0, Math.round((subtotalExVat + vatAmount) * 100) / 100);
+    totalIncVat = Math.round((subtotalExVat + vatAmount) * 100) / 100;
   }
 
   // Check supplied and derived figures before writing the invoice or any blocks.
@@ -1258,7 +1265,9 @@ function normalizeInvoiceDraft(input: MyInvoiceDraftInput, requireAsset = true) 
       Math.round(subtotalExVat * 100) + Math.round(vatAmount * 100) !== Math.round(totalIncVat * 100)) {
     throw new Error('Subtotal plus VAT must equal the total including VAT.');
   }
-  totalIncVat = totalIncVat ?? 0;
+  if (!totalIncVat) throw Error('Enter a non-zero total.');
+  if ([subtotalExVat, vatAmount].some(value => value != null && value !== 0 && Math.sign(value) !== Math.sign(totalIncVat!)))
+    throw Error('Subtotal plus VAT must equal the total. Use the same sign for all amounts.');
   const usageMetric = normalizeUsageMetric(input.usageMetric);
   const usageReading = usageMetric === 'none' ? null : nonNegativeNumber(input.usageReading);
 
@@ -1385,7 +1394,7 @@ export async function findDuplicateInvoiceWarnings(
 
   const draft = normalizeInvoiceDraft(draftInput);
 
-  if (!draft.supplierName || !draft.invoiceNumber || !draft.invoiceDate || draft.totalIncVat === 0) {
+  if (!draft.invoiceDate || draft.totalIncVat === 0) {
     return [];
   }
 
@@ -1410,9 +1419,9 @@ export async function findDuplicateInvoiceWarnings(
       from public.asset_invoices
       where user_id = $1
         and asset_register_item_id = $2::uuid
-        and lower(trim(coalesce(supplier_name, ''))) = $3
-        and lower(trim(coalesce(invoice_number, ''))) = $4
-        and invoice_date = $5::date
+        and (created_by_dealer_user_id is null or owner_storage_status in ('owner','approved'))
+        and (invoice_date = $5::date or
+          ($3 <> '' and $4 <> '' and lower(trim(supplier_name)) = $3 and lower(trim(invoice_number)) = $4))
         and round(coalesce(total_inc_vat, 0)::numeric, 2) = round($6::numeric, 2)
         ${excludeClause}
       limit 3
@@ -1421,7 +1430,7 @@ export async function findDuplicateInvoiceWarnings(
   );
 
   return result.rows.length
-    ? ['Possible duplicate: an invoice with the same asset, supplier, invoice number, date and total already exists.']
+    ? ['Possible duplicate: check the matching amount and date or invoice reference for this asset.']
     : [];
 }
 
@@ -1664,6 +1673,7 @@ export async function createMyInvoice(
       await client.query('select id from public.asset_register_items where user_id=$1 and id=$2 for update',[userId,draft.assetId]);
       const duplicate=await client.query(`select 1 from public.asset_invoices i
         where i.user_id=$1 and i.asset_register_item_id=$2 and i.owner_storage_status in ('approved','owner')
+          and sign(i.total_inc_vat)=sign($7::numeric)
           and ($3::uuid is null or i.capture_request_id is distinct from $3::uuid)
           and ((nullif(trim($4::text),'') is not null and lower(trim(i.invoice_number))=lower(trim($4))
             and (lower(trim(i.supplier_name))=lower(trim($5::text)) or i.invoice_date=$6::date))

@@ -15,3 +15,10 @@ test('a known asset posts even without a category code',()=>{
 test('currency, duplicate references and total must reconcile before any line is emitted',()=>{
   for (const changes of [{Supplier_CurrencyId:1},{Total:110},{Lines:[...bill.Lines,...bill.Lines]}]) assert.throws(()=>read(changes));
 });
+
+test('supplier returns convert to signed credits once and preserve signed discounts',()=>{
+  for(const sign of [1,-1]){
+    const [{details}]=paidBillCosts({...bill,Paid:false,Total:sign*115,Lines:[{...bill.Lines[0],Total:sign*115,Tax:sign*15}]},new Set([4]),[],undefined,true);
+    assert.deepEqual([details.total,details.vat],[-115,-15]);
+  }
+});

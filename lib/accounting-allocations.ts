@@ -29,21 +29,32 @@ async function ensureTable() {
     owner_id text not null references public."user"(id) on delete cascade,
     provider text not null, company text not null, bill_key text not null, line_key text not null,
     supplier text not null, invoice text not null, invoice_date date not null,
-    description text not null, category text not null, total numeric(15,2) not null check(total > 0),
+    description text not null, category text not null, total numeric(15,2) not null,
     suggested_asset uuid, needs_category boolean not null default false,
-    vat numeric(15,2) check(vat >= 0 and vat <= total),
+    vat numeric(15,2), constraint accounting_cost_imports_signed_check check
+      (total <> 0 and (vat is null or (abs(vat) <= abs(total) and vat * total >= 0))),
     state text not null default 'pending' check(state in ('pending','posted','deleted')),
     version integer not null default 1,
     unique(owner_id,provider,company,bill_key,line_key)
   )`).then(() => getDb().query(`alter table public.accounting_cost_imports
-    add column if not exists imported_day date, add column if not exists usage_snapshot jsonb`)).then(() => undefined).catch(error => { ready = undefined; throw error; });
+    add column if not exists imported_day date, add column if not exists usage_snapshot jsonb`))
+    .then(()=>getDb().query(`do $$ begin
+    if not exists(select 1 from pg_constraint where conrelid='public.accounting_cost_imports'::regclass
+      and conname='accounting_cost_imports_signed_check') then
+    alter table public.accounting_cost_imports
+    drop constraint if exists accounting_cost_imports_total_check,
+    drop constraint if exists accounting_cost_imports_check,
+    drop constraint if exists accounting_cost_imports_vat_check,
+    add constraint accounting_cost_imports_signed_check check
+      (total <> 0 and (vat is null or (abs(vat) <= abs(total) and vat * total >= 0)));
+    end if; end $$`)).then(() => undefined).catch(error => { ready = undefined; throw error; });
   return ready;
 }
 
 function values(d: AllocationDetails) {
-  if (!Number.isFinite(d.total) || d.total <= 0 || d.total > 9999999999999 ||
+  if (!Number.isFinite(d.total) || d.total === 0 || Math.abs(d.total) > 9999999999999 ||
       !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !costCategory(d.category)) throw new Error('Check the date, category and amount.');
-  if (d.vat != null && (!Number.isFinite(d.vat) || d.vat < 0 || d.vat > d.total)) throw new Error('Check the VAT amount.');
+  if (d.vat != null && (!Number.isFinite(d.vat) || d.vat * d.total < 0 || Math.abs(d.vat) > Math.abs(d.total))) throw new Error('Check the VAT amount.');
   if (!d.supplier.trim() || !d.invoice.trim()) throw new Error('Enter the supplier and invoice number.');
   return [d.supplier.trim().slice(0,180), d.invoice.trim().slice(0,120), d.date,
     d.description.trim().slice(0,5000), d.category, d.total, d.vat ?? null];
@@ -58,9 +69,10 @@ export async function countAllocations(owner: string) {
 // Return matches for all eligible assets so changing the selection updates the comparison.
 const matchCondition = `i.user_id = a.owner_id
   and (i.created_by_dealer_user_id is null or i.owner_storage_status in ('owner','approved'))
+  and sign(i.total_inc_vat) = sign(a.total)
   and ((lower(trim(i.supplier_name)) = lower(trim(a.supplier))
-      and lower(trim(i.invoice_number)) = lower(trim(a.invoice))
-      and i.invoice_date = a.invoice_date and i.total_inc_vat = a.total)
+      and ((lower(trim(i.invoice_number)) = lower(trim(a.invoice)) and i.total_inc_vat=a.total)
+        or (nullif(trim(i.invoice_number),'') is null and i.invoice_date=a.invoice_date and i.total_inc_vat=a.total)))
     or (i.invoice_date = a.invoice_date and i.total_inc_vat = a.total and (
       (nullif(trim(i.invoice_number),'') is not null and lower(trim(i.invoice_number))=lower(trim(a.invoice)))
       or (i.source = 'fuel_slip' and a.category='fuel')))

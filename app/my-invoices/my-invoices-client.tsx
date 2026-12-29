@@ -131,6 +131,7 @@ type InvoiceBlock = {
 };
 
 type InvoiceRecord = {
+  possibleDuplicate?: boolean;
   accountingUsage?: import('../../lib/my-invoices').AccountingUsage | null;
   registerId?: string;
   costCategory?: string;
@@ -232,6 +233,7 @@ type CostBudgetsResponse = {
 };
 
 type InvoicesResponse = {
+  paging?: {count:number;total:number;issues:number;years:number[]};
   canAttachCosts?: boolean;
   ok: boolean;
   assets?: AssetOption[];
@@ -314,6 +316,7 @@ type ExtractionResponse = {
 };
 
 type InvoiceDraft = {
+  credit?: boolean;
   supplierName: string;
   invoiceNumber: string;
   invoiceDate: string;
@@ -1007,6 +1010,7 @@ function captureMethodLabel(source: InvoiceSource): string {
 
 function buildEmptyDraft(source: InvoiceSource, defaultSupplierName = ''): InvoiceDraft {
   return {
+    credit: false,
     supplierName: defaultSupplierName,
     invoiceNumber: '',
     invoiceDate: '',
@@ -1036,6 +1040,7 @@ function draftFromExtraction(
     supplierName: extractionDraft.supplierName || defaultSupplierName,
     invoiceNumber: extractionDraft.invoiceNumber ?? '',
     invoiceDate: extractionDraft.invoiceDate ?? '',
+    credit: (extractionDraft.totalIncVat ?? 0) < 0,
     subtotalExVat: formatInvoiceMoneyInput(formatMoneyWithCents(extractionDraft.subtotalExVat ?? null)),
     vatAmount: formatInvoiceMoneyInput(formatMoneyWithCents(extractionDraft.vatAmount ?? null)),
     totalIncVat: formatInvoiceMoneyInput(formatMoneyWithCents(extractionDraft.totalIncVat ?? null)),
@@ -1060,6 +1065,7 @@ function draftFromInvoice(invoice: InvoiceRecord, asset: AssetOption): InvoiceDr
     supplierName: invoice.supplierName ?? '',
     invoiceNumber: invoice.invoiceNumber ?? '',
     invoiceDate: invoice.invoiceDate ?? '',
+    credit: invoice.totalIncVat < 0,
     subtotalExVat: formatInvoiceMoneyInput(formatMoneyWithCents(invoice.subtotalExVat)),
     vatAmount: formatInvoiceMoneyInput(formatMoneyWithCents(invoice.vatAmount)),
     totalIncVat: formatInvoiceMoneyInput(formatMoneyWithCents(invoice.totalIncVat)),
@@ -1228,6 +1234,8 @@ export default function MyInvoicesClient({
 
   const [ledgerFilterOpen, setLedgerFilterOpen] = useState(false);
   const [invoicePageSize, setInvoicePageSize] = useState<ListPageSize>(6);
+  const [paging,setPaging] = useState<InvoicesResponse['paging']>();
+  const [reviewIssues,setReviewIssues] = useState(false);
   const [currentInvoicePage, setCurrentInvoicePage] = useState(1);
   const [openFilterDropdown, setOpenFilterDropdown] = useState<FilterDropdownKey | null>(null);
   const [categorySearch, setCategorySearch] = useState('');
@@ -1297,6 +1305,8 @@ export default function MyInvoicesClient({
   const [budgetDeleteCandidate, setBudgetDeleteCandidate] = useState<CostBudgetProgress | null>(null);
   const [budgetDeletingId, setBudgetDeletingId] = useState<string | null>(null);
   const [budgetDeleteError, setBudgetDeleteError] = useState('');
+  const pageOnServer = !dealerMode && !sharedFlow && !budgetsPage && !desktop.workspace &&
+    !routeSearchParams.get('budgetId') && !routeSearchParams.get('invoiceId');
   const [focusedBudgetId, setFocusedBudgetId] = useState<string | null>(null);
   const [handledBudgetDeepLinkId, setHandledBudgetDeepLinkId] = useState('');
   const pageShellRef = useRef<HTMLElement>(null);
@@ -1323,13 +1333,14 @@ export default function MyInvoicesClient({
       setIsLoading(true);
 
       try {
-        const data = await fetchInvoiceData(activeFilters);
+        const data = await fetchInvoiceData(activeFilters,true);
 
         if (!cancelled) {
           applyInvoiceData(data);
         }
       } catch (error) {
         if (!cancelled) {
+          setPaging(undefined);
           setInvoices([]);
           setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'My Cost Ledger could not be loaded.' });
         }
@@ -1338,12 +1349,12 @@ export default function MyInvoicesClient({
       }
     }
 
-    void loadInvoices();
-
+    const timer = window.setTimeout(() => void loadInvoices(), pageOnServer && invoiceSearch ? 180 : 0);
     return () => {
+      window.clearTimeout(timer);
       cancelled = true;
     };
-  }, [budgetsPage, activeFilters.ownerId, activeFilters.assetId, activeFilters.year, activeFilters.month]);
+  }, [budgetsPage, activeFilters, pageOnServer, pageOnServer && currentInvoicePage, pageOnServer && invoicePageSize, pageOnServer && invoiceSearch, reviewIssues]);
 
   useEffect(() => {
     if (!canManageBudgets) {
@@ -1571,6 +1582,8 @@ export default function MyInvoicesClient({
   const visibleCategories = costCategories
     .filter(category => matchesCostCategory(category, categorySearch));
   useEffect(() => { if (!categoryPickerOpen) setCategorySearch(''); }, [categoryPickerOpen]);
+  const sign = draft.credit ? -1 : 1;
+  const signedAmount = (value: string) => value && draft.credit ? '-' + value : value;
   const manualCostSubtotalValue = Number(draft.subtotalExVat.replace(/\s/g, '').replace(',', '.'));
   const manualCostVatValue = Number(draft.vatAmount.replace(/\s/g, '').replace(',', '.'));
   const manualCostTotalValue = Number(draft.totalIncVat.replace(/\s/g, '').replace(',', '.'));
@@ -1728,7 +1741,7 @@ export default function MyInvoicesClient({
       return true;
     });
   }, [focusedBudget, invoiceSearch]);
-  const visibleInvoices = useMemo(() => selectLedgerRows(invoices, activeFilters), [selectLedgerRows, invoices, activeFilters]);
+  const visibleInvoices = useMemo(() => paging ? invoices : selectLedgerRows(invoices, activeFilters), [paging, selectLedgerRows, invoices, activeFilters]);
 
   // Resolve the draft across all pages before the format click so PDF can open synchronously.
   useEffect(() => {
@@ -1736,22 +1749,24 @@ export default function MyInvoicesClient({
     let cancelled = false;
     setDownloadRows(null);
     setDownloadError('');
-    fetchInvoiceData(draftFilters).then(data => {
-      if (!cancelled) setDownloadRows(selectLedgerRows(data.invoices ?? [], draftFilters, includeLedgerContext));
+    fetchInvoiceData(draftFilters, pageOnServer && includeLedgerContext, true).then(data => {
+      if (!cancelled) setDownloadRows(data.paging ? data.invoices ?? [] : selectLedgerRows(data.invoices ?? [], draftFilters, includeLedgerContext));
     }).catch(() => {
       if (!cancelled) setDownloadError('Could not load costs. Go back and try again.');
     });
     return () => { cancelled = true; };
-  }, [downloadStage, draftFilters, selectLedgerRows, includeLedgerContext]);
+  }, [downloadStage, draftFilters, selectLedgerRows, includeLedgerContext, pageOnServer, reviewIssues]);
 
-  const matchingTotal = useMemo(() => ledgerTotal(visibleInvoices), [visibleInvoices]);
+  const matchingTotal = useMemo(() => paging?.total ?? ledgerTotal(visibleInvoices), [paging,visibleInvoices]);
+  const matchCount = paging?.count ?? visibleInvoices.length;
   const invoiceLimit = invoicePageSize === 'all' ? Math.max(1, visibleInvoices.length) : invoicePageSize;
-  const totalInvoicePages = useMemo(() => Math.max(1, Math.ceil(visibleInvoices.length / invoiceLimit)), [visibleInvoices.length, invoiceLimit]);
+  const totalInvoicePages = useMemo(() => Math.max(1, Math.ceil(matchCount / invoiceLimit)), [matchCount, invoiceLimit]);
   const safeInvoicePage = Math.min(currentInvoicePage, totalInvoicePages);
   const paginatedInvoices = useMemo(() => {
+    if (paging) return visibleInvoices;
     const startIndex = (safeInvoicePage - 1) * invoiceLimit;
     return visibleInvoices.slice(startIndex, startIndex + invoiceLimit);
-  }, [safeInvoicePage, visibleInvoices, invoiceLimit]);
+  }, [safeInvoicePage, visibleInvoices, invoiceLimit,paging]);
   const shouldShowPagination = visibleInvoices.length > 0;
 
   const yearOptions = useMemo(() => {
@@ -1845,7 +1860,7 @@ export default function MyInvoicesClient({
   // A filtered view can omit both duplicate invoices and neighbouring readings.
   // Keep this lookup separate from the visible ledger and its totals.
   const [history, setHistory] = useState<InvoicesResponse | null>(null);
-  const needsHistory = (formOpen || filterOpen) && !sharedFlow && (activeFilters.year !== 'all' || activeFilters.month !== 'all'
+  const needsHistory = (formOpen || filterOpen) && !sharedFlow && (pageOnServer || activeFilters.year !== 'all' || activeFilters.month !== 'all'
     || activeFilters.assetId !== 'all' || activeFilters.ownerId !== 'all');
   const historyOwner = dealerMode && !filterOpen ? selectedAsset?.ownerUserId : undefined;
   useEffect(() => {
@@ -1885,8 +1900,8 @@ export default function MyInvoicesClient({
       (!dealerMode || row.assetId === selectedAsset.id || ownerAssets?.has(row.assetId)));
   }, [history, assets, invoices, selectedAsset, editingInvoiceId, formOpen, sharedFlow, dealerMode, historyOwner]);
   const duplicate = useMemo(() => draft.totalIncVat.trim()
-    ? duplicateCost(otherCosts, draft, manualCostTotalValue) : undefined,
-    [otherCosts, draft.supplierName, draft.invoiceNumber, draft.totalIncVat, manualCostTotalValue]);
+    ? duplicateCost(otherCosts, {...draft, assetId:selectedAsset?.id, costCategory:selectedCategory}, sign * manualCostTotalValue) : undefined,
+    [otherCosts, draft, selectedAsset, selectedCategory, sign, manualCostTotalValue]);
   const previousMeter = useMemo(() => usageStep && selectedAsset && !historicalReading && (!needsHistory || history)
     ? meterNeighbours(otherCosts, selectedAsset.id, draft.invoiceDate, assetMetric).before : undefined,
     [usageStep, selectedAsset, historicalReading, needsHistory, history, otherCosts, draft.invoiceDate, assetMetric]);
@@ -1897,10 +1912,19 @@ export default function MyInvoicesClient({
       Number(draft.usageReading.replace(/\s/g, '')), new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Johannesburg' }))
     : undefined, [otherCosts, selectedAsset, draft.usageReading, draft.usageMetric, draft.invoiceDate]);
   const discrepancy = formOpen ? reviewDiscrepancy(draft) : null;
+  const [confirmedMatch,setConfirmedMatch] = useState('');
+  const matchKey = duplicate ? JSON.stringify([duplicate.id,selectedAsset?.id,draft.invoiceNumber,draft.supplierName,draft.invoiceDate,sign*manualCostTotalValue]) : '';
+  useEffect(()=>{ if (!matchKey) setConfirmedMatch(''); },[matchKey]);
   const costWarnings = <>
+    {draft.credit && <div className={costReviewStyles.warning} role="status">Credit note · This reduces recorded spending.</div>}
     {duplicate && <div className={costReviewStyles.warning} role="status">
-      Possible duplicate. The same supplier, invoice number and total already appear on {duplicate.assetTitle}
+      Possible duplicate. Check the matching cost on {duplicate.assetTitle}
       {duplicate.invoiceDate ? ' (' + formatCostDate(duplicate.invoiceDate) + ')' : ''}.
+      {(manualCostReviewOpen || flow==='review') && <label>
+        <input type="checkbox" checked={confirmedMatch===matchKey}
+          onChange={event=>{setConfirmedMatch(event.target.checked ? matchKey : ''); setManualCostWizardError('');}} />
+        I checked this is a separate entry.
+      </label>}
     </div>}
     {(!manualCostWizardOpen || manualCostReviewOpen) && usageWarning && <div className={costReviewStyles.warning} role="status">{usageWarning}</div>}
   </>;
@@ -1942,6 +1966,10 @@ export default function MyInvoicesClient({
   const derivedAmount = useRef<InvoiceAmount | null>(null);
   const [reviewReturn, setReviewReturn] = useState(false);
   function updateAmount(key: InvoiceAmount, raw: string) {
+    if (raw.includes('-')) {
+      setManualCostWizardError('Select Credit note and enter the amounts without a minus sign.');
+      return;
+    }
     const value = formatInvoiceMoneyInput(raw);
     const {target, value: calculated} = completeAmounts({...draft, [key]: value}, key, derivedAmount.current);
     derivedAmount.current = target;
@@ -1969,7 +1997,7 @@ export default function MyInvoicesClient({
   const costUploadOpen = flow === 'upload' && !captureAllowance.blocked;
   const costAction = (isSaving || isExtracting || manualCostWizardError) ? '' : costGuide.action;
   const hasInvoiceSearch = invoiceSearch.trim().length > 0;
-  const filteredLedger = Boolean(hasInvoiceSearch || activeFilterCount > 0 || focusedBudget);
+  const filteredLedger = Boolean(reviewIssues || hasInvoiceSearch || activeFilterCount > 0 || focusedBudget);
   const deleteConfirmOpen = Boolean(deleteCandidateInvoice);
 
   const sourceDraftsRef = useRef<Partial<Record<InvoiceSource, { assetId: string; draft: InvoiceDraft }>>>({});
@@ -2039,7 +2067,7 @@ export default function MyInvoicesClient({
 
   useEffect(() => {
     setCurrentInvoicePage(1);
-  }, [activeFilters.ownerId, activeFilters.assetId, activeFilters.source, activeFilters.category, activeFilters.supplier, activeFilters.range, activeFilters.from, activeFilters.to, activeFilters.year, activeFilters.month, invoiceSearch]);
+  }, [activeFilters.ownerId, activeFilters.assetId, activeFilters.source, activeFilters.category, activeFilters.supplier, activeFilters.range, activeFilters.from, activeFilters.to, activeFilters.year, activeFilters.month, invoiceSearch, reviewIssues]);
 
   useEffect(() => {
     setCurrentInvoicePage((page) => Math.min(page, totalInvoicePages));
@@ -2325,8 +2353,15 @@ export default function MyInvoicesClient({
     };
   }, [downloadOpen, filterOpen, openFilterDropdown]);
 
-  async function fetchInvoiceData(filters: InvoiceFilterState): Promise<InvoicesResponse> {
-    const response = await desktop.request(accountScopedUrl(buildInvoiceListUrl(filters, apiRoot, pastAssetId)), { cache: 'no-store' });
+  async function fetchInvoiceData(filters: InvoiceFilterState, forList=false, allMatches=false): Promise<InvoicesResponse> {
+    let url=buildInvoiceListUrl(filters, apiRoot, pastAssetId);
+    if (forList && pageOnServer) {
+      const params=new URLSearchParams({page:allMatches?'1':String(currentInvoicePage),size:allMatches?'all':String(invoicePageSize),q:invoiceSearch,
+        category:filters.category,source:filters.source,supplier:filters.supplier,review:reviewIssues?'1':'0'});
+      if (filters.range) {params.set('from',filters.from); params.set('to',filters.to);}
+      url+=(url.includes('?')?'&':'?')+params.toString();
+    }
+    const response = await desktop.request(accountScopedUrl(url), { cache: 'no-store' });
     const payload = (await response.json()) as InvoicesResponse;
     const data = payload;
 
@@ -2341,10 +2376,11 @@ export default function MyInvoicesClient({
     const nextInvoices = data.invoices ?? [];
 
     setAssets(data.assets ?? []);
+    setPaging(data.paging);
     setInvoices(nextInvoices);
     if (data.dealerDefaults) setDealerDefaults(data.dealerDefaults);
     setAvailableYears((current) => {
-      const years = new Set(current);
+      const years = new Set([...current,...(data.paging?.years ?? [])]);
       for (const invoice of nextInvoices) {
         const year = invoiceYear(invoice);
         if (year) years.add(year);
@@ -2354,7 +2390,7 @@ export default function MyInvoicesClient({
   }
 
   async function reloadData(filters: InvoiceFilterState = activeFilters) {
-    const data = await fetchInvoiceData(filters);
+    const data = await fetchInvoiceData(filters,true);
     applyInvoiceData(data);
   }
 
@@ -3031,7 +3067,7 @@ export default function MyInvoicesClient({
   }
 
   function invoiceTotalError(): string {
-    if (!draft.totalIncVat.trim() || !Number.isFinite(manualCostTotalValue) || (manualCostWizardOpen && manualCostTotalValue <= 0)) {
+    if (!draft.totalIncVat.trim() || !Number.isFinite(manualCostTotalValue) || manualCostTotalValue <= 0) {
       return 'Enter the total amount including VAT before continuing.';
     }
     if (discrepancy !== null) return 'Subtotal plus VAT must equal the total.';
@@ -3148,6 +3184,7 @@ export default function MyInvoicesClient({
   }
 
   function clearFilters() {
+    setReviewIssues(false);
     setInvoiceSearch('');
     setDraftFilters(DEFAULT_FILTERS);
     setActiveFilters(DEFAULT_FILTERS);
@@ -3269,6 +3306,10 @@ export default function MyInvoicesClient({
   }
 
   async function saveInvoiceDraft() {
+    if (matchKey && confirmedMatch !== matchKey) {
+      setManualCostWizardError('Check the possible duplicate before saving.');
+      return;
+    }
     if (flow === 'manual-form' && manualCostWizardStep !== 'confirm') {
       setManualCostWizardError('Review the cost record before saving.');
       return;
@@ -3309,9 +3350,9 @@ export default function MyInvoicesClient({
         supplierName: draft.supplierName,
         invoiceNumber: draft.invoiceNumber,
         invoiceDate: draft.invoiceDate,
-        subtotalExVat: draft.subtotalExVat,
-        vatAmount: draft.vatAmount,
-        totalIncVat: draft.totalIncVat,
+        subtotalExVat: signedAmount(draft.subtotalExVat),
+        vatAmount: signedAmount(draft.vatAmount),
+        totalIncVat: signedAmount(draft.totalIncVat),
         usageReading: draft.usageReading,
         usageMetric: draft.usageMetric,
         source: draft.source,
@@ -3517,7 +3558,7 @@ export default function MyInvoicesClient({
     setNotice({ tone: 'success', message });
     const [requests, invoiceData] = await Promise.all([
       fetchCaptureRequests(),
-      fetchInvoiceData(activeFilters).catch(() => null),
+      fetchInvoiceData(activeFilters,true).catch(() => null),
       reloadBudgets().catch(() => undefined),
     ]);
     if (requests) setCaptureRequests(requests);
@@ -3628,7 +3669,7 @@ export default function MyInvoicesClient({
               setApprovalRevision(value => value + 1);
               if (canManageBudgets) dispatchCostLedgerUpdated();
               try {
-                applyInvoiceData(await fetchInvoiceData(activeFilters));
+                applyInvoiceData(await fetchInvoiceData(activeFilters,true));
               } catch {
                 setNotice({tone:'error', message: message + ' Refresh the ledger to see the latest costs.'});
               }
@@ -3697,9 +3738,15 @@ export default function MyInvoicesClient({
           </div>
         ) : null}
 
+        {!isLoading && paging && (paging.issues > 0 || reviewIssues) && (
+          <div className={styles.budgetFocusBar}>
+            <span>{paging.issues} {paging.issues===1?'cost needs':'costs need'} review · Possible duplicates or missing dates</span>
+            <button type="button" onClick={()=>setReviewIssues(current=>!current)}>{reviewIssues?'Back to results':'Review costs'}</button>
+          </div>
+        )}
         {!isLoading && filteredLedger && (
           <div className={costCardStyles.resultTotal} role="status">
-            <span>{visibleInvoices.length.toLocaleString('en-ZA')} matching {visibleInvoices.length === 1 ? 'cost' : 'costs'}
+            <span>{matchCount.toLocaleString('en-ZA')} matching {matchCount === 1 ? 'cost' : 'costs'}
               {activeFilters.category !== 'all' && ` · ${costCategory(activeFilters.category)?.label}`}
               {activeFilters.supplier && ` · ${supplierOptions.find(option=>option.value===activeFilters.supplier)?.label}`}
               {activeFilters.range && ` · ${formatDate(activeFilters.from)} – ${formatDate(activeFilters.to)}`}
@@ -3727,8 +3774,10 @@ export default function MyInvoicesClient({
                       {dealerMode && invoice.ownerName ? <p className={styles.invoiceOwner}>{invoice.ownerName}</p> : null}
                       <p className={styles.invoiceReference}>
                         <span>{categorySummary([invoice.source === 'fuel_slip' ? 'fuel' : invoice.costCategory || 'other'])}</span>
-                        <span>{invoice.invoiceNumber ? `Invoice ${invoice.invoiceNumber}` : 'No invoice number'}</span>
-                        {invoice.invoiceDate ? <span>{formatDateTime(invoice.invoiceDate)}</span> : null}
+                        <span>{invoice.totalIncVat < 0 ? 'Credit note ' + invoice.invoiceNumber : invoice.invoiceNumber ? `Invoice ${invoice.invoiceNumber}` : 'No invoice number'}</span>
+                        {invoice.invoiceDate ? <span>{formatDateTime(invoice.invoiceDate)}</span> :
+                          <strong className={costReviewStyles.warning}>Missing date · excluded from budgets</strong>}
+                        {invoice.possibleDuplicate && <strong className={costReviewStyles.warning}>Possible duplicate</strong>}
                       </p>
                       <div className={styles.invoiceBadges}>
                         <span className={styles.invoiceAssetPill}><LinkedAssetIcon /><span>{invoice.assetTitle || 'Saved asset'}</span></span>
@@ -3799,7 +3848,7 @@ export default function MyInvoicesClient({
 
           {!isLoading && shouldShowPagination ? (
             <ListPagination
-              label="Cost records pagination" itemCount={visibleInvoices.length} itemLabel="cost"
+              label="Cost records pagination" itemCount={matchCount} itemLabel="cost"
               page={safeInvoicePage}
               pageCount={totalInvoicePages}
               pageSize={invoicePageSize}
@@ -4704,7 +4753,7 @@ export default function MyInvoicesClient({
           const url = accountScopedUrl(buildReportUrl(draftFilters, selection.format === 'pdf' ? 'html' : 'xlsx', includeSlips, ['all']));
           // Keep the standard budget report for scopes the report endpoint supports directly.
           const needsRows = draftFilters.category !== 'all' || draftFilters.source !== 'all' ||
-            draftFilters.supplier || draftFilters.range || (includeLedgerContext && (hasInvoiceSearch || focusedBudget));
+            draftFilters.supplier || draftFilters.range || (includeLedgerContext && (reviewIssues || hasInvoiceSearch || focusedBudget));
           const body = needsRows ? new FormData() : undefined;
           body?.set('ledgerFilters', JSON.stringify({
             category: draftFilters.category, supplier: Boolean(draftFilters.supplier), source: draftFilters.source,
@@ -4900,7 +4949,7 @@ export default function MyInvoicesClient({
               </button>
             ) : manualCostWizardOpen ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={() => void saveInvoiceDraft()} disabled={isSaving}>
-                {isSaving ? 'Saving...' : 'Save cost'}
+                {isSaving ? 'Saving...' : draft.credit ? 'Save credit note' : 'Save cost'}
               </button>
             ) : (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`}
@@ -4916,6 +4965,15 @@ export default function MyInvoicesClient({
             </div>
           ) : null}
 
+          {invoiceFieldsVisible && (!dealerMode || draft.credit) && (
+            <label className={fuelStyles.fuelEntryLabel}>
+              <input type="checkbox" checked={!!draft.credit} onChange={event => {
+                const credit = event.target.checked;
+                setDraft(current => ({...current, credit}));
+                setManualCostWizardError('');
+              }} /> Credit note {draft.credit && '· Enter positive amounts to reduce spending'}
+            </label>
+          )}
           {invoiceFieldsVisible ? (
             <section className={fuelStyles.invoiceFormCard}>
               <div className={`${fuelStyles.formGrid} ${costReviewStyles.fields}`}>
@@ -4991,13 +5049,13 @@ export default function MyInvoicesClient({
                   <IconBase aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 4h.01" /></IconBase>
                   <div role="status" id={correctionId}>
                     <strong>Total doesn’t match</strong>
-                    <span>{formatReviewMoney(manualCostSubtotalValue)} + {formatReviewMoney(manualCostVatValue)} VAT = {formatReviewMoney(discrepancy)}</span>
+                    <span>{formatReviewMoney(sign * manualCostSubtotalValue)} + {formatReviewMoney(sign * manualCostVatValue)} VAT = {(draft.credit ? formatReviewMoney(-discrepancy) : formatReviewMoney(discrepancy))}</span>
                   </div>
                   {manualCostWizardOpen && discrepancy === 0 ? <span>Enter a positive total.</span> : (
                     <button type="button" disabled={isSaving} onClick={() => {
                       updateAmount('totalIncVat', discrepancy.toFixed(2));
                       costFormRef.current?.querySelector<HTMLInputElement>('[data-fuel-control="' + totalControl['data-fuel-control'] + '"]')?.focus();
-                    }}>Use {formatReviewMoney(discrepancy)}</button>
+                    }}>Use {(draft.credit ? formatReviewMoney(-discrepancy) : formatReviewMoney(discrepancy))}</button>
                   )}
                 </div>
               )}
@@ -5130,15 +5188,15 @@ export default function MyInvoicesClient({
                   <dl className={costReviewStyles.rows}>
                     <div>
                       <dt>Subtotal excl. VAT</dt>
-                      <dd>{draft.subtotalExVat.trim() ? formatReviewMoney(manualCostSubtotalValue) : 'Not entered'}</dd>
+                      <dd>{draft.subtotalExVat.trim() ? formatReviewMoney(sign * manualCostSubtotalValue) : 'Not entered'}</dd>
                     </div>
                     <div>
                       <dt>VAT amount</dt>
-                      <dd>{draft.vatAmount.trim() ? formatReviewMoney(manualCostVatValue) : 'Not entered'}</dd>
+                      <dd>{draft.vatAmount.trim() ? formatReviewMoney(sign * manualCostVatValue) : 'Not entered'}</dd>
                     </div>
                     <div className={costReviewStyles.total}>
                       <dt>Total incl. VAT</dt>
-                      <dd>{formatReviewMoney(manualCostTotalValue)}</dd>
+                      <dd>{formatReviewMoney(sign * manualCostTotalValue)}</dd>
                     </div>
                   </dl>
                   {discrepancy !== null && (
@@ -5147,7 +5205,7 @@ export default function MyInvoicesClient({
                         <path d="M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3z" />
                         <path d="M12 9v4m0 4h.01" />
                       </IconBase>
-                      <span>Subtotal and VAT add up to {formatReviewMoney(discrepancy)}. Check the total.</span>
+                      <span>Subtotal and VAT add up to {(draft.credit ? formatReviewMoney(-discrepancy) : formatReviewMoney(discrepancy))}. Check the total.</span>
                     </div>
                   )}
                   {!manualOnly && <div className={costReviewStyles.heading}>

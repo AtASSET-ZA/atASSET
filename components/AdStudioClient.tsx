@@ -627,7 +627,7 @@ export default function AdStudioClient({ initialMode = 'home', dealerAppMode = f
         </div>
       ) : null}
       {!loading && creatorStarted ? <div style={studioMode === 'creator' ? undefined : { display: 'none' }}>
-        <AdvertCreator key={creatorTemplate.revision} initialBrandId={creatorTemplate.id} onEditBranding={() => { setCreatorStarted(false); setStudioMode('style'); }} middlemanMode={middlemanMode || dealerAppRoot === '/middleman'} assetRegisterHref={dealerAppMode ? '/dealer/inventory' : '/asset-register'} kits={kits} fallbackBrand={kitFromDefaults(profileDefaults)} estimateHref={dealerAppMode ? `${dealerAppRoot}/valuation` : '/valuation'} estimatesEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/estimates` : '/api/ad-studio/estimates'} />
+        <AdvertCreator key={creatorTemplate.revision} initialBrandId={creatorTemplate.id} onEditBranding={() => { setCreatorStarted(false); setStudioMode('style'); }} middlemanMode={middlemanMode || dealerAppRoot === '/middleman'} assetsEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/assets` : '/api/ad-studio/assets'} kits={kits} fallbackBrand={kitFromDefaults(profileDefaults)} estimateHref={dealerAppMode ? `${dealerAppRoot}/valuation` : '/valuation'} estimatesEndpoint={dealerAppMode ? `/api${dealerAppRoot}/ad-studio/estimates` : '/api/ad-studio/estimates'} />
       </div> : null}
       {!loading ? (
         <div style={studioMode === 'style' ? undefined : { display: 'none' }}>

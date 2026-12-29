@@ -568,19 +568,16 @@ export default function AdStudioClient({ initialMode = 'home', dealerAppMode = f
             <PageHelpHeading topic={studioMode === 'creator' ? 'adCreator' : 'adTemplate'}><h1>{studioMode === 'creator' ? 'CREATE ADVERT' : 'YOUR ADVERT TEMPLATE'}</h1></PageHelpHeading>
             <button
               type="button"
-              className={`${registerStyles.registerChangeButton} ${registerStyles.controlTooltip}`}
+              className={styles.modeSwitch}
               disabled={loading}
               aria-label={studioMode === 'creator' ? 'Switch to Advert Template' : 'Switch to Create Advert'}
-              data-tooltip={studioMode === 'creator' ? 'Switch to Advert Template' : 'Switch to Create Advert'}
               onClick={() => {
                 if (studioMode === 'creator') setStudioMode('style');
                 else { setCreatorStarted(true); setStudioMode('creator'); }
               }}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={registerStyles.registerChangeIcon} aria-hidden="true">
-                <path d="M7 7h10" /><path d="m14 4 3 3-3 3" />
-                <path d="M17 17H7" /><path d="m10 14-3 3 3 3" />
-              </svg>
+              <StudioIcon name={studioMode === 'creator' ? 'layout' : 'plus'} />
+              {studioMode === 'creator' ? 'Advert template' : 'Create advert'}
             </button>
           </div>
         </section>

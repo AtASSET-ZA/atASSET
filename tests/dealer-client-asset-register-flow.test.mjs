@@ -42,10 +42,14 @@ test('dealer Asset Register sends client management directly to the registers pa
   assert.match(registerPage, /requestedView === "client"\)[\s\S]*?redirect\("\/asset-registers"\)/);
   assert.match(registerGateway, /Business Asset Register/);
   assert.match(registerGateway, /Client Asset Registers/);
-  assert.match(registerGateway, /label="Client Asset Registers" href=\{registerManagementHref\}/);
+  assert.ok(registerGateway.includes('${registerManagementHref}?kind=client'));
+  assert.match(registerGateway, /registerCountLabel\(client.length\)/);
+  assert.match(registerGateway, /registerCountLabel\(business.length\)/);
   assert.doesNotMatch(registerGateway, /Choose a client register|openClientPicker|isClientPickerOpen/);
   assert.match(registerGateway, /<WorkspaceTile/);
-  assert.match(registerGateway, /dealerRegister \? registerHref\(dealerRegister, 'dealer', workspacePath\) : registerManagementHref/);
+  assert.ok(registerGateway.includes('${registerManagementHref}?kind=business'));
+  assert.match(registerGateway, /business.length === 1 && business\[0\].isPrimary/);
+  assert.match(registerGateway, /registerHref\(dealerRegister, 'dealer', workspacePath\)/);
   assert.doesNotMatch(registerGateway, /<video/);
   assert.match(dealerInventoryPage, /<DealerRegisterGateway/);
   assert.match(dealerInventoryPage, /workspacePath="\/dealer\/inventory"/);

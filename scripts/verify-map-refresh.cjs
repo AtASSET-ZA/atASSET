@@ -96,6 +96,23 @@ async function main() {
   await page.goto('http://127.0.0.1:3045/map-refresh-validation?assetId=map-fixture',{waitUntil:'networkidle0',timeout:120000});
   if(errors.length) throw Error(errors.join('; '));
   await page.waitForSelector('[data-tooltip="Reload the latest asset locations and map tiles."]');
+  async function checkWhiteDialog(selector) {
+    await page.waitForSelector(selector, {visible:true});
+    const fills = await page.$eval(selector, node => {
+      const dialog = node.closest('[role="dialog"]');
+      const panel = dialog.querySelector(':scope > form') || dialog;
+      return [panel, ...panel.querySelectorAll('footer, [data-access-footer], [data-download-footer]')].map(el => {
+        const {backgroundColor, backgroundImage} = getComputedStyle(el);
+        return [backgroundColor, backgroundImage];
+      });
+    });
+    const white = 'rgb(255, 255, 255)';
+    assert.deepEqual(fills[0], [white, 'none'], 'Solid white map dialog at ' + selector);
+    for (const [color, image] of fills.slice(1)) {
+      assert.equal(image, 'none', 'No footer gradient at ' + selector);
+      assert([white, 'rgba(0, 0, 0, 0)'].includes(color), 'Footer blends into the white panel at ' + selector);
+    }
+  }
   const refresh='[data-tooltip="Reload the latest asset locations and map tiles."]';
   const pane='article[class*=selectedAssetCard]';
   const closePane='button[aria-label="Close selected asset card"]';
@@ -146,6 +163,7 @@ async function main() {
   assert(!await page.$eval('[data-location-row="current"]',b=>b.textContent.includes('Offline')));
   await page.click(trackerButton);
   await page.waitForSelector('[aria-label="Close Asset tracking"]');
+  await checkWhiteDialog('[aria-label="Close Asset tracking"]');
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});
   const copySerial=pane+' [aria-label="Copy serial number"]';
@@ -157,6 +175,7 @@ async function main() {
   await page.click('[aria-label="Show photo 1"]');
   await page.click('[aria-label^="Open photos of"]');
   await page.waitForSelector('[role="dialog"]');
+  await checkWhiteDialog('[role="dialog"]');
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});
   await page.click(closePane);
@@ -254,6 +273,7 @@ async function main() {
   }
   assert.equal(await page.$('[data-location-action="base"]'),null,'Fixed assets have a single location');
   await checkLocationCards('[data-location-view="methods"] [data-location-action]', 3);
+  await checkWhiteDialog('[data-location-view="methods"]');
   assert(await page.$('[data-location-action="manual"]'),'Land can still be pinned manually');
   await page.click('[data-location-action="map"]');
   await page.waitForSelector('[aria-label="Map style"] button:enabled');
@@ -281,6 +301,7 @@ async function main() {
   await page.waitForSelector('[role="dialog"]',{hidden:true});
   await click('History');
   await page.waitForSelector('[data-location-history] [data-point="-20,22"]');
+  await checkWhiteDialog('[data-location-history]');
   for(const [width,height] of [[1440,900],[390,844],[844,390],[1366,620]]){
     await page.setViewport({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
@@ -395,6 +416,7 @@ async function main() {
   await page.click('[data-site-option="none"]');
   const confirmation='[role="dialog"]:has([aria-label="Close location choice"])';
   await page.waitForSelector(confirmation);
+  await checkWhiteDialog(confirmation);
   assert.match(await page.$eval(confirmation,d=>d.textContent),/Confirm usual location.*2019 Toyota Hilux.*No usual base.*current map pin won’t change/s);
   await page.screenshot({path:'/tmp/map-no-base.png'});
   await page.setViewport({width:390,height:844});
@@ -526,16 +548,23 @@ async function main() {
   const registerRows = '#asset-map-register-dialog [aria-pressed]';
   await page.click(manage);
   await checkDialogTargets('[data-map-group]', 2);
+  await checkWhiteDialog('[data-map-group]');
   await page.screenshot({path:'/tmp/map-management-phone.png'});
   await page.click('[data-map-group="mapped"]');
   await checkDialogTargets('[data-asset-choice-row]', 3);
+  await checkWhiteDialog('[data-asset-choice-row]');
   await page.click('[aria-label="Close asset picker"]');
   await page.click(registers);
   await checkDialogTargets(registerRows, 3);
+  await checkWhiteDialog('#asset-map-register-dialog');
   await page.screenshot({path:'/tmp/map-register-picker-phone.png'});
   await page.click('#asset-map-register-dialog [aria-pressed="true"]');
   await page.waitForSelector('#asset-map-register-dialog',{hidden:true});
   await page.setViewport({width:1440,height:900});
+  await click('Download');
+  await checkWhiteDialog('[data-download-dialog]');
+  await page.click('[aria-label="Close download options"]');
+  await page.waitForSelector('[data-download-dialog]',{hidden:true});
   await page.click(manage);
   await checkDialogTargets('[data-map-group]', 2);
   await checkLocationCards('[data-map-group]', 2);
@@ -544,6 +573,7 @@ async function main() {
   await page.screenshot({path:'/tmp/map-management.png'});
   await page.click('[data-map-group="unmapped"]');
   await checkDialogTargets('[data-asset-choice-row]', 1);
+  await checkWhiteDialog('[data-asset-choice-row]');
   const titles = () => page.$$eval('[data-asset-choice-row] strong', items=>items.map(item=>item.textContent));
   assert.deepEqual(await titles(),['Farm trailer']);
   await page.type('[aria-label="Search assets"]','TR-004');
@@ -558,6 +588,10 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="dialog"]',{hidden:true});
   await page.click(registers);
+  await checkDialogTargets(registerRows, 3);
+  await click('Add Register');
+  await checkWhiteDialog('[aria-label="Close add asset register modal"]');
+  await page.click('[aria-label="Close add asset register modal"]');
   await checkDialogTargets(registerRows, 3);
   const rows=await page.$$eval('#asset-map-register-dialog [aria-pressed]',nodes=>nodes.map(n=>n.textContent.replace(/[\s,]/g,'')));
   assert.match(rows[0],/Allregisters4assets·3mappedRegistervalue·includingVATR46000/);
@@ -574,6 +608,7 @@ async function main() {
   await page.waitForSelector('[aria-label="Close Set location"]');
   await click('Yes, it can move');
   await page.waitForFunction(()=>document.body.textContent.includes('Where is the asset now?'));
+  await checkWhiteDialog('[data-location-view="methods"]');
   await click('Choose on map');
   const advance='[data-location-view="map"] [data-keyboard-action]';
   await page.waitForSelector(advance+':disabled');

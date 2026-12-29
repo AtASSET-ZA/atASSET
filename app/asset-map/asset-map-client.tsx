@@ -1850,8 +1850,12 @@ export default function AssetMapClient() {
     return `https://www.google.com/maps/search/?api=1&query=${asset.lastKnownLat},${asset.lastKnownLng}`;
   }
 
+  const mapDialogOpen = Boolean(
+    assetPickerOpen || groupCodes || locationDialog || photoViewer || isFilterMenuOpen || isExportModalOpen
+  );
+
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-map-dialog-open={mapDialogOpen || undefined}>
       {assetPickerOpen && <AssetMapAssetDialog
         registerLabel={selectedRegisterId === ALL_REGISTER_FILTER_ID ? 'All registers' : selectedFilterLabel}
         assets={filterAssetsByRegister(currentAssets, selectedRegisterId).map(toMapAssetOption)}

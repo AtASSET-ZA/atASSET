@@ -452,7 +452,9 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
     const bindControls = () => {
       syncOverlayWidths();
       const header = canvas.querySelector('a[aria-label="Go to atASSET home"]')?.closest('header');
-      const zoomHost = canvas.querySelector('[data-admin-zoom-host]') ?? header?.querySelector('[data-website-zoom-host]');
+      const zoomHost = canvas.querySelector('[data-admin-zoom-host]')
+        ?? canvas.querySelector('[data-website-zoom-host="showroom"]')
+        ?? header?.querySelector('[data-website-zoom-host]');
       setControlHost(zoomHost instanceof HTMLElement ? zoomHost : null);
     };
     bindControls();

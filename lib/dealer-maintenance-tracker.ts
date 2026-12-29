@@ -543,6 +543,7 @@ async function ensureDealerMaintenanceTablesOnce(): Promise<void> {
         can_add_maintenance,
         can_view_parts,
         can_add_parts,
+        invoice_only,
         can_add_costs,
         can_update_serial,
         can_update_replacement_price,

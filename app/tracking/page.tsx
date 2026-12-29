@@ -2,7 +2,8 @@ import { getAccountProfile } from '../../lib/account-profile';
 import { redirect } from 'next/navigation';
 import AppHeader from '../../components/AppHeader';
 import { getServerSession } from '../../lib/auth-session';
-import { listInitialDealerTrackedAssets } from '../../lib/dealer-maintenance-initial-load';
+import MaintenanceLoadError from '../../components/MaintenanceLoadError';
+import { listInitialDealerTrackedAssets, maintenanceLoadFailed } from '../../lib/dealer-maintenance-initial-load';
 import TrackingClient from './tracking-client';
 import styles from './page.module.css';
 
@@ -26,7 +27,7 @@ export default async function TrackingPage({ searchParams }: { searchParams?: { 
       dealerEmail: session.user.email,
       limit: INITIAL_MAINTENANCE_BATCH_SIZE,
       openAccessId: initialOpenAccessId,
-    }),
+    }).catch(maintenanceLoadFailed),
   ]);
 
   if (profile.accountType !== 'dealer' || profile.accountStatus !== 'active') {
@@ -36,11 +37,13 @@ export default async function TrackingPage({ searchParams }: { searchParams?: { 
   return (
     <div className={styles.screen}>
       <AppHeader active="tracking" />
-      <TrackingClient
-        initialAssets={initialLoad.assets}
-        initialAssetsHaveMore={initialLoad.hasMore}
-        initialOpenAccessId={initialOpenAccessId}
-      />
+      {initialLoad ? (
+        <TrackingClient
+          initialAssets={initialLoad.assets}
+          initialAssetsHaveMore={initialLoad.hasMore}
+          initialOpenAccessId={initialOpenAccessId}
+        />
+      ) : <MaintenanceLoadError />}
     </div>
   );
 }

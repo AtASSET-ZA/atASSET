@@ -1,0 +1,28 @@
+.panel {
+  box-sizing: border-box;
+  width: min(28rem, 94%);
+  margin: 3rem auto;
+  padding: 1.5rem;
+  background: white;
+  color: #073b30;
+  border: 1px solid #c6dcd4;
+  border-radius: 1rem;
+  text-align: center;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.panel button {
+  border: 0;
+  border-radius: 0.5rem;
+  min-height: 44px;
+  padding: 0.75rem 1.5rem;
+  background: #086044;
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

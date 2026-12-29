@@ -3,7 +3,8 @@ import { getAccountProfile } from '../../../lib/account-profile';
 import { getServerSession } from '../../../lib/auth-session';
 import { getDealerAppSession } from '../../../lib/dealer-app-session';
 import { dealerRoleCan } from '../../../lib/dealer-app-access';
-import { listInitialDealerTrackedAssets } from '../../../lib/dealer-maintenance-initial-load';
+import MaintenanceLoadError from '../../../components/MaintenanceLoadError';
+import { listInitialDealerTrackedAssets, maintenanceLoadFailed } from '../../../lib/dealer-maintenance-initial-load';
 import DealerMaintenanceClient from './dealer-maintenance-client';
 import dealerStyles from '../dealer.module.css';
 
@@ -26,17 +27,19 @@ export default async function DealerMaintenancePage({ searchParams }: { searchPa
       dealerEmail: session.user.email,
       limit: INITIAL_MAINTENANCE_BATCH_SIZE,
       openAccessId: initialOpenAccessId,
-    }),
+    }).catch(maintenanceLoadFailed),
   ]);
   if (profile.accountType !== 'dealer' || profile.accountStatus !== 'active') redirect('/dealer/login');
 
   return (
     <div className={`${dealerStyles.module} ${dealerStyles.maintenanceModule}`}>
-      <DealerMaintenanceClient
-        initialAssets={initialLoad.assets}
-        initialAssetsHaveMore={initialLoad.hasMore}
-        initialOpenAccessId={initialOpenAccessId}
-      />
+      {initialLoad ? (
+        <DealerMaintenanceClient
+          initialAssets={initialLoad.assets}
+          initialAssetsHaveMore={initialLoad.hasMore}
+          initialOpenAccessId={initialOpenAccessId}
+        />
+      ) : <MaintenanceLoadError />}
     </div>
   );
 }

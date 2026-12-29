@@ -1,4 +1,5 @@
 "use client";
+import { groupRegisters, kindOf } from '../../lib/register-choice';
 import { disposalMoney } from '../../lib/disposal-summary';
 import { summaryValueInclVat } from '../../lib/register-vat';
 import BusinessRegisterDialog, { ManageRegisterDialog, type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
@@ -343,10 +344,6 @@ function TrashIcon(props: SVGProps<SVGSVGElement>) {
 }
 
 // Match disposedRegisterOptions for registers created before categories were saved.
-function kindOf(register: AssetRegisterSummary): RegisterKind {
-  return register.registerKind ?? (register.isPrimary ? "business" : "client");
-}
-
 function buildOpenHref(registerId: string, registerBaseHref = '/asset-register'): string {
   return `${registerBaseHref}?registerId=${encodeURIComponent(registerId)}`;
 }
@@ -1128,6 +1125,7 @@ export default function AssetRegistersClient({
   registerBaseHref = '/asset-register',
   showCombinedRegister = true,
   businessRegisters = false,
+  initialRegisterKind,
   canChoosePrimary = false,
   disposedAssetCount: accountDisposedCount,
   disposedByKind,
@@ -1137,6 +1135,7 @@ export default function AssetRegistersClient({
   registerBaseHref?: string;
   showCombinedRegister?: boolean;
   businessRegisters?: boolean;
+  initialRegisterKind?: RegisterKind;
   canChoosePrimary?: boolean;
   disposedAssetCount?: number | null;
   disposedByKind?: Record<RegisterKind, number>;
@@ -1145,14 +1144,10 @@ export default function AssetRegistersClient({
   const registersApiUrl = "/api/asset-registers";
   const registerItemsApiUrl = (registerId: string) => `/api/asset-register?registerId=${encodeURIComponent(registerId)}`;
   const [allRegisters, setAllRegisters] = useState<AssetRegisterSummary[]>([]);
-  const [registerKind, setRegisterKind] = useState<RegisterKind>();
+  const [registerKind, setRegisterKind] = useState<RegisterKind>(businessRegisters ? initialRegisterKind : undefined);
   const [switching, setSwitching] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const grouped = useMemo(() => {
-    const groups: Record<RegisterKind, AssetRegisterSummary[]> = {business: [], client: []};
-    for (const register of allRegisters) groups[kindOf(register)].push(register);
-    return groups;
-  }, [allRegisters]);
+  const grouped = useMemo(() => groupRegisters(allRegisters), [allRegisters]);
   const registers = businessRegisters ? (registerKind ? grouped[registerKind] : []) : allRegisters;
   const category = registerKind ?? "";
   const disposedAssetCount = registerKind && disposedByKind ? disposedByKind[registerKind] : accountDisposedCount;

@@ -3210,6 +3210,7 @@
   margin-inline-end: min(0px, calc(0px - var(--website-canvas-left, 0px)));
 }
 
+:global([data-website-canvas]) .showroomResults,
 :global([data-website-canvas]) .page:has(> .topBand):not(.showroomPage) .resultsArea {
   width: 100%;
   container: marketplace-results / inline-size;
@@ -3365,10 +3366,6 @@
   border-radius: 0.7rem;
   background: var(--app-surface, #ffffff);
   box-shadow: 0 6px 18px var(--app-shadow-colour, rgba(14, 55, 43, 0.04));
-}
-
-.showroomResults .listingGrid {
-  gap: clamp(1rem, calc(var(--website-design-vw, 1vw) * 1.5), 1.45rem);
 }
 
 .showroomResults .listingCard {

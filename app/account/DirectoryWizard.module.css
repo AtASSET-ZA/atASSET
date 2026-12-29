@@ -74,9 +74,29 @@ button.skip.skip.skip { margin-right:auto; min-width:0; padding-inline:0; }
 .entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.8rem; align-items:end; }
 .entry.entry input, .entry.entry button { height:3.1rem; margin:0; }
 .entry.entry button { min-width:7rem; white-space:nowrap; }
-.entries > div { display:flex; align-items:center; gap:1rem; justify-content:space-between; padding:.45rem .65rem; border-bottom:1px solid var(--app-line,#d5e1da); }
-.entries > div span { overflow-wrap:anywhere; font-weight:700; }
-.entries .link { flex:none; }
+/* Only the list scrolls. Keep the entry field and navigation in view. */
+.specificBody, .specificBody .content, .specificBody .content fieldset, .entries {
+  display:flex; flex-direction:column; min-height:0;
+}
+.specificBody > :not(.content), .entry, .entries > strong { flex:none; }
+.entryList {
+  --row-height:3rem;
+  max-height:calc(5 * var(--row-height)); min-height:var(--row-height);
+  overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
+}
+.entryList > div {
+  display:flex; align-items:center; gap:1rem; justify-content:space-between;
+  box-sizing:border-box; min-height:var(--row-height); padding-inline:.65rem;
+  border-bottom:1px solid var(--app-line,#d5e1da);
+}
+.entryList span { overflow-wrap:anywhere; font-weight:700; }
+.bin {
+  flex:none; display:grid; place-items:center; width:2.75rem; height:2.75rem;
+  border:0; border-radius:.65rem; background:transparent; padding:0;
+  color:var(--app-danger,#b13b3b);
+}
+.bin svg { width:1.2rem; height:1.2rem; color:inherit; }
+.bin:is(:hover,:focus-visible) { background:var(--app-danger-soft,#fbeaea); }
 .about { display:grid; grid-template-columns:minmax(12rem,23%) minmax(0,1fr); gap:1.25rem; }
 .logo { display:grid; gap:.55rem; grid-template-rows:auto 9rem auto; }
 .logo strong { font-size:.9rem; line-height:1.45; font-weight:750; }

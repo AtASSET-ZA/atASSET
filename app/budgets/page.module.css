@@ -116,23 +116,13 @@
 .card:has(> .cardHeading[data-folded]) { container-type: inline-size; }
 .cardHeading[data-folded] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(32%) auto;
-  align-items: center;
-  gap: .45rem 1.6rem;
+  grid-template-columns: minmax(0, 1fr) fit-content(48%);
+  gap: 1.4rem 1.6rem;
 }
-.cardHeading[data-folded] .identity {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  column-gap: 1.1rem;
-}
-.cardHeading[data-folded] .metadata { display: contents; }
-.cardHeading[data-folded] .metadata p { order: 1; flex-basis: 100%; overflow-wrap: anywhere; }
-.cardHeading[data-folded] .cardActions button[aria-expanded=false]:not(:hover) {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
+.cardHeading[data-folded] .identity { grid-row: span 2; gap: .7rem; }
+.cardHeading[data-folded] .metadata { row-gap: 1rem; }
+.cardHeading[data-folded] .metadata p { flex-basis: 100%; }
+.cardHeading[data-folded] .cardActions { justify-self: end; grid-template-columns: auto auto; }
 .availableBlock {
   display: grid;
   justify-items: end;
@@ -222,7 +212,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .entries li span, .entries time { color: var(--app-muted,#465b56); font-weight: 600; }
 .entryPages, .entryMessage { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; flex-wrap: wrap; }
 @container (max-width: 52rem) {
-  .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr) fit-content(45%); }
+  .cardHeading[data-folded] .identity { grid-row: auto; }
   .cardHeading[data-folded] .cardActions { grid-column: 1 / -1; justify-self: end; }
 }
 @container (max-width: 32rem) {
@@ -242,6 +232,7 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
   :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .availableBlock { justify-items: start; text-align: left; }
   :global(:where(html:not(:has([data-website-canvas])))) .cardActions { align-self: stretch; }
+  :global(:where(html:not(:has([data-website-canvas])))) .cardHeading[data-folded] .cardActions > button:first-child { grid-column: auto; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics > div { padding: .75rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .metrics dd { font-size: 1.2rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .share { grid-template-columns: 1fr; gap: .4rem; }

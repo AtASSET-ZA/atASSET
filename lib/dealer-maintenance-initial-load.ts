@@ -20,6 +20,11 @@ function statusPriority(status: DealerMaintenanceTrackerStatus): number {
   return 6;
 }
 
+export function maintenanceLoadFailed(error: unknown): null {
+  console.error('Failed to load shared maintenance', error);
+  return null;
+}
+
 export async function listInitialDealerTrackedAssets(input: {
   dealerUserId: string;
   dealerEmail: string;

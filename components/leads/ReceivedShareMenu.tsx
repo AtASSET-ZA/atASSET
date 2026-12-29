@@ -77,9 +77,10 @@ export default function ReceivedShareMenu(props: Props) {
   return <>
     <span className={styles.trigger}>
       <button ref={trigger} type="button" className={styles.removeTrigger} data-action="delete"
-        aria-label={isMessage ? `Remove message: ${title}` : `Remove ${title} shared by ${props.sender}`} title={removeLabel} aria-haspopup="dialog"
+        aria-label={isMessage ? `Remove message: ${title}` : `Remove ${title} shared by ${props.sender}`} aria-haspopup="dialog"
+        data-tooltip={isMessage ? 'Remove message' : 'Remove from Shared Assets'} data-tooltip-tone="danger"
         onClick={() => { setError(''); setConfirm(true); }}>
-        <DisposalIcon name="scrapped" />
+        <DisposalIcon name="mistake_duplicate" />
       </button>
     </span>
     {confirm && createPortal(

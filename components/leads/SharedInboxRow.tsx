@@ -17,6 +17,9 @@ type Props = {
 };
 
 export default function SharedInboxRow({ title, sender, date, href, shareType, assetCount, fullRegister, removal, viewed, unread }: Props) {
+  const senderFirst = fullRegister && sender.trim();
+  const count = assetCount === undefined ? '' : `${assetCount} ${assetCount === 1 ? 'asset' : 'assets'}`;
+  const metadata = [senderFirst ? title : sender, count, shareType, 'Received ' + date];
   return (
     <section data-new={!viewed || (unread ?? 0) > 0} className={`${styles.card} ${styles.inboxRow}`}>
       <span className={styles.inboxIcon}>
@@ -29,12 +32,12 @@ export default function SharedInboxRow({ title, sender, date, href, shareType, a
       </span>
       <div className={styles.body}>
         <div className={styles.heading}>
-          <h3>{title}{assetCount !== undefined && <small> · {assetCount} {assetCount === 1 ? 'asset' : 'assets'}</small>}</h3>
+          <h3>{senderFirst ? sender : title}</h3>
         </div>
-        <p className={styles.inboxMetadata}>{[sender, shareType, 'Received ' + date].filter(Boolean).join(' · ')}</p>
+        <p className={styles.inboxMetadata}>{metadata.filter(Boolean).join(' · ')}</p>
       </div>
       <div className={styles.actions}>
-        <SharedAssetOpenLink href={href} title={title} />
+        <SharedAssetOpenLink href={href} title={sender ? `${title} from ${sender}` : title} />
         {removal && <ReceivedShareMenu {...removal} title={title} sender={sender}
           kind={fullRegister ? 'register' : assetCount === undefined ? 'asset' : 'group'} count={fullRegister ? assetCount : assetCount ?? 1}/>}
       </div>

@@ -445,6 +445,43 @@ const root=path.resolve(__dirname,'..');
  await page.click(tiles+':nth-child(2)');
  assert.deepEqual(await page.$$eval(rows+' a',links => links.map(a=>a.getAttribute('href'))),['/business?sender=2','/business?sender=3','/business?sender=4']);
  await page.click(tiles+':nth-child(3)');
+ assert.equal(await page.$eval(rows+' h3', el=>el.textContent),'Farm 0');
+ assert.deepEqual(await page.$$eval(rows+' p', list=>list.slice(0,2).map(p=>p.textContent)),[
+   'Shared asset register · 1 asset · Received 02 Dec 2026','Shared asset register · 2 assets · Received 02 Dec 2026',
+ ]);
+ const inboxFilter = 'button[aria-label="Filter shared assets"]';
+ await page.click(inboxFilter);
+ await page.click('button[data-choice=""]'); // All years
+ await click('December');
+ await click('Apply filters');
+ await page.waitForSelector('button[aria-label="Filter shared assets, December"]');
+ await page.type('#received-enquiries input[type="search"]','Farm 0');
+ await page.click('button[aria-label="Clear filters"]');
+ assert.equal(await page.$eval(inboxFilter,button=>button===document.activeElement),true);
+ assert.equal(await page.$$eval(rows,list=>list.length),1,'Clearing filters preserves the search');
+ await page.focus('#received-enquiries input[type="search"]');
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(selector=>document.querySelectorAll(selector).length===5,{},rows);
+ // Observe native link activations after React handlers, without navigating the fixture.
+ await page.evaluate(selector=>{
+   window.inboxOpens=[];
+   window.recordInboxOpen=event=>{
+     const link=event.target.closest(selector+' a');
+     if (!link || event.defaultPrevented) return;
+     window.inboxOpens.push([link.getAttribute('href'),link.target]);
+     event.preventDefault();
+   };
+   document.addEventListener('click',window.recordInboxOpen);
+ },rows);
+ assert.equal(await page.$eval(rows+' a',link=>link.dataset.tooltip),'Open in a new tab');
+ assert.equal(await page.$eval(rows+' [data-action="delete"]',button=>button.dataset.tooltip),'Remove from Shared Assets');
+ for (const target of [' h3',' p',' svg',' a']) await page.click(rows+target);
+ await page.click(rows,{count:2});
+ await page.focus(rows+' a');
+ await page.keyboard.down('Enter');
+ await page.keyboard.down('Enter');
+ await page.keyboard.up('Enter');
+ assert.deepEqual(await page.evaluate(()=>window.inboxOpens),Array(6).fill(['/business?sender=0','_blank']));
  for(const width of [1440,390]) {
    await page.setViewport({width,height:900});
    const fits = await page.$eval(rows, card => {
@@ -469,6 +506,10 @@ const root=path.resolve(__dirname,'..');
  await page.click(rows+' [data-action="delete"]');
  await page.waitForSelector('dialog[open]');
  await click('Keep register');
+ assert.equal(await page.evaluate(()=>{
+   document.removeEventListener('click',window.recordInboxOpen);
+   return window.inboxOpens.length;
+ }),6,'Removing or keeping a share must not open it');
  assert.equal(await page.$$eval(rows,cards => cards.length),5);
  await page.setViewport({width:1440,height:1100});
  // Report permissions do not add a generic download control to the shared register.

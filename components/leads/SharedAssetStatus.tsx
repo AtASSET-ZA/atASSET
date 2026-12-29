@@ -12,7 +12,8 @@ type Props = {
 export default function SharedAssetStatus({statusFilter, chooseLeadStatusFilter, newCount, total, includesUpdates = false}: Props) {
   const countsReady = total !== null && newCount !== null;
   return (<section className={`${assetStyles.summaryRow} ${assetStyles.heroSummaryRow} ${styles.leadSummaryRow}`} aria-label="Shared asset summary">
-  <button type="button" className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${styles.leadOwnerSummaryCard} ${styles.leadOwnerSummaryCardNew} ${styles.leadSummaryFilterButton} ${statusFilter === 'new' ? styles.leadSummaryFilterButtonActive : ''}`} onClick={() => chooseLeadStatusFilter('new')} aria-pressed={statusFilter === 'new'}>
+  <button type="button" data-tooltip={includesUpdates ? 'Show new shares and messages' : 'Show new shares'}
+    className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${styles.leadOwnerSummaryCard} ${styles.leadOwnerSummaryCardNew} ${styles.leadSummaryFilterButton} ${statusFilter === 'new' ? styles.leadSummaryFilterButtonActive : ''}`} onClick={() => chooseLeadStatusFilter('new')} aria-pressed={statusFilter === 'new'}>
     <span className={assetStyles.heroSummaryHead}>
       <span className={`${assetStyles.heroSummaryTitle} ${styles.leadOwnerSummaryText}`}>New</span>
     </span>
@@ -24,7 +25,8 @@ export default function SharedAssetStatus({statusFilter, chooseLeadStatusFilter,
     </span>
   </button>
 
-  <button type="button" className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${styles.leadOwnerSummaryCard} ${styles.leadOwnerSummaryCardOpen} ${styles.leadSummaryFilterButton} ${statusFilter === 'viewed' ? styles.leadSummaryFilterButtonActive : ''}`} onClick={() => chooseLeadStatusFilter('viewed')} aria-pressed={statusFilter === 'viewed'}>
+  <button type="button" data-tooltip="Show viewed shares"
+    className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${styles.leadOwnerSummaryCard} ${styles.leadOwnerSummaryCardOpen} ${styles.leadSummaryFilterButton} ${statusFilter === 'viewed' ? styles.leadSummaryFilterButtonActive : ''}`} onClick={() => chooseLeadStatusFilter('viewed')} aria-pressed={statusFilter === 'viewed'}>
     <span className={assetStyles.heroSummaryHead}>
       <span className={`${assetStyles.heroSummaryTitle} ${styles.leadOwnerSummaryText}`}>Viewed</span>
     </span>
@@ -36,7 +38,8 @@ export default function SharedAssetStatus({statusFilter, chooseLeadStatusFilter,
     </span>
   </button>
 
-  <button type="button" className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${styles.leadOwnerSummaryCard} ${styles.leadOwnerSummaryCardDone} ${styles.leadSummaryFilterButton} ${statusFilter === 'all' ? styles.leadSummaryFilterButtonActive : ''}`} onClick={() => chooseLeadStatusFilter('all')} aria-pressed={statusFilter === 'all'}>
+  <button type="button" data-tooltip="Show all shares"
+    className={`${assetStyles.summaryTile} ${assetStyles.metricSummaryTile} ${assetStyles.heroSummaryTile} ${styles.leadOwnerSummaryCard} ${styles.leadOwnerSummaryCardDone} ${styles.leadSummaryFilterButton} ${statusFilter === 'all' ? styles.leadSummaryFilterButtonActive : ''}`} onClick={() => chooseLeadStatusFilter('all')} aria-pressed={statusFilter === 'all'}>
     <span className={assetStyles.heroSummaryHead}>
       <span className={`${assetStyles.heroSummaryTitle} ${styles.leadOwnerSummaryText}`}>All shared</span>
     </span>

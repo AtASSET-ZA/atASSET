@@ -529,7 +529,12 @@ async function main(){
       assert.match(detailsLayout[2], /Tell buyers/);
       assert.ok(detailsLayout[4]);
       await page.type(detailsSelector + ' textarea', 'Farm');
-      assert.ok(await page.$eval(detailsSelector, el => el.textContent.includes('4 / 500') && !el.querySelector('footer [data-keyboard-action]').disabled));
+      await page.waitForFunction(selector => {
+        const editor = document.querySelector(selector);
+        return editor?.querySelector('textarea')?.value === 'Farm'
+          && editor.textContent.includes('4 / 500')
+          && editor.querySelector('footer [data-keyboard-action]')?.disabled === false;
+      }, {timeout: 5000}, detailsSelector);
       if(width===1440){
         expectShowroomSave = true;
         await clickText('Save changes');

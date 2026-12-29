@@ -141,6 +141,8 @@ const appCode =
       owned: true,
       list_mode: true,
       part_count: 1,
+      business_count: 2,
+      link_count: 1,
       last_updated: new Date().toISOString(),
       status: "active",
       role: "admin",
@@ -244,6 +246,7 @@ const appCode =
                 ...network,
                 id: "44444444-4444-4444-8444-444444444444",
                 name: "Shared dealer parts",
+                business_count: null, link_count: null,
                 owned: false,
                 role: "viewer",
               },
@@ -251,6 +254,11 @@ const appCode =
             staff: false,
             canContribute: !viewerFixture,
           };
+        else if (url.searchParams.get("view") === "lookup") {
+          const matches = url.searchParams.get('search') === '001ABC'
+            ? [{...row,network_id:network.id,list_name:network.name}] : [];
+          data={rows:matches,total:matches.length,brands:['Landini'],conditions:['New']};
+        }
         else if (url.searchParams.get("view") === "recipients") data={recipients:[{email:'buyer@example.test',business_name:'Buyer Dealer',town_city:'George'}]};
         else if (url.searchParams.get("view") === "inbox")
           data = { invitations: [], enquiries: [], shared: [] };
@@ -279,7 +287,7 @@ const appCode =
           data = {rows: filtered.slice(start, start + size), total:filtered.length, member:{...network,revision:0}};
         }
         else data = emptyFixture || url.searchParams.get("search") === "not-found" ? { rows: [], total: 0 } : url.searchParams.get("network") === "44444444-4444-4444-8444-444444444444" ? {rows:[row,{...row,part_number:"002-XYZ"},{...row,part_number:"003-PAGE"}],total:3} : { rows: [row], total: 1, member:{...network,revision:0} };
-        if(tableReadability && data.rows){data.rows=Array.from({length:4},(_,i)=>({...row,part_number:`01.14235${79+i}`,description:'Hydraulic filter assembly',details:{condition:i%2?'Used':'New',notes:'Fits Landini 100 series. Check the model before ordering.'}}));data.total=4;data.fields=[{id:'condition',label:'Condition',private:false},{id:'notes',label:'Notes',private:false}];}
+        if(tableReadability && data.rows){data.brands=['Landini'];data.conditions=['New','Used'];data.rows=Array.from({length:12},(_,i)=>({...row,part_number:`01.14235${79+i}`,description:'Hydraulic filter assembly',details:{condition:i%2?'Used':'New',notes:'Fits Landini 100 series. Check the model before ordering.'}}));data.rows=data.rows.filter(r=>!url.searchParams.get('condition')||r.details.condition===url.searchParams.get('condition'));data.total=data.rows.length;data.fields=[{id:'condition',label:'Condition',private:false},{id:'notes',label:'Notes',private:false}];}
         if (paginationFixture && data.networks) data.networks.push(...Array.from({length:15}, (_,i)=>({...network,id:`extra-${i}`,name:`Extra stocklist ${i}`})));
         return r.respond({
           contentType: "application/json",
@@ -362,6 +370,22 @@ const appCode =
     const output = path.join(root, ".next/parts-network-validation");
     fs.mkdirSync(output, { recursive: true });
     await page.screenshot({ path: path.join(output, "lists-desktop.png") });
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Stocklist cards fit without horizontal scrolling');
+    assert.ok(await page.$eval("article",el=>el.innerText.includes('2 businesses with access')&&el.innerText.includes('1 active link')));
+    await page.type('input[aria-label="Search parts lists"]','001ABC');
+    await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
+    assert.equal(await page.$$eval('article',els=>els.length),0);
+    assert.ok(await page.$eval('tbody',el=>el.innerText.includes('001-ABC')&&el.innerText.includes('Example Agricultural')));
+    await page.screenshot({path:path.join(output,'across-lists.png')});
+    await page.click('[aria-label="Display prices with or without VAT"][role=switch]');
+    await Promise.all([page.waitForNavigation(),page.click('tbody button')]);
+    await page.waitForSelector('tbody tr');
+    assert.equal(await page.$eval('input[aria-label="Search part number"]',el=>el.value),'001-ABC');
+    assert.equal(await page.$eval('thead [class*=priceBasis]',el=>el.innerText.trim()),'Incl. VAT');
+    await Promise.all([page.waitForNavigation(),page.click('[aria-label="Back to parts stocklists"]')]);
+    await page.waitForSelector('[aria-label="Parts across stocklists"] tbody tr');
+    assert.equal(await page.$eval('input[aria-label="Search parts lists"]',el=>el.value),'001ABC');
+    await page.goto('https://example.test/parts');await page.waitForSelector('article');
     assert.ok(
       !(await page.evaluate(() => document.body.innerText.includes("network"))),
     );
@@ -438,10 +462,46 @@ const appCode =
     assert.ok(await page.$eval('[class*=partExtraDetails]',el=>parseFloat(getComputedStyle(el).fontSize)>=15),'Condition and notes remain readable');
     assert.ok(await page.$eval('td[data-label="Quantity"]',el=>Number(getComputedStyle(el).fontWeight)>=700),'Quantity stands out at a glance');
     await page.screenshot({path:path.join(output,'parts-readable-desktop.png')});
+    assert.ok(await page.$eval('tbody tr',el=>el.offsetHeight<=82 && !el.innerText.includes('Fits Landini')), 'Notes start collapsed and rows stay compact');
+    await page.click('tbody tr:first-child [aria-expanded="false"]');
+    assert.ok(await page.$eval('tbody tr:first-child',el=>el.innerText.includes('Fits Landini')));
+    assert.ok(await page.$eval('tbody tr:nth-child(2)',el=>!el.innerText.includes('Fits Landini')));
+    await page.click('tbody tr:first-child [aria-expanded="true"]');
+    await page.click('thead th:nth-child(4) button');
+    await page.waitForSelector('th[aria-sort="ascending"]');
+    await page.waitForSelector('tbody tr');
+    await page.click('thead th:nth-child(4) button');
+    await page.waitForSelector('th[aria-sort="descending"]');
+    await page.waitForSelector('tbody tr');
+    await click('Filters');
+    await page.waitForSelector('[aria-label="Filter and sort parts"]');
+    const selectFilter = async (name,value,param) => {
+      const request=page.waitForRequest(r=>new URL(r.url()).searchParams.get(param)===value);
+      await page.select('[aria-label="Filter and sort parts"] select[aria-label="'+name+'"]',value);
+      await request;
+      await page.waitForSelector('tbody tr');
+    };
+    await selectFilter('Brand','Landini','brand');
+    await selectFilter('Condition','Used','condition');
+    await selectFilter('Availability','in','availability');
+    assert.ok(await page.$$eval('tbody tr',rows=>rows.length===6 && rows.every(row=>row.innerText.includes('Used'))));
+    await page.screenshot({path:path.join(output,'stock-filters.png')});
+    await click('Reset');
+    await page.waitForSelector('tbody tr');
+    await click('Filters');
+    await page.click('tbody tr:first-child td:first-child',{clickCount:2});
+    await page.waitForSelector('[role=dialog] form');
+    assert.equal(await page.$eval('[role=dialog] input',el=>el.value),'01.1423579');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
+    await page.waitForSelector('tbody tr');
     await page.setViewport({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Condition and long notes fit without horizontal scrolling');
     await page.screenshot({path:path.join(output,'parts-details-phone.png')});
     await page.setViewport({width:1440,height:1000});
+    // Editing a row leaves the pointer above it. Check the idle surface, not the hover colour.
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>document.activeElement?.blur());
     const tableDetailsDark = await page.addStyleTag({content:':root{--app-text:#e1eee6;--app-text-muted:#a9bcb0;--app-surface:#15251d;--app-surface-soft:#1d3025;--app-border:#375345;--app-background:#0d1912}'});
     await page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
     assert.equal(await page.$eval('tbody tr:first-child',el=>getComputedStyle(el).backgroundColor),'rgb(21, 37, 29)','Rows use the dark surface after the theme transition');
@@ -481,7 +541,7 @@ const appCode =
     assert.equal(await page.evaluate(()=>window.exportBlob.type),'application/pdf');
     await page.click('[aria-label="Display prices with or without VAT"][role=switch]');
 
-    assert.deepEqual(await page.$$eval("thead th", cells => cells.map(c => c.textContent.trim())), ["Part number", "Description", "Brand", "Quantity", "Unit price", "Edit"]);
+    assert.deepEqual(await page.$$eval("thead th", cells => cells.map(c => c.textContent.trim())), ["Part number", "Description", "Brand", "Quantity", "Unit price Excl. VAT", "Edit"]);
     assert.deepEqual(await page.$$eval("tbody tr:first-child td", cells => cells.slice(0, 3).map(c => c.textContent.trim())), ["001-ABC", "Diff washer domed", "Landini"]);
     await page.setViewport({ width: 390, height: 844 });
     assert.ok(await page.$eval('[aria-label="Parts results"]',el=>el.scrollWidth<=el.clientWidth+1),'Narrow rows reflow without horizontal scrolling');
@@ -1189,6 +1249,8 @@ const appCode =
     assert.ok(await page.$eval("[role=dialog]", (dialog) =>
       Boolean(dialog.closest("#aim4price-website-overlays")),
     ), "Parts dialogs use the shared website overlay host");
+    assert.equal(await page.$eval('[role=dialog] button strong',el=>el.textContent),'Add / edit parts');
+    assert.ok(await page.$$eval('[role=dialog] button small',els=>els.every(el=>el.getBoundingClientRect().right<=el.closest('button').getBoundingClientRect().right)));
     await page.screenshot({ path: path.join(output, "manage-parts.png") });
     await page.setViewport({ width: 390, height: 844 });
     assert.ok(
@@ -1224,14 +1286,14 @@ const appCode =
     );
     await click("Back");
     const accessUrl = page.url();
-    await click("Sharing & access");
+    await click("Manage access");
     await page.waitForFunction(() =>
       [...document.querySelectorAll("button")].some(
         (b) => b.textContent === "Remove access",
       ),
     );
     assert.equal(page.url(), accessUrl, "access opens without navigation");
-    assert.equal(await page.$eval("[role=dialog]", e=>e.getAttribute("aria-label")), "Sharing & access");
+    assert.equal(await page.$eval("[role=dialog]", e=>e.getAttribute("aria-label")), "Manage access");
     assert.equal(await page.$$eval('[role=dialog] table',tables=>tables.length),0);
     assert.ok(await page.$eval('[role=dialog]',dialog=>dialog.textContent.includes('List owner') && dialog.textContent.includes('No invitations yet')));
     await page.screenshot({path:path.join(output,"sharing-access-modal.png")});
@@ -1252,7 +1314,7 @@ const appCode =
       {id:'expired-invite',email:'expired@example.test',role:'viewer',expires_at:'2000-01-01'},
       {id:'accepted-invite',email:'accepted@example.test',role:'viewer',expires_at:'2099-01-01',consumed_at:'2026-11-15'},
     ];
-    await click('Manage');await click('Sharing & access');
+    await click('Manage');await click('Manage access');
     await page.waitForFunction(()=>document.body.innerText.includes('parts@example.test'));
     assert.ok(await page.$eval('[role=dialog]',dialog=>['Pending','Expired','Accepted'].every(status=>dialog.textContent.includes(status))));
     assert.equal(await page.$$eval('[role=dialog] button',buttons=>buttons.filter(button=>button.textContent==='Revoke invitation').length),1);
@@ -1486,6 +1548,11 @@ const appCode =
     await click('Open parts list');
     await page.waitForSelector('tbody tr');
     assert.equal(await page.$('[aria-label="Stocklist actions"]'),null,'Shared list has no owner action bar');
+    await page.click('tbody tr:first-child td:first-child',{clickCount:2});
+    assert.equal(await page.$('[role=dialog] form'),null,'A shared link never opens the editor');
+    await page.click('thead th:nth-child(5) button');
+    await page.waitForFunction(()=>!document.body.innerText.includes('Searching…'));
+    assert.ok(sharedActions.some(a=>a.action==='view'&&a.sort==='price'&&a.direction==='asc'));
     assert.ok(await page.$('[role=search] button[type="button"]'),'Download is beside search');
     assert.ok(await page.$eval('[role=search]',el=>el.getBoundingClientRect().height<120),'Search toolbar stays compact');
     assert.ok(await page.$('button[aria-label^="Open "]'),'Shared rows offer enquiries');

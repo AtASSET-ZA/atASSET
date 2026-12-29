@@ -1,3 +1,4 @@
+import { readStock } from "./parts-network-search";
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { getDb } from './db';
@@ -8,23 +9,9 @@ import { getSiteOrigin } from './email';
 
 const derive = promisify(scrypt);
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-export const PARTS_SHARE_SCHEMA = `
-CREATE TABLE IF NOT EXISTS parts_share_links (
- id uuid PRIMARY KEY, network_id uuid NOT NULL REFERENCES parts_networks(id), owner_id text NOT NULL,
- token text UNIQUE NOT NULL, recipient_id text, recipient_name text NOT NULL DEFAULT '',
- password_hash text, allow_download boolean NOT NULL DEFAULT false, allow_enquiry boolean NOT NULL DEFAULT false,
- created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz,
- consent_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS parts_share_sessions (
- token_hash text PRIMARY KEY, link_id uuid NOT NULL REFERENCES parts_share_links(id) ON DELETE CASCADE,
- expires_at timestamptz NOT NULL
-);`;
-let ready: Promise<void> | undefined;
 async function ensure() {
  await ensurePartsNetwork();
  await ensureBusinessNetwork();
- await (ready ??= getDb().query(PARTS_SHARE_SCHEMA).then(()=>{}).catch(e=>{ready=undefined;throw e;}));
 }
 export const APPROVED_PARTS_BUSINESS = `EXISTS (SELECT 1 FROM account_directory_listings l JOIN business_network b ON b.id=l.business_id WHERE l.user_id=u.id AND b.status='active' AND b.accepted_at IS NOT NULL)`;
 async function passwordHash(value: unknown) {
@@ -124,10 +111,11 @@ export async function openPartsShare(token:string, viewer:PartsShareViewer, sess
   return {ok:true};
  }
  const page=Math.max(0,Math.min(100000,Math.floor(Number(input.page)||0)));
- const search=action==='view'&&typeof input.search==='string'?input.search.trim().slice(0,200):'';
- const filter=" AND ($5='' OR strpos(lower(part_number||' '||coalesce(description,'')||' '||coalesce(brand,'')),lower($5))>0)";
+ const search=typeof input.search==='string'?input.search:'';
  const fields=(link.extra_fields||[]).filter((f:any)=>!f.private);
- const rows=(await getDb().query(`SELECT part_number,description,brand,quantity,price,details FROM parts_network_rows WHERE network_id=$1 AND dealer_id=$2 AND quantity>0${filter} ORDER BY part_key LIMIT $3 OFFSET $4`,[link.network_id,link.owner_id,action==='download'?50000:30,action==='download'?0:page*30,search])).rows.map(r=>({...r,details:Object.fromEntries(fields.filter((f:any)=>r.details?.[f.id]).map((f:any)=>[f.label,r.details[f.id]]))}));
- const total=Number((await getDb().query(`SELECT count(*) FROM parts_network_rows WHERE network_id=$1 AND dealer_id=$2 AND quantity>0${filter.replaceAll('$5','$3')}`,[link.network_id,link.owner_id,search])).rows[0].count);
- return {name:link.name,owner:link.business_name,town:link.town,updatedAt:link.uploaded_at,ownerId:link.owner_id,vatIncluded:link.vat_included,allowDownload:link.allow_download,allowEnquiry:link.allow_enquiry,signedIn:!!viewer,rows,total,page};
+ const download=action==='download';
+ const result=await readStock(getDb(),{kind:'link',id:link.network_id,owner:link.owner_id},search,page,download?50001:30,input,download);
+ if(download && result.rows.length>50000) throw new PartsError('Narrow your search to download up to 50,000 parts at a time.');
+ const rows=result.rows.map(r=>({...r,details:Object.fromEntries(fields.filter((f:any)=>r.details?.[f.id]).map((f:any)=>[f.label,r.details[f.id]]))}));
+ return {name:link.name,owner:link.business_name,town:link.town,updatedAt:link.uploaded_at,ownerId:link.owner_id,vatIncluded:link.vat_included,allowDownload:link.allow_download,allowEnquiry:link.allow_enquiry,signedIn:!!viewer,...result,rows,page};
 }

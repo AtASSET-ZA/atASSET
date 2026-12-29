@@ -13,6 +13,7 @@ import {
   handlePartsEnquiry,
   listPartsNetworks,
   partsData,
+  searchStocklists,
   partsReportOwnerId,
   createPartsNetwork,
   invitePartsMember,
@@ -73,6 +74,10 @@ export async function GET(request: NextRequest) {
         ),
       );
     if (q.get("view") === "inbox") return reply(await partsInbox(actor));
+    const options = Object.fromEntries(['brand','condition','availability','sort','direction']
+      .filter(key => q.has(key)).map(key => [key,q.get(key)]));
+    if (q.get("view") === "lookup")
+      return reply(await searchStocklists(actor, q.get("search") || "", Number(q.get("page") || 0), options));
     if (!q.has("network"))
       return reply({
         networks: await listPartsNetworks(actor),
@@ -81,7 +86,8 @@ export async function GET(request: NextRequest) {
         desktop: Boolean(actor.team),
       });
     if (q.get("format") === "pdf" || q.get("format") === "xlsx") {
-      const data = await partsData(actor, networkId(q.get("network")), q.get("view") === "mine" ? "mine" : "search", q.get("search") || "", 0, true);
+      const data = await partsData(actor, networkId(q.get("network")), q.get("view") === "mine" ? "mine" : "search", q.get("search") || "", 0, true, 50, options);
+      if (!("rows" in data)) throw new PartsError("Choose a parts list to download.");
       const { buildPartsStockReportHtml } = await import("../../../lib/parts-network-report");
       const { renderReportHtmlToPdf } = await import("../../../lib/report-pdf");
       const { normaliseReportPdfFileName } = await import("../../../lib/report-pdf-request");
@@ -110,7 +116,10 @@ export async function GET(request: NextRequest) {
         await countReport();
         return new NextResponse(bytes,{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Cache-Control':'private, no-store'}});
       }
-      const scope = q.get("search")?.trim() ? `Matching parts for “${q.get("search")!.trim()}”` : "Complete parts list";
+      const scope = [
+        q.get("search")?.trim() && `Matching parts for “${q.get("search")!.trim()}”`,
+        q.get('brand'), q.get('condition'), q.get('availability') === 'in' ? 'In stock' : q.get('availability') === 'out' ? 'Out of stock' : '',
+      ].filter(Boolean).join(' · ') || 'Complete parts list';
       const date = new Intl.DateTimeFormat("en-ZA", {dateStyle:"medium",timeZone:"Africa/Johannesburg"}).format(new Date());
       const pdf = await renderReportHtmlToPdf(buildPartsStockReportHtml(title, rows, vat, scope, date, {logoUrl}), {baseUrl:request.url,cookie:request.headers.get("cookie") || ""});
       const filename = normaliseReportPdfFileName(title).replace(/[^\x20-\x7e]/g, "_");
@@ -126,6 +135,7 @@ export async function GET(request: NextRequest) {
         Number(q.get("page") || 0),
         q.get("download") === "true",
         q.get("pageSize") === "all" ? "all" : Number(q.get("pageSize") || 50),
+        options,
       ),
     );
   } catch (e) {

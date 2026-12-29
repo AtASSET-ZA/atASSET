@@ -598,7 +598,13 @@
     0 0 0 2px #40a87640,
     0 12px 24px var(--app-shadow-colour, #12352d18);
 }
+.cardActions button:last-child[data-tooltip]::after {
+  left:auto; right:0; transform:translateY(4px);
+}
+.cardActions button:last-child[data-tooltip]:is(:hover,:focus-visible)::after { transform:none; }
 .cardActions [data-tooltip]::after {
+  max-width:min(380px,60vw);
+  white-space:normal;
   content: attr(data-tooltip);
   position: absolute;
   bottom: calc(100% + 10px);
@@ -606,7 +612,8 @@
   transform: translate(-50%, 4px);
   opacity: 0;
   pointer-events: none;
-  white-space: nowrap;
+  width:max-content;
+  line-height:1.4;
   border-radius: 8px;
   padding: 9px 12px;
   color: #fff;
@@ -966,15 +973,11 @@
   --action-line: var(--app-border, #d9e0e3);
   --action-ink: var(--app-muted, #52616b);
 }
-:global(:where([data-website-canvas])) .manageModal .manageGrid button :is(strong, small) {
-  white-space: nowrap;
-  text-wrap: nowrap;
+.manageModal .manageGrid button :is(strong, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-@media (min-width: 701px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .manageModal .manageGrid button :is(strong, small) {
-    white-space: nowrap;
-  }
-}
+.manageModal .manageGrid .deleteAction:last-child { grid-column: -2 / -1; }
 
 /* Dedicated list pages follow the shared asset detail layout. */
 .detailHeader { align-items: center; margin-bottom: 22px; }
@@ -2202,26 +2205,26 @@
 .detailPage .partsPanel .stockTableScroll { overflow:visible; }
 .detailPage .partsPanel .stockTable { width:100%; min-width:0; table-layout:fixed; border-collapse:separate; border-spacing:0; }
 .detailPage .partsPanel .stockTable th,
-.detailPage .partsPanel .stockTable td { text-align:left; padding:20px; color:var(--app-text,#173e32); line-height:1.55; font-size:1.08rem; }
-.detailPage .partsPanel .stockTable th { position:sticky; top:var(--parts-header-offset,0px); z-index:2; padding-block:18px; font-size:1rem; font-weight:750; background:var(--app-surface-soft,#edf5f0); box-shadow:0 1px 0 var(--app-border,#cbded4); }
-.detailPage .partsPanel .stockTable td { padding-block:22px; font-weight:500; border-top:1px solid var(--app-border,#d5e3db); }
+.detailPage .partsPanel .stockTable td { text-align:left; padding:10px 16px; color:var(--app-text,#173e32); line-height:1.55; font-size:1.08rem; }
+.detailPage .partsPanel .stockTable th { position:sticky; top:var(--parts-header-offset,0px); z-index:2; padding-block:8px; padding-inline:12px; font-size:1rem; white-space:normal; font-weight:750; background:var(--app-surface-soft,#edf5f0); box-shadow:0 1px 0 var(--app-border,#cbded4); }
+.detailPage .partsPanel .stockTable td { padding-block:9px; font-weight:500; border-top:1px solid var(--app-border,#d5e3db); }
 .detailPage .stockTable .partNumberColumn { width:16%; }
 .detailPage .stockTable .descriptionColumn { min-width:0; }
 .detailPage .stockTable .brandColumn { width:11%; }
-.detailPage .stockTable .quantityColumn { width:9%; }
+.detailPage .stockTable .quantityColumn { width:11%; }
 .detailPage .stockTable .priceColumn { width:16%; }
 .detailPage .stockTable .contactColumn { width:12%; }
-.detailPage .stockTable .selectColumn { width:5%; }
+.detailPage .stockTable .selectColumn { width:7%; }
 .detailPage .partsPanel .stockTable td:last-child { width:auto; }
 .detailPage .partsPanel .stockTable .numeric { text-align:right; font-variant-numeric:tabular-nums; }
 .detailPage .partsPanel .stockTable :is(.quantityColumn,.partQuantity,.contactColumn,.partAction,.selectColumn),
 .detailPage .stockTable td[data-label="Select"] { text-align:center; }
 .detailPage .stockTable .partIdentity strong { display:block; font-size:1.08rem; font-weight:750; overflow-wrap:anywhere; }
-.detailPage .stockTable .partName { display:block; font-size:1.08rem; font-weight:700; line-height:1.5; overflow-wrap:anywhere; }
+.detailPage .stockTable .partName { display:block; font-size:1.08rem; font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
 .detailPage .stockTable .partBrand { font-weight:500; }
 .detailPage .partsPanel .stockTable :is(.partPrice,.partQuantity) { font-size:1.08rem; font-weight:750; overflow-wrap:anywhere; }
 .detailPage .stockTable .priceOnRequest { white-space:normal; font-size:1rem; font-weight:600; }
-.detailPage .stockTable .partExtraDetails { margin-top:12px; gap:10px 14px; font-size:1rem; line-height:1.5; }
+.detailPage .stockTable .partExtraDetails { margin-top:6px; gap:6px 12px; font-size:1rem; line-height:1.5; }
 .detailPage .stockTable th+th,.detailPage .stockTable td+td { border-left:1px solid color-mix(in srgb,var(--app-border,#d5e3db) 45%,transparent); }
 .detailPage .stockTable tbody tr { background:var(--app-surface,#fff); }
 .detailPage .stockTable tbody tr:nth-child(even) { background:color-mix(in srgb,var(--app-surface-soft,#f0f7f3) 55%,var(--app-surface,#fff)); }
@@ -2254,11 +2257,64 @@
 .detailPage .stockTable.multiDealerTable th,.detailPage .stockTable.multiDealerTable td { padding-inline:10px; overflow-wrap:anywhere; }
 .detailPage .stockTable td small { font-size:.95rem; font-weight:500; color:var(--app-text,#173e32); }
 
+/* Keep stock quantity, price and condition visible while browsing. */
+.card .cardMeta { display:flex; align-items:center; flex-wrap:wrap; gap:5px 16px; color:var(--app-text,#173e32); font-size:.95rem; font-weight:600; }
+.cardMeta span { min-width:0; overflow-wrap:anywhere; }
+.cardMeta span:first-child { display:inline-flex; align-items:center; gap:7px; font-weight:750; }
+.cardMeta span:first-child::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--app-accent,#197454); }
+.cardMeta span[data-hidden="true"]::before { background:#c57818; }
+.card .cardKind { padding:0; margin:4px 0 0; border:0; background:none; font-size:.95rem; }
+
+.detailPage .stockTable .partExtraDetails[hidden] { display:none; }
+.partSummary { display:flex; align-items:center; flex-wrap:wrap; gap:0 16px; }
+.partCondition { display:flex; align-items:baseline; margin:0; font-size:1rem; line-height:1.4; gap:6px; }
+.partCondition .partDetailRow::before { content:none; }
+.detailPage .stockTable .moreDetails {
+  min-height:28px; padding:0 2px; margin:0; gap:4px; border:0; background:none; border-radius:5px;
+  font-size:.95rem; font-weight:700; color:var(--app-accent,#17654c);
+}
+.detailPage .stockTable .moreDetails:hover { text-decoration:underline; box-shadow:none; }
+.detailPage .stockTable .stockSort {
+  min-width:0; max-width:100%; min-height:42px; padding:0; gap:4px; border:0; border-radius:6px;
+  background:none; color:inherit; line-height:1.25; font-weight:inherit; text-align:inherit; white-space:normal;
+}
+.stockSort span { min-width:0; overflow-wrap:anywhere; }
+.stockSort svg { flex:none; }
+.stockTable .stockSort .priceBasis { display:block; font-size:.85rem; font-weight:600; }
+.detailPage .stockTable th[aria-sort]:not([aria-sort="none"]) { background:color-mix(in srgb,var(--app-accent,#17654c) 14%,var(--app-surface,#fff)); }
+.detailPage .stockTable .stockSort:hover { color:var(--app-accent,#17654c); box-shadow:none; text-decoration:underline; }
+.detailPage .stockTable .partBrand, .detailPage .stockTable .supplier { overflow-wrap:anywhere; }
+.page .filterToggle { background:var(--app-surface-soft,#f1f8f5); font-weight:700; }
+.page .filterToggle[aria-expanded="true"] { border-color:var(--app-accent,#17654c); }
+.stockFilters { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:0 24px 18px; }
+.stockFilters > span { flex:1 1 160px; min-width:0; max-width:100%; }
+.stockFilters > button { flex:none; }
+.lookup { min-width:0; margin:0 0 22px; }
+.lookupHeader { display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; padding:16px 24px; }
+.lookupHeader a { font-weight:650; color:var(--app-text,#173e32); text-underline-offset:4px; }
+.cards { scroll-margin-top:9rem; }
+.lookupHeader strong { margin-right:auto; font-size:1.1rem; }
+.lookup .lookupTable .partNumberColumn { width:14%; }
+.lookup .lookupTable .dealerColumn { width:21%; }
+.lookup .lookupTable .contactColumn { width:9%; }
+.lookup .lookupTable .supplier small { display:block; margin-top:3px; }
+.lookup .partsPanel .lookupTable :is(td,th) { padding-inline:10px; }
+@media (max-width:1100px) {
+  .stockFilters { padding:0 14px 14px; gap:10px; }
+  .lookupHeader { padding:14px; }
+  .detailPage .partsPanel .stockTable th { padding-inline:6px; }
+}
+@media (max-width:600px) {
+  .stockFilters > span { flex-basis:100%; }
+  .lookupHeader strong { width:100%; }
+  .lookupHeader { justify-content:space-between; }
+}
+
 /* Native narrow screens reflow within each row; the website canvas keeps its desktop table. */
 @media(max-width:1000px) {
- :global(body:not(:has([data-website-canvas]))) .detailPage .stockTable thead { position:absolute; width:1px; height:1px; padding:0; clip-path:inset(50%); overflow:hidden; }
+ :global(body:not(:has([data-website-canvas]))) .detailPage .stockTable thead { display:none; }
  :global(body:not(:has([data-website-canvas]))) .detailPage .stockTable tbody { display:block; }
- :global(body:not(:has([data-website-canvas]))) .detailPage .stockTable tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 20px; padding:22px 20px; border-top:1px solid var(--app-border,#d5e3db); }
+ :global(body:not(:has([data-website-canvas]))) .detailPage .stockTable tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; padding:16px; border-top:1px solid var(--app-border,#d5e3db); }
  :global(body:not(:has([data-website-canvas]))) .detailPage .partsPanel .stockTable td { display:block; min-width:0; width:auto; padding:0; border:0; text-align:left; }
  :global(body:not(:has([data-website-canvas]))) .detailPage .stockTable :is(.partIdentity,.partDescription) { grid-column:1/-1; }
  :global(body:not(:has([data-website-canvas]))) .detailPage .stockTable td[data-label]::before { content:attr(data-label); display:block; margin-bottom:5px; font-size:.85rem; font-weight:650; color:var(--app-text,#173e32); }

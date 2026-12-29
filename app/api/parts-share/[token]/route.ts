@@ -32,7 +32,7 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
    const view=await openPartsShare(params.token,viewer,data.proof!,{action:'view'});
    if('ownerId' in view) delete (view as {ownerId?:string}).ownerId;
    const response=NextResponse.json({...view,access:accountAccess},{headers});response.cookies.set(cookie,data.proof!,{httpOnly:true,secure:request.nextUrl.protocol==='https:',sameSite:'lax',path:`/api/parts-share/${params.token}`,maxAge:8*3600});return response;}
-  if(input.action==='download' && data.rows) {
+  if(input.action==='download' && 'rows' in data) {
    const {buildPartsStockReportHtml}=await import('../../../../lib/parts-network-report');
    const {renderReportHtmlToPdf}=await import('../../../../lib/report-pdf');
    const {getAssetRegisterReportLogoUrl}=await import('../../../../lib/asset-registers');
@@ -41,7 +41,7 @@ export async function POST(request:NextRequest,{params}:{params:{token:string}})
    const displayVat=typeof input.vatIncluded==='boolean'?input.vatIncluded:data.vatIncluded;
    const vat=displayVat?'Incl. VAT':'Excl. VAT';
    const rows=data.rows.map(r=>({part:r.part_number,description:r.description,brand:r.brand,quantity:r.quantity,price:r.price===null?null:Number((Number(r.price)*(displayVat===data.vatIncluded?1:displayVat?1.15:1/1.15)).toFixed(2)),details:r.details,vat,dealer:data.owner,town:''}));
-   const html=buildPartsStockReportHtml(data.name,rows,vat,'Shared parts list',new Intl.DateTimeFormat('en-ZA',{dateStyle:'medium',timeZone:'Africa/Johannesburg'}).format(new Date()),{logoUrl});
+   const html=buildPartsStockReportHtml(data.name,rows,vat,input.search||input.brand||input.condition?'Filtered shared parts':'Shared parts list',new Intl.DateTimeFormat('en-ZA',{dateStyle:'medium',timeZone:'Africa/Johannesburg'}).format(new Date()),{logoUrl});
    const pdf=await renderReportHtmlToPdf(html,{baseUrl:request.url});
    return new NextResponse(pdf,{headers:{...headers,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Shared-parts.pdf"','X-Content-Type-Options':'nosniff'}});
   }

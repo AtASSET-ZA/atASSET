@@ -12,7 +12,7 @@ function load(file, mocks = {}) {
     },
   }).outputText;
   new Function("require", "exports", code)(
-    (n) => (n in mocks ? mocks[n] : require(n)),
+    (n) => (n in mocks ? mocks[n] : n === "./parts-network-search" ? load("lib/parts-network-search.ts") : require(n)),
     exports,
   );
   return exports;
@@ -909,14 +909,14 @@ test("Parts PDF uses parts access, full filtered rows, VAT conversion and privat
     '../../../lib/report-logo': {resolveReportLogoUrlForHtml:async logo=>{assert.equal(logo,'/owner-logo.png');return 'data:image/png;base64,OWNER';}},
     '../../../lib/report-pdf-request': load('lib/report-pdf-request.ts'),
   });
-  const url = new URL('https://example.test/api/parts-network?network=list-1&view=mine&format=pdf&vat=incl&search=Filter&title=Landini&desktopMembershipId=team-1');
+  const url = new URL('https://example.test/api/parts-network?network=list-1&view=mine&format=pdf&vat=incl&search=Filter&title=Landini&brand=Landini&sort=price&direction=desc&desktopMembershipId=team-1');
   const request = {nextUrl:url,url:url.href,headers:new Headers()};
   const response = await GET(request);
   assert.equal(response.status,200);
   assert.match(response.headers.get('content-type'),/application\/pdf/);
   assert.match(response.headers.get('cache-control'),/private, no-store/);
   assert.deepEqual(actorArgs,[false,'team-1']);
-  assert.deepEqual(requestArgs,[actor,'list-1','mine','Filter',0,true]);
+  assert.deepEqual(requestArgs,[actor,'list-1','mine','Filter',0,true,50,{brand:'Landini',sort:'price',direction:'desc'}]);
   assert.equal(reportArgs[1][0].part,'001');
   assert.equal(reportArgs[1][0].price,115);
   assert.equal(reportArgs[1][1].price,null);
@@ -1022,4 +1022,92 @@ test('Price adjustments use cents, skip missing prices and convert the VAT basis
     {units:5,net:33000n,vat:4950n,gross:37950n,unpriced:1,invalid:0});
   assert.equal(batch.stockImpact([['a','','1','115']],[0],true).net,10000n);
   assert.equal(batch.stockImpact([['a','','999999999','999999999']],[0],false).net,99999999800000000100n);
+});
+
+test("Stocklist search ranks exact codes, filters and sorts all authorised stock before paging", async () => {
+  const db = new PGlite();
+  const schema = load("lib/parts-network-schema.ts");
+  const client = {
+    query: (text, args) => text === schema.PARTS_NETWORK_SCHEMA ? db.exec(text) : db.query(text, args),
+    release() {},
+  };
+  const parts = load("lib/parts-network.ts", {
+    "./db": {getDb: () => ({...client,connect:async()=>client})},
+    "./parts-network-schema": schema, "./parts-network-csv": csv, "./email": {}, "./sharing-foundation": {},
+    "./team-access": {lockTeamPermission: async (db,team,key) => {
+      assert.equal(key, "viewParts");
+      return team.current;
+    }},
+  });
+  const owner = {id:"me",staff:false,canContribute:true};
+  const ids = Array.from({length:7}, (_,i)=>'11111111-1111-4111-8111-11111111111'+i);
+  const [own,shared,hidden,suspended,pending,archived,outsider] = ids;
+  try {
+    await parts.ensurePartsNetwork();
+    for (const [i,id] of ids.entries()) {
+      const dealer = i ? "supplier"+i : owner.id;
+      await db.query("INSERT INTO parts_networks(id,name,created_by,list_mode,archived) VALUES($1,$2,$3,true,$4)",[id,"List "+i,dealer,id===archived]);
+      await db.query(`INSERT INTO parts_network_members(network_id,dealer_id,role,status,visible,business_name,vat_included,extra_fields)
+        VALUES($1,$2,'admin','active',$3,$4,$5,$6)`, [id,dealer,id!==hidden && id!==own,"Supplier "+i,i===1,
+        JSON.stringify([{id:"condition",label:"Condition",private:i!==0}])]);
+      if (i && id!==outsider) await db.query(`INSERT INTO parts_network_members(network_id,dealer_id,role,status)
+        VALUES($1,'me','viewer',$2)`,[id,id===suspended?'suspended':id===pending?'pending':'active']);
+      const code = i===0 ? "01.1423579" : i===1 ? "011423579" : "011423579-"+i;
+      await db.query(`INSERT INTO parts_network_rows(network_id,dealer_id,part_key,part_number,quantity,price,brand,description,details)
+        VALUES($1,$2,$3,$3,5,$4,$5,'Hydraulic filter',$6)`,[id,dealer,code,i===0?100:110,
+        i<2?"Landini":"Secret"+i,JSON.stringify({condition:i===0?"New":"Private"})]);
+    }
+    await db.query(`INSERT INTO parts_network_rows(network_id,dealer_id,part_key,part_number,quantity,price,brand,description)
+      VALUES($1,'supplier1','NONE','NONE',0,10,'Sold out','Hydraulic filter'),
+      ($2,'me','STOCK-0','STOCK-0',0,NULL,'Landini','Hydraulic filter')`,[shared,own]);
+    const lookup = (query, options={}, actor=owner, page=0) => parts.searchStocklists(actor,query,page,options);
+    const codes = result => result.rows.map(r=>r.part_number);
+    assert.deepEqual(codes(await lookup("011423579")),["011423579","01.1423579"]);
+    assert.deepEqual(codes(await lookup("01.1423579")),["01.1423579","011423579"]);
+    const flexible = await lookup("01 142-3579");
+    assert.equal(flexible.total,2);
+    assert.deepEqual(flexible.brands,["Landini"]);
+    assert.deepEqual(flexible.conditions,["New"]);
+    assert.ok(!JSON.stringify(flexible).includes("Private"));
+    assert.ok(!("details" in flexible.rows[0]) && !("phone" in flexible.rows[0]));
+    assert.equal((await lookup("landini")).total,3);
+    assert.equal((await lookup("FILTER",{condition:"Private"})).total,0);
+    assert.equal((await lookup("Filter",{brand:"Landini",condition:"New",availability:"in"})).total,1);
+    assert.deepEqual(codes(await lookup("Filter",{availability:"out"})),["STOCK-0"]);
+    assert.deepEqual(codes(await lookup("Filter",{sort:"price"})),["011423579","01.1423579","STOCK-0"]);
+    assert.deepEqual(codes(await lookup("Filter",{sort:"price",direction:"desc"})),["01.1423579","011423579","STOCK-0"]);
+    assert.equal((await lookup("...")).total,0);
+    assert.equal((await lookup("%")).total,0);
+    assert.equal((await lookup("")).total,0);
+    const staff={...owner,staff:true,team:{grant:{partsListIds:[own,shared]},current:{partsListIds:[shared]}}};
+    assert.deepEqual(codes(await lookup("Filter",{},staff)),["011423579"]);
+    assert.equal((await lookup("Filter",{}, {...staff,team:{...staff.team,current:{}}})).total,0);
+    assert.equal((await parts.partsData(owner,shared,"search","01-1423579",0)).total,1);
+    assert.equal((await parts.partsData(owner,shared,"search","",0,false,20,{condition:"Private"})).total,0);
+    await db.query(`INSERT INTO parts_network_rows(network_id,dealer_id,part_key,part_number,quantity,price,brand,description)
+      SELECT $1,'me','TEST-'||n,'TEST-'||n,n,n,'Test','Spare' FROM generate_series(1,45) n`,[own]);
+    const sorted={sort:"quantity",direction:"desc",brand:"Test"};
+    const second=await lookup("spare",sorted,owner,1);
+    assert.equal(second.total,45);
+    assert.equal(second.rows[0].quantity,25);
+    const download=await parts.partsData(owner,own,"mine","",0,true,20,sorted);
+    assert.equal(download.total,45);
+    assert.deepEqual(codes(second),codes(download).slice(20,40));
+    assert.equal((await parts.partsData(owner,own,"mine","",0,false,20,sorted)).rows[0].quantity,45);
+    await db.query("INSERT INTO parts_network_members(network_id,dealer_id,role,status) VALUES($1,'business1','viewer','active'),($1,'business2','viewer','pending')",[own]);
+    for (const [i,recipient] of ['business1','business3',null,'revoked'].entries()) {
+      await db.query(`INSERT INTO parts_share_links(id,network_id,owner_id,token,recipient_id,revoked_at)
+        VALUES($1,$2,'me',$3,$4,$5)`,[ids[i],own,'link'+i,recipient,i===3?new Date():null]);
+    }
+    const cards = await parts.listPartsNetworks(owner);
+    const card = cards.find(c=>c.id===own);
+    assert.equal(card.business_count,2);
+    assert.equal(card.link_count,1);
+    assert.equal(card.stock_visible,false);
+    assert.equal(cards.find(c=>c.id===shared).business_count,null);
+    assert.equal(cards.find(c=>c.id===hidden).part_count,0);
+    assert.equal(cards.find(c=>c.id===shared).part_count,1);
+    await db.query("UPDATE parts_network_members SET status='suspended' WHERE network_id=$1 AND dealer_id='me'",[shared]);
+    assert.equal((await lookup('Filter',{},staff)).total,0);
+  } finally { await db.close(); }
 });

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const ts=require('typescript');
 const {PGlite}=require('@electric-sql/pglite');
-function load(file,mocks={}){const exports={};new Function('require','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>n in mocks?mocks[n]:require(n),exports);return exports;}
+function load(file,mocks={}){const exports={};new Function('require','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>n in mocks?mocks[n]:n==="./parts-network-search"?load("lib/parts-network-search.ts"):require(n),exports);return exports;}
 class PartsError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 test('managed shares enforce passwords, permissions, directory identity, private fields and revocation using real SQL',async()=>{
  const db=new PGlite();
@@ -34,6 +34,11 @@ test('managed shares enforce passwords, permissions, directory identity, private
  assert.equal(data.total,1);assert.deepEqual(data.rows[0].details,{Notes:'Public'});assert.equal(Number(data.rows[0].price),0);
  assert.equal((await api.openPartsShare(token,null,proof,{action:'view',search:'001'})).total,1);
  assert.equal((await api.openPartsShare(token,null,proof,{action:'view',search:'missing'})).total,0);
+ assert.equal((await api.openPartsShare(token,null,proof,{action:'view',search:'0-0.1'})).total,1);
+ assert.equal((await api.openPartsShare(token,null,proof,{action:'view',brand:'Other'})).total,0);
+ assert.equal((await api.openPartsShare(token,null,proof,{action:'view',availability:'out'})).total,0);
+ assert.equal((await api.openPartsShare(token,null,proof,{action:'view',condition:'Secret'})).total,0);
+ assert.deepEqual(data.conditions,[]);
  assert.equal((await api.openPartsShare(token,null,proof,{action:'view',search:'%'})).total,0);
  await assert.rejects(()=>api.openPartsShare(token,null,proof,{action:'download'}),e=>e.status===401);
  await assert.rejects(()=>api.openPartsShare(token,null,proof,{action:'enquire',message:'Hi'}),e=>e.status===401);
@@ -44,6 +49,7 @@ test('managed shares enforce passwords, permissions, directory identity, private
  assert.equal(contact.contact.phone,'0821234567');assert.equal(contact.contact.email,'parts@example.test');assert.equal(contact.contact.owned,false);
  assert.equal((await api.openPartsShare(token,owner,'',{action:'contact'})).contact.owned,true);
  assert.equal((await api.openPartsShare(token,viewer,proof,{action:'download'})).rows.length,1);
+ assert.equal((await api.openPartsShare(token,viewer,proof,{action:'download',search:'missing'})).rows.length,0);
  await api.openPartsShare(token,viewer,proof,{action:'enquire',message:'Need two of part 001'});
  assert.equal((await db.query('SELECT * FROM parts_enquiries')).rows[0].recipient_id,'owner');
  const link=(await api.managePartsShare(owner,network,{action:'share-history'})).links[0];

@@ -7,6 +7,7 @@ import { PageHelpHeading } from '../../../components/PageHelp';
 
 import {
   useCallback,
+  useMemo,
   useEffect,
   useRef,
   useState,
@@ -25,6 +26,9 @@ import PartsImportForm from "../../../components/PartsImportForm";
 import ListPagination, { type ListPageSize } from "../../../components/ListPagination";
 import PartsShareFlow from "../../../components/PartsShareFlow";
 import PartsChoice from "../../../components/PartsChoice";
+import { StockFilterPanel, StockHeadings, useStockControls } from '../../../components/PartsStockControls';
+import StocklistSearch from '../../../components/StocklistSearch';
+import type { StockChoices } from '../../../lib/parts-network-search';
 import PartsDescription from "../../../components/PartsDescription";
 import PartsTableRegion from "../../../components/PartsTableRegion";
 import PartsEnquiryDialog from "../../../components/PartsEnquiryDialog";
@@ -45,6 +49,9 @@ type Network = {
   owned: boolean;
   list_mode: boolean;
   part_count: number;
+  stock_visible: boolean;
+  business_count: number | null;
+  link_count: number | null;
   last_updated: string;
   id: string;
   name: string;
@@ -91,11 +98,12 @@ const date = (s: string) =>
         year: "numeric",
       })
     : "No parts added";
-async function api(body?: Record<string, unknown>, query = "") {
+async function api(body?: Record<string, unknown>, query = "", signal?: AbortSignal) {
   const url = new URL("/api/parts-network" + query, window.location.origin);
   const membership = new URLSearchParams(window.location.search).get("desktopMembershipId");
   if (membership) url.searchParams.set("desktopMembershipId",membership);
   const r = await fetch(url, {
+    signal,
     cache: "no-store",
     headers: {
       "Content-Type": "application/json",
@@ -274,6 +282,9 @@ export default function PartsClient({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [refresh, setRefresh] = useState(0);
+  const controls = useStockControls(() => setPage(0));
+  const [choices, setChoices] = useState<StockChoices>({brands:[],conditions:[]});
+  const hasFilters = controls.active.length > 0;
   const [reportName, setReportName] = useState("");
   const [modal, setModal] = useState<
       | "download"
@@ -334,17 +345,33 @@ export default function PartsClient({
     setRequestedParts(parts.map(r=>({partNumber:r.part_number,quantity:'1'})));
   }
   const basePath = website ? "/parts" : "/dealer/parts";
-  function openList(id: string) {
-    window.location.assign(`${basePath}/${encodeURIComponent(id)}${window.location.search}`);
+  function openList(id: string, part?: string, vat?: boolean, own?: boolean) {
+    const query = new URLSearchParams(window.location.search);
+    if (part) {
+      query.set("part", part);
+      if (!networks.find(n=>n.id===id)?.list_mode) query.set("view",own ? "mine" : "search");
+      query.set("vat", vat ? "incl" : "excl");
+      if (listSearch.trim()) query.set("lookup",listSearch.trim());
+    }
+    window.location.assign(`${basePath}/${encodeURIComponent(id)}${query.size ? "?" + query : ""}`);
+  }
+  function stocklistsHref() {
+    if (typeof window === "undefined") return basePath;
+    const query = new URLSearchParams(window.location.search);
+    for (const key of ["part","vat","view","list"]) query.delete(key);
+    return basePath + (query.size ? "?" + query : "");
   }
   const current = networks.find((n) => n.id === network);
   const singleDealer = Boolean(current?.list_mode);
-  const showBrand = rows.some((row) => row.brand?.trim());
+  const showBrand = !!choices.brands.length || rows.some((row) => row.brand?.trim());
   const dealerName = singleDealer ? current?.owner_business_name || (current?.owned ? current.business_name : "") : "";
   const dealerTown = singleDealer ? current?.owner_town || (current?.owned ? current.town : "") : "";
   const uploadedAt = singleDealer ? current?.owner_uploaded_at || (current?.owned ? current.last_updated : "") : current?.last_updated;
   const [displayVatPreference, setDisplayVatPreference] = useState<boolean | null>(null);
-  useEffect(() => { setDisplayVatPreference(null); }, [network]);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    setDisplayVatPreference(listId && query.has("part") ? query.get("vat") === "incl" : null);
+  }, [network,listId]);
   const displayVatIncluded = displayVatPreference ?? current?.owner_vat_included ?? current?.vat_included ?? false;
   function displayedPrice(row: Row) {
     const price = Number(row.price);
@@ -372,7 +399,11 @@ export default function PartsClient({
     setNetworks(d.networks);
     if (listId && !initialViewSet.current) {
       initialViewSet.current = true;
-      setView(d.networks.find((n: Network) => n.id === listId)?.owned ? "mine" : "search");
+      const list = d.networks.find((n: Network) => n.id === listId);
+      const params = new URLSearchParams(window.location.search);
+      // A legacy multi-seller network can include the owner's stock and other dealers' rows.
+      const source = !list?.list_mode && params.has("part") && params.get("view");
+      setView(source === "mine" || source === "search" ? source : list?.owned ? "mine" : "search");
     }
     setStaff(d.staff);
     setDesktop(Boolean(d.desktop));
@@ -383,7 +414,10 @@ export default function PartsClient({
     return d;
   }, [listId]);
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("list");
+    const query = new URLSearchParams(window.location.search);
+    const requested = query.get("list");
+    if (listId) setSearch((query.get("part") || "").slice(0,200));
+    else setListSearch((query.get("lookup") || "").slice(0,200));
     if (requested && !listId) {
       window.location.replace(`${website ? "/parts" : "/dealer/parts"}/${encodeURIComponent(requested)}`);
       return;
@@ -402,14 +436,14 @@ export default function PartsClient({
       return;
     }
     setLoading(true);
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void api(
-        undefined,
-        `?network=${network}&view=${view}&search=${encodeURIComponent(search)}&page=${page}&pageSize=${partsPageSize}`,
-      )
+      const params = new URLSearchParams({...controls.filters,network,view,search,page:String(page),pageSize:String(partsPageSize)});
+      void api(undefined, "?" + params, controller.signal)
         .then((d) => {
           if (request !== latest.current) return;
           setRows(d.rows || []);
+          setChoices({brands:d.brands || [],conditions:d.conditions || []});
           setDetailFields(d.fields || []);
           setRowRevision(d.member?.revision ?? null);
           setTotal(d.total || 0);
@@ -424,8 +458,8 @@ export default function PartsClient({
           if (request === latest.current) setLoading(false);
         });
     }, 250);
-    return () => clearTimeout(timer);
-  }, [network, active, view, search, page, partsPageSize, refresh, opened]);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [network, active, view, search, page, partsPageSize, refresh, opened, controls.filters]);
   useEffect(() => {
     if (modal !== "access" || !network || !admin) return;
     let cancelled = false;
@@ -440,7 +474,7 @@ export default function PartsClient({
     if (busy || !reportName.trim()) return;
     void run(async () => {
       const fileName = reportName.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\.+$/g, "") || "Parts";
-      const query = new URLSearchParams({network,view:current?.owned ? "mine" : "search",search,format:downloadFormat,vat:displayVatIncluded ? "incl" : "excl",title:reportName.trim()});
+      const query = new URLSearchParams({...controls.filters,network,view:opened ? view : "mine",search,format:downloadFormat,vat:displayVatIncluded ? "incl" : "excl",title:reportName.trim()});
       const membership = new URLSearchParams(window.location.search).get("desktopMembershipId");
       if (membership) query.set("desktopMembershipId", membership);
       const response = await fetch(`/api/parts-network?${query}`, {
@@ -498,8 +532,21 @@ export default function PartsClient({
       setEditStep(step);
     });
   }
-  const matchingParts = (stock?.rows ?? []).filter(r =>
-    [r.part_number, r.description, r.brand].some(v => v?.toLowerCase().includes(partQuery.trim().toLowerCase())));
+  const matchingParts = useMemo(() => {
+    const query = partQuery.trim().toUpperCase();
+    if (!query) return stock?.rows ?? [];
+    const key = query.replace(/[.\s-]/g, "");
+    const exact: Row[] = [], equivalent: Row[] = [], other: Row[] = [];
+    for (const row of stock?.rows ?? []) {
+      const number = row.part_number.toUpperCase();
+      const compact = number.replace(/[.\s-]/g, "");
+      if (number === query) exact.push(row);
+      else if (key && compact === key) equivalent.push(row);
+      else if ((key && compact.includes(key)) || number.includes(query)
+        || row.description?.toUpperCase().includes(query) || row.brand?.toUpperCase().includes(query)) other.push(row);
+    }
+    return [...exact,...equivalent,...other];
+  }, [stock, partQuery]);
   function openUpload() {
     setEditStep("intent");
     setStock(null);
@@ -515,6 +562,7 @@ export default function PartsClient({
   }
   function switchView(next: string) {
     setView(next);
+    controls.clear();
     setPage(0);
     setSearch("");
     setError("");
@@ -607,11 +655,20 @@ export default function PartsClient({
               <Icon kind="search" />
               <input
                 aria-label="Search parts lists"
-                data-tooltip="Find a parts list by name."
+                aria-description="Search by stocklist name, part number, description or brand."
+                data-tooltip="Find a list or search for a part across all your stocklists."
                 data-tooltip-style="description"
-                placeholder="Search parts lists"
+                placeholder="Search stocklists, part numbers, descriptions or brands"
+                type="search" maxLength={200}
                 value={listSearch}
-                onChange={(e) => setListSearch(e.target.value)}
+                onChange={(e) => {
+                  setListSearch(e.target.value);
+                  const url = new URL(window.location.href);
+                  if (url.searchParams.has('lookup')) {
+                    url.searchParams.delete('lookup');
+                    window.history.replaceState(window.history.state, '', url);
+                  }
+                }}
               />
             </div>
           {!staff && contribute && !listId && (
@@ -637,7 +694,10 @@ export default function PartsClient({
                 void loadNetworks();
               }}
             />}
-            <div className={styles.cards}>
+            {!!listSearch.trim() && <StocklistSearch search={listSearch.trim()} api={api}
+              openList={openList} listCount={filteredLists.length} refresh={refresh}/>}
+            {!!filteredLists.length && <>
+            <div className={styles.cards} id="matching-stocklists">
               {visibleLists.map((n) => (
                   <article
                     key={n.id}
@@ -656,7 +716,13 @@ export default function PartsClient({
                   >
                     <div className={styles.cardContent}>
                       <h2>{n.name}</h2>
-                      <p>{date(n.last_updated)}</p>
+                      <p>{n.last_updated ? `Updated ${date(n.last_updated)}` : "No parts added"}</p>
+                      {n.status === 'active' && <div className={styles.cardMeta}>
+                        <span data-hidden={!(n.stock_visible ?? n.visible)}>{(n.stock_visible ?? n.visible) ? "Visible" : "Hidden"}</span>
+                        {n.business_count != null && <span>{n.business_count} {n.business_count === 1 ? 'business' : 'businesses'} {n.stock_visible === false ? 'paused' : 'with access'}</span>}
+                        {!!n.link_count && <span>{n.link_count} {n.stock_visible === false ? 'paused' : 'active'} {n.link_count === 1 ? 'link' : 'links'}</span>}
+                        {!n.owned && n.owner_business_name && <span>{n.owner_business_name}</span>}
+                      </div>}
                       {n.status !== "active" && (
                         <p>
                           {n.status === "pending"
@@ -725,12 +791,10 @@ export default function PartsClient({
                 ))}
             </div>
             <ListPagination label="Stocklists pagination" itemCount={filteredLists.length} itemLabel="stocklist" page={visibleListPage} pageCount={listPageCount} pageSize={listPageSize} onPageChange={setListPage} onPageSizeChange={size => { setListPageSize(size); setListPage(1); }} />
-            {!loading &&
-              !networks.some((n) =>
-                n.name.toLowerCase().includes(listSearch.trim().toLowerCase()),
-              ) && (
+            </>}
+            {!loading && !networks.length && !listSearch.trim() && (
                 <div className={styles.empty}>
-                  <h2>{listSearch ? "No matching lists" : "Parts lists"}</h2>
+                  <h2>Parts lists</h2>
                   <p>
                     {contribute ? "Add a list or accept an invitation from a dealer or supplier to get started." : "Accept a parts invitation to see the lists shared with you."}
                   </p>
@@ -773,7 +837,7 @@ export default function PartsClient({
                   <section className={`${workspaceStyles.titlePanel} ${styles.title} ${styles.stocklistTitle}`}>
                     <div>
                       <PageHelpHeading topic="partsList"><h1>{current?.name || "Parts list"}</h1></PageHelpHeading>
-                      <WorkspaceViewSwitch href={basePath + (typeof window !== "undefined" ? window.location.search : "")} label="Back to parts stocklists" />
+                      <WorkspaceViewSwitch href={stocklistsHref()} label="Back to parts stocklists" />
                     </div>
                   </section>
 
@@ -786,7 +850,7 @@ export default function PartsClient({
                   <div className={styles.listContext}>
                     {dealerName && <PartsListOwner name={dealerName} town={dealerTown} />}
                     <div className={styles.listStatus}>
-                      <span aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString()} ${search.trim() ? "matching " : ""}${total === 1 ? "part" : "parts"}`}</span>
+                      <span aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString()} ${search.trim() || hasFilters ? "matching " : ""}${total === 1 ? "part" : "parts"}`}</span>
                       {uploadedAt && <span>Updated {date(uploadedAt)}</span>}
                     </div>
                     <PricingVatToggle label="Display prices with or without VAT" included={displayVatIncluded} onChange={setDisplayVatPreference}/>
@@ -797,6 +861,7 @@ export default function PartsClient({
                     <input
                       aria-label="Search part number"
                       placeholder="Search part number, description or brand"
+                      type="search" maxLength={200}
                       value={search}
                       onChange={(e) => {
                         setSearch(e.target.value);
@@ -804,8 +869,10 @@ export default function PartsClient({
                       }}
                     />
                   </div>
+                  {controls.button}
                   {!current?.owned && <button className={styles.primary} onClick={openDownload}><Icon kind="download" />Download</button>}
                   </div>
+                  <StockFilterPanel controls={controls} choices={choices} own={view === "mine"} multi={!singleDealer}/>
                   {!current?.owned && <div className={styles.selectionBar}>
                     <span>{selectedParts.length} selected · Choose up to 50 parts from one dealer or supplier</span>
                     <button disabled={desktop || !selectedParts.length} onClick={()=>startEnquiry(selectedParts)}>Enquire about selected</button>
@@ -817,18 +884,17 @@ export default function PartsClient({
                       <thead>
                         <tr>
                           {!current?.owned && <th className={styles.selectColumn}>Select</th>}
-                          <th scope="col" className={styles.partNumberColumn}>Part number</th>
-                          <th scope="col" className={styles.descriptionColumn}>Description</th>
-                          {showBrand && <th scope="col" className={styles.brandColumn}>Brand</th>}
-                          <th className={`${styles.numeric} ${styles.quantityColumn}`}>Quantity</th>
-                          <th className={`${styles.numeric} ${styles.priceColumn}`}>Unit price</th>
-                          {!singleDealer && <><th className={styles.dealerColumn}>Dealer or Supplier</th><th className={styles.updatedColumn}>Last updated</th></>}
+                          <StockHeadings controls={controls} vat={displayVatIncluded} showBrand={showBrand} multi={!singleDealer}/>
                           <th className={styles.contactColumn} aria-label={current?.owned && canUpload ? undefined : "Open part"}>{current?.owned && canUpload ? "Edit" : ""}</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map((r, i) => (
-                          <tr key={`${r.part_number}-${i}`}>
+                        {rows.map(r => (
+                          <tr key={`${r.dealer_id}/${r.part_number}`}
+                            onDoubleClick={current?.owned && canUpload && view === "mine" && rowRevision !== null ? event => {
+                              if ((event.target as Element).closest('button,a,input,select,textarea,summary,label')) return;
+                              startPartEdit(r, rowRevision, false);
+                            } : undefined}>
                             {!current?.owned && <td data-label="Select"><input type="checkbox" aria-label={`Select ${r.part_number}`} checked={selectedParts.some(p=>p.dealer_id===r.dealer_id&&p.part_number===r.part_number)} disabled={selectedParts.length>0 && selectedParts[0].dealer_id!==r.dealer_id || selectedParts.length>=50 && !selectedParts.some(p=>p.dealer_id===r.dealer_id&&p.part_number===r.part_number)} onChange={e=>setSelectedParts(e.target.checked?[...selectedParts,r]:selectedParts.filter(p=>p.dealer_id!==r.dealer_id||p.part_number!==r.part_number))}/></td>}
                             <td data-label="Part number" className={styles.partIdentity}>
                               {r.has_photo && <button type="button" title="View product photo" aria-label={'View photo for '+r.part_number} onClick={()=>void run(async()=>{
@@ -840,7 +906,7 @@ export default function PartsClient({
                             <td data-label="Description" className={styles.partDescription}><PartsDescription description={r.description} details={detailFields.map(f=>({...f,value:r.details?.[f.id] || ''}))}/></td>
                             {showBrand && <td data-label="Brand" className={styles.partBrand}>{r.brand || "—"}</td>}
                             <td data-label="Quantity" className={`${styles.numeric} ${styles.partQuantity}`}>{r.quantity}</td>
-                            <td data-label="Unit price" className={styles.numeric}>
+                            <td data-label={displayVatIncluded ? "Unit price incl. VAT" : "Unit price excl. VAT"} className={styles.numeric}>
                               <span className={r.price === null ? styles.priceOnRequest : styles.partPrice}>
                                 {r.price === null ? "Price on request" : displayedPrice(r).toLocaleString("en-ZA", {
                                   style: "currency",
@@ -879,8 +945,9 @@ export default function PartsClient({
                     {!rows.length && (
                       <div className={styles.tableEmpty}>
                         <Icon kind={search.trim() ? "search" : "upload"} />
-                        <strong>{loading ? "Loading parts…" : search.trim() ? "No matching parts" : !uploadedAt ? "No parts added yet" : "No parts available"}</strong>
-                        {!loading && !search.trim() && canUpload && <p>Add parts manually or import your stocklist.</p>}
+                        <strong>{loading ? "Loading parts…" : search.trim() || hasFilters ? "No matching parts" : !uploadedAt ? "No parts added yet" : "No parts available"}</strong>
+                        {!loading && !search.trim() && !hasFilters && canUpload && <p>Add parts manually or import your stocklist.</p>}
+                        {!loading && hasFilters && <button onClick={controls.clear}>Clear filters</button>}
                         {!loading && search.trim() && <button onClick={() => { setSearch(""); setPage(0); }}>Clear search</button>}
                       </div>
                     )}
@@ -898,9 +965,9 @@ export default function PartsClient({
             </>
           ))}
               {modal === "access" && !confirm && admin && (
-                <Modal access title="Sharing & access" subtitle={current?.name} onClose={close} busy={busy}>
+                <Modal access title="Manage access" subtitle={current?.name} onClose={close} busy={busy}>
                   <div className={styles.accessBody} aria-busy={accessLoading}>
-                    <div className={styles.accessIntro}><Icon kind="users" /><p>Control who can open this list.<small>Verify each business before approving access. Each dealer or supplier manages their own staff permissions.</small></p></div>
+                    <div className={styles.accessIntro}><Icon kind="users" /><p>Control who can open this list.<small>{current?.list_mode ? "To review links, choose Share list and then Sharing history." : "Verify each business before approving access. Each dealer or supplier manages their own staff permissions."}</small></p></div>
                     {accessLoading ? <p className={styles.accessEmpty} role="status">Loading businesses and invitations…</p> : <>
                       <section aria-labelledby="parts-dealers-title" className={styles.accessSection}>
                         <div className={styles.accessHeading}><h3 id="parts-dealers-title">Dealer or Supplier access</h3><span>{members.length} {members.length === 1 ? "dealer" : "dealers"}</span></div>
@@ -945,13 +1012,6 @@ export default function PartsClient({
             busy={busy}
           >
             <WholeRowGrid className={styles.manageGrid}>
-              <button onClick={() => setModal("rename")}>
-                <Icon kind="edit" />
-                <span>
-                  <strong>Rename list</strong>
-                  <small>Change this list’s name.</small>
-                </span>
-              </button>
               {canUpload && (
                 <button
                   data-tone="blue"
@@ -966,6 +1026,23 @@ export default function PartsClient({
                   </span>
                 </button>
               )}
+              <button onClick={() => setModal("rename")}>
+                <Icon kind="edit" />
+                <span>
+                  <strong>Rename list</strong>
+                  <small>Change this list’s name.</small>
+                </span>
+              </button>
+              <button data-tone="green" onClick={openDownload}>
+                <Icon kind="download" /><span><strong>Download</strong><small>Export this list as PDF or Excel.</small></span>
+              </button>
+              <button type="button" data-tone="amber" onClick={() => setModal("share")}>
+                <Icon kind="share" />
+                <span>
+                  <strong>Share</strong>
+                  <small>Share this parts list.</small>
+                </span>
+              </button>
               <button
                 onClick={() => {
                   setModal("access");
@@ -973,15 +1050,8 @@ export default function PartsClient({
               >
                 <Icon kind="users" />
                 <span>
-                  <strong>Sharing &amp; access</strong>
+                  <strong>Manage access</strong>
                   <small>Manage invitations and access.</small>
-                </span>
-              </button>
-              <button type="button" data-tone="amber" onClick={() => setModal("share")}>
-                <Icon kind="share" />
-                <span>
-                  <strong>Share</strong>
-                  <small>Share this parts list.</small>
                 </span>
               </button>
               {canUpload && (
@@ -1003,15 +1073,12 @@ export default function PartsClient({
                     </strong>
                     <small>
                       {current?.visible
-                        ? "Pause visibility for other dealers and suppliers."
-                        : "Show parts to approved dealers and suppliers."}
+                        ? "Temporarily hide shared stock."
+                        : "Restore shared access."}
                     </small>
                   </span>
                 </button>
               )}
-              <button data-tone="green" onClick={openDownload}>
-                <Icon kind="download" /><span><strong>Download</strong><small>Export this list as PDF or Excel.</small></span>
-              </button>
               <button
                 className={styles.deleteAction}
                 onClick={() => setModal("delete")}
@@ -1120,7 +1187,7 @@ export default function PartsClient({
             </div>
           </Modal>
         )}
-        {modal === "share" && current?.list_mode && <PartsShareFlow name={current.name} count={current.part_count || 0} network={network} api={api} onClose={close}/> }
+        {modal === "share" && current?.list_mode && <PartsShareFlow name={current.name} count={current.part_count || 0} network={network} api={api} onClose={() => {close(); void loadNetworks().catch(e=>setError(e.message));}}/> }
         {modal === "share" && !current?.list_mode && (
           <Modal
             title={current?.name || "Parts list"}
@@ -1162,7 +1229,7 @@ export default function PartsClient({
                 }}
               >
                 <Icon kind="users" />
-                <strong>Sharing &amp; access</strong>
+                <strong>Manage access</strong>
                 <span>Manage businesses and invitations</span>
                 <Icon kind="open" />
               </button>
@@ -1341,7 +1408,7 @@ export default function PartsClient({
           <div data-download-body="true">
             <label className={styles.downloadName}>PARTS LIST / REPORT NAME<input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} /></label>
             <ExportFormatCards label="Parts download format" disabled={busy || !reportName.trim()} onChoose={downloadParts} />
-            <p className={styles.downloadScope}>{search.trim() ? `Matching parts for “${search.trim()}”` : "Complete parts list"} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
+            <p className={styles.downloadScope}>{[search.trim() && `Matching parts for “${search.trim()}”`,controls.filters.brand, controls.filters.condition, controls.filters.availability === 'in' ? 'In stock' : controls.filters.availability === 'out' ? 'Out of stock' : ''].filter(Boolean).join(' · ') || "Complete parts list"} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
           </div>
           {feedback}
           <footer data-download-footer="true">

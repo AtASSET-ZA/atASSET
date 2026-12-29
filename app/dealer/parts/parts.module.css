@@ -342,58 +342,50 @@
   gap: 16px;
   margin: 22px 0;
 }
-/* Match Client Costs card geometry with a solid surface. */
 .card {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(270px, auto);
-  align-items: stretch;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.35rem 1.5rem;
   text-align: left;
-  padding: 1.5rem;
   border: 1px solid var(--app-info-line, #c6d8df);
   border-radius: 1.58rem;
   background: var(--app-surface, #fff);
   box-shadow: 0 14px 28px var(--app-shadow-colour, rgba(20, 43, 43, 0.04));
   min-width: 0;
+  container: stocklist / inline-size;
 }
-.card::before {
-  content: none;
+.cardHeader, .cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.cardFooter {
+  border-top: 1px solid var(--app-border, #cbded4);
+  padding-top: .95rem;
 }
 .cardContent {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-.cardAside {
-  min-width: 0;
+  flex: 1 1 12rem;
   display: grid;
-  grid-template-rows: 1fr auto;
-  justify-items: end;
-  gap: 1.25rem;
+  gap: .55rem;
 }
 .cardCount {
-  display: grid;
-  align-content: start;
-  justify-items: end;
-  gap: 0.16rem;
-  padding-top: 0;
-  text-align: right;
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  color: var(--app-text, #073b30);
+  font-weight: 800;
+  font-size: 1.16rem;
+  line-height: 1;
 }
 .cardCount strong {
-  color: var(--app-text, #073b30);
-  font-size: 1.9rem;
+  font-size: 2.25rem;
   font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.055em;
-}
-.cardCount span {
-  color: var(--app-muted, #5d6d7c);
-  font-size: 0.9rem;
-  font-weight: 780;
-  line-height: 1.15;
+  letter-spacing: -0.04em;
 }
 .card h2 {
   font-family: var(--font-heading, "Montserrat"), sans-serif;
@@ -404,40 +396,45 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.card p {
-  color: var(--app-text-muted, #61766c);
-  font-size: 15px;
-  font-weight: 650;
-  margin: 0;
-}
-.cardKind {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border: 1px solid var(--app-info-line, #cedeea);
-  border-radius: 14px;
-  background: var(--app-surface, #fff);
-  color: var(--app-text, #214c66);
-  font-weight: 750;
-}
-.cardKind svg {
-  color: var(--app-accent, #278463);
-}
-.cardActions {
+.cardDetails, .cardMeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
+  gap: .6rem 0;
+  min-width: 0;
+  color: var(--app-text, #173e32);
+  font-size: 1rem;
+  font-weight: 560;
 }
-.cardActions button {
-  min-height: 52px;
-  padding: 14px 18px;
-  font-size: 16px;
-  font-weight: 800;
-  border-radius: 15px;
+.cardDetails span, .cardMeta span {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
+.cardDetails span + span, .cardMeta span + span {
+  border-inline-start: 1px solid var(--app-line, #a1bbaf);
+  margin-inline-start: 1rem;
+  padding-inline-start: 1rem;
+}
+.cardDetails .cardKind, .cardMeta [data-hidden] {
+  font-weight: 750;
+  color: var(--app-text, #114b39);
+}
+.cardDetails svg, .cardMeta svg {
+  flex: none;
+  color: var(--app-accent, #17654c);
+}
+.cardMeta [data-hidden]::before {
+  content: "";
+  flex: none;
+  width: .68rem;
+  height: .68rem;
+  border-radius: 50%;
+  background: var(--app-accent, #197454);
+}
+.cardMeta [data-hidden="true"]::before { background: #c57818; }
 .listToolbar {
   display: flex;
   align-items: stretch;
@@ -469,14 +466,6 @@
   border-top: 1px solid var(--app-border, #dbe6df);
 }
 @media (max-width: 800px) {
-  .card {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 18px;
-  }
-  .cardActions {
-    justify-content: flex-start;
-  }
   .listToolbar {
     flex-wrap: wrap;
   }
@@ -536,12 +525,14 @@
 .cardActions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: 100%;
-  min-width: 470px;
-  flex-shrink: 0;
-  gap: 12px;
+  width: min(100%, 29.5rem);
+  margin-inline-start: auto;
+  gap: .75rem;
 }
-.cardActions button:only-child { grid-column: 3; }
+.cardActions:has(button:only-child) {
+  width: min(100%, 9.35rem);
+  grid-template-columns: minmax(0, 1fr);
+}
 .cardActions button {
   width: 100%;
   min-width: 0;
@@ -583,15 +574,7 @@
   );
   box-shadow: 0 10px 22px var(--app-shadow-colour, #0a543d15);
 }
-.openAction svg {
-  box-sizing: border-box;
-  padding: 4px;
-  width: 25px;
-  height: 25px;
-  border-radius: 50%;
-  border: 1px solid var(--app-info-line, #abd5fa);
-  background: var(--app-info-soft, var(--app-surface-soft, #e2f2ff));
-}
+.openAction svg { width: 1.5rem; height: 1.5rem; }
 .cardActions button:is(:hover, :focus-visible) {
   border-color: #31996b;
   box-shadow:
@@ -629,20 +612,6 @@
   opacity: 1;
   transform: translate(-50%, 0);
 }
-.card {
-  min-height: 0;
-  overflow: visible;
-}
-.cardKind {
-  margin-top: auto;
-  margin-bottom: 0.5rem;
-  padding: 0.4rem 0.8rem;
-  font-size: 14px;
-  border-radius: 999px;
-  background: var(--app-surface-soft, #e2f6ed);
-  border-color: transparent;
-  color: var(--app-text, #176449);
-}
 .modalSubtitle {
   margin: -8px 0 24px;
   font-weight: 700;
@@ -678,26 +647,7 @@
 .manageGrid .deleteAction svg {
   color: inherit;
 }
-@media (max-width: 1000px) {
-  .card {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .cardActions {
-    align-self: flex-end;
-  }
-}
 @media (max-width: 600px) {
-  .cardActions {
-    width: 100%;
-    gap: 8px;
-  }
-  .cardActions button {
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px 6px;
-    font-size: 13px;
-  }
   .manageGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1104,23 +1054,27 @@
 
 .importForm > .actions { margin-top: 20px; }
 
-/* Stack the action row on narrow native screens; retain the website canvas layout. */
+@container stocklist (max-width: 45rem) {
+  .cardFooter .cardActions { width: 100%; }
+  .cardDetails, .cardMeta { font-size: .94rem; }
+}
+@container stocklist (max-width: 34rem) {
+  .cardHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .55rem; align-items: start; }
+  .cardContent { display: contents; }
+  .cardDetails { grid-row: 2; grid-column: 1 / -1; }
+  .cardDetails, .cardMeta { flex-direction: column; align-items: flex-start; gap: .45rem; }
+  .cardDetails span + span, .cardMeta span + span {
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .cardCount { font-size: 1rem; }
+  .cardCount strong { font-size: 1.75rem; }
+  .cardActions { gap: .5rem; }
+  .page .cardActions button { flex-direction: column; gap: .35rem; padding: .6rem .2rem; font-size: .83rem; }
+}
 @media (max-width: 900px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .card {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 1.125rem;
-    gap: 1rem;
-  }
-  :global(:where(html:not(:has([data-website-canvas])))) .cardKind {
-    margin-top: 0.5rem;
-    margin-bottom: 0;
-  }
-  :global(:where(html:not(:has([data-website-canvas])))) .cardAside {
-    gap: 1rem;
-  }
-  :global(:where(html:not(:has([data-website-canvas])))) .cardActions {
-    min-width: 0;
-  }
+  :global(:where(html:not(:has([data-website-canvas])))) .card { padding: 1.125rem; }
 }
 
 /* A quiet, rounded hover edge; keyboard focus remains clearly visible. */
@@ -2258,12 +2212,6 @@
 .detailPage .stockTable td small { font-size:.95rem; font-weight:500; color:var(--app-text,#173e32); }
 
 /* Keep stock quantity, price and condition visible while browsing. */
-.card .cardMeta { display:flex; align-items:center; flex-wrap:wrap; gap:5px 16px; color:var(--app-text,#173e32); font-size:.95rem; font-weight:600; }
-.cardMeta span { min-width:0; overflow-wrap:anywhere; }
-.cardMeta span:first-child { display:inline-flex; align-items:center; gap:7px; font-weight:750; }
-.cardMeta span:first-child::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--app-accent,#197454); }
-.cardMeta span[data-hidden="true"]::before { background:#c57818; }
-.card .cardKind { padding:0; margin:4px 0 0; border:0; background:none; font-size:.95rem; }
 
 .detailPage .stockTable .partExtraDetails[hidden] { display:none; }
 .partSummary { display:flex; align-items:center; flex-wrap:wrap; gap:0 16px; }

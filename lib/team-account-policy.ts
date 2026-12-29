@@ -12,7 +12,7 @@ export const DEALER_TEAM_TEMPLATES = {
   viewer: preset('View only', 'Read selected stock and assigned client assets. Values and contact details stay hidden.', ['viewClientWork']),
   sales: preset('Sales', 'Assigned enquiries and client contacts. Accept, mark quoted or decline enquiries. Stock values and client values stay hidden until enabled separately.', ['viewPhotos', 'viewClientWork', 'viewClientContacts', 'manageClientEnquiries']),
   technician: preset('Technician', 'Usage, maintenance and uploads for selected business assets; read assigned client assets.', ['updateUsage', 'viewMaintenance', 'recordMaintenance', 'completeMaintenance', 'viewPhotos', 'uploadPhotos', 'uploadDocuments', 'viewClientWork']),
-  parts: preset('Parts desk', 'View and update assigned Parts Stocklists, including selling prices. Sharing, membership and account administration stay with the account holder.', ['viewParts', 'manageParts']),
+  parts: preset('Parts desk', 'View and update assigned parts lists, including selling prices. Sharing, membership and account administration stay with the account holder.', ['viewParts', 'manageParts']),
   manager: commercialManager,
 };
 export const BUSINESS_TEAM_TEMPLATES = {
@@ -23,7 +23,7 @@ export const BUSINESS_TEAM_TEMPLATES = {
 export function teamTemplates(kind: TeamAccountKind) { return kind === 'owner' ? TEAM_TEMPLATES : kind === 'dealer' ? DEALER_TEAM_TEMPLATES : BUSINESS_TEAM_TEMPLATES; }
 export function teamPermissionGroups(kind: TeamAccountKind) {
   if (kind === 'business') return [{label:'Client work', keys:CLIENT_TEAM_PERMISSIONS.map(p=>p.key)}];
-  return kind === 'owner' ? TEAM_PERMISSION_GROUPS : [...TEAM_PERMISSION_GROUPS, { label: 'Client work', keys: CLIENT_TEAM_PERMISSIONS.map(p => p.key) }, ...(kind === 'dealer' ? [{label:'Parts Stock', keys:PARTS_TEAM_PERMISSIONS.map(p=>p.key)}] : [])];
+  return kind === 'owner' ? TEAM_PERMISSION_GROUPS : [...TEAM_PERMISSION_GROUPS, { label: 'Client work', keys: CLIENT_TEAM_PERMISSIONS.map(p => p.key) }, ...(kind === 'dealer' ? [{label:'Parts & Stocklists', keys:PARTS_TEAM_PERMISSIONS.map(p=>p.key)}] : [])];
 }
 export function accountTeamPermissions(value: unknown, kind: TeamAccountKind): TeamPermissions {
   const permissions = normalizeTeamPermissions(value);

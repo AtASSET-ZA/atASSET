@@ -51,7 +51,7 @@ export const pageHelp = {
     start: "For a new cost, have the client, asset and invoice details ready before selecting Add Cost.",
   },
   partsStock: {
-    title: "Parts Stocklists",
+    title: "Parts & Stocklists",
     purpose: "Help dealers and suppliers find parts across businesses and give slow-moving stock another route to a buyer.",
     actions: [
       "Search all your stocklists by list name, part number, description or brand.",

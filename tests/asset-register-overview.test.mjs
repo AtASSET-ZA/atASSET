@@ -172,7 +172,7 @@ test('all outstanding messages for each asset appear once, newest first, includi
   assert.deepEqual(build([{...asset,openPartnerNotes:[]}],[]),[]);
 });
 
-test('overview routes every outstanding alert to the correct asset and never acknowledges on open', async () => {
+test('overview ignores old budget alerts, routes other updates and never acknowledges on open', async () => {
   const {default: ts} = await import('typescript');
   const file = ts.createSourceFile('overview.tsx', overview, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const functions = file.statements.filter(node => ts.isFunctionDeclaration(node));
@@ -192,14 +192,14 @@ test('overview routes every outstanding alert to the correct asset and never ack
     owner:true, budgets:[{id:'b&1', assetId:asset.id, status:'over_budget'}, {id:'other',assetId:'out-of-scope'}]};
   const items = build([asset], [{name:'Farm', members:[{assetId:asset.id}]}], actions);
   assert.deepEqual(items.map(i=>i.area).sort(), [
-    'Financial','Financial',...Array(6).fill('Maintenance'),'Paperwork','Paperwork','Valuations','Valuations'
+    'Financial',...Array(6).fill('Maintenance'),'Paperwork','Paperwork','Valuations','Valuations'
   ]);
   assert.ok(items.every(i=>i.umbrellaName==='Farm'));
   const find = id => items.find(i=>i.id===id);
   assert.match(find('maintenance:due#1').meta, /Current 0 hours/);
-  for(const id of ['problem:q','licence:lic','suggestion:a&1','estimate:a&1','maintenance:due#1','budget:b&1']) direct(find(id), actions)();
+  for(const id of ['problem:q','licence:lic','suggestion:a&1','estimate:a&1','maintenance:due#1']) direct(find(id), actions)();
   assert.deepEqual(calls,[['problem','q'],['licence','lic'],['suggestion',asset.id],['estimate',asset.id]]);
-  assert.deepEqual(links,['/maintenance?assetId=a%261&maintenanceId=due%231','/budgets?budgetId=b%261']);
+  assert.deepEqual(links,['/maintenance?assetId=a%261&maintenanceId=due%231']);
   assert.equal(direct(find('maintenance:due#1'), {...actions, owner:false}), null);
   assert.equal(direct(find('problem:q'), null), null);
   assert.equal(direct(find('note:n'), actions), null);
@@ -208,7 +208,9 @@ test('overview routes every outstanding alert to the correct asset and never ack
   assert.equal(correction.area, 'Valuations');
   direct(correction, actions)();
   assert.equal(links.at(-1), '/asset-register?registerId=farm&assetId=a%261&action=review-update#asset-card-a%261');
-  await assert.rejects(clear(find('budget:b&1')), /Review this update/);
+  assert.equal(items.some(item => item.id.startsWith('budget:')), false);
+  assert.equal(find('note:n').area, 'Financial');
+  await assert.rejects(clear(correction), /Review this update/);
   assert.equal(build([{...asset, issueNoteStatuses:[],latestIssueNoteStatus:{id:'old'}}],[]).some(i=>i.category==='problem'),false);
 });
 

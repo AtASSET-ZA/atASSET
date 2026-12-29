@@ -57,7 +57,7 @@ function FixtureContent() {
   if(view==='showroom' || view==='showroom-dealer' || view==='showroom-middleman' || view==='showroom-restricted') return <MiddlemanShowroomManager
     ownerAccount={view==='showroom'}
     advertDesignHref={view==='showroom-dealer' ? '/dealer/ad-studio?mode=template' : view==='showroom-middleman' ? '/middleman/ad-studio?mode=template' : null}
-     initialShowroom={{userId:'fixture',slug:'example',bio:'',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'',email:'',location:'Example town',showroomLogoUrl:'',inheritedLogoUrl:'/brand/atasset-icon.png'}} initialListings={[listing]} dealerAppMode={view!=='showroom'} />;
+     initialShowroom={{userId:'fixture',slug:'example',bio:'',isPublic:true,name:'Example showroom',websiteUrl:'',phone:'',email:'',location:'Example town',showroomLogoUrl:'',inheritedLogoUrl:'/brand/atasset-icon.png'}} initialListings={[{...listing, aim4priceValueExVat:275000}]} dealerAppMode={view!=='showroom'} />;
   return <DealerMaintenanceTrackerClient initialAssets={[asset]} initialOpenAccessId={asset.accessId} dealerAppMode={view==='tracker-app'} />;
 }
 

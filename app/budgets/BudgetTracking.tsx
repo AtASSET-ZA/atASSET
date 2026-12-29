@@ -33,7 +33,7 @@ function Icon({ kind }: { kind: string }) {
         </svg>;
   if (kind === 'edit') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg>;
   if (kind === 'delete') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>;
-  if (kind === 'search') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>;
+  if (kind === 'search') return <svg className={ledger.searchIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>;
   return <svg className={kind === 'download' ? umbrellaStyles.manageMenuIconGlyph : undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={kind === 'add' ? 'M12 5v14M5 12h14' : kind === 'download' ? 'M12 3v12m-5-5 5 5 5-5M5 20h14' : kind === 'filter' ? 'M4 6h16M7 12h10M10 18h4' : kind === 'manage' ? 'M4 7h16M4 17h16M8 4v6M16 14v6' : 'M5 3h14v18H5zM9 7h6M9 12h6M9 17h6'} /></svg>;
 }
 function Dialog({ title, onClose, children, report = false, subtitle }: { subtitle?: string; report?: boolean; title: string; onClose: () => void; children: ReactNode }) {
@@ -201,7 +201,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         <WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" />
       </div>
     </section>
-    <section className={`${ledger.costActionGrid} ${ledger.costActionGridCompact} ${styles.budgetActions}`} aria-label="Budget actions">
+    <section className={`${ledger.costActionGrid} ${ledger.costActionGridCompact}`} aria-label="Budget actions">
       <button type="button" className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`}
         data-budget-trigger="add" onClick={onAdd} disabled={!ready}>
         <Icon kind="add" />Add Budget
@@ -217,7 +217,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         <Icon kind="download" />Download
       </button>
     </section>
-    <div className={`${ledger.invoiceToolbar} ${ledger.ownerInvoiceToolbar} ${styles.searchToolbar}`}>
+    <div className={`${ledger.invoiceToolbar} ${ledger.ownerInvoiceToolbar}`}>
       <label className={ledger.searchWrap}><Icon kind="search" /><input className={ledger.searchInput} type="search" placeholder="Search by asset, budget name, period or status…" aria-label="Search budgets" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <div className={ledger.filterControls}>
         <button type="button" className={`${ledger.secondaryButton} ${ledger.toolbarButton} ${ledger.toolbarFilterButton} ${ledger.searchFilterButton}`}
@@ -259,12 +259,12 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           </div>
           {expandedId !== rowKey(budget) && <>
             <div className={styles.availableBlock}>
-              <strong>{budgetAmountLabel(Math.abs(position.available))}</strong>
-              <span>{position.balanceLabel}</span>
+              <strong className={ledger.invoiceTitle}>{budgetAmountLabel(Math.abs(position.available))}</strong>
+              <span className={ledger.invoiceVatLabel}>{position.balanceLabel}</span>
             </div>
             <BudgetSummary budget={budget} folded />
           </>}
-          <div className={styles.cardActions}>
+          <div className={`${ledger.rowActions} ${styles.cardActions}`}>
             <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
               <ChevronDownIcon className={styles.chevron} />
               <span>{expandedId === rowKey(budget) ? 'Hide details' : 'View details'}</span>

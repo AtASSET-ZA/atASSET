@@ -67,6 +67,31 @@ async function main(){let server,browser;const created=[];try{
    });
  };
  await checkBudgetLayout();
+ // Compare the two owner pages at the same zoom. Their action counts differ.
+ const measureLedgerLayout = () => page.evaluate(async () => {
+   await document.fonts.ready;
+   const actions = document.querySelector('[aria-label="Budget actions"], [aria-label="Cost Ledger actions"]');
+   const search = document.querySelector('main input[type="search"]');
+   const filter = search.closest('label').nextElementSibling.querySelector('button');
+   const card = document.querySelector('article[data-status], article[data-ledger-card]');
+   const font = element => getComputedStyle(element).fontSize;
+   const control = element => [element.offsetHeight, font(element)];
+   return {
+     width: actions.offsetWidth,
+     header: actions.previousElementSibling.offsetHeight,
+     add: control(actions.querySelector('button')),
+     download: control(actions.querySelector('button:last-child')),
+     search: control(search),
+     filter: [filter.offsetWidth, ...control(filter)],
+     cardWidth: card.offsetWidth,
+     title: font(card.querySelector('h2')),
+     metadata: font(card.querySelector('p')),
+     balance: font(card.querySelector('strong')),
+     details: control(card.querySelector('button[aria-expanded]')),
+     cardHeight: card.offsetHeight,
+   };
+ });
+ const budgetLayout = await measureLedgerLayout();
  await page.screenshot({path:'/tmp/budget-desktop.png',fullPage:true});
  await click('Filter');
  await click('Toyota Hilux');
@@ -242,6 +267,12 @@ async function main(){let server,browser;const created=[];try{
  assert.equal(await page.$$eval('[data-asset-choice-row]',rows=>rows.length),2);
  await click('Cancel');await page.click('[aria-label="Close recurring cost"]');
  await page.goto('http://localhost:3031/budget-validation?page=cost&view=costs',{waitUntil:'networkidle0'});
+ await page.waitForSelector('article[data-ledger-card]');
+ const ledgerLayout = await measureLedgerLayout();
+ const {cardHeight: budgetHeight, ...budgetSizes} = budgetLayout;
+ const {cardHeight: ledgerHeight, ...ledgerSizes} = ledgerLayout;
+ assert.deepEqual(budgetSizes, ledgerSizes, 'Budgets should use the same sizing as Cost Ledger');
+ assert.ok(Math.abs(budgetHeight - ledgerHeight) <= 2, 'Single-line budget and cost cards should match in height');
  const ledgerSearch='input[aria-label="Search saved cost records"]';
  await page.type(ledgerSearch,'Workshop');
  await click('Filter');await click('New Holland TT4.90');

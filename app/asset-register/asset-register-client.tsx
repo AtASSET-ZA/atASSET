@@ -26,7 +26,8 @@ import { disposalDocumentLabels } from '../../lib/disposal-document-options';
 import {matchingBalloonBasis, type BalloonBasis, type RepaymentData} from '../../lib/finance-repayments';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { publicSiteUrl } from '../../lib/public-site-url';
-import { partnerDirectoryCopy } from '../../lib/partner-directory-copy';
+import { DirectoryBusiness, ProvinceFilter } from '../../components/business-network/DirectoryBusiness';
+import { provinces as directoryProvinces } from '../../lib/directory-options';
 import { audienceDisplayLabel, dealerOrSupplier } from '../../lib/asset-partner-labels';
 import { financePaperworkLabel, readFinanceUseReason, type FinanceUseReason, assetFinanceStatus, parseFinanceMoney, financeLabels, financeCardLabel, withoutActiveFinance } from '../../lib/asset-finance-status';
 import RegisterGroupCard, {RegisterGroupList} from '../../components/asset-register/RegisterGroupCard';
@@ -6024,7 +6025,6 @@ export default function AssetRegisterClient({
   const isRegisterSummaryAtEnd = registerSummaryStartIndex >= registerSummaryMaxIndex;
   const downloadTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [isRegisterShareModalOpen, setIsRegisterShareModalOpen] = useState(false);
-  const [directoryBusiness, setDirectoryBusiness] = useState<PartnerDirectoryEntry | null>(null);
   const [externalBusinessRecipient, setExternalBusinessRecipient] = useState<{name:string;email:string;phone:string} | null>(null);
   const [directoryShareAssetIds, setDirectoryShareAssetIds] = useState<string[] | null>(null);
   const [assetShareDestination, setAssetShareDestination] = useState<AssetShareDestination>('choice');
@@ -10771,9 +10771,9 @@ export default function AssetRegisterClient({
   }
 
   function prepareQuoteLocationStep(asset: RegisterAsset | null, leadType: AssetLeadType) {
-    setDirectoryBusiness(null);
     quoteDirectoryBoundsRef.current = null;
-    const area = defaultQuoteLocationInput(asset, accountProfile);
+    const location = defaultQuoteLocationInput(asset, accountProfile).toLowerCase();
+    const area = directoryProvinces.find(name => location.includes(name.toLowerCase())) || '';
     setQuoteDirectoryStage('directory');
     setQuoteLocationInput(area);
     setQuoteLocationError('');
@@ -10783,7 +10783,6 @@ export default function AssetRegisterClient({
 
   function resetAssetQuoteState(nextScope: QuoteScope = 'asset', nextFinanceChoice: typeof financeChoice = null) {
     setFinanceChoice(nextFinanceChoice);
-    setDirectoryBusiness(null);
     quotePartnerRequestRef.current += 1;
     quoteDirectoryBoundsRef.current = null;
     setQuoteScope(nextScope);
@@ -10922,26 +10921,17 @@ export default function AssetRegisterClient({
     }
   }
 
-  function showAllQuotePartners() {
+  function showAllQuotePartners(search = quotePartnerSearch) {
     quoteDirectoryBoundsRef.current = null;
     setQuoteLocationInput('');
-    setDirectoryBusiness(null);
     setQuoteDirectoryStage('directory');
-    void loadQuotePartners(selectedQuoteLeadType, quotePartnerSearch, undefined, '');
+    void loadQuotePartners(selectedQuoteLeadType, search, undefined, '');
   }
 
   function applyQuoteDirectoryFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    document.getElementById('partner-directory-area-filter')?.removeAttribute('open');
-    setDirectoryBusiness(null);
     quoteDirectoryBoundsRef.current = null;
     void loadQuotePartners(selectedQuoteLeadType, quotePartnerSearch);
-  }
-
-  function changeQuoteLocation() {
-    const filter = document.getElementById('partner-directory-area-filter');
-    if (filter instanceof HTMLDetailsElement) filter.open = true;
-    document.getElementById('partner-directory-area')?.focus();
   }
 
   function openInternalShareDirectory(leadType: AssetLeadType, scope: QuoteScope, role: Audience) {
@@ -11024,7 +11014,6 @@ export default function AssetRegisterClient({
     directoryShareReturnRef.current = { asset: quoteAsset, leadType: selectedQuoteLeadType, register: registerScope };
     setExternalBusinessRecipient(recipient);
     setDirectoryShareAssetIds(selectedIds);
-    setDirectoryBusiness(null);
     setSelectedQuoteLeadType(null);
     setSelectedQuotePartnerIds([]);
     setQuoteLeadStep(null);
@@ -17588,7 +17577,7 @@ export default function AssetRegisterClient({
           onOutside={() => { directoryShareReturnRef.current = null; setExternalBusinessRecipient(null); setDirectoryShareAssetIds(null); setAssetShareDestination('outside'); }}
         />
       ) : isRegisterShareModalOpen && assetShareDestination === 'inside' ? (
-        <ShareRecipientDialog titleId="asset-register-share-title" subject={activeShareName}
+        <ShareRecipientDialog closeFlow={closeRegisterShareModal} titleId="asset-register-share-title" subject={activeShareName}
           financeStep={financeChoice === 'choose'} onFinance={() => setFinanceChoice('choose')}
           onSelect={(role, leadType) => openInternalShareDirectory(leadType, 'register', role)} onClose={backFromShareModal}/>
       ) : isRegisterShareModalOpen && assetShareDestination === 'link'  ? (
@@ -19215,7 +19204,7 @@ export default function AssetRegisterClient({
           onOutside={() => { directoryShareReturnRef.current = null; setExternalBusinessRecipient(null); setDirectoryShareAssetIds(null); setAssetShareDestination('outside'); }}
         />
       ) : isQuoteModalOpen && !selectedQuoteOption && assetShareDestination === 'inside' ? (
-        <ShareRecipientDialog titleId="asset-quote-title" subject={quoteAsset?.title || 'Asset'}
+        <ShareRecipientDialog closeFlow={closeAssetQuoteModal} titleId="asset-quote-title" subject={quoteAsset?.title || 'Asset'}
           financeStep={financeChoice === 'choose'} onFinance={() => setFinanceChoice('choose')}
           onSelect={(role, leadType) => openInternalShareDirectory(leadType, 'asset', role)} onClose={backFromShareModal}/>
       ) : isQuoteModalOpen && !selectedQuoteOption && assetShareDestination === 'link'  ? (
@@ -19240,7 +19229,7 @@ export default function AssetRegisterClient({
           }}/>
       ) : isQuoteModalOpen ? (
         <div className={`${styles.modalOverlay} ${isExternalAssetShareView ? styles.assetEntryOverlay : ''}`} data-website-overlay>
-          <div className={styles.modalBackdrop} data-website-overlay onClick={backFromShareModal} />
+          <div className={styles.modalBackdrop} data-website-overlay onClick={selectedQuoteOption ? closeAssetQuoteModal : backFromShareModal} />
 
           <div
             className={`${styles.optionsModal} ${styles.assetQuoteModal} ${selectedQuoteOption ? styles.businessDirectoryDialog : ''} ${!selectedQuoteOption && assetShareDestination === 'choice' ? styles.assetShareDestinationModal : ''} ${!selectedQuoteOption && assetShareDestination === 'inside' ? styles.assetShareInsideModal : ''} ${isExternalAssetShareView ? `${styles.externalAssetShareModal} ${styles.modalCard} ${styles.assetEntryModal} ${styles.registerShareAccountModal} ${styles.registerShareModal} ${accountStyles.modalTheme}` : ''} ${selectedQuoteOption && quoteDirectoryStage === 'directory' ? styles.assetQuotePartnerPickerModal : ''} ${selectedQuoteOption && quoteDirectoryStage === 'location' ? styles.assetQuoteLocationPickerModal : ''}`}
@@ -19276,8 +19265,8 @@ export default function AssetRegisterClient({
               </div>
 
               <ShareModalCloseButton
-                onClick={backFromShareModal}
-                aria-label="Back to previous share step"
+                onClick={selectedQuoteOption ? closeAssetQuoteModal : backFromShareModal}
+                aria-label={selectedQuoteOption ? "Close partner directory" : "Back to previous share step"}
                 disabled={isSendingQuoteLead}
               />
             </div>
@@ -19337,94 +19326,38 @@ export default function AssetRegisterClient({
                 <div className={styles.assetQuoteContent}>
                   <div className={directoryStyles.controls}>
                     <form className={directoryStyles.filters} onSubmit={applyQuoteDirectoryFilters}>
-                      <label>Business<input value={quotePartnerSearch} onChange={event => setQuotePartnerSearch(event.target.value)} placeholder="Find a business by name" /></label>
-                      <details id="partner-directory-area-filter" className={directoryStyles.areaFilter}>
-                        <summary>{quoteLocationInput || 'All areas'} <span aria-hidden="true">⌄</span></summary>
-                        <div className={directoryStyles.areaPopover}>
-                          <label>Area<input id="partner-directory-area" value={quoteLocationInput} onChange={event => setQuoteLocationInput(event.target.value)} placeholder="Town or province" /></label>
-                          <button type="button" onClick={() => { document.getElementById('partner-directory-area-filter')?.removeAttribute('open'); showAllQuotePartners(); }} disabled={isLoadingQuotePartners}>Search all areas</button>
-                        </div>
-                      </details>
+                      <label>Search businesses<input type="search" value={quotePartnerSearch} onChange={event => setQuotePartnerSearch(event.target.value)}
+                        placeholder="Business, service, speciality or location" /></label>
+                      <ProvinceFilter value={quoteLocationInput} change={area => {
+                        setQuoteLocationInput(area);
+                        quoteDirectoryBoundsRef.current = null;
+                        void loadQuotePartners(selectedQuoteLeadType, quotePartnerSearch, undefined, area);
+                      }} />
                       <button type="submit" disabled={isLoadingQuotePartners}>{isLoadingQuotePartners ? 'Searching…' : 'Search'}</button>
                     </form>
-
                   </div>
-
                   <div className={directoryStyles.layout}>
-                    <aside className={directoryStyles.results} aria-label="Available companies">
+                    <aside className={directoryStyles.results} aria-label="Available companies" aria-busy={isLoadingQuotePartners}>
                       <div className={directoryStyles.summary} role="status">
-                        {isLoadingQuotePartners ? 'Finding businesses…' : `${quotePartners.length} ${quotePartners.length === 1 ? 'business' : 'businesses'}`}
+                        {isLoadingQuotePartners ? 'Finding businesses…' : quotePartners.length
+                          ? `${quotePartners.length} ${quotePartners.length === 1 ? 'business' : 'businesses'}` : 'No businesses found'}
                       </div>
-
-                      <div className={directoryStyles.list}>
-
-                        {isLoadingQuotePartners ? (
-                          <p className={styles.assetQuoteEmptyState}>Loading companies...</p>
-                        ) : quotePartners.length ? (
-                          quotePartners.map((partner) => {
-                            const isSelected = directoryBusiness?.userId === partner.userId;
-                            return (
-                              <article key={partner.userId} className={`${directoryStyles.row} ${selectedQuotePartnerIds.includes(partner.userId) ? directoryStyles.selected : ''}`}>
-                                <div className={directoryStyles.identity}>
-                                  {partner.logoUrl ? <img src={partner.logoUrl} alt="" /> : <span className={directoryStyles.initial} aria-hidden="true">{quotePartnerName(partner).charAt(0)}</span>}
-                                  <div><strong>{quotePartnerName(partner)}</strong><small>{partner.isExternalBusiness ? 'Directory listing' : 'atASSET account'}</small></div>
-                                </div>
-                                <div className={directoryStyles.description}><span>{quotePartnerLocation(partner)}</span><small>{quotePartnerServicesDisplay(partner)}</small></div>
-                                <div className={directoryStyles.rowActions}>
-                                  <button type="button" onClick={() => setDirectoryBusiness(isSelected ? null : partner)} aria-expanded={isSelected} aria-controls={`partner-details-${partner.userId}`}>{isSelected ? 'Hide details' : 'Details'}</button>
-                                  <button type="button" aria-pressed={partner.isExternalBusiness ? undefined : selectedQuotePartnerIds.includes(partner.userId)} onClick={() => toggleQuotePartnerSelection(partner)}>
-                                    {partner.isExternalBusiness ? 'Share outside' : selectedQuotePartnerIds.includes(partner.userId) ? 'Selected ✓' : 'Select'}
-                                  </button>
-                                </div>
-                                {isSelected ? <div id={`partner-details-${partner.userId}`} className={directoryStyles.details}>
-                                  {partner.description ? <p>{partner.description}</p> : null}
-                                  <dl>
-                                    <div><dt>Address</dt><dd>{quotePartnerAddress(partner) || 'Not provided'}</dd></div>
-                                    {partner.serviceAreaNotice && <div><dt>Areas serviced</dt><dd>{partner.serviceAreaNotice}</dd></div>}
-                                    <div><dt>Services</dt><dd>{quotePartnerServicesDisplay(partner) || 'Not provided'}</dd></div>
-                                    {partner.brandFocus && <div><dt>{partnerDirectoryCopy(partner.shareAudience, partner.accountSubtype).focus}</dt><dd>{partner.brandFocus}</dd></div>}
-                                    <div><dt>Phone</dt><dd>{partner.phone || 'Not provided'}</dd></div>
-                                    <div><dt>Email</dt><dd>{partner.email || 'Not provided'}</dd></div>
-                                    {normalizeWebsiteHref(partner.websiteUrl) ? <div><dt>Website</dt><dd><a href={normalizeWebsiteHref(partner.websiteUrl)} target="_blank" rel="noreferrer">{quotePartnerWebsiteDisplay(partner)}</a></dd></div> : null}
-                                  </dl>
-                                </div> : null}
-                              </article>
-                            );
-                          })
-                        ) : (
-                          <div className={styles.directoryEmptyState} role="status">
-                            <strong>No businesses found</strong>
-                            <p>Check the business name or invite the business to join.</p>
-                            <div>
-                              <button type="button" className={styles.assetQuoteChangeLocationButton} onClick={changeQuoteLocation}>Change area</button>
-                              {quotePartnerSearch ? <button type="button" className={styles.assetQuoteChangeLocationButton} onClick={() => {
-                                setQuotePartnerSearch('');
-                                void loadQuotePartners(selectedQuoteOption.leadType, '');
-                              }}>Clear search</button> : null}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className={directoryStyles.footer}>
-                        <span>
-                          {selectedQuotePartners.length
-                            ? `${selectedQuotePartners.length} ${selectedQuotePartners.length === 1 ? 'business' : 'businesses'} selected`
-                            : isAssetGroupShare ? 'Select companies' : 'Select one company'}
-                        </span>
-                        <button
-                          type="button"
-                          className={styles.primaryButton}
-                          onClick={openQuoteLeadMessage}
-                          disabled={!selectedQuotePartners.length || isSendingQuoteLead}
-                        >
-                          {selectedQuotePartners.length ? `Continue with ${selectedQuotePartners.length}` : 'Continue'}
-                        </button>
-                      </div>
-                    </aside>
-
-                  </div>
-                  <div className={directoryStyles.invitation}>
+                      {!isLoadingQuotePartners && (quotePartners.length ? (
+                        <div className={directoryStyles.list}>
+                          {quotePartners.map(partner => <DirectoryBusiness key={partner.userId} partner={partner}
+                            selected={selectedQuotePartnerIds.includes(partner.userId)} choose={() => toggleQuotePartnerSelection(partner)} />)}
+                        </div>
+                      ) : (
+                        <div className={styles.directoryEmptyState}>
+                          <p>{quoteLocationInput ? 'Try a wider area or invite a business.' : 'Try another search or invite a business.'}</p>
+                          <button type="button" className={directoryStyles.reset} onClick={() => {
+                            setQuotePartnerSearch('');
+                            showAllQuotePartners('');
+                          }}>Search all areas</button>
+                        </div>
+                      ))}
+                      <div className={directoryStyles.navigation}>
+                        <div className={directoryStyles.invitation}>
                         <BusinessDirectoryTools
                           umbrellaId={isAssetGroupShare && !disposedMode ? assetGroupShareTarget?.id : undefined}
                           senderName={activeRegister?.businessName || accountProfile?.businessName || ''}
@@ -19434,6 +19367,19 @@ export default function AssetRegisterClient({
                           onChooseReport={openDirectoryReport}
                           includePhotos={isFullRegisterQuoteLead || quoteIncludePhotos}
                         />
+                        </div>
+                        <button type="button" className={directoryStyles.back} aria-label="Back to previous share step" onClick={backFromShareModal}>Back</button>
+                        {!isLoadingQuotePartners && quotePartners.length > 0 && <div className={directoryStyles.footer}>
+                          <span>{selectedQuotePartners.length
+                            ? `${selectedQuotePartners.length} ${selectedQuotePartners.length === 1 ? 'business' : 'businesses'} selected`
+                            : isAssetGroupShare ? 'Select companies' : 'Select one company'}</span>
+                          <button type="button" className={styles.primaryButton} onClick={openQuoteLeadMessage}
+                            disabled={!selectedQuotePartners.length || isSendingQuoteLead}>
+                            {selectedQuotePartners.length ? `Continue with ${selectedQuotePartners.length}` : 'Continue'}
+                          </button>
+                        </div>}
+                      </div>
+                    </aside>
                   </div>
 
                   {quoteLeadStep && selectedQuoteOption && selectedQuotePartner ? (

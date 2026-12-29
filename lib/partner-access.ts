@@ -1298,11 +1298,11 @@ export async function listPartnerDirectory(input: {
   }
 
   if (search) {
-    params.push(`%${search}%`);
-    filters.push(`(
-      lower(coalesce(business_name, '')) like $${params.length}
-      or lower(coalesce(display_name, '')) like $${params.length}
-    )`);
+    for (const term of search.split(/\s+/).slice(0, 20)) {
+      params.push(`%${term.replace(/[!%_]/g, '!$&')}%`);
+      filters.push(`lower(concat_ws(' ', business_name, display_name, partner_services,
+        partner_brand_focus, town_city, province, partner_service_area)) like $${params.length} escape '!'`);
+    }
   } else if (input.bounds) {
     const { west, south, east, north } = input.bounds;
     params.push(south, north, west, east);
@@ -1318,7 +1318,7 @@ export async function listPartnerDirectory(input: {
 
   for (const area of (input.area || '').toLowerCase().split(',').map(value => value.trim()).filter(Boolean)) {
     params.push(`%${area}%`);
-    filters.push(`(partner_service_area = 'Nationwide' or lower(concat_ws(' ', town_city, province, address_line_1, partner_service_area)) like $${params.length})`);
+    filters.push(`(lower(trim(partner_service_area)) = 'nationwide' or lower(concat_ws(' ', town_city, province, address_line_1, partner_service_area)) like $${params.length})`);
   }
 
   const result = await db.query<AccountPartnerProfileRow>(

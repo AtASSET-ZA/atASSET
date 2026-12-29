@@ -5,6 +5,8 @@ import { partnerDirectoryCopy } from '../../../../lib/partner-directory-copy';
 import type { Audience } from '../../../../lib/register-paperwork';
 import { dealerOrSupplier } from '../../../../lib/asset-partner-labels';
 import BusinessListingInvite from '../../../../components/business-network/BusinessListingInvite';
+import { DirectoryBusiness, ProvinceFilter } from '../../../../components/business-network/DirectoryBusiness';
+import directory from '../../../../components/business-network/PartnerDirectory.module.css';
 import BusinessInvite from '../../../../components/business-network/BusinessInvite';
 import BusinessSharePreview from '../../../../components/business-network/BusinessSharePreview';
 import Link from 'next/link';
@@ -227,6 +229,8 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
   const [selectedLeadType, setSelectedLeadType] = useState<AssetLeadType | null>(null);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [selectedPartnerId, setSelectedPartnerId] = useState('');
+  const [area, setArea] = useState('');
+  const directoryRequest = useRef(0);
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
   const [additionalContact, setAdditionalContact] = useState('');
@@ -287,24 +291,28 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
         ? () => returnToStage('message')
         : undefined;
 
-  async function loadPartners(option: QuoteOption, searchValue = '') {
+  async function loadPartners(option: QuoteOption, searchValue = '', province = '') {
+    const request = ++directoryRequest.current;
     setLoadingPartners(true);
     setNotice(null);
     try {
       const params = new URLSearchParams({ type: option.partnerType });
+      if (province) params.set('area', province);
       if (searchValue.trim()) params.set('search', searchValue.trim());
       const response = await fetch(`/api/partners?${params.toString()}`, { credentials: 'include', cache: 'no-store' });
       const payload = await response.json().catch(() => null) as { ok?: boolean; partners?: Partner[]; error?: string } | null;
       if (response.status === 401) { window.location.replace('/owner-app/login'); return; }
       if (!response.ok || !payload?.ok || !Array.isArray(payload.partners)) throw new Error(payload?.error || 'Failed to load available companies.');
+      if (request !== directoryRequest.current) return;
       setPartners(payload.partners);
       setSelectedPartnerId((current) => payload.partners?.some((partner) => partner.userId === current) ? current : '');
     } catch (cause) {
+      if (request !== directoryRequest.current) return;
       setPartners([]);
       setSelectedPartnerId('');
       setNotice({ tone: 'error', message: cause instanceof Error ? cause.message : 'Failed to load available companies.' });
     } finally {
-      setLoadingPartners(false);
+      if (request === directoryRequest.current) setLoadingPartners(false);
     }
   }
 
@@ -316,6 +324,7 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
     setAdditionalContact('');
     setSelectedLeadType(option.leadType);
     setSelectedPartnerId('');
+    setArea('');
     setSearch('');
     setMessage('');
     setConsentAccepted(false);
@@ -342,7 +351,7 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (selectedOption) void loadPartners(selectedOption, search);
+    if (selectedOption) void loadPartners(selectedOption, search, area);
   }
 
   function shareWithExternalBusiness(recipient: {name:string;email:string;phone:string}) {
@@ -504,33 +513,28 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
             <div><h2><BalancedHeadingText text={selectedOption.pickerTitle} /></h2></div>
           </div>
 
-          <form className={styles.ownerPartnerSearch} onSubmit={submitSearch}>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Business name" aria-label="Search available companies" />
+          <form className={directory.filters} onSubmit={submitSearch}>
+            <label>Search businesses<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Business, service, speciality or location" /></label>
+            <ProvinceFilter value={area} change={province => {
+              setArea(province);
+              void loadPartners(selectedOption, search, province);
+            }} />
             <button type="submit" disabled={loadingPartners}>{loadingPartners ? 'Searching…' : 'Search'}</button>
           </form>
-
           <div className={styles.ownerDirectorySummary} role="status">
-            <strong>{loadingPartners ? 'Finding businesses…' : `${partners.length} ${partners.length === 1 ? 'business' : 'businesses'}`}</strong>
-            <span>Choose a business to continue.</span>
+            <strong>{loadingPartners ? 'Finding businesses…' : partners.length ? `${partners.length} ${partners.length === 1 ? 'business' : 'businesses'}` : 'No businesses found'}</strong>
           </div>
-          <div className={styles.ownerPartnerList}>
-            {loadingPartners ? <p className={styles.ownerOptionsEmpty}>Loading available companies…</p> : partners.length ? partners.map((partner) => (
-              <button type="button" className={styles.ownerPartnerCard} key={partner.userId} onClick={() => choosePartner(partner)}>
-                <span className={styles.ownerPartnerLogo}>
-                  {partner.logoUrl ? <img src={partner.logoUrl} alt="" /> : <b>{partnerName(partner).charAt(0).toUpperCase()}</b>}
-                </span>
-                <span className={styles.ownerPartnerCopy}>
-                  <strong>{partnerName(partner)}</strong>
-                  <em className={styles.ownerManagedBadge}>{partner.isExternalBusiness ? 'Directory listing' : 'atASSET account'}</em>
-                  <small>{partnerLocation(partner)}</small>
-                  <small>{partner.services || partnerTypeLabel(partner.partnerType)}</small>
-                </span>
-                <span className={styles.ownerPartnerSelect}>Select <b aria-hidden="true">›</b></span>
-              </button>
-            )) : <p className={styles.ownerOptionsEmpty}>{selectedOption.emptyText}</p>}
-          </div>
+          {!loadingPartners && <div className={directory.list}>
+            {partners.map(partner => <DirectoryBusiness key={partner.userId} partner={partner}
+              selected={false} choose={() => choosePartner(partner)} />)}
+            {!partners.length && <button type="button" className={directory.reset} onClick={() => {
+              setSearch('');
+              setArea('');
+              void loadPartners(selectedOption);
+            }}>Search all areas</button>}
+          </div>}
           <details className={styles.ownerDirectoryInvite}>
-            <summary>Business not listed? <span aria-hidden="true">+</span></summary>
+            <summary>Invite a business <span aria-hidden="true">+</span></summary>
             <BusinessInvite />
           </details>
           <button type="button" className={styles.ownerDirectoryHelp} onClick={() => shareWithExternalBusiness({name:'atASSET',email:ATASSET_CONTACT_EMAIL,phone:'062 572 1650'})}>Ask atASSET for help</button>

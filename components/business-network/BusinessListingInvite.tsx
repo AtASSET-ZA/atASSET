@@ -171,7 +171,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
   const Dialog = !link && (step === 'access' || step === 'password') ? AssetAccessSettingsDialog : ShareDisclosureDialog;
   return <>
     {!sendLink && <button ref={trigger} type="button" className={styles.trigger} aria-haspopup="dialog" disabled={busy} onClick={() => void open()}>
-      <span>{busy ? 'Preparing enquiry…' : 'Business not listed?'}</span><span aria-hidden="true">+</span>
+      <span>{busy ? 'Preparing enquiry…' : 'Invite a business'}</span><span aria-hidden="true">+</span>
     </button>}
     {error && !selection && <p role="alert">{error}</p>}
     {selection && step === 'permissions' && <AssetPermissionDialog
@@ -187,7 +187,7 @@ function BusinessListingInviteForm({ audience, onBackToRecipients, internalRecip
     {selection && step !== 'permissions' && step !== 'documents' && step !== 'editDocuments' && <Dialog licensing={audience==='Licence renewal partner'}
       key={link ? 'delivery' : step} shareLayout linkSettings={step==='access'}
       onViewOnly={()=>chooseAccess('view-only')} onAllowUpdating={step==='access' ? ()=>chooseAccess('allow-updating') : undefined}
-      assetTitle={sendLink && internalRecipient && step === 'access' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle}
+      assetTitle={!sendLink && step === 'access' ? `${assetTitle} · Choose access, then review the invitation before sharing.` : sendLink && internalRecipient && step === 'access' ? `${internalRecipient.name} · ${assetTitle}` : assetTitle}
       guideLayout={!link && step === 'password'} className={link && sendLink ? styles.deliveryDialog : styles.inviteDialog}
       subheader={!link && (step === 'recipient' || step === 'message') ? <p className={assetStyles.assetLinkSubject}>{assetTitle}</p> : undefined}
       title={link ? (sendLink ? "How would you like to share?" : "Invite a business") : step === 'access' ? "What access should they have?" : step === 'password' ? "Protect your asset link" : step === 'message' ? "Add a message" : "Before you share"}

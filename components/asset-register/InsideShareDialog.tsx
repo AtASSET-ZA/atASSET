@@ -12,7 +12,7 @@ type Option = { disabled?: boolean; id: string; tone?: string; title: string; de
 
 export default function InsideShareDialog({
   titleId, title = 'Share inside atASSET', subtitle = 'Choose who to share with.', subject,
-  options, columns = 2, disabled = false, onClose, closeLabel = 'Back to share options',
+  options, columns = 2, disabled = false, onClose, closeFlow, closeLabel = 'Back to share options',
 }: {
   titleId: string;
   title?: string;
@@ -20,6 +20,7 @@ export default function InsideShareDialog({
   columns?: 2 | 3;
   subject?: string;
   closeLabel?: string;
+  closeFlow?: () => void;
   options: Option[];
   disabled?: boolean;
   onClose: () => void;
@@ -34,7 +35,7 @@ export default function InsideShareDialog({
             <h3 id={titleId} tabIndex={-1} title={subject}>{title}</h3>
             <p>{subtitle}</p>
           </div>
-          <ShareModalCloseButton onClick={onClose} disabled={disabled} aria-label={closeLabel} />
+          <ShareModalCloseButton onClick={closeFlow ?? onClose} disabled={disabled} aria-label={closeFlow ? 'Close sharing' : closeLabel} />
         </header>
         <WholeRowGrid className={columns === 3 ? `${styles.grid} ${styles.destinationGrid}` : styles.grid}>
           {options.map(option => (
@@ -44,6 +45,7 @@ export default function InsideShareDialog({
             </button>
           ))}
         </WholeRowGrid>
+        {closeFlow && <button type="button" className={styles.back} aria-label={closeLabel} disabled={disabled} onClick={onClose}>Back</button>}
       </section>
     </div>
   );

@@ -210,6 +210,12 @@ async function check(browser, url) {
         }
         if (width === 1440 && scope === 'asset' && role === 'Dealer') {
           await assertContainedFeedback('[aria-label="Available companies"] button');
+          assert.equal(await page.$$eval('select[aria-label="Province"] option', items => items.length), 10);
+          await clickText('View business');
+          await page.waitForSelector('dialog[open] [aria-label="Close business profile"]');
+          await page.keyboard.press('Escape');
+          await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+          await page.waitForSelector('[aria-label="Available companies"]');
         }
         await clickText('Select');
         await clickText('Continue with 1');

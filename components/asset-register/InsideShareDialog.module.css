@@ -50,3 +50,9 @@
 }
 
 .card strong { font-family: var(--font-heading, 'Montserrat'), sans-serif; }
+.back {
+  flex:none; align-self:flex-end; margin-top:1rem; min-width:8rem; min-height:3rem;
+  font:inherit; font-weight:750; color:var(--app-text,#14392f);
+  background:var(--app-info-soft,#e7f1fb); border:1px solid var(--app-info-line,#a2bfd9);
+  border-radius:.85rem; cursor:pointer;
+}

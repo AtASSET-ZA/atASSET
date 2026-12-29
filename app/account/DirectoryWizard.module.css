@@ -25,7 +25,7 @@
 .choices button > span { border:1px solid color-mix(in srgb,currentColor 55%,transparent); margin-bottom:.34rem; }
 .choices button span svg, .identity > div svg { width:1.65rem; height:1.65rem; }
 .choices strong { font-size:min(1.12rem,4.4cqi); font-weight:800; }
-.choices small, .content fieldset > small { font-size:min(.95rem,3.4cqi); font-weight:600; }
+.choices small, .content fieldset > small { font-size:min(.95rem,3.05cqi); font-weight:600; }
 .choices:has(button:nth-child(3)) small { font-size:min(.95rem,2.05cqi); }
 .choices:has(button:nth-child(3)) strong { font-size:min(1.12rem,2.65cqi); }
 .options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
@@ -66,6 +66,63 @@ button.skip.skip.skip { margin-right:auto; min-width:0; padding-inline:0; }
 @container (max-width: 32rem) {
   .options, .preview dl div, .content fieldset > div:has(>label > span > input) { grid-template-columns:1fr; }
   .identity { grid-template-columns:auto 1fr; }
-  .identity .link { grid-column:1/-1; }
+
 }
 .choices button span svg, .contacts span svg, .identity svg { color:inherit; }
+
+[data-directory-step="1"] .choices button:nth-child(2) { --tone:var(--app-danger,#be4747); }
+.entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.8rem; align-items:end; }
+.entry.entry input, .entry.entry button { height:3.1rem; margin:0; }
+.entry.entry button { min-width:7rem; white-space:nowrap; }
+.entries > div { display:flex; align-items:center; gap:1rem; justify-content:space-between; padding:.45rem .65rem; border-bottom:1px solid var(--app-line,#d5e1da); }
+.entries > div span { overflow-wrap:anywhere; font-weight:700; }
+.entries .link { flex:none; }
+.about { display:grid; grid-template-columns:minmax(12rem,23%) minmax(0,1fr); gap:1.25rem; }
+.logo { display:grid; gap:.55rem; grid-template-rows:auto 9rem auto; }
+.logo strong { font-size:.9rem; line-height:1.45; font-weight:750; }
+.logo > div { border:1px solid var(--app-line,#d5e1da); border-radius:.85rem; display:grid; place-items:center; min-height:0; padding:.6rem; }
+.logo img { width:100%; height:7.7rem; object-fit:contain; }
+.logo div svg { width:4rem; height:4rem; color:var(--app-accent,#19755b); }
+.logo.logo button,.jump summary {
+  display:flex; align-items:center; justify-content:center; gap:.55rem; margin:0; padding:.65rem .75rem;
+  font-size:.96rem; font-weight:750; border-radius:.85rem; cursor:pointer; white-space:nowrap;
+  background:var(--app-info-soft,#eaf2fa); border:1px solid var(--app-info-line,#a1bfd6); color:inherit;
+}
+.logo button svg,.jump svg { color:inherit; }
+.about label { display:grid; grid-template-rows:auto 1fr; align-content:stretch; }
+.about textarea { height:100%; min-width:0; }
+.about .counter { align-self:start; }
+.counter span { white-space:nowrap; }
+.identity > div:first-child { width:4.6rem; height:4.6rem; }
+.identity img { width:4.6rem; height:4.6rem; }
+.identity strong { font-size:1.45rem; letter-spacing:-.02em; }
+.preview { gap:1.15rem; font-weight:550; }
+.preview dd { line-height:1.55; }
+.jump { position:relative; align-self:start; width:15rem; max-width:100%; }
+.jump summary::-webkit-details-marker { display:none; }
+.jump > div {
+  display:grid; position:absolute; top:calc(100% + .4rem); width:100%; z-index:3;
+  padding:.3rem 0; border-radius:.8rem; border:1px solid var(--app-line,#d5e1da);
+  background:var(--app-surface,white); box-shadow:0 .4rem 1rem #102c2526;
+}
+.jump button { background:none; color:inherit; text-align:left; border:none; font-size:.94rem; font-weight:700; padding:.44rem .9rem; }
+.jump button:is(:hover,:focus-visible) { background:var(--app-success-soft,#def3e8); }
+.preview:has(.jump[open]) { min-height:19rem; align-content:start; padding-right:16rem; }
+.preview:has(.jump[open]) .identity { margin-right:-16rem; }
+@container (max-width: 49rem) {
+  .identity .jump { grid-column:1/-1; width:100%; }
+  .jump > div { position:static; margin-top:.35rem; }
+  .preview:has(.jump[open]) { min-height:0; padding-right:0; }
+  .preview:has(.jump[open]) .identity { margin-right:0; }
+  .options label { font-size:.93rem; padding-inline:.65rem; }
+}
+@container (max-width: 36rem) {
+  .about { grid-template-columns:minmax(0,1fr); }
+  .about label, .logo { min-width:0; }
+  .about .counter { font-size:min(.9rem,3.65cqi); }
+  .logo { grid-template-rows:auto 6rem auto; }
+  .logo img { height:4.7rem; }
+  .entry.entry button { min-width:4rem; padding-inline:.6rem; }
+  .choices.choices button strong { font-size:min(1rem,5.3cqi); }
+  .choices.choices button small { font-size:min(.92rem,3.85cqi); }
+}

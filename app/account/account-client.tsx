@@ -208,6 +208,7 @@ const ACCOUNT_TYPE_LABELS: Record<string, string> = {
 
 const ACCOUNT_DIALOG_FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
+  "summary",
   "[href]",
   "input:not([disabled])",
   "select:not([disabled])",
@@ -863,7 +864,9 @@ export default function AccountClient({
   const listed = sharedAccount
     ? directory.listing?.status === "active" || directory.listing?.status === "invited"
     : Boolean(profile?.partnerDirectoryEnabled);
-  const directoryCopy = partnerDirectoryCopy(audience, directorySubtype);
+  const directoryAudience = directorySubtype === "contributor" ? null
+    : audience ?? (normalizedAccountType === "dealer" ? "Dealer" : null);
+  const directoryCopy = partnerDirectoryCopy(directoryAudience, directorySubtype);
   const showMarketplaceContact = isFreeBusiness || isLoading || isOwnerAccount || isDealerAccount;
   const accountDisplayName =
     profileDraft.displayName.trim() || profile?.name || "atASSET user";
@@ -1368,7 +1371,6 @@ export default function AccountClient({
 
   function openPartnerDirectory() {
     openActionModal("partnerDirectory");
-    if (listed) setPartnerDirectoryStep(8);
     if (sharedAccount) {
       const listing = directory.listing;
       setProfileDraft(current => ({
@@ -2638,7 +2640,7 @@ export default function AccountClient({
             <DirectoryWizard
               step={partnerDirectoryStep} go={goToPartnerDirectoryStep}
               draft={profileDraft} update={patch => setProfileDraft(current => ({ ...current, ...patch }))}
-              audience={audience} dealer={audience === "Dealer" && directorySubtype !== "contributor"}
+              audience={directoryAudience}
               copy={directoryCopy} listed={listed} shared={sharedAccount}
               busy={isSavingProfile || isReadingLogo}
               blocked={sharedAccount && (!directoryEmailVerified || directory.loading || Boolean(directory.error))}

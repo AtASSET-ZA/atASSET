@@ -1,6 +1,8 @@
 'use client';
 
 import { ATASSET_CONTACT_EMAIL } from '../../../../lib/email-brand';
+import { partnerDirectoryCopy } from '../../../../lib/partner-directory-copy';
+import type { Audience } from '../../../../lib/register-paperwork';
 import { dealerOrSupplier } from '../../../../lib/asset-partner-labels';
 import BusinessListingInvite from '../../../../components/business-network/BusinessListingInvite';
 import BusinessInvite from '../../../../components/business-network/BusinessInvite';
@@ -28,6 +30,8 @@ type OptionsStage = 'destination' | 'link' | 'inside' | 'outside' | 'partners' |
 type IconProps = { className?: string };
 
 type Partner = {
+  accountSubtype?: string;
+  shareAudience?: Audience;
   isExternalBusiness?: boolean;
   googleMapsUrl?: string;
   userId: string;
@@ -567,6 +571,9 @@ export default function OwnerAssetOptionsClient({ assetId, asset, reportAsset, v
                   : selectedPartner.websiteUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}</span>
               </a>
             ) : null}
+            {selectedPartner.serviceAreaNotice && <span><small>Areas serviced</small><b>{selectedPartner.serviceAreaNotice}</b></span>}
+            {selectedPartner.services && <span><small>Services</small><b>{selectedPartner.services}</b></span>}
+            {selectedPartner.brandFocus && <span><small>{partnerDirectoryCopy(selectedPartner.shareAudience, selectedPartner.accountSubtype || '').focus}</small><b>{selectedPartner.brandFocus}</b></span>}
             <span><small>Address</small><b>{selectedPartner.isAim4priceManaged ? 'Service area — not a physical branch' : [selectedPartner.addressLine1, selectedPartner.townCity, selectedPartner.province].filter(Boolean).join(', ') || 'Not saved'}</b></span>
           </div>
 

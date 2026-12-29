@@ -860,6 +860,10 @@ function partnerBrandText(userId: string, value: string | null) {
   return userId.startsWith('aim4price-assistance-') ? text.replace(/\bAim4price\b/g, 'atASSET') : text;
 }
 
+function partnerAudienceFallback(type: PartnerType): Audience {
+  return type === 'insurance' ? 'Insurer' : type === 'finance' ? 'Financier' : type === 'licensing' ? 'Licence renewal partner' : 'Dealer';
+}
+
 function mapPartnerRow(row: AccountPartnerProfileRow): PartnerDirectoryEntry {
   const partnerType = normalizePartnerType(row.account_type) ?? 'dealer';
   const businessName = partnerBrandText(row.user_id, row.business_name);
@@ -869,6 +873,7 @@ function mapPartnerRow(row: AccountPartnerProfileRow): PartnerDirectoryEntry {
     userId: row.user_id,
     partnerType,
     accountSubtype: asText(row.account_subtype),
+    shareAudience: accountAudience(row.account_type ?? "", row.account_subtype ?? "") ?? partnerAudienceFallback(partnerType),
     displayName,
     businessName,
     phone: asText(row.phone),

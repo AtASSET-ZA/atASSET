@@ -97,7 +97,7 @@ test('register create/edit persists inclusion and SQL totals match umbrella and 
   const db = new PGlite();
   try {
     await db.exec(`CREATE TABLE asset_registers(id uuid primary key default gen_random_uuid(), user_id text, business_name text, email text, phone text, address_line_1 text, logo_urls jsonb default '[]', show_logos_on_register boolean default true, include_in_combined_totals boolean default true, is_primary boolean default false, is_selected boolean default false, created_at timestamptz default now(), updated_at timestamptz default now());
-      CREATE TABLE asset_register_items(id uuid primary key, user_id text, register_id uuid, value numeric, replacement_price_ex_vat numeric, lifecycle_state text default 'active', specs_json jsonb default '{}');
+      CREATE TABLE asset_register_items(id uuid primary key, user_id text, register_id uuid, kind text, is_licensed boolean, license_renewal_alert_noted_for_date date, valuation_run_id uuid, selected_method text, value numeric, replacement_price_ex_vat numeric, lifecycle_state text default 'active', specs_json jsonb default '{}');
       CREATE TABLE asset_group_members(asset_id uuid, counts_toward_total boolean);`);
     await db.query('INSERT INTO asset_registers(id,user_id,business_name,is_primary,is_selected) VALUES ($1,\'owner\',\'Original\',true,true)',[registerId]);
     await db.query('INSERT INTO asset_register_items(id,user_id,register_id,value,replacement_price_ex_vat) VALUES ($1,\'owner\',$3,100,500),($2,\'owner\',$3,200,600)',[a,b,registerId]);
@@ -119,6 +119,7 @@ test('register create/edit persists inclusion and SQL totals match umbrella and 
       const extra = await api.createAssetRegister('owner', {businessName:registerKind,registerKind});
       await api.updateAssetRegister('owner', extra.id, {businessName:registerKind+' renamed'});
       assert.equal(await savedKind(extra.id), registerKind);
+      assert.equal((await api.listAssetRegisters('owner')).find(row=>row.id===extra.id)?.registerKind, registerKind);
     }
     assert.equal(created.financialYearEnd,'02-end');
     let original = await api.getAssetRegisterForUser('owner',registerId);

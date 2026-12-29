@@ -3,6 +3,7 @@ import { isDatabaseSchemaReady } from './database-schema-readiness';
 import { selectReportLogoUrl } from './report-branding';
 
 export type AssetRegisterSummary = {
+  registerKind?: 'business' | 'client';
   id: string;
   userId: string;
   businessName: string;
@@ -44,6 +45,7 @@ export type DeleteAssetRegisterResult = {
 };
 
 type AssetRegisterRow = {
+  register_kind?: 'business' | 'client' | null;
   id: string;
   user_id: string;
   business_name: string | null;
@@ -213,6 +215,7 @@ function mapAssetRegisterRow(row: AssetRegisterRow): AssetRegisterSummary {
     showLogosOnRegister: normalizeLogoVisibility(row.show_logos_on_register, true),
     financialYearEnd: row.financial_year_end ?? '12-end',
     includeInCombinedTotals: row.include_in_combined_totals !== false,
+    ...(row.register_kind && {registerKind: row.register_kind}),
     isPrimary: Boolean(row.is_primary),
     isSelected: Boolean(row.is_selected),
     assetCount: Math.max(0, Math.round(numberValue(row.asset_count))),
@@ -1289,6 +1292,7 @@ export async function listAssetRegisters(userId: string): Promise<AssetRegisterS
         ar.show_logos_on_register,
         ar.financial_year_end,
         ar.include_in_combined_totals,
+        ar.register_kind,
         ar.is_primary,
         ar.is_selected,
         ar.created_at,

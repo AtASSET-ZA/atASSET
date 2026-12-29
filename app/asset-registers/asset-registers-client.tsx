@@ -1,7 +1,7 @@
 "use client";
 import { disposalMoney } from '../../lib/disposal-summary';
 import { summaryValueInclVat } from '../../lib/register-vat';
-import BusinessRegisterDialog, { type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
+import BusinessRegisterDialog, { ManageRegisterDialog, type RegisterKind } from '../../components/asset-register/BusinessRegisterDialog';
 import WholeRowGrid from '../../components/WholeRowGrid';
 import choice from '../maintenance/page.module.css';
 import capture from '../../components/CaptureChoiceModal.module.css';
@@ -57,6 +57,7 @@ const COMBINED_REGISTER_ID = "__combined_asset_registers__";
 const DISPOSED_REGISTER_NAME = "Disposed Asset Register";
 
 type AssetRegisterSummary = {
+  registerKind?: RegisterKind;
   id: string;
   userId: string;
   businessName: string;
@@ -341,6 +342,11 @@ function TrashIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+// Match disposedRegisterOptions for registers created before categories were saved.
+function kindOf(register: AssetRegisterSummary): RegisterKind {
+  return register.registerKind ?? (register.isPrimary ? "business" : "client");
+}
+
 function buildOpenHref(registerId: string, registerBaseHref = '/asset-register'): string {
   return `${registerBaseHref}?registerId=${encodeURIComponent(registerId)}`;
 }
@@ -590,7 +596,11 @@ function buildExportUrl(
     entityName: entityName.trim(),
   });
 
-  if (scope !== "all") {
+  // The server treats "all" as account-wide, even when IDs are supplied.
+  if (scope === "all" && selectedRegisterIds.length) {
+    params.set("scope", selectedRegisterIds.length === 1 ? "single" : "combined");
+  }
+  if (selectedRegisterIds.length) {
     params.set("registerIds", selectedRegisterIds.join(","));
   }
 
@@ -1119,7 +1129,8 @@ export default function AssetRegistersClient({
   showCombinedRegister = true,
   businessRegisters = false,
   canChoosePrimary = false,
-  disposedAssetCount,
+  disposedAssetCount: accountDisposedCount,
+  disposedByKind,
 }: {
 
   showAppHeader?: boolean;
@@ -1128,11 +1139,23 @@ export default function AssetRegistersClient({
   businessRegisters?: boolean;
   canChoosePrimary?: boolean;
   disposedAssetCount?: number | null;
+  disposedByKind?: Record<RegisterKind, number>;
 } = {}) {
   const router = useRouter();
   const registersApiUrl = "/api/asset-registers";
   const registerItemsApiUrl = (registerId: string) => `/api/asset-register?registerId=${encodeURIComponent(registerId)}`;
-  const [registers, setRegisters] = useState<AssetRegisterSummary[]>([]);
+  const [allRegisters, setAllRegisters] = useState<AssetRegisterSummary[]>([]);
+  const [registerKind, setRegisterKind] = useState<RegisterKind>();
+  const [switching, setSwitching] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const grouped = useMemo(() => {
+    const groups: Record<RegisterKind, AssetRegisterSummary[]> = {business: [], client: []};
+    for (const register of allRegisters) groups[kindOf(register)].push(register);
+    return groups;
+  }, [allRegisters]);
+  const registers = businessRegisters ? (registerKind ? grouped[registerKind] : []) : allRegisters;
+  const category = registerKind ?? "";
+  const disposedAssetCount = registerKind && disposedByKind ? disposedByKind[registerKind] : accountDisposedCount;
   const [createDraft, setCreateDraft] =
     useState<RegisterDraft>(emptyRegisterDraft);
   const [makePrimary, setMakePrimary] = useState(false);
@@ -1141,7 +1164,6 @@ export default function AssetRegistersClient({
   const hasDisposedRegister = disposedAssetCount !== undefined;
   const showDisposedCard = hasDisposedRegister
     && DISPOSED_REGISTER_NAME.toLowerCase().includes(registerSearchTerm.trim().toLowerCase());
-  const [registerKind,setRegisterKind] = useState<RegisterKind>();
   const [showDisposedPicker,setShowDisposedPicker] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [showMoveList, setShowMoveList] = useState(false);
@@ -1271,7 +1293,7 @@ export default function AssetRegistersClient({
     router.push(href + "&action=dispose&assetId=" + encodeURIComponent(singleAsset.id));
   }
 
-  const moveRegisterOptions = registers.filter((register) =>
+  const moveRegisterOptions = allRegisters.filter((register) =>
     selectedAssets.some((asset) => asset.registerId !== register.id),
   );
 
@@ -1351,13 +1373,13 @@ export default function AssetRegistersClient({
   const allVisibleSelected = exportPickerRegisters.length > 0 &&
     exportPickerRegisters.every(({ id }) => selectedExportRegisterIds.includes(id));
   const exportTitle = exportStep === "choice"
-    ? "Download asset registers"
+    ? category ? `Download ${category} registers` : "Download asset registers"
     : exportStep === "single-picker"
       ? "Choose a register"
       : exportStep === "combined-picker"
         ? "Select registers"
         : exportScope === "all"
-          ? "Export All Asset Registers"
+          ? category ? `Export all ${category} registers` : "Export All Asset Registers"
           : exportScope === "combined"
             ? "Export selected registers"
             : "Export Asset Register";
@@ -1371,11 +1393,11 @@ export default function AssetRegistersClient({
   const deleteMoveTargets = useMemo(
     () =>
       deleteCandidateRegister
-        ? registers.filter(
+        ? allRegisters.filter(
             (register) => register.id !== deleteCandidateRegister.id,
           )
         : [],
-    [deleteCandidateRegister, registers],
+    [deleteCandidateRegister, allRegisters],
   );
   const isBlockingModalOpen =
     showDisposedPicker || isCreateModalOpen ||
@@ -1388,7 +1410,7 @@ export default function AssetRegistersClient({
   async function refreshRegisters(
     showLoading = false,
   ): Promise<AssetRegisterSummary[]> {
-    if (showLoading) setIsLoading(true);
+    if (showLoading) { setLoadFailed(false); setIsLoading(true); }
 
     try {
       const response = await fetch(registersApiUrl, {
@@ -1404,9 +1426,11 @@ export default function AssetRegistersClient({
         );
       }
 
-      setRegisters(data.registers);
+      setAllRegisters(data.registers);
+      setLoadFailed(false);
       return data.registers;
     } catch (error) {
+      if (showLoading) setLoadFailed(true);
       setNotice({
         tone: "error",
         message:
@@ -1450,16 +1474,17 @@ export default function AssetRegistersClient({
 
     const targetRegister = requestedManageTarget === "combined"
       ? combinedRegister
-      : registers.find((register) => register.id === requestedManageTarget) ?? null;
+      : allRegisters.find((register) => register.id === requestedManageTarget) ?? null;
 
     if (!targetRegister) {
       return;
     }
 
     manageIntentHandledRef.current = true;
+    if (businessRegisters) setRegisterKind(kindOf(targetRegister));
     openManagePanel(targetRegister, String(params.get("assetId") ?? "").trim());
     window.history.replaceState(window.history.state, "", window.location.pathname);
-  }, [combinedRegister, isLoading, registers]);
+  }, [allRegisters, businessRegisters, combinedRegister, isLoading]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -1605,8 +1630,15 @@ export default function AssetRegistersClient({
     }
   }
 
+  function chooseRegisterKind(kind: RegisterKind) {
+    setRegisterKind(kind);
+    setRegisterSearchTerm("");
+    setSwitching(false);
+    setNotice(null);
+  }
+
   function openCreateModal() {
-    setRegisterKind(undefined);
+    if (businessRegisters && !registerKind) return;
     setIsCreateModalOpen(true);
   }
 
@@ -1678,7 +1710,7 @@ export default function AssetRegistersClient({
   }
 
   function openDeleteRegisterDialog(register: AssetRegisterSummary) {
-    if (registers.length <= 1) {
+    if (allRegisters.length <= 1) {
       setNotice({
         tone: "error",
         message: "You must keep at least one asset register.",
@@ -1706,9 +1738,11 @@ export default function AssetRegistersClient({
     setExportStep("audience");
   }
 
+  const allRegistersReportName = category && registers.length > 1 ? `All ${category} registers` : buildDefaultEntityName("all", registers);
+
   function openExportChoiceModal() {
     setExportScope("all");
-    setExportEntityName(buildDefaultEntityName("all", registers));
+    setExportEntityName(allRegistersReportName);
     setSelectedExportRegisterIds([]);
     setExportRegisterSearch("");
     startExport(false);
@@ -1742,7 +1776,7 @@ export default function AssetRegistersClient({
     setExportScope("all");
     setSelectedExportRegisterIds([]);
     setExportRegisterSearch("");
-    setExportEntityName(buildDefaultEntityName("all", registers));
+    setExportEntityName(allRegistersReportName);
     setExportStep("format");
   }
 
@@ -1962,8 +1996,8 @@ export default function AssetRegistersClient({
   async function handleExportDownload(exportFormat: ExportFormat) {
     if (isExporting) return;
 
-    const selectedIds = exportScope === "all" ? [] : selectedExportRegisterIds;
     const targetRegisters = selectedRegistersForExport();
+    const selectedIds = exportScope === "all" && !businessRegisters ? [] : targetRegisters.map(register => register.id);
     const entityName = exportEntityName.trim() || buildDefaultEntityName(exportScope, targetRegisters);
 
     if (exportScope === "single" && selectedIds.length !== 1) {
@@ -2229,7 +2263,7 @@ export default function AssetRegistersClient({
       };
       const logoRevision = Date.now();
 
-      setRegisters((currentRegisters) =>
+      setAllRegisters((currentRegisters) =>
         currentRegisters.map((entry) =>
           entry.id === updatedRegister.id ? { ...entry, ...updatedRegister } : entry,
         ),
@@ -2278,7 +2312,7 @@ export default function AssetRegistersClient({
         );
       }
 
-      setRegisters(data.registers);
+      setAllRegisters(data.registers);
     } finally {
       setIsCreating(false);
     }
@@ -2294,6 +2328,7 @@ export default function AssetRegistersClient({
 
     try {
       await createRegister(createDraft);
+      if (businessRegisters) setRegisterSearchTerm("");
       setCreateDraft(emptyRegisterDraft);
       setIsCreateModalOpen(false);
       setNotice({
@@ -2339,7 +2374,7 @@ export default function AssetRegistersClient({
         );
       }
 
-      setRegisters(data.registers);
+      setAllRegisters(data.registers);
       setNotice({
         tone: "success",
         message: `${data.register.businessName} selected. The Asset Register page will show only this register until you select another one here.`,
@@ -2395,7 +2430,7 @@ export default function AssetRegistersClient({
         );
       }
 
-      setRegisters(data.registers);
+      setAllRegisters(data.registers);
       setMakePrimary(false);
       setEditDraft(draftFromRegister(data.register));
       setManageSaveState("saved");
@@ -2420,7 +2455,7 @@ export default function AssetRegistersClient({
     const assetIds = assetsToMove.map((asset) => asset.id);
     setMoveError("");
     setIsMoving(true);
-    const targetRegister = registers.find((target) => target.id === targetRegisterId);
+    const targetRegister = allRegisters.find((target) => target.id === targetRegisterId);
 
     try {
       const moveApiUrl = "/api/asset-registers/move-assets";
@@ -2512,7 +2547,7 @@ export default function AssetRegistersClient({
         );
       }
 
-      setRegisters(data.registers);
+      setAllRegisters(data.registers);
 
       if (managedRegisterId === deleteCandidateRegister.id) {
         closeManagePanel();
@@ -2532,8 +2567,15 @@ export default function AssetRegistersClient({
     }
   }
 
+  const choosingKind = businessRegisters && (!registerKind || switching);
   return (
     <>
+      {choosingKind && <ManageRegisterDialog
+        counts={isLoading ? undefined : {business: grouped.business.length, client: grouped.client.length}}
+        onRetry={loadFailed ? () => void refreshRegisters(true) : undefined}
+        onChoose={chooseRegisterKind}
+        onClose={() => registerKind ? setSwitching(false) : router.push("/workspace")}
+      />}
       {notice ? (
         <div
           className={styles.toastViewport}
@@ -2557,10 +2599,10 @@ export default function AssetRegistersClient({
           <section className={styles.managementPanel}>
             <div className={styles.panelHeader}>
               <div className={styles.pageTitleBlock}>
-                <PageHelpHeading inset topic="registers"><h1>MANAGE ASSET REGISTERS</h1></PageHelpHeading>
+                <PageHelpHeading inset topic="registers"><h1>{category ? `MANAGE ${category.toUpperCase()} REGISTERS` : "MANAGE ASSET REGISTERS"}</h1></PageHelpHeading>
               </div>
 
-              <div className={styles.toolbar}>
+              <div className={styles.toolbar} data-dealer={businessRegisters || undefined}>
                 <label className={styles.searchWrap}>
                   <SearchIcon className={styles.searchIcon} />
                   <input
@@ -2587,6 +2629,12 @@ export default function AssetRegistersClient({
                   ) : null}
                 </label>
 
+                {businessRegisters && <button type="button" className={`${styles.secondaryButton} ${styles.toolbarPrimaryButton}`}
+                  aria-haspopup="dialog" data-tooltip="Switch between My Business and Clients"
+                  onClick={() => setSwitching(true)} disabled={Boolean(selectingRegisterId || uploadingRegisterLogoId)}>
+                  <IconBase className={styles.buttonIcon}><path d="M4 7h16l-4-4M20 17H4l4 4"/></IconBase>
+                  Switch registers
+                </button>}
                 <button
                   type="button"
                   className={`${styles.secondaryButton} ${styles.toolbarPrimaryButton} ${styles.topAddButton}`}
@@ -2612,14 +2660,14 @@ export default function AssetRegistersClient({
               </div>
             </div>
 
-            {isLoading ? (
+            {businessRegisters && !registerKind ? null : isLoading ? (
               <div className={styles.emptyState}>
                 <strong>Loading asset registers...</strong>
               </div>
             ) : !registers.length ? (
               <div className={styles.emptyState}>
-                <strong>No asset registers found yet.</strong>
-                <span>Add your first register for the account.</span>
+                <strong>No {category || "asset"} registers found yet.</strong>
+                <span>{category ? `Add your first ${category} register.` : "Add your first register for the account."}</span>
                 <button
                   type="button"
                   className={styles.primaryButton}
@@ -2793,7 +2841,7 @@ export default function AssetRegistersClient({
                             data-tooltip="Review this register and choose where its assets go before deletion."
                             data-tooltip-style="description"
                             onClick={() => openDeleteRegisterDialog(register)}
-                            disabled={registers.length <= 1 || isBusyRemoving}
+                            disabled={allRegisters.length <= 1 || isBusyRemoving}
                           >
                             <TrashIcon className={styles.buttonIcon} />
                             <span>
@@ -2817,7 +2865,7 @@ export default function AssetRegistersClient({
                     <div className={styles.registerInfo}>
                       <div className={styles.registerTitleBlock}>
                         <h2>{DISPOSED_REGISTER_NAME}</h2>
-                        <div className={styles.registerDetails}>Assets disposed of across this account’s registers.</div>
+                        <div className={styles.registerDetails}>{category ? `Assets disposed of across ${category} registers.` : "Assets disposed of across this account’s registers."}</div>
                       </div>
                       <div className={styles.statGrid}>
                         <div><span>Disposed assets</span><strong>{disposedAssetCount ?? "Unavailable"}</strong></div>
@@ -2909,16 +2957,16 @@ export default function AssetRegistersClient({
                     <ScopeChoice
                       colour="green"
                       icon={<RegisterActionIcon action="all" />}
-                      label="All registers"
-                      description="Include every register."
+                      label={category ? `All ${category} registers` : "All registers"}
+                      description={category ? `Include every ${category} register.` : "Include every register."}
                       onClick={openAllRegistersExport}
                       disabled={isExporting || !registers.length}
                     />
                     <ScopeChoice
                       colour="blue"
                       icon={<RegisterFolderIcon />}
-                      label="One register"
-                      description="Choose a single register."
+                      label={category ? `One ${category} register` : "One register"}
+                      description={category ? `Choose a single ${category} register.` : "Choose a single register."}
                       onClick={openSingleRegisterPicker}
                       disabled={isExporting || !registers.length}
                     />
@@ -3699,11 +3747,9 @@ export default function AssetRegistersClient({
         </div>
       ) : null}
 
-      {businessRegisters && showDisposedPicker && <BusinessRegisterDialog onClose={()=>setShowDisposedPicker(false)}/>}
-      {isCreateModalOpen && businessRegisters && !registerKind ? (
-        <BusinessRegisterDialog onAdd={setRegisterKind} onClose={closeCreateModal}/>
-      ) : isCreateModalOpen ? (
-        <CreateAssetRegisterModal registerKind={registerKind} onBack={registerKind ? ()=>setRegisterKind(undefined) : undefined} draft={createDraft} onChange={details => setCreateDraft(current => ({ ...current, ...details }))} onSubmit={handleCreateRegister} onClose={closeCreateModal} busy={isCreating} />
+      {businessRegisters && showDisposedPicker && <BusinessRegisterDialog initialKind={registerKind} onClose={()=>setShowDisposedPicker(false)}/>}
+      {isCreateModalOpen ? (
+        <CreateAssetRegisterModal registerKind={registerKind} draft={createDraft} onChange={details => setCreateDraft(current => ({ ...current, ...details }))} onSubmit={handleCreateRegister} onClose={closeCreateModal} busy={isCreating} />
       ) : null}
 
       {deleteCandidateRegister && !isChoosingDestination ? (

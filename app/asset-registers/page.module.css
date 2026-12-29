@@ -4388,3 +4388,11 @@
   opacity: 1;
 }
 .editDetailsModalCard .modalFooter .registerBack { margin-inline-end: auto; }
+
+.toolbar[data-dealer] {
+  grid-template-columns: minmax(0, 1fr) repeat(3, var(--asset-registers-top-action-width));
+}
+.toolbar[data-dealer] .toolbarPrimaryButton { padding-inline: .65rem; white-space: nowrap; }
+@media (max-width: 1100px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .toolbar[data-dealer] { grid-template-columns: 1fr; }
+}

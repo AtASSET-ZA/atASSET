@@ -33,6 +33,7 @@ function readPermissions(value: unknown): DealerMaintenancePermissions | null {
     canAddDocuments: permissions.canAddDocuments === true,
     canAddPhotos: permissions.canAddPhotos === true,
     canAddCosts: permissions.canAddCosts === true,
+    invoiceOnly: typeof permissions.invoiceOnly==='boolean' ? permissions.invoiceOnly : undefined,
     canUpdateDetails: permissions.canUpdateDetails === true,
     canAccessLocation: permissions.canAccessLocation === true,
     canSuggestCurrentValue: permissions.canSuggestCurrentValue === true,

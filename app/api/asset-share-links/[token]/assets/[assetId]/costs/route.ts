@@ -3,4 +3,4 @@ import { saveSharedContribution, readSharedCostAsset } from '../../../../../../.
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function POST(request:NextRequest,{params}:{params:{token:string;assetId:string}}) {return saveSharedContribution(request,params,'costs');}
-export async function GET(_request:NextRequest,{params}:{params:{token:string;assetId:string}}) {return readSharedCostAsset(params);}
+export async function GET(_request:NextRequest,{params}:{params:{token:string;assetId:string}}) {return readSharedCostAsset(params,_request.nextUrl.searchParams.has('mode'));}

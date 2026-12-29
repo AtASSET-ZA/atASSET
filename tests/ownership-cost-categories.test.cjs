@@ -99,6 +99,15 @@ test('register and category budgets count incurred costs once and exclude pendin
     const combined = await api.createCostBudget('owner', fleet, {});
     assert.equal(combined.assetTitle, 'Delivery fleet');
     assert.equal(combined.spent, 10000);
+    const asOf=new Date(date+'T09:00:00Z');
+    assert.equal(await api.membershipEstimate('owner',combined,[asset],asOf),null);
+    const lastYear=Number(date.slice(0,4))-1;
+    await query('insert into asset_invoices values ($1,$2,$3,$4,$5,$6,null,$7,now(),now())',
+      ['owner',truck,lastYear+'-05-12','repair',3650,'manual','owner']);
+    const days=(Date.UTC(lastYear+2,0,1)-Date.UTC(lastYear+1,0,1))/86400000;
+    assert.equal(await api.membershipEstimate('owner',combined,[asset],asOf),
+      Math.round((60000-4000-3650*(days-1)/days)*100)/100);
+    assert.equal(await api.membershipEstimate('other',combined,[asset],asOf),null);
     assert.deepEqual(combined.members.map(member => member.spent), [6000,4000]);
     assert.equal((await api.listCostBudgetsWithProgress('owner')).find(b => b.id === overall.id).spent, 6000);
     assert.equal((await api.updateCostBudget('owner',combined.id,{...fleet,categories:['insurance']},{})).spent, 1000);

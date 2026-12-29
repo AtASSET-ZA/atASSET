@@ -231,6 +231,10 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
               {budget.groupAssetIds?.length ? `${budget.groupAssetIds.length} ${budget.groupAssetIds.length === 1 ? 'asset' : 'assets'} · ` : ''}
               {budget.period === 'monthly' ? 'Monthly · ' : 'Annual '}{budget.periodLabel} · {categorySummary(budget.categories)}{!budget.includeFuelSlipCosts && (!budget.categories?.length || budget.categories.includes('fuel')) ? ' · Excl. fuel slips' : ''}{budget.includeVat === false ? ' · Excl. VAT' : ' · Incl. VAT'}{budget.closedPeriod && ' · Closed period'}
             </p>
+            {!budget.closedPeriod && budget.groupAssetIds?.some(id => !reportAssets.some(asset=>asset.id===id)) &&
+              <button type="button" className={styles.overdueLink} onClick={() => onEdit(budget.id)}>Review unavailable assets</button>}
+            {!budget.closedPeriod && budget.recurringCosts?.some(c=>!c.paused && c.payments?.some(p=>p.match && !p.match.automatic)) &&
+              <button type="button" className={styles.overdueLink} onClick={()=>setPaymentView({id:budget.id})}>Review imported payments</button>}
             {!budget.closedPeriod && position.overdue > 0 && <button type="button" className={styles.overdueLink}
               aria-haspopup="dialog" onClick={() => setPaymentView({id: budget.id, overdue: true})}>
               {position.overdue} overdue {position.overdue === 1 ? 'payment' : 'payments'}

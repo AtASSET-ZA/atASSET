@@ -48,7 +48,7 @@ export type FinanceAgreementRecord = {
 
 export type RecurringCommitmentRecord = {
   trackingFrom?: string;
-  paymentStates?: Record<string, {state: 'recorded' | 'skipped'; clearedOn?: string}>;
+  paymentStates?: Record<string, {state: 'recorded' | 'skipped' | 'reserved'; clearedOn?: string}>;
   pauseWindows?: {start: string; end: string}[];
 
   id: string;

@@ -465,6 +465,33 @@ function invoiceMatch(window: string) {
 }
 const BUDGET_INVOICE_MATCH = invoiceMatch(invoiceWindow);
 
+// Apply the same VAT, source, storage and category filters as the live budget.
+// Removed members leave this period's scope, including their expenditure to date.
+export async function membershipEstimate(owner:string, budget:CostBudgetProgress, selected:string[], now=new Date()) {
+  const original = new Set(budget.groupAssetIds?.length ? budget.groupAssetIds : budget.assetId ? [budget.assetId] : []);
+  const next = new Set(selected);
+  const changed = [...new Set([...original,...next])].filter(id=>next.has(id)!==original.has(id));
+  if (!original.size || !changed.length || !next.size || changed.some(id=>!UUID_PATTERN.test(id))) return null;
+  const current = currentCostBudgetPeriodWindow(budget.period,now);
+  const previous = currentCostBudgetPeriodWindow(budget.period,new Date(Date.parse(current.start)-86400000));
+  const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+  const fraction = (Date.parse(current.end)-Date.parse(today)-86400000)/(Date.parse(current.end)-Date.parse(current.start));
+  const {rows} = await getDb().query<{asset:string; past:number; spent:number}>(`
+    with budget as (select b.user_id,b.categories,b.include_vat,b.include_fuel_slip_costs,
+      null::uuid as asset_register_item_id,null::uuid as historical_asset_id,null::uuid as register_id,
+      $3::uuid[] as group_asset_ids from public.asset_cost_budgets b where b.user_id=$1 and b.id=$2 and b.revision=$7)
+    select coalesce(invoice.asset_register_item_id,invoice.historical_asset_id)::text as asset,
+      sum(${BUDGET_INVOICE_AMOUNT}) filter(where invoice.invoice_date < $5::date)::float8 as past,
+      coalesce(sum(${BUDGET_INVOICE_AMOUNT}) filter(where invoice.invoice_date >= $5::date),0)::float8 as spent
+    from public.asset_invoices invoice cross join budget
+    where ${invoiceMatch('invoice.invoice_date >= $4::date and invoice.invoice_date <= $6::date')}
+    group by 1`,[owner,budget.id,changed,previous.start,current.start,today,budget.revision]);
+  if (rows.length!==changed.length || rows.some(row=>!(row.past>0))) return null;
+  const delta = rows.reduce((sum,row)=>sum+(next.has(row.asset)?1:-1)*(row.spent+row.past*fraction),0);
+  const amount = Math.round((budget.amount+delta)*100)/100;
+  return amount>=1 && amount<=999999999999.99 ? amount : null;
+}
+
 export type BudgetCostEntry = {
   id: string;
   date: string;
@@ -812,7 +839,7 @@ export async function updateCostBudget(
         where id = $1::uuid
           and user_id = $2
           and historical_asset_id is null
-          and (cardinality($11::uuid[]) > 0 or (cardinality(group_asset_ids) = 0 and ($3::uuid is not null or
+          and (cardinality($11::uuid[]) > 0 or $3::uuid=any(group_asset_ids) or (cardinality(group_asset_ids) = 0 and ($3::uuid is not null or
                (asset_register_item_id is null and register_id is not distinct from $9::uuid))))
         returning id::text
       `,

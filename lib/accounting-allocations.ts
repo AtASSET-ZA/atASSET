@@ -58,9 +58,13 @@ export async function countAllocations(owner: string) {
 // Return matches for all eligible assets so changing the selection updates the comparison.
 const matchCondition = `i.user_id = a.owner_id
   and (i.created_by_dealer_user_id is null or i.owner_storage_status in ('owner','approved'))
-  and lower(trim(i.supplier_name)) = lower(trim(a.supplier))
-  and lower(trim(i.invoice_number)) = lower(trim(a.invoice))
-  and i.invoice_date = a.invoice_date and i.total_inc_vat = a.total`;
+  and ((lower(trim(i.supplier_name)) = lower(trim(a.supplier))
+      and lower(trim(i.invoice_number)) = lower(trim(a.invoice))
+      and i.invoice_date = a.invoice_date and i.total_inc_vat = a.total)
+    or (i.created_by_dealer_user_id is not null and (
+      (nullif(trim(i.invoice_number),'') is not null and lower(trim(i.invoice_number))=lower(trim(a.invoice))
+        and (lower(trim(i.supplier_name))=lower(trim(a.supplier)) or i.invoice_date=a.invoice_date))
+      or (i.invoice_date=a.invoice_date and i.total_inc_vat=a.total))))`;
 
 export async function listAllocations(owner: string) {
   await Promise.all([ensureTable(), ensureMyInvoiceTables()]);

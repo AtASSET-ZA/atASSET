@@ -104,12 +104,59 @@
 .cardHeading[data-folded] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(48%);
-  gap: 1.4rem 1.6rem;
+  gap: .8rem 1.6rem;
 }
-.cardHeading[data-folded] .identity { grid-row: span 2; gap: .7rem; }
+.cardHeading[data-folded] .identity { gap: .55rem; }
 .cardHeading[data-folded] .metadata { row-gap: 1rem; }
 .cardHeading[data-folded] .metadata p { flex-basis: 100%; }
 .cardHeading[data-folded] .cardActions { justify-self: end; grid-template-columns: auto auto; }
+/* Match the Fuel Slips labels while keeping actions separate. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: center;
+  align-self: center;
+  min-width: 0;
+}
+.pills > span {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 2.15rem;
+  max-width: 100%;
+  padding: .4rem .75rem;
+  border: 1px solid var(--app-success-line, #acd9c3);
+  border-radius: 1.5rem;
+  background: var(--app-success-soft, #d8f2e5);
+  color: var(--app-success, #12573f);
+  font-size: .8rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.pills > span svg { width: .95rem; height: .95rem; flex: none; }
+.pills > [data-tone=shared] {
+  background: var(--app-info-soft, #e5f2ff);
+  border-color: var(--app-info-line, #a4c9ea);
+  color: var(--app-info, #164e80);
+}
+.pills > :is([data-tone=approaching], [data-tone=reached]) {
+  background: var(--app-warning-soft, #fff1dc);
+  border-color: var(--app-warning-line, #e8bc7a);
+  color: var(--app-warning, #824000);
+}
+.pills > [data-tone=over_budget] {
+  background: var(--app-danger-soft, #ffe4e6);
+  border-color: var(--app-danger-line, #efa7af);
+  color: var(--app-danger, #a70c22);
+}
+.page .card[data-status=approaching]:has(> .cardHeading[data-folded]) {
+  background: var(--app-surface, white);
+  border-color: var(--budget-line);
+}
+.page .card[data-status=approaching] .availableBlock strong { color: var(--app-accent, #087446); }
+.page .card[data-status=approaching] .availableBlock span { color: var(--app-muted, #515f6e); }
 .availableBlock {
   display: grid;
   justify-items: end;
@@ -200,13 +247,14 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .entries li span, .entries time { color: var(--app-muted,#465b56); font-weight: 600; }
 .entryPages, .entryMessage { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; flex-wrap: wrap; }
 @container (max-width: 52rem) {
-  .cardHeading[data-folded] .identity { grid-row: auto; }
+  .cardHeading[data-folded] .pills { grid-column: 1 / -1; }
   .cardHeading[data-folded] .cardActions { grid-column: 1 / -1; justify-self: end; }
 }
 @container (max-width: 32rem) {
   .cardHeading[data-folded] { grid-template-columns: minmax(0, 1fr); }
   .cardHeading[data-folded] .availableBlock { justify-items: start; text-align: left; }
   .cardHeading[data-folded] .cardActions { justify-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cardHeading[data-folded] .cardActions > button { min-width: 0; padding-inline: .45rem; }
 }
 @media(max-width: 900px) {
   :global(:where(html:not(:has([data-website-canvas])))) .metrics { grid-template-columns: 1fr 1fr; }

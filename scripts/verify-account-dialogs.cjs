@@ -391,6 +391,13 @@ async function main(){
       assert.ok(await page.$('footer a[href="/valuation"]'));
       assert.ok(await page.$('button[aria-label="Share showroom"]'));
       assert.equal(await page.$('[aria-controls="showroom-introduction"]'),null);
+      const contactPanel = '[aria-label="Seller contact details"]';
+      assert.deepEqual(await page.$$eval(contactPanel+' a', links => links.map(link =>
+        [link.querySelector('small').textContent, link.getAttribute('href')])), [
+        ['Location','https://www.google.com/maps/search/?api=1&query=Example%20town'],
+        ['Phone','tel:0123456789'],
+        ['Email','mailto:seller@example.com'],
+      ]);
       const controls = '[data-website-zoom-host="showroom"] [data-site-workspace-zoom-controls]';
       await page.waitForSelector(controls);
       assert.equal(await page.$$eval(controls+' button',buttons=>buttons.length),3);
@@ -484,6 +491,7 @@ async function main(){
         await page.click(more);
         await page.waitForFunction(height=>document.querySelector('#showroom-introduction').clientHeight === height,{},collapsedHeight);
         await visit('public-showroom-minimal');
+        assert.equal(await page.$(contactPanel), null);
         await page.waitForSelector('button[aria-label="Share showroom"]');
         assert.equal(await page.$('#showroom-introduction, h1 a, a[href^="https://wa.me/"]'),null);
         assert.ok(await page.$('footer a[href="/valuation"]'));
@@ -508,6 +516,13 @@ async function main(){
         await page.waitForSelector(backToCreator,{visible:true});
         await page.click(backToCreator);
         await page.waitForSelector(manual,{visible:true});
+        async function replaceFixtureDraft(title) {
+          const dialog = 'dialog[open][aria-labelledby="unfinished-title"]';
+          await page.waitForSelector(dialog, {visible:true});
+          assert.equal(await page.$eval(dialog+' #unfinished-draft strong', el=>el.textContent), title);
+          await clickText('Start new advert');
+          await page.waitForSelector(dialog, {hidden:true});
+        }
         if(role==='dealer'){
           const entry=page.url();
           const pick=async selector=>{
@@ -533,6 +548,7 @@ async function main(){
             await page.type(assetSearch,'SN123');
             await pick('label[data-asset-choice-row]');
             await pick('[data-asset-choice-action="primary"]:enabled');
+            if (kind==='client') await replaceFixtureDraft('Shop loader');
             await page.waitForSelector('input[aria-label="Listing title"]',{visible:true});
             assert.equal(page.url(),entry);
             assert.equal(await page.$eval('input[aria-label="Listing title"]',el=>el.value),kind==='business'?'Shop loader':'Farm tractor');
@@ -540,6 +556,7 @@ async function main(){
           }
         }
         await page.click(manual);
+        if (role==='dealer') await replaceFixtureDraft('Farm tractor');
         await page.waitForFunction(()=>Array.from(document.querySelectorAll('h2')).some(h=>h.textContent==='Advert details'));
       }
       await visit('showroom');

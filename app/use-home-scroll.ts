@@ -65,7 +65,8 @@ export function useHomeScroll(navigation: Navigation) {
             attributeFilter: ['inert', 'open', 'data-modal-blocked', 'aria-expanded', 'data-page-scroll-lock'],
           });
         }
-      } else if (!dragging.current && (!resize || distance)) {
+      } else if (!dragging.current) {
+        // Discard the former slide offset when zoom removes the scroll track.
         window.scrollTo({ top: distance * index + pastEnd, behavior: 'instant' });
       }
       dragging.current = false;

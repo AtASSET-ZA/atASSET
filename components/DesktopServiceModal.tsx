@@ -550,7 +550,8 @@ export default function DesktopServiceModal({
             <p>{record.assetTitle}</p>
               {!reviewing && assetDetails && <p>{assetDetails}</p>}
           </div>
-          <RecordingProgress index={stage-1} count={stageCount}/>
+          {/* Focus moves to the labelled step body. Keep the live region for the work selection count. */}
+          <RecordingProgress index={stage-1} count={stageCount} announce={false}/>
           <button className={`${styles.closeButton} ${!dealerAppMode ? styles.squareClose : ''}`} type="button" onClick={()=>dismiss()} aria-label="Close service form" disabled={busy} data-modal-close="true">
             <CloseIcon />
           </button>

@@ -103,7 +103,7 @@ export default function PartsImportForm({
     "choose" | "file" | "mapping" | "entry" | "settings" | "review"
   >(editSnapshot ? "entry" : "choose");
   useLayoutEffect(() => { importHeading.current?.focus(); }, [stage]);
-  useLayoutEffect(() => { onStageChange?.(source === "manual" && stage === "entry" ? "manual-entry" : source === "file" && stage !== "choose" ? `import-${stage}` : source === "sheet" && stage === "entry" ? "sheet-entry" : stage); }, [stage, source, onStageChange]);
+
   const [attempted, setAttempted] = useState(false);
 
   const [saved, setSaved] = useState("");
@@ -227,6 +227,9 @@ export default function PartsImportForm({
       setRaw(data.raw);setSheets(data.sheets);setSheetIndex(data.sheetIndex);setHasHeader(data.hasHeader);setFileName(data.fileName);
       setSource(data.source);setStage('entry');setAttempted(false);remember(null);
     },data=>data.revision!==revision || JSON.stringify(initialFields)!==JSON.stringify(data.originalFields));
+  const recovery = source && source !== 'manual' ? draft.recovery : null;
+  const recovering = !!recovery;
+  useLayoutEffect(() => { onStageChange?.(recovering ? "recover" : source === "manual" && stage === "entry" ? "manual-entry" : source === "file" && stage !== "choose" ? `import-${stage}` : source === "sheet" && stage === "entry" ? "sheet-entry" : stage); }, [recovering, stage, source, onStageChange]);
   const cellErrors = useMemo(() => partCellErrors(rows), [rows]);
   const errors = Object.fromEntries(
     Object.entries(cellErrors).map(([i, cells]) => [
@@ -448,6 +451,26 @@ export default function PartsImportForm({
   }}>+ Add row</button>;
   const selectedSet=new Set(selected);
   const selectedTotals=selected.length ? sheetTotals(rows.map((r,i)=>selectedSet.has(i)?r:['']),cellErrors,existing,choices):null;
+  if (recovery) {
+    const date = new Date(recovery.time);
+    return <section className={styles.draftRecovery}>
+      <div className={styles.draftInfo}>
+        <svg aria-hidden="true" width="52" height="52" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 32H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h24a2 2 0 0 1 2 2v8M3 11h28M3 18h16M3 25h11M12 11v21M21 11v5"/>
+          <circle cx="27" cy="27" r="10"/><path d="M27 21v6l4 2"/>
+        </svg>
+        <div><strong>{listName || (isStock ? "Stocklist" : "Parts list")}</strong>
+          Saved on this device · {date.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})} at {date.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+        </div>
+      </div>
+      {recovery.conflict && <p role="alert" className={styles.error}>The saved list has changed. This draft cannot replace newer stock.</p>}
+      <p>Discarding this draft will leave your saved list unchanged.</p>
+      <div className={styles.entryFooter}>
+        <button type="button" className={styles.draftDiscard} onClick={draft.clear}>Discard draft</button>
+        <button type="button" className={styles.primary} disabled={!!recovery.conflict} onClick={recovery.resume}>Resume draft</button>
+      </div>
+    </section>;
+  }
   if(draft.prompt && source && source!=='manual')return draft.prompt;
   if (source === "manual" && stage === "entry") {
     const row = rows[0] || emptyRow();
@@ -482,7 +505,6 @@ export default function PartsImportForm({
         <button disabled={busy} onClick={() => setTool({kind: "columns"})}><DetailIcon kind="columns"/>Columns</button>
         <button disabled={busy || !populated.length} onClick={() => setTool({kind: "bulk"})}><DetailIcon kind="edit"/>Bulk edit</button>
         {controls}
-        {draft.status}
       </div>;
   return (
     <div data-keyboard-flow data-finish={stage==="settings" || stage==="review" || undefined} data-parts-import={fileFlow || undefined} className={`${styles.importForm} ${sheetEntry ? styles.stockSheet : ""}`}>
@@ -817,6 +839,10 @@ export default function PartsImportForm({
             >
               Back
             </button>
+            {sheetEntry && draft.status && <div className={styles.draftStatus} aria-live="polite">
+              {!draft.failure && <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/></svg>}
+              {draft.status}
+            </div>}
             {stage === "mapping" && <p className={importStyles.footerStatus} role="status">{mappingIssue || `${sourceRows.length.toLocaleString()} ${entryLabel(isStock, sourceRows.length)}${skipped ? ` · ${skipped} ${skipped === 1 ? "column" : "columns"} skipped` : " · Columns matched"}`}</p>}
             <div className={styles.actions}>
               {stage === "file" && pasteMode && <button data-keyboard-action className={styles.primary} disabled={!pastedTable.trim()} onClick={() => void run(async () => {loadTable(readPartsCsv(pastedTable, {delimiter: "\t", preserveEmptyRows: true})); setSheets([]); setFileName("Pasted cells");})}>Check columns</button>}

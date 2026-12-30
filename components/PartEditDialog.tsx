@@ -46,7 +46,7 @@ function FieldManager({fields,hidden,onApply,onClose}:{
   const details=[...fields,...added];
   const options=editorFields(details);
   const labels:Record<string,string>={code:stock?"Stock code":"Part number",description:"Description",brand:"Brand",quantity:"Quantity",price:"Unit price"};
-  const primary=["code","description","brand"],extra:string[]=[];
+  const primary=["code","description","brand","quantity","price"],extra:string[]=[];
   for(const f of options){
     const id="detail:"+f.id;
     labels[id]=f.label+(f.private?" (Private)":"");
@@ -72,16 +72,16 @@ function FieldManager({fields,hidden,onApply,onClose}:{
         <div><h2>Manage fields</h2><p>Choose which fields to show. Hiding a field keeps its value.</p></div>
         <ShareModalCloseButton onClick={close}/>
       </header>
-      <div className={styles.sheetToolBody}>
+      <div className={batch.manager}>
         <div className={batch.toolbar}>
           <strong>{total-draft.filter(id=>id in labels).length} of {total} fields visible</strong>
           <button onClick={()=>setDraft([])}>Show all</button>
           <button onClick={()=>setDraft([])}>Restore defaults</button>
           <button data-add-column disabled={details.length>=12} onClick={()=>setAdding(true)}>+ Add field</button>
         </div>
-        <div className={batch.fieldGroups}>
-          {group(stock?"Item details":"Part details",primary)}
-          <div>{group("Stock & pricing",["quantity","price"])}{group("Additional details",extra)}</div>
+        <div className={styles.sheetToolBody+" "+batch.fieldGroups}>
+          {group("Standard fields",primary)}
+          {group("Additional details",extra)}
         </div>
       </div>
       <footer className={styles.sheetToolFooter}><button className={styles.primary} onClick={()=>onApply(draft,added)}>Apply</button></footer>

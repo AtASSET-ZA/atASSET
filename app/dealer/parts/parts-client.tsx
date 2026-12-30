@@ -1437,12 +1437,12 @@ export default function PartsClient({
         </Modal>}
         {modal === "upload" && (
           <Modal edit={editStep==="add" && importStage==="manual-entry"} entry={importStage!=="manual-entry"}
-            progress={workflowProgress(editStep, importStage)}
-            title={editStep==="add" && importStage==="manual-entry" ? (isStock ? "Add item" : "Add part")
+            progress={importStage==="recover" ? undefined : workflowProgress(editStep, importStage)}
+            title={importStage==="recover" ? "Resume your draft?" : editStep==="add" && importStage==="manual-entry" ? (isStock ? "Add item" : "Add part")
               : editStep==="add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts")
               : editStep==="add" && importStage==="settings" ? "Contact details"
               : editStep==="add" && importStage==="review" ? "Review before saving"
-              : {intent:manageEntryLabel,add:(isStock ? "Add stock" : "Add parts"),edit:manageLabel,picker:(isStock ? "Choose an item" : "Choose a part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+              : {intent:manageEntryLabel,add:(isStock ? "Add stock" : "Add parts"),edit:manageLabel,picker:(isStock ? "Choose an item" : "Choose a part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={importStage==="recover" ? undefined : current?.name} onClose={close} busy={busy}>
             {busy && (editStep === "edit" || (editStep === "add" && importStage === "choose"))
               ? <FlowFeedback label={isStock ? "Loading items…" : "Loading parts…"} />
               : !error && <StepFeedback key={editStep === "add" ? importStage : editStep} label="Opening…" />}

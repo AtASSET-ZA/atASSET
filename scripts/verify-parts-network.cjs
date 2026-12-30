@@ -1187,6 +1187,10 @@ const appCode =
     assert.deepEqual(await page.$$eval('dialog[open] [data-detail]',cards=>cards.map(c=>c.dataset.detail)),detailChoices.map(c=>c.id),'Sheet and individual detail pickers have the same seven cards');
     await page.screenshot({path:path.join(output,'add-column-grid.png')});
     await click('Custom column');
+    assert.ok(await page.$eval('dialog fieldset',group=>{
+      const offsets=[...group.querySelectorAll('button')].map(b=>b.querySelector('svg').getBoundingClientRect().left-b.getBoundingClientRect().left);
+      return offsets.length===2 && Math.abs(offsets[0]-offsets[1])<2;
+    }),'Private and shared icons have the same inset');
     await page.type('[aria-label="Custom column name"]','Dimensions');
     await page.screenshot({path:path.join(output,'add-part-column.png')});
     await page.setViewport({width:1366,height:650});
@@ -1237,11 +1241,25 @@ const appCode =
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'001 x 020');
     await click('Columns');
     await page.setViewport({width:1440,height:720});
-    assert.ok(await page.$eval('[data-columns-body]',e=>e.scrollHeight<=e.clientHeight+1),'Column cards fit at laptop height');
+    assert.ok(await page.$eval('[data-column-grid]',e=>e.scrollHeight<=e.clientHeight+1),'Column cards fit at laptop height');
     assert.equal(await page.$$eval('[class*="manageColumnRow"]',e=>e.length),6);
     assert.equal(await page.$$eval('[data-columns-body] [aria-expanded]',els=>els.length),4);
     assert.equal(await page.$('[aria-label="Clear Dimensions values"]'),null);
     await page.screenshot({path:path.join(output,'manage-columns.png')});
+    assert.ok(await page.$eval('[data-column-grid]',grid=>{
+      const dialog=grid.closest('dialog');
+      const footer=dialog.querySelector('footer');
+      const add=dialog.querySelector('[aria-label="Add column"]');
+      const row=grid.querySelector('label').parentElement;
+      const copies=Array.from({length:11},()=>row.cloneNode(true));
+      grid.lastElementChild.append(...copies);
+      const top=add.getBoundingClientRect().top, bottom=footer.getBoundingClientRect().bottom;
+      grid.scrollTop=grid.scrollHeight;
+      const fits=grid.scrollTop>0 && grid.scrollWidth<=grid.clientWidth+1 &&
+        top===add.getBoundingClientRect().top && bottom===footer.getBoundingClientRect().bottom;
+      copies.forEach(node=>node.remove());
+      return fits;
+    }),'Extra columns scroll vertically while controls stay in place');
     await page.setViewport({width:390,height:844});
     await page.click('[aria-label="Options for Dimensions"]');
     await fits();

@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { createPortal } from './WebsitePortal';
 import { AD_DESIGN_FIELDS, AD_DESIGN_SIZES, MAX_DESIGN_ELEMENTS, createStarterAdDesign, createAdCustomDesign, createAdDesignElement, normalizeAdCustomDesign, resizeAdDesign, resizeAdElementFromCorner, type AdCustomDesign, type AdDesignElement, type AdDesignField } from '../lib/ad-custom-design';
 import { downloadMarketplaceAd, renderMarketplaceAdCanvas, type MarketplaceAdContent } from '../lib/marketplace-ad-renderer';
+import { editableLayout } from '../lib/ad-template-tools';
+import { AD_TEMPLATE_OPTIONS } from '../lib/ad-studio';
 import StudioIcon from './StudioIcon';
 import styles from './AdDesignEditor.module.css';
 
@@ -34,18 +36,24 @@ function NumberField({ label, value, min, max, onCommit }: { label: string; valu
 
 type Props = { value?: AdCustomDesign | null; content: MarketplaceAdContent; disabled?: boolean; onChange: (design: AdCustomDesign) => void };
 export default function AdDesignEditor(props: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'blank' | 'layout' | null>(null);
+  const selected = AD_TEMPLATE_OPTIONS.find(option => option.id === props.content.brand.templateId);
+  const [starter, setStarter] = useState<AdCustomDesign>();
   return <>
     <button type="button" disabled={props.disabled} className={styles.launch}
-      aria-label={props.value ? 'Open design editor' : 'Create your own'} onClick={() => setOpen(true)}>
+      onClick={() => {
+        setStarter(props.value ?? editableLayout(props.content.brand));
+        setOpen('layout');
+      }}>
       <span className={styles.launchIcon} aria-hidden="true"><StudioIcon name="palette" /></span>
       <span className={styles.launchCopy}>
-        <strong>{props.value ? 'Open design editor' : 'Create your own'}</strong>
-        <span>{props.value ? 'Move, resize and style your advert.' : 'Start blank or customise a starter layout.'}</span>
+        <strong>{props.value ? 'Open design editor' : `Customise ${selected?.name}`}</strong>
+        <span>{props.value ? 'Move, resize and style your advert.' : 'Start with an editable version of this layout.'}</span>
       </span>
       <span className={styles.launchArrow} aria-hidden="true"><StudioIcon name="next" /></span>
     </button>
-    {open && createPortal(<DesignWorkspace {...props} onClose={() => setOpen(false)} />, document.body)}
+    {!props.value && <button className={styles.blankStart} type="button" disabled={props.disabled} onClick={() => setOpen('blank')}>Start with a blank canvas</button>}
+    {open && createPortal(<DesignWorkspace {...props} value={open === 'blank' ? null : starter} onClose={() => setOpen(null)} />, document.body)}
   </>;
 }
 function DesignWorkspace({ value, content, onChange, onClose }: Props & { onClose: () => void }) {

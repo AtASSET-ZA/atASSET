@@ -30,22 +30,20 @@ async function click(text){console.log('click',text);await page.waitForFunction(
 await page.goto('http://localhost:3147/designer-qa',{waitUntil:'networkidle2',timeout:120000});
 await page.waitForFunction(()=>document.body.innerText.includes('Advert Template'));
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Set your branding')).click());
-await page.waitForSelector('[data-preview-locked]');
-const locked=await page.evaluate(()=>{
- const panel=document.querySelector('[data-preview-locked]'),content=panel.querySelector('[inert]');
- const buttons=[...panel.querySelectorAll('button')].filter(b=>!b.closest('dialog'));
- buttons[0].focus();
- return !!content && content.getAttribute('aria-hidden')==='true' && buttons.every(b=>b.disabled) && !panel.contains(document.activeElement);
-});if(!locked)throw Error('First template preview must block pointer, keyboard and screen-reader access');
-await page.screenshot({path:path.join(temp,'first-template-guidance.png')});
-await click('Style');if(!await page.$('[data-preview-locked]'))throw Error('Only Layout or Continue should reveal the first preview');
-await click('Details');await click('Continue');
-if(await page.$('[data-preview-locked]'))throw Error('Continue should reveal the preview');
-await click('Details');if(await page.$('[data-preview-locked]'))throw Error('Returning to Details must keep the revealed preview visible');
-await page.reload({waitUntil:'networkidle2'});
-await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Set your branding')).click());
-await page.waitForSelector('[data-preview-locked]');
-await click('Layout');if(await page.$('[data-preview-locked]'))throw Error('Layout should reveal the preview');
+const livePreview = '[aria-label="Enlarge template preview"] canvas';
+await page.waitForSelector(livePreview);
+await page.waitForFunction(selector => {
+  const canvas = document.querySelector(selector);
+  return !canvas.closest('button').disabled && canvas.getContext('2d').getImageData(40, 40, 1, 1).data[3] > 0;
+}, {}, livePreview);
+await page.screenshot({path:path.join(temp,'first-template.png')});
+const logo = await page.$('form input[type="file"]');
+await logo.uploadFile(path.resolve('public/brand/atasset-icon.png'));
+await click('Apply colours');
+await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'Apply colours' && b.disabled));
+await click('Continue');
+await page.waitForFunction(() => [...document.querySelectorAll('#studio-layouts canvas')].filter(c => c.height === 270).length === 4);
+await page.screenshot({path:path.join(temp,'layouts.png')});
 const choices = '#studio-layouts button';
 if ((await page.$$(choices)).length !== 4) throw Error('Expected four initial layouts');
 await page.click('[aria-controls="studio-layouts"]');
@@ -68,8 +66,14 @@ await page.screenshot({path:path.join(temp, 'afrikaans.png')});
 await click('Review');
 await page.waitForSelector('[aria-label="Edit layout"]');
 if (!await page.evaluate(() => document.body.innerText.includes('1 photo') && !document.body.innerText.includes('1 photos'))) throw Error('Incorrect single photo wording');
+await page.screenshot({path:path.join(temp,'review.png')});
 await page.click('[aria-label="Edit layout"]');
-await click('Create your own');await page.waitForSelector('dialog[open]');
+await page.screenshot({path:path.join(temp,'layouts-selected.png')});
+await click('Customise Minimal');
+await page.waitForSelector('dialog[open] [data-design-element]');
+await page.click('[aria-label="Close design editor"]');
+await page.waitForSelector('dialog[open]', { hidden: true });
+await click('Start with a blank canvas');await page.waitForSelector('dialog[open]');
 // The whole advert must fit at launch and after each format change, including short windows.
 async function assertFits(label){
  await page.waitForFunction(()=>{
@@ -203,7 +207,7 @@ if(!kits[0]?.customDesign)throw Error('Custom design not saved');
 console.log('saved',kits[0].customDesign.size,kits[0].customDesign.elements.length);
 await page.reload({waitUntil:'networkidle2'});
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Set your branding')).click());
-if(await page.$('[data-preview-locked]'))throw Error('Saved templates must open with a visible preview');
+await page.waitForSelector(livePreview);
 await click('Layout');await click('Open design editor');await page.waitForSelector('dialog[open]');
 await page.waitForFunction(()=>document.querySelector('dialog[open] canvas').width===1080);
 await page.evaluate(()=>sessionStorage.setItem('aim4price.website-landscape-entry.v1','portrait'));

@@ -315,6 +315,12 @@ export async function ensureMarketplaceColumns(): Promise<void> {
       add column if not exists specs_json jsonb not null default '{}'::jsonb
   `);
 
+  // Older databases still require a register item. ADD COLUMN IF NOT EXISTS
+  // cannot relax that constraint for standalone Studio and Marketplace adverts.
+  await db.query(`
+    alter table marketplace_listings alter column asset_register_item_id drop not null
+  `);
+
   await db.query(`
     create index if not exists idx_asset_register_items_user_marketplace_status
       on asset_register_items(user_id, marketplace_status);

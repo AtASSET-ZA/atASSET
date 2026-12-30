@@ -60,3 +60,42 @@ test('custom advert publication preserves design and rejects missing bound photo
  photo.photoIndex=3;
  assert.throws(()=>normalizeAdvertPublication({...body,brand:{...body.brand,customDesign}}),/required by your custom design/);
 });
+
+test('legacy PostgreSQL listings accept standalone adverts and keep register references', async () => {
+  const { PGlite } = require('@electric-sql/pglite');
+  const db = new PGlite();
+  try {
+    const source = fs.readFileSync('lib/marketplace-db.ts', 'utf8');
+    const schema = source.match(/create table if not exists marketplace_listings \([\s\S]*?\n    \)/i)[0];
+    await db.exec(`
+      create table asset_register_items (id uuid primary key, user_id text, lifecycle_state text);
+      ${schema};
+      alter table marketplace_listings alter column asset_register_item_id set not null,
+        add foreign key (asset_register_item_id) references asset_register_items(id);
+      insert into asset_register_items(id) values ('${body.id}');
+      insert into marketplace_listings(user_id, title, asset_register_item_id)
+        values ('seller', 'Linked', '${body.id}');
+    `);
+    const js = ts.transpileModule(source.slice(source.indexOf('export async function publishStudioAdvert(')),
+      {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+    const api = {};
+    new Function('exports','require','ensureMarketplaceColumns','buildMarketplaceListing',js)(
+      api, () => ({saveBusinessResult: async (_user, _label, save) => save(db)}), async () => {}, row => row);
+    const publish = () => api.publishStudioAdvert('seller', normalizeAdvertPublication(body));
+    await assert.rejects(publish(), { code: '23502' });
+    const runtime = source.match(/alter table marketplace_listings alter column asset_register_item_id drop not null/i)[0];
+    const migration = fs.readFileSync('database/migrations/203-standalone-marketplace-adverts.sql', 'utf8');
+    for (const sql of [runtime, migration]) {
+      await db.exec(sql);
+      await db.exec(sql);
+      assert.equal((await publish()).asset_register_item_id, null);
+      const result = await db.query('select asset_register_item_id from marketplace_listings order by title');
+      assert.deepEqual(result.rows.map(r => r.asset_register_item_id), [body.id, null]);
+      await assert.rejects(db.exec('delete from asset_register_items'), {code:'23503'});
+      await db.exec("delete from marketplace_listings where asset_register_item_id is null");
+      await db.exec('alter table marketplace_listings alter column asset_register_item_id set not null');
+    }
+  } finally {
+    await db.close();
+  }
+});

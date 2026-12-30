@@ -2,6 +2,7 @@
 
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import PartsBusinessPicker, {type PartsBusiness} from '../../components/PartsBusinessPicker';
+import {TemporaryPinOption} from '../../components/ScopedPin';
 import type {ScheduleRouting} from '../../lib/schedule-routing';
 import type {DealerMaintenanceAccessSummary} from '../../lib/dealer-maintenance-tracker';
 import {MaintenanceDropdown} from './ScheduleFields';
@@ -10,7 +11,7 @@ import tone from '../../components/AssetChoiceTone.module.css';
 import maintenance from './page.module.css';
 import styles from './ScheduleManager.module.css';
 
-import type {ManagerSlide} from './schedule-steps';
+import {canOfferJobPin, type ManagerSlide} from './schedule-steps';
 
 export function ScheduleChoiceIcon({kind}:{kind:'person'|'team'|'dealer'|'email'|'bell'}) {
   const paths={
@@ -32,6 +33,8 @@ type Props = {
   assetId:string;
   title:string;
   routing?:ScheduleRouting;
+  creating:boolean;
+  temporaryPin?:string;
   assignedToMember:boolean;
   hasTeam:boolean;
   assignedName:string;
@@ -59,12 +62,13 @@ async function directory(_:unknown, query='') {
   }))};
 }
 
-export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,onPending,assetId,title,routing,assignedToMember,hasTeam,assignedName,update,children}:Props) {
+export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,onPending,assetId,title,routing,creating,temporaryPin,assignedToMember,hasTeam,assignedName,update,children}:Props) {
   const [picker,setPicker]=useState(slide==='Dealer' && !routing?.dealerId);
   const [allowRecording,setAllowRecording]=useState(false);
   const [candidate,setCandidate]=useState<PartsBusiness|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [editDelivery,setEditDelivery]=useState(false);
   // Leaving this slide must not let a late directory response advance a new draft.
   const pending = useRef<AbortController|null>(null);
   useEffect(()=>()=>pending.current?.abort(),[]);
@@ -112,8 +116,12 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
         if(!result.trackingAccess)throw new Error('Maintenance access could not be confirmed.');
       }
       if(signal.aborted)return;
-      update({assignedName:partner.business_name,assignedFieldManagerId:'unassigned',
-        routing:{manager:'dealer',dealerId:partner.userId,email:'dealer',address:''}});
+      const sameBusiness = routing?.manager==='dealer' && routing.dealerId===partner.userId;
+      update({
+        assignedName:partner.business_name,assignedFieldManagerId:'unassigned',
+        routing:sameBusiness ? routing : {manager:'dealer',dealerId:partner.userId,email:'dealer',address:''},
+        temporaryPin:sameBusiness ? temporaryPin : '',
+      });
       setCandidate(null);
       onAdvance();
     } catch(e) { if (!signal.aborted) setError(e instanceof Error?e.message:'Could not connect this business.'); }
@@ -180,21 +188,33 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
     {error && <span role="alert">{error}</span>}
   </div>;
 
+  const dealer = routing?.manager === 'dealer';
+  const showRecipient = !workshop && (!dealer || editDelivery || routing.email === 'custom' || routing.email === 'owner');
   return <div className={styles.manager}>
-    {!workshop && <MaintenanceDropdown mail label="Email reminder" value={routing?.email ?? 'off'}
+    {dealer && !showRecipient && <div className={styles.delivery}>
+      <strong>{routing.email === 'dealer' ? 'Reminders will go to ' + (assignedName || 'the selected dealer or supplier') + '.' : 'Email reminders are off.'}</strong>
+      <button type="button" className={maintenance.secondaryButton} onClick={()=>setEditDelivery(true)}>Change reminder</button>
+    </div>}
+    {showRecipient && <MaintenanceDropdown mail label="Email reminder" value={routing?.email ?? 'off'}
       options={[
-        ...(!team ? [{value:'dealer',label:'Dealer account email'}] :
-          !assignedToMember ? [{value:'owner',label:'My account email'}] : []),
+        ...(dealer ? [{value:'dealer',label:'Dealer account email'}] : []),
+        ...((team && !assignedToMember) || routing?.email==='owner' ? [{value:'owner',label:'My account email'}] : []),
         {value:'custom',label:'Enter an email address'},{value:'off',label:'Off'}
       ]}
-      onChange={email=>update({routing:{manager:routing?.manager||'team',dealerId:routing?.dealerId||'',
-        address:'',email:email as ScheduleRouting['email']}})}/>}
-    {routing?.email==='dealer' && <small>Reminders will go to {assignedName || 'the selected dealer or supplier'}.</small>}
+      onChange={email=>{
+        if(email===routing?.email)return;
+        update({temporaryPin:'',routing:{manager:routing?.manager||'team',dealerId:routing?.dealerId||'',
+          address:'',email:email as ScheduleRouting['email']}});
+      }}/>}
     {routing?.email==='owner' && <small>We’ll send reminders to your account email.</small>}
     {routing?.email==='custom' && <label>{workshop?'Dealer or supplier email':'Reminder email address'}
       <input type="email" required maxLength={254} autoComplete="off" placeholder="name@example.com"
-        value={routing.address} onChange={e=>update({routing:{...routing,address:e.target.value}})} />
+        value={routing.address} onChange={e=>update({temporaryPin:'',routing:{...routing,address:e.target.value}})} />
       <small>They’ll receive a confirmation and a reminder. Email alone gives no asset access.</small>
     </label>}
+    {routing && canOfferJobPin(creating,routing) && (
+      <TemporaryPinOption maintenanceType={maintenanceType} pin={temporaryPin} emailEnabled={routing.email!=='off'}
+        choose={pin=>update({routing,temporaryPin:pin})}/>
+    )}
   </div>;
 }

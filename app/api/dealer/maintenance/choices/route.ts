@@ -16,14 +16,14 @@ async function handle(request: Request) {
   if (profile.accountType !== 'dealer' || profile.accountStatus !== 'active') return denied();
   const url = new URL(request.url);
   const source = url.searchParams.get('source');
-  if (source !== 'own' && source !== 'shared' && source !== 'registers') return denied();
+  if (source !== 'all' && source !== 'own' && source !== 'shared' && source !== 'registers') return denied();
   const inventory = !isDealerAppSession(session) || dealerRoleCan(session.dealerApp.role, 'inventory');
   try {
     if (request.method === 'GET') {
       const choices = await listMaintenanceChoices({ viewer: session.user, source, inventory });
-      return NextResponse.json({ choices });
+      return NextResponse.json({ choices }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
-    if (!isTrustedRequestOrigin(request.headers.get('origin'), url.origin)) return denied();
+    if (source === 'all' || !isTrustedRequestOrigin(request.headers.get('origin'), url.origin)) return denied();
     const body = await request.json().catch(() => null);
     if (typeof body?.assetId !== 'string' || typeof body.clientId !== 'string') return denied();
     const asset = await resolveMaintenanceChoice({ viewer: session.user, source, inventory }, body.assetId, body.clientId, body.registerOnly===true);

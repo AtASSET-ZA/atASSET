@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useLeadDialog } from './leads/useLeadDialog';
 import AssetPickerDetail from './AssetPickerDetail';
 import AssetSerialNumber from './AssetSerialNumber';
@@ -16,27 +16,39 @@ type Choice = {
   client: string;
 };
 
-export default function SingleAssetPicker<T extends Choice>({ assets, subtitle, heading = 'Choose asset', matches, loading, busy, error, initialId, onNext, onBack, onClose }: {
+export default function SingleAssetPicker<T extends Choice>({ assets, subtitle, heading = 'Choose asset', matches, loading, busy, error, initialId, searchControls, pageSize, onNext, onBack, onClose }: {
   assets: T[];
   subtitle: string;
   heading?: string;
   matches?: (asset: T, query: string) => boolean;
   loading?: boolean;
   busy?: boolean;
-  error?: string;
+  error?: ReactNode;
   initialId?: string;
+  // When supplied, the parent filters assets and remembers the search on Back.
+  searchControls?: { value: string; placeholder: string; onChange: (value: string) => void; onClear: () => void; filter?: ReactNode };
+  pageSize?: number;
   onNext: (asset: T) => void;
-  onBack: () => void;
+  onBack?: () => void;
   onClose: () => void;
 }) {
   const titleId = useId();
   const dialog = useLeadDialog(onClose);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(initialId);
-  const query = search.trim().toLowerCase();
-  const visible = assets.filter(a => matches?.(a, query) || [a.title, a.detail, a.serialNumber, a.registrationNumber, a.client]
+  const [limit, setLimit] = useState(pageSize);
+  const query = (searchControls?.value ?? search).trim().toLowerCase();
+  const filtered = searchControls ? assets : assets.filter(a => matches?.(a, query) || [a.title, a.detail, a.serialNumber, a.registrationNumber, a.client]
     .some(value => value?.toLowerCase().includes(query)));
+  const visible = limit ? filtered.slice(0, limit) : filtered;
   const choice = visible.find(a => a.id === selected);
+  function changeSearch(value: string, clear = false) {
+    setLimit(pageSize);
+    if (!searchControls) return setSearch(value);
+    setSelected(undefined);
+    if (clear) searchControls.onClear();
+    else searchControls.onChange(value);
+  }
   return (
     <div className={styles.uploadHost} data-document-flow="upload">
       <div className={`${styles.modalBackdrop} ${styles.assetPickerBackdrop}`} data-website-overlay
@@ -50,12 +62,14 @@ export default function SingleAssetPicker<T extends Choice>({ assets, subtitle, 
           <div className={styles.assetSelectionBody} data-asset-choice-surface="true">
             <div className={styles.assetSelectionToolbar} data-asset-choice-toolbar="true">
               <input autoFocus className={styles.assetSelectionSearch} type="search" aria-label="Search assets"
-                placeholder="Search assets..." value={search} disabled={busy} onChange={event => setSearch(event.target.value)} />
+                placeholder={searchControls?.placeholder ?? 'Search assets...'} value={searchControls?.value ?? search}
+                disabled={busy} onChange={event => changeSearch(event.target.value)} />
+              {searchControls?.filter}
               <div className={styles.assetSelectionToolbarActions}>
-                <button type="button" className={styles.cancelButton} disabled={busy} onClick={() => setSearch('')}>Clear</button>
+                <button type="button" className={styles.cancelButton} disabled={busy} onClick={() => changeSearch('', true)}>Clear</button>
               </div>
             </div>
-            <div className={styles.assetSelectionList} data-asset-choice-list="true">
+            <div key={searchControls?.value} className={styles.assetSelectionList} data-asset-choice-list="true">
               {error && <p role="alert" className={styles.assetSelectionEmpty}>{error}</p>}
               {loading ? <p role="status">Loading assets…</p> : visible.map(asset => {
                 const checked = asset.id === selected;
@@ -77,6 +91,10 @@ export default function SingleAssetPicker<T extends Choice>({ assets, subtitle, 
                   </label>
                 );
               })}
+              {pageSize && !loading && visible.length < filtered.length && (
+                <button type="button" className={styles.cancelButton} disabled={busy}
+                  onClick={() => setLimit(visible.length + pageSize)}>Show more ({visible.length} of {filtered.length})</button>
+              )}
               {!error && !loading && !visible.length && <p className={styles.assetSelectionEmpty}>
                 {query ? 'No matching assets.' : 'No eligible assets available.'}
               </p>}
@@ -84,7 +102,7 @@ export default function SingleAssetPicker<T extends Choice>({ assets, subtitle, 
           </div>
           <footer className={styles.assetSelectionFooter} data-asset-choice-footer="true">
             <span role="status">{choice ? '1 asset selected' : 'Select one asset'}</span>
-            <button type="button" className={styles.cancelButton} onClick={onBack}>Back</button>
+            {onBack && <button type="button" className={styles.cancelButton} onClick={onBack}>Back</button>}
             <button type="button" data-document-next data-asset-choice-action="primary" className={styles.uploadButton}
               disabled={!choice || busy || loading} onClick={() => choice && onNext(choice)}>{busy ? 'Opening…' : 'Next'}</button>
           </footer>

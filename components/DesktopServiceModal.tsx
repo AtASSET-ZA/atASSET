@@ -84,6 +84,8 @@ type Props = {
   canManageSchedule?: boolean;
   pastIntervals?: boolean;
   askScheduleLink?: boolean;
+  reviewSchedule?: () => void;
+  pendingAcceptance?: boolean;
   dealerAppMode?: boolean;
   standalone?: boolean;
   onBack?: () => void;
@@ -128,6 +130,7 @@ export default function DesktopServiceModal({
   canManageSchedule = true,
   pastIntervals = false,
   askScheduleLink = false,
+  reviewSchedule, pendingAcceptance = false,
   checklistEndpoint,
   dealerAppMode = false,
   standalone = false,
@@ -242,7 +245,7 @@ export default function DesktopServiceModal({
   const [scheduleDecision, setScheduleDecision] = useState<
     'scheduled' | 'separate' | null
   >(askScheduleLink ? null : 'scheduled');
-  const [continueSchedule, setContinueSchedule] = useState<boolean | null>(null);
+  const [continueSchedule, setContinueSchedule] = useState(true);
   const dialogRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const trigger = document.activeElement as HTMLElement | null;
@@ -290,8 +293,11 @@ export default function DesktopServiceModal({
   useEffect(() => { stageRef.current?.scrollTo(0, 0); stageRef.current?.focus(); }, [stage, scheduleDecision]);
   function chooseSchedule(value: 'scheduled' | 'separate') {
     if (value !== previousChoice.current) {
-      setCompletedUsage('');
+      setContinueSchedule(true);
+      setCompletedUsage(value === 'scheduled' && (!completedAt || completedAt === today) && !record.readingWarning && record.currentUsage != null
+        ? String(record.currentUsage) : '');
       if (value === 'separate' && completedAt === today) setCompletedAt('');
+      if (value === 'scheduled' && !completedAt) setCompletedAt(today);
     }
     previousChoice.current = value;
     setStage(1);
@@ -305,7 +311,7 @@ export default function DesktopServiceModal({
   const isSeparateCompletion = scheduleDecision === 'separate';
   const requiresUsageReading = canUpdateUsage && !standalone && !isSeparateCompletion && record.triggerType === 'usage';
   const asksRecurrence = canManageSchedule && !standalone && !isSeparateCompletion && !!record.recurringEnabled;
-  const stageCount = asksRecurrence ? 5 : 4;
+  const stageCount = 4;
   const reviewing = stage === stageCount;
   const usage = !canUpdateUsage || completedUsage.trim() === '' ? null : Number(completedUsage);
   const preview = () => nextMaintenancePreview(record, completedAt,
@@ -453,7 +459,7 @@ export default function DesktopServiceModal({
       ? 'input[aria-label="Completion date"]' : 'input[type=number]';
     if (current===3 && (mode==='serviced' && !inHouse && !company.trim() || !mechanic.trim()))
       field=mode==='serviced' && !inHouse && !company.trim() ? '[data-company]' : '[data-mechanic]';
-    if (current===4 && continueSchedule===null) field='input[name=continue-schedule]';
+    if (current===4 && asksRecurrence) field='input[name=continue-schedule]';
     setAttempt({message,field});
     setError('');
   }
@@ -530,12 +536,18 @@ export default function DesktopServiceModal({
   if (askScheduleLink && scheduleDecision === null) {
     return <>{exit.confirmation}<MaintenanceEntryChoice step="review" title="What work did you complete?"
       assetTitle={record.assetTitle} assetDetails={assetDetails} busy={busy} onClose={()=>dismiss()}
+      onBack={onBack ? ()=>dismiss(onBack) : undefined}
       choices={[
-        {tone:'green',label:'Scheduled '+actionName,description:scheduledDescription,
-          icon:<CostDetailIcon kind="clipboardCheck"/>,onClick:()=>chooseSchedule('scheduled')},
+        ...(pendingAcceptance ? [] : [{
+          tone:'green' as const, label:reviewSchedule ? 'Review schedule' : 'Complete scheduled '+actionName,
+          description:reviewSchedule ? 'Review missed intervals before completing this job.' : scheduledDescription,
+          icon:<CostDetailIcon kind="clipboardCheck"/>, onClick:reviewSchedule ?? (()=>chooseSchedule('scheduled')),
+        }]),
         {tone:'blue',label:'Other work',description:`Keep the scheduled ${actionName} open.`,
           icon:<CostDetailIcon kind="maintenance"/>,onClick:()=>chooseSchedule('separate')},
-      ]}/></>;
+      ]}>
+      {pendingAcceptance && <p role="status">Accept the scheduled job on its card before completing it here.</p>}
+    </MaintenanceEntryChoice></>;
   }
 
   return (
@@ -665,14 +677,15 @@ export default function DesktopServiceModal({
               </div>
             </section> : null}
 
-            {stage === 4 && asksRecurrence ? <fieldset data-maintenance-box className={styles.recurrenceChoice}>
-              <legend>After this {actionName}, keep the schedule recurring?</legend>
-              <div>
-                <label><input type="radio" name="continue-schedule" checked={continueSchedule === true} onChange={() => setContinueSchedule(true)} required disabled={busy} /><span><strong>Continue the schedule</strong><small>{intervalLabel(record)}. {preview()}</small></span></label>
-                <label><input type="radio" name="continue-schedule" checked={continueSchedule === false} onChange={() => setContinueSchedule(false)} required disabled={busy} /><span><strong>End the schedule</strong><small>Mark this work done without creating another reminder.</small></span></label>
-              </div>
-            </fieldset> : null}
-
+            {reviewing && asksRecurrence && (
+              <label className={styles.repeatOnReview} data-maintenance-box>
+                <span><strong>Continue the schedule</strong>
+                  <small>{continueSchedule ? intervalLabel(record) : 'End the schedule after this '+actionName+'.'}</small>
+                </span>
+                <input type="checkbox" role="switch" name="continue-schedule" checked={continueSchedule}
+                  disabled={busy} onChange={event=>setContinueSchedule(event.target.checked)} />
+              </label>
+            )}
             {reviewing && <CompletionReview work={buildWork()} completedAt={completedAt}
               reading={usage === null ? '' : usage.toLocaleString('en-ZA') + (unit === '%' ? '% usage' : ' '+maintenanceUnit(metric,usage))}
               mechanic={mechanic.trim()} provider={inHouse ? 'In-house' : company.trim() || 'External workshop'}
@@ -688,8 +701,8 @@ export default function DesktopServiceModal({
                 ? `Saving…`
                 : standalone || isSeparateCompletion
                   ? 'Save to history'
-                  : askScheduleLink && (asksRecurrence || !record.recurringEnabled)
-                    ? asksRecurrence && continueSchedule === true ? 'Save & continue schedule' : 'Save & close schedule'
+                  : asksRecurrence
+                    ? continueSchedule ? 'Save & continue schedule' : 'Save & end schedule'
                     : `Save completed ${actionName}`}
             </button>
           </footer>

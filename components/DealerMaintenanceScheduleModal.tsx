@@ -7,7 +7,7 @@ import {useMaintenanceExit} from './useMaintenanceExit';
 import {reminderDeadline} from '../lib/maintenance-units';
 import {cardScheduleReview} from './MaintenanceScheduleFooter';
 import MaintenanceFeedback, {useMaintenanceFields} from './MaintenanceFeedback';
-import {TemporaryPinChoice,TemporaryPinStep} from './ScopedPin';
+import {TemporaryPinOption,TemporaryPinStep} from './ScopedPin';
 import type {DealerRecipient} from '../lib/dealer-schedule-recipients';
 import { assetDetailLine } from '../lib/asset-display-details';
 import MaintenanceTriggerChoices from './MaintenanceTriggerChoices';
@@ -168,8 +168,9 @@ export default function DealerMaintenanceScheduleModal({
   const [recipient,setRecipient] = useState<DealerRecipient|null>(null);
   const [instructions,setInstructions]=useState(initialRecord?.brief?.instructions||'');
   const [temporaryPin,setTemporaryPin]=useState('');
-  const offerPin=allowJobPin && !initialRecord && recipient && asset?.ownerUserId===asset?.dealerUserId;
-  const lastStep = offerPin ? (temporaryPin ? 7 : 6) : recipient ? 5 : 3;
+  const offerPin=allowJobPin && !externalShare && !initialRecord && !!recipient &&
+    !!asset?.ownerUserId && asset.ownerUserId===asset.dealerUserId;
+  const lastStep = offerPin && temporaryPin ? 6 : recipient ? 5 : 3;
   const [scheduleStep, setScheduleStep] = useState(0);
   const [loading, setLoading] = useState(true);
   const validation = useMaintenanceFields();
@@ -469,7 +470,7 @@ export default function DealerMaintenanceScheduleModal({
           </button>
         </header>
         <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
-          {scheduleStep === lastStep ? 'Review schedule' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
+          {scheduleStep === lastStep ? 'Review schedule' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Your temporary PIN'][scheduleStep]}
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>
@@ -478,13 +479,10 @@ export default function DealerMaintenanceScheduleModal({
               email={recipient ? (recipient.email==='custom' ? recipient.address : recipient.email==='dealer' ? 'My business email' : 'Off') : undefined}
               pinEnabled={offerPin ? !!temporaryPin : undefined}/>}
             {scheduleStep===lastStep && recipient?.email==='custom' && !temporaryPin && <p>Email alone grants no job access.</p>}
-            {scheduleStep===5 && offerPin ? (
-              <TemporaryPinChoice external={recipient?.email==='custom'} maintenanceType={work} pin={temporaryPin} choose={pin=>{
-                if (temporaryPin !== pin) dirty.current=true;
-                setTemporaryPin(pin);
-                setScheduleStep(scheduleStep + 1);
-              }}/>
-            ) : scheduleStep===6 && offerPin && temporaryPin ? <TemporaryPinStep key={temporaryPin} maintenanceType={work} pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? (chooseStaff ? (
+            {scheduleStep===5 && offerPin && temporaryPin && recipient ? (
+              <TemporaryPinStep key={temporaryPin} maintenanceType={work} pin={temporaryPin}
+                emailEnabled={recipient.email!=='off'} change={setTemporaryPin}/>
+            ) : scheduleStep === 3 && recipient ? (chooseStaff ? (
               <MaintenanceDropdown person label="Assign to" value={recipient.staffId}
                 options={[{value:'',label:'Choose a team member'},...staff]}
                 onChange={staffId=>{
@@ -520,12 +518,19 @@ export default function DealerMaintenanceScheduleModal({
               <MaintenanceDropdown label="Email reminders" mail value={recipient.email}
                 options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
                   {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
-                onChange={email=>{dirty.current=true;setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}}/>
+                onChange={email=>{
+                  if(email===recipient.email)return;
+                  dirty.current=true;
+                  setTemporaryPin('');
+                  setRecipient({...recipient,email:email as DealerRecipient['email'],address:''});
+                }}/>
               {recipient.email === 'custom' && <label className={styles.filterField}>
                 <span>Send assignment and reminders to</span>
                 <input type="email" required maxLength={254} value={recipient.address} placeholder="name@example.com"
-                  onChange={e=>setRecipient({...recipient,address:e.target.value})}/>
+                  onChange={e=>{setTemporaryPin('');setRecipient({...recipient,address:e.target.value});}}/>
               </label>}
+              {offerPin && <TemporaryPinOption maintenanceType={work} pin={temporaryPin}
+                emailEnabled={recipient.email!=='off'} choose={setTemporaryPin}/>}
             </> : (
               <ScheduleFields editing={!!initialRecord} step={scheduleStep === lastStep ? 4 : scheduleStep}
                 draft={{ ...draft, usageMetric: asset.usageMetric }}
@@ -538,7 +543,7 @@ export default function DealerMaintenanceScheduleModal({
         </div>
         <footer className={styles.modalFooter}>
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
-          {!(offerPin && scheduleStep === 5) && !(scheduleStep===3 && recipient && !chooseStaff) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
+          {!(scheduleStep===3 && recipient && !chooseStaff) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
             if (!validation.validate(event.currentTarget.closest('section'))) return;
             setError('');
             if(scheduleStep===3 && recipient && chooseStaff && !staff.some(person=>person.value===recipient.staffId)){

@@ -55,7 +55,7 @@ export function cardScheduleReview(record:Job, includeLast=false){
 
 export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onReading,onComplete,onAdvance,onBatch,resume,onResumed}:Props){
   const validation=useMaintenanceFields();
-  const [step,setStep]=useState<'review'|'confirm'|'method'|'batch'|null>(null);
+  const [step,setStep]=useState<'review'|'confirm'|'batch'|null>(null);
   const [value,setValue]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -79,8 +79,6 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
   const work=record.maintenanceType;
   const unit=record.usageMetric==='percentage'?'%':record.usageMetric==='km'?'km':'machine hours';
   const countText=plan.count===1 ? '1 scheduled '+work+' is due.' : plan.count+' scheduled '+work+'s have passed';
-  const doneLabel=work==='service'?'It was serviced':'Checkup completed';
-  const restartLabel=work==='service'?'It wasn’t serviced':'Checkup wasn’t done';
   const close=()=>{if(!busy){setStep(null);setEntries([]);setConfirmGaps(false);setValue('');setError('');}};
   async function save(change:()=>Promise<unknown>,finish=true){
     if(busy)return;
@@ -103,8 +101,6 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
     if(problem){setError(problem);return;}
     if(onBatch)void save(()=>onBatch(batch));
   }
-  const asset=/\btractor\b/i.test([record.assetKind,record.assetCategoryLabel,assetTitle].join(' ')) ? 'tractor' : 'asset';
-  const question=work==='service' ? `Has this ${asset} been serviced?` : `Has this ${asset} had a checkup?`;
   const nextReading = reviewTarget(null,next?.nextUsage??null,plan.metric).replace('machine hour','hour');
   const nextDate = maintenanceDate(next?.nextDate);
   const workName = work==='service' ? 'Service' : 'Checkup';
@@ -136,27 +132,27 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
   }
   const choices:ReviewChoice[]=[];
   if(preview && step==='review'){
-    if(onComplete)choices.push({
-      tone:'red',icon:<CostDetailIcon kind="clipboardCheck"/>,label:doneLabel,
-      onClick:()=>{if(onBatch && !warning)setStep('method');else {close();onComplete(true);}},
-      description:<span className={styles.outcome}>Add completed {work}s <br/>to the maintenance history.</span>,
-    });
+    if(onComplete){
+      choices.push({
+        tone:'blue', icon:<CostDetailIcon kind="document"/>, label:'Record one '+work,
+        description:work==='checkup' ? 'Add results, problems or photos.' : 'Add work, parts and notes.',
+        onClick:()=>{close();onComplete(true);},
+      });
+      if(onBatch && !warning && plan.count>1)choices.push({
+        tone:'green', icon:<CostDetailIcon kind="clipboardCheck"/>, label:'Record multiple '+work+'s',
+        description:'Select completed intervals and confirm their dates.',
+        onClick:()=>setStep('batch'),
+      });
+    }
     choices.push({
-      tone:'blue',icon:<CostDetailIcon kind="calendarPlus"/>,
-      label:onComplete?restartLabel:'Restart schedule',
+      tone:'red', icon:<CostDetailIcon kind="calendarPlus"/>, label:'Restart schedule',
+      description:<span className={styles.outcome}>Restart from {plan.reading==null?'today':'the current reading'}.<br/>No {work} will be recorded.</span>,
       onClick:()=>{
         setIntervalValue(String(record.recurringIntervalValue));
         setMonths(String(record.calendarLimit?.months ?? ''));
         setStep('confirm');
       },
-      description:<span className={styles.outcome}>Restart from {plan.reading==null?'today':'the current reading'}.<br/>No {work} will be recorded.</span>,
     });
-  }
-  if(step==='method' && onComplete){
-    choices.push({tone:'blue',icon:<CostDetailIcon kind="clipboardCheck"/>,label:'Quick completion',
-      description:<span className={styles.outcome}>Select completed intervals <br/>and confirm their dates.</span>,onClick:()=>setStep('batch')},
-      {tone:'green',icon:<CostDetailIcon kind="document"/>,label:'Record '+work+' details',
-       description:<span className={styles.outcome}>Add one record with work and notes.</span>,onClick:()=>{close();onComplete(true);}});
   }
   return <div className={styles.banner} data-kind="intervals" onClick={e=>e.stopPropagation()}>
     <WarningIcon/>
@@ -168,10 +164,10 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
       <button type="button" className={styles.review} onClick={()=>setStep('review')}>Review schedule</button>
     </div>}
     {preview && onAdvance && createPortal(<MaintenanceEntryChoice key={step} step="review" choices={choices}
-      title={step==='review' ? (onComplete ? question : 'Update the schedule?') : step==='method' || step==='batch' ? 'Add completed '+work+'s' : warning ? 'Confirm current usage' : 'Restart '+work+' schedule'}
+      title={step==='review' ? 'Review '+work+' schedule' : step==='batch' ? 'Record multiple '+work+'s' : warning ? 'Confirm current usage' : 'Restart '+work+' schedule'}
       assetTitle={assetTitle} busy={busy} onClose={close} footer={step!=='review'?<>
         <button type="button" className={action.cancelAction} disabled={busy}
-          onClick={()=>{setStep(step==='batch'?'method':'review');setError('');}}>Back</button>
+          onClick={()=>{setStep('review');setError('');}}>Back</button>
         {step==='batch' ? <button type="button" className={action.primaryAction} disabled={busy || !entries.length || (!!gaps && !confirmGaps)} onClick={e=>{if(validation.validate(e.currentTarget.closest('section')))saveBatch();}}>{busy?'Saving…':'Save selected ('+entries.length+')'}</button> : step==='confirm' && !warning && <button type="button" className={action.primaryAction} disabled={busy}
           onClick={e=>{
             if(!validation.validate(e.currentTarget.closest('section')))return;
@@ -194,10 +190,9 @@ export default function MaintenanceScheduleFooter({record,assetId,assetTitle,onR
             <WarningIcon/>
             <strong>{countText}</strong>
           </div>
-          <p>You can add past {work} records later.</p>
-        </> : step==='method' ? <p>First due {reviewTarget(plan.fromDate,plan.fromUsage,plan.metric)} · {plan.count} {plan.count===1?'interval':'intervals'} to review</p>
-        : step==='batch' ? <>
-          {work==='checkup' && <p>Quick completion skips individual check results. Choose Record checkup details to log problems.</p>}
+          <p>First due {reviewTarget(plan.fromDate,plan.fromUsage,plan.metric).replace('machine hour','hour')}</p>
+        </> : step==='batch' ? <>
+          {work==='checkup' && <p>Multiple checkups skip individual results. To log a problem, go back and choose Record one checkup.</p>}
           <p>Select only work you know was completed. Confirm each date{plan.metric?' and meter reading':''} before saving.</p>
           {plan.count>batchLimit && <p>Showing the first {batchLimit} intervals. You can continue after saving.</p>}
           <div className={styles.intervals}>

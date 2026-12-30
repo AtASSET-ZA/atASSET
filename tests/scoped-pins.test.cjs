@@ -82,7 +82,7 @@ test('owner-only settings, hash storage, legacy schedule, independent PIN remova
   }finally{await pg.close()}
 });
 
-test('new schedules offer a blank optional PIN before notes regardless of assignee',()=>{
+test('new delegated jobs offer a PIN without requiring a PIN choice screen',()=>{
   function ui(path){
     const exports={};
     const code=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{
@@ -91,21 +91,30 @@ test('new schedules offer a blank optional PIN before notes regardless of assign
     new Function('require','exports',code)(n=>n.includes('WholeRowGrid')?{default:'div'}:n.startsWith('.')?{default:{}}:require(n),exports);
     return exports;
   }
-  const {scheduleSlides}=ui('app/maintenance/ScheduleManager.tsx');
-  for(const manager of ['dealer','workshop','team']){
-    assert.deepEqual(scheduleSlides(false,{manager},true).slice(-2),['Temporary PIN','Notes']);
-    assert.ok(!scheduleSlides(false,{manager},false).includes('Temporary PIN'));
-    assert.ok(!scheduleSlides(true,{manager},true).includes('Temporary PIN'));
+  const {scheduleSlides,canOfferJobPin}=ui('app/maintenance/schedule-steps.ts');
+  for(const route of [{manager:'dealer',email:'dealer'}, {manager:'workshop',email:'custom'}, {manager:'team',email:'custom'}]){
+    assert.equal(canOfferJobPin(true,route),true);
+    assert.equal(canOfferJobPin(false,route),false);
+    assert.deepEqual(scheduleSlides(false,route,true).slice(-2),['Email reminder','Notes']);
+    assert.deepEqual(scheduleSlides(false,route,true,true).slice(-2),['Your temporary PIN','Notes']);
+    assert.ok(!scheduleSlides(false,route,false,true).includes('Your temporary PIN'));
+    assert.ok(!scheduleSlides(true,route,true,true).includes('Your temporary PIN'));
   }
-  assert.deepEqual(scheduleSlides(false,undefined,true,true).slice(-3),['Temporary PIN','Your temporary PIN','Notes']);
-  const {TemporaryPinChoice,TemporaryPinStep}=ui('components/ScopedPin.tsx');
+  assert.equal(canOfferJobPin(true,{manager:'team',email:'owner'}),false);
+  assert.equal(canOfferJobPin(true,{manager:'team',email:'off'}),false);
+  const {TemporaryPinOption,TemporaryPinStep}=ui('components/ScopedPin.tsx');
   const render=(component,props)=>require('react-dom/server').renderToStaticMarkup(require('react').createElement(component,props));
-  for(const maintenanceType of ['service','checkup']){
-    const choice=render(TemporaryPinChoice,{maintenanceType});
-    assert.match(choice,/Yes, add a PIN/);
-    assert.match(choice,/data-tone="green".*No, continue/);
-    assert.doesNotMatch(choice,/<output/);
-    const result=render(TemporaryPinStep,{maintenanceType,pin:'012345'});
+  for(const maintenanceType of ['service','checkup','repair']){
+    const choice=render(TemporaryPinOption,{maintenanceType,emailEnabled:true});
+    assert.match(choice,/Allow completion with a temporary PIN/);
+    assert.match(choice,/role="switch"/);
+    assert.doesNotMatch(choice,/checked=|<output/);
+    assert.match(render(TemporaryPinOption,{maintenanceType,pin:'012345',emailEnabled:true}),/checked=/);
+    const manual=render(TemporaryPinStep,{maintenanceType,pin:'012345',emailEnabled:false});
+    assert.match(manual,/Email reminders are off/);
+    assert.doesNotMatch(manual,/will be included in maintenance emails/);
+    const result=render(TemporaryPinStep,{maintenanceType,pin:'012345',emailEnabled:true});
+    assert.match(result,/will be included in maintenance emails/);
     assert.match(result,/Copy PIN/);
     assert.match(result,/Generate new PIN/);
     assert.ok(result.includes('only for this '+maintenanceType));

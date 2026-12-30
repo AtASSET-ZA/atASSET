@@ -2,7 +2,7 @@
 import {useStockList} from "./ListTypeContext";
 import PartsStep from "./PartsStep";
 import { StepFeedback } from "./asset-register/useAssetFlowTransition";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShareModalCloseButton from "./asset-register/ShareModalCloseButton";
 import { PART_DETAIL_PRESETS, validatePartFields, type PartDetailField } from "../lib/parts-network-csv";
@@ -65,13 +65,15 @@ export function AddPartField({fields,onAdd}:{fields:PartDetailField[];onAdd:(fie
     <button type="button" disabled={fields.length>=12} onClick={()=>setOpen(true)}>+ Add field</button>
     {open && createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${pickerStyle}`}
       aria-label="Add field" onCancel={e=>{e.preventDefault();setOpen(false);}}>
-      <FieldPicker fields={fields} onClose={()=>setOpen(false)} onAdd={f=>{onAdd(f);setOpen(false);}}/>
+      <FieldPicker fields={fields} onClose={()=>setOpen(false)} onAdd={f=>{onAdd(f);setOpen(false);}}>
+        <ShareModalCloseButton aria-label="Close add field" onClick={()=>setOpen(false)}/>
+      </FieldPicker>
     </dialog>,document.body)}
   </>;
 }
 
-export function FieldPicker({fields,onAdd,onClose,column=false}:{
-  fields:PartDetailField[];onAdd:(field:PartDetailField)=>void;onClose:()=>void;column?:boolean;
+export function FieldPicker({fields,onAdd,onClose,column=false,children}:{
+  fields:PartDetailField[];onAdd:(field:PartDetailField)=>void;onClose:()=>void;column?:boolean;children?:ReactNode;
 }) {
   const stock=useStockList();
   const noun=column?"column":"field";
@@ -105,7 +107,7 @@ export function FieldPicker({fields,onAdd,onClose,column=false}:{
     <header className={styles.sheetToolHeader}>
       <div><h2 tabIndex={-1} ref={heading}>{title}</h2><p>{subtitle}</p></div>
       <PartsStep step={choice?2:1} label={title}/>
-      <ShareModalCloseButton aria-label={"Close add "+noun} onClick={onClose}/>
+      {children ?? <ShareModalCloseButton aria-label={"Close add "+noun} onClick={onClose}/>}
     </header>
     {choice && <StepFeedback label="Field settings…"/>}
     <div key={choice?.id} className={styles.sheetToolBody}>

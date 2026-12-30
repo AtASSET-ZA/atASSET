@@ -1144,12 +1144,25 @@ const appCode =
     await click('Back');
     await click('Back');
     await click('Cancel');await click('Undo');assert.deepEqual(await readSheetNumbers(),numbersBeforeAffixes);
+    const rowPosition = () => page.$eval('[aria-label="Part number 1"]', input => input.getBoundingClientRect().left);
+    const beforeActions = await rowPosition();
     await page.click('[aria-label="Actions for row 1"]');
-    await page.focus('[data-detail="delete"]');
-    assert.ok(await page.$eval('[data-detail="delete"]',button=>{const r=button.getBoundingClientRect(),p=button.closest('[class*=sheetToolBody]').getBoundingClientRect();return r.left-p.left>=16 && p.right-r.right>=16;}),'Focus halo has space on both sides');
+    assert.equal(await rowPosition(), beforeActions);
+    for (const label of ['Edit part in row 1', 'Delete row 1']) {
+      assert.ok(await page.$eval(`[aria-label="${label}"]`, button => {
+        const rect = button.getBoundingClientRect(), cell = button.closest('td').getBoundingClientRect();
+        return rect.width >= 36 && rect.height >= 36 && rect.left >= cell.left && rect.right <= cell.right;
+      }));
+    }
     await page.screenshot({path:path.join(output,"part-action-choices.png")});
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Actions for row 1');
+    await page.click('[aria-label="Actions for row 1"]');
+    await page.click('[aria-label="Description 1"]');
+    assert.equal(await page.$('[aria-label="Delete row 1"]'), null);
+    await page.click('[aria-label="Actions for row 1"]');
     const sheetPriceBefore = await page.$eval('[aria-label="Unit price 1"]',e=>e.value);
-    await click("Edit part");
+    await page.click('[aria-label="Edit part in row 1"]');
     await page.type('dialog[aria-label="Edit part"] [aria-label="Description"]', ' changed');
     assert.ok(await page.$('dialog[aria-label="Edit part"] [aria-label="Unit price VAT basis"]'));
     await page.screenshot({path:path.join(output,'sheet-shared-edit-part.png')});
@@ -1160,8 +1173,7 @@ const appCode =
     await click("Undo");
     const countBeforeDelete = await page.$$eval('[aria-label="Parts spreadsheet"] tbody tr', els => els.length);
     await page.click('[aria-label="Actions for row 1"]');
-    await click("Delete row");
-    await click("Delete row from sheet");
+    await page.click('[aria-label="Delete row 1"]');
     assert.equal(await page.$$eval('[aria-label="Parts spreadsheet"] tbody tr', els => els.length), countBeforeDelete - 1);
     await click("Undo");
     await click("+ Add row");
@@ -1230,7 +1242,7 @@ const appCode =
         && Math.max(...labels)-Math.min(...labels)<2;
     }),'Pinned part number stays aligned and column labels share a baseline');
     await page.screenshot({path:path.join(output,'fixed-sheet-scroll.png')});
-    await page.click('[aria-label="Actions for row 2"]'); await click('Delete row'); await click('Delete row from sheet');
+    await page.click('[aria-label="Actions for row 2"]'); await page.click('[aria-label="Delete row 2"]');
 
     await click('Columns');
     await page.click('[aria-label="Options for Dimensions"]');
@@ -1279,7 +1291,7 @@ const appCode =
     assert.equal(await page.$('[aria-label="Dimensions 1"]'),null);
     await click('Undo');
     assert.equal(await page.$eval('[aria-label="Dimensions 1"]',e=>e.value),'001 x 020');
-    await page.click('[aria-label="Actions for row 1"]'); await click('Edit part');
+    await page.click('[aria-label="Actions for row 1"]'); await page.click('[aria-label="Edit part in row 1"]');
     await click('Continue');
     const draftNumber = 'dialog[aria-label="Edit part"] [aria-label="Part number"]';
     assert.ok(await page.$eval(draftNumber, input=>input.validity.valueMissing), 'A blank draft stays on the required part number');
@@ -1287,7 +1299,7 @@ const appCode =
     await page.type('dialog[aria-label="Edit part"] [aria-label="Quantity"]','1');
     await click('Continue');
     assert.equal(await page.$eval('dialog[aria-label="Edit part"] [aria-label="Dimensions"]',e=>e.value),'001 x 020');
-    await click('Back'); await click('Back'); await click('Cancel');
+    await click('Back'); await click('Back');
     // Clear the temporary value so existing blank-row validation stays unchanged.
     await page.$eval('[aria-label="Dimensions 1"]',e=>e.select());await page.keyboard.press('Backspace');
 

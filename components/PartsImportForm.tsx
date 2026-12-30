@@ -340,6 +340,10 @@ export default function PartsImportForm({
       return;
     }
     snapshot();
+    if (removing) {
+      setError("");
+      setSelected([]);
+    }
     // Keep stock decisions scoped to identifiers still in the sheet.
     if (choices.size || photos.size) {
       const remaining = new Set(next.flatMap((row,i) => {
@@ -529,7 +533,7 @@ export default function PartsImportForm({
           setPreview(null);
         }
         rememberVisibility(indices,[...columnIds,...added.map(f=>"detail:"+f.id)]);
-      }} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {setError("");change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
+      }} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {setError("");change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}}} />}
       {sheetEntry && source !== "file" && sheetTools}
       <fieldset disabled={busy} className={styles.importFields}>
         <div key={stage} className={styles.stageBody}>
@@ -660,7 +664,10 @@ export default function PartsImportForm({
                               }
                             />}
                             <span className={styles.sheetRowNumber}>{i + 1}</span>
-                            {<button type="button" className={styles.sheetRowAction} title={`Row ${i + 1} options`} aria-haspopup="dialog" aria-label={`Actions for row ${i + 1}`} onClick={() => setTool({kind: "row", index: i})}><RowActionsIcon/></button>}
+                            <SheetRowActions row={i + 1} isStock={isStock}
+                              onEdit={() => setTool({kind: "row", index: i})}
+                              onDelete={() => change(rows.filter((_, index) => index !== i), true)}
+                            />
                             </div>
                           </td>
                           {orderedColumns.map(j => (
@@ -889,6 +896,67 @@ export default function PartsImportForm({
           </div>
         )}
       </fieldset>
+    </div>
+  );
+}
+
+function SheetRowActions({row, isStock, onEdit, onDelete}: {
+  row: number; isStock: boolean; onEdit: () => void; onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
+  const edit = isStock ? "Edit item" : "Edit part";
+
+  useLayoutEffect(() => {
+    if (open || restoreFocus.current) {
+      group.current?.querySelector("button")?.focus({preventScroll: true});
+      restoreFocus.current = false;
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (!group.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismiss, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismiss, true);
+    };
+  }, [open]);
+
+  function close() {
+    restoreFocus.current = true;
+    setOpen(false);
+  }
+
+  return (
+    <div ref={group} className={styles.inlineRowActions} data-open={open || undefined}
+      onKeyDown={event => {
+        if (open && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
+      }}>
+      {open ? <>
+        <button type="button" className={styles.sheetRowAction} data-action="edit"
+          title={edit} aria-label={`${edit} in row ${row}`} onClick={() => { close(); onEdit(); }}>
+          <DetailIcon kind="edit" />
+        </button>
+        <button type="button" className={styles.sheetRowAction} data-action="delete"
+          title="Delete row from draft" aria-label={`Delete row ${row}`} onClick={() => { close(); onDelete(); }}>
+          <DetailIcon kind="delete" />
+        </button>
+      </> : (
+        <button type="button" className={styles.sheetRowAction} title={`Row ${row} options`}
+          aria-label={`Actions for row ${row}`} onClick={() => setOpen(true)}>
+          <RowActionsIcon />
+        </button>
+      )}
     </div>
   );
 }

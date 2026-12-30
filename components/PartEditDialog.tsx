@@ -1,4 +1,5 @@
 "use client";
+import PartsStep from "./PartsStep";
 import { useStockList } from './ListTypeContext';
 import PricingVatToggle from './PricingVatToggle';
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -89,10 +90,8 @@ export function PartEditor<T extends PartEditValue>({value,onChange,onSave,onBac
   return <>
     <header className={`${styles.dialogHeader} ${styles.itemHeader}`}>
       <h2>{title}</h2>
-      <div><strong>{subtitle}</strong><span>Step {more ? 2 : 1} of 2</span></div>
-      <div className={styles.partsProgress} role="progressbar" aria-label={title} aria-valuenow={more?100:50}>
-        <span style={{width:more?"100%":"50%"}}/>
-      </div>
+      <p>{subtitle}</p>
+      <PartsStep step={more ? 2 : 1} label={title}/>
     </header>
     <form className={styles.partEditorForm} onSubmit={e=>{
       e.preventDefault();

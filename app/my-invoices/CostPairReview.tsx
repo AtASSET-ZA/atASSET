@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { InvoiceRecord } from './my-invoices-client';
 import ui from './cost-pairs.module.css';
-import account from '../account/page.module.css';
+import ledger from './page.module.css';
 
 export type Pair = { costs: [InvoiceRecord, InvoiceRecord]; number: number; count: number };
 
@@ -26,10 +26,10 @@ export function ReviewBanner({ stats, reviewing, total, toggle }: {
   ].filter(Boolean).join(' · ');
   return <aside className={ui.banner}>
     <AttentionIcon/>
-    <div role="status"><strong>{reviewing ? 'Reviewing ' + issues + (issues === 1 ? ' cost' : ' costs')
+    <div role="status"><strong className={ledger.invoiceTitle}>{reviewing ? 'Reviewing ' + issues + (issues === 1 ? ' cost' : ' costs')
       : issues + (issues === 1 ? ' cost needs' : ' costs need') + ' your attention'}</strong>
-      {breakdown}</div>
-    <button type="button" aria-label={reviewing ? "Back to results" : "Review costs"} onClick={toggle}>{reviewing ? '← Back to results' : 'Review costs →'}</button>
+      {' '}<span>{breakdown}</span></div>
+    <button type="button" onClick={toggle}>{reviewing ? 'Back to costs' : 'Review costs'}</button>
   </aside>;
 }
 
@@ -40,7 +40,7 @@ export default function CostPairReview({pair, money, date, category, file, edit,
   money:(value:number)=>string;
   date:(value:string)=>string;
   category:(cost:InvoiceRecord)=>string;
-  file:(cost:InvoiceRecord)=>ReactNode;
+  file:(cost:InvoiceRecord, label:string)=>ReactNode;
   edit:(cost:InvoiceRecord)=>void;
   resolve:(remove?: InvoiceRecord)=>Promise<void>;
   close:()=>void;
@@ -71,6 +71,11 @@ export default function CostPairReview({pair, money, date, category, file, edit,
     ['Asset',c=>c.assetTitle || 'Saved asset',sameAsset], ['Date',when,sameDate],
     ['Category',category,category(left) === category(right)], ['Amount incl. VAT',c=>money(c.totalIncVat),left.totalIncVat === right.totalIncVat],
   ];
+  const invoice = (cost:InvoiceRecord) => cost.invoiceNumber
+    ? (cost.totalIncVat < 0 ? 'Credit note ' : 'Invoice ') + cost.invoiceNumber : 'No invoice number';
+  const selectedNumber = selected === left ? 1 : 2;
+  const captured = costs.map(c => new Date(c.createdAtIso));
+  const showSeconds = Math.floor(+captured[0]/60000) === Math.floor(+captured[1]/60000);
   function move(next:typeof step) {
     setError('');
     setSelected(undefined);
@@ -95,9 +100,9 @@ export default function CostPairReview({pair, money, date, category, file, edit,
         else if (!event.shiftKey && event.target === last) {event.preventDefault();first.focus();}
       }}>
       <header>
-        <div><h2 id="cost-pair-title" ref={heading} tabIndex={-1}>{step==='compare' ? 'Review possible duplicate' : removing ? 'Which cost should be removed?' : 'Which cost should be edited?'}</h2>
+        <div><h2 id="cost-pair-title" ref={heading} tabIndex={-1}>{step==='compare' ? 'Review possible duplicate' : removing ? 'Which cost would you like to remove?' : 'Which cost would you like to edit?'}</h2>
           <span>Pair {pair.number} of {pair.count}</span></div>
-        <button type="button" data-modal-close="true" className={account.modalCloseButton} disabled={busy} aria-label="Close review" onClick={close}>×</button>
+        <button type="button" data-modal-close="true" disabled={busy} aria-label="Close review" onClick={close}>×</button>
       </header>
       <div className={ui.body}>
         {step === 'compare' ? <>
@@ -110,35 +115,61 @@ export default function CostPairReview({pair, money, date, category, file, edit,
                   <th scope="row">{label}</th>
                   {costs.map(cost=><td key={cost.id}>{value(cost)}{match && <span aria-label="Matches"> ✓</span>}</td>)}
                 </tr>)}
-                {costs.some(c=>c.document?.uploadUrl) && <tr><th scope="row">Document</th>{costs.map(c=><td key={c.id}>{file(c) || 'No file'}</td>)}</tr>}
+                {costs.some(c=>c.document?.uploadUrl) && <tr><th scope="row">Document</th>{costs.map(c=><td key={c.id}>{file(c,'Open file') || 'No file'}</td>)}</tr>}
               </tbody>
             </table>
           </div>
         </> : <>
-          {removing && <div className={ui.reason}><AttentionIcon/>The selected cost and its attached invoice will be permanently removed from the ledger. The other cost will be kept.</div>}
-          <div className={ui.choices}>
-            {costs.map((cost,index)=><label key={cost.id}>
-              <input type="radio" name="cost-choice" checked={selected===cost} disabled={busy} onChange={()=>setSelected(cost)}/>
-              <strong>Cost {index+1} · {name(cost)}</strong>
-              <span>{reference(cost)} · {when(cost)}</span>
-              <span>{cost.assetTitle}</span>
-              <b>{money(cost.totalIncVat)} incl. VAT</b>
-            </label>)}
+          <div className={ui.summary}>
+            <div>
+              <strong>{sameSupplier ? name(left) : sameAsset ? left.assetTitle : 'Matching amount'}</strong>
+              {sameRef && <span>{invoice(left)}</span>}
+            </div>
+            <div><strong>{money(left.totalIncVat)}</strong><span>incl. VAT</span></div>
           </div>
-          {removing && selected && <p role="status">Remove Cost {selected===left?1:2} and keep Cost {selected===left?2:1}.</p>}
+          <div className={ui.choices}>
+            {costs.map((cost,index)=>{
+              const chosen = selected === cost;
+              const stamp = captured[index];
+              return <div key={cost.id} className={chosen ? removing ? ui.discard : ui.chosen : undefined}>
+                <label>
+                  <input type="radio" name="cost-choice" aria-label={'Cost ' + (index+1) + ' · ' + name(cost) + ' · ' + reference(cost)} checked={chosen} disabled={busy} onChange={()=>setSelected(cost)}/>
+                  <strong>Cost {index+1}</strong>
+                  {removing && selected && <b className={chosen ? ui.danger : ui.keep}>{chosen ? 'Remove' : '✓ Keep'}</b>}
+                  {!removing && chosen && <b className={ui.keep}>✓ Selected</b>}
+                </label>
+                {file(cost,'View invoice')}
+                <div>
+                  {!sameSupplier && <strong>{name(cost)}</strong>}
+                  {!sameRef && <span>{invoice(cost)}</span>}
+                  {!sameAsset && <span>{cost.assetTitle || 'Saved asset'}</span>}
+                  {!sameDate && <span>{when(cost)}</span>}
+                  {category(left)!==category(right) && <span>{category(cost)}</span>}
+                  {Number.isFinite(+stamp) ? <time dateTime={cost.createdAtIso}>
+                    Captured {date(cost.createdAtIso)} at <b>{stamp.toLocaleTimeString('en-GB',{
+                      hour:'2-digit',minute:'2-digit',second:showSeconds?'2-digit':undefined,
+                    })}</b>
+                  </time> : <span>Capture time unavailable</span>}
+                </div>
+              </div>;
+            })}
+          </div>
         </>}
         {error && <p role="alert">{error}</p>}
       </div>
-      <footer>
+      <footer className={step!=='compare' ? ui.actions : undefined}>
         {step==='compare' ? <>
           <button type="button" className={ui.remove} disabled={busy} onClick={()=>move('remove')}>Remove duplicate</button>
           <button type="button" disabled={busy} onClick={()=>move('edit')}>Edit cost</button>
           <button type="button" className={ui.primary} disabled={busy} onClick={()=>void submit()}>{busy?'Saving…':'Keep both'}</button>
         </> : <>
+          {removing && selected && <div className={ui.warning} role="status">
+            <AttentionIcon/>Cost {selectedNumber}{selected.document?.uploadUrl ? ' and its invoice' : ''} will be permanently deleted.
+          </div>}
           <button type="button" disabled={busy} onClick={()=>move('compare')}>Back</button>
           <button type="button" className={removing?ui.remove:ui.primary} disabled={!selected || busy}
             onClick={()=>{if(selected) {if(removing) void submit(selected); else edit(selected);}}}>
-            {removing ? busy ? 'Removing…' : 'Confirm removal' : 'Edit selected cost'}
+            {removing ? busy ? 'Removing…' : selected ? 'Remove Cost ' + selectedNumber : 'Confirm removal' : 'Edit selected cost'}
           </button>
         </>}
       </footer>

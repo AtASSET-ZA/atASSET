@@ -6,6 +6,12 @@
   container-type: inline-size;
 }
 
+/* The taller dealer captures need a little more clearance under Back on
+   wide, short screens, including the preview's hover enlargement. */
+.frame:has([data-dealer-tour]) {
+  max-width: max(1010px, (var(--tour-height) - 136px) * 2.24);
+}
+
 .tour {
   display: grid;
   grid-template-columns: minmax(0, 61.5fr) minmax(0, 38.5fr);

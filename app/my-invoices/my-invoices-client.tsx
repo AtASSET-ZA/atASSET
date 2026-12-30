@@ -4212,6 +4212,7 @@ export default function MyInvoicesClient({
             </div>
           ) : (
             <form
+              data-budget-categories={budgetWizardStep === 2 && budgetSpecific || undefined}
               data-individual-limits={budgetWizardStep === 4 && individual || undefined}
               data-budget-review={budgetWizardStep === 5 || undefined}
               data-budget-choice={budgetWizardStep === 1 || budgetWizardStep === 3 || (budgetWizardStep === 2 && !budgetSpecific) ? budgetWizardStep : undefined}

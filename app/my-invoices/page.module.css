@@ -5557,6 +5557,19 @@
   margin-bottom: 0.1rem;
 }
 
+/* Leave room for four full rows before the grid falls back to scrolling. */
+.budgetWizardModal.accountCostModal[data-budget-categories] {
+  max-height: calc(var(--website-visible-height, 100dvh) - 2rem) !important;
+}
+.budgetWizardModal[data-budget-categories] > .modalHeader[data-budget-header] {
+  margin-top: 1.25rem !important;
+  padding-bottom: .85rem !important;
+}
+.budgetWizardModal.accountCostModal[data-budget-categories] > .budgetWizardBody,
+.budgetWizardModal.accountCostModal[data-budget-categories] > .budgetWizardFooter {
+  padding-block: clamp(.55rem, calc(var(--website-visible-height, 100dvh) / 8 - 4rem), .9rem) !important;
+}
+
 .budgetWizardBody h3:focus {
   outline: none;
 }

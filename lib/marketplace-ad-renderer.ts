@@ -290,7 +290,7 @@ function strokeRounded(context: CanvasRenderingContext2D, rect: Rect, radius: nu
   context.restore();
 }
 
-function contrast(hexColor: string): string {
+export function contrast(hexColor: string): string {
   const dark = '#10251f';
   const light = '#ffffff';
   return contrastRatio(light, hexColor) >= contrastRatio(dark, hexColor) ? light : dark;
@@ -498,7 +498,7 @@ export function marketplaceAdImageSource(source: string, origin: string): string
   return source;
 }
 
-async function loadImage(source: string): Promise<HTMLImageElement | null> {
+export async function loadImage(source: string): Promise<HTMLImageElement | null> {
   if (!source || typeof Image === 'undefined') return null;
   return new Promise((resolve) => {
     const image = new Image();
@@ -1136,7 +1136,7 @@ function drawInformationPanel(
   drawAim4priceCredit(context, rect.x + rect.width - pad, rect.y + rect.height - 25, foreground, content.brand.language === 'af');
 }
 
-function photoRects(templateId: AdTemplateId, photoRect: Rect): Rect[] {
+export function photoRects(templateId: AdTemplateId, photoRect: Rect): Rect[] {
   const gap = 14;
   if (templateId === 'duo-split') {
     return [

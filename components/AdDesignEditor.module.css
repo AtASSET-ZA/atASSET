@@ -251,3 +251,10 @@
 .toolLabel { font-weight: 750; }
 @media (max-width: 1300px) { :global(:where(html:not(:has([data-website-canvas])))) .toolLabel { display: none; } }
 .canvasStatus, .panel .panelEmpty p { color: var(--app-text, #284b41); font-weight: 650; }
+
+.blankStart {
+  justify-self: center; background: transparent; color: var(--app-text, #234c40);
+  border: 0; font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; padding: .45rem .75rem;
+}
+.blankStart:hover { text-decoration: underline; }
+.blankStart:focus-visible { outline: 3px solid var(--app-accent, #176247); border-radius: .5rem; }

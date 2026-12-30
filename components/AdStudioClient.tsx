@@ -11,7 +11,6 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type CSSProperties,
   type FormEvent,
 } from 'react';
 import {
@@ -24,6 +23,7 @@ import {
   type AdVatLabel,
 } from '../lib/ad-studio';
 import {
+  loadImage,
   getMarketplaceAdRating,
   downloadMarketplaceAd,
   renderMarketplaceAdCanvas,
@@ -31,6 +31,7 @@ import {
 } from '../lib/marketplace-ad-renderer';
 import styles from './AdStudioClient.module.css';
 import AdvertCreator from './AdvertCreator';
+import { logoPalette } from '../lib/ad-template-tools';
 import AdDesignEditor from './AdDesignEditor';
 import { customDesignPhotoCount } from '../lib/ad-custom-design';
 import StudioIcon, { type StudioIconName } from './StudioIcon';
@@ -88,16 +89,83 @@ const STUDIO_STEPS: Array<{ id: StudioStep; label: string; icon: StudioIconName 
   { id: 4, label: 'Review', icon: 'review' },
 ];
 
-const TEMPLATE_CLASS_NAMES: Record<AdTemplateId, string> = {
-  showcase: styles.templateShowcase,
-  'price-focus': styles.templatePriceFocus,
-  'photo-first': styles.templatePhotoFirst,
-  classic: styles.templateClassic,
-  minimal: styles.templateMinimal,
-  'duo-split': styles.templateDuoSplit,
-  'gallery-three': styles.templateGalleryThree,
-  'catalogue-grid': styles.templateCatalogueGrid,
-};
+function sampleAdvert(draft: AdBrandSnapshot, previewPhotos: PreviewPhoto[]): MarketplaceAdContent {
+  const previewName = draft.businessName || draft.contactName || (draft.language === 'af' ? 'Jou besigheid' : 'Your business');
+  return {
+    title: '2019 Toyota Hilux',
+    year: '2019',
+    usage: '85 000 km',
+    condition: 'Good',
+    familyLabel: 'Toyota Hilux',
+    askingPriceExVat: 685_000,
+    aim4priceValueExVat: 700_000,
+    dealRating: 'fair',
+    sellerName: draft.contactName || (draft.language === 'af' ? 'Verkope' : 'Sales contact'),
+    sellerPhone: draft.phone || '082 000 0000',
+    sellerCompany: previewName,
+    imageUrls: previewPhotos.length ? previewPhotos.map((photo) => photo.previewUrl) : [
+      '/brand/home-asset-hilux-listing.webp',
+      '/brand/home-asset-hilux-thumb-side.webp',
+      '/brand/home-asset-hilux-thumb-rear.webp',
+      '/brand/home-asset-hilux-thumb-alt.webp',
+    ],
+    brand: draft,
+  };
+}
+
+function LayoutThumbnail({ content, templateId }: {
+  content: MarketplaceAdContent;
+  templateId?: AdTemplateId;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const target = ref.current;
+    if (!target) return;
+    let cancelled = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || cancelled) return;
+      observer.disconnect();
+      const sample = templateId
+        ? { ...content, brand: { ...content.brand, templateId, customDesign: null } }
+        : content;
+      const scratch = document.createElement('canvas');
+      void renderMarketplaceAdCanvas(scratch, sample, { useBestPhotoFit: false })
+        .then(() => {
+          if (cancelled) return;
+          const scale = Math.min(480 / scratch.width, 270 / scratch.height);
+          target.width = Math.round(scratch.width * scale);
+          target.height = Math.round(scratch.height * scale);
+          target.getContext('2d')?.drawImage(scratch, 0, 0, target.width, target.height);
+        })
+        .catch(() => { if (!cancelled) target.hidden = true; })
+        .finally(() => { scratch.width = scratch.height = 0; });
+    });
+    target.hidden = false;
+    observer.observe(target);
+    return () => { cancelled = true; observer.disconnect(); };
+  }, [content, templateId]);
+  return <canvas ref={ref} className={styles.thumbnail} aria-hidden="true" />;
+}
+
+function useLogoPalette(url: string) {
+  const [suggestion, setSuggestion] = useState<ReturnType<typeof logoPalette>>(null);
+  useEffect(() => {
+    let active = true;
+    setSuggestion(null);
+    if (!url) return;
+    void loadImage(url).then(image => {
+      if (!active || !image) return;
+      const sample = document.createElement('canvas');
+      sample.width = sample.height = 64;
+      const ctx = sample.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(image, 0, 0, 64, 64);
+      setSuggestion(logoPalette(ctx.getImageData(0, 0, 64, 64).data));
+    }).catch(() => { if (active) setSuggestion(null); });
+    return () => { active = false; };
+  }, [url]);
+  return suggestion;
+}
 
 const EMPTY_KIT: EditableBrandKit = {
   id: '',
@@ -183,8 +251,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   const [error, setError] = useState('');
   const [activeStep, setActiveStep] = useState<StudioStep>(1);
   const [moreLayouts, setMoreLayouts] = useState(false);
-  const [previewUnlocked, setPreviewUnlocked] = useState(false);
-  const previewLocked = kits.length === 0 && !draft.id && !previewUnlocked;
+  const palette = useLogoPalette(draft.logoUrl);
   const [previewPhotos, setPreviewPhotos] = useState<PreviewPhoto[]>([]);
   const [draggedPreviewPhotoId, setDraggedPreviewPhotoId] = useState('');
   const photoHelpDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -196,7 +263,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   const previewPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const previewPhotosRef = useRef<PreviewPhoto[]>([]);
 
-  const previewName = draft.businessName || draft.contactName || (draft.language === 'af' ? 'Jou besigheid' : 'Your business');
   const selectedTemplate = useMemo(
     () => AD_TEMPLATE_OPTIONS.find((option) => option.id === draft.templateId) ?? AD_TEMPLATE_OPTIONS[0],
     [draft.templateId],
@@ -206,42 +272,20 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
     : draft.customDesign || firstLayouts.includes(selectedTemplate) ? firstLayouts
     : [...firstLayouts.slice(0, 3), selectedTemplate];
   const photoCount = draft.customDesign ? customDesignPhotoCount(draft.customDesign) : selectedTemplate.photoCount;
-  const previewContent = useMemo<MarketplaceAdContent>(() => ({
-    title: '2019 Toyota Hilux',
-    year: '2019',
-    usage: '85 000 km',
-    condition: 'Good',
-    familyLabel: 'Toyota Hilux',
-    askingPriceExVat: 685_000,
-    aim4priceValueExVat: 700_000,
-    dealRating: 'fair',
-    sellerName: draft.contactName || (draft.language === 'af' ? 'Verkope' : 'Sales contact'),
-    sellerPhone: draft.phone || '082 000 0000',
-    sellerCompany: previewName,
-    imageUrls: previewPhotos.length ? previewPhotos.map((photo) => photo.previewUrl) : [
-      '/brand/home-asset-hilux-listing.webp',
-      '/brand/home-asset-hilux-thumb-side.webp',
-      '/brand/home-asset-hilux-thumb-rear.webp',
-      '/brand/home-asset-hilux-thumb-alt.webp',
-    ],
-    brand: {
-      name: draft.name,
-      templateId: draft.templateId,
-      customDesign: draft.customDesign,
-      logoUrl: draft.logoUrl,
-      logoBackground: draft.logoBackground !== false,
-      primaryColor: draft.primaryColor,
-      secondaryColor: draft.secondaryColor,
-      accentColor: draft.accentColor,
-      businessName: draft.businessName,
-      contactName: draft.contactName,
-      phone: draft.phone,
-      email: draft.email,
-      website: draft.website,
-      language: draft.language,
-      vatLabel: draft.vatLabel,
-    },
-  }), [draft, previewName, previewPhotos]);
+  const previewContent = useMemo(() => sampleAdvert(draft, previewPhotos), [draft, previewPhotos]);
+  const savedPreviews = useMemo(() => new Map(kits.map(kit => [kit.id, sampleAdvert(kit, [])])), [kits]);
+  const paletteControl = !draft.customDesign && palette && (
+    <div className={styles.palette}>
+      <strong>Suggested from your logo</strong>
+      <span aria-hidden="true">{Object.values(palette).map((colour, i) =>
+        <i key={i} style={{ backgroundColor: colour }} title={colour} />)}</span>
+      <button type="button" className={styles.secondaryButton}
+        disabled={palette.primaryColor === draft.primaryColor && palette.secondaryColor === draft.secondaryColor && palette.accentColor === draft.accentColor}
+        onClick={() => { setDraft(current => ({ ...current, ...palette })); setFeedback(''); setError(''); }}>
+        Apply colours
+      </button>
+    </div>
+  );
   const previewRating = getMarketplaceAdRating(previewContent);
 
   useEffect(() => {
@@ -300,7 +344,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
       setProfileDefaults(nextDefaults);
       setCanManage(payload.canManage !== false);
       setDraft(selected ? editableKit(selected) : kitFromDefaults(nextDefaults));
-      setPreviewUnlocked(Boolean(selected));
       if (!selected) setActiveStep(1);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : 'Advert templates could not be loaded.');
@@ -320,7 +363,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   }
 
   async function downloadPreviewPng() {
-    if (previewLocked || downloadingPreview) return;
+    if (downloadingPreview) return;
     setDownloadingPreview(true);
     setPreviewDownloadError('');
     try {
@@ -340,7 +383,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   }
 
   function openPreview() {
-    if (previewLocked) return;
     const source = previewCanvasRef.current;
     const target = enlargedCanvasRef.current;
     if (!source || !target) return;
@@ -358,7 +400,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
     const selected = kits.find((kit) => kit.id === kitId);
     if (selected) {
       setDraft(editableKit(selected));
-      setPreviewUnlocked(true);
       setActiveStep(1);
       setFeedback('');
       setError('');
@@ -367,7 +408,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   }
 
   function startNewKit() {
-    setPreviewUnlocked(kits.length > 0);
     setDraft({ ...kitFromDefaults(profileDefaults), name: `Advert template ${kits.length + 1}`, isDefault: kits.length === 0 });
     setActiveStep(1);
     setFeedback('New advert template ready to customise.');
@@ -389,7 +429,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
       return;
     }
 
-    if (step === 2) setPreviewUnlocked(true);
     setActiveStep(step);
     editorRef.current?.querySelector(`.${styles.stepContent}`)?.scrollTo({ top: 0 });
     revealEditor();
@@ -457,7 +496,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   }
 
   function requestPreviewPhotos() {
-    if (previewLocked) return;
     photoHelpDialogRef.current?.showModal();
   }
 
@@ -669,17 +707,8 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                   const template = AD_TEMPLATE_OPTIONS.find((option) => option.id === kit.templateId) ?? AD_TEMPLATE_OPTIONS[0];
                   return (
                     <article key={kit.id} className={`${styles.kitCard} ${draft.id === kit.id ? styles.kitCardSelected : ''}`}>
-                      <div
-                        className={styles.kitVisual}
-                        style={{
-                          '--brand-primary': kit.primaryColor,
-                          '--brand-secondary': kit.secondaryColor,
-                          '--brand-accent': kit.accentColor,
-                        } as CSSProperties}
-                      >
-                        <span className={`${styles.miniTemplate} ${TEMPLATE_CLASS_NAMES[kit.templateId]}`} aria-hidden="true">
-                          <i /><b /><em /><u />
-                        </span>
+                      <div className={styles.kitVisual}>
+                        <LayoutThumbnail content={savedPreviews.get(kit.id)!} />
                         <span className={styles.kitColourStrip}>
                           <i style={{ backgroundColor: kit.primaryColor }} />
                           <i style={{ backgroundColor: kit.secondaryColor }} />
@@ -707,7 +736,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
             </section>
           ) : null}
 
-          <div className={styles.workspace} id="ad-studio-workspace">
+          <div className={styles.workspace} data-review={activeStep === 4} id="ad-studio-workspace">
           <form className={styles.formPanel} onSubmit={saveKit} ref={editorRef}>
             <nav className={styles.stepper} aria-label="Advert template setup steps">
               {STUDIO_STEPS.map((step) => (
@@ -811,6 +840,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                         <input type="checkbox" checked={draft.logoBackground !== false} onChange={(event) => update('logoBackground', event.target.checked)} />
                         <span>White logo background</span>
                       </label> : null}
+                      {paletteControl}
                     </div>
                   </fieldset>
                 </section>
@@ -836,15 +866,8 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                           className={`${styles.templateChoice} ${!draft.customDesign && draft.templateId === template.id ? styles.templateChoiceActive : ''}`}
                           onClick={() => setDraft(current => ({ ...current, templateId: template.id, customDesign: null }))}
                           aria-pressed={!draft.customDesign && draft.templateId === template.id}
-                          style={{
-                            '--brand-primary': draft.primaryColor,
-                            '--brand-secondary': draft.secondaryColor,
-                            '--brand-accent': draft.accentColor,
-                          } as CSSProperties}
                         >
-                          <span className={`${styles.miniTemplate} ${TEMPLATE_CLASS_NAMES[template.id]}`} aria-hidden="true">
-                            <i /><b /><em /><u />
-                          </span>
+                          <LayoutThumbnail templateId={template.id} content={previewContent} />
                           <span className={styles.templateTitle}>
                             <strong>{template.name}</strong>
                             <b>{!draft.customDesign && draft.templateId === template.id ? 'Selected' : ''}</b>
@@ -869,6 +892,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                   <fieldset className={styles.stepFieldset} disabled={!canManage || saving}>
                     <legend className={styles.srOnly}>Advert colours and wording</legend>
                     <div className={styles.styleGrid}>
+                      {paletteControl}
                       {!draft.customDesign && <div className={styles.colourRow}>
                         {([
                           ['primaryColor', 'Primary', 'Main advert panel'],
@@ -923,7 +947,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                 <section aria-labelledby="studio-review-title">
                   <div className={styles.stepIntro}>
                     <h2 id="studio-review-title">Check and save</h2>
-                    <p>Make sure everything looks right before saving.</p>
+                    <p>Review your sample advert and save this template.</p>
                   </div>
                   <div className={styles.reviewGrid}>
                     <article className={styles.reviewBrand}>
@@ -973,7 +997,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
 
             <div className={`${styles.actions} ${styles.templateFooter}`}>
               {activeStep === 4 ? <div className={styles.templateFooterStatus}>
-                <span role="status">{saving ? 'Saving template…' : templateIsSaved ? 'Template saved — ready to use' : draft.id ? 'Unsaved changes' : 'Save your template to create an advert'}</span>
+                <span role="status">{saving ? 'Saving template…' : templateIsSaved ? 'Template saved — ready to use' : draft.id ? 'Unsaved changes' : 'Sample photos are never saved.'}</span>
                 {draft.id && canManage ? <button className={styles.templateDelete} type="button" title="Delete this advert template" onClick={() => void deleteKit()} disabled={saving}><StudioIcon name="delete" />Delete template</button> : null}
               </div> : null}
               <div className={styles.templateFooterButtons}>
@@ -990,16 +1014,16 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
             </div>
           </form>
 
-          <aside className={`${styles.previewPanel} ${previewLocked ? styles.previewPanelLocked : ''}`} data-preview-locked={previewLocked || undefined}>
-            <div className={styles.previewContent} aria-hidden={previewLocked || undefined} ref={node => { if (node) node.inert = previewLocked; }}>
+          <aside className={styles.previewPanel}>
+            <div>
             <div className={styles.previewHeading}>
               <div className={styles.previewTitle}>
-                <strong>Template preview</strong>
+                <strong>{activeStep === 4 ? 'Final preview' : 'Template preview'}</strong>
               </div>
               <div className={styles.previewTools}>
-                <button className={styles.secondaryButton} type="button" title="Up to four photos · Preview only" disabled={previewLocked} onClick={requestPreviewPhotos}><StudioIcon name="image-add" />Add photo</button>
+                <button className={styles.secondaryButton} type="button" title="Up to four photos · Preview only" onClick={requestPreviewPhotos}><StudioIcon name="image-add" />Add photo</button>
                 {previewPhotos.length ? <button className={styles.ghostButton} type="button" onClick={clearPreviewPhotos}><StudioIcon name="delete" />Clear</button> : null}
-                <button className={styles.primaryButton} type="button" onClick={downloadPreviewPng} disabled={previewLocked || downloadingPreview}><StudioIcon name="download" />{downloadingPreview ? 'Downloading…' : 'Download PNG'}</button>
+                <button className={styles.primaryButton} type="button" onClick={downloadPreviewPng} disabled={downloadingPreview}><StudioIcon name="download" />{downloadingPreview ? 'Downloading…' : 'Download PNG'}</button>
               </div>
             </div>
             {previewDownloadError ? <p role="alert">{previewDownloadError}</p> : null}
@@ -1051,7 +1075,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                 </div>
               ) : null}
             </div>
-            <button type="button" className={styles.expandPreview} disabled={previewLocked} onClick={openPreview} aria-label="Enlarge template preview">
+            <button type="button" className={styles.expandPreview} onClick={openPreview} aria-label="Enlarge template preview">
             <canvas
               ref={previewCanvasRef}
               className={styles.adCanvasPreview}
@@ -1064,15 +1088,6 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
               <p>{previewPhotos.length ? 'Your photos are only used for this preview.' : 'Sample photos and details only.'} Click to enlarge.</p>
             </div>
             </div>
-            {previewLocked ? (
-              <div className={styles.previewGuidance} role="status">
-                <div className={styles.previewGuidanceCard}>
-                  <span className={styles.previewGuidanceIcon} aria-hidden="true"><StudioIcon name="details" /></span>
-                  <strong>Start with your details</strong>
-                  <p>Select <b>Layout</b> or <b>Continue</b> to see your sample advert.</p>
-                </div>
-              </div>
-            ) : null}
             <dialog ref={photoHelpDialogRef} className={styles.photoHelpDialog} aria-labelledby="template-photo-help-title" aria-describedby="template-photo-help-description" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
               <div className={styles.dialogHeading}>
                 <div className={styles.photoHelpTitle}><span className={styles.photoHelpIcon}><StudioIcon name="image-add" /></span><h2 id="template-photo-help-title">Test your template</h2></div>
@@ -1085,7 +1100,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
               <div className={styles.dialogHeading}>
                 <h2 id="studio-large-preview-title">Template preview</h2>
                 <div className={styles.dialogTools}>
-                  <button className={styles.primaryButton} type="button" onClick={downloadPreviewPng} disabled={previewLocked || downloadingPreview}><StudioIcon name="download" />{downloadingPreview ? 'Downloading…' : 'Download PNG'}</button>
+                  <button className={styles.primaryButton} type="button" onClick={downloadPreviewPng} disabled={downloadingPreview}><StudioIcon name="download" />{downloadingPreview ? 'Downloading…' : 'Download PNG'}</button>
                   <button type="button" data-modal-close="true" aria-label="Close template preview" autoFocus title="Close template preview (Esc)" onClick={() => previewDialogRef.current?.close()}>×</button>
                 </div>
               </div>

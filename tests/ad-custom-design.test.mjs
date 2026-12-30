@@ -92,3 +92,30 @@ test('all resize corners keep the opposite corner fixed and respect canvas bound
   }
   assert.deepEqual([source.x,source.y,source.width,source.height], [100,80,200,120]);
 });
+
+test('each template opens as editable fields with the intended number of live photo slots', () => {
+  const { editableLayout } = loadTs('lib/ad-template-tools.ts');
+  for (const { id, photoCount } of brandApi.AD_TEMPLATE_OPTIONS) {
+    const brand = brandApi.sanitizeAdBrandKitInput({ templateId: id });
+    const design = editableLayout({ ...brand, logoUrl: '/sample.png' });
+    const saved = normalizeAdCustomDesign(design);
+    assert.equal(customDesignPhotoCount(saved), photoCount, id);
+    assert.deepEqual(saved.elements.map(e => [e.x, e.y, e.width, e.height]),
+      design.elements.map(e => [e.x, e.y, e.width, e.height]), id);
+    for (const field of ['title','business','price','contact','phone']) {
+      assert.ok(saved.elements.some(e => e.field === field), id + ' ' + field);
+    }
+    assert.ok(saved.elements.some(e => e.kind === 'logo'));
+    assert.ok(saved.elements.every(e => !e.image && !e.text));
+  }
+});
+
+test('logo suggestions ignore transparency and white space and support a single ink', () => {
+  const { logoPalette } = loadTs('lib/ad-template-tools.ts');
+  const pixels = (...rgba) => logoPalette(new Uint8ClampedArray(rgba.flat()));
+  assert.equal(pixels([255,255,255,255], [255,0,0,0]), null);
+  const palette = pixels([255,255,255,255], [20,80,60,255], [20,80,60,255], [250,190,20,255]);
+  assert.equal(palette.primaryColor, '#14503c');
+  assert.equal(palette.accentColor, '#fabe14');
+  assert.equal(new Set(Object.values(pixels([0,0,0,255]))).size, 3);
+});

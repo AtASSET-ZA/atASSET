@@ -423,6 +423,11 @@ function maintenanceTimingLabel(record: MaintenanceRecord): string {
   return `${amount} ${remaining < 0 ? 'overdue' : 'remaining'}`;
 }
 
+function MaintenanceTiming({ text, status }: { text: string; status: string }) {
+  if (!text || text === status) return null;
+  return <span className={styles.timingLabel}>{cardUnits(text)}</span>;
+}
+
 function cleanMaintenanceAssetTitle(title: string): string {
   return title.replace(/^year\s+unknown\s*[-–:·]?\s*/i, '').trim() || 'Asset';
 }
@@ -1466,7 +1471,6 @@ export default function MaintenanceClient({
                       : record.status === 'cancelled' ? styles.maintenanceStatusNeutral : styles.maintenanceStatusWarning;
                 const work = cardWork(record);
                 const target = maintenanceCardTarget(record);
-                const timing = cardUnits(maintenanceTimingLabel(record));
                 const meta = record.assetMeta?.replace(/^Year:\s*(\d{4})\s*·\s*/i,(prefix,year)=>record.assetTitle.includes(year)?'':prefix);
                 const statusText = isDone ? 'Completed' : record.status === 'cancelled' ? 'Cancelled' : record.computedStatusLabel || 'Upcoming';
 
@@ -1489,7 +1493,7 @@ export default function MaintenanceClient({
                         {canComplete && record.usageChanged && <p className={styles.scheduleRecordMeta}>Confirm the reading before booking.</p>}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>
-                          {timing && timing !== statusText ? <span className={styles.timingLabel}>{timing}</span> : null}
+                          <MaintenanceTiming text={maintenanceTimingLabel(record)} status={statusText} />
                         </div>
                       </div>
 

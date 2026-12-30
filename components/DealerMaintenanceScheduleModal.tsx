@@ -179,7 +179,14 @@ export default function DealerMaintenanceScheduleModal({
     if (!saving) exit.request(dirty.current,onClose);
   }
   function leaveType() {
-    exit.request(dirty.current,()=>{dirty.current=false;setStep('maintenance-type');});
+    exit.request(dirty.current,()=>{
+      dirty.current=false;
+      setRecipient(previous=>previous ? {staffId:'',email:'dealer',address:''} : null);
+      setTemporaryPin('');
+      setInstructions('');
+      setScheduleStep(0);
+      setStep('maintenance-type');
+    });
   }
   function goBack() {
     if (saving) return;
@@ -465,6 +472,7 @@ export default function DealerMaintenanceScheduleModal({
             {scheduleStep===lastStep && recipient?.email==='custom' && !temporaryPin && <p>Email alone grants no job access.</p>}
             {scheduleStep===5 && offerPin ? (
               <TemporaryPinChoice external={recipient?.email==='custom'} maintenanceType={work} pin={temporaryPin} choose={pin=>{
+                if (temporaryPin !== pin) dirty.current=true;
                 setTemporaryPin(pin);
                 setScheduleStep(scheduleStep + 1);
               }}/>

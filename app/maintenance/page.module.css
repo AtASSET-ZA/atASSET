@@ -6076,7 +6076,7 @@
   border: 1px solid var(--app-line,#b2cdc2); border-radius: .85rem; padding: .8rem;
   background: var(--app-surface-soft,#eaf7f1);
 }
-@media (max-width: 620px) { .correctionFields { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 620px) { :global(:where(html:not(:has([data-website-canvas])))) .correctionFields { grid-template-columns: minmax(0,1fr); } }
 
 .workSummary {
   margin: 0; color:var(--app-text,#173a30);
@@ -6127,9 +6127,9 @@
   color:var(--app-info,#173b62); background:var(--app-info-soft,#eaf2fa);
 }
 @media(max-width:680px) {
-  .workloadFilters > button {flex:1 1 9rem;}
-  .weekNavigation strong {order:-1;flex:1 0 100%;}
-  .weekNavigation button {flex:1;}
+  :global(:where(html:not(:has([data-website-canvas])))) .workloadFilters > button {flex:1 1 9rem;}
+  :global(:where(html:not(:has([data-website-canvas])))) .weekNavigation strong {order:-1;flex:1 0 100%;}
+  :global(:where(html:not(:has([data-website-canvas])))) .weekNavigation button {flex:1;}
 }
 
 .schedulingDialog:not([data-fuel-recording] *):has(.maintenanceChoiceGrid) .modalFooter .secondaryButton {

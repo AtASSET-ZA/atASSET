@@ -39,7 +39,7 @@ function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,
   {!serviceOpen && (!completedOnly && entryStep==='timing'
     ?<MaintenanceEntryChoice step="timing" assetTitle={asset.title} onClose={onClose} onDone={()=>setEntryStep('type')} onUpcoming={onSchedule}/>
     :<MaintenanceEntryChoice step="type" timing="done" assetTitle={asset.title} onClose={completedOnly ? onClose : ()=>setEntryStep('timing')} onBack={completedOnly ? onClose : ()=>setEntryStep('timing')} onRepair={()=>{setRepair(true);setType('service');setServiceOpen(true);}} onType={next=>{setRepair(false);setType(next);setServiceOpen(true);}}/>)}
-  {type&&<div hidden={!serviceOpen}><DesktopServiceModal workshopDefaults findingEndpoint={photos ? endpoint+'/maintenance?evidence=1' : undefined} key={repair?'repair':type} canManageSchedule={canManageSchedule} checklistEndpoint={`${endpoint}/checklist`}
+  {type&&serviceOpen&&<div><DesktopServiceModal workshopDefaults findingEndpoint={photos ? endpoint+'/maintenance?evidence=1' : undefined} key={repair?'repair':type} canManageSchedule={canManageSchedule} checklistEndpoint={`${endpoint}/checklist`}
     canUpdateUsage={canUpdate(permissionSelection,'usage') && asset.usageMetric!=='none'}
     partsEndpoint={canView(permissionSelection,'parts') ? `${endpoint}/parts` : undefined} standalone={!scheduled}
     record={{...scheduled,id:scheduled?.id ?? asset.id,assetId:asset.id,assetTitle:asset.title,assetKind:asset.kind,assetCategoryLabel:asset.categoryLabel,

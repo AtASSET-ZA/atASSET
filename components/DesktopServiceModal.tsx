@@ -465,7 +465,7 @@ export default function DesktopServiceModal({
     setError('');
     if (workEditor) { setWorkEditor(null); return; }
     if (stage > 1) setStage(current => current - 1);
-    else if (askScheduleLink && scheduleDecision !== null) dismiss(()=>{touched.current=false; setScheduleDecision(null);});
+    else if (askScheduleLink && scheduleDecision !== null) setScheduleDecision(null);
     else dismiss(onBack ?? onClose);
   }
 
@@ -527,14 +527,14 @@ export default function DesktopServiceModal({
   }
 
   if (askScheduleLink && scheduleDecision === null) {
-    return <MaintenanceEntryChoice step="review" title="What work did you complete?"
-      assetTitle={record.assetTitle} assetDetails={assetDetails} busy={busy} onClose={onClose}
+    return <>{exit.confirmation}<MaintenanceEntryChoice step="review" title="What work did you complete?"
+      assetTitle={record.assetTitle} assetDetails={assetDetails} busy={busy} onClose={()=>dismiss()}
       choices={[
         {tone:'green',label:'Scheduled '+actionName,description:scheduledDescription,
           icon:<CostDetailIcon kind="clipboardCheck"/>,onClick:()=>chooseSchedule('scheduled')},
         {tone:'blue',label:'Other work',description:`Keep the scheduled ${actionName} open.`,
           icon:<CostDetailIcon kind="maintenance"/>,onClick:()=>chooseSchedule('separate')},
-      ]}/>;
+      ]}/></>;
   }
 
   return (

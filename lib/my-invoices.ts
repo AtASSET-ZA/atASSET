@@ -884,6 +884,14 @@ async function ensureMyInvoiceTablesOnce(): Promise<void> {
     request_id uuid not null, digest text not null, created_at timestamptz not null default now(),
     primary key (owner_id, request_id)
   )`);
+  // A decision belongs to this pair and these exact versions of the two costs.
+  await db.query(`create table if not exists public.ledger_kept_pairs (
+    first_id uuid references public.asset_invoices(id) on delete cascade,
+    second_id uuid references public.asset_invoices(id) on delete cascade,
+    first_version timestamptz not null, second_version timestamptz not null,
+    primary key(first_id,second_id), check(first_id < second_id)
+  )`);
+  await db.query(`create index if not exists ledger_kept_pairs_second_idx on public.ledger_kept_pairs(second_id)`);
   await db.query(`create unique index if not exists asset_invoices_capture_request_uidx on public.asset_invoices (capture_request_id) where capture_request_id is not null`);
   await db.query(`
     create index if not exists asset_invoices_owner_storage_pending_idx

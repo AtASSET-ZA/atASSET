@@ -53,6 +53,8 @@ import { useRouter } from 'next/navigation';
 import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
+import CostPairReview, { ReviewBanner, type Pair } from './CostPairReview';
+import pairStyles from './cost-pairs.module.css';
 import costReviewStyles from './cost-review.module.css';
 import ManualCostAssetDetails from './manual-cost-asset-details';
 import AssetSerialNumber from '../../components/AssetSerialNumber';
@@ -132,7 +134,7 @@ type InvoiceBlock = {
   totalIncVat: number | null;
 };
 
-type InvoiceRecord = {
+export type InvoiceRecord = {
   possibleDuplicate?: boolean;
   accountingUsage?: import('../../lib/my-invoices').AccountingUsage | null;
   registerId?: string;
@@ -235,7 +237,7 @@ type CostBudgetsResponse = {
 };
 
 type InvoicesResponse = {
-  paging?: {count:number;total:number;issues:number;years:number[]};
+  paging?: {count:number;total:number;issues:number;years:number[];duplicates:number;undated:number;pairs:number;groups?:string[][]};
   canAttachCosts?: boolean;
   ok: boolean;
   assets?: AssetOption[];
@@ -1237,6 +1239,7 @@ export default function MyInvoicesClient({
   const [ledgerFilterOpen, setLedgerFilterOpen] = useState(false);
   const [invoicePageSize, setInvoicePageSize] = useState<ListPageSize>(6);
   const [paging,setPaging] = useState<InvoicesResponse['paging']>();
+  const [reviewPair,setReviewPair] = useState<Pair | null>(null);
   const [reviewIssues,setReviewIssues] = useState(false);
   const [currentInvoicePage, setCurrentInvoicePage] = useState(1);
   const [openFilterDropdown, setOpenFilterDropdown] = useState<FilterDropdownKey | null>(null);
@@ -1763,14 +1766,34 @@ export default function MyInvoicesClient({
 
   const matchingTotal = useMemo(() => paging?.total ?? ledgerTotal(visibleInvoices), [paging,visibleInvoices]);
   const matchCount = paging?.count ?? visibleInvoices.length;
+  const reviewGroups = reviewIssues ? paging?.groups : undefined;
+  const itemCount = reviewGroups && paging ? paging.pairs + paging.issues - paging.duplicates : matchCount;
   const invoiceLimit = invoicePageSize === 'all' ? Math.max(1, visibleInvoices.length) : invoicePageSize;
-  const totalInvoicePages = useMemo(() => Math.max(1, Math.ceil(matchCount / invoiceLimit)), [matchCount, invoiceLimit]);
+  const totalInvoicePages = useMemo(() => Math.max(1, Math.ceil(itemCount / invoiceLimit)), [matchCount, invoiceLimit]);
   const safeInvoicePage = Math.min(currentInvoicePage, totalInvoicePages);
   const paginatedInvoices = useMemo(() => {
     if (paging) return visibleInvoices;
     const startIndex = (safeInvoicePage - 1) * invoiceLimit;
     return visibleInvoices.slice(startIndex, startIndex + invoiceLimit);
   }, [safeInvoicePage, visibleInvoices, invoiceLimit,paging]);
+  const reviewRows = useMemo(() => {
+    type Row = {invoice: InvoiceRecord; pair?: Pair; heading?: string};
+    if (!reviewGroups || !paging) return paginatedInvoices.map((invoice):Row=>({invoice}));
+    const byId = new Map(paginatedInvoices.map(i=>[i.id,i]));
+    const rows:Row[] = [];
+    reviewGroups.forEach(([a,b],index)=>{
+      const first = byId.get(a), second = byId.get(b);
+      if (!first && !second) return;
+      if (first && second) {
+        const number = (safeInvoicePage - 1) * invoiceLimit + index + 1;
+        const pair:Pair = {costs:[first,second],number,count:paging.pairs};
+        rows.push({invoice:first,pair,heading:`Pair ${number} of ${paging.pairs}`},{invoice:second,pair});
+      } else {
+        rows.push({invoice:(first || second)!,heading:b ? 'Match changed · refresh the ledger' : 'Missing date'});
+      }
+    });
+    return rows;
+  },[paginatedInvoices,paging,reviewGroups,safeInvoicePage,invoiceLimit]);
   const shouldShowPagination = visibleInvoices.length > 0;
 
   const yearOptions = useMemo(() => {
@@ -2034,7 +2057,7 @@ export default function MyInvoicesClient({
     || filterOpen
     || downloadOpen || Boolean(downloadEntry)
     || deleteConfirmOpen
-    || Boolean(managedInvoice)
+    || Boolean(reviewPair) || Boolean(managedInvoice)
     || budgetManagerOpen
     || budgetModalOpen
     || Boolean(budgetDeleteCandidate);
@@ -2365,6 +2388,7 @@ export default function MyInvoicesClient({
     if (forList && pageOnServer) {
       const params=new URLSearchParams({page:allMatches?'1':String(currentInvoicePage),size:allMatches?'all':String(invoicePageSize),q:invoiceSearch,
         category:filters.category,source:filters.source,supplier:filters.supplier,review:reviewIssues?'1':'0'});
+      if (reviewIssues && !allMatches) params.set('grouped','1');
       if (filters.range) {params.set('from',filters.from); params.set('to',filters.to);}
       url+=(url.includes('?')?'&':'?')+params.toString();
     }
@@ -2384,6 +2408,7 @@ export default function MyInvoicesClient({
 
     setAssets(data.assets ?? []);
     setPaging(data.paging);
+    if (data.paging?.issues === 0) setReviewIssues(false);
     setInvoices(nextInvoices);
     if (data.dealerDefaults) setDealerDefaults(data.dealerDefaults);
     setAvailableYears((current) => {
@@ -3416,6 +3441,35 @@ export default function MyInvoicesClient({
     if(invoice){historyInvoiceOpened.current=id;openInvoiceManager(invoice);}
   },[invoices,routeSearchParams]);
 
+  function startReviewEdit(invoice: InvoiceRecord) {
+    if (!desktop.allow('editCosts')) return;
+    setReviewPair(null);
+    if (invoice.source === 'fuel_slip') { setFuelCostInvoiceId(invoice.id); return; }
+    setManagedInvoice(invoice);
+    beginCostAssetChoice(invoice);
+  }
+
+  async function resolvePair(remove?: InvoiceRecord) {
+    if (!reviewPair) return;
+    if (!desktop.allow(remove ? 'deleteCosts' : 'editCosts')) throw new Error('Review is unavailable.');
+    const response = await desktop.request(accountScopedUrl('/api/my-invoices/review'), {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:remove ? 'remove' : 'keep',removeId:remove?.id,
+        ids:reviewPair.costs.map(c=>c.id),versions:reviewPair.costs.map(c=>c.updatedAtIso)}),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Review failed. Refresh and try again.');
+    setReviewPair(null);
+    setExpandedInvoiceId(null);
+    if (remove && canManageBudgets) dispatchCostLedgerUpdated();
+    try {
+      await Promise.all([reloadData(),remove && reloadBudgets()]);
+      setNotice({tone:'success',message:remove ? 'Duplicate cost removed.' : 'Both costs kept.'});
+    } catch {
+      setNotice({tone:'error',message:'Review saved. Refresh to see the updated totals.'});
+    }
+  }
+
   function openInvoiceManager(invoice: InvoiceRecord) {
     setConfirmingCostAsset(false);
     setManagedInvoice(invoice);
@@ -3749,13 +3803,11 @@ export default function MyInvoicesClient({
           </div>
         ) : null}
 
-        {!isLoading && paging && (paging.issues > 0 || reviewIssues) && (
-          <div className={styles.budgetFocusBar}>
-            <span>{paging.issues} {paging.issues===1?'cost needs':'costs need'} review · Possible duplicates or missing dates</span>
-            <button type="button" onClick={()=>setReviewIssues(current=>!current)}>{reviewIssues?'Back to results':'Review costs'}</button>
-          </div>
+        {!isLoading && paging && paging.issues > 0 && (
+          <ReviewBanner stats={paging} reviewing={reviewIssues} total={formatReviewMoney(matchingTotal)}
+            toggle={()=>{ setExpandedInvoiceId(null); setReviewIssues(current=>!current); }} />
         )}
-        {!isLoading && filteredLedger && (
+        {!isLoading && filteredLedger && !reviewIssues && (
           <div className={costCardStyles.resultTotal} role="status">
             <span>{matchCount.toLocaleString('en-ZA')} matching {matchCount === 1 ? 'cost' : 'costs'}
               {activeFilters.category !== 'all' && ` · ${costCategory(activeFilters.category)?.label}`}
@@ -3774,11 +3826,14 @@ export default function MyInvoicesClient({
                 ? 'No costs match your search or filters.' : 'No asset costs saved yet. Add a manual cost or upload an invoice/photo.'}</div>
             ) : null}
 
-            {!isLoading ? paginatedInvoices.map((invoice) => {
-              const expanded = expandedInvoiceId === invoice.id;
-              const detailsId = `cost-details-${invoice.id}`;
+            {!isLoading ? reviewRows.map(({invoice,pair,heading}) => {
+              const cardId = pair ? pair.costs.map(cost=>cost.id).join('-') + '-' + invoice.id : invoice.id;
+              const expanded = expandedInvoiceId === cardId;
+              const detailsId = `cost-details-${cardId}`;
               return (
-                <LedgerDetailsCard expanded={expanded} onToggle={() => setExpandedInvoiceId((current) => current === invoice.id ? null : invoice.id)} data-ledger-card={`cost:${invoice.id}`} className={`${styles.invoiceRow} ${focusStyles.card} ${expandedInvoiceId && !expanded ? focusStyles.muted : ''}`} key={invoice.id}>
+                <div key={cardId} className={pairStyles.entry}>
+                {heading && <h3 className={pairStyles.groupTitle}>{heading}</h3>}
+                <LedgerDetailsCard expanded={expanded} onToggle={() => setExpandedInvoiceId((current) => current === cardId ? null : cardId)} data-ledger-card={`cost:${cardId}`} className={`${styles.invoiceRow} ${focusStyles.card} ${reviewGroups ? pairStyles.flagged : ''} ${expandedInvoiceId && !expanded ? focusStyles.muted : ''}`}>
                   <div className={styles.invoiceHeader}>
                     <div className={styles.invoiceTitleBlock}>
                       <h2 className={styles.invoiceTitle}>{invoice.supplierName || 'Unknown supplier'}</h2>
@@ -3786,9 +3841,7 @@ export default function MyInvoicesClient({
                       <p className={styles.invoiceReference}>
                         <span>{categorySummary([invoice.source === 'fuel_slip' ? 'fuel' : invoice.costCategory || 'other'])}</span>
                         <span>{invoice.totalIncVat < 0 ? 'Credit note ' + invoice.invoiceNumber : invoice.invoiceNumber ? `Invoice ${invoice.invoiceNumber}` : 'No invoice number'}</span>
-                        {invoice.invoiceDate ? <span>{formatDateTime(invoice.invoiceDate)}</span> :
-                          <strong className={costReviewStyles.warning}>Missing date · excluded from budgets</strong>}
-                        {invoice.possibleDuplicate && <strong className={costReviewStyles.warning}>Possible duplicate</strong>}
+                        {invoice.invoiceDate && <span>{formatDateTime(invoice.invoiceDate)}</span>}
                       </p>
                       <div className={styles.invoiceBadges}>
                         <span className={styles.invoiceAssetPill}><LinkedAssetIcon /><span>{invoice.assetTitle || 'Saved asset'}</span></span>
@@ -3796,6 +3849,8 @@ export default function MyInvoicesClient({
                           {invoice.source === 'automatic' ? <AutomaticInvoiceIcon /> : <OpenFileIcon />}
                           <span>{sourceLabel(invoice.source)}</span>
                         </span>
+                        {invoice.possibleDuplicate && <span className={pairStyles.pill}>Possible duplicate</span>}
+                        {!invoice.invoiceDate && <span className={pairStyles.pill}>Missing date · excluded from budgets</span>}
                         {dealerMode ? <span className={styles.invoiceSourceBadge}>{ownerStorageLabel(invoice.ownerStorageStatus)}</span> : null}
                       </div>
                     </div>
@@ -3810,11 +3865,21 @@ export default function MyInvoicesClient({
                             <OpenFileIcon className={styles.buttonIcon} /><span>Open file</span>
                           </DocumentFileLink>
                         ) : null}
-                        <button type="button" className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} aria-expanded={expanded} aria-controls={detailsId} onClick={(event) => { if (invoice.source === 'fuel_slip') { manageCostTriggerRef.current = event.currentTarget; setConfirmingCostAsset(false); setFuelCostInvoiceId(invoice.id); } else setExpandedInvoiceId(expanded ? null : invoice.id); }}>
+                        <button type="button" className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} aria-expanded={expanded} aria-controls={detailsId} onClick={(event) => { if (invoice.source === 'fuel_slip') { manageCostTriggerRef.current = event.currentTarget; setConfirmingCostAsset(false); setFuelCostInvoiceId(invoice.id); } else setExpandedInvoiceId(expanded ? null : cardId); }}>
                           <ChevronDownIcon className={styles.invoiceDetailsChevron} /><span>{expanded ? 'Hide details' : 'View details'}</span>
                         </button>
-                        <button type="button" className={`${styles.secondaryButtonSmall} ${styles.invoiceManageButton}`} onClick={(event) => { manageCostTriggerRef.current = event.currentTarget; openInvoiceManager(invoice); }} disabled={deletingInvoiceId === invoice.id} aria-haspopup="dialog">
-                          <ManageCostIcon className={styles.buttonIcon} /><span>Manage</span>
+                        <button type="button" className={`${styles.secondaryButtonSmall} ${reviewGroups ? pairStyles.review : styles.invoiceManageButton}`}
+                          onClick={event=>{
+                            manageCostTriggerRef.current = event.currentTarget;
+                            if (pair) setReviewPair(pair);
+                            else if (reviewGroups && !invoice.invoiceDate) startReviewEdit(invoice);
+                            else openInvoiceManager(invoice);
+                          }} disabled={deletingInvoiceId === invoice.id} aria-haspopup="dialog">
+                          {reviewGroups ? <>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                              <path d="M12 3v18M6 21h12M3 6h18M5 6l-4 9a5 5 0 0 0 8 0L5 6m14 0-4 9a5 5 0 0 0 8 0l-4-9"/>
+                            </svg><span>{pair ? 'Review' : 'Edit cost'}</span>
+                          </> : <><ManageCostIcon className={styles.buttonIcon} /><span>Manage</span></>}
                         </button>
                       </div>
                     </div>
@@ -3853,13 +3918,14 @@ export default function MyInvoicesClient({
                     {invoice.notes ? <p className={`${styles.invoiceNotes} ${costDetailStyles.descriptionNote}`}><strong className={costDetailStyles.sectionHeading}><CostDetailIcon kind="document" />Notes</strong>{invoice.notes}</p> : null}
                   </div>
                 </LedgerDetailsCard>
+                </div>
               );
             }) : null}
           </div>
 
           {!isLoading && shouldShowPagination ? (
             <ListPagination
-              label="Cost records pagination" itemCount={matchCount} itemLabel="cost"
+              label="Cost records pagination" itemCount={itemCount} itemLabel={reviewGroups ? 'review' : 'cost'}
               page={safeInvoicePage}
               pageCount={totalInvoicePages}
               pageSize={invoicePageSize}
@@ -5252,6 +5318,13 @@ export default function MyInvoicesClient({
           setNotice({ tone: 'success', message: 'Fuel slip updated in Cost Ledger.' });
         },
       }} /> : null}
+
+      {reviewPair && <CostPairReview pair={reviewPair} date={formatDateTime} money={formatReviewMoney}
+        category={cost=>categorySummary([ledgerCategory(cost)])}
+        file={cost=>cost.document?.uploadUrl && <DocumentFileLink href={accountScopedUrl(cost.document.uploadUrl)}
+          target="_blank" rel="noreferrer" className={pairStyles.file}><OpenFileIcon/>Open file</DocumentFileLink>}
+        edit={startReviewEdit} resolve={resolvePair}
+        close={()=>{setReviewPair(null); requestAnimationFrame(()=>manageCostTriggerRef.current?.focus());}}/>}
 
       {managedInvoice && !confirmingCostAsset ? (
         <div className={`${fuelStyles.fuelSlipSubModalBackdrop} ${fuelStyles.accountFuelBackdrop} ${fuelStyles.slipManageBackdrop}`} data-website-overlay onClick={closeManageCost}>

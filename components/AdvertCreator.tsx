@@ -572,7 +572,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
         <div className={marketplaceStyles.marketplaceBodyGrid}><div className={styles.photoColumn}>
             <div><MarketplacePhotoEditor compact strip cue={uploading ? undefined : cue('photos')} photoErrorId={fieldErrors.photos ? "advert-error-photos" : undefined} photos={photos} onChange={changePhotos} busy={uploading} onBusyChange={setUploading} uploadPhotos={uploadPhotos} maxPhotos={4} hint={requiredPhotos > 1 ? `This layout needs ${requiredPhotos} photos. You can add up to 4.` : 'Add 1 to 4 photos. Your main photo appears first.'} />{fieldError('photos')}
               {requiredPhotos > photos.length && requiredPhotos > 1 && <button type="button" className={styles.secondary} onClick={() => {setUseCustomDesign(false); setFieldErrors(current => ({...current,photos:undefined}));}}>Use standard layout</button>}</div>
-            <label className={marketplaceStyles.marketplaceNotesField}><span>Listing notes</span><textarea value={details.description} maxLength={2000} placeholder="Add important buyer notes, extras, service history or known issues." onChange={e => update('description', e.target.value)} /></label>
+            <label className={styles.listingNotes}><span>Listing notes</span><textarea value={details.description} maxLength={2000} placeholder="Add important buyer notes, extras, service history or known issues." onChange={e => update('description', e.target.value)} /></label>
           </div>
           <section className={`${marketplaceStyles.marketplaceSellerPanel} ${styles.sellerPanel}`}>
             <div className={marketplaceStyles.marketplaceSellerHeader}><h4><StudioIcon name="details" /> Seller details</h4>

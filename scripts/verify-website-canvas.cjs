@@ -328,6 +328,16 @@ async function checkHomeJourney(page, width) {
     if (name === 'enterprise') {
       assert.equal(await href('[data-owner-quote]'), '/contact-us');
       assert.equal(await page.$('[data-owner-signup]'), null);
+      await page.click('[data-owner-quote]');
+      await page.waitForSelector('#contact-title', {visible:true});
+      await page.evaluate(() => history.back());
+      await page.waitForSelector('[data-owner-quote]', {visible:true});
+      await step('owner-enterprise');
+      assert.ok(await page.evaluate(() => {
+        const header = document.querySelector('header').getBoundingClientRect();
+        const back = document.querySelector('[data-home-step] > button').getBoundingClientRect();
+        return back.top >= header.bottom - 1 && back.bottom <= innerHeight;
+      }), 'Back from a quote keeps the package navigation visible');
     } else {
       const signup = `/auth?accountType=owner&offer=owner-band-${i + 1}-`;
       assert.equal(await href('[data-owner-signup]'), signup + 'monthly#signup');

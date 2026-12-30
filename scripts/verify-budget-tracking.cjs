@@ -139,7 +139,7 @@ async function main(){let server,browser;const created=[];try{
  await click('Select all shown (2)');await click('Next');
  assert.match(await budgetScreen(), /Step 1 of 5/);
  const selectedChoice = '[role="dialog"] button[aria-pressed="true"] strong';
- assert.equal(await page.$eval(selectedChoice, e=>e.textContent), 'Separate limits');
+ assert.equal(await page.$(selectedChoice), null);
  await page.screenshot({path:'/tmp/budget-limits.png'});
  await click('Back');
  assert.equal(await page.$$eval(rows + '[data-asset-choice-selected="true"]', items => items.length), 2);
@@ -147,7 +147,14 @@ async function main(){let server,browser;const created=[];try{
  assert.match(await budgetScreen(), /Step 2 of 5/);
  await click('Back');
  assert.equal(await page.$eval(selectedChoice, e=>e.textContent), 'Shared limit');
- await click('Shared limit');await click('Next');
+ await click('Shared limit');
+ assert.equal(await page.$(selectedChoice), null);
+ assert.doesNotMatch(await budgetScreen(), /Next/);
+ await click('All categories');
+ assert.equal(await page.$(selectedChoice), null);
+ await click('Back');
+ assert.equal(await page.$eval(selectedChoice,e=>e.textContent),'All categories');
+ await click('All categories');
  assert.match(await budgetScreen(), /Step 3 of 5/);
  assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /Shared limit · 2 assets/);
  await page.screenshot({path:'/tmp/budget-period.png'});
@@ -161,9 +168,9 @@ async function main(){let server,browser;const created=[];try{
  await click('Review budget');
  assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/Enter a group name/);
  await page.type('input[placeholder="e.g. Delivery fleet"]','Delivery fleet');await click('Review budget');
- assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /Shared limit/);
+ assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /One limit shared across all 2 assets/);
  const assetSummary='[role=dialog] details summary';
- assert.equal(await page.$eval(assetSummary,e=>e.textContent),'2 assets');
+ assert.equal(await page.$eval(assetSummary,e=>e.textContent),'2 assets selected');
  assert.equal(await page.$eval('[role=dialog] details',e=>e.open),true);
  assert.equal(await page.$$eval('[role=dialog] details li',items=>items.length),2);
  await page.click(assetSummary);

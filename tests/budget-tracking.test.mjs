@@ -194,3 +194,33 @@ test('percentage rounding preserves the side of every alert threshold',()=>{
   assert.equal(tracking.budgetPercentage(79.99998),'<80%');
   assert.equal(tracking.budgetPercentage(89.99998),'<90%');
 });
+
+test('review distinguishes one asset, shared spending and separate limits', () => {
+ const {renderToStaticMarkup} = require('react-dom/server');
+ const Review = load('components/BudgetReview.tsx', {
+  './BudgetReview.module.css':{default:{}},
+  './asset-register/AssetDetailIcon':load('components/asset-register/AssetDetailIcon.tsx',{'./AssetCardDetails.module.css':{default:{}}}),
+  '../lib/budget-tracking':tracking,
+ }).default;
+ const assets = Array.from({length:4},(_,index)=>({id:String(index),title:'Asset '+index,identifiers:['A4P-00'+index]}));
+ const render = props => renderToStaticMarkup(require('react').createElement(Review,{
+  assets:assets.slice(0,1),period:'Monthly',total:300,vat:true,costs:'Fuel',fuel:false,...props
+ }));
+ const single = render({});
+ assert.match(single,/A4P-000/);
+ assert.match(single,/VAT included/);
+ assert.match(single,/Fuel slips excluded/);
+ assert.match(single,/1st of every month/);
+ assert.doesNotMatch(single,/details|Shared|Combined/);
+ const shared = render({assets:assets.slice(0,3),shared:true,period:'Annual',vat:false});
+ assert.match(shared,/One limit shared across all 3 assets/);
+ assert.match(shared,/1 January each year/);
+ assert.match(shared,/VAT excluded/);
+ assert.match(shared,/A4P-002/);
+ const separate = render({assets,perAsset:id=>[25,50,75,150][Number(id)]});
+ assert.match(separate,/Separate limits for 4 assets/);
+ assert.match(separate,/R 300/);
+ assert.match(separate,/R 75/);
+ assert.doesNotMatch(separate,/A4P-003/);
+ assert.match(separate,/Next assets/);
+});

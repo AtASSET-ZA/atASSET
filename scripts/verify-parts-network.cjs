@@ -1406,7 +1406,7 @@ const appCode =
     await page.waitForSelector('[aria-label="Use column D as"]');
     assert.ok(await page.$eval('[aria-label="Use column C as"]',e=>e.textContent.includes('Notes')),'Recognised extra fields are suggested');
     await click('+ Add field');await page.click('dialog [data-detail="custom"]');await page.type('[aria-label="Custom field name"]','Dimension');await click('Add field');
-    await selectImportField('D','Dimension');
+    await selectImportField('D','Dimension (private)');
     await click('Review parts');await page.waitForSelector('[aria-label="Notes 1"]');
     assert.equal(await page.$eval('[aria-label="Notes 1"]',e=>e.value),'Keep dry');
     assert.equal(await page.$eval('[aria-label="Dimension 1"]',e=>e.value),'10 mm');

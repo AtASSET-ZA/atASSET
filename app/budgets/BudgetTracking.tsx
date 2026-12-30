@@ -25,6 +25,9 @@ import styles from './page.module.css';
 import maintenanceStyles from '../maintenance/page.module.css';
 import accountStyles from '../account/page.module.css';
 function Icon({ kind }: { kind: string }) {
+  if (kind === 'bell' || kind === 'email') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={kind === 'bell' ? 'M6 9a6 6 0 0 1 12 0c0 6 3 6 3 8H3c0-2 3-2 3-8ZM10 20a2.3 2.3 0 0 0 4 0M12 2v1' : 'M3 5h18v14H3ZM3 6l9 7 9-7'} />
+  </svg>;
   if (kind === 'calendar') return <svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
 
         <path d="M2.5 10a9.7 9.7 0 0 1 17.7-3M20.5 2.8V7h-4.2M21.5 14a9.7 9.7 0 0 1-17.7 3M3.5 21.2V17h4.2" />
@@ -188,19 +191,23 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     else if (!openCanonicalReportUrl(url)) throw new Error('Allow pop-ups to open your report.');
   }
 
+  const showWarnings = !desktop.workspace && !scopeAssetId;
   return <div className={styles.page} data-budget-tracking>
     <section className={ledger.pageTitleBlock}>
       <div className={styles.budgetHeader}>
         <PageHelpHeading topic="budgets"><h1>BUDGETS</h1></PageHelpHeading>
-        {!desktop.workspace && !scopeAssetId && <button type="button" className={styles.warningTrigger} onClick={()=>setWarnings(true)}>Budget warnings</button>}
         <WorkspaceViewSwitch label="Switch to Cost Ledger" href="/my-invoices?view=costs" />
       </div>
     </section>
-    <section className={`${ledger.costActionGrid} ${ledger.costActionGridCompact}`} aria-label="Budget actions">
+    <section className={`${ledger.costActionGrid} ${showWarnings ? '' : ledger.costActionGridCompact}`} aria-label="Budget actions">
       <button type="button" className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionAdd}`}
         data-budget-trigger="add" onClick={onAdd} disabled={!ready}>
         <Icon kind="add" />Add Budget
       </button>
+      {showWarnings && <button type="button" className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionBudgets}`}
+        aria-haspopup="dialog" onClick={() => setWarnings(true)}>
+        <Icon kind="bell" />Budget warnings
+      </button>}
       <button type="button" className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`}
         onClick={() => {
           if (!desktop.allow('exportCosts')) return;
@@ -369,10 +376,25 @@ function WarningSettings({close}:{close:()=>void}) {
     } catch { setError('Could not save warnings. Try again.'); setBusy(false); }
   }
   return <div className={styles.warnings}>
-    <p>Warn me when recorded spending reaches 80%, 90%, 100% or goes over budget. Each period starts fresh. If an import crosses several limits, only the highest warning is sent.</p>
+    <section>
+      <h3>When you’ll be warned</h3>
+      <ul className={styles.levels}>
+        <li>80%</li><li>90%</li><li>100%</li><li>Over budget</li>
+      </ul>
+      <p>Warnings reset each budget period.<br />If an import crosses several limits, you’ll only get the highest warning.</p>
+    </section>
     {settings ? <>
-      <label><input type="checkbox" checked={settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})}/> In-app notifications</label>
-      <label><input type="checkbox" checked={settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})}/> Email my verified account address</label>
+      <section>
+        <h3>How would you like to be notified?</h3>
+        <label>
+          <Icon kind="bell" />In-app notifications
+          <input type="checkbox" role="switch" disabled={busy} checked={settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})} />
+        </label>
+        <label>
+          <Icon kind="email" />Email my verified account address
+          <input type="checkbox" role="switch" disabled={busy} checked={settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})} />
+        </label>
+      </section>
       <button type="button" disabled={busy} onClick={save}>{busy?'Saving…':'Save warnings'}</button>
     </> : !error && <p role="status">Loading preferences…</p>}
     {error && <p role="alert">{error}</p>}

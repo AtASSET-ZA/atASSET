@@ -194,6 +194,17 @@ function Icon({
     </svg>
   );
 }
+function workflowProgress(action: string, stage: string) {
+  if (action === "intent") return {step:1,total:3};
+  if (action === "edit") return {step:2,total:3};
+  if (action === "picker") return {step:3,total:3};
+  if (action === "add" && stage === "choose") return {step:2,total:2};
+  if (action === "sheet") return {step:stage === "review" ? 2 : 1,total:2};
+  const index = ["import-file", "import-mapping", "import-entry"].indexOf(stage);
+  if (index >= 0) return {step:index + 1,total:3};
+  if (stage === "settings" || stage === "review") return {step:stage === "review" ? 2 : 1,total:2};
+}
+
 function Modal({
   title,
   onClose,
@@ -208,7 +219,6 @@ function Modal({
   access = false,
   sharing = false,
   progress,
-  fileStep,
   children,
 }: {
   title: string;
@@ -221,8 +231,7 @@ function Modal({
   download?: boolean;
   access?: boolean;
   sharing?: boolean;
-  fileStep?: number;
-  progress?: { value: number; label: string };
+  progress?: { step: number; total: number };
   onClose: () => void;
   busy: boolean;
   children: ReactNode;
@@ -252,10 +261,8 @@ function Modal({
         {!edit && <header className={styles.dialogHeader} data-download-header={download ? "true" : undefined}>
           {download ? <div><h2>{title}</h2></div> : <h2>{title}</h2>}
           {download && <ShareModalCloseButton onClick={onClose} disabled={busy} />}
-          {fileStep ? <PartsStep step={fileStep} total={3} label={subtitle || title}/> : subtitle && <p>{subtitle}</p>}
-          {progress && <div className={styles.partsProgress} role="progressbar" aria-label="List workflow" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.value} aria-valuetext={progress.label}>
-            <span key={progress.label} style={{width: `${progress.value}%`}} />
-          </div>}
+          {subtitle && <p>{subtitle}</p>}
+          {progress && <PartsStep {...progress} label={title}/>}
         </header>}
         {children}
       </section>
@@ -1206,7 +1213,7 @@ export default function PartsClient({
           </Modal>
         )}
         {modal === "choose-type" && (
-          <Modal title="Add list" subtitle="What type of list would you like to create?" onClose={close} busy={busy}>
+          <Modal progress={{step:1,total:2}} title="Add list" subtitle="What type of list would you like to create?" onClose={close} busy={busy}>
             <div className={styles.typeChoices}>
               <button type="button" onClick={()=>{setListType("parts"); setModal("create");}}>
                 <span><Icon kind="manage"/></span>
@@ -1223,7 +1230,7 @@ export default function PartsClient({
         )}
         {modal === "create" && (
           <Modal
-            key="name-list"
+            key="name-list" progress={{step:2,total:2}}
             title={listType === "stock" ? "Name your stocklist" : "Name your parts list"}
             onClose={close}
             busy={busy}
@@ -1430,12 +1437,7 @@ export default function PartsClient({
         </Modal>}
         {modal === "upload" && (
           <Modal edit={editStep==="add" && importStage==="manual-entry"} entry={importStage!=="manual-entry"}
-            fileStep={editStep==="add" ? ({"import-file":1,"import-mapping":2,"import-entry":3} as Record<string,number>)[importStage] : undefined}
-            progress={editStep === "intent" ? {value:20,label:"Choose add or manage"}
-              : editStep === "edit" ? {value:40,label:"Choose how to manage"}
-              : editStep === "picker" ? {value:60,label:isStock?"Choose an item":"Choose a part"}
-              : editStep==="add" && importStage==="choose" ? {value:40,label:isStock?"Choose how to add items":"Choose how to add parts"}
-              : undefined}
+            progress={workflowProgress(editStep, importStage)}
             title={editStep==="add" && importStage==="manual-entry" ? (isStock ? "Add item" : "Add part")
               : editStep==="add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts")
               : editStep==="add" && importStage==="settings" ? "Contact details"

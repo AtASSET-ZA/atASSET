@@ -75,6 +75,11 @@ export function useSheetDraft<T>(key:string|undefined, value:T, active:boolean, 
     if(key)void access(key,'delete').catch(()=>setFailure(true));
   }
   const conflict=pending && stale?.(pending.value);
+  function resume(){
+    if(!pending || conflict)return;
+    restore(pending.value);
+    setPending(undefined);
+  }
   const prompt=!ready?<p role="status">Checking for a saved draft…</p>:pending?
     <section className={styles.recovery}>
       <strong>Resume your unfinished sheet?</strong>
@@ -82,12 +87,12 @@ export function useSheetDraft<T>(key:string|undefined, value:T, active:boolean, 
       {conflict && <span role="alert">The saved list has changed since this draft. This draft cannot replace newer stock.</span>}
       <div>
         <button type="button" className={styles.discard} onClick={clear}>Discard draft</button>
-        <button type="button" disabled={!!conflict} onClick={()=>{restore(pending.value);setPending(undefined);}}>Resume draft</button>
+        <button type="button" disabled={!!conflict} onClick={resume}>Resume draft</button>
       </div>
     </section>:null;
   const status=failure?<small role="alert">Draft unavailable. Keep this tab open.</small>:
     saved && dirty?<small>Draft saved on this device</small>:null;
-  return {prompt,status,clear};
+  return {prompt,status,clear,failure,recovery:ready && pending ? {time:pending.time,conflict,resume} : null};
 }
 
 export function useSheetHistory<T>(current:T, restore:(state:T)=>void, enabled:boolean) {

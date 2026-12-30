@@ -2565,3 +2565,45 @@
   :global(:where(html:not(:has([data-website-canvas])))) .audience > div { grid-template-columns:minmax(0,1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .modal.columnPicker .detailPickerChoices small { white-space:normal; }
 }
+
+/* Keep the icon and copy anchored independently of line length. */
+.modal .audience > div > button {
+  display:grid; grid-template-columns:36px minmax(0,1fr);
+  justify-content:start; align-items:start; padding-inline:22px 42px;
+}
+.modal .audience button .detailIcon { align-self:center; width:36px; height:36px; }
+.modal .audience button span { min-width:0; overflow-wrap:anywhere; }
+
+.modal.entryModal:has(> .draftRecovery) {
+  width:min(740px,100%); height:auto; min-height:0; overflow:auto;
+}
+.entryModal:has(> .draftRecovery) .dialogHeader { padding-bottom:0; border:none; }
+.draftInfo {
+  display:flex; align-items:center; gap:18px; padding:20px;
+  background:var(--app-success-soft,#e6f4ee); border-radius:16px;
+  overflow-wrap:anywhere; font-weight:550; line-height:1.5;
+}
+.draftInfo svg { flex:none; }
+.draftInfo strong { display:block; font-size:1.25rem; font-weight:800; }
+.draftRecovery p { margin:18px 0; line-height:1.45; }
+.draftRecovery .entryFooter { justify-content:flex-end; flex-wrap:wrap; }
+.modal .draftRecovery .draftDiscard {
+  color:var(--app-danger,#a33030); background:var(--app-surface,#fff);
+  border:1px solid var(--app-danger-line,#dfa7ad);
+}
+.entryModal .entryFooter:has(> .draftStatus) {
+  display:grid; grid-template-columns:1fr auto 1fr; align-items:center;
+}
+.entryFooter:has(> .draftStatus) > button { justify-self:start; }
+.entryFooter:has(> .draftStatus) .actions { justify-self:end; }
+.draftStatus {
+  display:flex; align-items:center; gap:8px; font-weight:650;
+  color:var(--app-text-muted,#52695f);
+}
+.draftStatus svg { color:var(--app-primary,#17654c); }
+.draftStatus small { font-size:.94rem; }
+.draftStatus [role=alert] { color:var(--app-danger,#a33030); }
+@media(max-width:760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .entryModal .entryFooter:has(> .draftStatus) { grid-template-columns:auto 1fr; }
+  :global(:where(html:not(:has([data-website-canvas])))) .draftStatus { grid-column:1/-1; grid-row:1; justify-self:center; }
+}

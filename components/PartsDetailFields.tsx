@@ -127,7 +127,7 @@ export function FieldPicker({fields,onAdd,onClose,column=false,children}:{
         <fieldset className={styles.audience}><legend>Who can see this {noun}?</legend>
           <div>{[true,false].map(priv=><button key={String(priv)} type="button" aria-pressed={priv===privateField} onClick={()=>setPrivate(priv)}>
             <DetailIcon kind={priv?"lock":"shared"}/>
-            <span><strong>{priv?"Private":"Shared"}</strong><small>{priv?`Only your business can see this ${noun}.`:`Recipients with access can see this ${noun} and include it in permitted downloads.`}</small></span>
+            <span><strong>{priv?"Private":"Shared"}</strong><small>{priv?`Only your business can see this ${noun}.`:`People with access can see this ${noun} and include it in permitted downloads.`}</small></span>
             {priv===privateField && <i aria-hidden="true">✓</i>}
           </button>)}</div>
         </fieldset>

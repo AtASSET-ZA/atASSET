@@ -128,7 +128,12 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     [rows,targets,field,op,value,included,vatIncluded,mode,affixes,trim,casing]);
   const {changed,next,error} = plan;
   const financial = field===2 || field===3;
-  const groups:[string,number[]][] = [[(isStock ? "Item details" : "Part details"),[0,1,4]],['Stock & pricing',[2,3]],['Additional details',extraFields.map((_,i)=>5+i)]];
+  const details=extraFields.map((_,i)=>5+i);
+  const condition=details.filter(i=>extraFields[i-5].id==="condition" || extraFields[i-5].label.toLowerCase()==="condition");
+  const groups:[string,number[]][] = manage ? [
+    ["Standard columns",[0,1,4,2,3,...condition]],
+    ["Additional details",details.filter(i=>!condition.includes(i))]
+  ] : [[(isStock ? "Item details" : "Part details"),[0,1,4]],['Stock & pricing',[2,3]],['Additional details',details]];
   const title = action ? (action.kind==='clear'?'Clear values?':'Delete column?') :
     manage?'Manage columns':field<0?(isStock ? "Bulk edit items" : "Bulk edit parts"):'Edit '+(field>=5?labels[field]:labels[field].toLowerCase());
   useEffect(()=>{
@@ -181,7 +186,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     {field>=0 && <PartsStep step={reviewing?2:1} label={reviewing ? labels[field] : "Choose a change"}/>}
     <ShareModalCloseButton aria-label="Close sheet tool" onClick={onClose}/></header>
     {reviewing && <StepFeedback label="Reviewing changes…"/>}
-    <section className={parts.sheetToolBody} data-columns-body={manage||undefined} data-bulk-body={!manage||undefined}>
+    <section className={manage && !action ? styles.manager : parts.sheetToolBody} data-columns-body={manage||undefined} data-bulk-body={!manage||undefined}>
       {action ? <>
         {action.kind==='clear' && scopeControl}
         <strong>{affected} {affected===1?(isStock ? "item has a value" : "part has a value"):(isStock ? "items have values" : "parts have values")} in this column.</strong>
@@ -195,8 +200,8 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
           {added.length>0 && <small role="status">Apply to finish adding columns before clearing or deleting values.</small>}
           {reset && <small role="status">Apply will also reset column order and widths.</small>}
         </div> : selected.length ? scopeControl : <h3>What would you like to change?</h3>}
-        <div className={css.groups+(manage?" "+styles.columnGroups:"")}>
-          {groups.map(([name,ids])=>ids.length>0 && <div key={name} className={css.slipFields}>
+        <div data-column-grid={manage||undefined} className={manage ? parts.sheetToolBody+" "+styles.fieldGroups : css.groups}>
+          {groups.map(([name,ids])=>ids.length>0 && <div key={name} className={manage ? styles.fieldGroup : css.slipFields}>
             <h3>{name}</h3>
             {ids.map(i=>{
               const locked=i===0||i===2;

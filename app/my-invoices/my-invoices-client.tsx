@@ -5321,8 +5321,8 @@ export default function MyInvoicesClient({
 
       {reviewPair && <CostPairReview pair={reviewPair} date={formatDateTime} money={formatReviewMoney}
         category={cost=>categorySummary([ledgerCategory(cost)])}
-        file={cost=>cost.document?.uploadUrl && <DocumentFileLink href={accountScopedUrl(cost.document.uploadUrl)}
-          target="_blank" rel="noreferrer" className={pairStyles.file}><OpenFileIcon/>Open file</DocumentFileLink>}
+        file={(cost,label)=>cost.document?.uploadUrl && <DocumentFileLink href={accountScopedUrl(cost.document.uploadUrl)}
+          target="_blank" rel="noreferrer" className={pairStyles.file}><OpenFileIcon/>{label}</DocumentFileLink>}
         edit={startReviewEdit} resolve={resolvePair}
         close={()=>{setReviewPair(null); requestAnimationFrame(()=>manageCostTriggerRef.current?.focus());}}/>}
 

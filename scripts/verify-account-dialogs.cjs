@@ -95,7 +95,8 @@ async function main(){
           {...schedule,id:'dealer',scheduledByBusiness:'Test dealer',assignedName:'Test technician',
             routing:{manager:'dealer',dealerId:'dealer',email:'off',address:''}}
         ] : [];
-        return fixture({records,assets:[{id:'tractor',title:'2018 Massey Ferguson 4708',kind:'tractor',categoryLabel:'Tractor',usageMetric:'hours',usageReading:3200,meta:''}]});
+        return fixture({records,fieldManagers:[{id:'test-tech',displayName:'Test technician',username:'tech',isActive:true,assetIds:['tractor']}],
+          assets:[{id:'tractor',title:'2018 Massey Ferguson 4708',kind:'tractor',categoryLabel:'Tractor',usageMetric:'hours',usageReading:3200,meta:''}]});
       }
       if(u.pathname==='/api/partners')return fixture({partners:[{userId:'dealer',businessName:'Test dealer',email:'dealer@example.test'}]});
       if(u.pathname==='/api/dealer-maintenance-access')return fixture({trackingAccess:[{dealerUserId:'dealer',permissions:{canViewMaintenanceReports:true}}]});
@@ -166,11 +167,22 @@ async function main(){
       await page.waitForSelector(dealerCard);
       const cards=await page.$$eval('article[data-scheduler]',els=>els.map(el=>[el.innerText,getComputedStyle(el).backgroundColor]));
       assert.equal(cards.length,2);
-      assert.ok(cards.every(([label])=>label.includes('Usage:') && label.indexOf('Usage:')<label.indexOf('Scheduled by')));
-      assert.ok(cards.some(([label])=>label.includes('Scheduled by you')));
-      assert.ok(cards.some(([label])=>label.includes('Scheduled by Test dealer')));
-      assert.notEqual(cards[0][1],cards[1][1]);
+      assert.ok(cards.every(([label])=>label.includes('View details') && !label.includes('Usage:') && !label.includes('Scheduled by')));
+      assert.equal(cards[0][1],cards[1][1],'Keep the same neutral card surface for both schedulers');
       await page.screenshot({path:path.join(output,'owner-cards-'+width+'.png')});
+      for(const [scheduler,name] of [['owner','You'],['dealer','Test dealer']]){
+        const card='article[data-scheduler="'+scheduler+'"]';
+        const toggle=card+' button[aria-controls][aria-expanded]';
+        await page.click(toggle);
+        await page.waitForSelector(card+' [aria-label="Maintenance details"]',{visible:true});
+        const details=await page.$eval(card+' [aria-label="Maintenance details"]',el=>({
+          text:el.innerText,source:[...el.querySelectorAll('dt')].find(dt=>dt.textContent.trim()==='Scheduled by')?.nextElementSibling?.textContent
+        }));
+        assert.ok(details.text.includes('Usage:') && details.text.indexOf('Usage:')<details.text.indexOf('Scheduled by'));
+        assert.equal(details.source,name);
+        await page.click(toggle);
+        await page.waitForSelector(card+' [aria-label="Maintenance details"]',{hidden:true});
+      }
       const manageDealer=()=>page.click(dealerCard+' button[aria-haspopup="dialog"]');
       for (const kind of ['service','checkup']) {
         if(kind==='service')await manageDealer();
@@ -221,22 +233,34 @@ async function main(){
       assert.equal(await page.$eval(repeat,el=>getComputedStyle(el).animationName),'none');
       await page.click(repeat);
       await clickText('Next');
-      async function checkChoices(question) {
+      async function checkChoices(question, count=2) {
         await page.waitForSelector('#schedule-choice-question');
         assert.equal(await page.$eval('#schedule-choice-question',el=>el.textContent),question);
         const choices = await page.$$eval('[aria-labelledby="schedule-choice-question"] button',buttons=>buttons.map(button=>{
           const icon=button.querySelector('svg').parentElement;
           return Boolean(button.querySelector('small')?.textContent && parseFloat(getComputedStyle(icon).borderTopWidth)>0);
         }));
-        assert.deepEqual(choices,[true,true]);
+        assert.deepEqual(choices,Array(count).fill(true));
         assert.equal(await page.$('[aria-labelledby="maintenance-form-title"] [data-primary-action]'),null);
       }
-      await checkChoices('Who will service this asset?');
+      await checkChoices('Who will complete the work?',3);
       await capture('owner-manager-'+width,'[aria-label="Close maintenance form"]');
-      await clickText('Myself or my team');await page.waitForSelector('button[aria-label="Assign to"]');
+      await clickText('Myself');
+      await page.waitForSelector('button[aria-label="Email reminder"]');
+      assert.equal(await page.$('button[aria-label="Assign to"]'),null);
+      await clickText('Next');
+      await page.waitForSelector('[data-review] [aria-label="Schedule summary"]');
+      assert.ok(await page.$eval('[aria-label="Schedule summary"]',el=>el.textContent.includes('Assigned to me')));
+      assert.equal(await page.$('[data-workshop]'),null);
+      await clickText('Back');await clickText('Back');
+      await clickText('A team member');
+      await page.waitForSelector('button[aria-label="Assign to"]');
+      await page.click('button[aria-label="Assign to"]');
+      await clickText('Test technician');
       await clickText('Next');await page.waitForSelector('button[aria-label="Email reminder"]');
+      assert.equal(await page.$eval('button[aria-label="Email reminder"]',el=>el.textContent.trim()),'Off');
       await clickText('Back');await clickText('Back');await clickText('Dealer or supplier');
-      await checkChoices('How should we notify the dealer or supplier when the service is due?');
+      await checkChoices('How should we contact them?');
       await capture('owner-contact-'+width,'[aria-label="Close maintenance form"]');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
       await page.type('input[type=email]','service@example.test');await clickText('Next');await checkChoices('What can the workshop do?');await clickText('Reminder only');await checkReview('service');
@@ -267,9 +291,9 @@ async function main(){
       await clickText('Back');await checkChoices('Add a temporary PIN?');
       await visit('owner-schedule');await clickText('Checkup');await clickText('By usage');
       await clickText('Next');await clickText('Next');await clickText('Next');
-      await checkChoices('Who will perform this checkup?');
+      await checkChoices('Who will complete the work?',3);
       await clickText('Dealer or supplier');
-      await checkChoices('How should we notify the dealer or supplier when the checkup is due?');
+      await checkChoices('How should we contact them?');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
       await page.type('input[type=email]','checkup@example.test');await clickText('Next');
       await checkChoices('What can the workshop do?');await clickText('Allow completion');
@@ -299,6 +323,10 @@ async function main(){
       await page.waitForSelector('input[aria-label="Repeat interval"]');
       await capture(`schedule-repeat-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Next');
+      await clickText('My business');
+      await page.waitForSelector('button[aria-label="Email reminders"]');
+      assert.equal(await page.$('button[aria-label="Assign to"]'),null);
+      await clickText('Back');await clickText('A team member');
       await page.waitForSelector('button[aria-label="Assign to"]');
       await page.click('button[aria-label="Assign to"]');
       await clickText('Test technician');
@@ -316,6 +344,8 @@ async function main(){
       assert.equal(await page.$eval('input[type="email"]',el=>el.value),'tech@example.test');
       await clickText('Back');await page.waitForSelector('button[aria-label="Assign to"]');
       assert.equal(await page.$eval('button[aria-label="Assign to"]',el=>el.textContent.trim()),'Test technician');
+      await clickText('Back');
+      assert.ok(await page.evaluate(()=>document.body.innerText.includes('My business')));
       await clickText('Back');assert.ok(await page.$('input[aria-label="Repeat interval"]'),'Back preserves repeat settings');
       await page.click('[aria-label="Close maintenance form"]');await clickText('Keep editing');
       assert.ok(await page.$('input[aria-label="Repeat interval"]'));
@@ -754,7 +784,7 @@ async function main(){
       }
       console.log(`PASS real account dialogs at ${width}x${height}`);
     }
-    // Cover the shared tracking card from phone to desktop. The four actions,
+    // Cover the shared tracking card from phone to desktop. The three primary actions,
     // long asset title and recurring schedule reproduce the reported layout pressure.
     for (const width of [1920,1440,1024,768,430]) {
       await page.setViewport({width,height:1080});
@@ -772,16 +802,29 @@ async function main(){
         const actionRects=[...header.querySelectorAll('[data-tracker-actions] :is(button,a)')].map(el=>el.getBoundingClientRect());
         const overlaps=actionRects.some((r,i)=>actionRects.slice(i+1).some(s=>r.left<s.right&&r.right>s.left&&r.top<s.bottom&&r.bottom>s.top));
         card.scrollIntoView({block:'start'});
-        return {clipped,cutValues,overlaps,actions:actionRects.length,equal:actionRects.every(r=>Math.abs(r.width-actionRects[0].width)<1 && Math.abs(r.height-actionRects[0].height)<1),compactActions:actionRects.every(r=>r.height<=96),viewportFits:bounds.left>=-2&&bounds.right<=innerWidth+2};
+        const labels=[...header.querySelectorAll('[data-tracker-actions] button')].map(b=>b.textContent.trim());
+        const [primary,details,manage]=actionRects;
+        const equal=actionRects.every(r=>Math.abs(r.height-primary.height)<1 && Math.abs(r.width-primary.width)<1);
+        const stacked=details && manage && primary.bottom<=details.top && Math.abs(primary.left-details.left)<1 &&
+          Math.abs(primary.right-manage.right)<1 && Math.abs(details.width-manage.width)<1 &&
+          actionRects.every(r=>Math.abs(r.height-primary.height)<1);
+        return {clipped,cutValues,overlaps,labels,actions:actionRects.length,aligned:equal||stacked,
+          compactActions:actionRects.every(r=>r.height<=96),viewportFits:bounds.left>=-2&&bounds.right<=innerWidth+2};
+
       });
       await page.screenshot({path:path.join(output,`tracking-card-website-${width}.png`),fullPage:false});
       assert.equal(result.viewportFits,true,`Tracking card must fit viewport at ${width}`);
       assert.deepEqual(result.clipped,[],`Tracking card overflow at ${width}`);
       assert.deepEqual(result.cutValues,[],`Tracking detail values clipped at ${width}`);
       assert.equal(result.overlaps,false,`Tracking actions overlap at ${width}`);
-      assert.equal(result.equal,true,`Tracking actions must have equal dimensions at ${width}`);
+      assert.equal(result.aligned,true,`Tracking actions must be equal or span the two secondary buttons at ${width}`);
       assert.equal(result.compactActions,true,`Tracking actions must remain compact at ${width}`);
-      assert.equal(result.actions,4,'Record service, View details, Manage and View asset must all be tested');
+      assert.equal(result.actions,3);
+      assert.deepEqual(result.labels,['Record service','Hide details','Manage']);
+      await page.click('article[data-tracker-card="open"] button[aria-label^="Manage 2023"]');
+      await page.waitForSelector('[data-manage-action="details"]',{visible:true});
+      assert.equal(await page.$eval('[data-manage-action="details"] strong',el=>el.textContent),'View asset');
+      await page.click('[aria-label="Close tracking management"]');
       console.log(`PASS expanded website tracking card at ${width}px`);
     }
     // Regression for desktop Leads nested inside a narrower outer card.

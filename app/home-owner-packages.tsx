@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Arrow, OwnerRanges, OwnerPeriods, trialUrl, type OwnerPackage } from './pricing/owner-package-cards';
 import { adminRetainers, ownerPackageOptions, rand } from '../lib/hosting-pricing';
 import PricingIcon from './pricing/pricing-icon';
@@ -70,6 +70,14 @@ function OptionalSupport() {
 }
 
 function Review({ item, signedIn, trialDays }: { item?: OwnerPackage; signedIn: boolean; trialDays: number }) {
+  // On Back from signup or Contact, history can restore a scroll offset
+  // while prices load. Align the completed review once, then let the visitor
+  // scroll freely, including when changing period or opening optional help.
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   // Keep the choice on this history entry so Back from signup restores it.
   // A fresh package visit still defaults to monthly when available.
   const [annual, setAnnual] = useState(() => !item?.monthly || (

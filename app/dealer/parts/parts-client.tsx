@@ -375,6 +375,9 @@ export default function PartsClient({
   }
   const current = networks.find((n) => n.id === network);
   const isStock = current?.list_type === 'stock';
+  const manageEntryLabel = isStock ? "Add or manage stock" : "Add or manage parts";
+  const manageEntryHint = isStock ? "Add, import, edit or remove items." : "Add, import, edit or remove parts.";
+  const manageLabel = isStock ? "Manage stock" : "Manage parts";
   useEffect(() => {
     if (listId) document.title = isStock ? 'Stocklist | atASSET' : 'Parts list | atASSET';
   }, [listId, isStock]);
@@ -624,9 +627,9 @@ export default function PartsClient({
         </button>
       )}
       {canUpload && (
-        <button className={styles.addPartsAction} onClick={() => openUpload()} data-tooltip={isStock ? "Add stock manually or import your stocklist." : "Add parts manually or import your stocklist."} data-tooltip-style="description">
+        <button className={styles.addPartsAction} onClick={() => openUpload()} data-tooltip={manageEntryHint} data-tooltip-style="description">
           <Icon kind="upload" />
-          {isStock ? "Add or edit stock" : "Add or edit parts"}
+          {manageEntryLabel}
         </button>
       )}
       {admin && (
@@ -1053,8 +1056,8 @@ export default function PartsClient({
                 >
                   <Icon kind="upload" />
                   <span>
-                    <strong>{isStock ? "Add or edit stock" : "Add or edit parts"}</strong>
-                    <small>{isStock ? "Enter items or import a stocklist." : "Enter parts or import a stocklist."}</small>
+                    <strong>{manageEntryLabel}</strong>
+                    <small>{manageEntryHint}</small>
                   </span>
                 </button>
               )}
@@ -1066,7 +1069,7 @@ export default function PartsClient({
                 </span>
               </button>
               <button data-tone="green" onClick={openDownload}>
-                <Icon kind="download" /><span><strong>Download</strong><small>Export this list as PDF or Excel.</small></span>
+                <Icon kind="download" /><span><strong>Download</strong><small>Download as PDF or Excel.</small></span>
               </button>
               <button
                 onClick={() => {
@@ -1076,7 +1079,7 @@ export default function PartsClient({
                 <Icon kind="users" />
                 <span>
                   <strong>Manage access</strong>
-                  <small>Manage invitations and access.</small>
+                  <small>Manage invitations and shared links.</small>
                 </span>
               </button>
               {canUpload && (
@@ -1094,11 +1097,11 @@ export default function PartsClient({
                   <Icon kind="eye" />
                   <span>
                     <strong>
-                      {current?.visible ? "Hide my list" : "Show my list"}
+                      {current?.visible ? "Hide list" : "Show list"}
                     </strong>
                     <small>
                       {current?.visible
-                        ? "Temporarily hide shared stock."
+                        ? "Temporarily hide this list from others."
                         : "Restore shared access."}
                     </small>
                   </span>
@@ -1111,7 +1114,7 @@ export default function PartsClient({
                 <Icon kind="delete" />
                 <span>
                   <strong>Delete list</strong>
-                  <small>Delete list and shared access.</small>
+                  <small>Delete this list and its contents.</small>
                 </span>
               </button>
             </WholeRowGrid>
@@ -1437,18 +1440,18 @@ export default function PartsClient({
               : editStep==="add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts")
               : editStep==="add" && importStage==="settings" ? "Contact details"
               : editStep==="add" && importStage==="review" ? "Review before saving"
-              : {intent:(isStock ? "Add or edit stock" : "Add or edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+              : {intent:manageEntryLabel,add:(isStock ? "Add stock" : "Add parts"),edit:manageLabel,picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
             {busy && (editStep === "edit" || (editStep === "add" && importStage === "choose"))
               ? <FlowFeedback label={isStock ? "Loading items…" : "Loading parts…"} />
               : !error && <StepFeedback key={editStep === "add" ? importStage : editStep} label="Opening…" />}
             {(editStep === "intent" || editStep === "edit") && <>
               <div className={`${styles.shareChoices} ${styles.entryMethods} ${styles.partsIntent}`}>
                 {editStep === "intent" ? <>
-                  <button data-tone="blue" disabled={busy} onClick={() => setEditStep("add")}><Icon kind="plus"/><span><strong>{isStock ? "Add stock" : "Add parts"}</strong><small>{isStock ? "Enter or import new items" : "Enter or import new parts"}</small></span></button>
-                  <button data-tone="green" disabled={busy} onClick={() => setEditStep("edit")}><Icon kind="edit"/><span><strong>{isStock ? "Edit stock" : "Edit parts"}</strong><small>{isStock ? "Change items already on this list" : "Change parts already on this list"}</small></span></button>
+                  <button data-tone="blue" disabled={busy} onClick={() => setEditStep("add")}><Icon kind="plus"/><span><strong>{isStock ? "Add stock" : "Add parts"}</strong><small>{isStock ? "Enter or import new items." : "Enter or import new parts."}</small></span></button>
+                  <button data-tone="green" disabled={busy} onClick={() => setEditStep("edit")}><Icon kind="manage"/><span><strong>{manageLabel}</strong><small>{isStock ? "Edit or remove existing items." : "Edit or remove existing parts."}</small></span></button>
                 </> : <>
-                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>{isStock ? "Edit one item" : "Edit one part"}</strong><small>{isStock ? "Search by stock code, description or brand" : "Search by part number, description or brand"}</small></span></button>
-                  <button data-tone="green" disabled={busy} onClick={() => void openStockEditor("sheet")}><Icon kind="table"/><span><strong>{isStock ? "Edit multiple items" : "Edit multiple parts"}</strong><small>{isStock ? "Update items together in a sheet" : "Update parts together in a sheet"}</small></span></button>
+                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>{isStock ? "Manage one item" : "Manage one part"}</strong><small>{isStock ? "Find and edit an item." : "Find and edit a part."}</small></span></button>
+                  <button data-tone="green" disabled={busy} onClick={() => void openStockEditor("sheet")}><Icon kind="table"/><span><strong>{isStock ? "Manage multiple items" : "Manage multiple parts"}</strong><small>{isStock ? "Edit or remove items in a sheet." : "Edit or remove parts in a sheet."}</small></span></button>
                 </>}
               </div>
               {feedback}

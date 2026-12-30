@@ -486,7 +486,7 @@ export default function PartsImportForm({
         {draft.status}
       </div>;
   return (
-    <div data-keyboard-flow data-parts-import={fileFlow || undefined} className={`${styles.importForm} ${sheetEntry ? styles.stockSheet : ""}`}>
+    <div data-keyboard-flow data-finish={stage==="settings" || stage==="review" || undefined} data-parts-import={fileFlow || undefined} className={`${styles.importForm} ${sheetEntry ? styles.stockSheet : ""}`}>
       {error && (
         <p role="alert" className={styles.error}>
           {listError(error, isStock)}
@@ -542,7 +542,7 @@ export default function PartsImportForm({
               </div>
             </>
           )}
-          {stage === "file" && <SpreadsheetUpload title="Upload your stocklist" fileLabel={isStock ? "Upload stock file" : "Upload parts file"} headingRef={importHeading}
+          {stage === "file" && <SpreadsheetUpload title={isStock?"Upload your stocklist":"Upload your parts list"} fileLabel={isStock ? "Upload stock file" : "Upload parts file"} headingRef={importHeading}
             busy={busy} pasteMode={pasteMode} onModeChange={setPasteMode} pasted={pastedTable} onPasteChange={setPastedTable} onFile={loadFile} />}
           {stage === "mapping" && <section className={importStyles.mapping}>
             <div className={importStyles.heading}><h3 ref={importHeading} tabIndex={-1}>Check your columns</h3></div>
@@ -730,7 +730,7 @@ export default function PartsImportForm({
           {stage === "settings" && (
             <>
               <section className={styles.partContactStep} aria-label="Contact details">
-                <h3>Contact details</h3>
+                <p>Check how people can contact you about this list.</p>
                 <div className={styles.grid}>
                   {(["businessName", "town", "phone", "email"] as const).map(
                     (key, i) => (
@@ -744,6 +744,7 @@ export default function PartsImportForm({
                           ][i]
                         }
                         <input
+                          inputMode={key==="phone"?"tel":key==="email"?"email":"text"}
                           value={details[key]}
                           onChange={(e) =>
                             setDetails({ ...details, [key]: e.target.value })
@@ -762,26 +763,28 @@ export default function PartsImportForm({
               {initialFields.some(f=>!extraFields.some(next=>next.id===f.id)) && <p className={styles.error}>Columns to delete: {initialFields.filter(f=>!extraFields.some(next=>next.id===f.id)).map(f=>f.label).join(", ")}{isStock ? ". Their values will be removed from every item." : ". Their values will be removed from every part."}</p>}
               {source!=='manual' && stockTotals}
               {totals.matched>0 && <p>{matches.filter(k=>choices.get(k)==='add').length} increased · {matches.filter(k=>choices.get(k)==='replace').length} replaced · {totals.skipped} skipped</p>}
-              <div className={styles.summary}>
-                {Object.entries(preview.summary).map(([k, v]) => (
-                  <div key={k}>
-                    <strong>{v.toLocaleString()}</strong>
-                    <span>{k}</span>
-                  </div>
-                ))}
-              </div>
-              <p>
-                {mode === "add"
-                  ? (isStock ? "Unlisted items stay unchanged." : "Unlisted parts stay unchanged.")
-                  : (isStock ? "Removed rows will leave the shared list. A changed stock code is counted as one removal and one addition." : "Removed rows will leave the shared list. A changed part number is counted as one removal and one addition.")}{" "}
-                Your master stock records and cost ledger are unaffected.
-              </p>
-              <p>
-                {populated.length.toLocaleString()} reviewed rows.{" "}
-                {preview.summary.removed > 0
-                  ? `${preview.summary.removed} ${isStock ? "existing items will be removed." : "existing parts will be removed."}`
-                  : (isStock ? "No existing items will be removed." : "No existing parts will be removed.")}
-              </p>
+              {source==="manual" ? <section aria-label="Entry summary">
+                <h3>{preview.summary.updated ? "Updating" : "Adding"} {isStock ? "item" : "part"} {rows[0][0]}</h3>
+                <dl className={styles.entrySummary}>
+                  {rows[0].map((value,index)=>{
+                    if (!index || (!value.trim() && index!==3)) return null;
+                    const price = index===3 && value.trim();
+                    return <div key={index}>
+                      <dt>{labels[index]}{price && (priceIncluded ? " (incl. VAT)" : " (excl. VAT)")}{extraFields[index-5]?.private && " (Private)"}</dt>
+                      <dd>{price ? displayPartPrice((Number(value) / (details.vatIncluded ? 1.15 : 1) * (priceIncluded ? 1.15 : 1)).toFixed(2)) : value || "Price on request"}</dd>
+                    </div>;
+                  })}
+                </dl>
+              </section> : <>
+                <div className={styles.summary}>
+                  {Object.entries(preview.summary).map(([k,v])=><div key={k}><strong>{v.toLocaleString()}</strong><span>{k}</span></div>)}
+                </div>
+                <p>{mode==="add" ? (isStock ? "Unlisted items stay unchanged." : "Unlisted parts stay unchanged.") :
+                  (isStock ? "Changing a stock code removes the old item and adds a new one." : "Changing a part number removes the old part and adds a new one.")}</p>
+                <p>{populated.length.toLocaleString()} reviewed {populated.length===1?"row":"rows"}.{" "}
+                  {preview.summary.removed || "No"} existing {entryLabel(isStock,preview.summary.removed)} will be removed.</p>
+                <p>Your master stock records and cost ledger are unaffected.</p>
+              </>}
             </>
           )}
         </div>
@@ -826,7 +829,7 @@ export default function PartsImportForm({
                   data-keyboard-action className={styles.primary}
                   onClick={() => void review()}
                 >
-                  {isStock ? "Review items" : "Review parts"}
+                  {"Review "+entryLabel(isStock,populated.length)}
                 </button>
               )}
               {stage === "review" && preview && (
@@ -841,7 +844,7 @@ export default function PartsImportForm({
                     onClick={() => void run(() => save())}
                   >
                     {mode === "add"
-                      ? (isStock ? "Save items" : "Save parts")
+                      ? "Save "+entryLabel(isStock,populated.length)
                       : `Save changes${preview.summary.removed ? ` (${preview.summary.removed} removed)` : ""}`}
                   </button>
                 </>

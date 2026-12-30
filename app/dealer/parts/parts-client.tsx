@@ -1,4 +1,5 @@
 "use client";
+import PartsStep from "../../../components/PartsStep";
 import { StepFeedback, FlowFeedback } from '../../../components/asset-register/useAssetFlowTransition';
 import pulse from '../../../components/asset-register/RegisterFieldPulse.module.css';
 import AtAssetSelect from '../../../components/AdminSelect';
@@ -204,6 +205,7 @@ function Modal({
   access = false,
   sharing = false,
   progress,
+  fileStep,
   children,
 }: {
   title: string;
@@ -216,6 +218,7 @@ function Modal({
   download?: boolean;
   access?: boolean;
   sharing?: boolean;
+  fileStep?: number;
   progress?: { value: number; label: string };
   onClose: () => void;
   busy: boolean;
@@ -246,7 +249,7 @@ function Modal({
         {!edit && <header className={styles.dialogHeader} data-download-header={download ? "true" : undefined}>
           {download ? <div><h2>{title}</h2></div> : <h2>{title}</h2>}
           {download && <ShareModalCloseButton onClick={onClose} disabled={busy} />}
-          {subtitle && <p>{subtitle}</p>}
+          {fileStep ? <PartsStep step={fileStep} total={3} label={subtitle || title}/> : subtitle && <p>{subtitle}</p>}
           {progress && <div className={styles.partsProgress} role="progressbar" aria-label="List workflow" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.value} aria-valuetext={progress.label}>
             <span key={progress.label} style={{width: `${progress.value}%`}} />
           </div>}
@@ -991,10 +994,10 @@ export default function PartsClient({
               {modal === "access" && !confirm && admin && (
                 <Modal access title="Manage access" subtitle={current?.name} onClose={close} busy={busy}>
                   <div className={styles.accessBody} aria-busy={accessLoading}>
-                    <div className={styles.accessIntro}><Icon kind="users" /><p>Control who can open this list.<small>{current?.list_mode ? "To review links, choose Share list and then Sharing history." : "Verify each business before approving access. Each dealer or supplier manages their own staff permissions."}</small></p></div>
+                    <div className={styles.accessIntro}><Icon kind="users" /><p><small>{current?.list_mode ? "Manage shared links under Share list → Sharing history." : "Verify each business before approving access. Each dealer or supplier manages their own staff permissions."}</small></p></div>
                     {accessLoading ? <p className={styles.accessEmpty} role="status">Loading businesses and invitations…</p> : <>
                       <section aria-labelledby="parts-dealers-title" className={styles.accessSection}>
-                        <div className={styles.accessHeading}><h3 id="parts-dealers-title">Dealer or Supplier access</h3><span>{members.length} {members.length === 1 ? "dealer" : "dealers"}</span></div>
+                        <div className={styles.accessHeading}><h3 id="parts-dealers-title">Businesses</h3><span>{members.length} {members.length === 1 ? "business" : "businesses"}</span></div>
                         {members.length === 0 && <p className={styles.accessEmpty}>No dealers or suppliers have access yet. Share this list to invite a dealer or supplier.</p>}
                         {members.map(m => {
                           const owner = Boolean(current?.list_mode && m.role === "admin");
@@ -1006,7 +1009,7 @@ export default function PartsClient({
                               <div><span>Role</span>{current?.list_mode || m.status === "pending" ? <strong>{owner ? "List owner" : roleLabel(m.role)}</strong> : <AtAssetSelect aria-label={`Role for ${m.email}`} value={m.role} disabled={busy} onChange={e=>setConfirm({dealerId:m.dealer_id,role:e.target.value,status:m.status})}>{["admin","contributor","viewer"].map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</AtAssetSelect>}</div>
                               <div><span>Last opened</span><strong>{m.last_viewed_at ? new Intl.DateTimeFormat("en-ZA", {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(m.last_viewed_at)) : "Not opened yet"}</strong></div>
                             </div>
-                            <div className={styles.accessAction}>{owner ? <span className={styles.accessOwner}>Owner access stays active</span> : <button type="button" className={m.status === "active" ? "appRedAction" : undefined} data-danger={m.status === "active" || undefined} disabled={busy} onClick={()=>setConfirm({dealerId:m.dealer_id,role:m.role,status:m.status === "active" ? "suspended" : "active"})}>{m.status === "pending" ? "Approve access" : m.status === "active" ? "Remove access" : "Restore access"}</button>}</div>
+                            <div className={styles.accessAction}>{owner ? <span className={styles.accessOwner}>Owner access</span> : <button type="button" className={m.status === "active" ? "appRedAction" : undefined} data-danger={m.status === "active" || undefined} disabled={busy} onClick={()=>setConfirm({dealerId:m.dealer_id,role:m.role,status:m.status === "active" ? "suspended" : "active"})}>{m.status === "pending" ? "Approve access" : m.status === "active" ? "Remove access" : "Restore access"}</button>}</div>
                           </article>;
                         })}
                       </section>
@@ -1017,7 +1020,7 @@ export default function PartsClient({
                           return <article key={i.id} className={styles.accessCard}>
                             <div className={styles.accessIdentity}><strong>{i.email || "Private invitation link"}</strong><span>{i.role === "admin" ? "Administrator" : i.role === "contributor" ? "Contributor" : "Viewer"} · Expires {date(i.expires_at)}</span></div>
                             <span className={styles.accessStatus} data-status={status === "Accepted" ? "active" : status === "Pending" ? "pending" : "suspended"}>{status}</span>
-                            {status === "Pending" && <div className={styles.accessAction}><button type="button" className="appRedActionStrong" data-danger disabled={busy} onClick={()=>void run(async()=>{await mutate({action:"revoke",id:i.id});})}>Revoke invitation</button></div>}
+                            {status === "Pending" && <div className={styles.accessAction}><button type="button" className="appRedAction" data-danger disabled={busy} onClick={()=>void run(async()=>{await mutate({action:"revoke",id:i.id});})}>Revoke invitation</button></div>}
                           </article>;
                         })}
                       </section>
@@ -1399,7 +1402,18 @@ export default function PartsClient({
           <img src={photo.src} alt={'Product photo for '+photo.number} style={{width:'100%',maxHeight:'65dvh',objectFit:'contain'}}/>
         </Modal>}
         {modal === "upload" && (
-          <Modal edit={editStep==="add" && importStage==="manual-entry"} entry={importStage!=="manual-entry"} progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? (isStock ? "Choose a specific item" : "Choose a specific part") : importStage === "review" ? (isStock ? "Review items before saving" : "Review parts before saving") : importStage === "settings" ? (isStock ? "Stock settings" : "Parts settings") : importStage === "choose" && editStep === "add" ? (isStock ? "Choose how to add items" : "Choose how to add parts") : importStage === "file" ? (isStock ? "Upload or paste items" : "Upload or paste parts") : importStage === "mapping" ? "Match file columns" : (isStock ? "Enter or edit items" : "Enter or edit parts")}} title={editStep==="add" && importStage==="manual-entry" ? (isStock ? "Add item" : "Add part") : editStep === "add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts") : {intent:(isStock ? "Add or edit stock" : "Add or edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+          <Modal edit={editStep==="add" && importStage==="manual-entry"} entry={importStage!=="manual-entry"}
+            fileStep={editStep==="add" ? ({"import-file":1,"import-mapping":2,"import-entry":3} as Record<string,number>)[importStage] : undefined}
+            progress={editStep === "intent" ? {value:20,label:"Choose add or edit"}
+              : editStep === "edit" ? {value:40,label:"Choose how to edit"}
+              : editStep === "picker" ? {value:60,label:isStock?"Choose item":"Choose part"}
+              : editStep==="add" && importStage==="choose" ? {value:40,label:isStock?"Choose how to add items":"Choose how to add parts"}
+              : undefined}
+            title={editStep==="add" && importStage==="manual-entry" ? (isStock ? "Add item" : "Add part")
+              : editStep==="add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts")
+              : editStep==="add" && importStage==="settings" ? "Contact details"
+              : editStep==="add" && importStage==="review" ? "Review before saving"
+              : {intent:(isStock ? "Add or edit stock" : "Add or edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
             {busy && (editStep === "edit" || (editStep === "add" && importStage === "choose"))
               ? <FlowFeedback label={isStock ? "Loading items…" : "Loading parts…"} />
               : !error && <StepFeedback key={editStep === "add" ? importStage : editStep} label="Opening…" />}

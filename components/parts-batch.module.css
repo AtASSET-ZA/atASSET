@@ -107,3 +107,9 @@
 .parts select { min-width: 0; flex: 1; font: inherit; color: inherit; background: var(--app-surface,#fff); }
 .parts label:has(select) { min-width: 0; }
 .parts.parts label:has(input[type=radio]) { padding: 10px 12px; font-size: 15px; }
+.parts[data-managing] .manageColumnRow:has(.options) { border-radius:12px; background:var(--app-surface,#fff); }
+.parts[data-managing] .manageColumnRow:has(:checked) { background:var(--app-surface-soft,#edf5f1); border-color:var(--app-border,#bfd4ca); }
+.parts[data-managing] .manageColumnRow:focus-within { border-color:var(--app-primary,#17654c); }
+.parts[data-managing] .manageColumnRow label { gap:12px; font-weight:650; }
+.parts[data-managing] .toolbar > button { border-radius:12px; min-height:44px; }
+.parts[data-managing] .toolbar > button[data-add-column] { background:var(--app-info-soft,#eef5fc); border-color:var(--app-info-line,#b7cfe8); }

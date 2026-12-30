@@ -1156,6 +1156,7 @@ const appCode =
     }
     await page.screenshot({path:path.join(output,"part-action-choices.png")});
     await page.keyboard.press('Escape');
+    await page.waitForSelector('[aria-label="Actions for row 1"]:focus', {timeout:3000});
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Actions for row 1');
     await page.click('[aria-label="Actions for row 1"]');
     await page.click('[aria-label="Description 1"]');

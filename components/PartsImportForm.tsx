@@ -915,33 +915,35 @@ function SheetRowActions({row, isStock, onEdit, onDelete}: {
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    function dismiss(event: Event) {
-      if (!group.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", dismiss, true);
-    document.addEventListener("focusin", dismiss, true);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss, true);
-      document.removeEventListener("focusin", dismiss, true);
-    };
-  }, [open]);
-
   function close() {
     restoreFocus.current = true;
     setOpen(false);
   }
 
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (!group.current?.contains(event.target as Node)) setOpen(false);
+    }
+    // Handle Escape before the surrounding sheet dialog can dismiss the draft.
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismiss, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismiss, true);
+    };
+  }, [open]);
+
   return (
-    <div ref={group} className={styles.inlineRowActions} data-open={open || undefined}
-      onKeyDown={event => {
-        if (open && event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-        }
-      }}>
+    <div ref={group} className={styles.inlineRowActions} data-open={open || undefined}>
       {open ? <>
         <button type="button" className={styles.sheetRowAction} data-action="edit"
           title={edit} aria-label={`${edit} in row ${row}`} onClick={() => { close(); onEdit(); }}>

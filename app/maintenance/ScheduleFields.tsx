@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { maintenanceUnit } from '../../lib/maintenance-units';
+import { addDateInterval, maintenanceUnit } from '../../lib/maintenance-units';
 import CostDetailIcon from '../../components/CostDetailIcon';
 import styles from './page.module.css';
 import review from '../../components/MaintenanceReview.module.css';
@@ -252,9 +252,9 @@ export function ScheduleSummary({ draft, assigned, email, pinEnabled }: {
         {email === 'Off' && ' · Email off'}
       </span>
     </div>
-    {(assigned || pinEnabled !== undefined) && <div><CostDetailIcon kind="person"/>
-      <span>{assigned === 'Unassigned' ? 'Unassigned' : assigned && 'Assigned to ' + (assigned === 'Myself' ? 'me' : assigned)}
-        {pinEnabled !== undefined && <>{assigned && ' · '}Temporary PIN {pinEnabled ? 'enabled' : 'off'}</>}
+    {(assigned || pinEnabled) && <div><CostDetailIcon kind="person"/>
+      <span>{assigned === 'Unassigned' ? 'Unassigned' : assigned && <>Assigned to <strong>{assigned === 'Myself' ? 'me' : assigned}</strong></>}
+        {pinEnabled && <>{assigned && ' · '}Temporary PIN enabled</>}
       </span>
     </div>}
   </div>;
@@ -303,6 +303,15 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
   const due = byDate ? dateOnly(draft.dueDate) : reading(target);
   const calendarDue = !byDate && draft.combined && draft.dueDate ? dateOnly(draft.dueDate) : '';
   const today = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Johannesburg'});
+  const leadTime = byDate ? draft.alertBeforeValue : draft.calendarDays ?? '7';
+  const reminderDate = step === 1 && (byDate || calendarDue) && draft.dueDate && leadTime.trim()
+    && Number.isInteger(Number(leadTime)) && Number(leadTime) >= 0 && Number(leadTime) <= 36500
+    ? addDateInterval(draft.dueDate, -Number(leadTime), byDate ? draft.alertBeforeUnit : 'days') : '';
+  const reminderHint = reminderDate && <div role="status" className={styles.scheduleHint} data-warning={reminderDate < today}>
+    <CostDetailIcon kind="calendar" />
+    {reminderDate < today ? 'Reminder date has passed. Choose a shorter interval.'
+      : reminderDate === today ? 'Reminder due today' : 'Reminder on ' + dateOnly(reminderDate)}
+  </div>;
   const calendarStatus = !calendarDue ? '' : draft.dueDate === today ? 'Due today'
     : draft.dueDate < today ? 'Calendar date overdue' : 'Due by ' + calendarDue;
   const preview = byDate || (metric === 'percentage' && target != null && target > 100) ? null : usagePreview(target, current, draft.alertBeforeValue);
@@ -361,7 +370,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
                 onChange={e=>update(repeat?{calendarMonths:e.target.value}:{calendarDays:e.target.value})}/>
               <span>{repeat?'months':'days before'}</span>
             </span>
-          <small>Whichever comes first.</small>
+          {reminderHint || <small>Whichever comes first.</small>}
         </label>
       )}
       {(!repeat || draft.recurringEnabled) && (
@@ -381,6 +390,7 @@ export function ScheduleFields({ step, draft, current, notesLimit, update, editi
               <span id="schedule-unit">{maintenanceUnit(metric, Number(value))}{step === 1 ? ' before' : ''}</span>
             </label>
           )}
+          {byDate && reminderHint}
           <div role="status" className={styles.scheduleHint} data-warning={step === 0 ? remaining != null && remaining < 0 : passed && !repeat}>
             {step === 0 && remainingText && <><CostDetailIcon kind="usage" />{remainingText}</>}
             {step === 1 && reminder != null && <><CostDetailIcon kind="usage" />

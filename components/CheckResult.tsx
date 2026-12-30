@@ -18,7 +18,7 @@ export default function CheckResult({ label, value, disabled, change, upload }: 
     });
     return ()=>cancelAnimationFrame(frame);
   },[value?.result]);
-  return <div ref={row} style={{scrollMarginBlock:'1rem'}} className={styles.checkResult} data-problem={value?.result === 'problem' || undefined} data-unanswered={!value || undefined} role="group" aria-label={'Result for ' + label}>
+  return <div ref={row} style={{scrollMarginBlock:'1rem'}} className={styles.checkResult} data-problem={value?.result === 'problem' || undefined} data-maintenance-box={!value || undefined} data-unanswered={!value || undefined} role="group" aria-label={'Result for ' + label}>
     <button type="button" disabled={disabled} aria-pressed={value?.result === 'good'}
       onClick={() => change({ result: 'good', problem: '' })}>All good</button>
     <button type="button" disabled={disabled} aria-pressed={value?.result === 'problem'}

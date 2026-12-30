@@ -1,6 +1,11 @@
+import {dealerRoleCan} from '../../../../../lib/dealer-app-access';
+import {calculateAssetMaintenanceSummary} from '../../../../../lib/asset-maintenance';
+import {workshopExport} from '../../../../../lib/workshop-maintenance-export';
+import {meteredReport} from '../../../../../lib/business-report-response';
+import {selectionIds,exactRecords,filterMaintenanceWork,filterRecordsByPeriod} from '../../../../../lib/maintenance-export';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccountProfile } from '../../../../../lib/account-profile';
-import { getServerSession } from '../../../../../lib/auth-session';
+import { getServerSession,isDealerAppSession } from '../../../../../lib/auth-session';
 import { getAssetRegisterReportLogoUrl } from '../../../../../lib/asset-registers';
 import {
   listDealerMaintenanceReportData,
@@ -189,5 +194,59 @@ export async function GET(request: NextRequest) {
     }
     console.error('Dealer Asset Maintenance report failed.', error);
     return NextResponse.json({ ok: false, error: 'The Asset Maintenance report could not be generated.' }, { status: 500 });
+  }
+}
+
+// Tracker exports may span customers. Use the viewer's business as the issuer,
+// and recheck permission for every selected asset, including filtered downloads.
+export async function POST(request:NextRequest) {
+  const session=await getServerSession({allowBusinessWorkspace:true,allowDealerApp:true});
+  if(!session?.user?.id) return NextResponse.json({error:'Sign in to download maintenance.'},{status:401});
+  const profile=await getAccountProfile(session.user,{businessToolsFor:session});
+  if(profile.accountType!=='dealer' || profile.accountStatus!=='active' ||
+    (isDealerAppSession(session) && !dealerRoleCan(session.dealerApp.role,'maintenance')))
+    return NextResponse.json({error:'Maintenance access is required.'},{status:403});
+  const form=await request.formData().catch(()=>null);
+  const assets=selectionIds(form?.get('assets')??null);
+  const ids=selectionIds(form?.get('records')??null);
+  const params=request.nextUrl.searchParams;
+  const assetId=params.get('assetId');
+  if(!assets || (form?.has('records') && !ids) || (assetId && (assets.size!==1 || !assets.has(assetId))))
+    return NextResponse.json({error:'Choose the report assets again.'},{status:400});
+  const year=Number(params.get('year'))||null;
+  const month=Number(params.get('month'))||null;
+  if ((year && (!Number.isInteger(year)||year<2000||year>2200)) ||
+    (month && (!year || !Number.isInteger(month)||month<1||month>12)))
+    return NextResponse.json({error:'Choose a valid period.'},{status:400});
+  try {
+    const status=parseStatus(params.get('scope')) || 'all';
+    const data=await workshopExport(session.user,assets,status);
+    if(!data) return NextResponse.json({error:'Report access changed. Refresh Maintenance.'},{status:403});
+    const work=params.get('work');
+    const filtered=filterMaintenanceWork(filterRecordsByPeriod(data.records,year,month),work);
+    const records=ids ? exactRecords(filtered,ids) : filtered;
+    if(!records) return NextResponse.json({error:'Refresh your maintenance records and retry.'},{status:409});
+    const ownerDetails=buildAssetMaintenanceOwnerDetails(profile,session.user);
+    const label=[ids?'Filtered results':status==='done'?'Completed maintenance':status==='upcoming'?'Upcoming maintenance':'All maintenance',
+      work && ['service','repair','checkup'].includes(work) ? work+'s' : '',
+      year && (month ? new Date(Date.UTC(year,month-1)).toLocaleString('en-ZA',{month:'long',year:'numeric',timeZone:'UTC'}) : String(year))
+    ].filter(Boolean).join(' · ');
+    const options={
+      title:'Asset Maintenance Report',subtitle:'atASSET maintenance tracking',
+      generatedAt:formatGeneratedDate(),ownerEmail:ownerDetails.businessEmail,ownerDetails,
+      logoUrl:'',reportScopeLabel:label,assetLabel:data.assetLabel,selectedAsset:null,
+      summary:calculateAssetMaintenanceSummary(records),records,xlsxUrl:'',hideValues:true,
+    };
+    const workbook=params.get('format')==='xlsx';
+    const response=new NextResponse(workbook ? createXlsxWorkbook(buildAssetMaintenanceWorkbook(options))
+      : buildAssetMaintenanceReportHtml(options),{headers:{
+        'Content-Type':workbook?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/html; charset=utf-8',
+        'Content-Disposition':workbook?'attachment; filename="maintenance.xlsx"':'inline; filename="maintenance.html"',
+        'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+      }});
+    return meteredReport(response,request,session.user.id,'Downloaded a maintenance report');
+  } catch(error) {
+    console.error('Workshop maintenance export failed',error);
+    return NextResponse.json({error:'Unable to generate the report.'},{status:500});
   }
 }

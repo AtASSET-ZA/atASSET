@@ -6141,3 +6141,88 @@
   margin:.75rem 0; color:var(--app-text,#17382d); overflow-wrap:anywhere;
 }
 .assetContext button {background:transparent; border:0; color:var(--app-info,#245989); text-decoration:underline; font:inherit; cursor:pointer;}
+
+/* Keep Fuel's question header and progress visible above the single scroll area. */
+.schedulingDialog.schedulingDialog .modalHeader[data-flow-progress] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  gap:1.1rem;
+  align-items:start;
+  padding:1.5rem 2rem 1.25rem;
+}
+.modalHeader[data-flow-progress] > small {align-self:center; text-align:right;}
+.schedulingDialog.ownerSchedule .maintenanceChoiceGrid button:disabled {cursor:default}
+.schedulingDialog.ownerSchedule .maintenanceChoiceGrid:has(>button:nth-child(3)) {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.schedulingDialog.ownerSchedule .scheduleQuestion .maintenanceChoiceGrid {width:100%}
+.schedulingDialog.ownerSchedule .modalFooter button.secondaryButton {
+  background:var(--app-surface,#fff);
+  color:var(--app-text,#193b30);
+  border:1px solid var(--app-line,#bdcfc6);
+  box-shadow:none;
+}
+.schedulingDialog.ownerSchedule .modalFooter button.secondaryButton:hover {background:var(--app-surface-soft,#edf5f2)}
+.maintenanceActions :is(.toolbarChecklistsButton,.toolbarSchedulesButton).toolbarButton {
+  color:var(--app-text,#193b30);
+  border-color:var(--app-line,#bfd0c9);
+  background:var(--app-surface,#fff);
+  box-shadow:none;
+}
+.maintenanceActions :is(.toolbarChecklistsButton,.toolbarSchedulesButton).toolbarButton:hover {background:var(--app-surface-soft,#edf5f2)}
+.maintenanceActions .toolbarDownloadButton.toolbarButton {
+  color:var(--maintenance-report-ink,#643792);
+  background:color-mix(in srgb,#9868ca 9%,var(--app-surface,#fff));
+  border:1px solid color-mix(in srgb,#976ac7 52%,var(--app-surface,#fff));
+  box-shadow:none;
+}
+.maintenanceActions .toolbarDownloadButton.toolbarButton:hover {background:color-mix(in srgb,#9868ca 17%,var(--app-surface,#fff))}
+:global(html[data-app-theme="dark"]) .maintenanceActions {--maintenance-report-ink:#d9bbff}
+.maintenanceSearchToolbar input[type=search]::-webkit-search-cancel-button {appearance:none}
+.ledgerCard .rowActions .invoiceOpenButton {
+  background:#116548;color:white;border-color:#116548;
+}
+.ledgerCard .rowActions .invoiceOpenButton:hover:not(:disabled) {background:#094a35;color:white;border-color:#094a35}
+.ledgerCard .rowActions .ledgerManageButton {
+  background:var(--app-surface,#fff);color:var(--app-text,#173b31);border-color:var(--app-line,#b4c8bf);
+}
+.ledgerCard .rowActions .ledgerManageButton:hover {background:var(--app-surface-soft,#edf5f2)}
+.invoiceRow.ledgerCard[data-maintenance-status] {
+  background:var(--app-surface,#fff);
+  border-color:var(--app-line,#ccdcd4);
+  padding-block:1.25rem;
+}
+.invoiceRow.ledgerCard[data-maintenance-status='upcoming'] {
+  --status-ink:#24557f; --status-edge:#b3cfe5; --status-wash:#edf6fd;
+}
+.invoiceRow.ledgerCard[data-maintenance-status] .maintenanceStatusPill {
+  min-height:0; padding:0; gap:.35rem;
+  background:none; border:0; border-radius:0; color:var(--status-ink);
+  line-height:1.45; font-weight:750; font-size:.93rem; white-space:normal;
+}
+.invoiceRow.ledgerCard[data-maintenance-status] .timingLabel {
+  font-size:.93rem; color:var(--app-text,#284034);
+}
+:global(html[data-app-theme="dark"]) .invoiceRow.ledgerCard[data-maintenance-status] .maintenanceStatusPill {
+  color:color-mix(in srgb,var(--status-edge) 84%,white);
+}
+.ledgerCard .ledgerBadges {gap: .45rem .85rem; align-items:baseline}
+.ledgerCard .workSummary {font-size:1rem;line-height:1.4}
+.weekOptions:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.workloadFilters button[aria-expanded=true] {color:var(--app-info,#184772);background:var(--app-info-soft,#e7f1fc)}
+.workloadFilters button[data-urgency=overdue]:not([aria-pressed=true]) {
+  color:var(--app-danger,#9b221f); border-color:var(--app-danger-line,#d99b9b);
+}
+.workloadFilters button[data-urgency=waiting]:not([aria-pressed=true]) {
+  color:var(--app-warning,#834305); border-color:var(--app-warning-line,#d8aa73);
+}
+@media(max-width:720px){
+  :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog.schedulingDialog .modalHeader[data-flow-progress] {
+    grid-template-columns:minmax(0,1fr) auto;
+    padding:1.15rem;gap:.75rem;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .modalHeader[data-flow-progress]>small {
+    grid-row:2; grid-column:1/-1; width:100%; grid-template-columns:auto 1fr; align-items:center; text-align:left;
+  }
+  :global(:where(html:not(:has([data-website-canvas])))) .schedulingDialog.ownerSchedule .maintenanceChoiceGrid:has(>button:nth-child(3)) {grid-template-columns:1fr}
+}

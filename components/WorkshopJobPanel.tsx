@@ -1,5 +1,6 @@
 'use client';
 
+import DateInput from './DateInput';
 import {useState} from 'react';
 import {usageToday} from '../lib/average-usage-math';
 import type {WorkshopJob} from '../lib/workshop-job';
@@ -35,16 +36,16 @@ export default function WorkshopJobPanel({job,id,access,refresh}:{
     <div>
       {!access && pending && <>
         <button disabled={busy} onClick={()=>send('approve')}>Approve work</button>
-        <button disabled={busy} onClick={()=>send('reject')}>Decline work</button>
+        <button disabled={busy} data-decline onClick={()=>send('reject')}>Decline work</button>
       </>}
       {access && !editing && <>
         {!accepted && <button disabled={busy} onClick={()=>send('accept')}>Accept job</button>}
         {accepted && <button disabled={busy} onClick={()=>setEditing('date')}>{job.date?'Change booking':'Book a date'}</button>}
         {accepted && !job.problem && <button disabled={busy} onClick={()=>setEditing('problem')}>Request approval</button>}
-        {job.status!=='Declined' && !pending && <button disabled={busy} onClick={()=>send('decline')}>Decline job</button>}
+        {job.status!=='Declined' && !pending && <button disabled={busy} data-decline onClick={()=>send('decline')}>Decline job</button>}
       </>}
       {editing==='date' && <>
-        <input type="date" aria-label="Agreed booking date" min={usageToday()} value={date} onChange={e=>setDate(e.target.value)}/>
+        <DateInput autoSlashes aria-label="Agreed booking date" min={usageToday()} value={date} onValueChange={setDate}/>
         <button disabled={busy||!date||date<usageToday()} onClick={()=>send('book')}>Confirm booking</button>
       </>}
       {editing==='problem' && <>

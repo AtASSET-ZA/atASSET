@@ -10,25 +10,11 @@ import tone from '../../components/AssetChoiceTone.module.css';
 import maintenance from './page.module.css';
 import styles from './ScheduleManager.module.css';
 
-type ManagerSlide = 'Manager' | 'Assign to' | 'Contact method' | 'Dealer' | 'Email reminder';
-export function scheduleSlides(workspace:boolean, routing?:ScheduleRouting, creating=true, hasPin=false) {
-  const assignment: (ManagerSlide | 'Assignment')[] = [];
-  if (workspace) {
-    assignment.push('Assignment');
-  } else {
-    assignment.push('Manager');
-    if (!routing || routing.manager==='team') assignment.push('Assign to');
-    else {
-      assignment.push('Contact method');
-      if (routing.manager==='dealer') assignment.push('Dealer');
-    }
-    assignment.push('Email reminder');
-  }
-  return ['Due','Reminder','Repeat',...assignment,...(!workspace && creating ? ['Temporary PIN', ...(hasPin ? ['Your temporary PIN'] as const : [])] as const : []),'Notes'] as const;
-}
+import type {ManagerSlide} from './schedule-steps';
 
-export function ScheduleChoiceIcon({kind}:{kind:'team'|'dealer'|'email'|'bell'}) {
+export function ScheduleChoiceIcon({kind}:{kind:'person'|'team'|'dealer'|'email'|'bell'}) {
   const paths={
+    person:'M4 21v-2a8 6 0 0 1 16 0v2 M17 7a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
     team:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 5 7',
     dealer:'M4 11v10h16V11 M2 8l2-5h16l2 5a2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 2.5 3 0 0 1-5 0 M7 8l1-5m4 5V3m5 5-1-5 M9 21v-6h6v6',
     email:'M2 5h20v14H2z M2 6l10 7 10-7',
@@ -47,8 +33,9 @@ type Props = {
   title:string;
   routing?:ScheduleRouting;
   assignedToMember:boolean;
+  hasTeam:boolean;
   assignedName:string;
-  update:(patch:{routing:ScheduleRouting;assignedFieldManagerId?:string;assignedName?:string})=>void;
+  update:(patch:{chooseTeam?:boolean;temporaryPin?:string;routing:ScheduleRouting;assignedFieldManagerId?:string;assignedName?:string})=>void;
   children:ReactNode;
 };
 
@@ -72,7 +59,7 @@ async function directory(_:unknown, query='') {
   }))};
 }
 
-export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,onPending,assetId,title,routing,assignedToMember,assignedName,update,children}:Props) {
+export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,onPending,assetId,title,routing,assignedToMember,hasTeam,assignedName,update,children}:Props) {
   const [picker,setPicker]=useState(slide==='Dealer' && !routing?.dealerId);
   const [allowRecording,setAllowRecording]=useState(false);
   const [candidate,setCandidate]=useState<PartsBusiness|null>(null);
@@ -87,11 +74,11 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
   },[candidate,busy,onPending]);
   const team=!routing || routing.manager==='team';
   const workshop=routing?.manager==='workshop';
-  function change(manager:ScheduleRouting['manager']) {
+  function change(manager:ScheduleRouting['manager'],chooseTeam=false) {
     setCandidate(null);
     setError('');
-    update({assignedFieldManagerId:'unassigned',assignedName:'',routing:{
-      manager,dealerId:'',address:'',email:manager==='team'?'owner':manager==='workshop'?'custom':'dealer'
+    update({chooseTeam,temporaryPin:'',assignedFieldManagerId:'unassigned',assignedName:'',routing:{
+      manager,dealerId:'',address:'',email:manager==='team'?(chooseTeam?'off':'owner'):manager==='workshop'?'custom':'dealer'
     }});
   }
 
@@ -105,6 +92,7 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
     try {
       const {trackingAccess}:{trackingAccess:DealerMaintenanceAccessSummary[]}=await request('/api/dealer-maintenance-access?assetId='+encodeURIComponent(assetId),{signal});
       const active=trackingAccess.find(item=>item.dealerUserId===partner.userId);
+      if(signal.aborted)return;
       if(!active?.permissions.canViewMaintenanceReports && !active?.permissions.canCreateMaintenanceSchedules) {
         if(!consent) return;
         const permissions=active ? {...active.permissions,canViewMaintenanceReports:true} : {
@@ -128,23 +116,22 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
         routing:{manager:'dealer',dealerId:partner.userId,email:'dealer',address:''}});
       setCandidate(null);
       onAdvance();
-    } catch(e) { setError(e instanceof Error?e.message:'Could not connect this business.'); }
+    } catch(e) { if (!signal.aborted) setError(e instanceof Error?e.message:'Could not connect this business.'); }
     finally { setBusy(false); }
   }
 
   if(slide==='Manager' || slide==='Contact method'){
     const contact=slide==='Contact method';
-    const question = contact
-      ? `How should we notify the dealer or supplier when the ${maintenanceType} is due?`
-      : maintenanceType === 'repair' ? 'Who will repair this asset?' : maintenanceType === 'service' ? 'Who will service this asset?' : 'Who will perform this checkup?';
+    const question = contact ? 'How should we contact them?' : 'Who will complete the work?';
     const options = contact
       ? [
-          {manager:'dealer', icon:'dealer', label:'Inside atASSET', description:'Choose a dealer or supplier on atASSET.', selected:!workshop},
+          {manager:'dealer', icon:'dealer', label:'Inside atASSET', description:'Choose a registered business.', selected:!workshop},
           {manager:'workshop', icon:'email', label:'Email only', description:'Send reminders without sharing the asset.', selected:workshop},
         ] as const
       : [
-          {manager:'team', icon:'team', label:'Myself or my team', description:'Assign it to yourself or a team member.', selected:team},
-          {manager:'dealer', icon:'dealer', label:'Dealer or supplier', description:'Choose a business or enter an email address.', selected:!team},
+          {manager:'team', icon:'person', label:'Myself', description:'I’ll do the work.', selected:team && !assignedToMember},
+          {manager:'team', icon:'team', label:'A team member', description:hasTeam?'Choose who will do the work.':'No team members assigned to this asset.', selected:team && assignedToMember},
+          {manager:'dealer', icon:'dealer', label:'Dealer or supplier', description:'Choose a business or use email.', selected:!team},
         ] as const;
     return <div className={styles.manager}>
       <strong id="schedule-choice-question">{question}</strong>
@@ -152,9 +139,10 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
         role="group" aria-labelledby="schedule-choice-question">
         {options.map(option => <button type="button" key={option.label}
           className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
-          data-tone={option.manager === 'dealer' ? 'amber' : 'blue'}
+          data-tone={option.icon === 'person' ? 'green' : 'blue'}
+          disabled={option.icon==='team' && !hasTeam}
           aria-pressed={option.selected} onClick={()=>{
-            if(!option.selected) change(option.manager);
+            if(!option.selected) change(option.manager,option.icon==='team');
             onAdvance();
           }}>
           <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true">
@@ -168,9 +156,6 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
   }
   if(slide==='Assign to')return <div className={styles.manager}>
     {children}
-    <small className={styles.hint}><ScheduleChoiceIcon kind="bell"/>{assignedToMember
-      ? 'Phone alerts must be enabled on the assigned person’s device.'
-      : 'Enable notifications on your phone to receive alerts.'}</small>
   </div>;
 
   if(slide==='Dealer')return <div className={styles.manager}>
@@ -183,11 +168,12 @@ export default function ScheduleManager({slide,maintenanceType,onBack,onAdvance,
       onContinue={()=>{setPicker(false);if(candidate)void connect(candidate);}} />}
     {!picker && candidate && <div className={styles.confirm}>
       {busy ? 'Checking maintenance access…' : <>
-        <span>Share this asset’s details and maintenance history with <b>{candidate.business_name}</b>? Access starts immediately and stays active if you cancel this schedule.</span>
-        <label><input type="checkbox" checked={allowRecording} onChange={e=>setAllowRecording(e.target.checked)} /> Allow this business to record maintenance on this asset</label>
+        <strong>Share maintenance with {candidate.business_name}?</strong>
+        <span>They’ll see the asset details and maintenance history immediately. Access continues if you cancel this schedule.</span>
+        <label className={styles.grant}><input type="checkbox" role="switch" checked={allowRecording} onChange={e=>setAllowRecording(e.target.checked)} /> Allow this business to record work</label>
         <div className={styles.choices}>
-          <button type="button" onClick={()=>{setCandidate(null);setError('');}}>Choose another business</button>
-          <button type="button" onClick={()=>void connect(candidate,true)}>Share and continue</button>
+          <button type="button" onClick={()=>{setCandidate(null);setError('');setPicker(true);}}>Change business</button>
+          <button type="button" className={styles.confirmShare} onClick={()=>void connect(candidate,true)}>Share and continue</button>
         </div>
       </>}
     </div>}

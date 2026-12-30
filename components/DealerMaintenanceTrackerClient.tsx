@@ -1,4 +1,5 @@
 'use client';
+import { RecordingProgress } from '../app/fuel/recording-fields';
 import AtAssetSelect from './AdminSelect';
 import MaintenanceEmailStatus from './MaintenanceEmailStatus';
 import MaintenanceCompletionFields from './MaintenanceCompletionFields';
@@ -42,7 +43,7 @@ import FilterFlow, { FilterQuestion, FilterThresholdQuestion } from './FilterFlo
 import DropdownOverlay from './DropdownOverlay';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DealerCostOfOwnershipReportModal from './DealerCostOfOwnershipReportModal';
-import DealerMaintenanceReportModal from './DealerMaintenanceReportModal';
+import MaintenanceDownload from './MaintenanceDownload';
 import MaintenanceShare, {ShareIcon,shareSummary,WhatsAppIcon} from './MaintenanceShare';
 import {PinSettings,PinIcon} from './ScopedPin';
 import DealerMaintenanceScheduleModal from './DealerMaintenanceScheduleModal';
@@ -283,6 +284,14 @@ function dueLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: string
     : formatDate(record.dueDate);
 }
 
+function reminderText(record:DealerMaintenanceRecordSummary) {
+  const amount=record.alertBeforeValue;
+  const unit=record.alertBeforeUnit || '';
+  const days=record.calendarLimit?.alertDays;
+  const main=amount ? amount+' '+(amount===1 ? unit.replace(/s$/,'') : unit)+' before' : 'When due';
+  return days==null ? main : main + (days ? ' or '+days+(days===1?' day':' days')+' before' : ' or on the due date');
+}
+
 function remainingLabel(record: DealerMaintenanceRecordSummary, fallbackMetric: string): string {
   if (record.status === 'done') return record.completedAtIso ? `Completed ${formatDate(record.completedAtIso)}` : 'Completed';
   if (record.triggerType === 'date' || record.dateLeads) {
@@ -336,7 +345,7 @@ function matchesDetails(card:TrackerMaintenanceCard,filter:typeof allDetails){
 function awaitingAttention(card:TrackerMaintenanceCard){
   const job=card.nextMaintenance?.job;
   return card.status!=='done' && (card.status==='usage_needed'||card.status==='due'
-    || job?.status==='Declined' || !!job?.problem&&!job.decision
+    || job?.status==='Scheduled' || job?.decision==='Declined'
     || card.scheduleProposals.some(p=>p.status==='pending')
     || card.permissions.canViewLoggedProblems && card.loggedProblems.some(p=>!p.notedAtIso));
 }
@@ -907,6 +916,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
     if(value!==draftOwnerFilter)setDraftDetails({...allDetails,kind:draftDetails.kind});
   }
   const people=Array.from(new Set(optionsForOwner.map(c=>c.nextMaintenance&&technician(c.nextMaintenance)).filter((v):v is string=>!!v))).sort();
+  const [workloadOpen,setWorkloadOpen]=useState(false);
   const [week,setWeek]=useState<number|null>(null);
   const [start,end]=weekRange(week??0);
   const visiblePool=statusFilter==='done'||details.kind!=='all'||details.person!=='all'||details.asset!=='all' ? historyCards : maintenanceCards;
@@ -1200,7 +1210,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
   }
 
   function clearFilters() {
-    setDetails(allDetails);setDraftDetails(allDetails);setWeek(null);
+    setDetails(allDetails);setDraftDetails(allDetails);setWeek(null);setWorkloadOpen(false);
     setOwnerFilter('all');
     setStatusFilter('all');
     updateDraftOwner('all');
@@ -1474,21 +1484,33 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           </section>
 
           <div className={owner.workloadFilters} role="group" aria-label="Workload filters">
-            <button type="button" className={owner.secondaryButtonSmall} onClick={()=>{
-              if (week === null && ['done','waiting','overdue'].includes(statusFilter)) setStatusFilter('all');
-              setWeek(week===null?0:null);
-            }}>{week===null?'Weekly workload':'All dates'}</button>
-            {(['overdue','waiting'] as const).map(key=><button type="button" key={key} className={owner.secondaryButtonSmall}
-              aria-pressed={statusFilter===key} onClick={()=>{setWeek(null);setStatusFilter(statusFilter===key?'all':key)}}>
-              {key==='overdue'?'Overdue':'Action required'} ({workload.filter(card=>matchesStatus(card,key)).length})</button>)}
-            {[0,1].map(offset=>{
-              const [from,to]=weekRange(offset);
-              const count=workload.filter(c=>{const day=plannedDay(c.nextMaintenance);return c.status!=='done' && day && day>=from && day<=to}).length;
-              return <button type="button" key={offset} className={owner.secondaryButtonSmall} aria-pressed={week===offset}
-                onClick={()=>{setStatusFilter('all');setWeek(week===offset?null:offset)}}>{offset?'Next week':'This week'} ({count})</button>;
+            <button type="button" className={owner.secondaryButtonSmall} aria-expanded={workloadOpen} aria-controls="maintenance-week-options"
+              onClick={()=>setWorkloadOpen(open=>!open)}>Workload</button>
+            {(['overdue','waiting'] as const).map(key=>{
+              const count=workload.filter(card=>matchesStatus(card,key)).length;
+              return count || statusFilter===key ? <button type="button" key={key} className={owner.secondaryButtonSmall}
+                data-urgency={key} aria-pressed={statusFilter===key} onClick={()=>{
+                  setWorkloadOpen(false);setWeek(null);setStatusFilter(statusFilter===key?'all':key);
+                }}>{key==='overdue'?'Overdue':'Action required'} ({count})</button> : null;
             })}
+            <div id="maintenance-week-options" className={owner.weekOptions} hidden={!workloadOpen}>
+              <button type="button" className={owner.secondaryButtonSmall} aria-pressed={week===null}
+                onClick={()=>{setWeek(null);setWorkloadOpen(false)}}>All dates</button>
+              {[0,1].map(offset=>{
+                const [from,to]=weekRange(offset);
+                const count=workload.filter(card=>{
+                  const day=plannedDay(card.nextMaintenance);
+                  return card.status!=='done' && day && day>=from && day<=to;
+                }).length;
+                return <button type="button" key={offset} className={owner.secondaryButtonSmall} aria-pressed={week===offset}
+                  onClick={()=>{setStatusFilter('all');setWeek(offset);setWorkloadOpen(false)}}>
+                  {offset?'Next week':'This week'} ({count})
+                </button>;
+              })}
+            </div>
             {week!==null && <div className={owner.weekNavigation}>
               <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week-1)} aria-label="Previous week">Previous</button>
+              <button type="button" className={owner.secondaryButtonSmall} onClick={()=>{setWeek(null);setWorkloadOpen(false)}}>All dates</button>
               <strong aria-live="polite">{formatDate(start)} – {formatDate(end)} · {filteredCards.length} booked or due</strong>
               <button type="button" className={owner.secondaryButtonSmall} onClick={()=>setWeek(week+1)} aria-label="Move forward one week">Next</button>
             </div>}
@@ -1549,7 +1571,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               if (!dealerAppMode || !isOpen || asset.sharedLink) {
                 const record = asset.nextMaintenance;
                 const danger = asset.status === 'overdue' || asset.status === 'due';
-                const soon = asset.status === 'due_soon' || asset.status === 'usage_needed';
+                const soon = asset.status === 'due_soon' || asset.status === 'usage_needed' || record?.job?.status==='Scheduled';
                 const toggle = () => isOpen ? closeAsset() : void openAsset(asset);
                 return <MaintenanceDetailsCard key={asset.trackerCardId} expanded={isOpen} onToggle={toggle}
                   data-tracker-card={isOpen ? 'open' : 'closed'}
@@ -1562,46 +1584,38 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                       {record && isCompletedCard && workSummary(record) && <p className={owner.workSummary}>{workSummary(record)}</p>}
                       {record && <p className={owner.ledgerMeta}>
                         <strong>{workKind(record)==='repair' ? 'Repair' : record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</strong>
-                        {!isOpen && !historyAsset && (isCompletedCard ? (record.completedBy ? ' · Completed by ' + record.completedBy : ' · Technician not recorded') :
-                          record.assignedName ? ' · Assigned to ' + record.assignedName : ' · Unassigned')}
                       </p>}
-                      <p className={owner.ledgerMeta}>{[String(asset.usageMetric) !== 'none' && 'Usage: ' + formatUsage(asset.currentUsage, asset.usageMetric), identifier].filter(Boolean).join(' · ')}</p>
                       <div className={owner.ledgerBadges}>
                         <span className={`${owner.maintenanceStatusPill} ${danger ? owner.maintenanceStatusDanger : soon ? owner.maintenanceStatusWarning : owner.maintenanceStatusGood}`}>{asset.statusLabel}</span>
-                        {record && !isCompletedCard && <span className={owner.timingLabel}>{remainingLabel(record,asset.usageMetric)}</span>}
-                        {record?.recurringEnabled && !isCompletedCard && <span>{recurringLabel(record)}</span>}
+                        {record && !isCompletedCard && remainingLabel(record,asset.usageMetric)!==asset.statusLabel && <span className={owner.timingLabel}>{remainingLabel(record,asset.usageMetric)}</span>}
                         {!!activeProblems.length && <button type="button" className={owner.secondaryButtonSmall} onClick={() => void toggleMaintenance(asset,true)}>Open problems ({activeProblems.length})</button>}
                       </div>
                     </div>
                     <div className={owner.invoiceHeaderAside}>
                       <div className={owner.invoiceValueBlock}>
                         <strong className={owner.invoicePrice}>{!record ? 'Not scheduled' : isCompletedCard ? formatDate(record.completedAtIso) : dueLabel(record,asset.usageMetric)}</strong>
-                        <span className={owner.invoiceVatLabel}>{isCompletedCard ? 'Completed on' : record?.title || 'Maintenance'}</span>
+                        <span className={owner.invoiceVatLabel}>{isCompletedCard ? 'Completed on' : !record ? 'Maintenance' : record.calendarLimit ? 'Whichever comes first' : record.triggerType==='date' ? 'Scheduled date' : 'Scheduled usage'}</span>
                       </div>
                       {!asset.permissions.canAddMaintenance && <details className={styles.accessHint} data-tracker-actions onClick={event=>event.stopPropagation()}>
                         <summary>{asset.permissions.canCreateMaintenanceSchedules ? 'Scheduling access only' : 'View only'}</summary>
                         <p>{asset.permissions.canCreateMaintenanceSchedules ? 'You can schedule work. Ask the owner for permission to record completed work.' : 'Ask the owner for permission to schedule or record work.'}</p>
                       </details>}
                       <div data-tracker-actions className={`${owner.rowActions} ${styles.ownerActions}`}>
-                        {!reviewFirst && asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
+                        {!reviewFirst && record?.job?.status!=='Scheduled' && asset.permissions.canAddMaintenance && <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceOpenButton}`} onClick={() => record && !isCompletedCard ? setServiceTarget({asset,record}) : setWorkChoiceAsset(asset)}>
                           <CheckIcon />{isCompletedCard || !record ? 'Record work' : record.problemRepair ? 'Record repair' : record.maintenanceType === 'checkup' ? 'Record checkup' : 'Record service'}</button>}
                         <button type="button" className={`${owner.secondaryButtonSmall} ${owner.invoiceEditButton}`} aria-expanded={isOpen} onClick={toggle}><ChevronDownIcon className={owner.detailsChevron}/>{isOpen ? 'Hide details' : 'View details'}</button>
                         <button type="button" aria-label={`Manage ${asset.assetTitle}`} className={`${owner.secondaryButtonSmall} ${owner.ledgerManageButton}`} onClick={() => setManagedAccessId(asset.trackerCardId)}><ManageIcon className={owner.buttonIcon}/>Manage</button>
-                        {!dealerAppMode && <a className={`${owner.secondaryButtonSmall} ${owner.neutralAction}`} href={asset.inventoryRegisterId ? '/asset-register?registerId='+encodeURIComponent(asset.inventoryRegisterId)+'&assetId='+encodeURIComponent(asset.assetId) : asset.sharedLink ? '/leads?sharedMaintenance='+encodeURIComponent(asset.assetId) : '/leads?tracked='+encodeURIComponent(asset.accessId)}>
-                          <svg className={owner.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M14 3h7v7m0-7L10 14m0-10H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5" />
-                          </svg>
-                          View asset
-                        </a>}
                       </div>
                     </div>
                   </div>
                   {record && !isCompletedCard && <>
-                    {record.estimatedDueDate && <p className={owner.ledgerMeta}>{seasonalCountdown(record.maintenanceType,record.estimatedDueDate)} · {formatDate(record.estimatedDueDate)}
+                    {isOpen && record.estimatedDueDate && <p className={owner.ledgerMeta}>{seasonalCountdown(record.maintenanceType,record.estimatedDueDate)} · {formatDate(record.estimatedDueDate)}
                       {record.seasonalBasis?.map(s=>' · '+s.name+' season').join('')}</p>}
                     {record.readingWarning && <p className={owner.ledgerMeta}>{record.readingWarning}</p>}
-                    {record.job && <strong>{record.job.status}{record.job.date?' · '+formatDate(record.job.date):''}{record.job.problem?' · '+(record.job.decision||'Approval pending'):''}</strong>}
-                    {isOpen && record.job && <WorkshopJobPanel key={record.job.version} job={record.job} id={record.id} access={asset.accessId} refresh={refreshSharedWork}/>}
+                    {record.job && (isOpen || record.job.status==='Scheduled'
+                      ? <WorkshopJobPanel key={record.job.version} job={record.job} id={record.id} access={asset.accessId} refresh={refreshSharedWork}/>
+                      : <p className={owner.ledgerMeta}>{record.job.problem ? record.job.decision || 'Awaiting owner approval' : record.job.status}
+                          {record.job.date && ' · '+formatDate(record.job.date)}</p>)}
                     {isOpen && record.brief?.instructions && <p className={owner.ledgerMeta}>Workshop instructions · {record.brief.instructions}</p>}
                   </>}
                   {isOpen && <section className={owner.ledgerDetails} aria-label="Maintenance details">
@@ -1609,6 +1623,8 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                     <div className={owner.ledgerDetailsGrid}>
                       <dl className={owner.ledgerDetailGroup}>
                         <div><dt>Customer</dt><dd>{asset.ownerName}</dd></div>
+                        {identifier && <div><dt>Asset ID</dt><dd>{identifier}</dd></div>}
+                        {String(asset.usageMetric)!=='none' && <div><dt>Current usage</dt><dd>{formatUsage(asset.currentUsage,asset.usageMetric)}</dd></div>}
                         <div><dt>Work</dt><dd>{record?.title || asset.statusLabel}</dd></div>
                         {record && !isCompletedCard && <MaintenanceEmailStatus workshop key={record.id} id={record.id}/>}
                       </dl>
@@ -1625,7 +1641,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                         </dl>
                         <dl className={owner.ledgerDetailGroup}>
                           <div><dt>Interval</dt><dd>{record ? recurringLabel(record) : '—'}</dd></div>
-                          <div><dt>Reminder</dt><dd>{record?.alertBeforeValue!=null ? record.alertBeforeValue+' '+record.alertBeforeUnit+' before' : '—'}</dd></div>
+                          <div><dt>Reminder</dt><dd>{record?.alertBeforeValue!=null ? reminderText(record) : '—'}</dd></div>
                         </dl>
                       </>}
                     </div>
@@ -2033,7 +2049,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                               <span className={styles.historyRecordIcon} aria-hidden="true"><HistoryRecordIcon type={item.kind === 'maintenance' ? 'maintenance' : 'notes'} /></span>
                               <span className={styles.historyRecordHeading}>
                                 <strong>{item.kind === 'maintenance' ? item.record.title : item.problem.summary || 'Problem or note'}</strong>
-                                <span>{item.kind === 'maintenance' ? 'Maintenance completed' : item.problem.notedAtIso ? 'Resolved problem / note' : 'Open problem / note'} · <time dateTime={item.dateIso}>{formatDate(item.dateIso, true)}</time></span>
+                                <span>{item.kind === 'maintenance' ? 'Maintenance completed' : item.problem.notedAtIso ? 'Resolved problem / note' : 'Open problem / note'} · <time dateTime={item.dateIso}>{formatDate(item.dateIso, item.kind!=='maintenance')}</time></span>
                               </span>
                               <span className={styles.historyExpandLabel}><span className={styles.historyShowLabel}>View details</span><span className={styles.historyHideLabel}>Hide details</span><span className={styles.historyExpandMark} aria-hidden="true" /></span>
                             </summary>
@@ -2063,7 +2079,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
       ) : null}
 
       {selectedManageAsset?.sharedLink ? <SharedScheduledWork assetTitle={selectedManageAsset.assetTitle} accessId={selectedManageAsset.accessId}
-        link={selectedManageAsset.sharedLink} selection={selectedManageAsset.sharedLink.selection} canEdit={selectedManageAsset.permissions.canCreateMaintenanceSchedules}
+        showAssetLink={!dealerAppMode} link={selectedManageAsset.sharedLink} selection={selectedManageAsset.sharedLink.selection} canEdit={selectedManageAsset.permissions.canCreateMaintenanceSchedules}
         canRecord={!!selectedManageAsset.permissions.canAddMaintenance} onClose={()=>setManagedAccessId(null)} onChanged={refreshSharedWork}/> : null}
       {managedAsset && shareRecord && managedAsset.nextMaintenance?.id===shareRecord ? (
         <MaintenanceShare key={shareRecord} job={managedAsset.nextMaintenance}
@@ -2077,7 +2093,13 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
               ['hours','km'].includes(managedAsset.usageMetric) && !managedAsset.inventoryRegisterId &&
               <DealerForecast key={managedAsset.accessId} accessId={managedAsset.accessId} metric={managedAsset.usageMetric}/>}
             {pinRecord && pinRecord===managedAsset.nextMaintenance?.id ? <PinSettings kind="job" id={pinRecord} back={()=>setPinRecord(null)}/> : <WholeRowGrid className={`${assetStyles.optionsGrid} ${assetStyles.assetOptionsGrid} ${assetStyles.ownerCommandGrid} ${manageActionStyles.grid} ${owner.maintenanceMenu} ${dealerAppMode ? '' : registerActions.menu}`} data-manage-actions>
-              <AppMaintenanceActions ownerManage showPartsDownload={managedAsset.permissions.canViewParts} apiBase={`/api/dealer/maintenance/${managedAsset.accessId}`} assetTitle={managedAsset.assetTitle} scheduleLabel={managedAsset.scheduleProposals.some(p => p.status === 'pending') ? 'Create schedule' : managedAsset.nextMaintenance?.status === 'upcoming' ? 'Edit schedule' : 'Schedule maintenance'} canViewChecklist={managedAsset.permissions.canAddMaintenance || managedAsset.permissions.canViewMaintenanceReports || managedAsset.permissions.canCreateMaintenanceSchedules} canParts={managedAsset.permissions.canViewParts || managedAsset.permissions.canAddParts} onRecord={managedAsset.permissions.canAddMaintenance ? (tasks) => { setManagedAccessId(null); if(tasks)return checklistWork(managedAsset,tasks); beginAdd(managedAsset); } : undefined} onSchedule={managedAsset.permissions.canCreateMaintenanceSchedules ? (tasks) => { setManagedAccessId(null); if(tasks)return checklistSchedule(managedAsset,tasks); setSelectedSchedule(managedAsset.nextMaintenance?.status === 'upcoming' ? managedAsset.nextMaintenance.id : null); setNewSchedule(managedAsset.nextMaintenance?.status === 'done'); setScheduleAccessId(managedAsset.accessId); } : undefined} />
+              {!dealerAppMode && <button type="button" className={`${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`}
+                data-manage-action="details" onClick={()=>window.location.assign(managedAsset.inventoryRegisterId
+                  ? '/asset-register?'+new URLSearchParams({registerId:managedAsset.inventoryRegisterId,assetId:managedAsset.assetId})
+                  : '/leads?tracked='+encodeURIComponent(managedAsset.accessId))}>
+                <AssetActionIcon action="details" className={assetStyles.buttonIcon}/><span><strong>View asset</strong><small>Open the asset record.</small></span>
+              </button>}
+              <AppMaintenanceActions ownerManage showPartsDownload={managedAsset.permissions.canViewParts && !managedAsset.permissions.canAddParts} apiBase={`/api/dealer/maintenance/${managedAsset.accessId}`} assetTitle={managedAsset.assetTitle} scheduleLabel={managedAsset.scheduleProposals.some(p => p.status === 'pending') ? 'Create schedule' : managedAsset.nextMaintenance?.status === 'upcoming' ? 'Edit schedule' : 'Schedule maintenance'} canViewChecklist={managedAsset.permissions.canAddMaintenance || managedAsset.permissions.canViewMaintenanceReports || managedAsset.permissions.canCreateMaintenanceSchedules} canParts={managedAsset.permissions.canViewParts || managedAsset.permissions.canAddParts} onRecord={managedAsset.permissions.canAddMaintenance ? (tasks) => { setManagedAccessId(null); if(tasks)return checklistWork(managedAsset,tasks); beginAdd(managedAsset); } : undefined} onSchedule={managedAsset.permissions.canCreateMaintenanceSchedules ? (tasks) => { setManagedAccessId(null); if(tasks)return checklistSchedule(managedAsset,tasks); setSelectedSchedule(managedAsset.nextMaintenance?.status === 'upcoming' ? managedAsset.nextMaintenance.id : null); setNewSchedule(managedAsset.nextMaintenance?.status === 'done'); setScheduleAccessId(managedAsset.accessId); } : undefined} />
               {!dealerAppMode && managedAsset.ownerUserId===managedAsset.dealerUserId && managedAsset.nextMaintenance?.status==='upcoming' &&
                 <>
                 <button data-maintenance-action="share" type="button" className={assetStyles.optionActionButton} onClick={()=>setShareRecord(managedAsset.nextMaintenance!.id)}>
@@ -2180,15 +2202,6 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           chooseClient(null);
         }}
         onNext={openChoice} />}
-      {picker === 'download' && <SingleAssetPicker
-        heading="Choose asset for download" subtitle="Select the asset for your maintenance report."
-        assets={assets.filter(a => a.permissions.canViewMaintenanceReports).map(a => ({
-          id: a.accessId, title: a.assetTitle, serialNumber: a.serialNumber, registrationNumber: a.registrationNumber,
-          client: a.ownerName, detail: trackingAssetMeta(a), asset: a,
-        }))}
-        matches={(item, query) => matchesSearch(item.asset, query)}
-        onBack={() => leavePicker(null)} onClose={() => leavePicker(null)}
-        onNext={item => { setPicker(null); setReportAccessId(item.id); }} />}
       {choosingClient && <div className={`${owner.page} ${owner.modalBackdrop} ${pickerStyles.overlay}`} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="tracker-picker">
         <section className={`${owner.assetModal} ${pickerStyles.modal}`} data-asset-choice-surface="true" data-asset-choice-modal="true">
           <header className={owner.modalHeader} data-asset-choice-header="true">
@@ -2232,7 +2245,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         onDone={()=>{setWorkChoiceAsset(timing);setTiming(null)}}
         onUpcoming={timing.permissions.canCreateMaintenanceSchedules ? ()=>{setNewSchedule(true);setScheduleAccessId(timing.accessId);setTiming(null)} : undefined}/>}
       {filterOpen ? (
-        <FilterFlow title="Filter tracked equipment" onClose={() => setFilterOpen(false)} onClear={clearFilters} onApply={() => { setDetails(draftDetails);setOwnerFilter(draftOwnerFilter); setStatusFilter(draftStatusFilter); if (draftStatusFilter === 'done') setWeek(null); setProximityFilters({ ...draftProximityFilters }); setOpenFilterDropdown(null); setFilterOpen(false); }}>
+        <FilterFlow title="Filter tracked equipment" headerProgress={(index,count)=><RecordingProgress index={index} count={count}/>} onClose={() => setFilterOpen(false)} onClear={clearFilters} onApply={() => { setDetails(draftDetails);setOwnerFilter(draftOwnerFilter); setStatusFilter(draftStatusFilter); if (draftStatusFilter === 'done') setWeek(null); setProximityFilters({ ...draftProximityFilters }); setOpenFilterDropdown(null); setFilterOpen(false); }}>
           <FilterQuestion label="Which asset owner?" presentation="list" value={draftOwnerFilter} options={ownerOptions} onChange={setDraftOwnerFilter} searchable searchPlaceholder="Search owners" />
           <FilterQuestion label="Which maintenance status?" presentation="cards" value={draftStatusFilter} options={statusOptions.map(option => ({...option,label:option.value === 'attention' ? 'Due or reading needed ('+attentionCount+')' : option.value === 'done' ? 'Done ('+doneCount+')' : option.label}))} onChange={(value) => setDraftStatusFilter(value as TrackerStatusFilter)} />
           <FilterQuestion label="Which work?" presentation="cards" value={draftDetails.kind}
@@ -2241,7 +2254,7 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
           {people.length>0 && <FilterQuestion label="Which technician?" presentation="list" searchable searchPlaceholder="Search technicians"
             value={draftDetails.person} options={[{value:'all',label:'All technicians'},...people.map(name=>({value:name,label:name}))]}
             onChange={person=>setDraftDetails({...draftDetails,person})}/>}
-          {assetOptions.length>0 && <FilterQuestion label="Which asset?" presentation="list" searchable searchPlaceholder="Search assets"
+          {assetOptions.length>0 && <FilterQuestion label="Which asset?" assetPicker={{title:'Choose asset for maintenance filters',assets:assetOptions.map(asset=>({id:asset.value,title:asset.label}))}} searchable searchPlaceholder="Search assets"
             value={draftDetails.asset} options={[{value:'all',label:'All assets'},...assetOptions]}
             onChange={asset=>setDraftDetails({...draftDetails,asset})}/>}
           {limits.days && <FilterThresholdQuestion label="Due within how many days?" unit="days" value={draftProximityFilters.days} presets={[7, 30, 90]} onChange={(value) => setDraftProximityFilters((current) => ({ ...current, days: value }))} />}
@@ -2251,14 +2264,14 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
         </FilterFlow>
       ) : null}
 
-      {reportAccessId ? (
-        <DealerMaintenanceReportModal
-          externalShare={assets.find(a=>a.accessId===reportAccessId)?.sharedLink}
-          accessId={reportAccessId}
-          onClose={() => setReportAccessId(null)}
-          onError={(message) => setNotice({ tone: 'error', text: message })}
-        />
-      ) : null}
+      {(picker==='download' || reportAccessId) && <MaintenanceDownload workshop
+        assets={assets.filter(a=>a.permissions.canViewMaintenanceReports && (!reportAccessId || a.accessId===reportAccessId))
+          .map(a=>({id:a.assetId,title:a.assetTitle,meta:[a.ownerName,trackingAssetMeta(a)].filter(Boolean).join(' · '),serialNumber:a.serialNumber}))}
+        lockedAssetId={reportAccessId ? assets.find(a=>a.accessId===reportAccessId)?.assetId : undefined}
+        current={!reportAccessId && (search.trim() || hasActiveFilter || week!==null) ? filteredCards.flatMap(card=>
+          card.permissions.canViewMaintenanceReports && card.nextMaintenance ? [{id:card.nextMaintenance.id,assetId:card.assetId}] : []) : undefined}
+        years={assets.flatMap(a=>a.maintenanceRecords.map(record=>(record.completedAtIso || record.dueDate || '').slice(0,4)))}
+        onClose={()=>{setReportAccessId(null);setPicker(null)}}/>}
 
       {serviceSuccess ? (
         <div className={styles.serviceSuccessOverlay} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="dealer-service-success-title">

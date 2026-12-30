@@ -474,13 +474,16 @@ const appCode =
     await page.waitForFunction(selector => !document.querySelector(selector+' [role=status] i'), {}, editDialog);
     assert.ok(await page.$eval(editDialog, dialog => {
       const cards = [...dialog.querySelectorAll('button[data-tone]')];
-      const bar = dialog.querySelector('[role=progressbar]').getBoundingClientRect();
+      const indicator = dialog.querySelector('header [role=progressbar]');
+      const bar = indicator.getBoundingClientRect();
+      const close = dialog.querySelector('[class*=closeWrap] button').getBoundingClientRect();
       const back = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Back');
       return cards.length === 2 && cards[0].innerText.includes('Manage a specific item') &&
         cards[1].innerText.includes('Manage multiple items') &&
-        Math.abs(cards[0].getBoundingClientRect().left - bar.left) < 2 &&
-        Math.abs(cards[1].getBoundingClientRect().right - bar.right) < 2 &&
-        Math.abs(back.getBoundingClientRect().right - bar.right) < 2;
+        bar.right < close.left && bar.top < close.bottom && bar.bottom > close.top &&
+        indicator.querySelectorAll('[data-filled]').length === 3 &&
+        indicator.querySelectorAll('[data-filled=true]').length === 2 &&
+        Math.abs(back.getBoundingClientRect().right - cards[1].getBoundingClientRect().right) < 2;
     }), 'Stock edit choices, progress and Back align');
     await page.screenshot({path:path.join(output,'stock-edit-choices.png')});
     await click('Back');
@@ -522,7 +525,7 @@ const appCode =
     await click('Continue');
     await click('Continue');
     await page.waitForSelector('[role=dialog][aria-label="Contact details"]');
-    assert.equal(await page.$('[role=dialog] [role=progressbar]'),null);
+    assert.ok(await page.$('[role=dialog] [role=progressbar][aria-valuetext="Step 1 of 2"]'));
     await click('Review item');
     await page.waitForSelector('[aria-label="Entry summary"]');
     assert.ok(await page.$eval('[aria-label="Entry summary"]',e=>e.innerText.includes('SKU-01') && e.innerText.includes('Price on request')));
@@ -1599,7 +1602,7 @@ const appCode =
     await page.setViewport({width:390,height:844});
     await page.screenshot({path:path.join(output,'multi-enquiry-phone.png')});
     await page.addStyleTag({content:':root{--app-text:#e1eee6;--app-text-muted:#a9bcb0;--app-surface:#15251d;--app-surface-soft:#1d3025;--app-border:#375345;--app-background:#0d1912}'});
-    assert.equal(await page.$eval('[role=dialog] [class*=flowStep] strong',e=>getComputedStyle(e).color),'rgb(225, 238, 230)');
+    assert.equal(await page.$eval('[role=dialog] [class*=flowStep] small',e=>getComputedStyle(e).color),'rgb(225, 238, 230)');
     await page.screenshot({path:path.join(output,'enquiry-dark-phone.png')});
     assert.ok(await page.evaluate(()=>{const r=[...document.querySelectorAll('[role=dialog] button')].find(e=>e.textContent.includes('Send via atASSET')).getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),'Send action remains visible on phone');
     await page.setViewport({width:1440,height:1000});

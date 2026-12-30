@@ -30,9 +30,8 @@ import PartsImportForm from "../../../components/PartsImportForm";
 import ListPagination, { type ListPageSize } from "../../../components/ListPagination";
 import PartsShareFlow from "../../../components/PartsShareFlow";
 import PartsChoice from "../../../components/PartsChoice";
-import { StockFilterPanel, StockHeadings, stockFilterSummary, useStockControls } from '../../../components/PartsStockControls';
+import { EmptyStockList, StockHeadings } from '../../../components/PartsStockControls';
 import StocklistSearch from '../../../components/StocklistSearch';
-import type { StockChoices } from '../../../lib/parts-network-search';
 import PartsDescription from "../../../components/PartsDescription";
 import PartsTableRegion from "../../../components/PartsTableRegion";
 import PartsEnquiryDialog from "../../../components/PartsEnquiryDialog";
@@ -133,6 +132,7 @@ function Icon({
     | "message"
     | "link"
     | "building"
+    | "tag"
     | "search"
     | "upload"
     | "users"
@@ -169,6 +169,7 @@ function Icon({
     delete: "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
     eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
     plus: "M12 4v16 M4 12h16",
+    tag: "M3 4v8l9 9 9-9-9-9H4a1 1 0 0 0-1 1Z M8 8h.1",
     search: "M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     upload: "M12 16V3 M7 8l5-5 5 5 M3 15v6h18v-6",
     users:
@@ -293,9 +294,8 @@ export default function PartsClient({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [refresh, setRefresh] = useState(0);
-  const controls = useStockControls(() => setPage(0));
-  const [choices, setChoices] = useState<StockChoices>({brands:[],conditions:[]});
-  const hasFilters = controls.active.length > 0;
+  const [hasBrands, setHasBrands] = useState(false);
+  const [resultsReady, setResultsReady] = useState(false);
   const [reportName, setReportName] = useState("");
   const [modal, setModal] = useState<
       | "download"
@@ -380,7 +380,7 @@ export default function PartsClient({
   }, [listId, isStock]);
   const [listType, setListType] = useState<ListType>('parts');
   const singleDealer = Boolean(current?.list_mode);
-  const showBrand = !!choices.brands.length || rows.some((row) => row.brand?.trim());
+  const showBrand = hasBrands || rows.some((row) => row.brand?.trim());
   const dealerName = singleDealer ? current?.owner_business_name || (current?.owned ? current.business_name : "") : "";
   const dealerTown = singleDealer ? current?.owner_town || (current?.owned ? current.town : "") : "";
   const uploadedAt = singleDealer ? current?.owner_uploaded_at || (current?.owned ? current.last_updated : "") : current?.last_updated;
@@ -404,6 +404,10 @@ export default function PartsClient({
     current?.role !== "viewer" &&
     active &&
     (!current?.list_mode || current.owned);
+  const emptyList = resultsReady && total === 0 && !search.trim();
+  const reportScope = search.trim()
+    ? `${resultsReady ? total.toLocaleString() + " " + entryLabel(isStock, total) : isStock ? "Items" : "Parts"} matching “${search.trim()}”`
+    : isStock ? "Complete stocklist" : "Complete parts list";
   const filteredLists = networks.filter(n => n.name.toLowerCase().includes(listSearch.trim().toLowerCase()));
   const listPageCount = listPageSize === "all" ? 1 : Math.max(1, Math.ceil(filteredLists.length / listPageSize));
   const visibleListPage = Math.min(listPage, listPageCount);
@@ -447,6 +451,7 @@ export default function PartsClient({
   useEffect(() => {
     const request = ++latest.current;
     setRows([]);
+    setResultsReady(false);
     if (!network || !active || !opened) {
       setTotal(0);
       setLoading(false);
@@ -455,12 +460,13 @@ export default function PartsClient({
     setLoading(true);
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const params = new URLSearchParams({...controls.filters,network,view,search,page:String(page),pageSize:String(partsPageSize)});
+      const params = new URLSearchParams({network,view,search,page:String(page),pageSize:String(partsPageSize)});
       void api(undefined, "?" + params, controller.signal)
         .then((d) => {
           if (request !== latest.current) return;
           setRows(d.rows || []);
-          setChoices({brands:d.brands || [],conditions:d.conditions || [],detailChoices:d.detailChoices});
+          setHasBrands(Boolean(d.brands?.length));
+          setResultsReady(true);
           setDetailFields(d.fields || []);
           setRowRevision(d.member?.revision ?? null);
           setTotal(d.total || 0);
@@ -476,7 +482,7 @@ export default function PartsClient({
         });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [network, active, view, search, page, partsPageSize, refresh, opened, controls.filters]);
+  }, [network, active, view, search, page, partsPageSize, refresh, opened]);
   useEffect(() => {
     if (modal !== "access" || !network || !admin) return;
     let cancelled = false;
@@ -491,7 +497,7 @@ export default function PartsClient({
     if (busy || !reportName.trim()) return;
     void run(async () => {
       const fileName = reportName.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\.+$/g, "") || (isStock ? "Items" : "Parts");
-      const query = new URLSearchParams({...controls.filters,network,view:opened ? view : "mine",search,format:downloadFormat,vat:displayVatIncluded ? "incl" : "excl",title:reportName.trim()});
+      const query = new URLSearchParams({network,view:opened ? view : "mine",search,format:downloadFormat,vat:displayVatIncluded ? "incl" : "excl",title:reportName.trim()});
       const membership = new URLSearchParams(window.location.search).get("desktopMembershipId");
       if (membership) query.set("desktopMembershipId", membership);
       const response = await fetch(`/api/parts-network?${query}`, {
@@ -565,9 +571,9 @@ export default function PartsClient({
     }
     return [...exact,...equivalent,...other];
   }, [stock, partQuery]);
-  function openUpload() {
+  function openUpload(step: "intent" | "add" = "intent") {
     setImportStage("choose");
-    setEditStep("intent");
+    setEditStep(step);
     setStock(null);
     setDetails({
       businessName: current?.business_name || "",
@@ -581,7 +587,6 @@ export default function PartsClient({
   }
   function switchView(next: string) {
     setView(next);
-    controls.clear();
     setPage(0);
     setSearch("");
     setError("");
@@ -619,7 +624,7 @@ export default function PartsClient({
         </button>
       )}
       {canUpload && (
-        <button className={styles.addPartsAction} onClick={openUpload} data-tooltip={isStock ? "Add stock manually or import your stocklist." : "Add parts manually or import your stocklist."} data-tooltip-style="description">
+        <button className={styles.addPartsAction} onClick={() => openUpload()} data-tooltip={isStock ? "Add stock manually or import your stocklist." : "Add parts manually or import your stocklist."} data-tooltip-style="description">
           <Icon kind="upload" />
           {isStock ? "Add or edit stock" : "Add or edit parts"}
         </button>
@@ -879,11 +884,13 @@ export default function PartsClient({
                   <div className={styles.listContext}>
                     {dealerName && <PartsListOwner name={dealerName} town={dealerTown} />}
                     <div className={styles.listStatus}>
-                      <span aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString()} ${search.trim() || hasFilters ? "matching " : ""}${entryLabel(isStock, total)}`}</span>
+                      <span aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString()} ${search.trim() ? "matching " : ""}${entryLabel(isStock, total)}`}</span>
                       {uploadedAt && <span>Updated {date(uploadedAt)}</span>}
                     </div>
-                    <PricingVatToggle label="Display prices with or without VAT" included={displayVatIncluded} onChange={included=>{setDisplayVatPreference(included);controls.changeVat(included);}}/>
+                    {!emptyList && <PricingVatToggle label="Display prices with or without VAT" included={displayVatIncluded} onChange={setDisplayVatPreference}/>}
                   </div>
+                  {emptyList ? <EmptyStockList isStock={isStock}
+                    onAdd={canUpload && view === "mine" ? () => openUpload("add") : undefined}/> : <>
                   <div className={styles.tableToolbar}>
                   <div className={styles.search}>
                     <Icon kind="search" />
@@ -898,10 +905,8 @@ export default function PartsClient({
                       }}
                     />
                   </div>
-                  {controls.button}
                   {!current?.owned && <button className={styles.primary} onClick={openDownload}><Icon kind="download" />Download</button>}
                   </div>
-                  <StockFilterPanel vat={displayVatIncluded} controls={controls} choices={choices} own={view === "mine"} multi={!singleDealer}/>
                   {!current?.owned && <div className={styles.selectionBar}>
                     <span>{selectedParts.length} {isStock ? "selected · Choose up to 50 items from one dealer or supplier" : "selected · Choose up to 50 parts from one dealer or supplier"}</span>
                     <button disabled={desktop || !selectedParts.length} onClick={()=>startEnquiry(selectedParts)}>Enquire about selected</button>
@@ -913,7 +918,7 @@ export default function PartsClient({
                       <thead>
                         <tr>
                           {!current?.owned && <th className={styles.selectColumn}>Select</th>}
-                          <StockHeadings controls={controls} showBrand={showBrand} multi={!singleDealer}/>
+                          <StockHeadings showBrand={showBrand} multi={!singleDealer}/>
                           <th className={styles.contactColumn} aria-label={current?.owned && canUpload ? undefined : (isStock ? "Open item" : "Open part")}>{current?.owned && canUpload ? "Edit" : ""}</th>
                         </tr>
                       </thead>
@@ -974,20 +979,18 @@ export default function PartsClient({
                     {!rows.length && (
                       <div className={styles.tableEmpty}>
                         <Icon kind={search.trim() ? "search" : "upload"} />
-                        <strong>{loading ? (isStock ? "Loading items…" : "Loading parts…") : search.trim() || hasFilters ? (isStock ? "No matching items" : "No matching parts") : !uploadedAt ? (isStock ? "No items added yet" : "No parts added yet") : (isStock ? "No items available" : "No parts available")}</strong>
-                        {!loading && !search.trim() && !hasFilters && canUpload && <p>{isStock ? "Add stock manually or import your stocklist." : "Add parts manually or import your stocklist."}</p>}
-                        {!loading && hasFilters && !controls.open && <button onClick={controls.clear}>Clear filters</button>}
+                        <strong>{loading ? (isStock ? "Loading items…" : "Loading parts…") : search.trim() ? (isStock ? "No matching items" : "No matching parts") : (isStock ? "No items available" : "No parts available")}</strong>
                         {!loading && search.trim() && <button onClick={() => { setSearch(""); setPage(0); }}>Clear search</button>}
                       </div>
                     )}
-                  </PartsTableRegion>
+                  </PartsTableRegion></>}
                   </div>
-                  <div className={styles.topline}>
+                  {!emptyList && <><div className={styles.topline}>
                     <small>
                       Confirm availability and price with the dealer or supplier.
                     </small>
                   </div>
-                  <ListPagination label={isStock ? "Items pagination" : "Parts pagination"} itemCount={total} itemLabel={isStock ? "item" : "part"} page={page + 1} pageCount={partsPageSize === "all" ? 1 : Math.max(1, Math.ceil(total / partsPageSize))} pageSize={partsPageSize} pageSizeOptions={[20, 40, 60, "all"] as const} disabled={loading} onPageChange={next => setPage(next - 1)} onPageSizeChange={size => { setPartsPageSize(size); setPage(0); }} />
+                  <ListPagination label={isStock ? "Items pagination" : "Parts pagination"} itemCount={total} itemLabel={isStock ? "item" : "part"} page={page + 1} pageCount={partsPageSize === "all" ? 1 : Math.max(1, Math.ceil(total / partsPageSize))} pageSize={partsPageSize} pageSizeOptions={[20, 40, 60, "all"] as const} disabled={loading} onPageChange={next => setPage(next - 1)} onPageSizeChange={size => { setPartsPageSize(size); setPage(0); }} /></>}
                 </>
               )}
 
@@ -1494,9 +1497,16 @@ export default function PartsClient({
         )}
         {modal === "download" && <Modal title={isStock ? "Download stock" : "Download parts"} onClose={close} busy={busy} download>
           <div data-download-body="true">
-            <label className={styles.downloadName}>{isStock ? "STOCKLIST / REPORT NAME" : "PARTS LIST / REPORT NAME"}<input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} /></label>
+            <label className={styles.downloadName}>Report name
+              <input maxLength={150} value={reportName} disabled={busy} onChange={e=>setReportName(e.target.value)} />
+            </label>
+            <div className={styles.downloadScope}>
+              <span><Icon kind={search.trim() ? "search" : "list"}/>
+                <span>{reportScope}</span>
+              </span>
+              <span><Icon kind="tag"/>Prices {displayVatIncluded ? "include" : "exclude"} VAT</span>
+            </div>
             <ExportFormatCards label={isStock ? "Items download format" : "Parts download format"} disabled={busy || !reportName.trim()} onChoose={downloadParts} />
-            <p className={styles.downloadScope}>{[search.trim() && `${isStock ? "Matching items for “" : "Matching parts for “"}${search.trim()}”`,stockFilterSummary(controls.filters)].filter(Boolean).join(' · ') || (isStock ? "Complete stocklist" : "Complete parts list")} · {displayVatIncluded ? "Incl. VAT" : "Excl. VAT"}</p>
           </div>
           {feedback}
           <footer data-download-footer="true">

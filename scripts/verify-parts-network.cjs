@@ -476,7 +476,7 @@ const appCode =
       const cards = [...dialog.querySelectorAll('button[data-tone]')];
       const bar = dialog.querySelector('[role=progressbar]').getBoundingClientRect();
       const back = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Back');
-      return cards.length === 2 && cards[0].innerText.includes('Manage one item') &&
+      return cards.length === 2 && cards[0].innerText.includes('Manage a specific item') &&
         cards[1].innerText.includes('Manage multiple items') &&
         Math.abs(cards[0].getBoundingClientRect().left - bar.left) < 2 &&
         Math.abs(cards[1].getBoundingClientRect().right - bar.right) < 2 &&
@@ -489,7 +489,7 @@ const appCode =
     longPickerFixture = true;
     let releaseEditor;
     holdEditorLoad = new Promise(resolve => { releaseEditor = resolve; });
-    await click('Manage one item');
+    await click('Manage a specific item');
     await page.waitForFunction(() => [...document.querySelectorAll('[role=status]')].some(el =>
       el.textContent === 'Loading items…' && el.querySelector('i')));
     assert.equal(await page.$(editDialog+' button[data-tone]:enabled'), null);
@@ -498,7 +498,9 @@ const appCode =
     holdEditorLoad = null;
     await page.waitForSelector('[aria-label="Search items to edit"]');
     await page.waitForFunction(() => !document.querySelector('[role="dialog"] [role=status] i'));
-    await click('001-ABC');
+    assert.equal(await page.$eval('[aria-label="Choose an item"] th', th => th.textContent), 'Stock code');
+    await page.focus('[aria-label="Edit item 001-ABC"]');
+    await page.keyboard.press('Enter');
     await page.waitForSelector('dialog[aria-label="Edit item"]');
     assert.equal(await page.$eval('dialog [aria-label="Condition"]',e=>e.value),'New');
     await click('Continue');
@@ -924,15 +926,27 @@ const appCode =
     await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
     assert.equal(actions.filter(a => a.action === 'import').at(-1).mode, 'add');
     assert.equal(parser.parsePartsSnapshot(actions.filter(a => a.action === 'import').at(-1).csv, {partNumber:0,description:1,quantity:2,price:3,brand:4}, {hasHeader:false})[0].partNumber, '000123');
-    await click("Add or manage parts"); await click("Manage parts"); longPickerFixture = true; await click("Manage one part");
+    await click("Add or manage parts"); await click("Manage parts"); longPickerFixture = true; await click("Manage a specific part");
     await page.waitForSelector('[aria-label="Search parts to edit"]');
     longPickerFixture = false;
     assert.equal(await page.$$eval('[aria-label="Parts to edit"] button', buttons => buttons.length), 42);
     assert.ok(await page.$eval('[aria-label="Parts to edit"]', list => list.scrollHeight > list.clientHeight));
-    assert.ok(await page.$eval('[aria-label="Choose part"]', dialog => !/Page 1 of|Previous|Next/.test(dialog.textContent)));
+    assert.ok(await page.$eval('[aria-label="Choose a part"]', dialog => !/Page 1 of|Previous|Next/.test(dialog.textContent)));
+    const picker = '[aria-label="Choose a part"]';
+    assert.deepEqual(await page.$$eval(picker+' th', cells => cells.map(c => c.textContent)),
+      ['Part number', 'Description', 'Brand', 'Quantity', '']);
+    assert.equal(await page.$eval(picker, dialog => [...dialog.querySelectorAll('button')].some(b => /^(Clear|Cancel)$/.test(b.textContent))), false);
+    assert.ok(await page.$eval(picker+' [role="region"]', list =>
+      getComputedStyle(list.querySelector('th')).position === 'sticky' && list.scrollWidth <= list.clientWidth + 1));
     await page.screenshot({path:path.join(output,'choose-part-refined.png')});
+    const pickerViewport = page.viewport();
+    await page.setViewport({width:390,height:844});
+    assert.ok(await page.$eval(picker, dialog => dialog.scrollWidth <= dialog.clientWidth + 1));
+    await page.screenshot({path:path.join(output,'choose-part-phone.png')});
+    await page.setViewport(pickerViewport);
     await page.type('[aria-label="Search parts to edit"]', '001-ABC');
-    await click("001-ABC");
+    await page.waitForFunction(() => document.querySelectorAll('[aria-label="Parts to edit"] tbody tr').length === 1);
+    await page.click('[aria-label="Parts to edit"] tbody td:nth-child(2)');
     await page.waitForSelector('[aria-label="Edit part"]');
     await click("Back");
     assert.equal(await page.$eval('[aria-label="Search parts to edit"]', e=>e.value), '001-ABC');

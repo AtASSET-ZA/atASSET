@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { useId } from 'react';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import styles from './home-artwork.module.css';
 
 // Trace in source pixels so the mesh, rear wheel and pickup stay aligned at
@@ -40,26 +40,106 @@ function LoadBed() {
   </svg>;
 }
 
+// Public examples for the demo Hilux, independent of the visitor's register.
 const symbols = [
-  { x: 161, y: 40, line: 'M360 412V343Q360 312 313 301T248 248V208', icon: 'M2 19 10 11 15 15 23 5M16 5H23V12' },
-  { x: 1246, y: 12, line: 'M1160 342V164Q1160 95 1219 95H1255', icon: 'M6 2H14L20 8V22H4V2ZM14 2V8H20M8 12H16M8 16H16' },
-  { x: 1308, y: 960, line: 'M1124 727V994Q1124 1046 1177 1046H1319', icon: 'M21 5A6 6 0 0 1 14 13L6 21A2.5 2.5 0 0 1 2.5 17.5L10.5 9.5A6 6 0 0 1 18 2L14 6L17 9Z' },
+  {
+    title: 'Asset Value', preview: 'Asset Values', href: '#owner-asset-values',
+    detail: <><strong>R272 723</strong> incl. VAT</>,
+    x: 246, y: 88, dotX: 360, dotY: 412,
+    line: 'M360 412V343Q360 312 313 301T248 248V170', icon: 'M2 19 10 11 15 15 23 5M16 5H23V12',
+  },
+  {
+    title: 'Paperwork', preview: 'Paperwork & Sharing', href: '#owner-paperwork',
+    detail: <>Licence expires in <b>24 days</b></>,
+    x: 1331, y: 88, dotX: 1160, dotY: 342,
+    line: 'M1160 342V164Q1160 88 1219 88H1255', icon: 'M6 2H14L20 8V22H4V2ZM14 2V8H20M8 12H16M8 16H16',
+  },
+  {
+    title: 'Maintenance', preview: 'Maintenance', href: '#owner-maintenance',
+    detail: <>Next service in <b>1 200 km</b></>,
+    x: 1331, y: 1084, dotX: 1124, dotY: 727,
+    line: 'M1124 727V1032Q1124 1084 1177 1084H1250',
+    icon: 'M21 5A6 6 0 0 1 14 13L6 21A2.5 2.5 0 0 1 2.5 17.5L10.5 9.5A6 6 0 0 1 18 2L14 6L17 9Z',
+  },
 ];
 
 function Connections() {
-  return <svg className={styles.connections} viewBox="0 0 1536 1152" aria-hidden="true" fill="none"
-    stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-    {symbols.map(({x,y,line,icon}, index) => (
-      <g key={icon}>
-        <path className={styles.lead} pathLength="1" d={line} strokeWidth="5"/>
-        <circle cx={[360,1160,1124][index]} cy={[412,342,727][index]} r="13" fill="currentColor" stroke="var(--paper)" strokeWidth="4"/>
-        <g className={styles.badge}>
-          <rect x={x} y={y} width="170" height="170" rx="36" fill="var(--paper)" stroke="var(--border)" strokeWidth="1.6"/>
-          <path d={icon} transform={`translate(${x+36} ${y+36}) scale(4.1)`} strokeWidth="1.95"/>
+  const id = useId();
+  const [active, setActive] = useState<{ index: number; pinned: boolean } | null>(null);
+  const opened = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    const outside = (event: PointerEvent) => {
+      if (!opened.current?.contains(event.target as Node)) setActive(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (opened.current?.contains(document.activeElement)) {
+        opened.current.querySelector('button')?.focus({ preventScroll: true });
+      }
+      setActive(null);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [active]);
+
+  return <>
+    <svg className={styles.connections} viewBox="0 0 1536 1152" aria-hidden="true" fill="none"
+      stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      {symbols.map(({ title, line, dotX, dotY }, index) => (
+        <g key={title} className={active?.index === index ? styles.highlight : undefined}>
+          <path className={styles.lead} pathLength="1" d={line} strokeWidth="5" />
+          <circle cx={dotX} cy={dotY} r="13" fill="currentColor" stroke="var(--paper)" strokeWidth="4" />
         </g>
-      </g>
-    ))}
-  </svg>;
+      ))}
+    </svg>
+    {symbols.map(({ title, icon, detail, href, preview, x, y }, index) => {
+      const open = active?.index === index;
+      const panelId = id + '-' + index;
+      return (
+        <div key={title} ref={open ? opened : null} className={styles.hotspot}
+          data-side={x < 768 ? 'left' : 'right'}
+          style={{ '--x': x / 1536 * 100 + '%', '--y': y / 1152 * 100 + '%' } as CSSProperties}
+          onPointerEnter={event => {
+            if (event.pointerType === 'mouse' && !open) setActive({ index, pinned: false });
+          }}
+          onPointerLeave={() => { if (open && !active.pinned) setActive(null); }}
+          onBlur={event => {
+            if (open && !event.currentTarget.contains(event.relatedTarget)) setActive(null);
+          }}>
+          <button type="button" className={styles.trigger} aria-label={title}
+            aria-expanded={open} aria-controls={open ? panelId : undefined}
+            onClick={() => setActive(open && active.pinned ? null : { index, pinned: true })}>
+            <span className={styles.badge}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+                strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round">
+                <path d={icon} />
+              </svg>
+            </span>
+          </button>
+          {open && (
+            <a id={panelId} href={href} className={styles.panel} aria-label={'Explore ' + preview}
+              aria-describedby={panelId + '-detail'}>
+              <span className={styles.card}>
+                <span className={styles.title}>{title}</span>
+                <span id={panelId + '-detail'} className={styles.detail}>{detail}</span>
+                <span className={styles.explore}>Explore
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.8">
+                    <path d="M2 12H21M13 4L21 12L13 20" />
+                  </svg>
+                </span>
+              </span>
+            </a>
+          )}
+        </div>
+      );
+    })}
+  </>;
 }
 
 export function Hilux({ hero = false }: { hero?: boolean }) {

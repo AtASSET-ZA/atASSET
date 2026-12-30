@@ -21,7 +21,7 @@ const steps = [...opening, ...owner];
 
 function Welcome() {
   return (
-    <section className={styles.welcome} aria-labelledby="home-hero-title">
+    <section className={styles.welcome} data-compact-phone-actions aria-labelledby="home-hero-title">
       <div className={styles.introduction}>
         <strong>Welcome to atASSET</strong>
         <h1 id="home-hero-title">Give every physical<br />asset a digital home.</h1>
@@ -101,6 +101,12 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
     setStep(next);
   }
 
+  function goBack() {
+    // A Hilux shortcut opens a preview without stepping through the tour.
+    const fromHilux = tourIndex !== -1 && window.history.state?.homeFrom === 'welcome';
+    navigate(fromHilux ? 'welcome' : previous, true);
+  }
+
   function followLink(event: MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const anchor = (event.target as Element).closest('a');
@@ -122,7 +128,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
         {children}
         <div className={styles.stage} data-home-step={step} ref={stage}>
           {previous && (
-            <button className={styles.back} type="button" data-local-step-style onClick={() => navigate(previous, true)}>
+            <button className={styles.back} type="button" data-local-step-style onClick={goBack}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 12h17M12 4l-8 8 8 8" stroke="currentColor" strokeWidth="2.7" fill="none" />
               </svg>

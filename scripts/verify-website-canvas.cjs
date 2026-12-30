@@ -107,6 +107,39 @@ async function checkOwnerJourney(page, width) {
   };
   await step('welcome');
   assert.equal(await href('[data-home-step] a[href="/valuation"]'), '/valuation');
+  if (width === 1920) {
+    const hero = '[data-home-step="welcome"]';
+    const value = hero + ' button[aria-label="Asset Value"]';
+    await page.hover(value);
+    await page.waitForSelector(value + '[aria-expanded="true"]');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(value + '[aria-expanded="false"]');
+    await page.hover(hero + ' h1');
+    for (const [icon, title, slug] of [
+      ['Asset Value', 'Asset Values', 'owner-asset-values'],
+      ['Paperwork', 'Paperwork & Sharing', 'owner-paperwork'],
+      ['Maintenance', 'Maintenance', 'owner-maintenance'],
+    ]) {
+      const button = `${hero} button[aria-label="${icon}"]`;
+      const link = `${hero} a[aria-label="Explore ${title}"]`;
+      await page.hover(button);
+      await page.waitForSelector(button + '[aria-expanded="true"]');
+      assert.equal(await href(link), '#' + slug);
+      await step('welcome');
+      // Move through the expanded card instead of jumping directly to the link.
+      const {x, y} = await page.$eval(link, el => {
+        const rect = el.getBoundingClientRect();
+        return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+      });
+      await page.mouse.move(x, y, {steps: 8});
+      assert.deepEqual(await page.$$eval(hero + ' button[aria-expanded="true"]',
+        buttons => buttons.map(el => el.getAttribute('aria-label'))), [icon]);
+      await page.mouse.click(x, y);
+      await step(slug);
+      await clickLabel('Back');
+      await step('welcome');
+    }
+  }
   await wheel('[data-home-step] h1');
   await step('choose-role');
   await keyStep('PageUp', 'welcome');

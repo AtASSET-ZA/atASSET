@@ -35,6 +35,9 @@
   background: var(--paper);
 }
 
+/* On portrait phones the details open below the vehicle in the free space. */
+:global([data-phone-orientation='portrait']:not([data-magnified])) .stage[data-home-step='welcome'] { overflow: clip visible; }
+
 .stage:focus, .stage h1:focus { outline: none; }
 .stage :is(button, a):focus-visible { outline: 3px solid var(--branch); outline-offset: 4px; }
 .back {

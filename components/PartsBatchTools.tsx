@@ -1,5 +1,7 @@
 'use client';
 
+import { FieldPicker, pickerStyle } from "./PartsDetailFields";
+import type { PartDetailField } from "../lib/parts-network-csv";
 import PartsStep from "./PartsStep";
 import { StepFeedback } from "./asset-register/useAssetFlowTransition";
 import { entryLabel, useStockList } from './ListTypeContext';
@@ -94,10 +96,15 @@ function operations(field:number):[Operation,string][] {
 }
 
 export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,onHidden,onApply,onClose,resetLayout,onVisibility,
-  labels=PART_LABELS,extraFields=[],listName,removableFieldIds,addColumn}:PartsToolProps) {
+  labels:baseLabels=PART_LABELS,extraFields:existing=[],listName,removableFieldIds}:PartsToolProps) {
   const isStock = useStockList();
   const dialog = useRef<HTMLDialogElement>(null);
   const manage = tool.kind==='columns';
+  const [adding,setAdding]=useState(false);
+  const [added,setAdded]=useState<PartDetailField[]>([]);
+  const labels=[...baseLabels,...added.map(f=>f.label)];
+  const extraFields=[...existing,...added];
+  const close=()=>adding?setAdding(false):onClose();
   const [reset,setReset] = useState(false);
   const [draft,setDraft] = useState(hidden);
   const [action,setAction] = useState<{index:number;kind:'clear'|'delete'}|null>(null);
@@ -164,11 +171,12 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
   const display = (v:string) => !v?'Empty':field===3?displayPartPrice(v):v;
   const money = field===3 && !percentage(op);
   const inputLabel=percentage(op)?'Percentage':op==='increase'||op==='decrease'?(money?'Amount (R)':'Units'):labels[field];
-  return createPortal(<dialog ref={dialog} className={[parts.modal,parts.sheetToolDialog,css.dialog,styles.parts].join(' ')}
-    data-managing={manage && !action || undefined} data-editing={field>=0 || !!action} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}}>
+  return createPortal(<dialog ref={dialog} className={[parts.modal,parts.sheetToolDialog,adding?pickerStyle:css.dialog,adding?'':styles.parts].join(' ')}
+    data-managing={manage && !adding && !action || undefined} data-editing={field>=0 || !!action} aria-label={adding?"Add column":title} onCancel={e=>{e.preventDefault();close();}}>
+    {adding ? <FieldPicker column fields={extraFields} onClose={close} onAdd={f=>{setAdded([...added,f]);setAdding(false);}}/> : <>
     <header className={parts.sheetToolHeader}><div>
       <h2 tabIndex={-1}>{reviewing ? 'Review changes' : title}</h2>
-      <p>{action?labels[action.index]:manage?'Choose columns to show. Hidden values are kept.':(listName || (isStock ? "Items" : "Parts"))+' · '+count+(count===1?(isStock ? " item" : " part"):(isStock ? " items" : " parts"))+(scope==='selected'?' selected':' in this sheet')}</p>
+      <p>{action?labels[action.index]:manage?'Choose which columns to show. Hiding a column keeps its values.':(listName || (isStock ? "Items" : "Parts"))+' · '+count+(count===1?(isStock ? " item" : " part"):(isStock ? " items" : " parts"))+(scope==='selected'?' selected':' in this sheet')}</p>
     {field>=0 && <p>{reviewing ? labels[field] : "Choose a change"}</p>}</div>
     {field>=0 && <PartsStep step={reviewing?2:1} label={reviewing ? labels[field] : "Choose a change"}/>}
     <ShareModalCloseButton aria-label="Close sheet tool" onClick={onClose}/></header>
@@ -183,10 +191,11 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
           <strong>{labels.length-draft.length} of {labels.length} columns visible</strong>
           <button onClick={()=>{setDraft([]);setReset(false);}}>Show all</button>
           <button onClick={()=>{setDraft([]);setReset(true);}}>Restore defaults</button>
-          {addColumn}
+          <button data-add-column aria-label="Add column" disabled={extraFields.length>=12} onClick={()=>setAdding(true)}>+ Add column</button>
+          {added.length>0 && <small role="status">Apply to finish adding columns before clearing or deleting values.</small>}
           {reset && <small role="status">Apply will also reset column order and widths.</small>}
         </div> : selected.length ? scopeControl : <h3>What would you like to change?</h3>}
-        <div className={css.groups}>
+        <div className={css.groups+(manage?" "+styles.columnGroups:"")}>
           {groups.map(([name,ids])=>ids.length>0 && <div key={name} className={css.slipFields}>
             <h3>{name}</h3>
             {ids.map(i=>{
@@ -204,7 +213,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
                       onChange={e=>setDraft(e.target.checked?draft.filter(j=>j!==i):[...draft,i])}/>
                     <strong>{labels[i]}{extraFields[i-5]?.private && " (Private)"}</strong>
                   </label>
-                  <ColumnActions label={labels[i]} removable={removable} onAction={kind=>setAction({index:i,kind})}/>
+                  {!added.length && <ColumnActions label={labels[i]} removable={removable} onAction={kind=>setAction({index:i,kind})}/>}
                 </>}
               </div> : <button key={i} data-field={i} onClick={()=>setField(i)}>{labels[i]}</button>;
             })}
@@ -268,11 +277,12 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
       </>}
     </section>
     <footer className={parts.entryFooter}>
-      <button className={css.back} onClick={()=>reviewing?setReviewing(false):action?setAction(null):field>=0?setField(-1):onClose()}>{action||field>=0?'Back':'Cancel'}</button>
+      {(!manage || action) && <button className={css.back} onClick={()=>reviewing?setReviewing(false):action?setAction(null):field>=0?setField(-1):onClose()}>{action||field>=0?'Back':'Cancel'}</button>}
       {action ? <button className={parts.sheetDelete} disabled={action.kind==='clear'&&!affected} onClick={applyAction}>{action.kind==='delete'?'Delete column from sheet':'Clear values in sheet'}</button> :
-        manage ? <button className={parts.primary} onClick={()=>{onVisibility(draft);if(reset)resetLayout();onClose();}}>Apply</button> :
+        manage ? <button className={parts.primary} onClick={()=>{onVisibility(draft,added);if(reset)resetLayout();onClose();}}>Apply</button> :
         field>=0 && !reviewing ? <button className={parts.primary} disabled={!changed.length||!!error} onClick={()=>setReviewing(true)}>Review changes</button> :
         reviewing && <button className={op==='clear'?parts.sheetDelete:parts.primary} disabled={!changed.length||!!error} onClick={apply}>Apply changes</button>}
     </footer>
+    </>}
   </dialog>,document.body);
 }

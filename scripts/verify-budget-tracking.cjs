@@ -143,7 +143,7 @@ async function main(){let server,browser;const created=[];try{
        .map(b=>getComputedStyle(b).backgroundColor));
    assert.deepEqual(colours,Array(5).fill('rgb(255, 255, 255)'));
  };
- assert.match(await budgetScreen(), /Choose assets/);
+ assert.match(await budgetScreen(), /Add budget/);
  assert.doesNotMatch(await budgetScreen(), /Step \d|Separate limits|Shared limit/);
  assert.equal(await page.$eval('[data-asset-choice-action="primary"]', e => e.disabled),true);
  await page.click(rows);
@@ -197,9 +197,14 @@ async function main(){let server,browser;const created=[];try{
  await page.type('#budget-limit-amount','50000');
  assert.equal(await page.$eval('#budget-limit-amount',e=>e.value),'50 000');
  await click('Review budget');
- assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/Enter a group name/);
+ assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/Enter a budget name/);
  await page.type('input[placeholder="e.g. Delivery fleet"]','Delivery fleet');await click('Review budget');
- assert.match(await budgetScreen(), /One limit shared across 2 assets/);
+ assert.match(await budgetScreen(), /One spending limit shared across 2 assets/);
+ await page.click('[aria-label="Edit budget name"]');
+ await page.waitForFunction(()=>document.activeElement?.id==='budget-name');
+ assert.equal(await page.$eval('#budget-name', e=>e.value),'Delivery fleet');
+ assert.match(await budgetScreen(), /Selected assets/);
+ await click('Review budget');
  const assetSummary='[role=dialog] details summary';
  await checkReviewActions();
  assert.equal(await page.$eval('[role=dialog] details',e=>e.open),false);
@@ -230,12 +235,17 @@ async function main(){let server,browser;const created=[];try{
  await page.click(disclosure);
  assert.doesNotMatch(await page.$eval(breakdown,e=>e.innerText),/Toyota Hilux|New Holland/);
  await page.click('button[aria-controls="budget-details-new-budget"]');
- await click('Download');await click('Custom download');await click('All budgets');
+ await click('Download');
+ assert.match(await budgetScreen(), /All assets · Monthly and annual · All statuses · Current period/);
+ assert.match(await budgetScreen(), /Include recorded costs/);
+ await click('Custom download');await click('All budgets');
+ assert.match(await budgetScreen(), /Which budget period/);
  for(const value of ['all','all','all','9']) {
    await verifyFreshChoice();
    await page.click('[data-choice="'+value+'"]');
  }
  await page.waitForSelector('[data-export-formats] button:not(:disabled)');
+ assert.match(await budgetScreen(), /All assets · Monthly and annual · All statuses · September · All years/);
  assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/PDF report.*Excel workbook/);
  await click('PDF report');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
  assert.ok(requests.some(u=>u.includes('/budgets/report?')&&u.includes('format=html')));

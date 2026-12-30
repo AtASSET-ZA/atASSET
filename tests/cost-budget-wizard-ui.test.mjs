@@ -19,14 +19,14 @@ const modalStart = client.indexOf('{budgetModalOpen ?');
 const modalEnd = client.indexOf('{budgetDeleteCandidate ?', modalStart);
 const budgetModal = client.slice(modalStart, modalEnd);
 
-test('Choose assets precedes four or five numbered budget steps', () => {
+test('Add budget precedes four or five numbered budget steps', () => {
   assert.ok(modalStart >= 0 && modalEnd > modalStart, 'budget modal should be present');
   assert.match(client, /type BudgetWizardStep = 0 \| 1 \| 2 \| 3 \| 4 \| 5/);
   assert.match(client, /const \[budgetWizardStep, setBudgetWizardStep\]/);
   assert.doesNotMatch(budgetModal, /styles\.invoiceDropWizardProgress/);
   const picker = budgetModal.slice(0, budgetModal.indexOf('data-budget-choice='));
   assert.match(picker, /budgetWizardStep === 0/);
-  assert.match(picker, /Choose assets/);
+  assert.match(picker, /Add budget/);
   assert.doesNotMatch(picker, /RecordingProgress|Each gets its own spending limit/);
   assert.equal((budgetModal.match(/<RecordingProgress /g) ?? []).length, 1);
   assert.match(budgetModal, /index=\{budgetWizardStep - firstBudgetStep\} count=\{6 - firstBudgetStep\}/);
@@ -37,8 +37,8 @@ test('Choose assets precedes four or five numbered budget steps', () => {
   assert.match(budgetModal, /styles\.invoiceDropCodeModal/);
   assert.match(budgetModal, /styles\.invoiceDropWizardPanel/);
   assert.match(budgetModal, /Which costs should count\?/);
-  assert.match(budgetModal, /When should the spending limit reset/);
-  assert.match(budgetModal, /sharedBudget \|\| separateLimits \? budgetScopeTitle : 'Check your details before saving.' : budgetContext/);
+  assert.match(budgetModal, /When should the budget reset/);
+  assert.match(budgetModal, /budgetWizardStep === 5 \? budgetScopeTitle : budgetContext/);
   assert.match(budgetModal, /periodName/);
   assert.match(budgetModal, /limitSummary.outstanding/);
   assert.match(budgetModal, /Review budget/);
@@ -53,7 +53,7 @@ test('coverage uses the Fuel Ledger saved-asset picker design with multi-select'
     assert.match(picker, /data-asset-choice-toolbar="true"/);
     assert.match(picker, /data-asset-choice-row="true"/);
   }
-  assert.match(budgetModal, /<h2 id="budget-scope-picker-title">{editingBudgetId \? 'Edit budget assets' : 'Choose assets'}<\/h2>/);
+  assert.match(budgetModal, /<h2 id="budget-scope-picker-title">{editingBudgetId \? 'Edit budget assets' : 'Add budget'}<\/h2>/);
   assert.match(budgetModal, /styles\.pickerToolbar/);
   assert.match(budgetModal, /styles\.budgetAssetPickerToolbar/);
   assert.match(budgetModal, /filteredBudgetAssets/);
@@ -119,7 +119,7 @@ test('cost categories have a dedicated slide before selecting the period', () =>
   assert.match(categoryStep, /headingRef=\{budgetWizardStepHeadingRef\}/);
   assert.doesNotMatch(categoryStep, /<details|Budget reset period/);
   assert.doesNotMatch(periodStep, /costCategories\.map/);
-  assert.match(periodStep, /When should the spending limit reset/);
+  assert.match(periodStep, /When should the budget reset/);
   assert.match(periodStep, /role="group" aria-label="Budget reset period"/);
   assert.match(periodStep, /styles\.budgetWizardPeriodChoices/);
   assert.match(periodStep, /styles\.budgetWizardPeriodChoiceActive/);
@@ -191,7 +191,7 @@ test('limit validation happens before review and the review preserves every choi
   }
   assert.doesNotMatch(budgetModal, /BudgetWarningInput|Warning at|Alert at/);
   assert.match(budgetModal, /Use suggestion/);
-  assert.match(budgetModal, /id="budget-limit-amount"[\s\S]*?historyNote[\s\S]*?3 full months of spending history/);
+  assert.match(budgetModal, /id="budget-limit-amount"[\s\S]*?historyNote[\s\S]*?One spending limit shared across/);
   assert.match(budgetModal, /budgetAmountLabel\(budgetTotal\)/);
 });
 

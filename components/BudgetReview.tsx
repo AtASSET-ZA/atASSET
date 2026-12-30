@@ -22,7 +22,7 @@ type Props = {
 
 const PAGE_SIZE = 3;
 
-function ReviewAssets({ assets, scope, perAsset }: Pick<Props, 'assets' | 'scope' | 'perAsset'>) {
+export function ReviewAssets({ assets, scope, perAsset }: Pick<Props, 'assets' | 'scope' | 'perAsset'>) {
   const [page, setPage] = useState(0);
   if (assets.length <= 1) return <div>{assets[0]?.title || scope}</div>;
 
@@ -64,7 +64,7 @@ function ReviewAssets({ assets, scope, perAsset }: Pick<Props, 'assets' | 'scope
 
 export default function BudgetReview({ assets, scope, period, total, perAsset, shared, vat, costs, fuel, saving, edit }: Props) {
   const count = assets.length;
-  const limit = shared ? 'Shared ' : count > 1 ? 'Combined ' : '';
+  const limit = !shared && count > 1 ? 'Combined ' : '';
   function action(step: 0 | 2 | 3 | 4, label: string) {
     return <button type="button" className={styles.edit} disabled={saving} onClick={() => edit(step)}>
       <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
@@ -77,12 +77,12 @@ export default function BudgetReview({ assets, scope, period, total, perAsset, s
       <div>
         <strong>{limit}{limit ? period.toLowerCase() : period} spending limit</strong>
         <div className={styles.amount}><b>{money(total)}</b>{vat ? 'VAT included' : 'VAT excluded'}</div>
-        {count > 1 && <small>{shared ? 'One limit shared across ' + count + ' assets.' : 'Separate limits for ' + count + ' assets.'}</small>}
+        {count > 1 && <small>{shared ? 'One spending limit shared across ' + count + ' assets.' : 'Separate limits for ' + count + ' assets.'}</small>}
       </div>
       {action(4, 'Edit limit & VAT')}
     </div>
     <div className={styles.row}>
-      <strong><AssetDetailIcon kind="cube"/>{count === 1 ? 'Asset' : 'Assets'}</strong>
+      <strong><AssetDetailIcon kind="cube"/>{count === 1 ? 'Selected asset' : 'Selected assets'}</strong>
       <ReviewAssets assets={assets} scope={scope} perAsset={perAsset}/>
       {action(0, count === 1 ? 'Edit asset' : 'Edit assets')}
     </div>
@@ -92,7 +92,9 @@ export default function BudgetReview({ assets, scope, period, total, perAsset, s
       {action(2, 'Edit costs')}
     </div>
     <div className={styles.row}>
-      <strong><AssetDetailIcon kind="clock"/>Reset date</strong>
+      <strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/>
+      </svg>Reset date</strong>
       <div>{period === 'Monthly' ? '1st of every month' : '1 January each year'}</div>
       {action(3, 'Edit period')}
     </div>

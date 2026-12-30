@@ -10,6 +10,7 @@ import { useDesktopControls } from '../../components/DesktopWorkspace';
 import BudgetPills from './BudgetPills';
 import BudgetFilterSteps from './BudgetFilters';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
+import reviewStyles from '../../components/BudgetReview.module.css';
 import ReportDownloadFlow, { type ReportSelection } from '../../components/ReportDownloadFlow';
 import umbrellaStyles from '../../components/asset-register/AssetGroupManagerModal.module.css';
 import registerStyles from '../asset-register/page.module.css';
@@ -140,9 +141,9 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const previewFilters = preview && {asset:preview.assetId, period:preview.fields.period, status:preview.fields.status};
   const previewMatching = previewFilters ? filterTrackedBudgets(previewPeriods.rows, '', previewFilters) : [];
   const canDownload = !!download?.budget || !!(previewFilters && previewMatching.length);
-  function reportOptions() {
+  function reportOptions(_: ReportSelection, currentOnly: boolean) {
     const toggle=desktop.workspace ? null : <label className={styles.includeDetails}><input type="checkbox" checked={includeDetails} onChange={e=>setIncludeDetails(e.target.checked)}/> Include recorded costs</label>;
-    if (download?.budget) return toggle;
+    if (download?.budget || currentOnly) return toggle;
     if (previewPeriods.loading) return <p role="status">Checking budget periods…</p>;
     if (previewPeriods.error) return <p role="alert">{previewPeriods.error} <button onClick={previewPeriods.retry}>Retry</button></p>;
     return canDownload ? toggle : <p role="status">No matching budgets.</p>;
@@ -177,10 +178,19 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const missingAsset = selected && budgetAssetUnavailable(selected, reportAssets);
   const ready = !loading && !error;
   const currentScope = scopeAssetId || filters.asset;
-  const description = [
+  function reportSummary(selection: ReportSelection) {
+    const single = download?.budget;
+    if (single) return [single.assetTitle, single.periodLabel, budgetPosition(single).label].join(' · ');
+    return [
+      selection.assetId === 'all' ? 'All assets' : exportAssets.find(a => a.id === selection.assetId)?.title || 'Selected asset',
+      budgetFilterLabel({asset: selection.assetId, period: selection.fields.period, status: selection.fields.status,
+        year: selection.year, month: selection.month}, '', true),
+    ].join(' · ');
+  }
+  const describeResults = (explicit = false) => [
     visible.length + ' ' + resultLabel + (visible.length === 1 ? '' : 's'),
-    currentScope !== 'all' && (exportAssets.find(a => a.id === currentScope)?.title || 'Selected asset'),
-    budgetFilterLabel(filters, query),
+    currentScope === 'all' ? explicit && 'All assets' : (exportAssets.find(a => a.id === currentScope)?.title || 'Selected asset'),
+    budgetFilterLabel(filters, query, explicit),
   ].filter(Boolean).join(' · ');
   async function exportBudget(params: URLSearchParams, format: 'pdf' | 'xlsx') {
     if (!desktop.allow('exportCosts')) return;
@@ -232,7 +242,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         {count > 0 && <button type="button" className={ledger.clearAppliedFilters} onClick={() => setFilters(EMPTY_BUDGET_FILTERS)}>Clear filters</button>}
       </div>
     </div>
-    {(count || query) && !history.loading && ready ? <div className={styles.results}><span>{description}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
+    {(count || query) && !history.loading && ready ? <div className={styles.results}><span>{describeResults()}</span>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div> : null}
     {history.error ? <p role="alert">{history.error} <button onClick={history.retry}>Retry</button></p> : loading || history.loading ? <p role="status">Loading budgets…</p> : error ? <div role="alert"><p>{error}</p><button onClick={onRetry}>Try again</button></div> : !visible.length ? <div className={ledger.emptyState}>{filters.year ? 'No matching budgets for this period.' : budgets.length ? 'No budgets match these filters.' : 'No budgets yet. Add a budget to start tracking spending.'}</div> : null}
     {ready ? pagedBudgets.map(budget => {
       const position = budgetPosition(budget);
@@ -329,10 +339,10 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
     {draftFilters && <BudgetFilterSteps value={draftFilters} assets={exportAssets} change={setDraftFilters}
       close={() => setDraftFilters(null)} clear={() => setFilters(EMPTY_BUDGET_FILTERS)}
       apply={() => { setFilters({...draftFilters, year:draftFilters.year ?? 'all', month:draftFilters.month ?? 'all'}); setDraftFilters(null); }} />}
-    {desktop.dialog}{download ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title={download.budget?.assetTitle ?? 'Budget reports'} scopeKind="budgets" allLabel={download.budget?.periodLabel ?? 'All budgets'} assets={exportAssets} lockedAssetId={download.budget ? 'all' : scopeAssetId || undefined} skipTimeline={Boolean(download.budget)} budgetPeriods formatOptions={reportOptions}
+    {desktop.dialog}{download ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title={download.budget?.assetTitle ?? 'Budget reports'} scopeKind="budgets" allLabel={download.budget?.periodLabel ?? 'All budgets'} assets={exportAssets} lockedAssetId={download.budget ? 'all' : scopeAssetId || undefined} skipTimeline={Boolean(download.budget)} budgetPeriods backClassName={reviewStyles.back} describeReport={reportSummary} formatOptions={reportOptions}
       fields={[{key:'period',label:'Budget period',initial:filters.period,options:[]},{key:'status',label:'Budget status',initial:filters.status,options:[]}]}
       currentResults={!download.budget && !scopeAssetId ? {
-        description, empty: !visible.length || history.loading || !!history.error,
+        description: describeResults(true), empty: !visible.length || history.loading || !!history.error,
         download: format => {
           const params = new URLSearchParams({asset: currentScope, period: filters.period, status: filters.status, q: query.trim()});
           if (filters.year) { params.set('year', filters.year); params.set('month', filters.month || 'all'); }
@@ -348,7 +358,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           change(updated);
           setPreview(updated);
         }}
-        close={() => setDownload(null)} clear={() => {}} back={back} returning={returning}
+        close={() => {setIncludeDetails(false); setDownload(null);}} clear={() => {}} back={back} returning={returning}
         apply={() => { setShowPreview(true); next(); }} />}
       onClose={()=>{setIncludeDetails(false);setDownload(null);}} onDownload={async selection=>{
         const params=new URLSearchParams({format:selection.format === 'pdf' ? 'html' : 'xlsx',asset:selection.assetId,period:selection.fields.period,status:selection.fields.status});

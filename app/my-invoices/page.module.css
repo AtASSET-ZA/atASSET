@@ -5576,23 +5576,13 @@
   padding: 1.25rem 1.75rem !important;
   scrollbar-gutter: auto;
 }
-.budgetWizardModal[data-budget-choice] .budgetChoiceQuestion,
-.budgetWizardModal[data-budget-choice] .modalHeader p {
-  color: var(--app-text, #17362c) !important;
-  font-size: 1rem !important;
-  font-weight: 700 !important;
-  line-height: 1.35;
-  margin: .4rem 0 0;
-  outline: none;
-}
 .budgetWizardModal[data-budget-choice] .budgetWizardBody .budgetChoiceQuestion {
+  color: var(--app-text, #17362c) !important;
+  font-size: 1.55rem !important;
+  font-weight: 800 !important;
+  line-height: 1.25;
   margin: 0 0 1rem;
-  font-size: 1.1rem !important;
-}
-.budgetWizardModal[data-budget-choice="3"] .budgetWizardFooter .secondaryButton {
-  --app-info-soft: var(--app-success-soft, #e2f6e8);
-  --app-info-line: var(--app-success-line, #82b9a5);
-  --app-info: var(--app-success, #105a38);
+  outline: none;
 }
 .budgetWizardPeriodChoices {
   display: grid;
@@ -7472,12 +7462,21 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
 .limitLabels { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .budgetWizardModal .budgetWizardBody .budgetLimitPanel { gap: .85rem; }
 .budgetLimitPanel .budgetLimitGrid { gap: 0; }
-.budgetLimitPanel .budgetLimitGrid > .budgetMoneyInput {
-  --budget-control-height: 4.45rem;
-  border-color: var(--app-accent, #247053);
+.budgetLimitPanel .budgetField > span, .budgetLimitPanel .limitLabels > label:first-child {
+  font-size: 1.05rem;
+  font-weight: 750;
+  color: var(--app-text, #12352d);
+}
+.budgetLimitPanel .budgetField > input, .budgetLimitPanel .budgetLimitGrid > .budgetMoneyInput {
+  --budget-control-height: 3.25rem;
+  min-height: var(--budget-control-height);
+  height: var(--budget-control-height);
+  background: var(--app-surface-soft, #eff6f2);
+  border-color: var(--app-line, #c6ddd1);
 }
 .budgetLimitPanel .budgetLimitGrid > .budgetMoneyInput > :is(span, input[type="text"]) {
-  font-size: 1.85rem;
+  font-size: 1.55rem;
+  color: var(--app-text, #07382b);
   line-height: 1.2;
   font-weight: 780;
 }

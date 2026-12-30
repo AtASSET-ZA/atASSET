@@ -66,7 +66,7 @@ export const pageHelp = {
     actions: [
       "Search by part number, stock code, description or brand.",
       "Enquire where available to confirm price and availability with the supplier.",
-      "Select Add or manage parts or Add or manage stock to update the list. Use the sheet to remove rows. Select Download for a PDF or Excel copy.",
+      "Use Add or manage to update the list. Remove rows in the sheet. Download as PDF or Excel.",
     ],
     start: "Expand Details on a row. If you have editing access, double-click its row or select Edit.",
   },

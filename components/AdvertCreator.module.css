@@ -336,7 +336,7 @@
 .creator nav.studioStepper {
   grid-template-columns:repeat(3,minmax(0,1fr));
   padding:1rem;
-  gap:clamp(12px, 1vw, 16px);
+  gap:clamp(12px, var(--website-design-vw, 1vw), 16px);
   scroll-margin-top: 6.75rem;
 }
 .creator .studioStepper button {
@@ -470,17 +470,17 @@
   text-align: center;
   margin-inline: auto;
 }
-@media (min-height: 620px) and (min-width: 760px) {
-  .creator .card .formFooter {
-    position: sticky !important;
-    bottom: 0;
-    z-index: 3;
-    background: var(--app-surface, #fff) !important;
-    border-top: 1px solid var(--app-line, #d3e0db) !important;
-    padding: .85rem 0 !important;
-  }
+/* Let the actions scroll away when a short canvas needs the room. */
+.creator .card .formFooter {
+  position: sticky !important;
+  bottom: clamp(-12rem, calc((var(--website-visible-height, 100dvh) - 620px) * 3), 0px);
+  z-index: 3;
+  background: var(--app-surface, #fff) !important;
+  border-top: 1px solid var(--app-line, #d3e0db) !important;
+  padding: .85rem 0 !important;
 }
 @media (max-width: 600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .creator .card .formFooter { position: static !important; }
   :global(:where(html:not(:has([data-website-canvas])))) .creator nav.studioStepper { gap: .5rem; padding: .6rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .creator .formFooter .draftStatus { order: -1; width: 100%; }
 }

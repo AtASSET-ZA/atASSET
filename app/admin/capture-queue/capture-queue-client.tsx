@@ -1190,7 +1190,7 @@ export default function CaptureQueueClient({ initialStatus = "open", initialOwne
           <div className={styles.workbenchHeader}>
             <div className={styles.workbenchTitle}>
               <h2 id="capture-workbench-title">{detail.publicReference || detail.id}</h2>
-              {detail.ownerUserId ? <nav className={styles.workbenchLinks} aria-label="Capture account links"><Link href={`/admin?account=${encodeURIComponent(detail.ownerUserId)}`}>Account details</Link><Link href={`/admin/work-tracker?account=${encodeURIComponent(detail.ownerUserId)}`}>Work history</Link></nav> : null}
+              {detail.ownerUserId ? <nav className={styles.workbenchLinks} aria-label="Capture account links"><Link href={`/admin?account=${encodeURIComponent(detail.ownerUserId)}`}>Account details</Link></nav> : null}
             </div>
             <div className={styles.workbenchHeaderActions}>
               <span className={`${styles.statusText} ${styles[`status_${detail.status}`]}`}>{STATUS_LABELS[detail.status]}</span>

@@ -12,7 +12,6 @@ const pages = {
   map: read("app/admin/asset-map/page.tsx"),
   discovery: read("app/admin/discovery/page.tsx"),
   outcomes: read("app/admin/sold-assets/page.tsx"),
-  work: read("app/admin/work-tracker/work-tracker-client.tsx"),
   capture: read("app/admin/capture-queue/page.tsx"),
 };
 
@@ -26,7 +25,6 @@ const mapClient = read("app/admin/asset-map/admin-asset-map-client.tsx");
 const marketplaceStyles = read("app/admin/marketplace/page.module.css");
 const outcomeStyles = read("app/admin/sold-assets/page.module.css");
 const accountStyles = read("app/admin/page.module.css");
-const accountPicker = read("app/admin/work-tracker/account-picker.tsx");
 const singleLineStyles = [
   accountStyles,
   dashboardStyles,
@@ -36,7 +34,6 @@ const singleLineStyles = [
   read("app/admin/discovery/page.module.css"),
   read("app/admin/sold-assets/page.module.css"),
   read("app/admin/valuations/page.module.css"),
-  read("app/admin/work-tracker/page.module.css"),
 ];
 
 test("every Admin workspace uses one concise page title", () => {
@@ -48,7 +45,6 @@ test("every Admin workspace uses one concise page title", () => {
     map: "Asset Map",
     discovery: "Discovery",
     outcomes: "Outcomes",
-    work: "Work tracker",
     capture: "Capture Queue",
   };
 
@@ -91,7 +87,6 @@ test("status values are plain text rather than pills", () => {
 });
 
 test("compact controls keep labels and modal titles on one line", () => {
-  assert.doesNotMatch(accountPicker, /<small>\{option\.description\}<\/small>/);
   assert.match(accountStyles, /\.qrModalHeader h2 \{[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;/);
   assert.doesNotMatch(accountStyles, /\.qrModalHeader h2,[\s\S]{0,500}white-space: normal;/);
   for (const styles of singleLineStyles) {

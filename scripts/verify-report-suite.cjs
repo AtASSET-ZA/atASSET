@@ -16,7 +16,7 @@ fs.mkdirSync(out, { recursive: true });
 const pure = new Set([
   'email-brand',
   'fuel-report', 'report-theme', 'maintenance-report-style', 'maintenance-units', 'report-print', 'simple-xlsx', 'usage-readings',
-  'asset-finance-status', 'asset-insurance-cover', 'licence-share-readiness', 'licence-report', 'accounting-paperwork', 'register-paperwork', 'asset-sheet', 'asset-field-rules', 'general-asset-catalogue', 'asset-groups-shared', 'admin-work-tracker-shared', 'report-chronology',
+  'asset-finance-status', 'asset-insurance-cover', 'licence-share-readiness', 'licence-report', 'accounting-paperwork', 'register-paperwork', 'asset-sheet', 'asset-field-rules', 'general-asset-catalogue', 'asset-groups-shared', 'report-chronology',
   'asset-depreciation-timeline', 'depreciation-umbrella-summary',
   'ownership-budget-tracker', 'register-overview',
 ]);
@@ -216,9 +216,6 @@ async function fixtures() {
     yearSummary: '2021', usageSummary: '6 720 hours', conditionSummary: 'Good', generatedAt: date.toISOString(),
   }, logo));
 
-  const admin = load('lib/admin-work-tracker-report.ts');
-  reports.retainer = admin.buildAdminWorkReportHtml({ client: { name: 'Demonstration Farm', accountType: 'owner' },
-    generatedAt: date, history: { period: 'month', startIso: '2026-09-01T00:00:00Z', endIso: '2026-10-01T00:00:00Z', sessions: [] } }).replace('/brand/atasset-wordmark-outline.png', logo);
   const fuelSlips = load('lib/fuel-slip-export.ts');
   const slipRecords = Array.from({ length: 35 }, (_, i) => ({
     documentDate: '2026-09-14', supplierName: 'Demonstration Supplier', targetType: 'asset',

@@ -35,8 +35,8 @@ test("selecting an admin account opens an accessible options modal", () => {
   assert.match(users, /aria-labelledby="admin-account-action-modal-title"/);
   assert.match(users, /keepFocusInsideModal/);
   assert.match(users, /accountModalTriggerRef\.current\?\.focus\(\)/);
-  assert.match(users, /Start work & open account/);
-  assert.match(users, /Open without tracking/);
+  assert.equal(users.match(/"Open account"/g)?.length, 1);
+  assert.doesNotMatch(users, /Start work|without tracking|Work history|work-tracker/i);
   assert.match(users, /Send message/);
   assert.match(users, /Send password reset/);
   assert.match(users, /Manage asset names/);
@@ -109,7 +109,6 @@ test("all Admin pages use one complete navigation without Assistance Network con
     "/admin/marketplace",
     "/admin/asset-map",
     "/admin/discovery",
-    "/admin/work-tracker",
     "/admin/capture-queue",
   ]) {
     assert.match(adminNavigation, new RegExp(`href: "${path.replaceAll("/", "\\/")}"`));

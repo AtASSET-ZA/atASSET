@@ -49,10 +49,9 @@ function syncOverlayWidth(overlay: HTMLElement) {
   }
 }
 
-export default function SiteWorkspaceZoom({ children, footer, operational }: {
+export default function SiteWorkspaceZoom({ children, footer }: {
   children: ReactNode;
   footer: ReactNode;
-  operational: ReactNode;
 }) {
   const pathname = usePathname() || '/';
   const native = isNativeWorkspace(pathname);
@@ -526,7 +525,7 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
   if (native) {
     // Preserve the original root structure and footer/tracker ordering for
     // operational and device-native routes. No website variables reach them.
-    return <><div className={styles.root}>{children}</div>{operational}{footer}</>;
+    return <><div className={styles.root}>{children}</div>{footer}</>;
   }
 
   const canvasStyle = {
@@ -665,7 +664,6 @@ export default function SiteWorkspaceZoom({ children, footer, operational }: {
         data-magnified={scale > automaticScale + .001 ? '' : undefined}
         data-website-canvas data-website-scale={scale}>
         {(!qrScan || readyScan === pathname) && <>{children}</>}
-        {operational}
         {footer}
         <div id={WEBSITE_OVERLAY_ROOT_ID}>
           {isPhone && zoomDialog ? createPortal(zoomDialog, document.body) : zoomDialog}

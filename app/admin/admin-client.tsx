@@ -932,43 +932,6 @@ export default function AdminClient({
     }
   }
 
-  async function startWork(user: AdminUserRow) {
-    setNotice(null);
-    setBusyUserAction(`${user.userId}:start_work`);
-
-    try {
-      const response = await fetch("/api/admin/work-tracker", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          action: "start",
-          clientUserId: user.userId,
-          pathname: "/admin",
-        }),
-      });
-      const data = (await response.json()) as ApiResponse;
-
-      if (!response.ok || !data.ok) {
-        throw new Error(data.error || "Failed to start work.");
-      }
-
-      setNotice({
-        tone: "success",
-        message: data.message || `Work started for ${user.name || user.email}.`,
-      });
-      window.dispatchEvent(new Event("aim4price:admin-work-session-changed"));
-      window.location.assign(data.redirectUrl || "/account");
-    } catch (error) {
-      setNotice({
-        tone: "error",
-        message: error instanceof Error ? error.message : "Failed to start work.",
-      });
-    } finally {
-      setBusyUserAction(null);
-    }
-  }
-
   async function sendAccountNotification(user: AdminUserRow) {
     const draft = notificationComposer;
     if (!draft || draft.userId !== user.userId) return;
@@ -2047,23 +2010,8 @@ export default function AdminClient({
               </button>
             </header>
 
-            <section className={styles.accountToolSection} aria-label="Work on this account">
-              <div className={styles.accountSectionIntro}>
-                <h3>Work on this account</h3>
-
-              </div>
+            <section className={styles.accountToolSection} aria-label="Account actions">
               <div className={styles.accountPrimaryActions} role="group" aria-label="Primary account actions">
-                <button
-                  type="button"
-                  className={`${styles.accountActionButton} ${styles.workStartButton}`}
-                  onClick={() => void startWork(accountActionModal)}
-                  disabled={busyUserAction !== null || selectedAccountIsProtected}
-                >
-                  {busyUserAction === `${accountActionModal.userId}:start_work`
-                    ? "Starting work..."
-                    : "Start work & open account"}
-                </button>
-
                 <button
                   type="button"
                   className={`${styles.accountActionButton} ${styles.openButton}`}
@@ -2072,7 +2020,7 @@ export default function AdminClient({
                 >
                   {busyUserAction === `${accountActionModal.userId}:open_account`
                     ? getBusyText("open_account")
-                    : "Open without tracking"}
+                    : "Open account"}
                 </button>
 
                 <button
@@ -2215,7 +2163,6 @@ export default function AdminClient({
                 <nav className={styles.accountWorkspaceLinks} aria-label="Account workspaces">
                   <Link href={`/admin/billing?account=${encodeURIComponent(accountActionModal.userId)}`}><strong>Billing & invoices</strong></Link>
                   <Link href={`/admin/capture-queue?owner=${encodeURIComponent(accountActionModal.userId)}`}><strong>Capture requests</strong></Link>
-                  <Link href={`/admin/work-tracker?account=${encodeURIComponent(accountActionModal.userId)}`}><strong>Work history</strong></Link>
                   <Link href={`/admin/discovery?owner=${encodeURIComponent(accountActionModal.userId)}`}><strong>Discovery assets</strong></Link>
                 </nav>
               </section>

@@ -18,15 +18,15 @@ test('money, quantities, calendar dates and no-VAT totals are validated without 
  assert.throws(()=>shared.cleanLines([{description:'Service',quantity:-1,unitCents:1999}]));
  assert.equal(schema.BILLING_SCHEMA_SQL,readFileSync(new URL('../database/migrations/110-aim4price-billing.sql',import.meta.url),'utf8'));
 });
-test('invoice lifecycle, signup, ownership, work reservations, payment idempotency and durable mail retries',async()=>{
+test('invoice lifecycle, signup, ownership, legacy invoice items, payment idempotency and durable mail retries',async()=>{
  const pg=new PGlite();
  const query=async(sql,values)=>{if(sql===schema.BILLING_SCHEMA_SQL){await pg.exec(sql);return {rows:[],rowCount:0};}if(sql.includes('pg_advisory_xact_lock'))return {rows:[],rowCount:1};const result=await pg.query(sql,values);return {...result,rowCount:result.rows.length||result.affectedRows||0};};
  const db={query,connect:async()=>({query,release(){}})};
- const billing=load('lib/billing.ts',{'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report,'./admin-work-tracker':{ensureAdminWorkTrackerSchema:async()=>{}}});
+ const billing=load('lib/billing.ts',{'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report});
  const oldFetch=global.fetch,oldKey=process.env.RESEND_API_KEY;
  try{
-  await pg.exec('create table "user"(id text primary key,name text,email text); create table account_profiles(user_id text primary key,business_name text,address_line_1 text,address_line_2 text,town_city text,province text,phone text,account_status text); create table admin_work_sessions(id text primary key,client_user_id text,started_at timestamptz default now(),stopped_at timestamptz,duration_seconds integer,note text);');
-  await pg.exec("insert into \"user\" values('one','Customer One','one@example.test'),('two','Customer Two','two@example.test');insert into admin_work_sessions(id,client_user_id,stopped_at,duration_seconds,note) values('work-one','one',now(),5400,'Capture work'),('work-two','two',now(),3600,'Private work'),('running','one',null,3600,'Still running');");
+  await pg.exec('create table "user"(id text primary key,name text,email text); create table account_profiles(user_id text primary key,business_name text,address_line_1 text,address_line_2 text,town_city text,province text,phone text,account_status text);');
+  await pg.exec("insert into \"user\" values('one','Customer One','one@example.test'),('two','Customer Two','two@example.test');");
   await billing.ensureBillingSchema();
   assert.equal((await billing.globalBillingControl()).held,true);
   await billing.setGlobalBillingHold({held:false,version:1},'admin');
@@ -34,13 +34,16 @@ test('invoice lifecycle, signup, ownership, work reservations, payment idempoten
   const initialWorkspace=await billing.getBillingWorkspace('one');
   assert.equal(initialWorkspace.customer.businessName,'Farm Business');assert.equal(initialWorkspace.customer.address,'Road 10\nUnit 2\nGeorge\nWestern Cape');
   const customer={name:'Customer One',email:'one@example.test',address:'George'};
-  const draft={id:randomUUID(),userId:'one',customer,lines:[{description:'Subscription',quantity:1,unitCents:10000}],dueDate:'2026-09-30',workSessionIds:['work-one'],hourlyRateCents:20000};
+  const draft={id:randomUUID(),userId:'one',customer,lines:[{description:'Subscription',quantity:1,unitCents:10000}],dueDate:'2026-09-30'};
   await billing.createBillingDraft(draft,'admin');await billing.createBillingDraft(draft,'admin');
   const listed=await billing.listBillingInvoices('one',true);assert.equal(listed.total,1);assert.equal(listed.invoices[0].contactPhone,'0821234567');assert.equal(listed.invoices[0].contactEmail,'one@example.test');
   const savedWorkspace=await billing.getBillingWorkspace('one');assert.equal(savedWorkspace.customer.address,'George');assert.equal(savedWorkspace.accountCustomer.address,'Road 10\nUnit 2\nGeorge\nWestern Cape');
-  let inv=await billing.getBillingInvoice(draft.id,null,true);assert.equal(Number(inv.total_cents),40000);
+  let inv=await billing.getBillingInvoice(draft.id,null,true);assert.equal(Number(inv.total_cents),10000);
   await assert.rejects(billing.getBillingInvoice(draft.id,'one',false),/not found/);
-  for(const work of ['work-one','work-two','running'])await assert.rejects(billing.createBillingDraft({...draft,id:randomUUID(),workSessionIds:[work]},'admin'));
+  assert.equal('work' in initialWorkspace,false);
+  await assert.rejects(billing.createBillingDraft({...draft,id:randomUUID(),workSessionIds:['old']},'admin'),/Refresh Billing/);
+  const legacy={description:'Historical charge',quantity:1,unitCents:30000,totalCents:30000,workSessionId:'old'};
+  await pg.query('update aim4price_billing_invoices set lines=lines || $1::jsonb,total_cents=40000 where id=$2',[JSON.stringify([legacy]),draft.id]);
   await billing.actOnBillingInvoice(draft.id,{action:'update_draft',version:1,customer,lines:[{description:'Updated subscription',quantity:1,unitCents:12000}],dueDate:'2026-09-30'},'admin');
   await assert.rejects(billing.actOnBillingInvoice(draft.id,{action:'issue',version:1},'admin'),/changed/);
   await billing.setGlobalBillingHold({held:true,version:2},'admin');
@@ -57,7 +60,7 @@ test('invoice lifecycle, signup, ownership, work reservations, payment idempoten
   assert.equal(Number((await billing.getBillingInvoice(draft.id,'one',false)).paid_cents),10000);
   await assert.rejects(billing.actOnBillingInvoice(draft.id,{...pay,paymentId:randomUUID(),amountCents:50000},'admin'),/remaining balance/);
   await assert.rejects(billing.actOnBillingInvoice(draft.id,{action:'void',reason:'Correction'},'admin'),/unpaid/);
-  const localDraft={...draft,id:randomUUID(),workSessionIds:[],customer:{...customer,businessName:'Example Business',reference:'PO-99'}};
+  const localDraft={...draft,id:randomUUID(),customer:{...customer,businessName:'Example Business',reference:'PO-99'}};
   await billing.createBillingDraft(localDraft,'admin');
   await billing.actOnBillingInvoice(localDraft.id,{action:'issue',version:1,sendEmail:false},'admin');
   await billing.actOnBillingInvoice(localDraft.id,{action:'issue',version:1,sendEmail:false},'admin');
@@ -119,7 +122,7 @@ test('recurring agreements are opt-in, audited, versioned and issue only once pe
  const pg=new PGlite();
  const query=async(sql,values)=>{if(sql===schema.BILLING_SCHEMA_SQL){await pg.exec(sql);return {rows:[],rowCount:0};}if(sql.includes('pg_advisory_xact_lock'))return {rows:[],rowCount:1};const r=await pg.query(sql,values);return {...r,rowCount:r.rows.length||r.affectedRows||0};};
  const db={query,connect:async()=>({query,release(){}})};
- const billing=load('lib/billing.ts',{'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report,'./admin-work-tracker':{ensureAdminWorkTrackerSchema:async()=>{}}});
+ const billing=load('lib/billing.ts',{'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report});
  try {
   await pg.exec('create table "user"(id text primary key,name text,email text); insert into "user" values(\'one\',\'Example\',\'one@example.test\');');
   await pg.exec('create table account_profiles(user_id text primary key,phone text,account_status text)');
@@ -208,7 +211,7 @@ test('Owner trial conversion, current terms, payment and account billing holds',
    return {...result,rowCount:result.rows.length||result.affectedRows||0};
  };
  const db={query,connect:async()=>({query,release(){}})};
- const billing=load('lib/billing.ts',{'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report,'./admin-work-tracker':{}});
+ const billing=load('lib/billing.ts',{'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report});
  try{
    await pg.exec(`create table "user"(id text primary key);insert into "user" values('trial'),('pilot');
      create table account_profiles(user_id text primary key,account_type text,account_status text,owner_trial_requested boolean,owner_trial_ends_at timestamptz);

@@ -53,7 +53,7 @@ const entries={
  valuations:'app/admin/valuations/admin-valuations-client', marketplace:'app/admin/marketplace/admin-marketplace-client',
  'asset-map':'app/admin/asset-map/admin-asset-map-client', discovery:'app/admin/discovery/admin-discovery-client',
  outcomes:'app/admin/sold-assets/admin-marketplace-outcomes-client', 'asset-outcomes':'app/admin/sold-assets/sold-assets-client',
- 'work-tracker':'app/admin/work-tracker/work-tracker-client', 'capture-queue':'app/admin/capture-queue/capture-queue-client',
+ 'capture-queue':'app/admin/capture-queue/capture-queue-client',
  maintenance:'app/admin/maintenance-catalogue/maintenance-catalogue-client',
 };
 if (process.env.ADMIN_WORKSPACE_QA) Object.assign(entries, {videos:'app/admin/videos/video-manager', 'annual-review':'app/admin/annual-review/annual-review-client'});
@@ -82,8 +82,8 @@ const market={assetKey:'asset:one',sourceAssetId:'one',latestListingId:'listing-
 const valuation={id:'estimate:1',sourceId:'1',recordType:'estimate',valuationMode:'generic',source:'basic',createdAtIso:now,account:{...asset.owner,known:true},asset:{sectorKey:'agricultural',sectorLabel:'Agriculture',familyKey:'small-field-tractor',familyLabel:'Small Field Tractor',brandName:'New Holland',modelName:'TT4.90',yearModel:2022,condition:'good',usageAmount:1250,usageUnit:'hours'},estimate:{selectedValueExVat:327133,lowValueExVat:300000,midValueExVat:327133,highValueExVat:350000,replacementPriceExVat:600000,confidenceLabel:''},input:{},output:{}};
 const valuations={generatedAtIso:now,valuations:[valuation],summary:{totalValuations:1,estimateEvents:1,savedValuations:0,knownAccountValuations:1,unknownAccountValuations:0,uniqueAccounts:1,valuedValuations:1},options:{sectors:options.sectors,years:[]},filters:{search:'',recordType:'all',valuationMode:'all',account:'all',sector:'',period:'all',sort:'latest',page:1,pageSize:50},pagination:{...pagination,totalItems:1}};
 const outcome={outcomeId:'outcome',listingId:'listing-one',sourceAssetId:'one',accountUserId:'owner',sellerLabel:user.name,sellerEmail:user.email,title:asset.title,sectorKey:'agricultural',sectorLabel:'Agriculture',reason:'created_by_mistake',outcomeNote:'',aim4priceHelped:false,finalSalePriceExVat:null,askingPriceExVat:327133,aim4priceValueExVat:327133,totalViewsAtClose:8,accountViewsAtClose:5,unknownViewsAtClose:3,uniqueViewersAtClose:3,sourceSurface:'marketplace',publishedAtIso:now,closedAtIso:now,actorType:'owner'};
-const titles={billing:'Billing',accounts:'Accounts',dashboard:'Dashboard',valuations:'Valuations',marketplace:'Marketplace','asset-map':'Asset Map',discovery:'Discovery',outcomes:'Outcomes','asset-outcomes':'Asset register outcomes','work-tracker':'Work tracker','capture-queue':'Capture Queue',maintenance:'Maintenance checklists'};
-const props={billing:{clients:[user,{userId:'dealer-test',name:'Example Equipment Dealer',email:'dealer@example.test',accountType:'dealer'},{userId:'farm-test',name:'River Farm',email:'farm@example.test',accountType:'owner'}],initialAccount:'owner',initialWork:'work-one'},accounts:{initialUsers:[user,{...user,userId:'two',name:'Example Dealer',accountType:'dealer',accountSubtype:'equipment_middleman',accountStatus:'pending_payment',accountStatusLabel:'Pending payment',email:'dealer@example.test'}]},marketplace:{report:{assets:[market,{...market,assetKey:'asset:two',title:'3 Ton Tip Trailer',hasRepeatInterest:false}],generatedAtIso:now}},discovery:{initialReport:discovery},'asset-map':{initialReport:discovery},valuations:{initialReport:valuations},outcomes:{report:{outcomes:[outcome]}},'asset-outcomes':{report:{outcomes:[]},allocationAccounts:[]},'work-tracker':{initialClients:[user]}};
+const titles={billing:'Billing',accounts:'Accounts',dashboard:'Dashboard',valuations:'Valuations',marketplace:'Marketplace','asset-map':'Asset Map',discovery:'Discovery',outcomes:'Outcomes','asset-outcomes':'Asset register outcomes','capture-queue':'Capture Queue',maintenance:'Maintenance checklists'};
+const props={billing:{clients:[user,{userId:'dealer-test',name:'Example Equipment Dealer',email:'dealer@example.test',accountType:'dealer'},{userId:'farm-test',name:'River Farm',email:'farm@example.test',accountType:'owner'}],initialAccount:'owner'},accounts:{initialUsers:[user,{...user,userId:'two',name:'Example Dealer',accountType:'dealer',accountSubtype:'equipment_middleman',accountStatus:'pending_payment',accountStatusLabel:'Pending payment',email:'dealer@example.test'}]},marketplace:{report:{assets:[market,{...market,assetKey:'asset:two',title:'3 Ton Tip Trailer',hasRepeatInterest:false}],generatedAtIso:now}},discovery:{initialReport:discovery},'asset-map':{initialReport:discovery},valuations:{initialReport:valuations},outcomes:{report:{outcomes:[outcome]}},'asset-outcomes':{report:{outcomes:[]},allocationAccounts:[]}};
 props.videos={initialSlots:[]};
 Object.assign(titles,{videos:'Video Manager','annual-review':'Annual asset review'});
 const catalogue={version:1,profiles:[{key:'tractor',label:'Tractor checklist',items:[{id:'oil',label:'Engine oil',checkLabel:'Check oil',serviceLabel:'Change oil',description:'Check with engine stopped.'}]}],families:[{source:'basic',sector:'agricultural',familyKey:'small-field-tractor',label:'Small Field Tractor',profileKey:'tractor'}]};
@@ -98,8 +98,8 @@ const evidence=path.join(root,'.next/admin-review-validation');
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   let inviteAttempts=0;
   let verificationAccounts=[],verificationFailure=false; const verificationWrites=[];
-  let failReport=false,captureMode=false,queuePaging=false,workMode=false;
-  const queueRequests=[],workRequests=[],billingRequests=[];let billingIssued=false,previewFailure=false;
+  let failReport=false,captureMode=false,queuePaging=false;
+  const queueRequests=[],billingRequests=[];let billingIssued=false,previewFailure=false;
   await page.setRequestInterception(true);
   page.on('request',request=>{
    const url=request.url(),respond=(body,status=200)=>request.respond({status,contentType:'application/json',body:JSON.stringify(body)});
@@ -117,7 +117,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
    if(url.includes('/api/admin/users/owner/qr-labels'))return respond({ok:true,assets:[{...asset,hasQr:true,registerName:'Farm equipment'}]});
    if(url.includes('/api/admin/billing')) {
     if(request.method()==='POST'){billingRequests.push(JSON.parse(request.postData()));return respond({ok:true,id:'fixture'});}
-    return respond({invoices:billingIssued?[{id:'invoice-test',userId:'owner',accountStatus:'active',contactPhone:'0821234567',contactEmail:user.email,number:'A4P-2026-000001',status:'issued',customer:{name:user.name,email:user.email},lines:[],dueDate:'2026-09-28',totalCents:30000,paidCents:0,version:2}]:[],total:billingIssued?1:0,plans:[],workspace:{customer:{name:user.name,email:user.email,address:'George'},nextBillingDate:null,interval:'once',amountCents:0,work:[{id:'work-one',started_at:now,duration_seconds:5400,note:'Capture work'}]}});
+    return respond({invoices:billingIssued?[{id:'invoice-test',userId:'owner',accountStatus:'active',contactPhone:'0821234567',contactEmail:user.email,number:'A4P-2026-000001',status:'issued',customer:{name:user.name,email:user.email},lines:[],dueDate:'2026-09-28',totalCents:30000,paidCents:0,version:2}]:[],total:billingIssued?1:0,plans:[],workspace:{customer:{name:user.name,email:user.email,address:'George'},nextBillingDate:null,interval:'once',amountCents:0}});
    }
    if(url.includes('/api/admin/business-accounts')) {
     if(request.method()==='PATCH'){
@@ -137,10 +137,6 @@ const evidence=path.join(root,'.next/admin-review-validation');
    }
    if(url.includes('/api/admin/business-network'))return respond({businesses:[]});
    if(url.includes('/api/admin/guest-businesses'))return respond({acceptances:[],guests:[]});
-   if(url.includes('/api/admin/work-tracker')) {
-    workRequests.push(new URL(url).searchParams);
-    return respond({ok:true,activeSession:null,history:{startIso:'2026-09-14T00:00:00Z',endIso:'2026-09-21T00:00:00Z',sessions:workMode?[{id:'work-one',clientUserId:'owner',clientName:user.name,clientEmail:user.email,clientAccountType:'owner',startedAtIso:now,stoppedAtIso:now,durationSeconds:3600,note:'Original note',includeInReport:true,showTimesInReport:true,showNoteInReport:true,pages:[]}]:[]}});
-   }
    if(url.includes('/api/admin/discovery/enquiries')){
      if(request.method()==='PATCH'){
        const {action,userId,reason}=JSON.parse(request.postData());
@@ -172,7 +168,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
    await page.evaluate(section=>{window.fixturePathname=section==='accounts'?'/admin':'/admin/'+({outcomes:'sold-assets',maintenance:'maintenance-catalogue'}[section]||section);},section);
    await page.evaluate(()=>{window.fixtureDashboard={cards:['free-estimates','paid-estimates','total-assets-saved','total-accounts-created','owner-accounts-created','average-user-time','marketplace-advertised'].map(id=>({id,title:id,values:[{label:'This month',value:'12'},{label:'This year',value:'54'}]})),storage:{sources:[],customerUsage:{accountCountLabel:'4',averageLabel:'20 MB',medianLabel:'12 MB',p90Label:'100 MB',addedLast30DaysLabel:'10 MB',pendingBucketUploadsLabel:'0',failedBucketUploadsLabel:'0'}}};});
    await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
-   const ownShell=['accounts','dashboard','work-tracker','maintenance','annual-review','asset-emails','sharing','ai-connect','select-probe'].includes(section);
+   const ownShell=['accounts','dashboard','maintenance','annual-review','asset-emails','sharing','ai-connect','select-probe'].includes(section);
    const cssFile=section==='outcomes'||section==='asset-outcomes'?'sold-assets':section;
    const wrapper=section==='videos'?`React.createElement("main",null,React.createElement("h1",null,${JSON.stringify(titles[section])}),child)`:ownShell?'child':`React.createElement("main",{className:styles.page},React.createElement("section",{className:styles.shell},React.createElement("header",{className:${section==='billing'?'styles.header':'styles.topBar'}},React.createElement("div",{className:styles.titleBlock},React.createElement("h1",null,${JSON.stringify(titles[section])})),React.createElement(require("components/AdminNavigation").default,{active:${JSON.stringify(section)}})),child))`;
    await page.addScriptTag({content:runtime+`; (async()=>{const Component=require(${JSON.stringify(entries[section])}).default;const child=${['dashboard','asset-emails','sharing'].includes(section)?`await Component(${JSON.stringify(props[section]||{})})`:`React.createElement(Component,${JSON.stringify(props[section]||{})})`};const styles=${ownShell||section==='videos'?'{}':`require("app/admin/${cssFile}/page.module.css")`};ReactDOM.createRoot(document.getElementById("app")).render(${canonical ? `React.createElement(require("components/SiteWorkspaceZoom").default,{footer:null,operational:null},React.createElement("div",{className:"adminWorkspaceRoot"},React.createElement(require("components/AdminWorkspace").default,null,${wrapper})))` : process.env.ADMIN_WORKSPACE_QA ? `React.createElement(require("components/AdminWorkspace").default,null,${wrapper})` : wrapper});})().catch(error=>{window.renderError=error.message;});`});
@@ -363,12 +359,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
    await page.screenshot({path:path.join(evidence,'canonical-account-modal-125.png'),fullPage:true});
    assert.ok(modal.left>=0 && modal.right<=1441 && Math.abs(modal.width/1.25-960)<2,'Enlarged account dialog remains reachable '+JSON.stringify(modal));
    delete props.accounts.initialAccountId;
-   await open('work-tracker',1440);await setZoom(125);
-   await page.click('button[aria-haspopup="listbox"]');await page.waitForSelector('[role="listbox"]');
-   const picker=await page.evaluate(()=>{const trigger=document.querySelector('button[aria-haspopup="listbox"][aria-expanded="true"]').getBoundingClientRect(),menu=document.querySelector('[role="combobox"]').closest('[style]').getBoundingClientRect();return {trigger:{left:trigger.left,bottom:trigger.bottom},menu:{left:menu.left,top:menu.top,width:menu.width},viewport:window.visualViewport?.width ?? innerWidth,inCanvas:Boolean(document.querySelector('[data-website-canvas] [role="listbox"]'))};});
-   assert.equal(picker.inCanvas,true);assert.ok(Math.abs(picker.menu.left-Math.min(Math.max(picker.trigger.left,15),picker.viewport-picker.menu.width-15))<2,'Picker uses logical left at 125% '+JSON.stringify(picker));assert.ok(Math.abs(picker.menu.top-picker.trigger.bottom-10)<2,'Picker uses logical top at 125% '+JSON.stringify(picker));
-   await page.keyboard.press('Escape');
-   console.log('PASS shared Page size modal, all-page manual zoom, fit, account dialog and scaled picker');
+   console.log('PASS shared Page size modal, all-page manual zoom, fit and account dialog');
    return;
   }
   if (process.env.ADMIN_WORKSPACE_QA && !canonical) {
@@ -473,15 +464,14 @@ const evidence=path.join(root,'.next/admin-review-validation');
    await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Create invoice'&&!b.disabled));
    await page.$$eval('button',els=>els.find(e=>e.textContent==='Create invoice').click());
    await page.waitForSelector('[aria-label="Create invoice"]');
-   const rate=await page.evaluateHandle(()=>[...document.querySelectorAll('label')].find(e=>e.textContent==='Agreed hourly rate (R)').querySelector('input'));
-   await rate.type('200');
-   assert.equal(await page.$eval('input[type="checkbox"]',e=>e.checked),true);
+   await page.type('input[placeholder="e.g. Monthly account subscription"]','Monthly subscription');
+   await page.type('input[inputmode="decimal"]','300');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'billing draft '+width);
    await page.screenshot({path:path.join(evidence,'billing-draft-'+width+'.png'),fullPage:true});
    await page.$$eval('button',els=>els.find(e=>e.textContent==='Save & preview').click());
    await page.waitForFunction(()=>document.body.textContent.includes('Draft saved.'));
-   assert.equal(billingRequests.at(-1).hourlyRateCents,20000);
-   assert.deepEqual(billingRequests.at(-1).workSessionIds,['work-one']);
+   assert.equal(billingRequests.at(-1).lines[0].unitCents,30000);
+   assert.ok(!('workSessionIds' in billingRequests.at(-1)));
    await page.waitForSelector('dialog[open] iframe');
    await page.waitForFunction(()=>[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent==='Issue & email'&&!b.disabled));
    assert.equal(await page.$eval('dialog[open] a[download]',e=>e.textContent),'Download draft PDF');
@@ -504,7 +494,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
 
   }
-  console.log('PASS billing work selection, responsive composer and save-to-preview flow');
+  console.log('PASS manual billing, responsive composer and save-to-preview flow');
   for(const width of [390,1440]){
    await open('billing',width);
    await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Automatic billing')));
@@ -617,7 +607,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
 
   await open('accounts');
   await page.$eval('nav[aria-label="Admin navigation"] > button[aria-haspopup="dialog"]',e=>{e.focus();e.click();});await page.waitForSelector('[role="dialog"]');
-  assert.equal(await page.$$eval('[role="dialog"] a',els=>els.length),16);
+  assert.equal(await page.$$eval('[role="dialog"] a',els=>els.length),15);
   assert.equal(await page.$('[role="dialog"] a[href="/admin/lifecycle-calculator"]'),null);
   assert.match(await page.$eval('[role="dialog"] a[href="/admin/asset-options"]', el=>el.textContent.trim()), /^Asset options/);
   assert.equal(await page.$('[role="dialog"] a[href="/admin/businesses"]'),null);
@@ -628,7 +618,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
   assert.match(await page.$eval('[role="dialog"] a[href="/admin/annual-review"]',el=>el.textContent.trim()),/^Preview annual review/);
   await page.keyboard.press('Escape');assert.equal(await page.$('[role="dialog"]'),null);
   assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-haspopup')),'dialog');
-  console.log('PASS 17-section navigation, Escape and focus restoration');
+  console.log('PASS Admin navigation, Escape and focus restoration');
   await page.$$eval('[aria-label="Account summary"] button',els=>els.find(e=>e.textContent.includes('Pending')).click());
   await page.waitForFunction(()=>document.querySelectorAll('tbody tr').length===1);
   assert.ok(await page.$eval('tbody',e=>e.textContent.includes('Example Dealer')));
@@ -639,7 +629,7 @@ const evidence=path.join(root,'.next/admin-review-validation');
   assert.equal(await page.$$eval('tbody tr',els=>els.length),1);delete props.accounts.initialStatus;
   props.accounts.initialAccountId='owner';await open('accounts');await page.waitForSelector('[aria-label="Account workspaces"]');
   assert.ok(await page.$('a[href="/admin/capture-queue?owner=owner"]'));
-  assert.ok(await page.$('a[href="/admin/work-tracker?account=owner"]'));
+  assert.deepEqual(await page.$$eval('[aria-label="Primary account actions"] button',buttons=>buttons.map(b=>b.textContent.trim())),['Open account','Send message']);
   assert.ok(await page.$('a[href="/admin/discovery?owner=owner"]'));delete props.accounts.initialAccountId;
   console.log('PASS account status filters, deep links and account workspaces');
   props.accounts.initialAccountId='owner';
@@ -675,13 +665,6 @@ const evidence=path.join(root,'.next/admin-review-validation');
   assert.equal(queueRequests.at(-1).get('owner'),'owner');assert.equal(queueRequests.at(-1).get('status'),'unassigned');
   delete props['capture-queue'];queuePaging=false;
   console.log('PASS queue pagination, explicit All requests, page reset and scoped deep links');
-  workMode=true;props['work-tracker'].initialAccountId='owner';await open('work-tracker');await page.waitForSelector('textarea');
-  assert.equal(workRequests.at(-1).get('clientUserId'),'owner');
-  await page.type('textarea',' updated');const editedNote=await page.$eval('textarea',e=>e.value);await page.$eval('nav[aria-label="Admin navigation"] > button[aria-haspopup="dialog"]',e=>{e.focus();e.click();});await page.waitForSelector('[role="dialog"]');
-  page.once('dialog',dialog=>dialog.dismiss());await page.click('[role="dialog"] a[href="/admin"]');
-  assert.equal(await page.$eval('textarea',e=>e.value),editedNote);
-  console.log('PASS scoped work history and unsaved note navigation protection');
-  page.once('dialog',dialog=>dialog.accept());workMode=false;delete props['work-tracker'].initialAccountId;
   failReport=true;
   for(const section of ['discovery','valuations']){
    await open(section);

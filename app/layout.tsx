@@ -3,7 +3,6 @@ import { getDesktopScope, desktopWorkspace } from '../lib/desktop-workspace';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { APP_REQUEST_CONTEXT_SCRIPT } from '../lib/app-request-context';
-import AdminWorkTrackerBar from '../components/AdminWorkTrackerBar';
 import AppFooter from '../components/AppFooter';
 import AppPatternBackground from '../components/AppPatternBackground';
 import SiteWorkspaceZoom from '../components/SiteWorkspaceZoom';
@@ -97,7 +96,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <KeyboardNavigation />
         <HoverLabels />
         <div className="appRoot">
-          <SiteWorkspaceZoom footer={<AppFooter />} operational={<AdminWorkTrackerBar />}>
+          <SiteWorkspaceZoom footer={<AppFooter />}>
             <DesktopWorkspaceProvider workspace={desktop ? desktopWorkspace(desktop) : null}><AppPatternBackground>{children}</AppPatternBackground></DesktopWorkspaceProvider>
           </SiteWorkspaceZoom>
         </div>

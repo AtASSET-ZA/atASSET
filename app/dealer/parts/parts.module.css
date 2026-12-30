@@ -1482,9 +1482,17 @@
 /* Match the breathing room around the cards on both sides of the chooser. */
 .entryModal .partsIntent {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 6px;
+  padding: 6px 0;
 }
-.entryModal:has(.partsIntent) .dialogHeader { margin-bottom: 20px; }
+.entryModal:has(.partsIntent) .dialogHeader {
+  padding: 0 0 18px;
+  margin-bottom: 16px;
+}
+.entryModal:has(.partsIntent) .dialogHeader h2 { padding-right: 58px; }
+.entryModal:has(.partsIntent) .dialogHeader p { margin-top: 6px; }
+.entryModal:has(.partsIntent) .partsProgress { margin-top: 14px; }
+.entryModal .entryMethods.partsIntent button svg { width: 29px; height: 29px; }
+.entryModal .entryFooter:has(> button:only-child) { justify-content: flex-end; }
 .entryModal:has(.partsIntent) > .entryFooter {
   margin-top: 20px;
   padding-top: 18px;

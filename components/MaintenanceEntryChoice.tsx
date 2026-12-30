@@ -66,32 +66,17 @@ type Props = {
 export default function MaintenanceEntryChoice(props: Props) {
   const [viewing,setViewing] = useState<'service'|'checkup'>();
   const titleId = useId();
-  const [transitioning, setTransitioning] = useState(false);
-  const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const cancelTransition = () => {
-    if (transitionTimer.current !== null) clearTimeout(transitionTimer.current);
-    transitionTimer.current = null;
-  };
-  const close = () => {
-    cancelTransition();
-    setTransitioning(false);
-    props.onClose();
-  };
+  const close = props.onClose;
   const review = props.step === 'review' ? props : null;
   const dialogRef = useLeadDialog(close, review?.busy);
-  useEffect(() => cancelTransition, []);
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
-  }, [props.step]);
-  const transitionTo = (action?: () => void) => {
-    if (!action || transitionTimer.current !== null) return;
-    setTransitioning(true);
-    transitionTimer.current = setTimeout(() => {
-      transitionTimer.current = null;
-      setTransitioning(false);
-      action();
-    }, 700);
+  }, [props.step, viewing]);
+  // Act on the first click or keyboard activation. Ignore extra clicks in a
+  // native double-click without delaying navigation between questions.
+  const choose = (action?: () => void) => (event: {detail: number}) => {
+    if (event.detail <= 1 && !review?.busy) action?.();
   };
   const title = props.step === 'review' ? props.title : props.step === 'completion' ? `Complete ${props.work}`
     : props.step === 'timing' || props.step === 'source' ? 'Add maintenance'
@@ -103,7 +88,7 @@ export default function MaintenanceEntryChoice(props: Props) {
   const current = viewing && existing?.(viewing);
   if (current) return <MaintenanceEntryChoice step="review" busy={false} title={'Scheduled '+viewing}
     assetTitle={props.assetTitle} assetDetails={props.assetDetails} onClose={close}
-    footer={<button type="button" className={styles.secondaryButton} onClick={()=>{setTransitioning(false);setViewing(undefined)}}>Back</button>}
+    footer={<button type="button" className={styles.secondaryButton} onClick={choose(()=>setViewing(undefined))}>Back</button>}
     choices={[
       ...(current.review ? [{tone:'blue' as const,label:'Review schedule',description:'Review missed intervals before recording work.',icon:<CostDetailIcon kind="calendarPlus"/>,onClick:current.review}] : []),
       ...(current.complete ? [{tone:'green' as const,label:'Record completed work',description:'Complete this scheduled '+viewing+'.',icon:<CostDetailIcon kind="clipboardCheck"/>,onClick:current.complete}] : []),
@@ -125,26 +110,22 @@ export default function MaintenanceEntryChoice(props: Props) {
     { tone:'amber', label:'Repair', description:categories.repaired.description, icon:<WorkIcon mode="repaired" />, onClick:props.onRepair },
   ];
   return <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={{ zIndex: 26000 }} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
-    <section data-maintenance-dialog data-work-types={props.step==='type' || undefined} data-maintenance-sources={props.step === 'source' || props.step === 'type' || undefined} className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
+    <section data-maintenance-dialog data-work-types={props.step==='type' || undefined} data-maintenance-sources={choices.length===3 || undefined} className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
       <header className={styles.modalHeader}>
         <div><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2><p>{props.assetTitle}</p>{props.assetDetails ? <p>{props.assetDetails}</p> : null}</div>
         <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={close} disabled={review?.busy} aria-label="Close maintenance" data-modal-close="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z" /></svg></button>
       </header>
       <div className={styles.modalDivider} />
-      <div className={`${styles.maintenanceChoiceBody} ${styles.maintenanceTransitionBody}`} aria-busy={transitioning}>
-        {transitioning && <div className={styles.maintenanceTransitionStatus} role="status">
-          <span className={styles.maintenanceTransitionSpinner} aria-hidden="true" />
-          <span>Loading question…</span>
-        </div>}
+      <div className={styles.maintenanceChoiceBody} aria-busy={review?.busy}>
         {review?.children}
-        <WholeRowGrid className={`${styles.maintenanceChoiceGrid} ${styles.maintenanceOptions}`} style={transitioning ? { visibility: 'hidden' } : choices.length===1 ? {gridTemplateColumns:'1fr'} : undefined}>
-        {choices.map(choice => <button key={choice.label} data-tone={choice.tone} className={`${styles.maintenanceChoiceCard} ${tone.card}`} type="button" disabled={transitioning || !choice.onClick} onClick={review ? choice.onClick : () => transitionTo(choice.onClick)}>
+        <WholeRowGrid className={`${styles.maintenanceChoiceGrid} ${styles.maintenanceOptions}`} style={choices.length===1 ? {gridTemplateColumns:'1fr'} : undefined}>
+        {choices.map(choice => <button key={choice.label} data-tone={choice.tone} className={`${styles.maintenanceChoiceCard} ${tone.card}`} type="button" disabled={review?.busy || !choice.onClick} onClick={choose(choice.onClick)}>
           <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`} aria-hidden="true">{choice.icon}</span>
           <strong>{choice.label}</strong><small>{choice.description}</small>
         </button>)}
       </WholeRowGrid></div>
       {(review?.footer || props.onBack) && <footer className={styles.modalFooter}>
-        {review?.footer ?? <button className={styles.secondaryButton} type="button" disabled={transitioning} onClick={() => transitionTo(props.onBack)}>Back</button>}
+        {review?.footer ?? <button className={styles.secondaryButton} type="button" disabled={review?.busy} onClick={choose(props.onBack)}>Back</button>}
       </footer>}
     </section>
   </div>;

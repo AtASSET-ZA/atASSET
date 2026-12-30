@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import dialog from "./MaintenanceDialog.module.css";
-import WholeRowGrid from "./WholeRowGrid";
 import tone from "./AssetChoiceTone.module.css";
 import manager from "../app/maintenance/ScheduleManager.module.css";
 import maintenance from "../app/maintenance/page.module.css";
@@ -33,61 +32,54 @@ export function PinIcon() {
   );
 }
 
-export function TemporaryPinChoice({
-  maintenanceType, pin, choose, external,
+export function TemporaryPinOption({
+  maintenanceType, pin, choose, emailEnabled,
 }: {
   maintenanceType: "service" | "checkup" | "repair";
-  external?:boolean;
+  emailEnabled: boolean;
   pin?: string;
   choose: (value: string) => void;
 }) {
+  const description = useId();
+  const label = "Allow completion with a temporary PIN";
   return (
-    <div className={manager.manager}>
-      <strong id="schedule-choice-question">{external?'What can the workshop do?':'Add a temporary PIN?'}</strong>
-      <small>Give someone access to this {maintenanceType} without sharing your general or asset PIN.</small>
-      <WholeRowGrid className={`${maintenance.maintenanceChoiceGrid} ${maintenance.maintenanceOptions}`}
-        role="group" aria-labelledby="schedule-choice-question">
-        <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
-          data-tone="blue" onClick={() => choose(pin || generatePin())}>
-          <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`}><PinIcon /></span>
-          <strong>{external?'Allow completion':'Yes, add a PIN'}</strong>
-          <small>Create a PIN for this {maintenanceType} only.</small>
-        </button>
-        <button type="button" className={`${maintenance.maintenanceChoiceCard} ${tone.card}`}
-          data-tone="green" onClick={() => choose("")}>
-          <span className={`${maintenance.maintenanceChoiceIcon} ${tone.icon}`}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 12h16m-7-7 7 7-7 7"/>
-            </svg>
-          </span>
-          <strong>{external?'Reminder only':'No, continue'}</strong>
-          <small>Keep existing access unchanged.</small>
-        </button>
-      </WholeRowGrid>
-    </div>
+    <label className={`${maintenance.repeatChoice} ${manager.pinOption}`}>
+      <span>
+        <strong>{label}</strong>
+        <small id={description}>
+          {emailEnabled
+            ? `We’ll email a PIN for this ${maintenanceType} only.`
+            : `Share the PIN yourself. It works only for this ${maintenanceType}.`}
+        </small>
+      </span>
+      <input type="checkbox" role="switch" checked={!!pin} aria-label={label} aria-describedby={description}
+        onChange={event => choose(event.target.checked ? generatePin() : "")} />
+    </label>
   );
 }
 
 export function TemporaryPinStep({
-  maintenanceType, pin, change,
+  maintenanceType, pin, change, emailEnabled,
 }: {
   maintenanceType: "service" | "checkup" | "repair";
   pin: string;
   change: (pin: string) => void;
+  emailEnabled: boolean;
 }) {
   return (
     <div className={manager.manager}>
       <strong>Your temporary PIN</strong>
       <small>This PIN works only for this {maintenanceType} and expires when it’s completed.</small>
-      <PinPreview pin={pin} change={change} />
+      <PinPreview pin={pin} change={change} emailEnabled={emailEnabled} />
     </div>
   );
 }
 
-function PinPreview({pin, change, busy = false}: {
+function PinPreview({pin, change, busy = false, emailEnabled = true}: {
   pin: string;
   change: (pin: string) => void;
   busy?: boolean;
+  emailEnabled?: boolean;
 }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
@@ -130,7 +122,8 @@ function PinPreview({pin, change, busy = false}: {
       </div>
       <small className={styles.share} role="status">{copy === "failed"
         ? "Couldn’t copy automatically. Write down the six digits and share them separately."
-        : "This PIN will be included in maintenance emails so the recipient can delegate the work."}</small>
+        : emailEnabled ? "This PIN will be included in maintenance emails so the recipient can delegate the work."
+        : "Email reminders are off. Copy the PIN and share it with the person doing this job."}</small>
     </>
   );
 }

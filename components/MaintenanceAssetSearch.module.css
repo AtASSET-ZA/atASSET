@@ -1,0 +1,21 @@
+.source {
+  max-width: 100%;
+  min-height: 3.2rem;
+  padding: .65rem .9rem;
+  border: 1px solid var(--app-line, #b9d6c8);
+  border-radius: .92rem;
+  background: var(--app-surface, #fff);
+  color: var(--app-text, #12352d);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.retry {
+  background: none;
+  border: 0;
+  color: var(--app-accent, #115f46);
+  font: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  cursor: pointer;
+}

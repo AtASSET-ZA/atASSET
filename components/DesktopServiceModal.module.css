@@ -619,13 +619,47 @@
 .completionModal .footer { padding: 1.1rem 2rem 1.5rem; gap: .75rem; }
 .completionModal .footer .cancelButton { min-height: 3rem; border-radius: .85rem; font-size: .9rem; }
 .completionModal .submitButton { background: linear-gradient(#1a5a45, #124233); }
-.recurrenceChoice { margin: 0; padding: 1.25rem; border: 1px solid var(--app-line, #cbded6); border-radius: 1rem; min-width: 0; }
-.recurrenceChoice legend { padding: 0 .4rem; font-size: 1rem; font-weight: 750; }
-.recurrenceChoice > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; }
-.recurrenceChoice label { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; background: var(--app-surface, #f7faf9); border: 1px solid var(--app-line, #d6e4dd); border-radius: .8rem; cursor: pointer; }
-.recurrenceChoice label:has(input:checked) { background: var(--app-surface-soft, #eaf7f0); border-color: var(--app-accent, #589e7c); }
-.recurrenceChoice input { flex-shrink: 0; width: 1.1rem; height: 1.1rem; margin: .1rem 0 0; accent-color: #14553f; }
-.recurrenceChoice strong, .recurrenceChoice small { display: block; }
+.repeatOnReview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .85rem 1rem;
+  background: var(--app-surface-soft, #eff9f4);
+  border: 1px solid var(--app-line, #bbdfcf);
+  border-radius: .9rem;
+  color: var(--app-text, #164f39);
+  cursor: pointer;
+}
+.repeatOnReview strong, .repeatOnReview small { display: block; }
+.repeatOnReview input {
+  appearance: none;
+  flex: none;
+  width: 3rem;
+  height: 1.7rem;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 2rem;
+  background: #667974;
+  cursor: pointer;
+}
+.repeatOnReview input::before {
+  display: block;
+  content: '';
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: white;
+  margin: calc(.25rem - 1px);
+}
+.repeatOnReview input:checked { background: #116548; }
+.repeatOnReview input:checked::before { transform: translateX(1.3rem); }
+.repeatOnReview input:focus-visible { outline: 3px solid var(--app-info, #276995); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .repeatOnReview input { appearance: auto; }
+  .repeatOnReview input::before { display: none; }
+}
+.repeatOnReview small { display: block; }
 .recurrenceChoice strong { font-size: .95rem; }
 .recurrenceChoice small { color: var(--app-muted, #607168); line-height: 1.5; margin-top: .45rem; }
 .customTag { color: var(--app-text, #197454) !important; font-weight: 700; }
@@ -637,7 +671,6 @@
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .header h2 { font-size: 1.5rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .body { padding: 1rem; }
 
-  :global(:where(html:not(:has([data-website-canvas])))) .recurrenceChoice > div { grid-template-columns: minmax(0,1fr); }
   :global(:where(html:not(:has([data-website-canvas])))) .completionModal .footer { padding: 1rem; flex-wrap: wrap; }
 }
 

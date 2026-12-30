@@ -100,6 +100,21 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      assert.equal(await page.evaluate(()=>document.body.innerText.includes('Skips individual check results.')),work==='checkup');
    }
  }
+ // Entry choices and Back act immediately. Extra clicks in the same
+ // double-click must not advance a second time. Keyboard events have detail 0.
+ assert.deepEqual(await page.evaluate(()=>{
+   const calls=[];
+   ReactDOM.flushSync(()=>fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
+     step:'timing',assetTitle:'Test asset',onClose:()=>{},onDone:()=>calls.push('done'),
+     onUpcoming:()=>calls.push('upcoming'),onBack:()=>calls.push('back')
+   })));
+   const [done,upcoming,back]=document.querySelectorAll('[role=dialog] button[data-tone], [role=dialog] footer button');
+   for(const button of [done,back])for(const detail of [1,2]){
+     button.dispatchEvent(new MouseEvent('click',{bubbles:true,detail}));
+   }
+   upcoming.click();
+   return calls;
+ }),['done','back','upcoming']);
  await page.setViewport({width:1440,height:1000});
  await page.evaluate(()=>{
    window.originalFetch=window.fetch;
@@ -226,7 +241,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  // The card footer must work with a keyboard or touch and never turn a skip into a completion.
  await page.evaluate(()=>{
    window.events=[];
-   window.drawSchedule=(maintenanceType,warning,overrides={},owner=true)=>ReactDOM.flushSync(()=>fixtureRoot.render(React.createElement('article',
+   window.drawSchedule=(maintenanceType,warning,overrides={},owner=true,access={})=>ReactDOM.flushSync(()=>fixtureRoot.render(React.createElement('article',
     {style:{padding:'1.3rem 1.38rem',background:'white',borderRadius:'1.58rem',margin:'12px'}},
     React.createElement('h2',{},'2022 John Deere 6135B'),
     React.createElement(require('components/MaintenanceScheduleFooter').default,{
@@ -235,7 +250,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
       recurringEnabled:true,recurringIntervalValue:250,recurringIntervalUnit:'hours',usageMetric:'hours',
       dueUsage:2850,currentUsage:5000,readingWarning:warning,...overrides},
      onBatch:async batch=>events.push(batch),onComplete:()=>events.push('complete'),
-     onReading:owner ? async()=>{events.push('reading');window.drawSchedule(maintenanceType,undefined,{currentUsage:5250});} : undefined,onAdvance:async plan=>events.push(plan)
+     onReading:owner ? async()=>{events.push('reading');window.drawSchedule(maintenanceType,undefined,{currentUsage:5250});} : undefined,onAdvance:async plan=>events.push(plan),...access
     }))));
  });
  const choiceStyles=()=>page.$eval('[role=dialog]',dialog=>{
@@ -249,6 +264,23 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
        css.padding,css.gap,css.borderRadius,css.background,css.backdropFilter,css.minHeight,css.alignSelf];
    });
  });
+ for(const [right,expected] of [
+   ['onBatch',['Record one service','Restart schedule']],
+   ['onComplete',['Restart schedule']],
+   ['onAdvance',[]]
+ ]){
+   await page.evaluate(right=>drawSchedule('service',undefined,{},false,{[right]:undefined}),right);
+   if(!expected.length){
+     assert.equal(await page.$('[data-kind=intervals] button'),null);
+     continue;
+   }
+   await click('Review schedule');
+   await page.waitForSelector('[role=dialog] button[data-tone]');
+   assert.deepEqual(await page.$$eval('button[data-tone] strong',els=>els.map(e=>e.textContent)),expected);
+   await page.click('[aria-label="Close maintenance"]');
+   await page.waitForSelector('[role=dialog]',{hidden:true});
+   assert.deepEqual(await page.evaluate(()=>events),[]);
+ }
  for(const [width,work] of [[1280,'service'],[390,'checkup'],[1280,'checkup'],[390,'service']]){
    await page.setViewport({width,height:810});
    await page.evaluate(()=>fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
@@ -324,7 +356,10 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(await page.$('[data-kind]'),null);
    await page.evaluate(work=>drawSchedule(work,'Last confirmed reading was 30 days ago.',{},false),work);
    await click('Review schedule');
-   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
+   await page.waitForSelector('[role=dialog] button[data-tone]');
+   assert.deepEqual(await page.$$eval('button[data-tone] strong',els=>els.map(e=>e.textContent)),
+     ['Record one '+work,'Restart schedule'],'A stale meter cannot be used to record multiple intervals');
+   await click('Restart schedule');
    await page.waitForFunction(()=>document.body.innerText.includes('Ask the owner to confirm current usage before'));
    assert.equal(await page.$('[role=dialog] input'),null);
    await click('Back');
@@ -336,7 +371,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    assert.equal(dialogWidth,referenceWidth);
    await page.mouse.move(0,0);
    assert.deepEqual(await choiceStyles(),reference);
-   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
+   await click('Restart schedule');
    await page.waitForSelector('input[type=number]');
    assert.equal(await page.evaluate(()=>document.body.innerText.includes('Restart schedule')),false);
    await page.type('input[type=number]','5250');
@@ -353,36 +388,37 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await click('Review schedule');
    await page.waitForSelector('[role=dialog]');
    const dialog=await page.$eval('[role=dialog]',el=>el.innerText);
-   assert.ok(await page.$eval('[role=dialog] h2',el=>el.textContent.startsWith('Has this tractor')));
+   assert.equal(await page.$eval('[role=dialog] h2',el=>el.textContent),'Review '+work+' schedule');
    const cards=await page.$$eval('[role=dialog] button[data-tone]',buttons=>buttons.map(button=>{
      const {left,right,top,bottom,width}=button.getBoundingClientRect();
-     return {tone:button.dataset.tone,left,right,top,bottom,width,
+     const title=button.querySelector('strong');
+     return {label:title.textContent,tone:button.dataset.tone,left,right,top,bottom,width,titleTop:title.getBoundingClientRect().top,
        iconTop:button.querySelector('svg').getBoundingClientRect().top};
    }));
-   assert.deepEqual(cards.map(card=>card.tone),['red','blue']);
-   const [yes,no]=cards;
-   assert.ok(Math.abs(yes.width-no.width)<1);
-   assert.ok(width===1280 ? yes.top===no.top && yes.right<no.left && Math.abs(yes.iconTop-no.iconTop)<1 : yes.bottom<no.top && yes.left===no.left);
-   assert.ok(no.right<=width);
+   const single='Record one '+work, multiple='Record multiple '+work+'s';
+   assert.deepEqual(cards.map(card=>card.label),[single,multiple,'Restart schedule']);
+   assert.deepEqual(cards.map(card=>card.tone),['blue','green','red']);
+   cards.forEach((card,index)=>{
+     assert.ok(card.left>=0 && card.right<=width && Math.abs(card.width-cards[0].width)<1);
+     if(!index)return;
+     const previous=cards[index-1];
+     if(width===1280){
+       assert.ok(previous.top===card.top && previous.right<card.left);
+       assert.ok(Math.abs(previous.iconTop-card.iconTop)<1 && Math.abs(previous.titleTop-card.titleTop)<1);
+     }else assert.ok(previous.bottom<card.top && previous.left===card.left);
+   });
    assert.ok(dialog.includes('Restart from the current reading'));
    assert.ok(dialog.includes('No '+work+' will be recorded.'));
-   const doneLabel=work==='service'?'It was serviced':'Checkup completed';
-   await click(doneLabel);
-   await page.waitForSelector('[role=dialog] button[data-tone=green]');
-   const [quick,details]=await page.$$eval('[role=dialog] button[data-tone]',buttons=>buttons.map(button=>({
-     icon:button.querySelector('svg').getBoundingClientRect().top,
-     title:button.querySelector('strong').getBoundingClientRect().top,
-     lines:button.querySelector('small').innerText.split('\n').map(line=>line.trim())
-   })));
-   assert.deepEqual(quick.lines,['Select completed intervals','and confirm their dates.']);
-   if(width===1280){
-     assert.ok(Math.abs(quick.icon-details.icon)<1);
-     assert.ok(Math.abs(quick.title-details.title)<1);
-   }
+   assert.ok(dialog.includes('Select completed intervals and confirm their dates.'));
    const readable=prefix=>page.$$eval('[role=dialog] p',(items,start)=>items.some(el=>
      el.innerText.startsWith(start) && Number(getComputedStyle(el).fontWeight)>=600),prefix);
    assert.ok(await readable('First due'));
-   await click('Quick completion');
+   await click(multiple);
+   await page.waitForSelector('[role=dialog] input[type=checkbox]');
+   await click('Back');
+   await page.waitForSelector('[role=dialog] button[data-tone=red]');
+   assert.deepEqual(await page.evaluate(()=>events),[]);
+   await click(multiple);
    await page.waitForSelector('[role=dialog] input[type=checkbox]');
    assert.ok(await readable('Select only work'));
    assert.equal(await page.$eval('[role=dialog]',el=>getComputedStyle(el).overflowY),'hidden');
@@ -402,12 +438,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const [batch]=await page.evaluate(()=>events.splice(0));
    assert.deepEqual(batch.entries,[{index:0,date:'2024-01-01',reading:2850}]);
    await click('Review schedule');
-   await click(doneLabel);
-   await click('Record '+work+' details');
+   await click(single);
    await page.waitForFunction(()=>events[0]==='complete' && !document.querySelector('[role=dialog]'));
    await click('Review schedule');
    await page.waitForSelector('[role=dialog] button[data-tone=blue]:enabled');
-   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
+   await click('Restart schedule');
    await page.waitForSelector('[role=dialog] input[type=number]:enabled');
    const footerButton = async label=>{
      const handle=await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role=dialog] footer button:enabled'))
@@ -420,8 +455,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    await page.waitForSelector('[role=dialog]',{hidden:true});
    assert.deepEqual(await page.evaluate(()=>events.splice(0)),['complete']);
    await click('Review schedule');
-   await click(work==='service'?'It wasn’t serviced':'Checkup wasn’t done');
-   await page.waitForFunction(()=>document.body.innerText.includes('Restart schedule'));
+   await click('Restart schedule');
+   await page.waitForSelector('[role=dialog] footer button:enabled');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.equal(await page.$eval('[role=dialog] output',el=>el.innerText),'5 250 hours');
    assert.ok(await page.evaluate(work=>document.body.innerText.includes('9 '+work+' intervals will be skipped'),work));
@@ -450,7 +485,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  await page.waitForFunction(()=>document.body.innerText.includes('Service every 1 month'));
  const dates=await page.$eval('[role=dialog]',el=>el.innerText);
  assert.ok(dates.includes('Restart from today'));
- await click('It wasn’t serviced');
+ await click('Restart schedule');
  await page.waitForFunction(()=>document.body.innerText.includes('Next service due'));
  await click('Back');
  await page.click('[aria-label="Close maintenance"]');
@@ -464,7 +499,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
      ...(metric==='km'?{calendarLimit:{months:6},dueDate:'2025-01-01'}:{})
    }),{metric,reading,due,interval});
    await click('Review schedule');
-   await click('Checkup wasn’t done');
+   await click('Restart schedule');
    await page.waitForSelector('[role=dialog] output');
    const outputs=await page.$$eval('[role=dialog] output',nodes=>nodes.map(n=>n.textContent));
    assert.equal(outputs[0],expected);
@@ -487,7 +522,7 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
    const render=fixtureRoot.render.bind(fixtureRoot);
    fixtureRoot.render=child=>render(React.createElement(WebsiteCanvasContext.Provider,{value:true},child));
    fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,{
-     step:'timing',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onDone:()=>{},onUpcoming:()=>{}
+     step:'type',timing:'done',assetTitle:'2022 John Deere 6135B',onClose:()=>{},onType:()=>{},onRepair:()=>{}
    }));
  });
  const dimensions=()=>page.$eval('[role=dialog]',el=>['section','header h2','header button','button[data-tone]:first-child'].map((selector,i)=>{

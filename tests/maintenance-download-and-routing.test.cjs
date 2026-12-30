@@ -16,10 +16,14 @@ test('The contact route controls business lookup and temporary PIN steps', () =>
   const emailOnly = {manager:'workshop',email:'custom'};
   const registered = {manager:'dealer',email:'dealer'};
   assert.deepEqual(scheduleSlides(false,emailOnly).slice(3),
-    ['Manager','Contact method','Email reminder','Temporary PIN','Notes']);
+    ['Manager','Contact method','Email reminder','Notes']);
   assert.deepEqual(scheduleSlides(false,registered,true,true).slice(3),
-    ['Manager','Contact method','Dealer','Email reminder','Temporary PIN','Your temporary PIN','Notes']);
-  assert.ok(!scheduleSlides(false,registered,false).includes('Temporary PIN'));
+    ['Manager','Contact method','Dealer','Email reminder','Your temporary PIN','Notes']);
+  assert.deepEqual(scheduleSlides(false,registered).slice(3),
+    ['Manager','Contact method','Dealer','Email reminder','Notes']);
+  assert.deepEqual(scheduleSlides(false,emailOnly,true,true).slice(-3),
+    ['Email reminder','Your temporary PIN','Notes']);
+  assert.ok(!scheduleSlides(false,registered,false,true).includes('Your temporary PIN'));
 });
 
 test('Filtered downloads cannot silently include extra, missing or duplicate records', () => {

@@ -245,8 +245,10 @@ async function main(){
       }
       await checkChoices('Who will complete the work?',3);
       await capture('owner-manager-'+width,'[aria-label="Close maintenance form"]');
+      const pinSwitch='input[role="switch"][aria-label="Allow completion with a temporary PIN"]';
       await clickText('Myself');
       await page.waitForSelector('button[aria-label="Email reminder"]');
+      assert.equal(await page.$(pinSwitch),null);
       assert.equal(await page.$('button[aria-label="Assign to"]'),null);
       await clickText('Next');
       await page.waitForSelector('[data-review] [aria-label="Schedule summary"]');
@@ -263,16 +265,20 @@ async function main(){
       await checkChoices('How should we contact them?');
       await capture('owner-contact-'+width,'[aria-label="Close maintenance form"]');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
-      await page.type('input[type=email]','service@example.test');await clickText('Next');await checkChoices('What can the workshop do?');await clickText('Reminder only');await checkReview('service');
+      await page.type('input[type=email]','service@example.test');
+      assert.equal(await page.$eval(pinSwitch,el=>el.checked),false);
+      await clickText('Next');await checkReview('service');
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminder only. This email grants no access.')));
-      await clickText('Back');await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
+      await clickText('Back');await clickText('Back');await clickText('Inside atASSET');
       await clickText('Select');await clickText('Continue');
-      await page.waitForSelector('button[aria-label="Email reminder"]');
+      await page.waitForSelector(pinSwitch);
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('Reminders will go to Test dealer.')));
-      await clickText("Next");await checkChoices('Add a temporary PIN?');
-      assert.equal(await page.$eval('[aria-labelledby="schedule-choice-question"] button:last-child',b=>b.dataset.tone),'green');
+      assert.equal(await page.$('button[aria-label="Email reminder"]'),null);
+      assert.equal(await page.$eval(pinSwitch,el=>el.checked),false);
       await capture('pin-choice-'+width,'[aria-label="Close maintenance form"]');
-      await clickText('Yes, add a PIN');
+      await clickText('Change reminder');
+      assert.equal(await page.$eval('button[aria-label="Email reminder"]',el=>el.textContent.trim()),'Dealer account email');
+      await page.click(pinSwitch);await clickText('Next');
       const generatedPin=await page.waitForSelector("[aria-labelledby=maintenance-form-title] output");
       assert.match(await generatedPin.evaluate(el=>el.textContent),/^\d{6}$/);
       await clickText('Next');await page.waitForSelector('textarea[aria-label="Notes"]');
@@ -286,17 +292,25 @@ async function main(){
       assert.equal(await page.evaluate(()=>window.testCopy),first);
       await clickText('Generate new PIN');
       assert.notEqual(await page.$eval(pinSelector,el=>el.textContent),first);
-      await clickText('Back');await clickText('No, continue');
+      await clickText('Back');
+      assert.equal(await page.$eval(pinSwitch,el=>el.checked),true);
+      await page.click(pinSwitch);await clickText('Next');
       await page.waitForSelector('textarea[aria-label="Notes"]');
-      await clickText('Back');await checkChoices('Add a temporary PIN?');
+      assert.equal(await page.$(pinSelector),null);
+      await clickText('Back');
+      assert.equal(await page.$eval(pinSwitch,el=>el.checked),false);
       await visit('owner-schedule');await clickText('Checkup');await clickText('By usage');
       await clickText('Next');await clickText('Next');await clickText('Next');
       await checkChoices('Who will complete the work?',3);
       await clickText('Dealer or supplier');
       await checkChoices('How should we contact them?');
       await clickText('Email only');await page.waitForSelector('input[type=email]');
-      await page.type('input[type=email]','checkup@example.test');await clickText('Next');
-      await checkChoices('What can the workshop do?');await clickText('Allow completion');
+      await page.type('input[type=email]','checkup@example.test');
+      await page.click(pinSwitch);
+      assert.equal(await page.$eval(pinSwitch,el=>el.checked),true);
+      await page.type('input[type=email]','s');
+      assert.equal(await page.$eval(pinSwitch,el=>el.checked),false,'Changing the recipient requires fresh PIN consent');
+      await page.click(pinSwitch);await clickText('Next');
       await page.waitForSelector(pinSelector);
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('only for this checkup')));
       await clickText('Next');await checkReview('checkup');
@@ -358,6 +372,20 @@ async function main(){
 
       await visit('tracker-app');await page.waitForSelector('button[aria-label^="Manage 2023"]');await page.click('button[aria-label^="Manage 2023"]');
       await capture(`tracker-manage-${width}`,'[aria-label="Close tracking management"]');
+      assert.equal(await page.$('[data-manage-action="whatsapp"]'),null);
+      assert.equal(await page.$('[data-manage-action="maintenanceReports"]'),null);
+      const backToManage=async()=>{
+        await clickText('Back');
+        await page.waitForSelector('[data-manage-action="stopTracking"]',{visible:true});
+      };
+      if(await page.$('[data-manage-action="contactOwner"]')){
+        await page.click('[data-manage-action="contactOwner"]');
+        for(const action of ['whatsapp','phone','email'])await page.waitForSelector('[data-manage-action="'+action+'"]',{visible:true});
+        await backToManage();
+      }
+      await page.click('[data-manage-action="reports"]');
+      await page.waitForSelector('[data-manage-action="maintenanceReports"]',{visible:true});
+      await backToManage();
       await page.click('[aria-label="Close tracking management"]');
       await page.click('[aria-label="View maintenance history"]');
       await capture(`tracker-history-${width}`,'[aria-label="Close maintenance history"]');
@@ -820,7 +848,7 @@ async function main(){
       assert.equal(result.aligned,true,`Tracking actions must be equal or span the two secondary buttons at ${width}`);
       assert.equal(result.compactActions,true,`Tracking actions must remain compact at ${width}`);
       assert.equal(result.actions,3);
-      assert.deepEqual(result.labels,['Record service','Hide details','Manage']);
+      assert.deepEqual(result.labels,['Complete service','Hide details','Manage']);
       await page.click('article[data-tracker-card="open"] button[aria-label^="Manage 2023"]');
       await page.waitForSelector('[data-manage-action="details"]',{visible:true});
       assert.equal(await page.$eval('[data-manage-action="details"] strong',el=>el.textContent),'View asset');

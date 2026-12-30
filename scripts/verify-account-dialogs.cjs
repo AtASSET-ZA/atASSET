@@ -394,6 +394,13 @@ async function main(){
       assert.ok(await page.$('footer a[href="/valuation"]'));
       assert.ok(await page.$('button[aria-label="Share showroom"]'));
       assert.equal(await page.$('[aria-controls="showroom-introduction"]'),null);
+      const contactPanel = '[aria-label="Seller contact details"]';
+      assert.deepEqual(await page.$$eval(contactPanel+' a', links => links.map(link =>
+        [link.querySelector('small').textContent, link.getAttribute('href')])), [
+        ['Location','https://www.google.com/maps/search/?api=1&query=Example%20town'],
+        ['Phone','tel:0123456789'],
+        ['Email','mailto:seller@example.com'],
+      ]);
       const controls = '[data-website-zoom-host="showroom"] [data-site-workspace-zoom-controls]';
       await page.waitForSelector(controls);
       assert.equal(await page.$$eval(controls+' button',buttons=>buttons.length),3);
@@ -487,6 +494,7 @@ async function main(){
         await page.click(more);
         await page.waitForFunction(height=>document.querySelector('#showroom-introduction').clientHeight === height,{},collapsedHeight);
         await visit('public-showroom-minimal');
+        assert.equal(await page.$(contactPanel), null);
         await page.waitForSelector('button[aria-label="Share showroom"]');
         assert.equal(await page.$('#showroom-introduction, h1 a, a[href^="https://wa.me/"]'),null);
         assert.ok(await page.$('footer a[href="/valuation"]'));

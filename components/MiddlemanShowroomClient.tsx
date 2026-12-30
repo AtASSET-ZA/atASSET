@@ -1152,6 +1152,7 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
   useEffect(() => setZoomReady(true), []);
   const website = sellerWebsite(showroom.websiteUrl);
   const bio = showroom.bio.trim();
+  const location = showroom.location?.trim().replace(/([^,\s])\s+ZA$/i, '$1, ZA');
 
   return (
     <div className={styles.publicPage}>
@@ -1177,19 +1178,24 @@ export function PublicMiddlemanShowroom({ showroom, listings }: {
               ) : null}
             </div>
           </div>
-          {showroom.location || showroom.phone || showroom.email ? (
-            <div className={styles.publicBusinessDetails}>
-              {showroom.location ? (
-                <div><ShowroomDetailIcon name="location" /><strong>{showroom.location}</strong></div>
+          {location || showroom.phone || showroom.email ? (
+            <div className={styles.publicBusinessDetails} role="group" aria-label="Seller contact details">
+              {location ? (
+                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`} target="_blank" rel="noopener noreferrer">
+                  <ShowroomDetailIcon name="location" />
+                  <span><small>Location</small><strong>{location}</strong></span>
+                </a>
               ) : null}
               {showroom.phone ? (
                 <a href={`tel:${showroom.phone}`}>
-                  <ShowroomDetailIcon name="phone" /><strong>{displayPhone(showroom.phone)}</strong>
+                  <ShowroomDetailIcon name="phone" />
+                  <span><small>Phone</small><strong>{displayPhone(showroom.phone)}</strong></span>
                 </a>
               ) : null}
               {showroom.email ? (
                 <a href={`mailto:${showroom.email}`}>
-                  <ShowroomDetailIcon name="email" /><strong>{showroom.email}</strong>
+                  <ShowroomDetailIcon name="email" />
+                  <span><small>Email</small><strong>{showroom.email}</strong></span>
                 </a>
               ) : null}
             </div>

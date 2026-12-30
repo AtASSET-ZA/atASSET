@@ -489,7 +489,11 @@ test('public showroom presents clear business details in a white seller-scoped M
   }
   assert.match(manager, /function ShowroomDetailIcon/);
   assert.match(manager, /<svg viewBox="0 0 24 24" aria-hidden="true">/);
-  assert.doesNotMatch(publicHeader, /<span>(Location|Phone|Email|Website)<\/span>/);
+  for (const label of ['Location', 'Phone', 'Email']) {
+    assert.ok(publicHeader.includes(`<small>${label}</small><strong>`));
+  }
+  assert.ok(publicHeader.includes('https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}'));
+  assert.match(publicHeader, /location \|\| showroom\.phone \|\| showroom\.email/);
   assert.match(publicShowroom, /showroom\.location/);
   assert.match(publicHeader, /displayPhone\(showroom\.phone\)/);
   assert.match(publicShowroom, /href=\{`tel:\$\{showroom\.phone\}`\}/);

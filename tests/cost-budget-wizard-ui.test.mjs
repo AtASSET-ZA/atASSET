@@ -7,6 +7,7 @@ import ts from 'typescript';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 const client = read('app/my-invoices/my-invoices-client.tsx');
+const review = read('components/BudgetReview.tsx');
 const styles = read('app/my-invoices/page.module.css');
 const assetRegisterClient = read('app/asset-register/asset-register-client.tsx');
 const assetRegisterStyles = read('app/asset-register/page.module.css');
@@ -37,7 +38,7 @@ test('Choose assets precedes four or five numbered budget steps', () => {
   assert.match(budgetModal, /styles\.invoiceDropWizardPanel/);
   assert.match(budgetModal, /Which costs should count\?/);
   assert.match(budgetModal, /When should the spending limit reset/);
-  assert.match(budgetModal, /budgetScopeTitle : budgetContext/);
+  assert.match(budgetModal, /sharedBudget \|\| separateLimits \? budgetScopeTitle : 'Check your details before saving.' : budgetContext/);
   assert.match(budgetModal, /periodName/);
   assert.match(budgetModal, /limitSummary.outstanding/);
   assert.match(budgetModal, /Review budget/);
@@ -131,9 +132,9 @@ test('cost categories have a dedicated slide before selecting the period', () =>
 });
 
 test('cost editing returns to review, but still checks for period conflicts and supports cancellation', () => {
-  const functions = client.slice(client.indexOf('function continueBudgetWizard()'), client.indexOf('async function saveCostBudget()'));
+  const functions = client.slice(client.indexOf('function finishCostChoice('), client.indexOf('async function saveCostBudget()'));
   const code = ts.transpileModule(functions, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  const original = { categories: ['all'], period: 'monthly', includeFuelSlipCosts: true };
+  const original = { categories: ['all'], period: 'monthly', registerId: '', includeFuelSlipCosts: true };
   function navigate({ step = 2, editing = true, conflict = false, back = false, assetId = 'a', specific = false, firstBudgetStep = 1 } = {}) {
     const result = { step };
     const values = {
@@ -141,8 +142,8 @@ test('cost editing returns to review, but still checks for period conflicts and 
       budgetReviewEdit: editing ? {draft: original, name: 'Group', picker: ['a', 'b']} : null,
       budgetDraft: { ...original, categories: ['fuel'], assetId }, groupBudget: false,
       budgetSelectedAssetIds: assetId === 'all' ? [] : [assetId],
-      budgetPeriodUnavailableAssetIds: new Set(conflict ? ['a'] : []),
-      budgetUnavailableAllPeriods: new Set(conflict ? ['monthly'] : []),
+      budgetCategoryFilter: ['fuel'],
+      costBudgets: conflict ? [{ id: 'other', assetId: assetId === 'all' ? null : assetId, period: 'monthly', categories: ['fuel'] }] : [],
       setBudgetWizardStep: value => result.step = typeof value === 'function' ? value(step) : value, setBudgetFormError: text => result.error = text,
       setBudgetSpecific: value => result.specific = value, setGroupName: name => result.name = name,
       setBudgetPickerAssetIds: ids => result.ids = ids, setBudgetAssetSearch: value => result.search = value,
@@ -156,7 +157,7 @@ test('cost editing returns to review, but still checks for period conflicts and 
   assert.equal(navigate({ editing: false, step: 2, back: true }).step, 1);
   assert.equal(navigate({ editing: false, step: 2, firstBudgetStep: 2, back: true }).step, 0);
   assert.equal(navigate({ editing: false }).step, 3);
-  assert.equal(navigate({ editing: false, step: 3 }).step, 4);
+  assert.match(budgetModal, /setBudgetWizardStep\(budgetReviewEdit \? 5 : 4\)/);
   assert.deepEqual(navigate(), { step: 5, error: '', snapshot: null });
   assert.deepEqual(navigate({ back: true, specific: true }), {step: 2, error: '', specific: false});
   for (const step of [0, 2, 3, 4]) {
@@ -178,12 +179,15 @@ test('limit validation happens before review and the review preserves every choi
   assert.match(client, /if \(!budgetLimitIsValid\)[\s\S]*?setBudgetFormError/);
   assert.match(budgetModal, /limitLabels[\s\S]*?<TermsSwitch label="Include VAT"[\s\S]*?budgetMoneyInput[\s\S]*?id="budget-limit-amount"/);
   assert.match(budgetModal, /role="status" aria-live="polite"/);
-  assert.match(budgetModal, /budgetDraft.period === 'monthly' \? 'Monthly' : 'Annual'\} budget/);
-  assert.match(budgetModal, /budgetCountsFuel && \(budgetFuelOption.included \? ' · Fuel slips included' : ' · Fuel slips excluded'/);
+  assert.match(budgetModal, /<BudgetReview assets=\{selectedBudgetAssets\} scope=\{budgetScopeTitle\} period=\{periodName\}/);
+  assert.match(budgetModal, /fuel=\{budgetCountsFuel \? budgetFuelOption.included : undefined\}/);
+  assert.match(review, /Fuel slips \{fuel \? 'included' : 'excluded'/);
   assert.match(client, /included: budgetCountsFuel && budgetDraft.includeFuelSlipCosts/);
   assert.match(budgetModal, /categorySummary\(budgetDraft.categories, 'All categories'\)/);
-  for (const [step, label] of [[0, 'assets'], [2, 'costs'], [3, 'period'], [4, 'limit &amp; VAT']]) {
-    assert.ok(budgetModal.includes('editBudgetSection(' + step + ')}>Edit ' + label));
+  assert.match(budgetModal, /edit=\{editBudgetSection\}/);
+  assert.match(review, /action\(0, count === 1 \? 'Edit asset' : 'Edit assets'\)/);
+  for (const [step, label] of [[2, 'costs'], [3, 'period'], [4, 'limit & VAT']]) {
+    assert.ok(review.includes(`action(${step}, 'Edit ${label}')`));
   }
   assert.doesNotMatch(budgetModal, /BudgetWarningInput|Warning at|Alert at/);
   assert.match(budgetModal, /Use suggestion/);
@@ -193,15 +197,23 @@ test('limit validation happens before review and the review preserves every choi
 
 test('users can choose separate limits or one group budget', () => {
   assert.match(budgetModal, /Each asset has its own spending limit/);
-  assert.match(budgetModal, /'Shared limit' : separateLimits/);
+  assert.match(budgetModal, /'Shared limit' : 'Separate limits'/);
   assert.match(budgetModal, /individualText\(asset.id\)/);
   assert.match(client, /amount: individual && assetId \? individualText\(assetId\) : limitText/);
 
   assert.doesNotMatch(budgetModal, /Whole register|registerChoice|registers\.map|Choose umbrella/i);
   assert.match(client, /budgetDraft.registerId \? budgetRegisterName/);
-  assert.match(budgetModal, /budgetWizardStep === 5 \? budgetScopeTitle : budgetContext/);
-  assert.match(budgetModal, /<summary>\{selectedBudgetAssets.length\}[\s\S]*?selectedBudgetAssets.map\(asset => <li[\s\S]*?asset.serialNumber/);
+  assert.match(review, /<summary>[\s\S]*?assetLine\(assets\[0\]\)[\s\S]*?assets.slice[\s\S]*?assetLine\(asset\)/);
+  assert.match(review, /money\(perAsset\(asset.id\)\)/);
   assert.match(client, /assetIdsToSave: Array<string \| null> = groupBudget \? \[null\] : editingBudgetId[\s\S]*?: budgetSelectedAssetIds;/);
+});
+
+test('separate limits keep fill and totals outside the scrolling asset list', () => {
+  const rows = budgetModal.slice(budgetModal.indexOf('className={styles.budgetLimitGrid}'), budgetModal.indexOf('id="budget-limit-amount"'));
+  assert.match(rows, /<AssetDetailIcon kind="cube"/);
+  assert.doesNotMatch(rows, /serialNumber|budgetAssetReference|FillBlanks|liveBudgetTotal/);
+  assert.match(budgetModal, /<FillBlanks[\s\S]*?limitSummary.empty.map[\s\S]*?styles.budgetLimitGrid[\s\S]*?styles.liveBudgetTotal/);
+  assert.match(styles, /\[data-individual-limits\] .budgetLimitPanel > .budgetLimitGrid\s*\{[^}]*overflow-y: auto/);
 });
 
 test('multi-asset creation saves one independently editable budget per selected asset', () => {

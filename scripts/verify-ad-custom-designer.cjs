@@ -29,6 +29,50 @@ async function click(text){console.log('click',text);await page.waitForFunction(
 
 await page.goto('http://localhost:3147/designer-qa',{waitUntil:'networkidle2',timeout:120000});
 await page.waitForFunction(()=>document.body.innerText.includes('Advert Template'));
+// Exercise Create Advert independently. Its layout picker once kept an obsolete
+// CSS-only thumbnail even though the template picker was rendering correctly.
+await click('Create Advert');
+await click('Manual entry');
+await page.type('[aria-label="Listing title"]', 'TEST Tipper trailer');
+await page.type('input[aria-label^="Asking price"]', '195000');
+await click('Continue');
+const upload = await page.waitForSelector('input[aria-label="Add listing photos"]');
+const portrait = path.join(temp, 'test-portrait.png');
+await requireApp('sharp')({ create: { width: 360, height: 640, channels: 3, background: '#d91285' } }).png().toFile(portrait);
+await upload.uploadFile(portrait);
+await page.waitForSelector('img[src^="blob:"]');
+await click('Preview advert');
+async function checkThumbnails(selector, count) {
+  await page.waitForSelector(selector);
+  const cards = await page.$$(selector);
+  if (cards.length !== count) throw Error('Incorrect layout count');
+  for (const card of cards) {
+    await card.evaluate(el => el.scrollIntoView({block:'center'}));
+    await page.waitForFunction(el => {
+      const c = el.querySelector('canvas');
+      if (!c || c.hidden || c.width !== 480 || c.height !== 270 || !c.clientWidth) return false;
+      const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      // The centre of the portrait is magenta. Sample pixels across each layout.
+      for (let i = 0; i < data.length; i += 244) {
+        if (data[i] === 217 && data[i + 1] === 18 && data[i + 2] === 133) return true;
+      }
+      return false;
+    }, {}, card);
+  }
+}
+await checkThumbnails('[aria-label="Advert layouts"] button', 4);
+await page.click('details:has([aria-label="More advert layouts"]) summary');
+await checkThumbnails('[aria-label="More advert layouts"] button:disabled', 4);
+await click('Add photos');
+await (await page.waitForSelector('input[aria-label="Add listing photos"]')).uploadFile(
+  ...['side', 'rear', 'interior'].map(view => path.resolve('public/brand/advert-hilux-' + view + '.webp')));
+await page.waitForSelector('[aria-label="Set photo 4 as main"]');
+await click('Preview advert');
+await page.click('details:has([aria-label="More advert layouts"]) summary');
+await checkThumbnails('[aria-label="Advert layouts"] button:enabled, [aria-label="More advert layouts"] button:enabled', 8);
+await page.screenshot({path:path.join(temp,'creator-layouts.png')});
+await page.reload({waitUntil:'networkidle2'});
+await page.waitForFunction(()=>document.body.innerText.includes('Advert Template'));
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Set your branding')).click());
 const livePreview = '[aria-label="Enlarge template preview"] canvas';
 await page.waitForSelector(livePreview);

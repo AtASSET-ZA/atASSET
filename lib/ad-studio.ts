@@ -1,4 +1,9 @@
 import { normalizeAdCustomDesign, type AdCustomDesign } from './ad-custom-design';
+
+export function isLegacyDemoDealer(name?: string) {
+  return /^aim4price(?:\.com)? dealer$/i.test(name?.trim() ?? '');
+}
+
 export const AD_TEMPLATE_OPTIONS = [
   {
     id: 'showcase',
@@ -27,7 +32,7 @@ export const AD_TEMPLATE_OPTIONS = [
   {
     id: 'classic',
     name: 'Classic',
-    description: 'A business layout with strong borders and contact details.',
+    description: 'A framed photo with your dealership and contact details across the top.',
     photoCount: 1,
     purpose: 'Business profile',
     recommended: false,
@@ -43,7 +48,7 @@ export const AD_TEMPLATE_OPTIONS = [
   {
     id: 'duo-split',
     name: 'Duo split',
-    description: 'Two large photos beside a clear sales information panel.',
+    description: 'Two side-by-side views with the price and details below.',
     photoCount: 2,
     purpose: 'Two views',
     recommended: false,

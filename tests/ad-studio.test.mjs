@@ -15,6 +15,7 @@ async function loadTypeScriptModule(path, dependencies = {}) {
   const loadDependency = (specifier) => {
     if (specifier === './business-credits') return {spendBusinessCredit:async()=>{}};
     if (specifier === './ad-custom-design') return loadTs('lib/ad-custom-design.ts');
+    if (specifier === './ad-layout') return loadTs('lib/ad-layout.ts');
     if (specifier === './ad-custom-renderer') return loadTs('lib/ad-custom-renderer.ts');
     if (specifier === './selling-price') return loadTs('lib/selling-price.ts');
     if (Object.prototype.hasOwnProperty.call(dependencies, specifier)) return dependencies[specifier];
@@ -758,7 +759,7 @@ test('Owner showroom JPEGs stay standard while Dealer and Middleman Brand Kits r
   assert.match(rendererSource, /export type MarketplaceAdDesign = 'saved-brand' \| 'aim4price-marketplace'/);
   assert.match(rendererSource, /options\.design \?\? \(listing\.adBrand \? 'saved-brand' : 'aim4price-marketplace'\)/);
   assert.doesNotMatch(rendererSource, /AIM4PRICE_STANDARD_LOGO_SRC|drawAim4priceStandardLogo/);
-  assert.match(rendererSource, /AIM4PRICE_STANDARD_WATERMARK_SRC = '\/brand\/atasset-icon\.png'/);
+  assert.doesNotMatch(rendererSource, /WATERMARK_SRC|drawAim4priceStandardWatermark|atasset-icon\.png/);
   assert.match(rendererSource, /content\.design === 'aim4price-marketplace'[\s\S]*?renderAim4priceStandardCanvas/);
   assert.match(rendererSource, /drawAim4priceStandardDetail\(context, 'Year'/);
   assert.match(rendererSource, /drawAim4priceStandardDetail\(context, 'Condition'/);
@@ -1295,4 +1296,33 @@ test('Afrikaans template comparison follows the selling price basis and rounding
   assert.equal(compare(98), '2% onder die ideale verkoopprys');
   assert.equal(compare(100.1), 'Teen die ideale verkoopprys');
   assert.equal(compare(110, 100), 'Bo skatting · 10% bo die realistiese verkoopprys');
+});
+
+test('both layout pickers render the shared thumbnail, with the Hilux confined to sample previews', async () => {
+  const [studio, creator, thumbnail] = await Promise.all([
+    read('components/AdStudioClient.tsx'), read('components/AdvertCreator.tsx'), read('components/AdLayoutThumbnail.tsx'),
+  ]);
+  for (const screen of [studio, creator]) {
+    assert.match(screen, /import LayoutThumbnail from '.\/AdLayoutThumbnail'/);
+    assert.match(screen, /<LayoutThumbnail /);
+    assert.doesNotMatch(screen, /miniTemplate|TEMPLATE_CLASSES/);
+  }
+  assert.match(creator, /<LayoutThumbnail content=\{content\} templateId=\{item.id\}/);
+  assert.match(thumbnail, /renderMarketplaceAdCanvas\(scratch, sample, \{ useBestPhotoFit: false, thumbnail: true \}/);
+  assert.doesNotMatch(creator + thumbnail, /advert-hilux-|home-asset-hilux-/);
+  assert.doesNotMatch(studio, /home-asset-hilux-/);
+  for (const view of ['front', 'wide', 'side', 'rear', 'interior']) {
+    const path = 'brand/advert-hilux-' + view + '.webp';
+    assert.ok(studio.includes('/' + path));
+    const image = await readFile(new URL('../public/' + path, import.meta.url));
+    assert.equal(image.subarray(8,12).toString(), 'WEBP');
+  }
+});
+
+test('only the retired demo dealer identity is excluded from inferred branding', () => {
+  const { isLegacyDemoDealer } = loadTs('lib/ad-studio.ts');
+  assert.ok(isLegacyDemoDealer('Aim4price.com Dealer'));
+  assert.ok(!isLegacyDemoDealer('North Coast Dealer'));
+  assert.ok(!isLegacyDemoDealer('Aim4price.com Dealer Services'));
+  assert.ok(!isLegacyDemoDealer(undefined));
 });

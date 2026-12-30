@@ -5,8 +5,9 @@ import { publicSiteUrl } from '../lib/public-site-url';
 
 import Link from 'next/link';
 import { customDesignPhotoCount } from '../lib/ad-custom-design';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { AD_TEMPLATE_OPTIONS, type AdBrandKit, type AdBrandSnapshot, type AdTemplateId } from '../lib/ad-studio';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import LayoutThumbnail from './AdLayoutThumbnail';
+import { isLegacyDemoDealer, AD_TEMPLATE_OPTIONS, type AdBrandKit, type AdBrandSnapshot, type AdTemplateId } from '../lib/ad-studio';
 import { advertGuidance, advertDetailsError, advertStepErrors, type AdvertFieldErrors, estimateMatchesAdvert, type AdvertDetails, type AdvertEstimate } from '../lib/advert-creator';
 import { downloadMarketplaceAd, getMarketplaceAdRating, renderMarketplaceAdCanvas, type MarketplaceAdContent } from '../lib/marketplace-ad-renderer';
 import type { AdvertSourceAsset } from '../lib/advert-source';
@@ -22,14 +23,10 @@ import MarketplacePhotoEditor from './MarketplacePhotoEditor';
 import { pricingVatAmount } from '../lib/pricing-vat';
 import { calculateMarketplaceDealRating } from '../lib/marketplace';
 
+function sellerBusiness(name: string | undefined, fallback: string) {
+  return name === undefined || isLegacyDemoDealer(name) ? fallback : name;
+}
 
-
-const TEMPLATE_CLASSES: Record<AdTemplateId, string> = {
-  showcase: studioStyles.templateShowcase, 'price-focus': studioStyles.templatePriceFocus,
-  'photo-first': studioStyles.templatePhotoFirst, classic: studioStyles.templateClassic,
-  minimal: studioStyles.templateMinimal, 'duo-split': studioStyles.templateDuoSplit,
-  'gallery-three': studioStyles.templateGalleryThree, 'catalogue-grid': studioStyles.templateCatalogueGrid,
-};
 const ADVERT_STEPS = [
   { id: 1, label: 'Advert details', icon: 'details' },
   { id: 2, label: 'Photos & contact', icon: 'image' },
@@ -173,7 +170,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
       if (layout) setTemplate(layout);
       setUseCustomDesign(Boolean(design.customDesign && (selection?.custom ?? true)));
       if (!draft) return;
-      setDetails(draft.details);
+      setDetails({ ...draft.details, businessName: sellerBusiness(draft.details.businessName, design.businessName) });
       setProvince(draft.province);
       setArea(draft.area);
       setEstimate(draft.estimate);
@@ -254,9 +251,8 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     return <button type="button" key={item.id}
       className={`${studioStyles.templateChoice} ${styles.layoutChoice}`}
       aria-pressed={!useCustomDesign && template === item.id} disabled={missingPhotos > 0 || publishing}
-      onClick={() => { setUseCustomDesign(false); preferredLayout.current = item.id; setTemplate(item.id); }}
-      style={{ '--brand-primary': brand.primaryColor, '--brand-secondary': brand.secondaryColor, '--brand-accent': brand.accentColor } as CSSProperties}>
-      <span className={`${studioStyles.miniTemplate} ${TEMPLATE_CLASSES[item.id]}`} aria-hidden="true"><i /><b /><em /><u /></span>
+      onClick={() => { setUseCustomDesign(false); preferredLayout.current = item.id; setTemplate(item.id); }}>
+      <LayoutThumbnail content={content} templateId={item.id} />
       <strong>{item.name}</strong>
       <small>{missingPhotos ? `Add ${missingPhotos} photo${missingPhotos === 1 ? '' : 's'}` : `${item.photoCount} photo${item.photoCount === 1 ? '' : 's'}`}</small>
       {!useCustomDesign && template === item.id ? <span className={styles.layoutSelected} aria-hidden="true"><StudioIcon name="check" /></span> : null}
@@ -336,8 +332,9 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     const saved = preferences?.brandId === brandId ? preferences : undefined;
     setDetails({ title: '', year: '', usage: '', usageUnit: 'hours', condition: 'good', askingPrice: '',
       vatLabel: saved?.vatLabel ?? chosen.vatLabel, location: '', description: '', contactName: chosen.contactName,
-      phone: chosen.phone, email: chosen.email, businessName: chosen.businessName,
+      phone: chosen.phone, email: chosen.email,
       ...saved?.sellers[0], ...(asset?.details ?? {}),
+      businessName: sellerBusiness(asset?.details.businessName || saved?.sellers[0]?.businessName, chosen.businessName),
     });
     changePhotos(asset?.photos ?? []); setProvince(asset?.province || saved?.province || ''); setArea(asset?.province || asset?.area ? asset.area : saved?.area || '');
     setEstimate(asset?.estimate ?? null); setShowRating(false);
@@ -578,7 +575,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
             <div className={marketplaceStyles.marketplaceSellerHeader}><h4><StudioIcon name="details" /> Seller details</h4>
               {(sellers.length > 1 || (sellers.length === 1 && sellers[0].phone !== details.phone)) && <select aria-label="Choose salesperson" className={styles.salesperson} value="" onChange={event => {
                 const {contactName,phone,email,businessName} = sellers[Number(event.target.value)];
-                setDetails(current => ({...current,contactName,phone,email,businessName}));
+                setDetails(current => ({...current,contactName,phone,email,businessName:sellerBusiness(businessName, brand.businessName)}));
                 setFieldErrors(current => ({photos:current.photos}));
               }}><option disabled value="">Choose salesperson</option>{sellers.map((seller,index) =>
                 <option key={index} value={index}>{seller.contactName} · {seller.phone}</option>)}</select>}</div>

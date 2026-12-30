@@ -4,7 +4,7 @@ import type { MarketplaceAdContent } from './marketplace-ad-renderer';
 export function customElementText(e: AdDesignElement, c: MarketplaceAdContent): string {
   const brand = c.brand;
   const vat = brand.vatLabel === 'plus-vat' ? (brand.language === 'af' ? '+ BTW' : '+ VAT') : brand.vatLabel === 'vat-included' ? (brand.language === 'af' ? 'BTW ingesluit' : 'VAT included') : (brand.language === 'af' ? 'Geen BTW' : 'No VAT');
-  const fields = { title: c.title, price: `${new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 }).format(c.askingPriceExVat)} ${vat}`,
+  const fields = { title: c.title, price: `${new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 }).format(c.askingPriceExVat).replace(/[,\u00a0\u202f]/g, ' ')} ${vat}`,
     year: c.year, usage: c.usage, condition: c.condition, business: brand.businessName || c.sellerCompany,
     contact: brand.contactName || c.sellerName, phone: brand.phone || c.sellerPhone, email: brand.email, website: brand.website };
   return e.field ? fields[e.field] || '' : e.text;

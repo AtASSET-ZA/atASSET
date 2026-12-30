@@ -106,7 +106,9 @@ test('each template opens as editable fields with the intended number of live ph
       assert.ok(saved.elements.some(e => e.field === field), id + ' ' + field);
     }
     assert.ok(saved.elements.some(e => e.kind === 'logo'));
-    assert.ok(saved.elements.every(e => !e.image && !e.text));
+    assert.ok(saved.elements.every(e => !e.image));
+    assert.deepEqual(saved.elements.filter(e => e.text).map(e => e.text), ['Powered by atASSET']);
+    assert.equal(saved.elements.find(e => e.text)?.y, 858);
   }
 });
 

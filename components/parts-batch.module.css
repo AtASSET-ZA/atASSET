@@ -113,3 +113,24 @@
 .parts[data-managing] .manageColumnRow label { gap:12px; font-weight:650; }
 .parts[data-managing] .toolbar > button { border-radius:12px; min-height:44px; }
 .parts[data-managing] .toolbar > button[data-add-column] { background:var(--app-info-soft,#eef5fc); border-color:var(--app-info-line,#b7cfe8); }
+
+.parts[data-managing] .toolbar {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding-bottom:16px; border-bottom:1px solid var(--app-border,#dce5df);
+}
+.toolbar > strong { margin-right:auto; }
+.parts .toolbar button[data-add-column] { color:var(--app-text,#15446a); }
+.parts .fieldGroups, .parts[data-managing] .columnGroups:has(> :nth-child(2):last-child) {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; align-items:start;
+}
+.fieldGroup { display:grid; gap:8px; min-width:0; }
+.parts .fieldGroup h3 { margin:0 0 6px; }
+.fieldGroup + .fieldGroup { margin-top:16px; }
+.parts .manageColumnRow:has(label) { border:1px solid var(--app-border,#c8d6cf); border-radius:11px; }
+.parts .manageColumnRow:has(:checked) { background:var(--app-success-soft,#eaf6ef); }
+.parts .locked > span { background:none; width:20px; height:20px; flex-basis:20px; }
+.parts .locked > span svg { width:20px; height:20px; }
+@media(max-width:700px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .parts .fieldGroups,
+  :global(:where(html:not(:has([data-website-canvas])))) .parts[data-managing] .columnGroups:has(> :nth-child(2):last-child) { grid-template-columns:minmax(0,1fr); gap:16px; }
+}

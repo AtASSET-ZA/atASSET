@@ -2,7 +2,7 @@
 import {useStockList} from "./ListTypeContext";
 import PartsStep from "./PartsStep";
 import { StepFeedback } from "./asset-register/useAssetFlowTransition";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShareModalCloseButton from "./asset-register/ShareModalCloseButton";
 import { PART_DETAIL_PRESETS, validatePartFields, type PartDetailField } from "../lib/parts-network-csv";
@@ -10,6 +10,8 @@ import styles from "../app/dealer/parts/parts.module.css";
 
 export function DetailIcon({kind}:{kind:string}) {
   const paths: Record<string,string> = {
+    lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3",
+    shared:"M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M16 3a4 4 0 0 1 0 8M17 14a5 5 0 0 1 5 5v2",
     description:"M4 6h16M4 12h16M4 18h10",
     quantity:"M8 3 6 21M18 3l-2 18M3 8h18M2 16h18",
     brand:"M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5",
@@ -35,38 +37,106 @@ export function DetailIcon({kind}:{kind:string}) {
   return <span className={styles.detailIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[kind] || paths.custom}/></svg></span>;
 }
 
-export function AddPartField({ fields, onAdd, column = false, restorableFields = [], restoreInputs = [], onRestoreInput }: { restoreInputs?:{id:string;label:string}[];onRestoreInput?:(id:string)=>void; restorableFields?:PartDetailField[]; fields: PartDetailField[]; onAdd: (field:PartDetailField)=>void; column?:boolean }) {
-  const [open,setOpen] = useState(false);
-  return <><button type="button" aria-label={column ? 'Add column' : undefined} data-add-column={column || undefined} disabled={fields.length >= 12 && !restoreInputs.length && !restorableFields.length} onClick={()=>setOpen(true)}>{column ? <><span aria-hidden="true">+</span> Add column</> : "+ Add detail"}</button>{open && <FieldPicker restoreInputs={restoreInputs} onRestoreInput={id=>{onRestoreInput?.(id);setOpen(false);}} restorableFields={restorableFields} fields={fields} onClose={()=>setOpen(false)} onAdd={f=>{onAdd(f);setOpen(false);}} column={column}/>}</>;
+export function detailPresets(stock:boolean):PartDetailField[] {
+  if (!stock) return PART_DETAIL_PRESETS;
+  return PART_DETAIL_PRESETS.map(f=>{
+    switch(f.id) {
+      case "alternative": return {...f,id:"stock-alternative",label:"Alternative stock code"};
+      case "compatibility": return {...f,id:"category",label:"Category"};
+      case "type": return {...f,id:"item-type",label:"Item type"};
+      default: return f;
+    }
+  });
 }
-function FieldPicker({fields,onAdd,onClose,column,restorableFields,restoreInputs,onRestoreInput}:{restoreInputs:{id:string;label:string}[];onRestoreInput:(id:string)=>void;restorableFields:PartDetailField[];fields:PartDetailField[];onAdd:(field:PartDetailField)=>void;onClose:()=>void;column:boolean}) {
-  const isStock = useStockList();
+
+export const pickerStyle = [styles.detailPicker,styles.marketplaceChoiceModal,styles.columnPicker].join(" ");
+
+export function AddPartField({fields,onAdd}:{fields:PartDetailField[];onAdd:(field:PartDetailField)=>void}) {
+  const [open,setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    if (!open) return;
+    const el=dialog.current!;
+    const opener=document.activeElement as HTMLElement;
+    el.showModal();
+    return ()=>{el.close();opener?.focus({preventScroll:true});};
+  },[open]);
+  return <>
+    <button type="button" disabled={fields.length>=12} onClick={()=>setOpen(true)}>+ Add field</button>
+    {open && createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${pickerStyle}`}
+      aria-label="Add field" onCancel={e=>{e.preventDefault();setOpen(false);}}>
+      <FieldPicker fields={fields} onClose={()=>setOpen(false)} onAdd={f=>{onAdd(f);setOpen(false);}}>
+        <ShareModalCloseButton aria-label="Close add field" onClick={()=>setOpen(false)}/>
+      </FieldPicker>
+    </dialog>,document.body)}
+  </>;
+}
 
-  const [choice,setChoice] = useState("");
-  const [name,setName] = useState("");
-  const [privateField,setPrivate] = useState(false);
-  const [error,setError] = useState("");
-  const examples: Record<string,string> = {alternative:"Cross-reference code",compatibility:"Compatible asset models",condition:"New, used or reconditioned",type:"Genuine or aftermarket",notes:"Additional information",location:"Storage location · Private"};
-
-  const candidates = [...PART_DETAIL_PRESETS.map(p=>restorableFields.find(f=>f.id===p.id) || p),...restorableFields.filter(f=>!PART_DETAIL_PRESETS.some(p=>p.id===f.id))];
-  const alreadyAdded = (f:PartDetailField) => fields.some(old=>old.id===f.id || old.label.toLowerCase()===f.label.toLowerCase());
-  const restoreCustomFields = restorableFields.filter(f=>!PART_DETAIL_PRESETS.some(p=>p.id===f.id));
-  useEffect(()=>{const opener=document.activeElement as HTMLElement;dialog.current?.showModal();return()=>{dialog.current?.close();opener?.focus({preventScroll:true});};},[]);
-  return createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${styles.detailPicker} ${styles.marketplaceChoiceModal} ${styles.columnPicker}`} aria-label={column ? "Add column" : "Add detail"} onCancel={e=>{e.preventDefault();onClose();}}>
-    <header className={styles.sheetToolHeader}><div><h2>{column ? "Add column" : "Add detail"}</h2><p>{choice ? "Set visibility" : isStock ? "Choose an item detail" : "Choose a part detail"}</p></div>
-    <PartsStep step={choice?2:1} label={choice ? "Set visibility" : isStock ? "Choose an item detail" : "Choose a part detail"}/>
-    <ShareModalCloseButton aria-label="Close add detail" onClick={onClose}/></header>
+export function FieldPicker({fields,onAdd,onClose,column=false,children}:{
+  fields:PartDetailField[];onAdd:(field:PartDetailField)=>void;onClose:()=>void;column?:boolean;children?:ReactNode;
+}) {
+  const stock=useStockList();
+  const noun=column?"column":"field";
+  const title="Add "+noun;
+  const [choice,choose]=useState<PartDetailField>();
+  const [name,setName]=useState("");
+  const [privateField,setPrivate]=useState(true);
+  const [error,setError]=useState("");
+  const examples:Record<string,string>={
+    alternative:"Cross-reference code",compatibility:"Compatible asset models",type:"Genuine or aftermarket",
+    "stock-alternative":"Another code for this item",category:"Group similar items","item-type":"Product or material type",
+    condition:"New, used or reconditioned",notes:"Additional information",location:"Storage location · Private",
+    custom:`Choose your own ${noun} name`
+  };
+  const icons:Record<string,string>={"stock-alternative":"alternative",category:"brand","item-type":"type"};
+  const custom=choice?.id==="custom";
+  const subtitle=choice ? (custom ? `Name your ${noun} and choose who can see it.` : `Choose who can see this ${noun}.`)
+    : `Choose a ${noun} for your ${stock?"stocklist":"parts list"}.`;
+  const heading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{if(!custom) heading.current?.focus({preventScroll:true});},[choice,custom]);
+  function add(){
+    if(!choice)return;
+    const f={id:custom?"custom-"+crypto.randomUUID():choice.id,label:custom?name.trim():choice.label,private:privateField};
+    try {
+      if(stock && f.label.toLowerCase()==="stock code") throw new Error("Stock code already exists.");
+      validatePartFields([...fields,f]);
+      onAdd(f);
+    }catch(e){setError((e as Error).message);}
+  }
+  return <>
+    <header className={styles.sheetToolHeader}>
+      <div><h2 tabIndex={-1} ref={heading}>{title}</h2><p>{subtitle}</p></div>
+      <PartsStep step={choice?2:1} label={title}/>
+      {children ?? <ShareModalCloseButton aria-label={"Close add "+noun} onClick={onClose}/>}
+    </header>
     {choice && <StepFeedback label="Field settings…"/>}
-    <div key={choice} className={styles.sheetToolBody}>
-      {!choice ? <>
-        <div className={styles.detailPickerChoices}>{[...PART_DETAIL_PRESETS.map(p=>restorableFields.find(f=>f.id===p.id) || p),{id:"custom",label:"Custom field",private:false}].map(f=><button type="button" key={f.id} data-detail={f.id} disabled={f.id!=="custom" && alreadyAdded(f)} title={f.id!=="custom" && alreadyAdded(f) ? "Already added" : undefined} onClick={()=>{setChoice(f.id);setPrivate(f.private);setError("");}}><DetailIcon kind={f.id}/><span><strong>{f.label}</strong><small>{f.id==="custom" ? "Choose your own field name" : examples[f.id]}</small></span></button>)}</div>
-        {(restoreInputs.length>0 || restoreCustomFields.length>0) && <section className={styles.detailRestoreInputs} aria-label="Restore removed fields"><h3>Restore removed fields</h3><div className={styles.detailPickerChoices}>{restoreInputs.map(f=><button type="button" key={f.id} aria-label={`Restore ${f.label}`} onClick={()=>onRestoreInput(f.id)}><DetailIcon kind="restore"/><span><strong>{f.label}</strong><small>Restore this field</small></span></button>)}{restoreCustomFields.map(f=><button type="button" key={f.id} aria-label={`Restore ${f.label}`} onClick={()=>{setChoice(f.id);setPrivate(f.private);setError("");}}><DetailIcon kind="restore"/><span><strong>{f.label}</strong><small>Restore custom field</small></span></button>)}</div></section>}
-
-      </> : <div className={styles.detailSelection}><DetailIcon kind={choice}/><div><strong>{choice === "custom" ? "Custom field" : candidates.find(f=>f.id===choice)?.label}</strong><p>{choice === "custom" ? "Choose a name that is clear to your team." : examples[choice]}</p></div></div>}
-      {choice && <div className={styles.detailFieldSettings}>{choice==="custom" && <label>Field name<input autoFocus aria-label="Custom field name" maxLength={60} value={name} placeholder="e.g. Dimensions" onChange={e=>setName(e.target.value)}/></label>}<label className={styles.sheetCheck}><input type="checkbox" disabled={restorableFields.some(f=>f.id===choice)} checked={privateField} onChange={e=>setPrivate(e.target.checked)}/>Private to my business</label><p>{privateField ? "Shared dealers and suppliers cannot see this field or its values. It is included in your own downloads." : "Dealers and suppliers with access can see this field and include it in their downloads."} Values are optional.</p></div>}
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+    <div key={choice?.id} className={styles.sheetToolBody}>
+      {!choice ? <div className={styles.detailPickerChoices}>
+        {[...detailPresets(stock),{id:"custom",label:"Custom "+noun,private:true}].map(f=>{
+          const used=f.id!=="custom" && fields.some(old=>old.id===f.id || old.label.toLowerCase()===f.label.toLowerCase());
+          return <button type="button" key={f.id} data-detail={f.id} disabled={used} title={used?"Already added":undefined}
+            onClick={()=>{choose(f);setPrivate(f.private);setError("");}}>
+            <DetailIcon kind={icons[f.id] || f.id}/><span><strong>{f.label}</strong><small>{examples[f.id]}</small></span>
+          </button>;
+        })}
+      </div> : <div className={styles.detailFieldSettings}>
+        <label>{column?"Column":"Field"} name
+          <input autoFocus={custom} readOnly={!custom} aria-label={custom?"Custom "+noun+" name":noun+" name"}
+            maxLength={60} value={custom?name:choice.label} placeholder="e.g. Dimensions" onChange={e=>setName(e.target.value)}/>
+        </label>
+        <fieldset className={styles.audience}><legend>Who can see this {noun}?</legend>
+          <div>{[true,false].map(priv=><button key={String(priv)} type="button" aria-pressed={priv===privateField} onClick={()=>setPrivate(priv)}>
+            <DetailIcon kind={priv?"lock":"shared"}/>
+            <span><strong>{priv?"Private":"Shared"}</strong><small>{priv?`Only your business can see this ${noun}.`:`Recipients with access can see this ${noun} and include it in permitted downloads.`}</small></span>
+            {priv===privateField && <i aria-hidden="true">✓</i>}
+          </button>)}</div>
+        </fieldset>
+        {error && <p role="alert" className={styles.error}>{error}</p>}
+      </div>}
     </div>
-    <footer className={styles.sheetToolFooter}><button type="button" onClick={choice ? ()=>{setChoice("");setError("");} : onClose}>{choice?"Back":"Cancel"}</button>{choice && <button type="button" className={styles.primary} disabled={!choice || (choice==="custom" && !name.trim())} onClick={()=>{try {const f=restorableFields.find(f=>f.id===choice) || {id:choice==="custom" ? `custom-${crypto.randomUUID()}` : choice,label:choice==="custom" ? name.trim() : candidates.find(f=>f.id===choice)!.label,private:privateField};validatePartFields([...fields,...restorableFields.filter(old=>old.id!==f.id),f]);onAdd(f);}catch(e){setError((e as Error).message);}}}>{column ? "Add column" : "Add detail"}</button>}</footer>
-  </dialog>,document.body);
+    {choice && <footer className={styles.sheetToolFooter}>
+      <button type="button" onClick={()=>choose(undefined)}>Back</button>
+      <button type="button" className={styles.primary} disabled={custom&&!name.trim()} onClick={add}>{title}</button>
+    </footer>}
+  </>;
 }

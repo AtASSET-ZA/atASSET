@@ -9,7 +9,6 @@ import PricingVatToggle from './PricingVatToggle';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   type PartDetailField,
-  PART_DETAIL_PRESETS,
   readPartsCsv,
   partsTableCsv,
   parsePartNumericValue,
@@ -23,7 +22,7 @@ import {
   pastePartsCells,
   partCellErrors,
 } from "../lib/parts-editor";
-import { AddPartField, DetailIcon } from "./PartsDetailFields";
+import { AddPartField, DetailIcon, detailPresets } from "./PartsDetailFields";
 import { PartEditor, type PartEditValue } from "./PartEditDialog";
 import PartsChoice from "./PartsChoice";
 import ModalSelect from "./AssetModalSelect";
@@ -118,10 +117,10 @@ export default function PartsImportForm({
     } catch { return []; }
   }
   const [hiddenColumns, setHiddenColumns] = useState<number[]>(savedVisibility);
-  function rememberVisibility(indices: number[]) {
+  function rememberVisibility(indices: number[], ids:string[]=columnIds) {
     setHiddenColumns(indices);
     if (source !== 'file') {
-      try { localStorage.setItem(preference,JSON.stringify(indices.map(i=>columnIds[i]))); }
+      try { localStorage.setItem(preference,JSON.stringify(indices.map(i=>ids[i]))); }
       catch { /* Storage may be disabled. */ }
     }
   }
@@ -419,7 +418,7 @@ export default function PartsImportForm({
     setSelected([]);
   }
   const columnCount = mapping.length;
-  const availableFields = [...extraFields, ...PART_DETAIL_PRESETS.filter(p => extraFields.length < 12 && !extraFields.some(f => f.id === p.id || f.label.toLowerCase() === p.label.toLowerCase()))];
+  const availableFields = [...extraFields, ...detailPresets(isStock).filter(p => extraFields.length < 12 && !extraFields.some(f => f.id === p.id || f.label.toLowerCase() === p.label.toLowerCase()))];
   const fieldOptions = [...PART_FIELDS.map((key, i) => ({value: key, label: baseLabels[i]})), ...availableFields.map(f => ({value: `detail:${f.id}`, label: `${f.label}${f.private ? " (private)" : ""}`}))];
   const missingRequired = [columns.partNumber < 0 ? (isStock ? "stock code" : "part number") : "", columns.quantity < 0 ? "quantity" : ""].filter(Boolean);
   const unmatched = mapping.filter(value => !value).length;
@@ -497,7 +496,18 @@ export default function PartsImportForm({
           {saved}
         </p>
       )}
-      {tool && <PartsSheetTools addColumn={<AddPartField column fields={extraFields} onAdd={field=>{setTool(null);addField(field);}}/>} removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} resetLayout={layout.reset} onVisibility={indices=>{remember(state);rememberVisibility(indices);}} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {setError("");change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
+      {tool && <PartsSheetTools removableFieldIds={extraFields.filter(f=>editSnapshot || !initialFields.some(old=>old.id===f.id)).map(f=>f.id)} listName={listName} extraFields={extraFields} tool={tool} vatIncluded={details.vatIncluded} rows={rows} selected={selected} hidden={hiddenColumns} resetLayout={layout.reset} onVisibility={(indices,added)=>{
+        remember(state);
+        if(added.length){
+          const fields=[...extraFields,...added];
+          const last=added.filter((_,i)=>!indices.includes(labels.length+i)).pop();
+          if(last) revealColumn.current="detail:"+last.id;
+          setExtraFields(fields);
+          setRows(rows.map(row=>[...row,...added.map(()=>"")]));
+          setPreview(null);
+        }
+        rememberVisibility(indices,[...columnIds,...added.map(f=>"detail:"+f.id)]);
+      }} onHidden={setHiddenColumns} labels={labels} onClose={() => setTool(null)} onApply={(next, removing, fields) => {setError("");change(next, removing);if(fields) {setExtraFields(fields);setMapping(mapping.map(value => value.startsWith("detail:") && !fields.some(f => `detail:${f.id}` === value) ? "" : value));setHiddenColumns(hiddenColumns.flatMap(i=>i<5 ? [i] : fields.some(f=>f.id===extraFields[i-5]?.id) ? [5+fields.findIndex(f=>f.id===extraFields[i-5]?.id)] : []));}if (removing) {setSelected([]);setPage(Math.min(page, Math.max(0, Math.ceil(next.length / 50) - 1)));}}} />}
       {sheetEntry && source !== "file" && sheetTools}
       <fieldset disabled={busy} className={styles.importFields}>
         <div key={stage} className={styles.stageBody}>

@@ -705,20 +705,20 @@ const appCode =
     await click('Continue');
     assert.match(await page.$eval('dialog header',e=>e.textContent),/Step 2 of 2/);
     assert.ok(await page.$('dialog [aria-label="Notes"]'));
-    await click('+ Add detail');
+    await click('+ Add field');
     await click('Bin / shelf location');
-    assert.equal(await page.$eval('dialog input[type="checkbox"]',e=>e.checked),true);
-    await click('Add detail');
+    assert.equal(await page.$eval('dialog button[aria-pressed=true] strong',e=>e.textContent),'Private');
+    await click('Add field');
     await page.type('[aria-label="Bin / shelf location"]','Shelf A4');
     await click('Manage fields');
     await page.click('dialog[aria-label="Manage fields"] input[type=checkbox]');
-    await click('Cancel');
+    await page.click('dialog[aria-label="Manage fields"] header button');
     assert.equal(await page.$eval('[aria-label="Bin / shelf location"]',e=>e.value),'Shelf A4');
     for (const name of ['Dimensions','Weight','Material','Warranty','Colour','Size']) {
-      await click('+ Add detail');
+      await click('+ Add field');
       await page.click('dialog [data-detail="custom"]');
       await page.type('[aria-label="Custom field name"]',name);
-      await click('Add detail');
+      await click('Add field');
     }
     assert.match(await page.$eval('dialog header',e=>e.textContent),/Step 2 of 2/);
     await page.type('[aria-label="Size"]','Large');
@@ -871,14 +871,14 @@ const appCode =
     await page.type('[aria-label="Condition"]','New');
     await click("Continue");
     await page.type('[aria-label="Notes"]','Check fit');
-    await click('+ Add detail');
+    await click('+ Add field');
     const detailChoices=await page.$$eval('dialog[open] [data-detail]',cards=>cards.map(card=>({id:card.dataset.detail,text:card.querySelector('small').textContent,oneLine:card.querySelector('small').getBoundingClientRect().height<=parseFloat(getComputedStyle(card.querySelector('small')).lineHeight)+1})));
     assert.equal(detailChoices.length,7,'Every picker keeps all seven choices visible');
     assert.ok(detailChoices.every(c=>c.oneLine),'Card descriptions stay on one line');
     assert.ok(detailChoices.some(c=>c.id==='custom'));
     assert.ok(detailChoices.some(c=>c.text==='Compatible asset models'));
     await page.screenshot({path:path.join(output,'detail-picker-choices.png')});
-    await page.click('[aria-label="Close add detail"]');
+    await page.click('[aria-label="Close add field"]');
     await page.setViewport({width:1440,height:1000});
     await click('Back');
     await page.type('[aria-label="Brand 1"]', 'Landini');
@@ -900,7 +900,11 @@ const appCode =
     assert.equal(await page.$eval('[aria-label="Brand 1"]',e=>e.value),'Landini');
     await click('Continue');
     assert.equal(await page.$eval('[aria-label="Notes"]',e=>e.value),'Check fit');
-    await click('+ Add detail'); await click('Compatible models'); await click('Add detail');
+    await click('Manage fields');
+    await click('+ Add field');
+    assert.equal(await page.$$eval('dialog[open]',dialogs=>dialogs.length),1);
+    await click('Compatible models'); await click('Add field');
+    await click('Apply');
     await page.type('[aria-label="Compatible models"]','Landini 100');
     await page.screenshot({path:path.join(output,'manual-editor.png')});
     await click("Continue");
@@ -1182,8 +1186,8 @@ const appCode =
     await click('Columns'); await click('Add column');
     assert.deepEqual(await page.$$eval('dialog[open] [data-detail]',cards=>cards.map(c=>c.dataset.detail)),detailChoices.map(c=>c.id),'Sheet and individual detail pickers have the same seven cards');
     await page.screenshot({path:path.join(output,'add-column-grid.png')});
-    await click('Custom field');
-    await page.type('[aria-label="Custom field name"]','Dimensions');
+    await click('Custom column');
+    await page.type('[aria-label="Custom column name"]','Dimensions');
     await page.screenshot({path:path.join(output,'add-part-column.png')});
     await page.setViewport({width:1366,height:650});
     assert.ok(await page.$eval('dialog[open]', e=>{const r=e.getBoundingClientRect(), f=e.querySelector('footer').getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight && f.bottom<=innerHeight;}),'Detail picker and footer fit a short laptop viewport');
@@ -1192,7 +1196,11 @@ const appCode =
     assert.ok(await page.$eval('dialog[open]', e=>{const r=e.getBoundingClientRect(), f=e.querySelector('footer').getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && f.bottom<=innerHeight;}),'Detail picker fits a phone');
     await page.setViewport({width:1440,height:1000});
 
+    await click('Shared');
+    assert.equal(await page.$eval('dialog button[aria-pressed=true] strong',e=>e.textContent),'Shared');
     await click('Add column');
+    assert.ok(await page.$('dialog[aria-label="Manage columns"] input[aria-label="Dimensions"]:checked'));
+    await click('Apply');
     assert.ok(await page.$eval('[aria-label="Dimensions 1"]',input=>{
       const cell=input.getBoundingClientRect(),sheet=input.closest('[aria-label="Parts spreadsheet"]').getBoundingClientRect();
       return cell.left>=sheet.left && cell.right<=sheet.right+1;
@@ -1397,13 +1405,13 @@ const appCode =
     });
     await page.waitForSelector('[aria-label="Use column D as"]');
     assert.ok(await page.$eval('[aria-label="Use column C as"]',e=>e.textContent.includes('Notes')),'Recognised extra fields are suggested');
-    await click('+ Add detail');await page.click('dialog [data-detail="custom"]');await page.type('[aria-label="Custom field name"]','Dimension');await click('Add detail');
-    await selectImportField('D','Dimension');
+    await click('+ Add field');await page.click('dialog [data-detail="custom"]');await page.type('[aria-label="Custom field name"]','Dimension');await click('Add field');
+    await selectImportField('D','Dimension (private)');
     await click('Review parts');await page.waitForSelector('[aria-label="Notes 1"]');
     assert.equal(await page.$eval('[aria-label="Notes 1"]',e=>e.value),'Keep dry');
     assert.equal(await page.$eval('[aria-label="Dimension 1"]',e=>e.value),'10 mm');
     await page.$$eval('summary',summaries=>summaries.find(s=>s.textContent==='Editing tools').click());
-    await click('Columns'); await click('Add column');await page.click('dialog [data-detail="custom"]');await page.type('[aria-label="Custom field name"]','Pack size');await click('Add column');
+    await click('Columns'); await click('Add column');await page.click('dialog [data-detail="custom"]');await page.type('[aria-label="Custom column name"]','Pack size');await click('Add column');await click('Apply');
     await paste('[aria-label="Pack size 1"]','6');
     // Move a custom field past an imported field and paste in the order shown.
     const headerOrder = () => page.$$eval('[aria-label="Parts spreadsheet"] thead th[data-column]:not([hidden]) strong', cells => cells.map(c => c.textContent));

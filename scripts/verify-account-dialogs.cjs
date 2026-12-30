@@ -536,6 +536,14 @@ async function main(){
             await page.type(assetSearch,'SN123');
             await pick('label[data-asset-choice-row]');
             await pick('[data-asset-choice-action="primary"]:enabled');
+            if (kind==='client') {
+              // Switching from the business fixture leaves an unfinished local draft.
+              const prompt='dialog[open][aria-labelledby="unfinished-title"]';
+              await page.waitForSelector(prompt,{visible:true});
+              assert.equal(await page.$eval(prompt+' #unfinished-draft strong',node=>node.textContent),'Shop loader');
+              await clickText('Start new advert');
+              await page.waitForSelector(prompt,{hidden:true});
+            }
             await page.waitForSelector('input[aria-label="Listing title"]',{visible:true});
             assert.equal(page.url(),entry);
             assert.equal(await page.$eval('input[aria-label="Listing title"]',el=>el.value),kind==='business'?'Shop loader':'Farm tractor');

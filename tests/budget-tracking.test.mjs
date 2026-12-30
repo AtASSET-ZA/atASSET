@@ -125,6 +125,9 @@ test('folded cards show the available balance and reserve the breakdown for expa
  const compact = render(true);
  const expanded = render(false, { ...base, expected: 200 });
  assert.match(compact,/R 500.*Budget remaining/);
+ const exceeded = { ...base, amount: 50000, spent: 52500, percentUsed: 105 };
+ assert.match(render(true, exceeded), /R 2 500.*Over budget/);
+ assert.match(render(false, exceeded), /Over budget.*R 2 500.*aria-valuenow="100".*105% used/);
  assert.match(expanded,/Monthly budget.*Spent.*Budget remaining.*R 500/);
  assert.doesNotMatch(expanded,/Reserved for payments|Scheduled/);
 });

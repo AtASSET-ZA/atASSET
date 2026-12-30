@@ -1,14 +1,18 @@
 /* Follow the same logical coordinate system as the product previews. */
 .packages, .review {
-  --selected: linear-gradient(135deg, #f5fff9, #e9f9f0);
+  --selected: linear-gradient(135deg, #f6fff9, #e6f8ee);
   --saving: #007841;
-  --action-hover-shadow: 0 8px 21px #007b411e;
-  --action-hover-outline: #008653;
+  --action-hover-shadow: 0 8px 21px #007b411c;
+  --action-hover-outline: var(--branch);
+  --page-button-tilt: 0deg;
+  /* Compress gaps and artwork on short screens while keeping the type readable. */
+  --compact: clamp(0px, (608px - var(--stage-height)) / 4, 16px);
+  --row-gap: calc(1.68em - .75 * var(--compact));
   width: min(91.67%, 70em);
   margin-inline: auto;
-  padding-block: clamp(.8em, var(--stage-height) - 35em, 1.4em) 1em;
+  padding-block: 1em;
   color: var(--heading);
-  font-size: clamp(16px, min(1.31cqi, var(--stage-height) / 37), 22px);
+  font-size: clamp(16px, min(1.38cqi, var(--stage-height) / 38), 22px);
   letter-spacing: -.02em;
   line-height: 1.4;
   text-align: center;
@@ -18,8 +22,8 @@
   --selected: #184333;
   --saving: #83e8b5;
 }
-.packages h1, .review h1 { margin: 0; font-size: 3em; line-height: 1.15; letter-spacing: -.045em; font-weight: 845; }
-.review h1 { font-size: 2.82em; }
+.packages h1, .review h1 { margin: 0; font-size: calc(3em - .35 * var(--compact)); line-height: 1.15; letter-spacing: -.045em; font-weight: 845; }
+.review h1 { font-size: calc(2.82em - .35 * var(--compact)); }
 .packages h2, .review h2 { font-size: 1.45em; font-weight: 715; margin: .25em 0 .15em; line-height: 1.28; letter-spacing: -.035em; }
 .review h2 { margin-block: .42em .28em; }
 .review h2 span { font-weight: 570; }
@@ -44,26 +48,34 @@
   color: var(--ink);
   letter-spacing: inherit;
 }
-.card { position: relative; flex-direction: column; cursor: pointer; }
-.card:hover { border-color: var(--branch); }
+.card {
+  --page-button-tilt: 0deg;
+  --action-hover-shadow: 0 11px 26px #007b4121;
+  --action-hover-outline: transparent;
+  position: relative;
+  flex-direction: column;
+  cursor: pointer;
+}
+.card:is(:hover, :focus-visible) { border-color: var(--branch); }
 .card[aria-pressed='true'] {
   border-color: var(--branch);
   background: var(--selected);
-  outline: 1px solid var(--branch);
+  box-shadow: inset 0 0 0 1px var(--branch), 0 8px 20px #007b4112;
+  --action-hover-shadow: inset 0 0 0 1px var(--branch), 0 11px 26px #007b4121;
 }
 .packages :is(button, a):focus-visible, .review :is(button, a):focus-visible,
 .details a:focus-visible { outline: 3px solid var(--branch, #007841); outline-offset: 4px; }
-.cubes { display: block; width: 8.36em; height: auto; filter: drop-shadow(0 .32em .22em #004d3526); }
-.ranges .card { min-height: 16.3em; justify-content: flex-start; }
+.cubes { display: block; width: calc(8.36em - 1.6 * var(--compact)); height: auto; overflow: visible; }
+.ranges .card { min-height: calc(16.3em - 2.45 * var(--compact)); justify-content: flex-start; }
 .range { color: var(--heading); font-size: 1.5em; font-weight: 795; letter-spacing: -.04em; line-height: 1.18; }
-.ranges .range { margin-block: .09em .52em; }
+.ranges .range { margin-block: .09em calc(.52em - .35 * var(--compact)); }
 .price, .quote { color: var(--heading); line-height: 1.14; display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; column-gap: .32em; }
 .price b { font-size: 1.91em; font-weight: 785; letter-spacing: -.04em; }
 .quote { font-size: 1.45em; padding-top: .23em; letter-spacing: -.035em; }
 .ranges .price, .ranges .quote { margin-bottom: .22em; }
-.ranges .card > svg:last-child { margin-top: auto; height: 1.5em; color: var(--branch); margin-bottom: .75em; }
+.ranges .card > svg:last-child { margin-top: auto; height: 1.5em; color: var(--branch); margin-bottom: calc(.75em - .45 * var(--compact)); }
 
-.periods .card, .enterprise { min-height: 9.9em; gap: .5em; }
+.periods .card, .enterprise { min-height: calc(9.9em - 1.25 * var(--compact)); gap: .5em; }
 .periods .card:only-child { grid-column: 1 / -1; width: min(100%, 23em); justify-self: center; }
 .periods .range { font-size: 1.36em; font-weight: 745; }
 .periods .price { font-size: 1.09em; font-weight: 545; }
@@ -90,13 +102,13 @@
 
 .support, .support button, .actions, .primary, .secondary { display: flex; align-items: center; justify-content: center; }
 .support, .actions { flex-wrap: wrap; }
-.support { margin: 1.7em auto 0; min-height: 3.64em; gap: .25em 1.64em; border-block: 1px solid var(--border); }
+.support { margin: var(--row-gap) auto 0; min-height: calc(3.64em - .62 * var(--compact)); gap: .25em 1.64em; border-block: 1px solid var(--border); }
 .support span { font-weight: 525; color: var(--ink); padding-right: 1.52em; border-right: 1px solid var(--border); }
 .support button { border: 0; padding: .5em .25em; border-radius: .4em; background: none; gap: .44em; font-weight: 690; letter-spacing: inherit; cursor: pointer; color: var(--heading); }
 .support span, .support button { font-size: .95em; }
 .support svg { width: 1.28em; color: var(--branch); }
 .support svg:last-child { width: 1em; }
-.actions { gap: 1em; margin: 1.68em auto 0; }
+.actions { gap: 1em; margin: var(--row-gap) auto 0; }
 .primary, .secondary {
   min-height: 2.92em;
   padding: .62em 1.44em;
@@ -117,6 +129,7 @@
 .primary:hover { background: #006d44; }
 .primary svg { width: 1.2em; }
 .secondary { color: var(--heading); background: var(--paper); border-color: var(--branch); box-shadow: none; }
+.secondary:is(:hover, :focus-visible) { background: var(--selected); }
 .packages .note, .review .note { margin-top: .64em; font-size: .86em; font-weight: 510; }
 .review .note { margin-top: 1.1em; }
 
@@ -126,6 +139,40 @@
 .details dl > div { display: flex; justify-content: space-between; gap: .75em; padding: .72em 0; border-bottom: 1px solid #cee3d5; }
 .details dd { font-weight: 720; margin: 0; }
 .details .primary { width: fit-content; margin: 1.25em auto 0; font-size: 1em; }
+
+/* Draw both sides of each fork simultaneously. Only the artwork moves, so
+   every card is readable and available throughout the entrance. */
+@media (prefers-reduced-motion: no-preference) {
+  .branches path {
+    stroke-dasharray: 1;
+    animation: draw 90ms linear backwards;
+  }
+  .branches .arm { animation: draw 245ms 85ms ease-out backwards; }
+  .branches .twig { animation: draw 83ms 137ms ease-out backwards; }
+  .nodes circle, .check svg { animation: appear 145ms ease-out backwards; transform-box: fill-box; transform-origin: center; }
+  .nodes circle { animation-delay: 280ms; }
+  .nodes circle:not(:first-child, :last-child) { animation-delay: 182ms; }
+  .nodes circle:only-child { animation-delay: 72ms; }
+  .layer { animation: settle 250ms 180ms cubic-bezier(.22,.74,.28,1) backwards; }
+  .layer:nth-child(2) { animation-delay: 236ms; }
+  .layer:nth-child(3) { animation-delay: 292ms; }
+  .cubes, .primary svg, .ranges .card > svg:last-child, .support svg:last-child {
+    transition: transform 180ms ease-out;
+  }
+  .primary, .secondary, .card { transition: background-color 160ms, border-color 160ms, box-shadow 160ms; }
+  .card:focus-visible .cubes { transform: translateY(-.18em); }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .card:hover .cubes { transform: translateY(-.18em); }
+  .primary:hover svg, .ranges .card:hover > svg:last-child, .support button:hover svg:last-child {
+    transform: translateX(.15em);
+  }
+}
+
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes appear { from { opacity: 0; transform: scale(.65); } }
+@keyframes settle { from { opacity: .14; transform: translateY(-8px); } }
 
 /* Outside the fixed desktop canvas, keep prices and both actions readable. */
 @container (max-width: 1024px) {

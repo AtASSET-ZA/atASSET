@@ -1,5 +1,5 @@
 .home {
-  --owner-header: 5.75rem;
+  --owner-header: calc(5.75rem + 2px);
   --owner-back: 0px;
   --paper: #fff;
   --heading: #063e2b;
@@ -10,7 +10,8 @@
   container-type: inline-size;
   color: var(--heading);
   background: var(--paper);
-  min-height: calc(var(--website-design-vh, 9px) * 100);
+  min-height: var(--website-visible-height, 900px);
+  overflow-anchor: none;
 }
 
 :global(html[data-background='dark']) .home,
@@ -22,8 +23,14 @@
   --border: #426c5e;
 }
 
+.home[data-scroll-track] { position: sticky; top: 0; }
 .stage {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  overflow: clip;
+  padding-block-start: clamp(0px, (var(--website-visible-height, 900px) - 910px) * .24, 220px);
   min-height: var(--stage-height);
   background: var(--paper);
 }
@@ -33,7 +40,7 @@
 .back {
   position: absolute;
   z-index: 2;
-  top: 1.1rem;
+  top: .85rem;
   left: 4.1%;
   display: inline-flex;
   align-items: center;
@@ -51,52 +58,37 @@
 .back:hover { color: var(--branch); }
 
 .welcome {
-  position: relative;
-  isolation: isolate;
-  display: flex;
+  display: grid;
+  grid-template-columns: 45% 52%;
+  gap: 3%;
+  width: 86%;
+  margin: 0 auto;
   align-items: center;
-  min-height: var(--stage-height);
-  padding: 1.5rem 0 1.5rem 4.9%;
-  overflow: hidden;
 }
-.hilux {
-  width: 53%;
-  height: auto;
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: -1;
-  mask-image: linear-gradient(to right, transparent, black 3%), linear-gradient(transparent, black 11%, black 90%, transparent);
-  mask-composite: intersect;
-}
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .hilux {
-  right: 1.5%;
-  width: 50%;
-  mask-image: none;
-  border-radius: 2rem;
+.welcome > div:last-child {
+  max-width: calc((var(--stage-height) - 80px) * 1.33);
+  justify-self: center;
 }
 .introduction {
-  width: 42cqi;
-  font-size: min(1.36cqi, 1.28rem);
+  font-size: 1.1rem;
   letter-spacing: -.022em;
-  line-height: 1.38;
+  line-height: 1.44;
 }
 .introduction strong {
   display: block;
   font-weight: 790;
-  font-size: 1.55em;
+  font-size: 1.33em;
   letter-spacing: -.038em;
 }
 .introduction h1 {
-  margin: .44em 0 .38em -.045em;
-  font-size: 2.96em;
+  margin: .52em 0 .43em -.045em;
+  font-size: 2.93em;
   font-weight: 830;
   letter-spacing: -.053em;
   line-height: 1.08;
 }
 .introduction p { color: var(--ink); margin: .73em 0 0; font-weight: 480; }
-.introduction .benefit { color: var(--heading); font-weight: 755; margin-top: 1.15em; }
+.introduction .benefit { color: var(--heading); font-weight: 755; margin-top: 1em; }
 .branches, .roleBranches {
   position: relative;
   z-index: 1;
@@ -108,10 +100,11 @@
 }
 .branches path, .roleBranches path {
   stroke: var(--branch);
-  stroke-width: 3.3;
+  stroke-width: 3;
+  stroke-linecap: round;
   fill: none;
 }
-.branches { margin-top: .8em; height: clamp(70px, var(--stage-height) - 580px, 103px); }
+.branches { margin-top: .8em; height: clamp(52px, var(--stage-height) * .12 - 12px, 84px); }
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -123,10 +116,10 @@
   align-items: center;
   padding: .68em .35em;
   color: var(--heading);
-  font-size: 1.3em;
+  font-size: 1.16em;
   font-weight: 760;
   letter-spacing: -.035em;
-  border: 2.5px solid var(--branch);
+  border: 2px solid var(--branch);
   border-radius: .56em;
   box-shadow: 0 6px 14px #13553812;
   text-decoration: none;
@@ -135,14 +128,14 @@
 .actions a:hover { background: #00653d; border-color: #00653d; color: white; }
 
 .explore {
-  width: min(91.7%, max(1110px, var(--stage-height) * 1.86));
+  width: min(84.5%, max(990px, (var(--stage-height) - 82px) * 2.05));
   margin-inline: auto;
   text-align: center;
-  padding: clamp(18px, var(--stage-height) - 670px, 32px) 0 1.25rem;
+  padding: 1.3rem 0;
   container-type: inline-size;
 }
 .explore h1 {
-  font-size: 4.15cqi;
+  font-size: 4.07cqi;
   letter-spacing: -.045em;
   font-weight: 835;
   line-height: 1.1;
@@ -151,26 +144,25 @@
 .explore > p {
   margin: .38em 0;
   color: var(--ink);
-  font-size: 2.05cqi;
+  font-size: 1.86cqi;
   font-weight: 490;
   letter-spacing: -.032em;
 }
 .roleBranches { width: 100%; }
 .roleGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .role {
-  margin-inline: .5cqi;
+  margin-inline: .8cqi;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 1.8cqi 1.05cqi 1.24cqi;
-  border-radius: 1.9cqi;
+  padding: 1.2cqi 1.05cqi 1.32cqi;
+  border-radius: 1.6cqi;
   border: 1px solid var(--border);
   box-shadow: 0 9px 17px #00754115;
   color: var(--heading);
   background: var(--paper);
   text-decoration: none;
 }
-.role img { width: 90%; height: auto; border-radius: 1rem; }
 .role h2 { font-size: 2.26cqi; font-weight: 790; letter-spacing: -.047em; line-height: 1.2; margin: .4em 0 .27em; }
 .role p {
   width: 90%;
@@ -182,15 +174,67 @@
   font-weight: 480;
   line-height: 1.32;
 }
-.role svg { width: 2.35cqi; height: auto; margin-top: auto; color: var(--branch); }
+.role > svg { width: 2.35cqi; height: auto; margin-top: auto; color: var(--branch); }
 .role:hover, .role:focus-visible { border-color: var(--branch); box-shadow: 0 10px 24px #00805029; }
 
 @container (max-width: 800px) {
   .stage { --owner-back: 50px; }
   .back { position: relative; top: auto; height: var(--owner-back); }
-  .welcome { flex-direction: column; padding: 1.25rem; }
+  .welcome { grid-template-columns: 1fr; padding: 1.25rem; }
   .introduction { width: 100%; font-size: clamp(15px, 3cqi, 20px); }
   .introduction h1 { font-size: 6.3cqi; }
-  .hilux { position: static; transform: none; width: 90%; }
   .actions a { font-size: 1em; }
 }
+
+.progress {
+  position: absolute;
+  top: 50%;
+  right: 2%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: grid;
+}
+.progress a { display: grid; place-items: center; width: 42px; height: 36px; position: relative; border-radius: 12px; }
+.progress a::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--border);
+  border-radius: 50%;
+}
+.progress [aria-current]::before {
+  background: var(--branch);
+  box-shadow: 0 0 0 4px var(--paper), 0 0 0 6px var(--branch);
+}
+.progress span {
+  position: absolute;
+  right: 100%;
+  background: var(--heading);
+  color: var(--paper);
+  font-size: 15px;
+  font-weight: 650;
+  padding: .6em .9em;
+  border-radius: .6em;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.progress a:is(:hover, :focus-visible) span { visibility: visible; }
+.progress a:is(:hover, :focus-visible)::before { background: var(--branch); }
+.explore:has(.role:nth-child(1):is(:hover, :focus-visible)) .armLeft,
+.explore:has(.role:nth-child(2):is(:hover, :focus-visible)) .armMiddle,
+.explore:has(.role:nth-child(3):is(:hover, :focus-visible)) .armRight { stroke-width: 5; }
+@media (prefers-reduced-motion: no-preference) {
+  .branches path, .roleBranches path { stroke-dasharray: 1; animation: branch 400ms ease-out backwards; transition: stroke-width 200ms; }
+  .roleBranches circle:not(:first-child) { animation: appear 180ms ease-out 240ms backwards; }
+  .role { animation: rise 320ms ease-out 150ms backwards; transition: transform 200ms, box-shadow 200ms, border-color 200ms; }
+  .role:nth-child(2) { animation-delay: 190ms; }
+  .role:nth-child(3) { animation-delay: 230ms; }
+  .role:is(:hover, :focus-visible) { transform: translateY(-4px); box-shadow: 0 11px 23px #017d4320; }
+  .role > svg, .actions a, .progress a::before { transition: transform 180ms, background-color 180ms; }
+  .role:is(:hover, :focus-visible) > svg { transform: translateX(4px); }
+  .actions a:hover { transform: translateY(-2px); }
+}
+@keyframes branch { from { stroke-dashoffset: 1; } }
+@keyframes rise { from { opacity: .15; transform: translateY(14px); } }
+@keyframes appear { from { opacity: 0; } }

@@ -1,0 +1,65 @@
+.hero {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  isolation: isolate;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: -14% -9%;
+  background: radial-gradient(ellipse at 55% 50%, #3ad89425, transparent 69%);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 58% 0 0;
+  background: repeating-linear-gradient(82deg, #11865733 0 1px, transparent 1px 9%),
+    repeating-linear-gradient(176deg, #11865733 0 1px, transparent 1px 17%);
+  transform: perspective(280px) rotateX(60deg) rotate(-4deg);
+  mask-image: radial-gradient(ellipse at center, black, transparent 69%);
+}
+.vehicle { position: relative; }
+.vehicle img, .product img { width: 100%; height: auto; }
+.hero .vehicle { top: 4%; }
+.scan, .connections, .mesh { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.scan { mask-image: linear-gradient(to right, transparent 58%, black 74%); }
+.connections { color: #008251; }
+.badge { filter: drop-shadow(0 8px 13px #07382e22); }
+.badge path { color: #046a46; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .connections,
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .badge path { color: var(--branch); }
+
+.roleImage { width: 94%; height: 17.4cqi; display: grid; place-items: center; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.truck { width: 97%; grid-area: 1 / 1; }
+.product { grid-area: 1 / 1; position: relative; width: 62%; }
+.mesh {
+  --size: 4.6%;
+  background: linear-gradient(to right, transparent 38%, #006443ad 75%),
+    repeating-linear-gradient(to right, #bdffdf 0 1px, transparent 1px var(--size)),
+    repeating-linear-gradient(166deg, #bdffdf 0 1px, transparent 1px var(--size));
+  mask-image: url(/home/dealers.webp), linear-gradient(to right, transparent 44%, #000 78%);
+  mask-size: 100% 100%;
+  mask-composite: intersect;
+  clip-path: polygon(30% 7%, 95% 6%, 95% 87%, 43% 90%);
+}
+
+[data-product='providers'] .mesh {
+  clip-path: polygon(51% 20%, 86% 9%, 86% 76%, 51% 91%);
+  background: repeating-linear-gradient(to right, #8bffc88c 0 1px, transparent 1px 5%),
+    repeating-linear-gradient(160deg, #8bffc88c 0 1px, transparent 1px 5%), #007442a6;
+  mask-image: linear-gradient(to right, transparent 51%, #000 84%);
+  mask-composite: add;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero .scan { animation: scan 580ms cubic-bezier(.27,.75,.25,1) both; }
+  .lead { stroke-dasharray: 1; animation: draw 340ms ease-out 80ms backwards; }
+  .badge { transform-box: fill-box; transform-origin: center; animation: reveal 250ms ease-out 280ms backwards; }
+}
+@keyframes scan {
+  from { clip-path: inset(0 44% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes reveal { from { opacity: 0; transform: translateY(12px) scale(.95); } }

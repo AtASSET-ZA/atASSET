@@ -25,51 +25,69 @@ function Arrow() {
   </svg>;
 }
 
-// Each layer is drawn back to front so the grid stays on the right face.
+// The faces share a 30° isometric grid. Draw the far pieces of each layer first.
 function Cubes({ index }: { index: number }) {
   const id = useId();
   const layers = [[1], [2], [2, 1], [3, 2, 1]][index];
-  const zoom = [1.85, 1.3, 1.1, .78][index];
+  const zoom = [1.82, 1.27, 1.2, .87][index];
   return <svg className={styles.cubes} viewBox="0 0 184 124" aria-hidden="true">
     <defs>
-      <linearGradient id={id + 'lid'} x2="1" y2=".5">
-        <stop stopColor="#edfff8"/><stop offset=".56" stopColor="#90eab6"/><stop offset="1" stopColor="#059b53"/>
+      <radialGradient id={id + 'shadow'}>
+        <stop stopColor="#003527" stopOpacity=".34"/><stop offset="1" stopColor="#006635" stopOpacity="0"/>
+      </radialGradient>
+      <linearGradient id={id + 'lid'} x1=".04" y1=".7" x2=".96" y2=".25">
+        <stop stopColor="#d2ffda"/><stop offset=".45" stopColor="#5ae897"/><stop offset="1" stopColor="#00a35e"/>
       </linearGradient>
-      <linearGradient id={id + 'side'} x1=".9" y1="0" x2=".4" y2="1">
-        <stop stopColor="#008c53"/><stop offset="1" stopColor="#003c2b"/>
+      <linearGradient id={id + 'side'} x1=".75" y1="0" x2=".45" y2="1">
+        <stop stopColor="#05a663"/><stop offset=".32" stopColor="#006f45"/>
+        <stop offset=".86" stopColor="#003c2b"/><stop offset="1" stopColor="#00734a"/>
       </linearGradient>
-      <linearGradient id={id + 'front'} x1="0" y1="0" x2=".6" y2="1">
-        <stop stopColor="#3cd87b"/><stop offset="1" stopColor="#006141"/>
+      <linearGradient id={id + 'front'} x1=".1" y1="0" x2=".4" y2="1">
+        <stop stopColor="#65f19d"/><stop offset=".23" stopColor="#11bb68"/>
+        <stop offset=".86" stopColor="#006339"/><stop offset="1" stopColor="#04844b"/>
       </linearGradient>
-      <g id={id + 'cube'} strokeLinejoin="round" stroke="#007046">
-        <path fill={`url(#${id}front)`} d="M0 0 -20 -10.7V-33.5L0 -22.8Z"/>
-        <path fill={`url(#${id}side)`} d="M0 0 20 -10.7V-33.5L0 -22.8Z"/>
-        <path fill={`url(#${id}lid)`} d="M0 -22.8 -20 -33.5 0 -44.2 20 -33.5Z"/>
-        <path fill="none" stroke="#e8fff0" d="M-19.7 -33.5 0 -22.8 19.7 -33.5M0 -22.8V-.6"/>
-        <path fill="none" stroke="#affece" opacity=".42" strokeWidth=".45" d="M4 -2.14v-22.8M8 -4.28v-22.8M12 -6.42v-22.8M16 -8.56v-22.8M0 -4.56l20 -10.7M0 -9.12l20 -10.7M0 -13.68l20 -10.7M0 -18.24l20 -10.7"/>
+      <g id={id + 'cube'} strokeLinejoin="round" strokeWidth=".7" stroke="#007046">
+        <path fill={`url(#${id}front)`} d="M0 0 -20 -11.55V-34.65L0 -23.1Z"/>
+        <path fill={`url(#${id}side)`} d="M0 0 20 -11.55V-34.65L0 -23.1Z"/>
+        <path fill={`url(#${id}lid)`} d="M0 -23.1 -20 -34.65 0 -46.2 20 -34.65Z"/>
+        <path fill="#effff5" opacity=".26" stroke="none" d="M-20 -34.65 0 -46.2 12 -39.27Q-2 -38 -9 -28.3Z"/>
+        <path fill="#effff5" opacity=".14" stroke="none" d="M-20 -34.65 0 -23.1V-19Q-10 -24 -20 -21Z"/>
+        <path fill="none" stroke="#9fffd7" opacity=".43" strokeWidth=".4" d="M4 -2.31v-23.1M8 -4.62v-23.1M12 -6.93v-23.1M16 -9.24v-23.1M0 -4.62l20 -11.55M0 -9.24l20 -11.55M0 -13.86l20 -11.55M0 -18.48l20 -11.55"/>
+        <path fill="none" stroke="#e8fff0" strokeWidth=".9" d="M-20 -34.65 0 -23.1 20 -34.65M0 -23.1V-.4"/>
       </g>
     </defs>
-    <g transform={`translate(92,${[99, 105, 109, 112][index]}) scale(${zoom})`}>
-      {layers.map((width, level) => Array.from({ length: width * width }, (_, n) => {
-        const x = n % width;
-        const y = Math.floor(n / width);
-        return <use key={n} href={'#' + id + 'cube'} x={(x - y) * 22.5}
-          y={(x + y - width * 2 + 2) * 12 - level * 37.5} />;
-      }))}
+    <ellipse cx="92" cy="99" rx={index === 0 ? 51 : 69} ry="16" fill={`url(#${id}shadow)`}/>
+    <g transform={`translate(92,${[102, 108, 111, 114][index]}) scale(${zoom})`}>
+      {layers.map((width, level) => <g key={level} className={styles.layer}>
+        {Array.from({ length: width * width }, (_, n) => {
+          const x = n % width;
+          const y = Math.floor(n / width);
+          return <use key={n} href={'#' + id + 'cube'} x={(x - y) * 22}
+            y={(x + y - width * 2 + 2) * 12.7 - level * 37} />;
+        })}
+      </g>)}
     </g>
   </svg>;
 }
 
 function Branches({ count }: { count: 1 | 2 | 4 }) {
   const points = count === 4 ? [185, 575, 965, 1355] : count === 2 ? [252, 788] : [520];
-  const line = count === 4
-    ? 'M770 10V43M185 86V65Q185 43 207 43H1333Q1355 43 1355 65V86M575 86V43M965 86V43'
-    : count === 2 ? 'M520 10V41M252 86V62Q252 41 273 41H767Q788 41 788 62V86' : 'M520 10V86';
+  const centre = count === 4 ? 770 : 520;
   return <svg className={styles.branches} aria-hidden="true" fill="currentColor"
-    viewBox={count === 4 ? '0 0 1540 86' : '0 0 1040 86'}>
-    <path stroke="currentColor" strokeWidth="3.8" fill="none" d={line}/>
-    <circle cx="50%" cy="10" r="8"/>
-    {points.map(x => <circle key={x} cx={x} cy={86} r="8"/>)}
+    viewBox={`0 0 ${centre * 2} 86`}>
+    <g stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" fill="none">
+      <path pathLength={1} d={`M${centre} 10V${count === 1 ? 86 : 43}`}/>
+      {count > 1 && points.map((x, index) => {
+        const outer = index === 0 || index === count - 1;
+        const inset = x < centre ? 22 : -22;
+        return <path key={x} className={outer ? styles.arm : styles.twig} pathLength={1}
+          d={outer ? `M${centre} 43H${x + inset}Q${x} 43 ${x} 65V86` : `M${x} 43V86`}/>;
+      })}
+    </g>
+    <circle cx={centre} cy="10" r="8"/>
+    <g className={styles.nodes}>
+      {points.map(x => <circle key={x} cx={x} cy={86} r="8"/>)}
+    </g>
   </svg>;
 }
 

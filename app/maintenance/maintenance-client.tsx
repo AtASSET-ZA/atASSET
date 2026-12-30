@@ -1,6 +1,7 @@
 'use client';
 import MaintenanceLinks from './MaintenanceLinks';
 import {ReportPhotos} from '../../components/asset-register/OwnerProblemDialog';
+import { RecordingProgress } from '../fuel/recording-fields';
 import {selectedWork, type TaskSelection} from '../../lib/maintenance-selection';
 import CompletedMaintenanceEditor from '../../components/CompletedMaintenanceEditor';
 import {useMaintenanceExit} from '../../components/useMaintenanceExit';
@@ -30,19 +31,16 @@ import umbrellaStyles from '../../components/asset-register/AssetGroupManagerMod
 import registerStyles from '../asset-register/page.module.css';
 import { useLedgerCardFocus } from '../../lib/use-ledger-card-focus';
 import focusStyles from '../../components/LedgerCardFocus.module.css';
-import { downloadCanonicalReportFile } from '../../lib/report-open';
-import ReportDownloadFlow from '../../components/ReportDownloadFlow';
+import MaintenanceDownload from '../../components/MaintenanceDownload';
 import downloadStyles from "../../components/ReportDownload.module.css";
 import ListPagination, { type ListPageSize } from '../../components/ListPagination';
 
 import MaintenanceChecklistBrowser from '../../components/MaintenanceChecklistBrowser';
-import filterStyles from '../../components/FilterFlow.module.css';
 import FilterFlow, { FilterQuestion } from '../../components/FilterFlow';
 
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppHeader from '../../components/AppHeader';
-import { openCanonicalReportUrl } from '../../lib/report-open';
 import { matchMaintenanceType } from '../../lib/maintenance-type-search';
 import type { MaintenanceIdentity } from '../../lib/maintenance-catalogue';
 import DesktopServiceModal, { type DesktopServiceCompletion } from '../../components/DesktopServiceModal';
@@ -51,7 +49,8 @@ import styles from './page.module.css';
 
 import MaintenanceShare, {ShareIcon,shareSummary} from '../../components/MaintenanceShare';
 import {PinSettings,PinIcon,TemporaryPinChoice,TemporaryPinStep} from '../../components/ScopedPin';
-import ScheduleManager, { ScheduleChoiceIcon, scheduleSlides } from './ScheduleManager';
+import ScheduleManager, { ScheduleChoiceIcon } from './ScheduleManager';
+import { scheduleSlides } from './schedule-steps';
 import { parseScheduleRouting, type ScheduleRouting } from '../../lib/schedule-routing';
 
 import accountStyles from '../account/page.module.css';
@@ -208,6 +207,7 @@ type MaintenanceDraft = ScheduleDraft & {
   routing?: ScheduleRouting;
   assetId: string;
   title: string;
+  chooseTeam?: boolean;
   assignedFieldManagerId: string;
   assignedName: string;
 };
@@ -255,9 +255,6 @@ function SavedParts({assetId}:{assetId:string}) {
 
 type ModalMode = 'parts-picker' | 'parts' | 'checklists' | 'timing' | 'record-work' | 'asset-picker' | 'maintenance-type' | 'trigger-type' | 'form' | 'filter' | 'download' | 'completion-choice' | 'complete' | 'quick-clear' | 'delete' | null;
 
-type DownloadScope = 'total' | 'asset' | 'upcoming' | 'done';
-type DownloadFormat = 'pdf' | 'xlsx';
-type MaintenanceReportRouteFormat = DownloadFormat | 'html';
 
 const EMPTY_SUMMARY: MaintenanceSummary = {
   totalCount: 0,
@@ -382,9 +379,7 @@ function triggerLabel(value: TriggerType | string): string {
 
 function intervalUnitLabel(unit: IntervalUnit | string | null | undefined, value: number): string {
   if (unit === 'percentage' || unit === 'km' || unit === 'hours') return maintenanceUnit(unit, value);
-  if (unit === 'days') return 'days';
-  if (unit === 'weeks') return 'weeks';
-  if (unit === 'months') return 'months';
+  if (unit === 'days' || unit === 'weeks' || unit === 'months') return value === 1 ? unit.slice(0,-1) : unit;
   return '';
 }
 
@@ -469,7 +464,9 @@ function arrangeMaintenanceTimeline(records: MaintenanceRecord[]): MaintenanceRe
 
 function maintenanceAlertLabel(record: MaintenanceRecord): string {
   if (record.alertBeforeValue !== null && record.alertBeforeUnit) {
-    return `Alert before ${numberText(record.alertBeforeValue)} ${intervalUnitLabel(record.alertBeforeUnit, record.alertBeforeValue)}${record.calendarLimit ? " or "+record.calendarLimit.alertDays+" days" : ""}`;
+    const first = record.alertBeforeValue ? numberText(record.alertBeforeValue) + ' ' + intervalUnitLabel(record.alertBeforeUnit, record.alertBeforeValue) + ' before' : 'When due';
+    const days = record.calendarLimit?.alertDays;
+    return days == null ? first : first + (days ? ' or ' + days + ' ' + intervalUnitLabel('days', days) + ' before' : ' or on the due date');
   }
 
   return 'Alert before -';
@@ -593,21 +590,6 @@ function buildCompletionUrl(recordId: string, filters: MaintenanceFilters): stri
   return `/api/maintenance/${recordId}/complete${query}`;
 }
 
-function buildReportUrl(scope: DownloadScope, format: MaintenanceReportRouteFormat, filters: MaintenanceFilters, assetId?: string): string {
-  const params = new URLSearchParams();
-  params.set('scope', scope);
-  params.set('format', format);
-  const resolvedAssetId = scope === 'asset' ? assetId || filters.assetId : filters.assetId;
-  if (resolvedAssetId && resolvedAssetId !== 'all') params.set('assetId', resolvedAssetId);
-  if (filters.type !== 'all') params.set('type', filters.type);
-  if (filters.assignedTo !== 'all') params.set('assignedTo', filters.assignedTo);
-  // Total, asset, upcoming and completed reports have explicit scope semantics.
-  // Do not let the current page status filter silently remove completed history.
-  if (scope === 'upcoming') params.set('status', 'upcoming');
-  if (scope === 'done') params.set('status', 'done');
-  return `/api/maintenance/report?${params.toString()}`;
-}
-
 const FILTER_TYPE_OPTIONS: DropdownOption[] = [
   { value: 'all', label: 'All types' },
   { value: 'service', label: 'Service' },
@@ -669,6 +651,7 @@ export default function MaintenanceClient({
   const [search, setSearch] = useState('');
   const [scheduleView, setScheduleView] = useState<'all' | 'upcoming' | 'recurring'>('all');
   const previousFilters = useRef<MaintenanceFilters | null>(null);
+  const [checklistOrigin,setChecklistOrigin] = useState<MaintenanceRecord|null>(null);
   const [checklistAssetId, setChecklistAssetId] = useState('');
   const [pickerSearch, setPickerSearch] = useState('');
   const [activeFilters, setActiveFilters] = useState<MaintenanceFilters>(initialFilters);
@@ -683,7 +666,9 @@ export default function MaintenanceClient({
   const [completedRepair,setCompletedRepair] = useState<MaintenanceRecord|null>(null);
   const dismissRepair = useCallback(()=>setCompletedRepair(null),[]);
   const workLabel = draft?.problemRepair ? 'repair' : draft?.maintenanceType;
-  const slides = scheduleSlides(Boolean(desktop.workspace),draft?.routing,!editingRecordId,Boolean(draft?.temporaryPin)).filter(step=>!draft?.problemRepair || step!=='Repeat');
+  const teamMember = draft?.chooseTeam ?? Boolean(draft?.assignedFieldManagerId && draft.assignedFieldManagerId!=='unassigned');
+  const eligibleTeam = draft ? fieldManagers.filter(member=>member.isActive && (member.assetIds?.includes(draft.assetId) || member.id===draft.assignedFieldManagerId)) : [];
+  const slides = scheduleSlides(Boolean(desktop.workspace),draft?.routing,!editingRecordId,Boolean(draft?.temporaryPin),teamMember).filter(step=>!draft?.problemRepair || step!=='Repeat');
   const slide = slides[scheduleStep];
   const lastStep = slides.length - 1;
   const [initialLaunchHandled, setInitialLaunchHandled] = useState(!initialOpenAdd && !initialOpenChecklists);
@@ -940,7 +925,10 @@ export default function MaintenanceClient({
     [fieldManagers],
   );
 
-  function closeModal() { finishModal(false); }
+  function closeModal() {
+    setChecklistOrigin(null);
+    finishModal(false);
+  }
 
   function finishModal(stay:boolean) {
     scheduleDirty.current = false;
@@ -1367,7 +1355,6 @@ export default function MaintenanceClient({
 
   function openDownload() {
     if (!desktop.allow('exportMaintenance')) return;
-    const defaultAssetId = activeFilters.assetId !== 'all' ? activeFilters.assetId : 'all';
 
     setModalMode('download');
   }
@@ -1400,7 +1387,7 @@ export default function MaintenanceClient({
           <button className={`${styles.toolbarButton} ${styles.toolbarAddButton}`} type="button" onClick={openAddService} data-tooltip="Add a maintenance record or schedule work for an asset." data-tooltip-style="description">
             <span className={styles.plusMark}>+</span><span>Add Maintenance</span>
           </button>
-          <button className={`${styles.toolbarButton} ${styles.toolbarChecklistsButton}`} type="button" onClick={() => { setChecklistAssetId(activeFilters.assetId === 'all' ? '' : activeFilters.assetId); setModalMode('checklists'); }} data-tooltip="View checklists for asset checks, services and repairs." data-tooltip-style="description">
+          <button className={`${styles.toolbarButton} ${styles.toolbarChecklistsButton}`} type="button" onClick={() => { setChecklistOrigin(null); setChecklistAssetId(activeFilters.assetId === 'all' ? '' : activeFilters.assetId); setModalMode('checklists'); }} data-tooltip="View checklists for asset checks, services and repairs." data-tooltip-style="description">
             <ChecklistIcon /><span>Checklists</span>
           </button>
           {!desktop.workspace && <button type="button" className={`${styles.toolbarButton} ${styles.toolbarSchedulesButton}`}
@@ -1499,30 +1486,14 @@ export default function MaintenanceClient({
                     <div className={styles.invoiceHeader}>
                       <div className={styles.invoiceTitleBlock}>
                         <h2 className={styles.invoiceTitle}>{cleanMaintenanceAssetTitle(record.assetTitle)}</h2>
-                        {meta ? <p className={styles.ledgerMeta}>
-                          {meta}
-                        </p> : null}
+                        {!isDone && <p className={styles.workSummary}>{workKind(record)==='repair' ? 'Repair' : typeLabel(record.maintenanceType)}</p>}
                         {summaryLine && <p className={styles.workSummary}>{summaryLine}</p>}
-                        {canComplete && !desktop.workspace && <p className={styles.schedulerLabel}>
-                          <ScheduleChoiceIcon kind={record.scheduledByBusiness ? 'dealer' : 'team'} />
-                          <span>Scheduled by {record.scheduledByBusiness || 'you'}</span>
-                        </p>}
-                        {scheduleView !== 'all' ? <p className={styles.scheduleRecordMeta}>
-                          <span>{record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? repeatInterval(record) : 'Once-off'}</span>
-                          <span>Assigned to: {record.assignedName || 'Unassigned'}</span>
-                        </p> : null}
-                        {record.job && !isDone && !desktop.workspace && <WorkshopJobPanel key={record.job.version} id={record.id} job={record.job} refresh={()=>loadData()}/>}
-                        {record.forecastNote && !record.measuredDueDate && <p className={styles.scheduleRecordMeta}>{record.forecastNote}</p>}
-                        {basis && (expanded || record.usageChanged) && <p className={styles.scheduleRecordMeta}>
-                          {record.forecastNote} Confirm the meter reading before booking.
-                        </p>}
-                        {!basis && (record.measuredDueDate ? <p className={styles.scheduleRecordMeta}>
-                          <strong>{forecastCountdown(record.measuredDueDate)} · Estimated {record.maintenanceType} on {dateOnly(record.measuredDueDate)}</strong>
-                          <span>{record.forecastNote}. Confirm the meter reading before booking.</span>
-                        </p> : record.estimatedDueDate && !record.dateLeads && <p className={styles.scheduleRecordMeta}>Estimated {record.maintenanceType} date: {dateOnly(record.estimatedDueDate)} · {forecastCountdown(record.estimatedDueDate)}. Confirm the actual reading before booking.</p>)}
+                        {canComplete && record.job && !desktop.workspace &&
+                          <WorkshopJobPanel key={record.job.version} id={record.id} job={record.job} refresh={()=>loadData()}/>}
+                        {canComplete && record.usageChanged && <p className={styles.scheduleRecordMeta}>Confirm the reading before booking.</p>}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>
-                          {maintenanceTimingLabel(record) ? <span className={styles.timingLabel}>{maintenanceTimingLabel(record)}</span> : null}
+                          {maintenanceTimingLabel(record) && maintenanceTimingLabel(record)!==statusText ? <span className={styles.timingLabel}>{maintenanceTimingLabel(record)}</span> : null}
                         </div>
                       </div>
 
@@ -1554,8 +1525,9 @@ export default function MaintenanceClient({
                       <h3>Maintenance details</h3>
                       <div className={styles.ledgerDetailsGrid}>
                         <dl className={styles.ledgerDetailGroup}>
-                          <div><dt><CostDetailIcon kind="asset" />Asset</dt><dd>{cleanMaintenanceAssetTitle(record.assetTitle)}<span className={styles.ledgerAssetMeta}>{record.assetMeta}</span></dd></div>
+                          <div><dt><CostDetailIcon kind="asset" />Asset</dt><dd>{cleanMaintenanceAssetTitle(record.assetTitle)}<span className={styles.ledgerAssetMeta}>{meta}</span></dd></div>
                           <div><dt><CostDetailIcon kind="document" />Family</dt><dd>{maintenanceLabel(record.assetCategoryLabel) || titleCase(record.assetKind || 'asset')}</dd></div>
+                          {canComplete && !desktop.workspace && <div><dt><ScheduleChoiceIcon kind={record.scheduledByBusiness ? 'dealer' : 'team'} />Scheduled by</dt><dd>{record.scheduledByBusiness || 'You'}</dd></div>}
                           {expanded && canComplete && !desktop.workspace && <MaintenanceEmailStatus key={record.id} id={record.id}/>}
                         </dl>
                         <dl className={styles.ledgerDetailGroup}>
@@ -1576,18 +1548,23 @@ export default function MaintenanceClient({
                           {canComplete && record.alertNotedAtIso ? <div><dt><CostDetailIcon kind="calendar" />Alert noted</dt><dd>{dateOnly(record.alertNotedAtIso)}</dd></div> : null}
                         </dl>
                       </div>
+                      {canComplete && !basis && (record.forecastNote || record.measuredDueDate || record.estimatedDueDate) &&
+                        <p className={styles.scheduleRecordMeta}>
+                          {record.measuredDueDate ? 'Estimated ' + dateOnly(record.measuredDueDate) + ' · ' + forecastCountdown(record.measuredDueDate)
+                            : record.estimatedDueDate && !record.dateLeads ? 'Estimated ' + dateOnly(record.estimatedDueDate) : ''}
+                          {record.forecastNote && <span>{record.forecastNote}</span>}
+                        </p>}
                       {record.notes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Notes</h4><p>{record.notes}</p></div> : null}
                       {record.completedNotes ? <div className={styles.ledgerNotes}><h4><CostDetailIcon kind="document" />Completion notes</h4><MaintenanceCompletionFields notes={record.completedNotes} completedBy={record.completedBy}/></div> : null}
                       {expanded && !desktop.workspace && !businessRegister && (isDone || record.problemRepair) && /^[a-f0-9-]{36}$/i.test(record.id) &&
                         <MaintenanceLinks key={record.id} record={record} suggested={initialMaintenanceId===record.id ? savedCost : undefined}/>}
                       <ReviewHistory reviews={record.scheduleReviews} work={record.maintenanceType} onHistory={addHistory}/>
                     </section>
-                    {basis && record.measuredDueDate && <div className={styles.seasonalForecast}>
+                    {expanded && basis && record.measuredDueDate && <div className={styles.seasonalForecast}>
                       <CostDetailIcon kind="calendar" />
                       <div>
                         <strong>{seasonalCountdown(record.maintenanceType, record.measuredDueDate)}</strong>
-                        {basis.length > 1 && !expanded ? <span>Includes {basis.length} seasonal schedules</span> :
-                          basis.map(({name, weekly, metric}, index) => <span key={index}>
+                        {basis.map(({name, weekly, metric}, index) => <span key={index}>
                             {name}{/\bseason$/i.test(name) ? '' : ' season'} • {weekly.toLocaleString('en-ZA', {maximumFractionDigits:4})} {metric === 'km' ? 'km' : weekly === 1 ? 'hour' : 'hours'} per week
                           </span>)}
                       </div>
@@ -1654,7 +1631,7 @@ export default function MaintenanceClient({
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
                 {pinEditor ? <PinSettings kind="job" id={managedRecord.id} back={()=>setPinEditor(false)}/> : <WholeRowGrid className={`${styles.maintenanceMenu} ${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
               {desktop.can('scheduleMaintenance') && (managedRecord.status === 'upcoming' || (!desktop.workspace && managedRecord.status==='done' && /^[a-f0-9-]{36}$/i.test(managedRecord.id))) && <button data-maintenance-action="edit" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>{managedRecord.status==='done'?'Correct completed work.':'Update maintenance details.'}</small></span></button>}
-              <button data-maintenance-action="checklist" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose checklist items for a PDF.</small></span></button>
+              <button data-maintenance-action="checklist" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistOrigin(managedRecord); setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Checklists</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose tasks or download a checklist.</small></span></button>
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="share" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setSharing(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><ShareIcon/></i><span><strong>Share</strong><small className={umbrellaStyles.menuOptionSubtitle}>WhatsApp, QR code or link.</small></span></button>}
               {!desktop.workspace && managedRecord.assetId && (
@@ -1666,7 +1643,7 @@ export default function MaintenanceClient({
                     setModalMode('parts');
                   }}>
                   <i className={umbrellaStyles.manageMenuIconTile} aria-hidden="true"><PartsIcon className={umbrellaStyles.manageMenuIconGlyph}/></i>
-                  <span><strong>Download parts list</strong><small className={umbrellaStyles.menuOptionSubtitle}>Download saved parts as PDF or Excel.</small></span>
+                  <span><strong>Parts</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage or download saved parts.</small></span>
                 </button>
               )}
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="pin" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
@@ -1682,7 +1659,7 @@ export default function MaintenanceClient({
       {modalMode==='parts' && partsAsset && !desktop.workspace && createPortal(
         <AssetPartsModal endpoint={`/api/asset-register/${encodeURIComponent(partsAsset.id)}/parts`}
           assetTitle={partsAsset.title} assetSubtitle={partsAsset.meta} onClose={closeModal}
-          downloadOnly={!!partsAsset.fromManage} onBack={()=>{
+          onBack={()=>{
             setPartsAsset(null);
             if (partsAsset.fromManage) {
               setModalMode(null);
@@ -1789,17 +1766,18 @@ export default function MaintenanceClient({
       {modalMode === 'form' && draft ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-form-title">
           <section data-maintenance-dialog data-review={slide === 'Notes' || undefined} className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
-            <header className={styles.modalHeader}>
+            <header className={styles.modalHeader} data-flow-progress>
               <div>
-                <h2 id="maintenance-form-title">{slide === 'Notes' ? `Review ${workLabel} schedule` : `Schedule ${workLabel}`}</h2>
+                <h2 id="maintenance-form-title">{slide === 'Notes' ? `Review ${workLabel} schedule` : editingRecordId ? `Edit ${workLabel} schedule` : `Schedule ${workLabel}`}</h2>
                 <p>{cleanMaintenanceAssetTitle(selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset')}</p>
               </div>
+              <RecordingProgress index={scheduleStep} count={slides.length} />
               <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={()=>leaveSchedule(closeModal)} aria-label="Close maintenance form" data-modal-close="true">
                 <CloseIcon />
               </button>
             </header>
 
-            <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of {slides.length} · {slide}</span>
+            <span className={styles.scheduleHiddenLabel} role="status">{slide === 'Notes' ? 'Review schedule' : slide}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
                 {draft.problemRepair && !editingRecordId && initialProblem && slide==='Notes' &&
@@ -1816,9 +1794,9 @@ export default function MaintenanceClient({
                 ) : slide==='Your temporary PIN' ? <TemporaryPinStep key={draft.temporaryPin} maintenanceType={draft.problemRepair?'repair':draft.maintenanceType} pin={draft.temporaryPin!} change={temporaryPin=>updateDraft({temporaryPin})}/> : slide==='Manager' || slide==='Assign to' || slide==='Contact method' || slide==='Dealer' || slide==='Email reminder' ? (
                   <ScheduleManager maintenanceType={draft.problemRepair?'repair':draft.maintenanceType} slide={slide} onBack={()=>setScheduleStep(scheduleStep-1)} onAdvance={()=>{setNotice(null);setScheduleStep(scheduleStep+1);}}
                     onPending={setChoosingManager} assetId={draft.assetId} title={selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset'}
-                    assignedToMember={draft.assignedFieldManagerId!=='unassigned'} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
+                    hasTeam={eligibleTeam.length>0} assignedToMember={teamMember} routing={draft.routing} assignedName={draft.assignedName} update={updateDraft}>
                     <MaintenanceDropdown person label="Assign to" value={draft.assignedFieldManagerId}
-                      options={[{value:'unassigned',label:'Myself'}, ...fieldManagers.filter(m=>m.isActive && (m.assetIds?.includes(draft.assetId) || m.id===draft.assignedFieldManagerId)).map(m=>({value:m.id,label:m.displayName}))]}
+                      options={[{value:'unassigned',label:'Choose a team member'},...eligibleTeam.map(m=>({value:m.id,label:m.displayName}))]}
                       onChange={assignedFieldManagerId=>updateDraft({assignedFieldManagerId, assignedName:'',
                         routing:{manager:'team',dealerId:'',email:assignedFieldManagerId==='unassigned'?'owner':'off',address:''}})} />
                   </ScheduleManager>
@@ -1833,13 +1811,13 @@ export default function MaintenanceClient({
                 ) : <ScheduleFields editing={!!editingRecordId} step={slide==='Notes' ? 4 : scheduleStep} draft={draft} update={updateDraft}
                   current={selectedDraftAsset?.usageReading ?? selectedDraftRecord?.currentUsage ?? null} />}
                 {slide==='Notes' && !desktop.workspace && <>
-                  <ReviewNote title="Workshop instructions" workshop sharing={draft.brief?.checklist} value={draft.brief?.instructions || ''} limit={1000}
+                  {(draft.routing?.manager!=='team' || teamMember || draft.routing.email==='custom' || draft.brief?.instructions || draft.brief?.checklist) && <ReviewNote title="Workshop instructions"  workshop sharing={draft.brief?.checklist} value={draft.brief?.instructions || ''} limit={1000}
                     onChange={instructions=>updateDraft({brief:{instructions,checklist:!!draft.brief?.checklist}})}>
                     <label className={styles.repeatChoice}><CostDetailIcon kind="clipboardCheck"/>Share saved checklist for this job
                       <input type="checkbox" checked={!!draft.brief?.checklist} onChange={e=>updateDraft({brief:{instructions:draft.brief?.instructions||'',checklist:e.target.checked}})}/>
                     </label>
                     {selectedDraftAsset && <SavedParts key={selectedDraftAsset.id} assetId={selectedDraftAsset.id}/>}
-                  </ReviewNote>
+                  </ReviewNote>}
                   {draft.routing?.email==='custom' && !editingRecordId && <p>{draft.temporaryPin?'The workshop can complete this job using the temporary PIN.':'Reminder only. This email grants no access.'}</p>}
                 </>}
               </div>
@@ -1847,7 +1825,11 @@ export default function MaintenanceClient({
             </div>
             <footer className={styles.modalFooter}>
               {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else if(draft.problemRepair) leaveSchedule(initialProblem ? closeModal : backToWorkChoice); else setModalMode('trigger-type'); }}>Back</button> : null}
-              {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && choosingManager)} onClick={(event) => {
+              {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && !(slide==='Dealer' && choosingManager) && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && choosingManager)} onClick={(event) => {
+                if (slide==='Assign to' && !eligibleTeam.some(member=>member.id===draft.assignedFieldManagerId)) {
+                  setNotice({type:'error', text:'Choose a team member.'});
+                  return;
+                }
                 if (slide === 'Dealer' && !draft.routing?.dealerId) {
                   setNotice({type:'error', text:'Choose a dealer or supplier to continue.'});
                   return;
@@ -2001,14 +1983,16 @@ export default function MaintenanceClient({
         </div>
       ) : null}
 
-      {modalMode === 'checklists' ? <MaintenanceChecklistBrowser assets={assets.map((asset) => ({
+      {modalMode === 'checklists' ? <MaintenanceChecklistBrowser
+        onBack={checklistOrigin ? ()=>{ setModalMode(null); setManagedRecord(checklistOrigin); setChecklistOrigin(null); } : undefined}
+        assets={assets.filter(asset=>!checklistOrigin || asset.id===checklistOrigin.assetId).map((asset) => ({
         ...asset,
         title: cleanMaintenanceAssetTitle(asset.title),
         headerMeta: asset.meta,
       }))} initialAssetId={checklistAssetId} initialSelection={tasks} onClose={closeModal} onStartWork={startChecklistWork} /> : null}
 
       {modalMode === 'filter' ? (
-        <FilterFlow title="Filter maintenance records" onClose={closeModal} onClear={clearFilters} onApply={applyFilters}>
+        <FilterFlow title="Filter maintenance records" headerProgress={(index,count)=><RecordingProgress index={index} count={count}/>} onClose={closeModal} onClear={clearFilters} onApply={applyFilters}>
           <FilterQuestion
             assetPicker={{title: "Choose asset for maintenance filters", assets: assets}}
             label="Which asset?"
@@ -2019,43 +2003,32 @@ export default function MaintenanceClient({
             noMatchesLabel="No saved assets found"
             onChange={(value) => setDraftFilters((current) => ({ ...current, assetId: value }))}
           />
-          <div className={filterStyles.overviewGrid}>
             <FilterQuestion
-              label="Maintenance type"
+              label="Which work?" presentation="cards"
               value={draftFilters.type}
               options={FILTER_TYPE_OPTIONS}
               onChange={(value) => setDraftFilters((current) => ({ ...current, type: value as MaintenanceFilters['type'] }))}
             />
             {scheduleView === 'all' ? <FilterQuestion
-              label="Status"
+              label="Which maintenance status?" presentation="cards"
               value={draftFilters.status}
               options={FILTER_STATUS_OPTIONS}
               onChange={(value) => setDraftFilters((current) => ({ ...current, status: value as MaintenanceFilters['status'] }))}
             /> : null}
             <FilterQuestion
-              label="Assigned to" searchable={filterAssigneeOptions.length > 8} searchPlaceholder="Search assignees"
+              label="Assigned to" presentation="list" searchable={filterAssigneeOptions.length > 8} searchPlaceholder="Search assignees"
               value={draftFilters.assignedTo}
               options={filterAssigneeOptions}
               onChange={(value) => setDraftFilters((current) => ({ ...current, assignedTo: value }))}
             />
-          </div>
         </FilterFlow>
       ) : null}
 
-      {modalMode === 'download' ? <ReportDownloadFlow pdfOnly={Boolean(desktop.workspace)} title="Maintenance reports" allLabel="All maintenance" scopeKind="maintenance" assets={assets} years={records.flatMap(record=>[record.dueDate,record.completedAtIso].filter(Boolean).map(date=>String(date).slice(0,4)))}
-        scopes={[{label:'Upcoming maintenance',description:'Open and overdue work.',field:'status',value:'upcoming'},{label:'Completed maintenance',description:'Completed services, repairs and checks.',field:'status',value:'done'}]}
-        fields={[{key:'status',label:'Maintenance status',initial:'all',options:[{value:'all',label:'All maintenance'},{value:'upcoming',label:'Upcoming maintenance'},{value:'done',label:'Completed maintenance'}]},
-          ...(!desktop.workspace && !businessRegister ? [{key:'costs',label:'Include linked costs',initial:'no',options:[{value:'no',label:'No'},{value:'yes',label:'Yes'}]}] : [])]}
-        onClose={closeModal} onDownload={async selection => {
-          const scope = selection.fields.status === 'upcoming' ? 'upcoming' : selection.fields.status === 'done' ? 'done' : selection.assetId !== 'all' ? 'asset' : 'total';
-          const url = new URL(buildReportUrl(scope, selection.format === 'pdf' ? 'html' : 'xlsx', {...EMPTY_FILTERS, assetId:selection.assetId}, selection.assetId), window.location.origin);
-          if (desktop.workspace) url.searchParams.set('desktopMembershipId',desktop.workspace.membershipId);
-          if(selection.fields.costs==='yes') url.searchParams.set('includeCosts','1');
-          if(selection.year !== 'all') url.searchParams.set('year', selection.year);
-          if(selection.year !== 'all' && selection.month !== 'all') url.searchParams.set('month', selection.month);
-          if(selection.format === 'xlsx') await downloadCanonicalReportFile(url.toString());
-          else if(!openCanonicalReportUrl(url.toString())) throw new Error('Allow pop-ups to open your report.');
-        }} /> : null}
+      {modalMode === 'download' && <MaintenanceDownload assets={assets}
+        years={records.flatMap(record=>[record.dueDate,record.completedAtIso].filter(Boolean).map(date=>String(date).slice(0,4)))}
+        current={filtersCount || search.trim() || scheduleView!=='all' ? filteredRecords : undefined}
+        canIncludeCosts={!desktop.workspace && !businessRegister} membership={desktop.workspace?.membershipId}
+        pdfOnly={Boolean(desktop.workspace)} onClose={closeModal}/>}
 
     </div>
   );

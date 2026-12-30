@@ -1,3 +1,4 @@
+import {exactRecords,filterMaintenanceWork,selectionIds,filterRecordsByPeriod} from '../../../../lib/maintenance-export';
 import { meteredReport } from '../../../../lib/business-report-response';
 import { resolveOwnerWorkspaceContext } from '../../../../lib/owner-workspace-access';
 import { filterTeamMaintenance } from '../../../../lib/team-maintenance';
@@ -87,27 +88,6 @@ function parseReportMonth(value: string | null): number | null {
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= 12 ? parsed : null;
 }
 
-function maintenanceRecordReportDate(record: AssetMaintenanceRecord): Date | null {
-  const value = record.status === 'done'
-    ? record.completedAtIso || record.updatedAtIso
-    : record.dueDate || record.updatedAtIso;
-  const date = value ? new Date(value) : null;
-  return date && Number.isFinite(date.getTime()) ? date : null;
-}
-
-function filterRecordsByPeriod(records: AssetMaintenanceRecord[], year: number | null, month: number | null): AssetMaintenanceRecord[] {
-  if (!year) return records;
-  return records.filter((record) => {
-    const date = maintenanceRecordReportDate(record);
-    if (!date) return false;
-    const recordYear = Number(new Intl.DateTimeFormat('en-ZA', { year: 'numeric', timeZone: 'Africa/Johannesburg' }).format(date));
-    if (recordYear !== year) return false;
-    if (!month) return true;
-    const recordMonth = Number(new Intl.DateTimeFormat('en-ZA', { month: 'numeric', timeZone: 'Africa/Johannesburg' }).format(date));
-    return recordMonth === month;
-  });
-}
-
 function formatGeneratedDate(value = new Date()): string {
   return new Intl.DateTimeFormat('en-ZA', {
     day: 'numeric',
@@ -152,9 +132,20 @@ function reportScopeLabel(scope: ReportScope, selectedAsset: AssetMaintenanceAss
   return 'Total maintenance report';
 }
 
+export async function POST(request: NextRequest) {
+  return report(request, true);
+}
+
 export async function GET(request: NextRequest) {
+  return report(request, false);
+}
+
+async function report(request: NextRequest, filtered: boolean) {
   const resolved = await resolveOwnerWorkspaceContext(request);
   if (!resolved.ok) return resolved.response;
+  const body = filtered ? await request.formData().catch(() => null) : null;
+  const ids = selectionIds(body?.get('records') ?? null);
+  if (filtered && !ids) return NextResponse.json({error:'Choose records to download.'},{status:400});
   const workspace = resolved.context;
   const userId = workspace.ownerUserId;
   const session = {user:{id:userId,name:workspace.team ? '' : workspace.actorName,email:workspace.team ? '' : workspace.actorEmail}};
@@ -162,6 +153,7 @@ export async function GET(request: NextRequest) {
   try {
     const scope = parseScope(request.nextUrl.searchParams.get('scope'));
     const filters = parseFilters(request, scope);
+    if (filtered) filters.includeCancelled = false;
     const format = parseFormat(request.nextUrl.searchParams.get('format'));
     const groupId = String(request.nextUrl.searchParams.get('groupId') ?? '').trim();
     const procedureKind = parseProcedureKind(request.nextUrl.searchParams.get('procedureKind'));
@@ -184,7 +176,8 @@ export async function GET(request: NextRequest) {
         userId,
         group ? { ...filters, assetId: null } : filters,
         {
-          includeCompletedScanHistory: true,
+          includeCompletedScanHistory: !filtered,
+          ownerRouting: filtered,
           completedScanHistoryAssetIds: groupMemberAssetIds ?? undefined,
         },
       ),
@@ -201,28 +194,31 @@ export async function GET(request: NextRequest) {
     const procedureRecords = procedureKind
       ? scopedRecords.filter((record) => maintenanceRecordProcedureKind(record) === procedureKind)
       : scopedRecords;
-    const records = filterRecordsByPeriod(procedureRecords, reportYear, reportMonth);
+    const period = filterRecordsByPeriod(procedureRecords, reportYear, reportMonth);
+    const work=request.nextUrl.searchParams.get('work');
+    const records=ids ? exactRecords(period,ids) : filterMaintenanceWork(period,work);
+    if (!records) return NextResponse.json({error:'Refresh your maintenance records and retry.'},{status:409});
     const selectedAsset = group ? null : findSelectedAsset(data.assets, filters);
     if (!workspace.team && workspace.actorUserId===userId && profile.accountType==='owner') {
       const includeCosts = request.nextUrl.searchParams.get('includeCosts')==='1';
-      const ids = records.filter(r=>r.problemRepair || (includeCosts && r.status==='done'))
+      const linkedIds = records.filter(r=>r.problemRepair || (includeCosts && r.status==='done'))
         .map(r=>r.id).filter(id=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id));
-      if (ids.length) {
+      if (linkedIds.length) {
         const {reportLinks} = await import('../../../../lib/maintenance-links');
         const {getDb} = await import('../../../../lib/db');
         if (includeCosts) await (await import('../../../../lib/my-invoices')).ensureMyInvoiceTables();
-        const details = await reportLinks(getDb(),userId,ids,includeCosts);
+        const details = await reportLinks(getDb(),userId,linkedIds,includeCosts);
         for (const record of records) record.reportLinkDetails = details.get(record.id);
       }
     }
     const ownerDetails = buildAssetMaintenanceOwnerDetails(profile, session.user);
-    const baseScopeLabel = reportScopeLabel(scope, selectedAsset);
+    const baseScopeLabel = ids ? 'Filtered maintenance records' : reportScopeLabel(scope, selectedAsset);
     const periodLabel = reportYear
       ? reportMonth
         ? new Intl.DateTimeFormat('en-ZA', { month: 'long', year: 'numeric', timeZone: 'Africa/Johannesburg' }).format(new Date(Date.UTC(reportYear, reportMonth - 1, 1)))
         : String(reportYear)
       : '';
-    const scopeLabel = [baseScopeLabel, procedureKindLabel(procedureKind), group ? `Asset group: ${group.name}` : '', periodLabel].filter(Boolean).join(' · ');
+    const scopeLabel = [baseScopeLabel, work && ['service','checkup','repair'].includes(work) ? work+'s' : '', procedureKindLabel(procedureKind), group ? `Asset group: ${group.name}` : '', periodLabel].filter(Boolean).join(' · ');
     const assetLabel = group?.name || selectedAsset?.title || 'All selected assets';
     const options = {
       title: 'Asset Maintenance Report',
@@ -236,7 +232,7 @@ export async function GET(request: NextRequest) {
       selectedAsset,
       summary: calculateAssetMaintenanceSummary(records),
       records,
-      xlsxUrl: workspace.team ? '' : buildFormatUrl(request, 'xlsx'),
+      xlsxUrl: workspace.team || ids ? '' : buildFormatUrl(request, 'xlsx'),
       hideValues: Boolean(workspace.team && !workspace.team.grant.permissions.viewValues),
     };
 

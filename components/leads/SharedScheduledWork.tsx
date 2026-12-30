@@ -10,7 +10,7 @@ import styles from '../../app/maintenance/page.module.css';
 import list from './SharedScheduledWork.module.css';
 
 type Props={
-  assetTitle:string; accessId:string; link?:{token:string;assetId:string}; leadId?:string;
+  showAssetLink?:boolean; assetTitle:string; accessId:string; link?:{token:string;assetId:string}; leadId?:string;
   selection?:PermissionSelection; canEdit:boolean; canRecord:boolean;
   onClose:()=>void; onChanged:()=>void;
 };
@@ -30,7 +30,7 @@ function scheduleLabel(record: RecordSummary) {
   return `${status} · ${limit}`;
 }
 
-export default function SharedScheduledWork({assetTitle,accessId,link,leadId,selection,canEdit,canRecord,onClose,onChanged}:Props){
+export default function SharedScheduledWork({showAssetLink,assetTitle,accessId,link,leadId,selection,canEdit,canRecord,onClose,onChanged}:Props){
   const [asset,setAsset]=useState<Asset|null>(null);
   const [error,setError]=useState('');
   const [edit,setEdit]=useState<RecordSummary|null>(null);
@@ -51,6 +51,7 @@ export default function SharedScheduledWork({assetTitle,accessId,link,leadId,sel
     endpoint={link?endpoint:`/api/asset-leads/${leadId}`} permissionSelection={selection}
     onClose={()=>setComplete(null)} onSaved={()=>{onChanged();onClose();}}/>;
   return <LeadManageDialog title="Scheduled maintenance" description={assetTitle} onClose={onClose}>
+    {showAssetLink && link && <a className={styles.secondaryButton} href={'/leads?sharedMaintenance='+encodeURIComponent(link.assetId)}>View asset</a>}
     {error?<p role="alert">{error}</p>:!asset?<p>Loading scheduled work…</p>:!asset.openMaintenanceRecords.length?
       <p>No upcoming maintenance.</p>:asset.openMaintenanceRecords.map(record=>
       <div className={list.row} key={record.id}>

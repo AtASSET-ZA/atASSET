@@ -1,4 +1,7 @@
 'use client';
+import { RecordingProgress } from '../app/fuel/recording-fields';
+import { ScheduleChoiceIcon } from '../app/maintenance/ScheduleManager';
+import tone from './AssetChoiceTone.module.css';
 import {selectedWork, type TaskSelection} from '../lib/maintenance-selection';
 import {useMaintenanceExit} from './useMaintenanceExit';
 import {reminderDeadline} from '../lib/maintenance-units';
@@ -161,6 +164,7 @@ export default function DealerMaintenanceScheduleModal({
   const [draft, setDraft] = useState<Draft>(() => emptyDraft());
   const [step, setStep] = useState<ScheduleStep>('maintenance-type');
   const [staff,setStaff] = useState<DropdownOption[]>([]);
+  const [chooseStaff,setChooseStaff]=useState(false);
   const [recipient,setRecipient] = useState<DealerRecipient|null>(null);
   const [instructions,setInstructions]=useState(initialRecord?.brief?.instructions||'');
   const [temporaryPin,setTemporaryPin]=useState('');
@@ -181,6 +185,7 @@ export default function DealerMaintenanceScheduleModal({
   function leaveType() {
     exit.request(dirty.current,()=>{
       dirty.current=false;
+      setChooseStaff(false);
       setRecipient(previous=>previous ? {staffId:'',email:'dealer',address:''} : null);
       setTemporaryPin('');
       setInstructions('');
@@ -191,6 +196,7 @@ export default function DealerMaintenanceScheduleModal({
   function goBack() {
     if (saving) return;
     setError('');
+    if (step==='form' && scheduleStep===3 && chooseStaff) { setChooseStaff(false);return; }
     if (step === 'form' && scheduleStep > 0) setScheduleStep(current => draft.problemRepair && current===3 ? 1 : current-1);
     else if(step==='form' && !initialRecord && !initialProposal) {
       if(!draft.problemRepair) setStep('trigger-type');
@@ -234,6 +240,7 @@ export default function DealerMaintenanceScheduleModal({
         }
         setAsset(payload.asset);
         setStaff(payload.staff || []);
+        setChooseStaff(false);
         setRecipient(externalShare && !payload.staff ? null : initialRecord ? payload.recipients?.[initialRecord.id] ?? null
           : {staffId:'',email:'dealer',address:''});
         setScheduleStep(0);
@@ -451,17 +458,18 @@ export default function DealerMaintenanceScheduleModal({
     <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={externalShare ? { zIndex: 26000 } : undefined} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby="dealer-maintenance-form-title">
       {exit.confirmation}
       <section onChangeCapture={()=>{dirty.current=true;}} data-maintenance-dialog data-review={scheduleStep === lastStep || undefined} className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
-        <header className={styles.modalHeader}>
+        <header className={styles.modalHeader} data-flow-progress>
           <div>
-            <h2 id="dealer-maintenance-form-title">{scheduleStep === lastStep ? `Review ${work} schedule` : `Schedule ${work}`}</h2>
+            <h2 id="dealer-maintenance-form-title">{scheduleStep === lastStep ? `Review ${work} schedule` : initialRecord ? `Edit ${work} schedule` : `Schedule ${work}`}</h2>
             <p>{asset.assetTitle}</p>
           </div>
+          <RecordingProgress index={scheduleStep - (draft.problemRepair && scheduleStep>2 ? 1 : 0)} count={lastStep + (draft.problemRepair ? 0 : 1)} />
           <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={dismiss} disabled={saving} aria-label="Close maintenance form" data-modal-close="true">
             <CloseIcon />
           </button>
         </header>
         <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
-          Step {scheduleStep + (draft.problemRepair && scheduleStep>2 ? 0 : 1)} of {lastStep + (draft.problemRepair ? 0 : 1)} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
+          {scheduleStep === lastStep ? 'Review schedule' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>
@@ -476,11 +484,39 @@ export default function DealerMaintenanceScheduleModal({
                 setTemporaryPin(pin);
                 setScheduleStep(scheduleStep + 1);
               }}/>
-            ) : scheduleStep===6 && offerPin && temporaryPin ? <TemporaryPinStep key={temporaryPin} maintenanceType={work} pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? <>
+            ) : scheduleStep===6 && offerPin && temporaryPin ? <TemporaryPinStep key={temporaryPin} maintenanceType={work} pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? (chooseStaff ? (
               <MaintenanceDropdown person label="Assign to" value={recipient.staffId}
-                options={[{value:'',label:'My business account'},...staff]}
-                onChange={staffId=>{dirty.current=true;setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}}/>
-            </> : scheduleStep === 4 && recipient ? <>
+                options={[{value:'',label:'Choose a team member'},...staff]}
+                onChange={staffId=>{
+                  if (recipient.staffId!==staffId) {
+                    dirty.current=true;
+                    setRecipient({staffId,email:'off',address:''});
+                    setTemporaryPin('');
+                  }
+                  setError('');
+                }}/>
+            ) : <>
+              <strong>Who will complete the work?</strong>
+              <div className={styles.maintenanceChoiceGrid}>
+                <button className={`${styles.maintenanceChoiceCard} ${tone.card}`} type="button" data-tone="green"
+                  aria-pressed={!recipient.staffId} onClick={()=>{
+                    if(recipient.staffId) {
+                      dirty.current=true;
+                      setRecipient({staffId:'',email:'dealer',address:''});
+                      setTemporaryPin('');
+                    }
+                    setScheduleStep(4);
+                  }}>
+                  <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`}><ScheduleChoiceIcon kind="person"/></span>
+                  <strong>My business</strong><small>Keep this job with my account.</small>
+                </button>
+                <button className={`${styles.maintenanceChoiceCard} ${tone.card}`} type="button" data-tone="blue"
+                  disabled={!staff.length} aria-pressed={!!recipient.staffId} onClick={()=>setChooseStaff(true)}>
+                  <span className={`${styles.maintenanceChoiceIcon} ${tone.icon}`}><ScheduleChoiceIcon kind="team"/></span>
+                  <strong>A team member</strong><small>{staff.length ? 'Choose a technician.' : 'No team members available.'}</small>
+                </button>
+              </div>
+            </>) : scheduleStep === 4 && recipient ? <>
               <MaintenanceDropdown label="Email reminders" mail value={recipient.email}
                 options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
                   {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
@@ -502,9 +538,12 @@ export default function DealerMaintenanceScheduleModal({
         </div>
         <footer className={styles.modalFooter}>
           {scheduleStep > 0 || (!initialRecord && !initialProposal) ? <button className={styles.secondaryButton} type="button" onClick={goBack} disabled={saving}>Back</button> : null}
-          {!(offerPin && scheduleStep === 5) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
+          {!(offerPin && scheduleStep === 5) && !(scheduleStep===3 && recipient && !chooseStaff) && <button className={maintenanceStyles.primaryAction} data-primary-action type="button" disabled={saving} onClick={(event) => {
             if (!validation.validate(event.currentTarget.closest('section'))) return;
             setError('');
+            if(scheduleStep===3 && recipient && chooseStaff && !staff.some(person=>person.value===recipient.staffId)){
+              setError('Choose a team member.');return;
+            }
             if(scheduleStep===4 && recipient?.email==='custom' && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(recipient.address.trim())){
               setError('Enter one valid reminder email address.');return;
             }

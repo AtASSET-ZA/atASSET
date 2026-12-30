@@ -11,7 +11,7 @@ const FuelLedgerAssetKeys = ["equipmentFamilyKey", "id", "title", "kind", "asset
 /** Every opted-in endpoint is listed here. A new owner endpoint never becomes a team endpoint implicitly. */
 export function teamWorkspacePermission(path: string, method: string): TeamPermission | null {
   if (path === '/api/maintenance') return method === 'GET' ? 'viewMaintenance' : method === 'POST' ? 'recordMaintenance' : null;
-  if (path === '/api/maintenance/report') return method === 'GET' ? 'exportMaintenance' : null;
+  if (path === '/api/maintenance/report') return ['GET','POST'].includes(method) ? 'exportMaintenance' : null;
   if (/^\/api\/maintenance\/[^/]+\/complete$/.test(path)) return ['POST','PATCH'].includes(method) ? 'completeMaintenance' : null;
   if (/^\/api\/maintenance\/[^/]+$/.test(path)) return method === 'PATCH' ? 'scheduleMaintenance' : null;
   if (path === '/api/documents' && method === 'POST') return 'uploadDocuments';

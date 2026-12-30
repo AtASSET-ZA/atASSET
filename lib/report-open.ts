@@ -25,6 +25,7 @@ async function fetchReport(url: URL, body?: FormData): Promise<Response> {
       if (response.status === 401) throw new Error('Your session has expired. Sign in again in the original tab, then retry.');
       if (response.status === 403) throw new Error('This account does not have permission to open this report.');
       if (response.status === 409 && url.pathname === '/api/my-invoices/report') throw new Error('The costs changed. Refresh the ledger and try again.');
+      if (response.status === 409 && url.pathname.endsWith('/maintenance/report')) throw new Error('The records changed. Refresh Maintenance and download again.');
       if (response.status === 404) throw new Error('This report or asset is no longer available.');
       throw new Error('Unable to prepare the report. Please try again.');
     }

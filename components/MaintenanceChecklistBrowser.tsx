@@ -21,7 +21,7 @@ const modes = Object.keys(categories) as ChecklistMode[];
 
 type ChecklistAsset = { id: string; title: string; serialNumber?: string; meta?: string; headerMeta?: string; selectedMethod?: string; maintenanceIdentity?: MaintenanceIdentity };
 
-export default function MaintenanceChecklistBrowser({ assets, initialAssetId, initialSelection, onClose, onStartWork, endpoint, pdfEndpoint, canEdit = true, canRemove = canEdit, canRecord = true, canSchedule = true }: {
+export default function MaintenanceChecklistBrowser({ assets, initialAssetId, initialSelection, onBack, onClose, onStartWork, endpoint, pdfEndpoint, canEdit = true, canRemove = canEdit, canRecord = true, canSchedule = true }: {
   endpoint?: string;
   pdfEndpoint?: string;
   canEdit?: boolean;
@@ -30,6 +30,7 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, in
   canSchedule?: boolean;
   assets: ChecklistAsset[];
   initialAssetId: string;
+  onBack?: () => void;
   onClose: () => void;
   initialSelection?:TaskSelection;
   onStartWork: (assetId: string, timing: 'done' | 'upcoming', selection:TaskSelection) => void;
@@ -172,7 +173,7 @@ export default function MaintenanceChecklistBrowser({ assets, initialAssetId, in
           {!editing && !options.length && !saved.loading ? <p className={styles.empty}>No items yet.{canEdit ? ' Add a task.' : ''}</p> : null}
         </> : null}
       </div>
-      {!mode && !choosingAsset && (!initialAssetId || assets.length>1) && <footer className={styles.footer}><button type="button" className={styles.back} onClick={()=>setChoosingAsset(true)}>Back</button></footer>}
+      {!mode && !choosingAsset && (onBack || !initialAssetId || assets.length>1) && <footer className={styles.footer}><button type="button" className={styles.back} onClick={onBack ?? (()=>setChoosingAsset(true))}>Back</button></footer>}
       {mode && <footer className={styles.footer}>
         {editing ? <><button type="submit" form="checklist-item-editor" data-primary-action className={deleting ? styles.danger : styles.primary} disabled={!!busy}>{busy ? 'Saving…' : deleting ? 'Delete' : target ? 'Save changes' : 'Save item'}</button></> : <>
           <button className={styles.back} type="button" disabled={!!busy} onClick={() => {

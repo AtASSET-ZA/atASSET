@@ -1,14 +1,17 @@
 .summary {
   display:grid;
-  gap:.7rem;
-  padding:1rem 1.25rem;
+  gap:0;
+  padding:0 1rem;
+  border:1px solid var(--app-line,#bed0c8);
   border-radius:1rem;
-  background:var(--app-info-soft,#edf6fc);
+  background:var(--app-surface,#fff);
   color:var(--app-text,#143d33);
   font-weight:550;
   line-height:1.4;
   overflow-wrap:anywhere;
 }
+.summary > div {padding:.8rem 0;}
+.summary > div + div {border-top:1px solid var(--app-line,#bed0c8);}
 .summary > div, .row > summary {
   display:flex;
   align-items:center;

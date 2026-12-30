@@ -868,3 +868,16 @@
   background:var(--app-info-soft,#e8f1fb);
 }
 .completionModal .checklist {scroll-padding-block:.65rem;}
+
+.modal .header[data-flow-progress] {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:start;gap:1.1rem;
+}
+.header[data-flow-progress] > small {align-self:center;text-align:right}
+.header[data-flow-progress] > div {min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .modal .header[data-flow-progress] {grid-template-columns:minmax(0,1fr) auto;gap:.75rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .modal .header[data-flow-progress] > small {
+    grid-row:2;grid-column:1/-1;width:100%;grid-template-columns:auto 1fr;align-items:center;text-align:left;
+  }
+}

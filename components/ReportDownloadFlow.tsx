@@ -101,7 +101,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
   // Keep the displayed count and submitted rows together while the ledger refreshes.
   const [currentResults] = useState(initialResults);
   const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
-  const preferCurrent = fuelReport || scopeKind === 'costLedger' || scopeKind === 'budgets';
+  const preferCurrent = fuelReport || scopeKind==='maintenance' || scopeKind === 'costLedger' || scopeKind === 'budgets';
   const [currentOnly, setCurrentOnly] = useState(Boolean(preferCurrent && currentResults));
   const [step, setStep] = useState<'results' | 'scope' | 'asset' | 'costs' | 'timeline' | 'format'>(lockedAssetId ? (costStep ? 'costs' : skipTimeline ? 'format' : 'timeline') : currentOnly ? 'format' : currentResults ? 'results' : 'scope');
   const [selection, setSelection] = useState<ReportSelection>({ assetId: lockedAssetId || 'all', year: initialYear, month: initialMonth, format: 'pdf', fields: Object.fromEntries(fields.map(field => [field.key, field.initial])) });
@@ -142,7 +142,10 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
   const periodLabel = budgetPeriods ? 'Current budget periods' : selection.year === 'all' ? 'All dates' : `${selection.month === 'all' ? '' : new Date(2000, Number(selection.month)-1).toLocaleString('en-ZA',{month:'long'})+' '}${selection.year}`;
   const formatDescription = currentOnly && currentResults ? (currentResults.empty ? 'No matching records. Change your filters or choose a custom download.' : currentResults.description) : fuelReport
     ? [formatContext, periodLabel].join(' · ')
-    : formatContext;
+    : scopeKind==='maintenance' && renderTimeline
+      ? [selectedAsset?.title, ...fields.map(field=>field.options.find(o=>o.value===selection.fields[field.key])?.label),
+          periodLabel, selection.fields.costs==='yes' ? 'Includes linked costs' : ''].filter(Boolean).join(' · ')
+      : formatContext;
   async function submit(format: 'pdf' | 'xlsx') {
     if (busy) return;
     setBusy(true); setError('');
@@ -210,7 +213,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
           <ReportOption kind="asset" coloured={!!scopeKind} label="Specific asset"
             description={copy.asset}
             onClick={() => {
-              if (statusField) setSelection(s => ({ ...s, fields: { ...s.fields, status: statusField.initial } }));
+              if (statusField && !renderTimeline) setSelection(s => ({ ...s, fields: { ...s.fields, status: statusField.initial } }));
               setStep('asset');
             }} />
           {scopes.map(scope => <ReportOption key={scope.value} kind={scope.value} coloured={!!scopeKind}
@@ -223,12 +226,12 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
             <input aria-label="Search saved assets" placeholder="Search assets..." value={search} onChange={event=>setSearch(event.target.value)} />
             <button type="button" className={picker.secondary} onClick={()=>setSearch('')}>Clear</button>
           </div>
-          <div data-asset-choice-list="true" className={nextClassName}>{assets.filter(asset=>`${asset.title} ${asset.serialNumber || ''}`.toLowerCase().includes(search.trim().toLowerCase())).map(asset=><button type="button" key={asset.id} data-asset-choice-row="true"
+          <div data-asset-choice-list="true" className={nextClassName}>{assets.filter(asset=>`${asset.title} ${asset.serialNumber || ''} ${scopeKind==='maintenance' ? asset.meta || '' : ''}`.toLowerCase().includes(search.trim().toLowerCase())).map(asset=><button type="button" key={asset.id} data-asset-choice-row="true"
             data-asset-choice-selected={scopeKind === 'budgets' ? selection.assetId === asset.id : undefined}
             aria-pressed={scopeKind === 'budgets' ? selection.assetId === asset.id : undefined} onClick={()=>{setSelection(s=>({...s,assetId:asset.id}));setStep(costStep ? 'costs' : 'timeline');}}>
             <span data-asset-choice-copy="true"><strong>{asset.title}</strong>{asset.meta ? <small data-asset-choice-meta="true">{asset.meta}</small> : null}{asset.selectedMethod ? <AssetPickerDetail>{asset.selectedMethod === 'manual' ? 'Manual' : 'atASSET'}</AssetPickerDetail> : null}<AssetSerialNumber value={asset.serialNumber} /></span>
             <span data-asset-choice-value="true"><AssetChooseIcon selected={scopeKind === 'budgets' && selection.assetId === asset.id} /></span>
-          </button>)}{!assets.some(asset=>`${asset.title} ${asset.serialNumber || ''}`.toLowerCase().includes(search.trim().toLowerCase())) ? <div className={picker.empty}>No saved assets found.</div> : null}</div>
+          </button>)}{!assets.some(asset=>`${asset.title} ${asset.serialNumber || ''} ${scopeKind==='maintenance' ? asset.meta || '' : ''}`.toLowerCase().includes(search.trim().toLowerCase())) ? <div className={picker.empty}>No saved assets found.</div> : null}</div>
         </> : step === 'costs' ? costStep?.content : step === 'timeline' ? <div className={`${styles.fields} ${maintenanceTimeline ? styles.maintenanceFields : ''} ${budgetPeriods ? styles.budgetFields : ''} ${compactTimeline || costStep ? styles.compactFields : ''}`}>
           {budgetPeriods ? null : <>
             <FilterQuestion menuClassName={styles.timelineMenu} label="Year" value={selection.year} options={[{value:'all',label:'All years'},...availableYears.map(year=>({value:year,label:year}))]} onChange={year=>setSelection(s=>({...s,year,month:'all'}))} />
@@ -262,7 +265,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
         </>}
         {busy ? <p role="status">Preparing report…</p> : null}{error ? <p role="alert" className={styles.error}>{error}</p> : null}
       </div>
-      {(scopeKind !== 'maintenance' || step !== 'scope') && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
+      {(scopeKind !== 'maintenance' || step !== 'scope' || currentResults) && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
         {step !== 'results' && (step !== 'scope' || currentResults) && !(lockedAssetId && !onFormatBack && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
           <button type="button" disabled={busy} data-export-back onClick={back}>{preferCurrent && currentOnly ? 'Custom download' : 'Back'}</button>}
         {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || fuelReport || step === 'format' ? onClose : back}>Cancel</button>}

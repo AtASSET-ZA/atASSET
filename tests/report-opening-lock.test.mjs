@@ -135,7 +135,11 @@ test('normal PDF actions use canonical browser HTML instead of the server Chromi
   assert.match(assetRegisters, /openAssetRegisterSummaryPrint\(\{/);
   assert.match(assetRegisters, /fetch\(buildExportUrl\(exportFormat, exportScope, selectedIds, entityName\)/);
 
-  assert.match(maintenance, /selection\.format === 'pdf' \? 'html' : 'xlsx'/);
+  const download = await read('components/MaintenanceDownload.tsx');
+  assert.match(maintenance, /<MaintenanceDownload /);
+  assert.match(await read('components/DealerMaintenanceTrackerClient.tsx'), /<MaintenanceDownload workshop/);
+  assert.match(download, /params\.set\('format',\s*format\s*===\s*'pdf'\s*\?\s*'html'\s*:\s*'xlsx'\)/);
+  assert.match(download, /openCanonicalReportUrl\(url\.toString\(\),\s*undefined,\s*body\)/);
   assert.match(invoices, /selection\.format === 'pdf' \? 'html' : 'xlsx'/);
   assert.match(ownerPicker, /reportFormat === 'pdf' \? 'html' : reportFormat/);
   assert.match(ownerPicker, /openCanonicalReportHtml\('atASSET asset valuation', valuationReportHtml\)/);

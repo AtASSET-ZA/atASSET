@@ -1,4 +1,5 @@
 'use client';
+import { RecordingProgress } from '../app/fuel/recording-fields';
 import SuggestionInput from './SuggestionInput';
 import { completionOptions, completedSnapshot, matchesWork, partKey } from '../lib/completed-work';
 import CompletionReview from './CompletionReview';
@@ -543,12 +544,14 @@ export default function DesktopServiceModal({
       <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={()=>dismiss()} aria-label="Close service form" disabled={busy} />
       <section onChangeCapture={event=>{ if ((event.target as HTMLInputElement).type!=='search') touched.current=true; }}
         className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} data-work-selection={stage===1 || undefined} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
-        <header ref={backgroundRef} className={styles.header}>
+        <header ref={backgroundRef} className={styles.header} data-flow-progress>
           <div>
             <h2 id="desktop-service-title">{reviewing ? `Review completed ${actionName}` : standalone || isSeparateCompletion ? `Record completed ${actionName}` : `Complete scheduled ${actionName}`}</h2>
             <p>{record.assetTitle}</p>
               {!reviewing && assetDetails && <p>{assetDetails}</p>}
           </div>
+          {/* Focus moves to the labelled step body. Keep the live region for the work selection count. */}
+          <RecordingProgress index={stage-1} count={stageCount} announce={false}/>
           <button className={`${styles.closeButton} ${!dealerAppMode ? styles.squareClose : ''}`} type="button" onClick={()=>dismiss()} aria-label="Close service form" disabled={busy} data-modal-close="true">
             <CloseIcon />
           </button>

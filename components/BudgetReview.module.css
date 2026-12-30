@@ -78,12 +78,15 @@
 .panel button:hover:enabled { border-color: currentColor; }
 .panel button:disabled { opacity: .55; cursor: default; }
 .review[data-budget-review] .footer .back {
+  /* The shared step-action layer reads these tokens when it recognises Back. */
+  --app-info-soft: var(--app-surface, #fff);
+  --app-info-line: var(--review-border);
   color: var(--review-ink) !important;
-  background: var(--app-surface, #fff) !important;
-  border-color: var(--review-border) !important;
+  background: var(--app-info-soft) !important;
+  border-color: var(--app-info-line) !important;
   box-shadow: none !important;
 }
-.review[data-budget-review] .footer .back:hover:enabled { border-color: currentColor !important; }
+.review[data-budget-review] .footer .back:hover:enabled { --app-info-line: currentColor; }
 .review[data-budget-review] .footer .save {
   min-width: min(11rem, 100%) !important;
   background: #075638 !important;

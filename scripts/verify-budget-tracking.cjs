@@ -137,6 +137,12 @@ async function main(){let server,browser;const created=[];try{
  await click('Add Budget');
  await page.waitForSelector('[data-asset-choice-list]');
  const budgetScreen = () => page.$eval('[role=dialog]', e => e.innerText);
+ const checkReviewActions = async () => {
+   const colours = await page.$eval('[data-budget-review]', form =>
+     [...form.querySelectorAll('button')].filter(b=>/^(Edit |Back$)/.test(b.innerText.trim()))
+       .map(b=>getComputedStyle(b).backgroundColor));
+   assert.deepEqual(colours,Array(5).fill('rgb(255, 255, 255)'));
+ };
  assert.match(await budgetScreen(), /Choose assets/);
  assert.doesNotMatch(await budgetScreen(), /Step \d|Separate limits|Shared limit/);
  assert.equal(await page.$eval('[data-asset-choice-action="primary"]', e => e.disabled),true);
@@ -155,6 +161,7 @@ async function main(){let server,browser;const created=[];try{
  assert.match(singleReview,/R 1 500/);
  assert.doesNotMatch(singleReview,/A4P-|Serial|VIN|TEST-001|See \d+ more/);
  assert.equal(await page.$('[role=dialog] details'),null);
+ await checkReviewActions();
  await page.keyboard.press('Escape');
  await page.waitForSelector('dialog[open]');await click('Discard');
  assert.equal(budgets.length,3);
@@ -194,6 +201,7 @@ async function main(){let server,browser;const created=[];try{
  await page.type('input[placeholder="e.g. Delivery fleet"]','Delivery fleet');await click('Review budget');
  assert.match(await budgetScreen(), /One limit shared across 2 assets/);
  const assetSummary='[role=dialog] details summary';
+ await checkReviewActions();
  assert.equal(await page.$eval('[role=dialog] details',e=>e.open),false);
  assert.match(await page.$eval(assetSummary,e=>e.innerText),/New Holland TT4\.90\s*\+\s*See 1 more/);
  assert.doesNotMatch(await budgetScreen(),/Toyota Hilux|TEST-001|A4P-/);

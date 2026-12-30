@@ -15,7 +15,7 @@ export function Arrow() {
 }
 
 // The faces share a 30° isometric grid. Draw the far pieces of each layer first.
-function Cubes({ index }: { index: number }) {
+export function Cubes({ index }: { index: number }) {
   const id = useId();
   const layers = [[1], [2], [2, 1], [3, 2, 1]][index];
   const zoom = [1.82, 1.27, 1.2, .87][index];
@@ -59,7 +59,7 @@ function Cubes({ index }: { index: number }) {
   </svg>;
 }
 
-function Branches({ count }: { count: 1 | 2 | 4 }) {
+export function Branches({ count }: { count: 1 | 2 | 4 }) {
   const points = count === 4 ? [185, 575, 965, 1355] : count === 2 ? [252, 788] : [520];
   const centre = count === 4 ? 770 : 520;
   return <svg className={styles.branches} aria-hidden="true" fill="currentColor"
@@ -106,6 +106,33 @@ export function OwnerRanges({ packages, onSelect }: {
   </>;
 }
 
+export function PeriodCards({ audience, item, selected, onSelect }: {
+  audience: 'owner' | 'business';
+  item: Pick<OwnerPackage, 'monthly' | 'annual' | 'saving'>;
+  selected?: BillingPlan;
+  onSelect: (offer: BillingPlan) => void;
+}) {
+  return <div role="group" aria-label={audience === 'owner' ? 'Owner billing period' : 'Business billing period'} className={styles.periods}>
+    {[item.monthly, item.annual].map(offer => {
+      if (!offer) return null;
+      const yearly = offer.interval === 'annual';
+      const checked = offer === selected;
+      return <button type="button" key={offer.key} className={styles.card}
+        data-owner-period={audience === 'owner' ? offer.interval : undefined}
+        data-business-period={audience === 'business' ? offer.interval : undefined}
+        aria-pressed={checked} onClick={() => onSelect(offer)}>
+        <span className={styles.check}>{checked && <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.7">
+          <path d="m5 12 4 4 10-10"/>
+        </svg>}</span>
+        <strong className={styles.range}>{yearly ? 'Yearly' : 'Monthly'}</strong>
+        <span className={styles.price}><b>{rand(offer.amountCents)}</b> / {yearly ? 'year' : 'month'}</span>
+        {!yearly && <span>{rand(offer.amountCents * 12)} over 12 months</span>}
+        {yearly && item.saving > 0 && <strong className={styles.saving}>Save {rand(item.saving)} a year</strong>}
+      </button>;
+    })}
+  </div>;
+}
+
 export function OwnerPeriods({ item, selected, onSelect }: {
   item?: OwnerPackage;
   selected?: BillingPlan;
@@ -114,23 +141,7 @@ export function OwnerPeriods({ item, selected, onSelect }: {
   const both = item?.monthly && item.annual;
   return <>
     <Branches count={both ? 2 : 1}/>
-    {item && (item.monthly || item.annual) ? <div role="group" aria-label="Owner billing period" className={styles.periods}>
-      {[item.monthly, item.annual].map(offer => {
-        if (!offer) return null;
-        const yearly = offer.interval === 'annual';
-        const checked = offer === selected;
-        return <button type="button" key={offer.key} className={styles.card} data-owner-period={offer.interval}
-          aria-pressed={checked} onClick={() => onSelect(offer)}>
-          <span className={styles.check}>{checked && <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.7">
-            <path d="m5 12 4 4 10-10"/>
-          </svg>}</span>
-          <strong className={styles.range}>{yearly ? 'Yearly' : 'Monthly'}</strong>
-          <span className={styles.price}><b>{rand(offer.amountCents)}</b> / {yearly ? 'year' : 'month'}</span>
-          {!yearly && <span>{rand(offer.amountCents * 12)} over 12 months</span>}
-          {yearly && item.saving > 0 && <strong className={styles.saving}>Save {rand(item.saving)} a year</strong>}
-        </button>;
-      })}
-    </div> : <div className={styles.enterprise}>
+    {item && (item.monthly || item.annual) ? <PeriodCards audience="owner" item={item} selected={selected} onSelect={onSelect}/> : <div className={styles.enterprise}>
       <Cubes index={3}/>
       <div>
         <h3>{item ? 'Contact us for pricing' : 'Get a custom quote'}</h3>

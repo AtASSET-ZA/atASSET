@@ -1,0 +1,88 @@
+// The dealer's view of the same demo Hilux throughout the journey.
+// Keep public pages independent of accounts, shared records and live listings.
+export const dealerSlides = [
+  {
+    slug: 'dealer-shared-assets',
+    title: 'Shared Assets',
+    image: 'shared-assets',
+    width: 2592, height: 1904,
+    alt: 'A customer’s shared 2023 Toyota Hilux Single Cab in dealer view, with its serial number, usage and service history.',
+    headline: 'Stay connected long after the sale.',
+    description: 'When customers share their assets with you, the information you need for the next enquiry is already at your fingertips.',
+    benefits: [
+      'Identify assets accurately using model and serial numbers.',
+      'Access usage readings, service history and parts information.',
+      'Keep records up to date with customer permission.',
+    ],
+  },
+  {
+    slug: 'dealer-maintenance-workshop',
+    title: 'Maintenance & Workshop',
+    image: 'maintenance-workshop',
+    width: 2596, height: 1938,
+    alt: 'Workshop jobs for the Hilux showing a checkup awaiting a response, the upcoming 120 000 km service and a completed brake repair.',
+    headline: 'Know what’s due before your customer calls.',
+    description: 'Give customers time to plan and your workshop time to prepare.',
+    benefits: [
+      'Forecast upcoming services based on actual usage.',
+      'Arrange services and checkups before they become overdue.',
+      'Report problems, request approvals and track repairs.',
+    ],
+  },
+  {
+    slug: 'dealer-parts-stocklists',
+    title: 'Parts & Stocklists',
+    image: 'parts-stocklists',
+    width: 2604, height: 1862,
+    alt: 'A supplier’s Hilux stocklist with three filters selected for a single enquiry.',
+    headline: 'Find the parts you need. Move the stock you have.',
+    description: 'Anticipate parts demand and turn slow‑moving\u00a0stock into new sales opportunities.',
+    benefits: [
+      'Prepare for services using asset-specific parts lists.',
+      'Search shared stocklists and enquire about multiple parts at once.',
+      'Give other businesses access to your available stock.',
+    ],
+  },
+  {
+    slug: 'dealer-valuations-trade-ins',
+    title: 'Valuations & Trade-ins',
+    image: 'valuations-trade-ins',
+    width: 2528, height: 1926,
+    alt: 'Final Value Asset results for the Hilux with an ideal value of R272 723, a replacement price of R517 500 and a realistic market value of R247 250.',
+    headline: 'Trade in today or keep it another year?',
+    description: 'Help customers understand what their assets are worth today and what they could be worth tomorrow.',
+    benefits: [
+      'Compare indicative market, trade-in and auction values.',
+      'Forecast future values to plan replacements.',
+      'Support recommendations with professional valuation reports.',
+    ],
+  },
+  {
+    slug: 'dealer-marketplace',
+    title: 'Marketplace',
+    image: 'marketplace',
+    width: 2540, height: 1780,
+    alt: 'Marketplace listing for a 2023 Toyota Hilux in George at R230 000 with a Good value rating and a Contact seller button.',
+    headline: 'Source equipment you don’t have in stock.',
+    description: 'Find vehicles, machinery and equipment across South Africa to meet customer demand.',
+    benefits: [
+      'Search by equipment type, location and condition.',
+      'Assess asking prices against atASSET’s estimated values.',
+      'Enquire directly with sellers through WhatsApp.',
+    ],
+  },
+  {
+    slug: 'dealer-adverts-showroom',
+    title: 'Adverts & Showroom',
+    image: 'adverts-showroom',
+    width: 2596, height: 1960,
+    alt: 'Branded Hilux advert with four photos and a R230 000 asking price, ready to publish to Marketplace and My Showroom.',
+    headline: 'Turn your stock into professional adverts.',
+    description: 'Create branded adverts using existing asset details and photos without capturing everything again.',
+    benefits: [
+      'Showcase available stock in your own digital showroom.',
+      'Reach buyers through Marketplace, WhatsApp and social media.',
+      'See which adverts attract the most buyer interest.',
+    ],
+  },
+];

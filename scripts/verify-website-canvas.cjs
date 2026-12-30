@@ -13,13 +13,16 @@ const output = process.env.CANVAS_OUTPUT_DIR || path.join(root, '.next/canvas-va
 const widths = [1440, 1920, 1600, 1366, 1280, 1024, 768, 430];
 const storyRoute = '/canvas-validation?page=story';
 // Deliberately differ from default prices and terms to catch hardcoded offers.
-const ownerOffers = {
-  billingHeld: false, terms: { trial_days: 21 },
+const homeOffers = {
+  billingHeld: false, terms: { trial_days: 21, monthly_credits: 650 },
   plans: [[9900, 99900], [25000, 250000], [39900, 399900]].flatMap((rates, index) =>
     ['monthly', 'annual'].map((interval, i) => ({
       key: `owner-band-${index + 1}-${interval}`, accountType: 'owner', enabled: true,
       amountCents: rates[i], interval, version: 1,
-    }))),
+    }))).concat([
+      { key: 'business-standard-monthly', accountType: 'business', enabled: true, amountCents: 22000, interval: 'monthly', version: 1 },
+      { key: 'business-standard-annual', accountType: 'business', enabled: true, amountCents: 220000, interval: 'annual', version: 1 },
+    ]),
 };
 const user = { id:'canvas-fixture', name:'Canvas Test Owner', email:'canvas@example.invalid', accountType:'owner', accountSubtype:null };
 const profile = { userId:user.id,name:user.name,displayName:user.name,email:user.email,accountType:'owner',accountSubtype:'',logoUrl:'',extraPhotoUrls:[],businessName:'Test farm',phone:'',province:'Gauteng',townCity:'Test town',addressLine1:'',addressLine2:'',websiteUrl:'',vatNumber:'',notes:'',marketplaceSellerName:'',marketplacePhone:'',marketplaceEmail:'',marketplaceLocation:'',partnerServices:'',partnerBrandFocus:'',partnerDescription:'',partnerDirectoryStatus:'inactive',partnerLatitude:null,partnerLongitude:null,partnerServiceRadiusKm:null,discoveryParticipationEnabled:false,partnerDirectoryEnabled:false,createdAtIso:null,updatedAtIso:null };
@@ -71,12 +74,110 @@ async function checkAssetImportLayout(page) {
   assert.equal(await page.$eval('input[aria-label="Serial / VIN row 1"]', input => input.value), '');
 }
 
-async function checkOwnerJourney(page, width) {
+async function checkDealerJourney(page, width, { clickLabel, step, href, wheel, keyStep }) {
+  const role = '#choose-role a[aria-label="Dealers & Suppliers"]';
+  const previews = 'nav[aria-label="Dealer previews"] a';
+  const tour = [
+    ['dealer-shared-assets', 'Shared Assets'], ['dealer-maintenance-workshop', 'Maintenance & Workshop'],
+    ['dealer-parts-stocklists', 'Parts & Stocklists'], ['dealer-valuations-trade-ins', 'Valuations & Trade-ins'],
+    ['dealer-marketplace', 'Marketplace'], ['dealer-adverts-showroom', 'Adverts & Showroom'],
+  ];
+  assert.equal(await href(role), '#dealer-shared-assets');
+  await page.click(role);
+  await step('dealer-shared-assets');
+  assert.deepEqual(await page.$$eval(previews, links => links.map(link => [link.hash, link.getAttribute('aria-label')])),
+    tour.map(([slug, title]) => ['#' + slug, title]));
+  await keyStep('ArrowDown', 'dealer-maintenance-workshop');
+  await page.click(previews + '[href="#dealer-shared-assets"]');
+  const images = new Set();
+  for (const [index, [slug, title]] of tour.entries()) {
+    await step(slug);
+    assert.deepEqual(await page.$$eval(previews + '[aria-current="step"]', links => links.map(link => link.hash)), ['#' + slug]);
+    assert.equal(await page.$eval('[data-dealer-tour] h1', el => el.textContent.trim()), title);
+    assert.equal(await page.$$eval('[data-dealer-tour] li', items => items.filter(item => item.textContent.trim()).length), 3);
+    const image = await page.$eval('[data-dealer-tour] img', async img => {
+      await img.decode();
+      return { src: img.currentSrc, alt: img.alt.trim(),
+        declared: [Number(img.getAttribute('width')), Number(img.getAttribute('height'))],
+        actual: [img.naturalWidth, img.naturalHeight] };
+    });
+    assert.ok(image.alt, title + ' preview needs alternative text');
+    assert.deepEqual(image.declared, image.actual, title + ' reserves the correct preview size');
+    images.add(image.src);
+    await page.screenshot({path:path.join(output, `${slug}-${width}.png`)});
+    if (index === 0) {
+      await page.click('[data-dealer-tour] button[aria-haspopup="dialog"]');
+      const dialog = '[data-dealer-tour] dialog[open]';
+      await page.waitForSelector(dialog, {visible:true});
+      await wheel(dialog + ' img');
+      await page.keyboard.press('ArrowDown');
+      await step(slug);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector(dialog, {hidden:true});
+    }
+    await clickLabel(tour[index + 1]?.[1] ?? 'Explore business packages');
+  }
+  assert.equal(images.size, tour.length, 'Each dealer preview has its own image');
+  await step('dealer-packages');
+  const free = '/auth?accountType=business&offer=free#signup';
+  const signup = '/auth?accountType=business&offer=business-standard-';
+  const compactText = selector => page.$eval(selector, el => el.textContent.replace(/\s/g, ''));
+  assert.equal(await href('[data-business-free]'), free);
+  assert.equal(await href('[data-business-option="free"]'), free);
+  assert.match(await compactText('[data-business-option="free"]'), /FreeBusiness.*650/, 'Configured credit allowance');
+  const paid = '[data-business-option="paid"]';
+  assert.match(await compactText(paid), /PaidBusiness.*R220.*R2200/, 'Configured business prices');
+  await page.screenshot({path:path.join(output, `dealer-packages-${width}.png`)});
+  await page.click(paid);
+  await step('dealer-paid');
+  assert.equal(await href('[data-business-free]'), free);
+  assert.equal(await href('[data-business-signup]'), signup + 'monthly#signup');
+  const annual = '[data-business-period="annual"]';
+  await page.click(annual);
+  assert.match(await compactText(annual), /R2200.*R440/, 'Configured annual price and saving');
+  assert.equal(await href('[data-business-signup]'), signup + 'annual#signup');
+  await page.screenshot({path:path.join(output, `dealer-paid-${width}.png`)});
+  for (const topic of ['hosting', 'setup', 'admin']) {
+    const trigger = `[data-business-help="${topic}"]`;
+    await page.click(trigger);
+    const close = topic === 'hosting' ? '[aria-label="Close client hosting"]' : '[aria-label="Close optional support"]';
+    await page.waitForSelector(close, {visible:true});
+    if (topic === 'hosting') {
+      const hosting = '[role="dialog"] [data-hosting]';
+      const bands = await page.$$eval(hosting + ' [data-band]', cards => cards.map(card => card.textContent.replace(/\s/g, '')));
+      assert.equal(bands.length, 4);
+      assert.match(bands[0], /R24\.75.*R249\.75/);
+      assert.match(bands[3], /301\+.*quote/i);
+      assert.equal(await href(hosting + ' a'), '/contact-us');
+      await page.screenshot({path:path.join(output, `dealer-hosting-${width}.png`)});
+      await page.keyboard.press('Escape');
+    } else await page.click(close);
+    await page.waitForSelector(close, {hidden:true});
+    await page.waitForSelector(trigger + ':focus');
+    assert.equal(await href('[data-business-signup]'), signup + 'annual#signup');
+  }
+  // Revisit the paid selection, then return to the audience chooser without crossing into the owner tour.
+  await page.evaluate(() => history.back());
+  await step('dealer-packages');
+  await page.evaluate(() => history.forward());
+  await step('dealer-paid');
+  assert.equal(await href('[data-business-signup]'), signup + 'annual#signup');
+  await clickLabel('Back');
+  await step('dealer-packages');
+  await clickLabel('Back');
+  await step('dealer-adverts-showroom');
+  await page.click(previews + '[href="#dealer-shared-assets"]');
+  await step('dealer-shared-assets');
+  await clickLabel('Back');
+  await step('choose-role');
+}
+
+async function checkHomeJourney(page, width) {
   const previews = 'nav[aria-label="Owner previews"] a';
   const clickLabel = async label => {
     const target = await page.waitForFunction(text =>
       [...document.querySelectorAll('[data-home-step] :is(a,button)')]
-        .find(el => el.offsetWidth && !el.closest('nav[aria-label="Owner previews"]') && el.textContent.trim().startsWith(text)), {}, label);
+        .find(el => el.offsetWidth && !el.closest('nav') && el.textContent.trim().startsWith(text)), {}, label);
     await target.asElement().click();
     await target.dispose();
   };
@@ -163,12 +264,11 @@ async function checkOwnerJourney(page, width) {
   await wheel('#choose-role h1');
   await step('choose-role');
   assert.equal(await page.$eval('[data-home-step] h1', el => el.textContent.trim()), 'Explore atASSET');
-  for (const role of ['Dealers & Suppliers', 'Service Providers']) {
-    assert.equal(await href(`#choose-role a[aria-label="${role}"]`), '/pricing?audience=business');
-  }
+  assert.equal(await href('#choose-role a[aria-label="Service Providers"]'), '/pricing?audience=business');
   const headings = await page.$$eval('#choose-role h2', els => els.map(el => el.getBoundingClientRect().top));
   assert.ok(headings.length === 3 && Math.max(...headings) - Math.min(...headings) < 2,
     'All audience headings must align below the artwork');
+  await checkDealerJourney(page, width, { clickLabel, step, href, wheel, keyStep });
   await clickLabel('Asset Owners');
   const tour = [
     ['asset-register', 'Asset Register'], ['asset-values', 'Asset Values'],
@@ -263,6 +363,7 @@ async function check(browser, url) {
   const page = await browser.newPage();
   const errors=[]; page.on('pageerror', e=>{errors.push(e.message);console.error('Browser error',page.url(),e.stack)});
   await page.setRequestInterception(true);
+  let offers = homeOffers;
   let signedIn=false;
   page.on('request', request=>{
     const target=new URL(request.url());
@@ -278,7 +379,7 @@ async function check(browser, url) {
       })});
     }
     if (target.pathname === '/api/billing/plans') {
-      const body = new URL(page.url()).pathname === '/' ? ownerOffers : {billingHeld:true, plans:[]};
+      const body = new URL(page.url()).pathname === '/' ? offers : {billingHeld:true, plans:[]};
       return request.respond({status:200, contentType:'application/json', body:JSON.stringify(body)});
     }
     if(target.pathname.startsWith('/api/')) {
@@ -336,12 +437,20 @@ async function check(browser, url) {
       return {headerFits,scale,width:origin.width/scale,scroll:document.documentElement.scrollWidth,viewport:innerWidth,items};
     });
   }
-  // Exercise the public owner journey at both desktop and phone canvas scales.
+  // Exercise both public journeys at desktop and phone canvas scales.
   for (const width of [1920, 430]) {
     await visit('/', width, width === 430 ? 760 : 1080);
-    await checkOwnerJourney(page, width);
+    await checkHomeJourney(page, width);
   }
   console.log('PASS public owner journey, nine product previews and four package choices');
+  // The public API omits disabled offers. A direct link must select the available period.
+  offers = {...homeOffers, plans: homeOffers.plans.filter(plan => plan.key !== 'business-standard-monthly')};
+  await visit('/#dealer-paid');
+  await page.waitForSelector('[data-business-signup]', {visible:true});
+  assert.equal(await page.$eval('[data-business-signup]', link => link.getAttribute('href')),
+    '/auth?accountType=business&offer=business-standard-annual#signup');
+  offers = homeOffers;
+  console.log('PASS dealer journey, six previews, business signup offers and optional hosting');
 
   // The timed hero is still used by the gated previews. Exercise its shared
   // engine on a test-only route without granting access to either preview.

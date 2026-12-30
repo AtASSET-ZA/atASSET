@@ -1,11 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import styles from './home-owner-tour.module.css';
 
 // Use static demo records and an illustrative AI conversation. Public previews
 // must never open a visitor's register, documents or connected assistant.
-const slides = [
+export const ownerSlides = [
   {
     slug: 'owner-asset-register',
     title: 'Asset Register',
@@ -134,13 +134,23 @@ const slides = [
   },
 ];
 
-export const ownerPreviewSteps = slides.map(slide => slide.slug);
-export const ownerPreviewTitles = slides.map(slide => slide.title);
+type Slide = {
+  slug: string;
+  title: string;
+  image: string;
+  width: number;
+  height: number;
+  alt: string;
+  headline: string;
+  description: string;
+  benefits: ReactNode[];
+};
+type Audience = 'owner' | 'dealer';
 
-function ProductPreview({ slide }: { slide: typeof slides[number] }) {
+function ProductPreview({ slide, audience }: { slide: Slide; audience: Audience }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [zoomed, setZoomed] = useState(false);
-  const preview = <img src={`/home/owner/${slide.image}.webp`} alt={slide.alt} width={slide.width} height={slide.height} />;
+  const preview = <img src={`/home/${audience}/${slide.image}.webp`} alt={slide.alt} width={slide.width} height={slide.height} />;
 
   return <>
     <button type="button" className={styles.preview} aria-label={`Enlarge ${slide.title} preview`}
@@ -163,19 +173,25 @@ function ProductPreview({ slide }: { slide: typeof slides[number] }) {
   </>;
 }
 
-export default function HomeOwnerTour({ index, onNext }: { index: number; onNext: () => void }) {
+export default function HomeTour({ audience, slides, index, onNext }: {
+  audience: Audience;
+  slides: Slide[];
+  index: number;
+  onNext: () => void;
+}) {
   const slide = slides[index];
   return (
-    <section className={styles.frame} aria-label="Asset Owners">
-      <div className={styles.tour} data-owner-tour={slide.image}>
-        <ProductPreview key={slide.image} slide={slide} />
+    <section className={styles.frame} aria-label={audience === 'owner' ? 'Asset Owners' : 'Dealers & Suppliers'}>
+      <div className={styles.tour} data-owner-tour={audience === 'owner' ? slide.image : undefined}
+        data-dealer-tour={audience === 'dealer' ? slide.image : undefined}>
+        <ProductPreview key={slide.slug} slide={slide} audience={audience} />
         <div className={styles.copy}>
           <h1>{slide.title}</h1>
           <h2>{slide.headline}</h2>
           <p>{slide.description}</p>
           <ul key={slide.image}>{slide.benefits.map((benefit, position) => <li key={position}>{benefit}</li>)}</ul>
           <button type="button" className={styles.next} onClick={onNext}>
-            {slides[index + 1]?.title ?? 'Explore owner packages'}
+            {slides[index + 1]?.title ?? (audience === 'owner' ? 'Explore owner packages' : 'Explore business packages')}
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8">
               <path d="M2 12H21M13 4L21 12L13 20" />
             </svg>

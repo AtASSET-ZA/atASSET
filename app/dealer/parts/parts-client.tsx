@@ -233,7 +233,7 @@ function Modal({
     <div className={styles.backdrop} data-website-overlay>
       <section
         ref={ref}
-        className={`${styles.modal} ${manage ? styles.manageModal : ""} ${entry ? styles.entryModal : ""} ${edit ? styles.partEditorModal : ""} ${enquiry ? styles.enquiryModal : ""} ${destructive ? styles.deleteModal : ""} ${download ? reportStyles.dialog : ""} ${access ? styles.accessModal : ""} ${sharing ? styles.partsShareModal : ""}`}
+        className={`${styles.modal} ${manage ? styles.manageModal : ""} ${entry ? styles.entryModal : ""} ${edit ? styles.partEditorModal+" "+styles.sharedPartEditor : ""} ${enquiry ? styles.enquiryModal : ""} ${destructive ? styles.deleteModal : ""} ${download ? reportStyles.dialog : ""} ${access ? styles.accessModal : ""} ${sharing ? styles.partsShareModal : ""}`}
         data-download-dialog={download ? "true" : undefined}
         role="dialog"
         aria-describedby={destructive ? "delete-parts-copy" : undefined}
@@ -243,14 +243,14 @@ function Modal({
         {!download && <div className={styles.closeWrap}>
           <ShareModalCloseButton onClick={onClose} disabled={busy} />
         </div>}
-        <header className={styles.dialogHeader} data-download-header={download ? "true" : undefined}>
+        {!edit && <header className={styles.dialogHeader} data-download-header={download ? "true" : undefined}>
           {download ? <div><h2>{title}</h2></div> : <h2>{title}</h2>}
           {download && <ShareModalCloseButton onClick={onClose} disabled={busy} />}
           {subtitle && <p>{subtitle}</p>}
           {progress && <div className={styles.partsProgress} role="progressbar" aria-label="List workflow" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.value} aria-valuetext={progress.label}>
             <span key={progress.label} style={{width: `${progress.value}%`}} />
           </div>}
-        </header>
+        </header>}
         {children}
       </section>
     </div>,
@@ -1399,7 +1399,7 @@ export default function PartsClient({
           <img src={photo.src} alt={'Product photo for '+photo.number} style={{width:'100%',maxHeight:'65dvh',objectFit:'contain'}}/>
         </Modal>}
         {modal === "upload" && (
-          <Modal entry progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? (isStock ? "Choose a specific item" : "Choose a specific part") : importStage === "review" ? (isStock ? "Review items before saving" : "Review parts before saving") : importStage === "settings" ? (isStock ? "Stock settings" : "Parts settings") : importStage === "choose" && editStep === "add" ? (isStock ? "Choose how to add items" : "Choose how to add parts") : importStage === "file" ? (isStock ? "Upload or paste items" : "Upload or paste parts") : importStage === "mapping" ? "Match file columns" : (isStock ? "Enter or edit items" : "Enter or edit parts")}} title={editStep === "add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts") : {intent:(isStock ? "Add or edit stock" : "Add or edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+          <Modal edit={editStep==="add" && importStage==="manual-entry"} entry={importStage!=="manual-entry"} progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? (isStock ? "Choose a specific item" : "Choose a specific part") : importStage === "review" ? (isStock ? "Review items before saving" : "Review parts before saving") : importStage === "settings" ? (isStock ? "Stock settings" : "Parts settings") : importStage === "choose" && editStep === "add" ? (isStock ? "Choose how to add items" : "Choose how to add parts") : importStage === "file" ? (isStock ? "Upload or paste items" : "Upload or paste parts") : importStage === "mapping" ? "Match file columns" : (isStock ? "Enter or edit items" : "Enter or edit parts")}} title={editStep==="add" && importStage==="manual-entry" ? (isStock ? "Add item" : "Add part") : editStep === "add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts") : {intent:(isStock ? "Add or edit stock" : "Add or edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
             {busy && (editStep === "edit" || (editStep === "add" && importStage === "choose"))
               ? <FlowFeedback label={isStock ? "Loading items…" : "Loading parts…"} />
               : !error && <StepFeedback key={editStep === "add" ? importStage : editStep} label="Opening…" />}

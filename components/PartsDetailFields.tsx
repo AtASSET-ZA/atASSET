@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShareModalCloseButton from "./asset-register/ShareModalCloseButton";
 import { PART_DETAIL_PRESETS, validatePartFields, type PartDetailField } from "../lib/parts-network-csv";
@@ -32,10 +32,6 @@ export function DetailIcon({kind}:{kind:string}) {
   return <span className={styles.detailIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[kind] || paths.custom}/></svg></span>;
 }
 
-export function PartInput({children,label,required=false,onRemove}:{children:ReactNode;label:string;required?:boolean;onRemove?:()=>void}) {
-  return <span className={styles.partInputBar}>{children}<button type="button" className={styles.detailTrash} disabled={required} aria-label={required ? `${label} is required` : `Remove ${label} from this part`} title={required ? "Required field" : "Remove from this part"} onClick={onRemove}><DetailIcon kind="delete"/></button></span>;
-}
-
 export function AddPartField({ fields, onAdd, column = false, restorableFields = [], restoreInputs = [], onRestoreInput }: { restoreInputs?:{id:string;label:string}[];onRestoreInput?:(id:string)=>void; restorableFields?:PartDetailField[]; fields: PartDetailField[]; onAdd: (field:PartDetailField)=>void; column?:boolean }) {
   const [open,setOpen] = useState(false);
   return <><button type="button" aria-label={column ? 'Add column' : undefined} data-add-column={column || undefined} disabled={fields.length >= 12 && !restoreInputs.length && !restorableFields.length} onClick={()=>setOpen(true)}>{column ? <><span aria-hidden="true">+</span> Add column</> : "+ Add detail"}</button>{open && <FieldPicker restoreInputs={restoreInputs} onRestoreInput={id=>{onRestoreInput?.(id);setOpen(false);}} restorableFields={restorableFields} fields={fields} onClose={()=>setOpen(false)} onAdd={f=>{onAdd(f);setOpen(false);}} column={column}/>}</>;
@@ -66,7 +62,4 @@ function FieldPicker({fields,onAdd,onClose,column,restorableFields,restoreInputs
     </div>
     <footer className={styles.sheetToolFooter}><button type="button" onClick={onClose}>Cancel</button><button type="button" className={styles.primary} disabled={!choice || (choice==="custom" && !name.trim())} onClick={()=>{try {const f=restorableFields.find(f=>f.id===choice) || {id:choice==="custom" ? `custom-${crypto.randomUUID()}` : choice,label:choice==="custom" ? name.trim() : candidates.find(f=>f.id===choice)!.label,private:privateField};validatePartFields([...fields,...restorableFields.filter(old=>old.id!==f.id),f]);onAdd(f);}catch(e){setError((e as Error).message);}}}>{column ? "Next" : "Add detail"}</button></footer>
   </dialog>,document.body);
-}
-export function PartDetailInputs({fields,values,onChange,onRemove}:{fields:PartDetailField[];values:Record<string,string>;onChange:(values:Record<string,string>)=>void;onRemove?:(id:string)=>void}) {
-  return <>{fields.map(f=><label key={f.id}>{f.label}{f.private && <small>Private</small>}<PartInput label={f.label} onRemove={()=>onRemove?.(f.id)} required={!onRemove}><input aria-label={f.label} placeholder="Optional" maxLength={500} value={values[f.id] || ""} onChange={e=>onChange({...values,[f.id]:e.target.value})}/></PartInput></label>)}</>;
 }

@@ -414,6 +414,50 @@ const root=path.resolve(__dirname,'..');
    assert.equal(await page.$eval('a',a=>a.getAttribute('href')),'/leads?sender=farm');
  }
  await registerReset.evaluate(node => node.remove());
+ // Ten sender cards per page, including the asynchronously loaded remainder.
+ const pager = 'nav[aria-label="Shared assets pagination"]';
+ const inboxSearch = '#received-enquiries input[type="search"]';
+ await page.evaluate(() => {
+   const shares = Array.from({length:23}, (_,i) => ({
+     owner:String(i), sender:'Sender '+i, date:'2026-12-02', viewed:i<20, unread:0,
+     assets:[{id:String(i),title:'Tractor',serial:'serial-'+i}],
+   }));
+   const remaining = new Promise(resolve => { window.loadMoreShares = () => resolve(shares.slice(10)); });
+   ReactDOM.flushSync(() => window.fixtureRoot.render(React.createElement(require('app/business/BusinessSharedAssets').default,
+     {key:'pagination',shares:shares.slice(0,10),remaining,notice:''})));
+ });
+ assert.equal(await page.$(pager),null);
+ await page.evaluate(()=>window.loadMoreShares());
+ await page.waitForSelector(pager);
+ const checkPage = async (number,first,length,range) => {
+   await page.waitForSelector(pager+'[data-page="'+number+'"]');
+   assert.equal(await page.$$eval('#received-enquiries article',cards=>cards.length),length);
+   assert.equal(await page.$eval('#received-enquiries article h3',h=>h.textContent),'Sender '+first);
+   assert.ok((await page.$eval(pager,nav=>nav.textContent)).includes(range+' of 23 shares'));
+ };
+ await checkPage(1,0,10,'1–10');
+ assert.ok(await page.$(pager+' [aria-label="Previous page"]:disabled'));
+ await page.click(pager+' [aria-label="Next page"]');
+ await checkPage(2,10,10,'11–20');
+ await page.click(pager+' [aria-label="Previous page"]');
+ await checkPage(1,0,10,'1–10');
+ await page.click(pager+' [aria-label*="Jump to page"]');
+ await page.keyboard.type('3');
+ await page.keyboard.press('Enter');
+ await checkPage(3,20,3,'21–23');
+ assert.ok(await page.$(pager+' [aria-label="Next page"]:disabled'));
+ await page.type(inboxSearch,'serial-0');
+ assert.equal(await page.$(pager),null);
+ assert.equal(await page.$eval('#received-enquiries article h3',h=>h.textContent),'Sender 0');
+ await page.keyboard.press('Escape');
+ await checkPage(1,0,10,'1–10');
+ await page.click(pager+' [aria-label="Next page"]');
+ await page.click('[aria-label="Shared asset summary"] button:first-child');
+ assert.equal(await page.$(pager),null);
+ assert.equal(await page.$$eval('#received-enquiries article',cards=>cards.length),3);
+ await page.click('[aria-label="Shared asset summary"] button:last-child');
+ await checkPage(1,0,10,'1–10');
+ console.log('PASS shared inbox paging, jump, full-list search and status filters');
  // The New tile counts each register once, including an already-opened one with new activity.
  await page.evaluate(() => {
    const shares = [1,2,9,10,23].map((size,index) => ({

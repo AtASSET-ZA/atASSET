@@ -1,4 +1,5 @@
 'use client';
+import ListPagination from '../../components/ListPagination';
 import FilterFlow, {FilterQuestion} from '../../components/FilterFlow';
 import SharedInboxRow from '../../components/leads/SharedInboxRow';
 import {useRouter} from 'next/navigation';
@@ -14,6 +15,7 @@ import card from '../leads/shared-assets.module.css';
 type Inbox = Awaited<ReturnType<typeof registerInbox>>;
 const receivedDate = new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Africa/Johannesburg'});
 
+const sharesPerPage = 10;
 const defaults = {year: '', month: '', status: 'all' as SharedStatus};
 const periodFormat = new Intl.DateTimeFormat('en-GB', {month:'2-digit', year:'numeric', timeZone:'Africa/Johannesburg'});
 const monthNames = new Intl.DateTimeFormat('en-GB', {month:'long', timeZone:'UTC'});
@@ -85,14 +87,37 @@ export default function BusinessSharedAssets({shares:initial,remaining,unreadCou
   const viewedShares = matchingShares.filter(share => share.viewed && share.unread === 0);
   const statusReady = newShares.length + viewedShares.length === matchingShares.length;
   const rows = status === 'new' ? newShares : status === 'viewed' ? viewedShares : matchingShares;
+  const [page,setPage] = useState(1);
+  const list = useRef<HTMLDivElement>(null);
+  const pageCount = Math.max(1, Math.ceil(rows.length / sharesPerPage));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * sharesPerPage;
+  const pageRows = rows.slice(start, start + sharesPerPage);
+  // A refresh can temporarily return only the first batch or unresolved unread counts.
+  const resultsReady = (!remaining || extra != null) && (status === 'all' || statusReady);
+  useEffect(() => {
+    if (resultsReady && page > pageCount) setPage(pageCount);
+  }, [resultsReady, page, pageCount]);
+
+  function changePage(next: number) {
+    setPage(next);
+    list.current?.focus({preventScroll:true});
+    list.current?.scrollIntoView({block:'start'});
+  }
+
+  function applyFilters(filters: typeof defaults) {
+    setApplied(filters);
+    setPage(1);
+  }
+
   return <main className={`${asset.page} ${workspaceStyles.page} ${lead.leadsPage} ${lead.dealerOwnerParity} ${lead.dealerDesktopLeads}`}>
     <section className={`${asset.shell} ${workspaceStyles.shell}`}>{base==='/leads' && <PartsInbox/>}<section id="received-enquiries" className={`${asset.registerPanel} ${lead.leadsRegisterPanel}`}>
       <WorkspaceTitlePanel title="Shared Assets" helpTopic="sharedEnquiries"/>
       {notice ? <p role="status" className={asset.notice}>{notice}</p> : <>
-        <SharedAssetStatus statusFilter={status} chooseLeadStatusFilter={status=>setApplied(previous=>({...previous,status}))} includesUpdates newCount={statusReady ? newShares.length : null} total={remaining && !extra ? null : matchingShares.length}/>
+        <SharedAssetStatus statusFilter={status} chooseLeadStatusFilter={status=>applyFilters({...applied,status})} includesUpdates newCount={statusReady ? newShares.length : null} total={remaining && !extra ? null : matchingShares.length}/>
         <div className={`${asset.toolbar} ${workspaceStyles.controlsRow} ${lead.leadSearchToolbar}`}>
           <div className={`${asset.searchWrap} ${workspaceStyles.searchField} ${card.inboxSearch}`}>
-            <input className={asset.searchInput} type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Search shared assets" placeholder="Search sender, asset group, asset or serial"/>
+            <input className={asset.searchInput} type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} aria-label="Search shared assets" placeholder="Search sender, asset group, asset or serial"/>
             <div className={card.refreshEnd}>
               <button type="button" className={card.inboxRefresh} aria-label="Refresh shared assets" aria-busy={refreshing}
                 data-tooltip={refreshing ? 'Refreshing…' : 'Refresh shared assets'} aria-disabled={refreshing} onClick={()=>{if (!refreshing) startTransition(()=>router.refresh());}}>
@@ -112,24 +137,29 @@ export default function BusinessSharedAssets({shares:initial,remaining,unreadCou
             </button>
             {activeFilter && <button type="button" aria-label="Clear filters" data-tooltip="Clear filters"
               onClick={() => {
-                setApplied(defaults);
+                applyFilters(defaults);
                 filterButton.current?.focus({preventScroll:true});
               }}><span>Clear</span></button>}
           </div>
         </div>
-        <div className={lead.leadStack}>{rows.map(share=><article key={share.owner} className={card.frame}>
+        <div ref={list} tabIndex={-1} className={lead.leadStack} style={{scrollMarginTop:"12rem"}}>{pageRows.map(share=><article key={share.owner} className={card.frame}>
           <SharedInboxRow removal={removal('sender:'+share.owner)} fullRegister title={share.assets.length ? 'Shared asset register' : 'Password-protected share'} assetCount={share.assets.length || undefined}
             sender={share.sender} viewed={share.viewed} unread={share.unread} date={receivedDate.format(new Date(share.date))}
             href={base+'?'+new URLSearchParams({sender:share.owner})}/>
         </article>)}</div>
+        {pageCount > 1 && <ListPagination
+          label="Shared assets pagination" itemLabel="share" itemCount={rows.length}
+          page={currentPage} pageCount={pageCount} pageSize={sharesPerPage}
+          summary={`Page ${currentPage} of ${pageCount}`} onPageChange={changePage}
+        />}
         {(counts === null || (remaining && extra === null)) && <p role="status">Some shared assets could not load. Use Refresh to try again.</p>}
         {remaining && extra === undefined && <p role="status">Loading more shared assets…</p>}
         {!rows.length && (status === 'all' || statusReady) && (!remaining || extra) && <p className={asset.emptyState}>{shares.length?'No shares match your search or filters.':'Assets shared with your business will appear here.'}</p>}
       </>}
     </section></section>
     {draft && <FilterFlow title="Filter shared assets" onClose={()=>setDraft(null)}
-      onClear={()=>{setApplied(defaults);setDraft(defaults);}}
-      onApply={()=>{setApplied(draft);setDraft(null);}}>
+      onClear={()=>{applyFilters(defaults);setDraft(defaults);}}
+      onApply={()=>{applyFilters(draft);setDraft(null);}}>
       <FilterQuestion label="Which year?" presentation="year" value={draft.year} options={[{value:'',label:'All years'}, ...Array.from(years).sort().reverse().map(year=>({value:year,label:year}))]} onChange={year=>setDraft({...draft,year})}/>
       <FilterQuestion label="Which month?" presentation="month" year={draft.year} value={draft.month} options={[{value:'',label:'All months'}, ...months]} onChange={month=>setDraft({...draft,month})}/>
       <FilterQuestion label="Which status?" presentation="cards" value={draft.status} options={[{value:'all',label:'All shared'},{value:'new',label:'New'},{value:'viewed',label:'Viewed'}]} onChange={status=>setDraft({...draft,status:status as SharedStatus})}/>

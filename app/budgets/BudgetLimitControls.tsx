@@ -36,8 +36,9 @@ export function Calculation({ suggestion, annual, assets }: {
   </details>;
 }
 
-export function FillBlanks({ count, format, apply }: {
+export function FillBlanks({ count, format, apply, disabled }: {
   count: number;
+  disabled: boolean;
   format: (text: string) => string;
   apply: (text: string) => void;
 }) {
@@ -55,16 +56,21 @@ export function FillBlanks({ count, format, apply }: {
     apply(text);
   }
   return <>
-    <button type="button" onClick={() => {
+    <button type="button" className={styles.fillEmpty} disabled={disabled || !count} onClick={() => {
       dialog.current?.showModal();
       input.current?.focus();
-    }}>Set remaining amounts</button>
+    }}>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="7" width="14" height="14" rx="3" /><path d="M7 7V6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-1" />
+      </svg>
+      Fill empty amounts
+    </button>
     <dialog className={fuel.slipDiscard} ref={dialog} aria-labelledby="blank-limits-title" onClose={() => {
       setInvalid(false);
       setText('');
     }}>
       <div className={fuel.modalHeader}>
-        <h3 id="blank-limits-title">Set remaining amounts</h3>
+        <h3 id="blank-limits-title">Fill empty amounts</h3>
         <button type="button" data-modal-close="true" aria-label="Close remaining amounts" onClick={() => dialog.current?.close()}>×</button>
       </div>
       <p>Apply one limit to {count === 1 ? 'the last empty field' : count + ' empty fields'}. Existing amounts stay the same.</p>

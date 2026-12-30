@@ -20,6 +20,7 @@ import SavedAssetPicker from '../../components/SavedAssetPicker';
 import costPickerStyles from './cost-asset-picker.module.css';
 
 import RecurringFieldIcon from './RecurringFieldIcon';
+import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
 import BudgetReview from '../../components/BudgetReview';
 import reviewStyles from '../../components/BudgetReview.module.css';
 import { Calculation, FillBlanks } from '../budgets/BudgetLimitControls';
@@ -4207,6 +4208,7 @@ export default function MyInvoicesClient({
             </div>
           ) : (
             <form
+              data-individual-limits={budgetWizardStep === 4 && individual || undefined}
               data-budget-review={budgetWizardStep === 5 || undefined}
               data-budget-choice={budgetWizardStep === 1 || budgetWizardStep === 3 || (budgetWizardStep === 2 && !budgetSpecific) ? budgetWizardStep : undefined}
               className={[styles.downloadModal, styles.invoiceDropCodeModal, styles.budgetWizardModal, budgetWizardStep === 5 ? reviewStyles.review : '', budgetWizardStep === 2 && budgetSpecific ? categoryStyles.categoryDialog : '', wizardStyles.dialog, styles.accountCostModal, accountStyles.modalTheme].join(' ')}
@@ -4379,40 +4381,32 @@ export default function MyInvoicesClient({
                           ' The spending estimate uses costs to date plus the remaining share of last '+(budgetDraft.period==='annual'?'year':'month')+' for the assets that changed.'}
                       </small>
                     </div>}
-                    {separateLimits ? (
-                      <div className={styles.budgetSuggestion}>
-                        <span role="status">
-                          {suggestionKey && !suggested ? 'Checking past spending…'
-                            : suggested?.failed ? 'Past spending unavailable. Enter your own limits.'
-                            : perAsset.size ? <strong>{perAsset.size} of {budgetSelectedAssetIds.length} assets have suggestions</strong>
-                            : 'Enter a spending limit for each asset.'}
-                        </span>
-                        {individual && limitSummary.empty.length > 0 && (!suggestionKey || suggested) ?
-                          <FillBlanks count={limitSummary.empty.length} format={formatBudgetInput} apply={amount => {
-                            const updates = Object.fromEntries(limitSummary.empty.map(id => [id, amount]));
-                            setBudgetFormError('');
-                            setBudgetDraft(current => ({ ...current, individualAmounts: { ...current.individualAmounts, ...updates } }));
-                          }} /> :
-                          <button type="button" onClick={() => {
-                            setBudgetFormError('');
-                            setBudgetDraft(current => ({...current, manualAmount: individual}));
-                          }}>{individual ? 'Set the same amount for all' : 'Use individual limits'}</button>}
-                      </div>
-                    ) : null}
                     <div className={styles.limitLabels}>
-                      {individual ? <strong>Limit per asset</strong> :
+                      {individual ? <strong>{periodName} limit per asset</strong> :
                         <label htmlFor="budget-limit-amount">{groupBudget ? 'Group budget amount' : sharedBudget ? 'Shared budget' : separateLimits ? 'Same limit per asset' : periodName + ' budget amount'}</label>}
                       <TermsSwitch label="Include VAT" caption="Include VAT" large checked={budgetDraft.includeVat} disabled={budgetSaving}
                         onChange={includeVat => setBudgetDraft(current => ({ ...current, includeVat }))} />
+                      {individual && (
+                        <FillBlanks count={limitSummary.empty.length} format={formatBudgetInput}
+                          disabled={budgetSaving || Boolean(suggestionKey && !suggested)}
+                          apply={amount => {
+                            const updates = Object.fromEntries(limitSummary.empty.map(id => [id, amount]));
+                            setBudgetFormError('');
+                            setBudgetDraft(current => ({ ...current, individualAmounts: { ...current.individualAmounts, ...updates } }));
+                          }} />
+                      )}
                     </div>
+                    {individual && suggestionKey && (!suggested || suggested.failed) && (
+                      <small role="status">{suggested ? 'Past spending unavailable. Enter your own limits.' : 'Checking past spending…'}</small>
+                    )}
                     <div className={styles.budgetLimitGrid}>
                       {individual ? selectedBudgetAssets.map(asset => {
                         const proposed = perAsset.get(asset.id);
                         const invalid = invalidBudgetField === 'amount' && invalidAsset === asset.id;
                         return <div key={asset.id} className={styles.assetLimit}>
+                          <AssetDetailIcon kind="cube" />
                           <div>
-                            <label htmlFor={'limit-' + asset.id}>{asset.title}</label>
-                            <small>{asset.serialNumber || budgetAssetReference(asset)}</small>
+                            <label htmlFor={'limit-' + asset.id}>{asset.title.replace(/^Year Unknown\s+/i, '')}</label>
                             {proposed && <>
                               <small>Suggested {budgetAmountLabel(proposed.amount)} · {proposed.months} {proposed.months === 1 ? 'month' : 'months'}{proposed.projected ? ' projected to a year' : ''}</small>
                               <Calculation suggestion={proposed} annual={budgetDraft.period === 'annual'} />
@@ -4501,8 +4495,8 @@ export default function MyInvoicesClient({
               <div className={[styles.modalFooter, styles.invoiceDropWizardFooter, styles.budgetWizardFooter, wizardStyles.footer, reviewStyles.footer].join(' ')}>
                 {budgetWizardStep === 4 && separateLimits && (
                   <div className={styles.liveBudgetTotal} role="status" aria-live="polite">
-                    <strong>{periodName} {limitSummary.outstanding ? 'subtotal' : 'total'} · {budgetAmountLabel(budgetTotal)}</strong>
-                    {limitSummary.outstanding > 0 && <small>{limitSummary.outstanding} of {budgetSelectedAssetIds.length} limits outstanding</small>}
+                    <strong>{periodName} {limitSummary.outstanding ? 'subtotal' : 'total'} <span>{budgetAmountLabel(budgetTotal)}</span></strong>
+                    {limitSummary.outstanding > 0 && <small>{limitSummary.outstanding} {limitSummary.outstanding === 1 ? 'amount' : 'amounts'} still needed</small>}
                   </div>
                 )}
                 {budgetWizardStep === 5 && editingBudgetId ? (

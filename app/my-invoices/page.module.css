@@ -4060,22 +4060,6 @@
   line-height: var(--budget-label-line);
 }
 
-.budgetSuggestion {
-  display: flex;
-  align-items: center;
-  gap: .9rem;
-  padding: .85rem 1.1rem;
-  border: 1px solid var(--app-success-line, #abd5ba);
-  border-radius: 1rem;
-  background: var(--app-success-soft, #eff9f1);
-  color: var(--app-text, #12352d);
-  font-weight: 550;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.budgetSuggestion strong { font-weight: 800; font-variant-numeric: tabular-nums; }
-
 .budgetField,
 .budgetPeriodField {
   min-width: 0;
@@ -7454,14 +7438,13 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
 .adjustLimit button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .adjustLimit small { font-size:.94rem; line-height:1.35; }
 
-.budgetSuggestion { justify-content: space-between; flex-wrap: wrap; font-size: 1rem; }
-.budgetSuggestion small, .budgetHistory small, .assetLimit small, .liveBudgetTotal small {
+.budgetHistory small, .assetLimit small, .liveBudgetTotal small {
   display: block;
   font-size: .95rem;
   font-weight: 550;
   line-height: 1.4;
 }
-.budgetSuggestion > button, .budgetHistory > button, .limitCalculation > summary {
+.budgetHistory > button, .limitCalculation > summary {
   background: transparent;
   border: none;
   color: inherit;
@@ -7472,7 +7455,7 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
   text-underline-offset: .18em;
   padding: .35rem 0;
 }
-.budgetSuggestion > button:focus-visible, .budgetHistory > button:focus-visible, .limitCalculation > summary:focus-visible {
+.budgetHistory > button:focus-visible, .limitCalculation > summary:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -7519,21 +7502,78 @@ button[aria-expanded='true'] .invoiceDetailsChevron { transform: rotate(180deg);
   }
 }
 
+/* The wizard constrains height. Only the per-asset rows should scroll. */
+.budgetWizardModal.downloadModal[data-individual-limits] {
+  max-height: calc(var(--website-visible-height, 100dvh) - 3rem) !important;
+  width: min(68rem, var(--website-dialog-reference-width, 100%)) !important;
+}
+.budgetWizardModal[data-individual-limits] .budgetWizardBody.budgetWizardBody.budgetWizardBody,
+.budgetWizardModal[data-individual-limits] .budgetLimitPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0 !important;
+  padding-block: 0 !important;
+}
+.budgetWizardModal[data-individual-limits] .budgetLimitPanel { flex: 1 1 auto; }
+[data-individual-limits] .budgetLimitPanel > .limitLabels {
+  flex: none;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--app-line, #cddbd6);
+  gap: .8rem 1.35rem;
+}
+.limitLabels > strong { margin-right: auto; font-size: 1.2rem; }
+.limitLabels .fillLimitActions { margin-top: 1rem; }
+.fillEmpty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  padding: .7rem 1rem;
+  color: var(--app-text, #12352d);
+  background: var(--app-surface, white);
+  border: 1px solid var(--app-line, #cddbd6);
+  border-radius: .85rem;
+  font: inherit;
+  cursor: pointer;
+}
+.fillEmpty:hover:enabled { border-color: var(--app-accent, #167452); }
+.fillEmpty:disabled { opacity: .6; cursor: default; }
+.budgetWizardModal[data-individual-limits] .budgetLimitPanel > .budgetLimitGrid {
+  display: block;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--app-accent, #167452) var(--app-surface-soft, #e5f2eb);
+  --budget-control-height: 3.15rem;
+}
 .assetLimit {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(13rem, 32%);
+  grid-template-columns: auto minmax(0, 1fr) minmax(13rem, 33%);
   gap: .55rem 1rem;
   align-items: center;
-  border-top: 1px solid var(--app-line, #cddbd6);
-  padding: .85rem 0;
+  padding: .8rem .65rem .8rem .25rem;
 }
-.budgetSuggestion .fillLimitActions { margin-top: 1rem; }
+.assetLimit + .assetLimit { border-top: 1px solid var(--app-line, #cddbd6); }
+.assetLimit > svg { width: 1.8rem; height: 1.8rem; }
+.assetLimit label { cursor: text; }
+.assetLimit .budgetMoneyInput:has(input:placeholder-shown) { background: var(--app-surface, white); }
+.assetLimit .budgetMoneyInput:focus-within { outline: 2px solid var(--app-accent, #167452); }
+.budgetWizardModal.accountCostModal[data-individual-limits] .budgetWizardFooter {
+  background: var(--app-success-soft, #eff9f1) !important;
+  padding-block: 1rem !important;
+}
+.liveBudgetTotal strong { font-size: 1.15rem; }
+.liveBudgetTotal strong span { font-size: 1.45rem; margin-left: .4rem; white-space: nowrap; }
+.liveBudgetTotal small { color: #955600; font-weight: 700; }
+:global(html[data-app-theme="dark"]) .liveBudgetTotal small { color: #ffc470; }
 .budgetWizardModal .budgetWizardFooter > .primaryButton {
   min-width: max-content !important;
   padding-inline: 1.15rem !important;
 }
 .liveBudgetTotal { margin-right: auto; min-width: 0; font-variant-numeric: tabular-nums; line-height: 1.4; }
 @media (max-width: 600px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .assetLimit { grid-template-columns: 1fr; }
-  :global(:where(html:not(:has([data-website-canvas])))) .liveBudgetTotal { flex-basis: 100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .assetLimit { grid-template-columns: auto minmax(0, 1fr); }
+  :global(:where(html:not(:has([data-website-canvas])))) .assetLimit .budgetMoneyInput { grid-column: 1 / -1; }
+  :global(:where(html:not(:has([data-website-canvas])))) .liveBudgetTotal { flex-basis: 100%; grid-column: 1 / -1; }
 }

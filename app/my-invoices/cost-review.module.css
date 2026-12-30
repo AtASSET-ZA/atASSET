@@ -100,7 +100,7 @@
 
 .source.source.source.source { white-space: normal; text-wrap: balance; }
 .workGrid.workGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-.workGrid > :only-child { grid-column: 1 / -1; }
+.workGrid > .workDetails, .workGrid > :only-child { grid-column: 1 / -1; }
 @container fuelEntry (max-width: 35rem) {
   .fields > label:has([aria-required="true"]) { order: -1; }
   .workGrid.workGrid { grid-template-columns: minmax(0, 1fr) !important; }

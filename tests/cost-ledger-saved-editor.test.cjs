@@ -17,7 +17,7 @@ const script = new vm.Script(ts.transpile(code.join('\n'),{target:ts.ScriptTarge
 
 function editor() {
   const state = {
-    editingInvoiceId:null, desktop:{allow:()=>true}, derivedAmount:{}, costGuide:{validate:()=>true},
+    dateOnly:false, editingInvoiceId:null, desktop:{allow:()=>true}, derivedAmount:{}, costGuide:{validate:()=>true},
     formatMoneyWithCents:String, formatInvoiceMoneyInput:String, formatInvoiceUsageInput:String,
   };
   for (const [,first,rest] of code.join('\n').matchAll(/\bset([A-Z])(\w*)\(/g)) {
@@ -61,4 +61,18 @@ test('new capture review and fuel editing remain separate',()=>{
   assert.equal(s.flow,'review');
   s.editInvoice({id:'slip',source:'fuel_slip'},{});
   assert.equal(s.fuelCostInvoiceId,'slip');
+});
+
+test('a date correction reaches confirmation only after details validate',()=>{
+  const s=editor();
+  s.editInvoice({id:'cost',source:'manual',invoiceDate:null,totalIncVat:100}, {id:'asset',usageMetric:'none'});
+  s.manualSteps=s.manualCostSteps(false,false);
+  s.manualIndex=0;
+  s.dateOnly=true;
+  s.costGuide.validate=()=>false;
+  s.continueManualCostWizard();
+  assert.equal(s.manualCostWizardStep,'details');
+  s.costGuide.validate=()=>true;
+  s.continueManualCostWizard();
+  assert.equal(s.manualCostWizardStep,'confirm');
 });

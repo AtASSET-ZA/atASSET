@@ -75,7 +75,7 @@ export async function ownerLedgerPage(owner:string, filters:MyInvoiceListFilters
   const review=query.get('review')==='1';
   const grouped = review && query.get('grouped') === '1';
   const {rows:[result]}=await getDb().query<{
-    ids:string[]; flagged:string[]; total:number; amount:string; issues:number; years:number[];
+    ids:string[]; outside_ids:string[]; flagged:string[]; total:number; amount:string; issues:number; years:number[];
     duplicates:number; undated:number; pairs:number; groups: string[][];
   }>(`
     with base as (
@@ -103,6 +103,7 @@ export async function ownerLedgerPage(owner:string, filters:MyInvoiceListFilters
       limit ${param(size)} offset ${param((page-1)*size)}),
     page_ids as (select id from items union select partner from items where partner is not null)
     select array(select id from page_ids) ids,
+      array(select id from page_ids except select id from selected) outside_ids,
       array(select id from marked where suspect and id in (select id from page_ids)) flagged,
       (select json_agg(array_remove(array[id,partner],null)) from items) as groups,
       (select count(*) from review_pairs)::int pairs,
@@ -118,5 +119,5 @@ export async function ownerLedgerPage(owner:string, filters:MyInvoiceListFilters
   return {...data,invoices:data.invoices.map(i=>({...i,possibleDuplicate:flags.has(i.id)})),
     paging:{count:result.total,total:Number(result.amount),issues:result.issues,years:result.years,
       duplicates:result.duplicates,undated:result.undated,pairs:result.pairs,
-      ...(grouped ? {groups:result.groups ?? []} : {})}};
+      ...(grouped ? {groups:result.groups ?? [],outside:result.outside_ids} : {})}};
 }

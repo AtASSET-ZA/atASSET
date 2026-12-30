@@ -5,7 +5,7 @@ import type { InvoiceRecord } from './my-invoices-client';
 import ui from './cost-pairs.module.css';
 import ledger from './page.module.css';
 
-export type Pair = { costs: [InvoiceRecord, InvoiceRecord]; number: number; count: number };
+export type Pair = { costs: [InvoiceRecord, InvoiceRecord]; number: number; count: number; outside?: string[] };
 
 export function AttentionIcon() {
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -47,6 +47,8 @@ export default function CostPairReview({pair, money, date, category, file, edit,
 }) {
   const [step,setStep] = useState<'compare'|'remove'|'edit'>('compare');
   const [selected,setSelected] = useState<InvoiceRecord>();
+  const [acknowledged,setAcknowledged] = useState(false);
+  const outside = (cost:InvoiceRecord) => pair.outside?.includes(cost.id);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -54,6 +56,7 @@ export default function CostPairReview({pair, money, date, category, file, edit,
   const {costs} = pair;
   const [left,right] = costs;
   const removing = step === 'remove';
+  const needsConfirmation = removing && selected && outside(selected);
   const name = (cost:InvoiceRecord) => cost.supplierName || 'Unknown supplier';
   const reference = (cost:InvoiceRecord) => cost.invoiceNumber || 'No invoice number';
   const when = (cost:InvoiceRecord) => cost.invoiceDate ? date(cost.invoiceDate) : 'Missing date';
@@ -79,10 +82,11 @@ export default function CostPairReview({pair, money, date, category, file, edit,
   function move(next:typeof step) {
     setError('');
     setSelected(undefined);
+    setAcknowledged(false);
     setStep(next);
   }
   async function submit(remove?: InvoiceRecord) {
-    if (busy || (removing && !remove)) return;
+    if (busy || (removing && !remove) || (remove && outside(remove) && !acknowledged)) return;
     setBusy(true);
     setError('');
     try { await resolve(remove); }
@@ -109,7 +113,7 @@ export default function CostPairReview({pair, money, date, category, file, edit,
           <div className={ui.reason}><AttentionIcon/>{reason}</div>
           <div className={ui.tableWrap}>
             <table>
-              <thead><tr><td/><th scope="col">Cost 1</th><th scope="col">Cost 2</th></tr></thead>
+              <thead><tr><td/>{costs.map((cost,index)=><th key={cost.id} scope="col">Cost {index+1}{outside(cost) && " · Outside filters"}</th>)}</tr></thead>
               <tbody>
                 {rows.map(([label,value,match])=><tr key={label} className={match ? ui.match : undefined}>
                   <th scope="row">{label}</th>
@@ -133,13 +137,14 @@ export default function CostPairReview({pair, money, date, category, file, edit,
               const stamp = captured[index];
               return <div key={cost.id} className={chosen ? removing ? ui.discard : ui.chosen : undefined}>
                 <label>
-                  <input type="radio" name="cost-choice" aria-label={'Cost ' + (index+1) + ' · ' + name(cost) + ' · ' + reference(cost)} checked={chosen} disabled={busy} onChange={()=>setSelected(cost)}/>
+                  <input type="radio" name="cost-choice" aria-label={'Cost ' + (index+1) + ' · ' + name(cost) + ' · ' + reference(cost)} checked={chosen} disabled={busy} onChange={()=>{setSelected(cost);setAcknowledged(false);}}/>
                   <strong>Cost {index+1}</strong>
                   {removing && selected && <b className={chosen ? ui.danger : ui.keep}>{chosen ? 'Remove' : '✓ Keep'}</b>}
                   {!removing && chosen && <b className={ui.keep}>✓ Selected</b>}
                 </label>
                 {file(cost,'View invoice')}
                 <div>
+                  {outside(cost) && <strong>Outside filters · Excluded from total</strong>}
                   {!sameSupplier && <strong>{name(cost)}</strong>}
                   {!sameRef && <span>{invoice(cost)}</span>}
                   {!sameAsset && <span>{cost.assetTitle || 'Saved asset'}</span>}
@@ -155,6 +160,10 @@ export default function CostPairReview({pair, money, date, category, file, edit,
             })}
           </div>
         </>}
+        {needsConfirmation && <label className={ui.confirmOutside}>
+          <input type="checkbox" checked={acknowledged} disabled={busy} onChange={event=>setAcknowledged(event.target.checked)}/>
+          I want to remove Cost {selectedNumber} even though it falls outside my filters.
+        </label>}
         {error && <p role="alert">{error}</p>}
       </div>
       <footer className={step!=='compare' ? ui.actions : undefined}>
@@ -167,7 +176,7 @@ export default function CostPairReview({pair, money, date, category, file, edit,
             <AttentionIcon/>Cost {selectedNumber}{selected.document?.uploadUrl ? ' and its invoice' : ''} will be permanently deleted.
           </div>}
           <button type="button" disabled={busy} onClick={()=>move('compare')}>Back</button>
-          <button type="button" className={removing?ui.remove:ui.primary} disabled={!selected || busy}
+          <button type="button" className={removing?ui.remove:ui.primary} disabled={!selected || busy || (needsConfirmation && !acknowledged)}
             onClick={()=>{if(selected) {if(removing) void submit(selected); else edit(selected);}}}>
             {removing ? busy ? 'Removing…' : selected ? 'Remove Cost ' + selectedNumber : 'Confirm removal' : 'Edit selected cost'}
           </button>

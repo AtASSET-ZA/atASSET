@@ -73,7 +73,7 @@ export async function renderCustomAd(canvas: HTMLCanvasElement, content: Marketp
       } else {
         ctx.fillStyle = '#e3eeea'; ctx.fillRect(e.x, e.y, e.width, e.height);
         ctx.fillStyle = '#245b48'; ctx.font = '700 28px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(e.kind === 'logo' ? 'Your logo' : `Photo ${e.photoIndex + 1}`, e.x + e.width / 2, e.y + e.height / 2, e.width - 12);
+        ctx.fillText(content.brand.language === 'af' ? (e.kind === 'logo' ? 'Jou logo' : `Foto ${e.photoIndex + 1}`) : e.kind === 'logo' ? 'Your logo' : `Photo ${e.photoIndex + 1}`, e.x + e.width / 2, e.y + e.height / 2, e.width - 12);
       }
     }
     ctx.restore();

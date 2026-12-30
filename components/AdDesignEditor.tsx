@@ -244,9 +244,9 @@ function DesignWorkspace({ value, content, onChange, onClose }: Props & { onClos
     <div className={styles.toolbar}>
       <div className={styles.toolbarGroup}><span className={styles.controlLabel}>Format</span><div className={styles.segmented} role="group" aria-label="Advert size">{Object.keys(AD_DESIGN_SIZES).map(size => <button type="button" key={size} aria-pressed={design.size === size} onClick={() => { commit(resizeAdDesign(design, size as AdCustomDesign['size'])); fitView(); }}>{size.charAt(0).toUpperCase() + size.slice(1)}</button>)}</div></div>
       <div className={styles.canvasOptions}><label className={styles.color}>Background<input type="color" value={design.background} onChange={e => commit({ ...design, background: e.target.value })} /></label>
-      <button type="button" onClick={starter}><StudioIcon name="layout" />Starter layout</button></div>
+      <button type="button" className={!design.elements.length ? styles.primary : undefined} onClick={starter}><StudioIcon name="layout" />Starter layout</button></div>
       <div className={styles.viewControls}>
-        <div className={styles.segmented} role="group" aria-label="Canvas tool"><button type="button" aria-label="Select elements" title="Select and move elements" aria-pressed={!panMode} onClick={() => setPanMode(false)}><EditorIcon name="select" /></button><button type="button" aria-label="Pan canvas" title="Drag to move around the canvas" aria-pressed={panMode} onClick={() => setPanMode(true)}><EditorIcon name="hand" /></button></div>
+        <div className={styles.segmented} role="group" aria-label="Canvas tool"><button type="button" aria-label="Select elements" title="Select and move elements" aria-pressed={!panMode} onClick={() => setPanMode(false)}><EditorIcon name="select" /><span className={styles.toolLabel}>Edit</span></button><button type="button" aria-label="Pan canvas" title="Drag to move around the canvas" aria-pressed={panMode} onClick={() => setPanMode(true)}><EditorIcon name="hand" /><span className={styles.toolLabel}>Pan</span></button></div>
         <div className={styles.zoomControls} role="group" aria-label="Canvas zoom"><button type="button" aria-label="Zoom out" title="Zoom out (Ctrl+−)" disabled={scale <= .1} onClick={() => changeZoom(-.1)}><EditorIcon name="minus" /></button><output aria-label="Zoom level">{Math.round(scale * 100)}%</output><button type="button" aria-label="Zoom in" title="Zoom in (Ctrl++)" disabled={scale >= 2} onClick={() => changeZoom(.1)}><StudioIcon name="plus" /></button><button type="button" title="Fit the whole advert (Ctrl+0)" aria-pressed={zoom === null} onClick={fitView}><EditorIcon name="fit" />Fit</button></div>
       </div>
     </div>
@@ -286,7 +286,7 @@ function DesignWorkspace({ value, content, onChange, onClose }: Props & { onClos
           }}>{selected === e.id ? (['se', 'sw', 'ne', 'nw'] as const).map(corner => <span key={corner} data-resize-corner={corner} className={`${styles.resize} ${styles[corner]}`} aria-hidden="true" onPointerDown={event => start(event, e, corner)} />) : null}</div>)}
           {guides.x ? <i className={styles.guideX} /> : null}{guides.y ? <i className={styles.guideY} /> : null}
         </div></div></div>
-        <div className={styles.canvasStatus}><span>{panMode ? 'Drag the canvas to move around' : 'Drag to move · Corners to resize'}</span><span role="status">{rendering ? 'Updating preview…' : `${width} × ${height} px`}</span></div>
+        <div className={styles.canvasStatus}><span>{panMode ? 'Pan mode · Drag the canvas to look around' : 'Edit mode · Drag an item or resize its corners'}</span><span role="status">{rendering ? 'Updating preview…' : `${width} × ${height} px`}</span></div>
       </main>
       <aside className={styles.inspector} aria-label="Element settings">
         <div className={styles.inspectorHeader}><div className={styles.settingsHeading}><StudioIcon name="styles" /><h3 title={element ? elementLabel(element) : undefined}>{element ? elementLabel(element) : 'Element settings'}</h3></div>

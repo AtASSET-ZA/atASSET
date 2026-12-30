@@ -182,6 +182,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [activeStep, setActiveStep] = useState<StudioStep>(1);
+  const [moreLayouts, setMoreLayouts] = useState(false);
   const [previewUnlocked, setPreviewUnlocked] = useState(false);
   const previewLocked = kits.length === 0 && !draft.id && !previewUnlocked;
   const [previewPhotos, setPreviewPhotos] = useState<PreviewPhoto[]>([]);
@@ -195,24 +196,34 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   const previewPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const previewPhotosRef = useRef<PreviewPhoto[]>([]);
 
-  const previewName = draft.businessName || draft.contactName || 'Your business';
+  const previewName = draft.businessName || draft.contactName || (draft.language === 'af' ? 'Jou besigheid' : 'Your business');
   const selectedTemplate = useMemo(
     () => AD_TEMPLATE_OPTIONS.find((option) => option.id === draft.templateId) ?? AD_TEMPLATE_OPTIONS[0],
     [draft.templateId],
   );
+  const firstLayouts = AD_TEMPLATE_OPTIONS.slice(0, 4);
+  const layouts = moreLayouts ? AD_TEMPLATE_OPTIONS
+    : draft.customDesign || firstLayouts.includes(selectedTemplate) ? firstLayouts
+    : [...firstLayouts.slice(0, 3), selectedTemplate];
+  const photoCount = draft.customDesign ? customDesignPhotoCount(draft.customDesign) : selectedTemplate.photoCount;
   const previewContent = useMemo<MarketplaceAdContent>(() => ({
-    title: '2019 Example Asset',
+    title: '2019 Toyota Hilux',
     year: '2019',
-    usage: '3 450 hours',
+    usage: '85 000 km',
     condition: 'Good',
-    familyLabel: 'Assets',
+    familyLabel: 'Toyota Hilux',
     askingPriceExVat: 685_000,
     aim4priceValueExVat: 700_000,
     dealRating: 'fair',
-    sellerName: draft.contactName || 'Sales contact',
+    sellerName: draft.contactName || (draft.language === 'af' ? 'Verkope' : 'Sales contact'),
     sellerPhone: draft.phone || '082 000 0000',
     sellerCompany: previewName,
-    imageUrls: previewPhotos.map((photo) => photo.previewUrl),
+    imageUrls: previewPhotos.length ? previewPhotos.map((photo) => photo.previewUrl) : [
+      '/brand/home-asset-hilux-listing.webp',
+      '/brand/home-asset-hilux-thumb-side.webp',
+      '/brand/home-asset-hilux-thumb-rear.webp',
+      '/brand/home-asset-hilux-thumb-alt.webp',
+    ],
     brand: {
       name: draft.name,
       templateId: draft.templateId,
@@ -365,7 +376,14 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   }
 
   function moveToStep(step: StudioStep) {
+    const invalid = editorRef.current?.querySelector<HTMLInputElement>('input:invalid');
+    if (step > 1 && invalid) {
+      invalid.focus();
+      invalid.reportValidity();
+      return;
+    }
     if (step > 1 && !draft.name.trim()) {
+      editorRef.current?.querySelector<HTMLInputElement>('input[required]')?.focus();
       setActiveStep(1);
       setError('Give this advert template a name before continuing.');
       return;
@@ -490,6 +508,10 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
   async function saveKit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canManage || saving) return;
+    if (activeStep < 4) {
+      moveToStep((activeStep + 1) as StudioStep);
+      return;
+    }
     if (!draft.name.trim()) {
       setError('Give this advert template a name.');
       return;
@@ -692,12 +714,13 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                 <button
                   key={step.id}
                   data-step={step.id}
+                  data-complete={step.id < activeStep}
                   type="button"
                   className={`${styles.stepButton} ${activeStep === step.id ? styles.stepButtonActive : ''}`}
                   onClick={() => moveToStep(step.id)}
                   aria-current={activeStep === step.id ? 'step' : undefined}
                 >
-                  <span aria-hidden="true"><StudioIcon name={step.icon} /></span>
+                  <span aria-hidden="true"><StudioIcon name={step.id < activeStep ? "check" : step.icon} /></span>
                   <strong>{step.label}</strong>
                   <span className={styles.srOnly}>Step {step.id} of 4</span>
                 </button>
@@ -709,16 +732,16 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                 <section aria-labelledby="studio-details-title">
                   <div className={styles.stepIntro}>
                     <h2 id="studio-details-title">Your business details</h2>
-                    <p>These details will appear on your adverts.</p>
+                    <p>Only the template name is required. Add the contact details buyers should see.</p>
                   </div>
                   <fieldset className={styles.stepFieldset} disabled={!canManage || saving}>
                     <legend className={styles.srOnly}>Business and contact details</legend>
                     <div className={styles.fieldGrid}>
                       <label>
-                        Advert template name
+                        Advert template name *
                         <span className={styles.settingsInput}>
                           <SettingsDetailIcon name="listings" />
-                          <input value={draft.name} onChange={(event) => update('name', event.target.value)} maxLength={100} required placeholder="e.g. Main business style" />
+                          <input value={draft.name} onChange={(event) => update('name', event.target.value)} maxLength={100} required pattern=".*\S.*" placeholder="e.g. Main business style" />
                         </span>
                       </label>
                       <label>
@@ -805,8 +828,8 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                   </div>
                   <fieldset className={styles.stepFieldset} disabled={!canManage || saving}>
                     <legend className={styles.srOnly}>Advert layout</legend>
-                    <div className={styles.templateGrid}>
-                      {AD_TEMPLATE_OPTIONS.map((template) => (
+                    <div className={styles.templateGrid} id="studio-layouts">
+                      {layouts.map((template) => (
                         <button
                           key={template.id}
                           type="button"
@@ -824,13 +847,15 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                           </span>
                           <span className={styles.templateTitle}>
                             <strong>{template.name}</strong>
-                            <b>{!draft.customDesign && draft.templateId === template.id ? 'Selected' : template.recommended ? 'Recommended' : template.purpose}</b>
+                            <b>{!draft.customDesign && draft.templateId === template.id ? 'Selected' : ''}</b>
                           </span>
-                          <small>{template.description}</small>
                           <span className={styles.photoCountBadge}>{template.photoCount} photo{template.photoCount === 1 ? '' : 's'}</span>
                         </button>
                       ))}
                     </div>
+                    <button type="button" className={styles.showLayouts} aria-controls="studio-layouts" aria-expanded={moreLayouts} onClick={() => setMoreLayouts(open => !open)}>
+                      {moreLayouts ? 'Fewer layouts' : 'More layouts (4)'}<span aria-hidden="true">{moreLayouts ? '−' : '+'}</span>
+                    </button>
                   </fieldset>
                 </section>
               ) : null}
@@ -844,7 +869,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                   <fieldset className={styles.stepFieldset} disabled={!canManage || saving}>
                     <legend className={styles.srOnly}>Advert colours and wording</legend>
                     <div className={styles.styleGrid}>
-                      <div className={styles.colourRow}>
+                      {!draft.customDesign && <div className={styles.colourRow}>
                         {([
                           ['primaryColor', 'Primary', 'Main advert panel'],
                           ['secondaryColor', 'Secondary', 'Supporting areas and text'],
@@ -864,7 +889,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                             <small>{helper}</small>
                           </div>
                         ))}
-                      </div>
+                      </div>}
                       <fieldset className={styles.choiceField}>
                         <legend><StudioIcon name="language" />Advert language</legend>
                         <div className={styles.choices}>
@@ -887,7 +912,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                       </fieldset>
                       <label className={styles.checkField}>
                         <input type="checkbox" checked={draft.isDefault} onChange={(event) => update('isDefault', event.target.checked)} />
-                        <span><strong>Use as the default</strong><small>Use this style for new adverts.</small></span>
+                        <span><strong>Use as the default</strong><small>Select this template automatically for new adverts.</small></span>
                       </label>
                     </div>
                   </fieldset>
@@ -903,7 +928,8 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                   <div className={styles.reviewGrid}>
                     <article className={styles.reviewBrand}>
                       <span>Details</span>
-                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(1)} aria-label="Edit brand"><StudioIcon name="edit" /></button>
+                      <strong>{draft.name}</strong>
+                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(1)} aria-label="Edit brand"><StudioIcon name="edit" />Edit</button>
                       <div className={styles.reviewBrandSummary}>
                         {draft.logoUrl ? (
                           <span className={styles.reviewLogo}>
@@ -920,26 +946,26 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                     </article>
                     <article>
                       <span>Layout</span>
-                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(2)} aria-label="Edit layout"><StudioIcon name="edit" /></button>
+                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(2)} aria-label="Edit layout"><StudioIcon name="edit" />Edit</button>
                       <strong>{draft.customDesign ? 'Custom design' : selectedTemplate.name}</strong>
-                      <small>{draft.customDesign ? `${customDesignPhotoCount(draft.customDesign)} asset photo slots · ${draft.customDesign.size}` : `Up to ${selectedTemplate.photoCount} photos.`}</small>
+                      <small>{photoCount === 1 ? '1 photo' : photoCount ? `Up to ${photoCount} photos` : 'No asset photos'}{draft.customDesign ? ` · ${draft.customDesign.size}` : ''} </small>
                     </article>
                     <article>
                       <span>Wording</span>
-                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(3)} aria-label="Edit wording"><StudioIcon name="edit" /></button>
+                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(3)} aria-label="Edit wording"><StudioIcon name="edit" />Edit</button>
                       <strong>{draft.language === 'af' ? 'Afrikaans' : 'English'} · {vatPreview(draft.language, draft.vatLabel)}</strong>
                       <small>{draft.isDefault ? 'Default advert template' : 'Optional advert template'}</small>
                     </article>
-                    <article className={styles.reviewColours}>
+                    {!draft.customDesign && <article className={styles.reviewColours}>
                       <span>Colours</span>
-                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(3)} aria-label="Edit colours"><StudioIcon name="edit" /></button>
+                      <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(3)} aria-label="Edit colours"><StudioIcon name="edit" />Edit</button>
                       <div>
                         {[draft.primaryColor, draft.secondaryColor, draft.accentColor].map((color, index) => (
                           <i key={`${color}-${index}`} style={{ backgroundColor: color }} title={color} />
                         ))}
                       </div>
                       <small>Primary, secondary and accent</small>
-                    </article>
+                    </article>}
                   </div>
                 </section>
               ) : null}
@@ -1035,7 +1061,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
             />
             </button>
             <div className={styles.previewNote}>
-              <p>Sample details for testing your template. Click to enlarge.</p>
+              <p>{previewPhotos.length ? 'Your photos are only used for this preview.' : 'Sample photos and details only.'} Click to enlarge.</p>
             </div>
             </div>
             {previewLocked ? (
@@ -1043,7 +1069,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                 <div className={styles.previewGuidanceCard}>
                   <span className={styles.previewGuidanceIcon} aria-hidden="true"><StudioIcon name="details" /></span>
                   <strong>Start with your details</strong>
-                  <p>Complete the details on the left, then select <b>Layout</b> or <b>Continue</b> to reveal your preview.</p>
+                  <p>Select <b>Layout</b> or <b>Continue</b> to see your sample advert.</p>
                 </div>
               </div>
             ) : null}

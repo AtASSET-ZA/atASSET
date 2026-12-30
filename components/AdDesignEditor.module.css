@@ -242,3 +242,12 @@
 .delete {
   composes: appRedAction from global;
 }
+
+.toolbar { gap: .75rem; padding: .6rem 1rem; }
+.toolbar .canvasOptions { gap: .6rem; }
+.toolbar .controlLabel { display: none; }
+.toolbar .segmented button[aria-pressed="true"] { background: #155b46; color: white; }
+.toolbar .viewControls { gap: .75rem; padding-left: .75rem; }
+.toolLabel { font-weight: 750; }
+@media (max-width: 1300px) { :global(:where(html:not(:has([data-website-canvas])))) .toolLabel { display: none; } }
+.canvasStatus, .panel .panelEmpty p { color: var(--app-text, #284b41); font-weight: 650; }

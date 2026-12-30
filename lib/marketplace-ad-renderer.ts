@@ -121,7 +121,8 @@ function drawValueStrip(context: CanvasRenderingContext2D, content: MarketplaceA
   context.textAlign='left';context.textBaseline='middle';
   context.fillStyle='#173f31';
   context.font='750 22px Montserrat, Inter, Arial, sans-serif';
-  const text = comparison.basis === 'realistic' ? `${comparison.label} · ${comparison.difference}` : comparison.difference;
+  const text = content.brand.language === 'af' ? afrikaansComparison(comparison)
+    : comparison.basis === 'realistic' ? `${comparison.label} · ${comparison.difference}` : comparison.difference;
   context.fillText(fitText(context,text,rect.width-36),rect.x+18,rect.y+rect.height/2);
   context.restore();
 }
@@ -162,6 +163,21 @@ function listingUsage(listing: MarketplaceListing): string {
   const unit = listing.usageUnit === 'km' ? 'km' : 'hours';
   return Number.isFinite(hours) && hours > 0 ? `${Math.round(hours).toLocaleString('en-ZA')} ${unit}` : `Usage not set`;
 }
+
+export function afrikaansComparison(comparison: NonNullable<ReturnType<typeof sellingPriceComparison>>) {
+  const basis = comparison.basis === 'ideal' ? 'ideale verkoopprys' : 'realistiese verkoopprys';
+  const amount = Math.round(Math.abs(comparison.percent));
+  const difference = amount ? `${amount}% ${comparison.percent < 0 ? 'onder' : 'bo'} die ${basis}` : `Teen die ${basis}`;
+  if (comparison.basis === 'ideal') return difference;
+  const label = comparison.percent < -5 ? 'Goeie waarde' : comparison.percent <= 5 ? 'Billike waarde' : 'Bo skatting';
+  return `${label} · ${difference}`;
+}
+
+// Translate generated facts only. The dealer owns the title, contact details and custom copy.
+const afConditions: Record<string, string> = {
+  new: 'Nuut', excellent: 'Uitstekend', good: 'Goed', fair: 'Redelik', poor: 'Swak',
+  average: 'Gemiddeld', 'very good': 'Baie goed', 'condition not set': '',
+};
 
 function equipmentMeta(content: MarketplaceAdContent): string {
   const values = [content.year, content.usage, content.condition]
@@ -595,7 +611,7 @@ function drawPhoto(
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.font = '750 17px Montserrat, Inter, Arial, sans-serif';
-      context.fillText(primary ? 'Main photo' : `Photo ${index + 1}`, rect.x + rect.width / 2, rect.y + rect.height * .74);
+      context.fillText(content.brand.language === 'af' ? (primary ? 'Hooffoto' : `Foto ${index + 1}`) : primary ? 'Main photo' : `Photo ${index + 1}`, rect.x + rect.width / 2, rect.y + rect.height * .74);
       context.restore();
     }
   }
@@ -682,13 +698,13 @@ function drawBrandHeader(
   }
 }
 
-function drawAim4priceCredit(context: CanvasRenderingContext2D, x: number, y: number, color: string) {
+function drawAim4priceCredit(context: CanvasRenderingContext2D, x: number, y: number, color: string, af = false) {
   context.save();
   context.fillStyle = color;
   context.globalAlpha = .74;
   context.font = '800 15px Montserrat, Inter, Arial, sans-serif';
   context.textAlign = 'right';
-  context.fillText('Powered by atASSET', x, y);
+  context.fillText(af ? 'Aangedryf deur atASSET' : 'Powered by atASSET', x, y);
   context.restore();
 }
 
@@ -727,7 +743,7 @@ function drawPriceCard(context: CanvasRenderingContext2D, content: MarketplaceAd
   context.globalAlpha = .74;
   context.font = '750 16px Montserrat, Inter, Arial, sans-serif';
   context.textAlign = 'left';
-  context.fillText('Asking price', rect.x + 24, rect.y + 25);
+  context.fillText(content.brand.language === 'af' ? 'Vraprys' : 'Asking price', rect.x + 24, rect.y + 25);
   context.globalAlpha = 1;
 
   context.font = '900 17px Montserrat, Inter, Arial, sans-serif';
@@ -1117,7 +1133,7 @@ function drawInformationPanel(
     width: contentWidth,
     height: contactHeight,
   }, foreground, { surface: light ? 'light' : 'dark' });
-  drawAim4priceCredit(context, rect.x + rect.width - pad, rect.y + rect.height - 25, foreground);
+  drawAim4priceCredit(context, rect.x + rect.width - pad, rect.y + rect.height - 25, foreground, content.brand.language === 'af');
 }
 
 function photoRects(templateId: AdTemplateId, photoRect: Rect): Rect[] {
@@ -1167,6 +1183,13 @@ export async function renderMarketplaceAdCanvas(
 ): Promise<AdTemplateId> {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas is unavailable.');
+  if (content.design !== 'aim4price-marketplace' && content.brand.language === 'af') {
+    content = {
+      ...content,
+      usage: content.usage.replace(/hours?$/i, 'uur').replace(/% worked$/i, '% gewerk').replace(/^Usage not set$/i, ''),
+      condition: afConditions[content.condition.toLowerCase()] ?? content.condition,
+    };
+  }
   if (content.design !== 'aim4price-marketplace' && content.brand.customDesign) {
     if (typeof document !== 'undefined' && 'fonts' in document) await document.fonts.ready.catch(() => undefined);
     await renderCustomAd(canvas, content, loadImage, options);
@@ -1249,7 +1272,7 @@ export async function renderMarketplaceAdCanvas(
     context.restore();
     drawPriceCard(context, content, { x: 1012, y: 588, width: 500, height: 168 });
     drawContactDetails(context, content, { x: 76, y: 716, width: 862, height: 118 }, '#ffffff', { surface: 'dark' });
-    drawAim4priceCredit(context, 1510, 838, '#ffffff');
+    drawAim4priceCredit(context, 1510, 838, '#ffffff', content.brand.language === 'af');
     drawValueStrip(context,content,{x:28,y:900,width:1544,height:68});
     return templateId;
   }

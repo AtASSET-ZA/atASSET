@@ -1,5 +1,6 @@
 'use client';
 
+import AssetDetailIcon from '../../components/asset-register/AssetDetailIcon';
 import ListPagination from '../../components/ListPagination';
 import { Fragment, useEffect, useId, useState } from 'react';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
@@ -77,6 +78,13 @@ export function AssetEntries({ budget, assetId = 'all', category = '', onRefresh
   </>;
 }
 
+function AssetThumbnail({photo}:{photo?:string}) {
+  const [failed,setFailed]=useState(false);
+  return photo && !failed
+    ? <img src={photo} alt="" loading="lazy" onError={()=>setFailed(true)} />
+    : <span className={styles.assetCube}><AssetDetailIcon kind="cube" /></span>;
+}
+
 export default function BudgetAssetSpending({ budget, photos, categories = false, onRefresh }: { photos?: Map<string,string|undefined>; categories?: boolean; budget: TrackedBudget; onRefresh: Refresh }) {
   const [interacted, setInteracted] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -105,8 +113,7 @@ export default function BudgetAssetSpending({ budget, photos, categories = false
         return <Fragment key={row.id}>
           <tr className={styles.assetRow} data-open={open || undefined}>
             <th scope="row"><span className={styles.assetLabel}>
-              {!categories && <img src={photos?.get(row.id) || '/brand/Tractor.png'} alt="" loading="lazy"
-                onError={e=>{if(!e.currentTarget.src.endsWith('/brand/Tractor.png')) e.currentTarget.src='/brand/Tractor.png';}} />}
+              {!categories && <AssetThumbnail key={photos?.get(row.id)} photo={photos?.get(row.id)} />}
               {row.title || 'Saved asset'}
             </span></th>
             <td>{row.share === null ? '—' : <div className={styles.share}>

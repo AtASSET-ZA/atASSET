@@ -97,3 +97,9 @@
   .list li small, .list li strong { grid-column: 2; }
   .limit .edit { grid-column: 1 / -1; }
 }
+
+/* Keep the controls visible when a longer selection is expanded. */
+.panel:has(.list[open] .pager) .row { padding-block: .4rem; }
+.panel:has(.list[open] .pager) .limit { padding-block: .6rem; }
+.list:has(.pager) li { padding-block: .25rem; }
+.pager button { min-height: 2.25rem; padding: .35rem .7rem; }

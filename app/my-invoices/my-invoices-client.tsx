@@ -4274,7 +4274,7 @@ export default function MyInvoicesClient({
                     <div className={styles.budgetWizardPeriodChoices} role="group" aria-labelledby="budget-cost-title">
                       {(['all', 'specific'] as const).map(kind => {
                         const all = kind === 'all';
-                        const chosen = budgetChoices.costs && budgetDraft.categories.length > 0 && all === allCostCategoriesSelected(budgetDraft.categories);
+                        const chosen = budgetChoices.costs && all === allCostCategoriesSelected(budgetDraft.categories);
                         return <button type="button" key={kind} aria-pressed={chosen} data-tone={all ? 'green' : 'blue'}
                           className={[styles.budgetWizardPeriodChoice, tone.card, chosen ? styles.budgetWizardPeriodChoiceActive : ''].join(' ')}
                           onClick={() => {
@@ -4290,7 +4290,7 @@ export default function MyInvoicesClient({
                           <span className={`${styles.budgetChoiceIcon} ${tone.icon}`}><BudgetChoiceIcon kind={kind} /></span>
                           <span className={styles.budgetWizardPeriodChoiceCopy}>
                             <strong>{all ? 'All categories' : 'Specific categories'}</strong>
-                            <small>{all ? 'Track every type of cost.' : chosen ? budgetDraft.categories.length + ' selected' : 'Choose one or more categories.'}</small>
+                            <small>{all ? 'Track every type of cost.' : chosen && budgetDraft.categories.length ? budgetDraft.categories.length + ' selected' : 'Choose one or more categories.'}</small>
                           </span>
                         </button>;
                       })}

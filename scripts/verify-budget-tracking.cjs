@@ -93,7 +93,17 @@ async function main(){let server,browser;const created=[];try{
  await page.screenshot({path:'/tmp/budget-desktop.png',fullPage:true});
  await click('Filter');
  await click('Toyota Hilux');
+ const verifyFreshChoice = async () => {
+   assert.equal(await page.$('[role=dialog] button[aria-pressed=true]'),null);
+   assert.doesNotMatch(await page.$eval('[role=dialog]',e=>e.innerText),/\bNext\b/);
+ };
+ await verifyFreshChoice();
  await page.click('[data-choice="monthly"]');
+ await verifyFreshChoice();
+ await page.click('[data-choice="approaching"]');
+ await verifyFreshChoice();
+ await click('Back');
+ assert.equal(await page.$eval('[data-choice="approaching"]',e=>e.getAttribute('aria-pressed')),'true');
  await page.click('[data-choice="approaching"]');
  await page.click('[data-choice="all"]');
  await click('Apply filters');
@@ -194,7 +204,10 @@ async function main(){let server,browser;const created=[];try{
  assert.doesNotMatch(await page.$eval(breakdown,e=>e.innerText),/Toyota Hilux|New Holland/);
  await page.click('button[aria-controls="budget-details-new-budget"]');
  await click('Download');await click('Custom download');await click('All budgets');
- for(const value of ['all','all','all','9']) await page.click('[data-choice="'+value+'"]');
+ for(const value of ['all','all','all','9']) {
+   await verifyFreshChoice();
+   await page.click('[data-choice="'+value+'"]');
+ }
  await page.waitForSelector('[data-export-formats] button:not(:disabled)');
  assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/PDF report.*Excel workbook/);
  await click('PDF report');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));

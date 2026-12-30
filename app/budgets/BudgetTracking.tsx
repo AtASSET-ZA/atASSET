@@ -410,14 +410,14 @@ function WarningSettings({budget,close}:{budget?:TrackedBudget;close:()=>void}) 
       <section>
         <h3>{settings.inherit ? 'Default notifications' : 'How would you like to be notified?'}</h3>
         <div className={styles.channels}>
-        <label>
-          <Icon kind="bell" />In-app notifications
-          <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultInbox : settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})} />
-        </label>
-        <label>
-          <Icon kind="email" />Verified email
-          <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultEmail : settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})} />
-        </label>
+          <label>
+            <Icon kind="bell" />In-app notifications
+            <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultInbox : settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})} />
+          </label>
+          <label>
+            <Icon kind="email" />Verified email
+            <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultEmail : settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})} />
+          </label>
         </div>
       </section>
       <button type="button" disabled={busy} onClick={save}>{busy?'Saving…':'Save warnings'}</button>

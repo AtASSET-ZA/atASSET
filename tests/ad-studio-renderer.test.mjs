@@ -30,6 +30,7 @@ async function loadRenderer() {
   }).outputText;
   const module = { exports: {} };
   const dependencies = {
+    './ad-layout': loadTs('lib/ad-layout.ts'),
     './ad-custom-renderer': loadTs('lib/ad-custom-renderer.ts'),
     './selling-price': loadTs('lib/selling-price.ts'),
     './ad-studio': {
@@ -248,33 +249,17 @@ const IMAGE_DIMENSIONS = {
   'fake://photo-4': { width: 1_600, height: 900 },
 };
 
+const { dealerLayout } = loadTs('lib/ad-layout.ts');
+const box = (x, y, width, height) => ({ x, y, width, height });
 const EXPECTED_PHOTO_RECTS = {
-  showcase: [
-    { x: 28, y: 28, width: 950, height: 590.8 },
-    { x: 28, y: 632.8, width: 307.3333333333, height: 239.2 },
-    { x: 349.3333333333, y: 632.8, width: 307.3333333333, height: 239.2 },
-    { x: 670.6666666667, y: 632.8, width: 307.3333333333, height: 239.2 },
-  ],
-  'price-focus': [{ x: 28, y: 28, width: 950, height: 844 }],
-  'photo-first': [{ x: 28, y: 28, width: 1544, height: 844 }],
-  classic: [{ x: 28, y: 28, width: 950, height: 844 }],
-  // The details panel ends at x=680; retain the 24px gap before the photo.
-  minimal: [{ x: 704, y: 28, width: 868, height: 844 }],
-  'duo-split': [
-    { x: 28, y: 28, width: 950, height: 415 },
-    { x: 28, y: 457, width: 950, height: 415 },
-  ],
-  'gallery-three': [
-    { x: 28, y: 28, width: 617.5, height: 844 },
-    { x: 659.5, y: 28, width: 318.5, height: 415 },
-    { x: 659.5, y: 457, width: 318.5, height: 415 },
-  ],
-  'catalogue-grid': [
-    { x: 28, y: 28, width: 468, height: 415 },
-    { x: 510, y: 28, width: 468, height: 415 },
-    { x: 28, y: 457, width: 468, height: 415 },
-    { x: 510, y: 457, width: 468, height: 415 },
-  ],
+  showcase: [box(0,0,1000,614), box(0,622,328,224), box(336,622,328,224), box(672,622,328,224)],
+  'price-focus': [box(0,0,980,642)],
+  'photo-first': [box(0,128,1600,558)],
+  classic: [box(40,198,936,608)],
+  minimal: [box(610,74,948,698)],
+  'duo-split': [box(0,140,796,526), box(804,140,796,526)],
+  'gallery-three': [box(0,0,1090,584), box(1098,0,502,288), box(1098,296,502,288)],
+  'catalogue-grid': [box(538,62,515,355), box(1061,62,515,355), box(538,425,515,355), box(1061,425,515,355)],
 };
 
 function closeTo(actual, expected, message) {
@@ -293,6 +278,9 @@ test('all eight saved-brand templates render their promised photo geometry with 
 
   await withFakeImages(IMAGE_DIMENSIONS, async () => {
     for (const option of TEMPLATE_OPTIONS) {
+      dealerLayout(contentFor(option.id).brand).photos.forEach((rect,index) => {
+        assertRect(rect, EXPECTED_PHOTO_RECTS[option.id][index], option.id);
+      });
       const trace = createTraceCanvas();
       const renderedTemplate = await renderMarketplaceAdCanvas(trace.canvas, contentFor(option.id), {
         includeImages: true,
@@ -304,9 +292,20 @@ test('all eight saved-brand templates render their promised photo geometry with 
       assert.equal(trace.canvas.height, 900);
 
       const photoCalls = trace.calls.drawImage.filter((call) => call.source.startsWith('fake://photo-'));
-      assert.equal(photoCalls.length, option.photoCount, `${option.id} should draw its declared photo count`);
-      photoCalls.forEach((call, index) => {
-        assertRect(call, EXPECTED_PHOTO_RECTS[option.id][index], `${option.id} photo ${index + 1}`);
+      const { heading, contact } = dealerLayout(contentFor(option.id).brand);
+      // A mismatched aspect ratio also draws a blurred, clipped backdrop.
+      // The last draw for each URL is the actual, undistorted photo.
+      const visible = Array.from(new Map(photoCalls.map(call => [call.source,call])).values());
+      assert.equal(visible.length, option.photoCount);
+      visible.forEach((call, index) => {
+        const expected = EXPECTED_PHOTO_RECTS[option.id][index];
+        assert.equal(call.source, 'fake://photo-' + (index+1));
+        assert.ok(call.x >= expected.x && call.y >= expected.y);
+        assert.ok(call.x + call.width <= expected.x + expected.width + .001);
+        assert.ok(call.y + call.height <= expected.y + expected.height + .001);
+        assert.ok(call.width === expected.width || call.height === expected.height);
+        closeTo(call.x + call.width / 2, expected.x + expected.width / 2, 'photo centre x');
+        closeTo(call.y + call.height / 2, expected.y + expected.height / 2, 'photo centre y');
         assert.ok(call.x >= 0 && call.y >= 0 && call.x + call.width <= 1600 && call.y + call.height <= 900);
       });
 
@@ -314,9 +313,9 @@ test('all eight saved-brand templates render their promised photo geometry with 
       assert.ok(titleCalls.length >= 1, `${option.id} should draw the listing title`);
       assert.ok(titleCalls.length <= (option.id === 'photo-first' ? 2 : 3), `${option.id} title should stay in its safe line count`);
       titleCalls.forEach((call) => {
-        const maximumWidth = option.id === 'photo-first' ? 862 : option.id === 'minimal' ? 560.72 : 497.08;
+        const maximumWidth = heading.width;
         assert.ok(call.measuredWidth <= maximumWidth + .001, `${option.id} title line should fit its safe width`);
-        assert.ok(call.y > 0 && call.y < 900, `${option.id} title baseline should remain on canvas`);
+        assert.ok(call.y >= heading.y && call.y < heading.y + heading.height - 30, `${option.id} title baseline should remain on canvas`);
       });
 
       const companyCalls = trace.calls.fillText.filter((call) => call.fontWeight === 850);
@@ -331,10 +330,14 @@ test('all eight saved-brand templates render their promised photo geometry with 
       );
       assert.equal(contactCalls.length, 3, `${option.id} should keep the primary, email and website contact lines`);
       assert.ok(contactCalls.every((call) => call.fontSize >= 15), `${option.id} contact lines should remain legible`);
-      assert.ok(contactCalls.every((call) => call.y >= 690 && call.y <= 834), `${option.id} contact lines should remain inside their footer area`);
+      assert.ok(contactCalls.every((call) => call.y >= contact.y && call.y <= contact.y + contact.height), `${option.id} contact lines should remain in their allocated area`);
       const phoneCalls = trace.calls.fillText.filter((call) => call.value === '082 123 4567');
       assert.equal(phoneCalls.length, 1, `${option.id} should keep the complete phone number visible`);
-      assert.equal(phoneCalls[0].textAlign, 'right', `${option.id} should protect the phone at the right edge`);
+      assert.ok(phoneCalls[0].y >= contact.y && phoneCalls[0].y <= contact.y + contact.height);
+      assert.ok(phoneCalls[0].measuredWidth <= contact.width);
+      const credits = trace.calls.fillText.filter(call => /atasset|aim4price/i.test(call.value));
+      assert.equal(credits.length, 1);
+      assert.equal(credits[0].y, 873);
 
       assert.ok(!trace.calls.fillText.some((call) => ['Low price', 'Great price', 'Fair price', 'High price', 'No rating'].includes(call.value)), `${option.id} should honor hidden ratings`);
       assert.ok(!trace.calls.fillText.some((call) => /^[1-4]$/.test(call.value)), `${option.id} should not draw photo-number badges`);
@@ -353,11 +356,8 @@ test('square, wide and tall logos are centered and contained in every dedicated 
 
   await withFakeImages(IMAGE_DIMENSIONS, async () => {
     for (const option of TEMPLATE_OPTIONS) {
-      const slot = option.id === 'photo-first'
-        ? { x: 76, y: 66, width: 224, height: 92 }
-        : option.id === 'minimal'
-          ? { x: 73.64, y: 50, width: 208, height: 92 }
-          : { x: 1034.46, y: 50, width: 190, height: 92 };
+      const { dealer } = dealerLayout(contentFor(option.id).brand);
+      const slot = box(dealer.x, dealer.y + (dealer.height-92)/2, Math.min(210, dealer.width*.43), 92);
 
       for (const logoCase of logoCases) {
         const trace = createTraceCanvas();
@@ -398,7 +398,8 @@ test('a missing logo falls back to a readable two-line business identity in ever
         includeImages: true,
         useBestPhotoFit: false,
       });
-      const companyCalls = trace.calls.fillText.filter((call) => call.fontWeight === 900 && call.y < 190);
+      const { dealer } = dealerLayout(contentFor(option.id).brand);
+      const companyCalls = trace.calls.fillText.filter(call => call.fontWeight === 900 && call.y >= dealer.y && call.y <= dealer.y + dealer.height);
       assert.ok(companyCalls.length >= 1, `${option.id} should draw the business-name fallback`);
       assert.ok(companyCalls.length <= 2, `${option.id} business-name fallback should stay within two lines`);
       assert.ok(companyCalls.every((call) => call.fontSize >= 20), `${option.id} business-name fallback should remain readable`);
@@ -474,4 +475,36 @@ test('canvas export uses same-origin image bytes without changing unrelated imag
   for (const source of ['https://other.test/api/asset-register/uploads/photo', '/brand/logo.png', 'blob:https://www.aim4price.com/photo', 'data:image/png;base64,abc']) {
     assert.equal(marketplaceAdImageSource(source, origin), source);
   }
+});
+
+test('all eight designs reserve a single bottom credit, keep the VAT basis and fit their data areas', async () => {
+  const { renderMarketplaceAdCanvas } = await loadRenderer();
+  await withFakeImages(IMAGE_DIMENSIONS, async () => {
+    for (const { id } of TEMPLATE_OPTIONS) {
+      const content = contentFor(id);
+      content.title = '2023 Toyota Hilux';
+      content.year = '2023';
+      content.usage = '1 hours';
+      content.brand.vatLabel = 'vat-included';
+      content.location = 'George, Western Cape';
+      const { canvas, calls } = createTraceCanvas();
+      await renderMarketplaceAdCanvas(canvas, content);
+      assert.equal(canvas.width, 1600);
+      assert.equal(canvas.height, 900);
+      assert.ok(calls.fillText.some(call => call.value === 'R 12 345 678'), id);
+      assert.ok(calls.fillText.some(call => call.value === 'VAT included'), id);
+      assert.ok(calls.fillText.some(call => call.value.startsWith('1 hour ·')), id);
+      assert.ok(!calls.fillText.some(call => call.value.startsWith('2023 ·')), id);
+      assert.ok(calls.fillText.some(call => call.value === content.location), id);
+      const layout = dealerLayout(content.brand);
+      const zones = [...layout.photos, layout.dealer, layout.heading, layout.price, layout.contact];
+      zones.forEach((a, i) => {
+        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= 1600 && a.y + a.height <= 846, id);
+        for (const b of zones.slice(i + 1)) {
+          assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+            a.y + a.height <= b.y || b.y + b.height <= a.y, id + ' has overlapping content');
+        }
+      });
+    }
+  });
 });

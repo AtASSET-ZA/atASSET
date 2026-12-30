@@ -14,6 +14,7 @@ import {
   type FormEvent,
 } from 'react';
 import {
+  isLegacyDemoDealer,
   AD_TEMPLATE_OPTIONS,
   DEFAULT_AD_BRAND_COLORS,
   type AdBrandKit,
@@ -30,6 +31,7 @@ import {
   type MarketplaceAdContent,
 } from '../lib/marketplace-ad-renderer';
 import styles from './AdStudioClient.module.css';
+import LayoutThumbnail from './AdLayoutThumbnail';
 import AdvertCreator from './AdvertCreator';
 import { logoPalette } from '../lib/ad-template-tools';
 import AdDesignEditor from './AdDesignEditor';
@@ -90,11 +92,11 @@ const STUDIO_STEPS: Array<{ id: StudioStep; label: string; icon: StudioIconName 
 ];
 
 function sampleAdvert(draft: AdBrandSnapshot, previewPhotos: PreviewPhoto[]): MarketplaceAdContent {
-  const previewName = draft.businessName || draft.contactName || (draft.language === 'af' ? 'Jou besigheid' : 'Your business');
+  const previewName = draft.businessName || (draft.language === 'af' ? 'Jou besigheid' : 'Your business');
   return {
-    title: '2019 Toyota Hilux',
-    year: '2019',
-    usage: '85 000 km',
+    title: 'Toyota Hilux 2.8 GD-6 Raider 4×4',
+    year: '2023',
+    usage: '48 500 km',
     condition: 'Good',
     familyLabel: 'Toyota Hilux',
     askingPriceExVat: 685_000,
@@ -104,47 +106,13 @@ function sampleAdvert(draft: AdBrandSnapshot, previewPhotos: PreviewPhoto[]): Ma
     sellerPhone: draft.phone || '082 000 0000',
     sellerCompany: previewName,
     imageUrls: previewPhotos.length ? previewPhotos.map((photo) => photo.previewUrl) : [
-      '/brand/home-asset-hilux-listing.webp',
-      '/brand/home-asset-hilux-thumb-side.webp',
-      '/brand/home-asset-hilux-thumb-rear.webp',
-      '/brand/home-asset-hilux-thumb-alt.webp',
+      draft.templateId === 'photo-first' ? '/brand/advert-hilux-wide.webp' : '/brand/advert-hilux-front.webp',
+      '/brand/advert-hilux-side.webp',
+      '/brand/advert-hilux-rear.webp',
+      '/brand/advert-hilux-interior.webp',
     ],
     brand: draft,
   };
-}
-
-function LayoutThumbnail({ content, templateId }: {
-  content: MarketplaceAdContent;
-  templateId?: AdTemplateId;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const target = ref.current;
-    if (!target) return;
-    let cancelled = false;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || cancelled) return;
-      observer.disconnect();
-      const sample = templateId
-        ? { ...content, brand: { ...content.brand, templateId, customDesign: null } }
-        : content;
-      const scratch = document.createElement('canvas');
-      void renderMarketplaceAdCanvas(scratch, sample, { useBestPhotoFit: false })
-        .then(() => {
-          if (cancelled) return;
-          const scale = Math.min(480 / scratch.width, 270 / scratch.height);
-          target.width = Math.round(scratch.width * scale);
-          target.height = Math.round(scratch.height * scale);
-          target.getContext('2d')?.drawImage(scratch, 0, 0, target.width, target.height);
-        })
-        .catch(() => { if (!cancelled) target.hidden = true; })
-        .finally(() => { scratch.width = scratch.height = 0; });
-    });
-    target.hidden = false;
-    observer.observe(target);
-    return () => { cancelled = true; observer.disconnect(); };
-  }, [content, templateId]);
-  return <canvas ref={ref} className={styles.thumbnail} aria-hidden="true" />;
 }
 
 function useLogoPalette(url: string) {
@@ -190,8 +158,9 @@ const EMPTY_KIT: EditableBrandKit = {
 function kitFromDefaults(defaults: ProfileDefaults = {}): EditableBrandKit {
   return {
     ...EMPTY_KIT,
-    logoUrl: defaults.logoUrl ?? '',
-    businessName: defaults.businessName ?? '',
+    // Never infer a dealer's trading identity from the retired demo profile.
+    logoUrl: isLegacyDemoDealer(defaults.businessName) ? '' : defaults.logoUrl ?? '',
+    businessName: isLegacyDemoDealer(defaults.businessName) ? '' : defaults.businessName ?? '',
     contactName: defaults.contactName ?? '',
     phone: defaults.phone ?? '',
     email: defaults.email ?? '',
@@ -273,6 +242,8 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
     : [...firstLayouts.slice(0, 3), selectedTemplate];
   const photoCount = draft.customDesign ? customDesignPhotoCount(draft.customDesign) : selectedTemplate.photoCount;
   const previewContent = useMemo(() => sampleAdvert(draft, previewPhotos), [draft, previewPhotos]);
+  const layoutPreviews = useMemo(() => new Map(AD_TEMPLATE_OPTIONS.map(({ id }) =>
+    [id, sampleAdvert({ ...draft, templateId: id, customDesign: null }, previewPhotos)])), [draft, previewPhotos]);
   const savedPreviews = useMemo(() => new Map(kits.map(kit => [kit.id, sampleAdvert(kit, [])])), [kits]);
   const paletteControl = !draft.customDesign && palette && (
     <div className={styles.palette}>
@@ -867,7 +838,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                           onClick={() => setDraft(current => ({ ...current, templateId: template.id, customDesign: null }))}
                           aria-pressed={!draft.customDesign && draft.templateId === template.id}
                         >
-                          <LayoutThumbnail templateId={template.id} content={previewContent} />
+                          <LayoutThumbnail content={layoutPreviews.get(template.id)!} />
                           <span className={styles.templateTitle}>
                             <strong>{template.name}</strong>
                             <b>{!draft.customDesign && draft.templateId === template.id ? 'Selected' : ''}</b>

@@ -375,7 +375,7 @@
 .layoutHeader .layoutHeading { margin:0; font-size:1.25rem; }
 .layoutHeader .brandingPanel { margin:0; gap:.5rem; max-width:100%; }
 .layoutHeader .brandingPanel button { min-height:2.6rem; padding:.5rem .8rem; }
-.creator .layoutGrid .layoutChoice > span:first-child { aspect-ratio:2.25; width:100%; height:auto; }
+.creator .layoutGrid .layoutChoice { grid-template-columns: minmax(0, 1fr); }
 .creator .layoutChoice:enabled small, .creator .layoutHelp { display:none; }
 .creator .previewPanel { min-width:0; }
 .creator .preview .canvas { max-height:none; height:auto; }

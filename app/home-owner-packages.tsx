@@ -142,7 +142,15 @@ function OptionalSupport() {
 }
 
 function Review({ item, signedIn, trialDays }: { item?: Package; signedIn: boolean; trialDays: number }) {
-  const [annual, setAnnual] = useState(!item?.monthly);
+  // Keep the choice on this history entry so Back from signup restores it.
+  // A fresh package visit still defaults to monthly when available.
+  const [annual, setAnnual] = useState(() => !item?.monthly || (
+    !!item.annual && typeof window !== 'undefined' && window.history.state?.ownerAnnual === true
+  ));
+  function selectPeriod(yearly: boolean) {
+    window.history.replaceState({ ...window.history.state, ownerAnnual: yearly }, '');
+    setAnnual(yearly);
+  }
   const selected = annual ? item?.annual : item?.monthly;
   const signup = !signedIn && selected?.key;
   const both = item?.monthly && item.annual;
@@ -156,7 +164,7 @@ function Review({ item, signedIn, trialDays }: { item?: Package; signedIn: boole
         const yearly = offer.interval === 'annual';
         const checked = offer === selected;
         return <button type="button" key={offer.key} className={styles.card} data-owner-period={offer.interval}
-          aria-pressed={checked} onClick={() => setAnnual(yearly)}>
+          aria-pressed={checked} onClick={() => selectPeriod(yearly)}>
           <span className={styles.check}>{checked && <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.7">
             <path d="m5 12 4 4 10-10"/>
           </svg>}</span>

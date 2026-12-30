@@ -37,7 +37,7 @@ export function technician(job:JobDetails){
 }
 export function completionFields(notes:string){
   const labels:Record<string,string>={
-    'checked items':'Checks performed','work done':'Work completed','company':'Workshop',
+    'work summary':'Work summary','owner note':'Owner note','checked items':'Checks performed','work done':'Work completed','company':'Workshop',
     'mechanic':'Technician','repair details':'Repair details','notes/problems':'Notes and problems'
   };
   const rows:{label:string;value:string}[]=[];
@@ -51,4 +51,13 @@ export function completionFields(notes:string){
     else if(!/^(Serviced|Checked|Repaired)$/i.test(line))rows.push({label:'Notes',value:line});
   }
   return rows.length?rows:notes.trim()?[{label:'Work',value:notes}]:[];
+}
+
+export function workSummary(record: Pick<JobDetails,'completedNotes'>) {
+  const fields = completionFields(record.completedNotes || '');
+  for (const label of ['Work summary','Problem identified','Repair details','Work completed','Checks performed','Owner note','Notes']) {
+    const value = fields.find(field=>field.label===label)?.value;
+    if (value) return value.length>110 ? value.slice(0,107)+'…' : value;
+  }
+  return '';
 }

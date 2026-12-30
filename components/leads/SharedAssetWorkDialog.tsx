@@ -22,6 +22,7 @@ export default function SharedAssetWorkDialog(props:Props){
 }
 function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,endpoint,action,assetTitle,assetSubtitle,onClose,onSaved,onSchedule,completedOnly=false}:Props){
  const router=useRouter();
+ const [repair,setRepair]=useState(false);
  const [asset,setAsset]=useState<(Omit<AssetOption,'usageMetric'>&{usageMetric:AssetOption['usageMetric']|'none';maintenanceIdentity?:MaintenanceIdentity})|null>(null);
  const [photos,setPhotos]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);
@@ -37,14 +38,14 @@ function SharedAssetWork({scheduled,canManageSchedule=false,permissionSelection,
  if(action==='maintenance'&&asset&&!saved)return <>
   {!serviceOpen && (!completedOnly && entryStep==='timing'
     ?<MaintenanceEntryChoice step="timing" assetTitle={asset.title} onClose={onClose} onDone={()=>setEntryStep('type')} onUpcoming={onSchedule}/>
-    :<MaintenanceEntryChoice step="type" timing="done" assetTitle={asset.title} onClose={completedOnly ? onClose : ()=>setEntryStep('timing')} onBack={completedOnly ? onClose : ()=>setEntryStep('timing')} onType={next=>{setType(next);setServiceOpen(true);}}/>)}
-  {type&&<div hidden={!serviceOpen}><DesktopServiceModal workshopDefaults findingEndpoint={photos ? endpoint+'/maintenance?evidence=1' : undefined} key={type} canManageSchedule={canManageSchedule} checklistEndpoint={`${endpoint}/checklist`}
+    :<MaintenanceEntryChoice step="type" timing="done" assetTitle={asset.title} onClose={completedOnly ? onClose : ()=>setEntryStep('timing')} onBack={completedOnly ? onClose : ()=>setEntryStep('timing')} onRepair={()=>{setRepair(true);setType('service');setServiceOpen(true);}} onType={next=>{setRepair(false);setType(next);setServiceOpen(true);}}/>)}
+  {type&&<div hidden={!serviceOpen}><DesktopServiceModal workshopDefaults findingEndpoint={photos ? endpoint+'/maintenance?evidence=1' : undefined} key={repair?'repair':type} canManageSchedule={canManageSchedule} checklistEndpoint={`${endpoint}/checklist`}
     canUpdateUsage={canUpdate(permissionSelection,'usage') && asset.usageMetric!=='none'}
     partsEndpoint={canView(permissionSelection,'parts') ? `${endpoint}/parts` : undefined} standalone={!scheduled}
     record={{...scheduled,id:scheduled?.id ?? asset.id,assetId:asset.id,assetTitle:asset.title,assetKind:asset.kind,assetCategoryLabel:asset.categoryLabel,
       assetMeta:permissionSelection ? undefined : asset.meta,assetYearModel:asset.yearModel,
       assetCondition:canView(permissionSelection,'usage') ? asset.condition : undefined,maintenanceIdentity:asset.maintenanceIdentity,
-      maintenanceType:type,title:scheduled?.title || (type==='service'?'Service or repair':'Checkup'),
+      problemRepair:scheduled?.problemRepair || repair, maintenanceType:type,title:scheduled?.title || (repair?'Repair':type==='service'?'Service':'Checkup'),
       currentUsage:canView(permissionSelection,'usage') ? scheduled ? scheduled.currentUsage : asset.usageReading : null,usageMetric:asset.usageMetric==='none'?null:asset.usageMetric}} busy={busy} onClose={scheduled?onClose:()=>setServiceOpen(false)} onBack={scheduled?onClose:()=>setServiceOpen(false)} onSubmit={completion=>save({...completion,maintenanceType:type,maintenanceId:scheduled?.id})}/></div>}
  </>;
 

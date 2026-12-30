@@ -1,3 +1,4 @@
+import { validatedCorrection, type CompletionEdit } from './maintenance-correction';
 import { parseScheduleRouting, type ScheduleRouting } from './schedule-routing';
 import { maintenanceUnit, addDateInterval, nextCalendarDate, scheduleReview, restartTargets, elapsedTarget, validatePastWork, type CompletionBatch, type ScheduleReview } from './maintenance-units';
 import { registerAssetDetailLine } from './asset-display-details';
@@ -70,6 +71,7 @@ export type AssetMaintenanceRecord = {
   reportLinkDetails?: string;
   // Present only on the response that first saved the findings.
   newFindings?: Array<{id:string; label:string}>;
+  hiddenFromMaintenance?: boolean;
   problemRepair?: boolean;
   scheduleReviews?: ScheduleReview[];
   calendarLimit?: CalendarLimit | null;
@@ -169,6 +171,7 @@ export type AssetMaintenanceListResult = {
 };
 
 export type AssetMaintenanceDraftInput = {
+  oneOffRepair?: boolean;
   problemId?: unknown;
   review?: unknown;
   emailOwner?: boolean;
@@ -251,6 +254,8 @@ export type AssetMaintenanceAlert = {
 };
 
 type MaintenanceRow = {
+  is_repair?: boolean;
+  hidden_from_maintenance?: boolean;
   linked_problem_id?: string | null;
   schedule_reviews?: ScheduleReview[];
   calendar_limit?: CalendarLimit | null;
@@ -850,7 +855,8 @@ function mapMaintenanceRow(row: MaintenanceRow): AssetMaintenanceRecord {
     status,
     computedStatus: statusInfo.computedStatus,
     computedStatusLabel: statusLabel(statusInfo.computedStatus),
-    problemRepair: row.linked_problem_id ? true : undefined,
+    hiddenFromMaintenance: row.hidden_from_maintenance || undefined,
+    problemRepair: row.linked_problem_id || row.is_repair ? true : undefined,
     title: asText(row.title),
     notes: asLongText(row.notes),
     reminderRevision: row.reminder_revision ? toIsoString(row.reminder_revision) : undefined,
@@ -960,6 +966,7 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
       generated_from_maintenance_id,
       source_scan_event_id,
       linked_problem_id,
+      is_repair, hidden_from_maintenance, completion_edits,
       linked_cost_id,
       completed_at,
       completed_usage,
@@ -1018,6 +1025,9 @@ async function ensureAssetMaintenanceTablesOnce(): Promise<void> {
 ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS schedule_reviews jsonb;
 ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS linked_problem_id text;
 ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS linked_cost_id uuid;
+ALTER TABLE public.asset_maintenance_records ADD COLUMN IF NOT EXISTS is_repair boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS hidden_from_maintenance boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS completion_edits jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS maintenance_open_problem ON public.asset_maintenance_records(user_id,linked_problem_id)
   WHERE linked_problem_id IS NOT NULL AND status='upcoming';
 ALTER TABLE public.asset_register_items ADD COLUMN IF NOT EXISTS meter_confirmed_at timestamptz;
@@ -1525,7 +1535,7 @@ export async function listAssetMaintenanceData(
       ? (await getDb().query<{assetId:string; maintenanceType:string}>(`
           SELECT asset_register_item_id AS "assetId", maintenance_type AS "maintenanceType"
           FROM public.asset_maintenance_records
-          WHERE user_id=$1 AND coalesce(status,'upcoming')='upcoming' AND linked_problem_id IS NULL
+          WHERE user_id=$1 AND coalesce(status,'upcoming')='upcoming' AND linked_problem_id IS NULL AND NOT is_repair
         `, [userId])).rows
       : persistedRecords.filter(record => record.status === 'upcoming' && !record.problemRepair);
     for (const record of open) {
@@ -1607,9 +1617,12 @@ export async function listAssetMaintenanceData(
     completedScanHistory = await optionalCompletedScanHistory(relevantAssetIds);
   }
 
-  const records = options.includeCompletedScanHistory
+  const history = options.includeCompletedScanHistory
     ? mergeCompletedScanHistory(userId, assets, persistedRecords, completedScanHistory, filters)
     : persistedRecords;
+  // Hiding a card is a personal display choice. Reports and shared history retain the completion.
+  const records = options.ownerRouting && !filters.includeCancelled
+    ? history.filter(record => !record.hiddenFromMaintenance) : history;
 
   return {
     assets,
@@ -2054,7 +2067,7 @@ async function reserveSchedule(db:MaintenanceQueryClient,userId:string,assetId:s
   const lock=await db.query("SELECT id FROM public.asset_register_items WHERE user_id=$1 AND id=$2::uuid AND coalesce(to_jsonb(asset_register_items)->>'lifecycle_state','active')='active' FOR UPDATE",[userId,assetId]);
   if (!lock.rows.length) throw Error('ASSET_NOT_FOUND');
   const open=await db.query(`SELECT id FROM public.asset_maintenance_records WHERE user_id=$1 AND asset_register_item_id=$2::uuid
-    AND maintenance_type=$3 AND status='upcoming' AND linked_problem_id IS NULL AND ($4::uuid IS NULL OR id<>$4::uuid) LIMIT 1`,[userId,assetId,type,except??null]);
+    AND maintenance_type=$3 AND status='upcoming' AND linked_problem_id IS NULL AND NOT is_repair AND ($4::uuid IS NULL OR id<>$4::uuid) LIMIT 1`,[userId,assetId,type,except??null]);
   if (open.rows.length) throw Error('This asset already has an open '+type+'. Edit or complete it before scheduling another.');
 }
 
@@ -2075,11 +2088,12 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
     : await resolveAssignedManager(userId, input.assignedFieldManagerId, input.assignedName);
   const draft = normalizeDraftForSave(userId, input, asset);
   const problemId = asText(input.problemId);
-  if (problemId) {
-    if (!guard.ownerRouting || draft.maintenanceType !== 'service' || draft.triggerType !== 'date' || draft.recurringEnabled)
+  const oneOffRepair = input.oneOffRepair === true;
+  if (problemId || oneOffRepair) {
+    if ((problemId && !guard.ownerRouting) || draft.maintenanceType !== 'service' || draft.triggerType !== 'date' || draft.recurringEnabled)
       throw Error('Select a one-off repair date.');
     const { reserveProblemRepair } = await import('./maintenance-links');
-    await reserveProblemRepair(db,userId,assetId,problemId);
+    if (problemId) await reserveProblemRepair(db,userId,assetId,problemId);
     draft.title = 'Repair';
   } else await reserveSchedule(db,userId,assetId,draft.maintenanceType);
   const result = await db.query<{ id: string }>(
@@ -2101,7 +2115,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
         alert_before_unit,
         recurring_enabled,
         recurring_interval_value,
-        recurring_interval_unit, calendar_limit, linked_problem_id,
+        recurring_interval_unit, calendar_limit, linked_problem_id, is_repair,
         created_at,
         updated_at
       )
@@ -2122,7 +2136,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
         $13,
         $14,
         $15,
-        $16, $17::jsonb, $18,
+        $16, $17::jsonb, $18, $19,
         now(),
         now()
       )
@@ -2147,6 +2161,7 @@ export async function createAssetMaintenanceRecord(userId: string, input: AssetM
       draft.recurringIntervalUnit,
       draft.calendarLimit,
       problemId || null,
+      oneOffRepair,
     ],
   );
 
@@ -2313,23 +2328,60 @@ export async function updateAssetMaintenanceRecord(userId: string, maintenanceId
   } catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
 }
 
+// Corrections are owner-scoped, version checked and never run the completion
+// pipeline again (meter, costs, new findings, next schedule or notifications).
+export async function changeCompletedMaintenance(
+  userId: string, id: string, change: {action: 'hideCompletion' | 'correctCompletion'; revision: string; edit?: CompletionEdit},
+  guard: AssetMaintenanceCompletionOptions,
+) {
+  await ensureAssetMaintenanceTables();
+  const client = await getDb().connect();
+  try {
+    await client.query('BEGIN');
+    const previous = await getAssetMaintenanceRecordByIdWithClient(client, userId, id, true);
+    if (!previous || previous.status !== 'done' || previous.hiddenFromMaintenance ||
+        change.revision !== previous.updatedAtIso) throw Error('This record has changed. Refresh and try again.');
+    if (change.action === 'hideCompletion') {
+      await client.query(`UPDATE public.asset_maintenance_records SET hidden_from_maintenance=true, updated_at=now()
+        WHERE user_id=$1 AND id=$2::uuid AND status='done'`, [userId,id]);
+    } else {
+      if (!change.edit) throw Error('Enter the completed work details.');
+      const fixed = validatedCorrection(previous, change.edit, new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Johannesburg'}));
+      if(fixed.date!==previous.completedAtIso) {
+        const {checkCostDate}=await import('./financial-asset-history');
+        await checkCostDate(client,userId,previous.assetId,completionDateOnly(fixed.date));
+      }
+      await client.query(`UPDATE public.asset_maintenance_records
+        SET completion_edits=coalesce(completion_edits,'[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+          'editedAt',now(),'editedBy',user_id,'date',completed_at,'usage',completed_usage,'notes',completed_notes,'completedBy',completed_by)),
+          completed_at=$3::timestamptz, completed_usage=$4, completed_notes=$5, completed_by=$6, updated_at=now()
+        WHERE user_id=$1 AND id=$2::uuid AND status='done'`, [userId,id,fixed.date,fixed.usage,fixed.notes,fixed.completedBy]);
+      await guard.after?.(client,previous);
+    }
+    await client.query('COMMIT');
+  } catch(error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+
 export async function cancelAssetMaintenanceRecord(userId: string, maintenanceId: string): Promise<AssetMaintenanceRecord> {
   await ensureAssetMaintenanceTables();
 
   const existing = await getAssetMaintenanceRecordById(userId, maintenanceId);
   if (!existing || existing.status === 'cancelled') throw new Error('MAINTENANCE_NOT_FOUND');
+  if (existing.status !== 'upcoming') throw Error('Only upcoming schedules can be cancelled.');
 
-  await getDb().query(
+  const cancelled = await getDb().query(
     `
       update public.asset_maintenance_records
       set status = 'cancelled', updated_at = now()
       where user_id = $1
         and id = $2::uuid
-        and coalesce(status, 'upcoming') <> 'cancelled'
+        and status = 'upcoming'
     `,
     [userId, maintenanceId],
   );
 
+  if (!cancelled.rowCount) throw Error('The schedule changed. Refresh and try again.');
   return { ...existing, status: 'cancelled', computedStatus: 'cancelled', computedStatusLabel: 'Cancelled', updatedAtIso: new Date().toISOString() };
 }
 

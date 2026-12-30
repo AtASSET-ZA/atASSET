@@ -65,7 +65,11 @@ export type DesktopServiceRecord = {
   recurringIntervalUnit?: string | null;
 };
 
+import type {TaskSelection} from '../lib/maintenance-selection';
+import {useMaintenanceExit} from './useMaintenanceExit';
+
 type Props = {
+  initialTasks?:TaskSelection;
   uploadFindingPhotos?: (files: File[]) => Promise<string[]>;
   allowFindingPhotos?: boolean;
   workshopDefaults?: boolean;
@@ -117,7 +121,7 @@ export default function DesktopServiceModal({
   workshopDefaults=false, findingEndpoint,
   allowFindingPhotos = false,
   initialOperatorName,
-  record,
+  record, initialTasks,
   canUpdateUsage = true,
   busy: submitting = false,
   canManageSchedule = true,
@@ -211,6 +215,22 @@ export default function DesktopServiceModal({
   const [mechanic, setMechanic] = useState(initialOperatorName || (record.maintenanceType === 'checkup' && !workshopDefaults && record.assignedName!=='External workshop' ? record.assignedName?.trim() || '' : ''));
   const [ownItem, setOwnItem] = useState('');
   const [customItems, setCustomItems] = useState<string[]>([]);
+  const initialised = useRef(false);
+  const touched = useRef(false);
+  const exit = useMaintenanceExit();
+  function dismiss(next=onClose) {
+    if(!busy) exit.request(touched.current, next);
+  }
+  useEffect(()=>{
+    if (!initialTasks || initialised.current || savedChecklist.loading || savedChecklist.error) return;
+    initialised.current=true;
+    // Checklist wording can differ from the corresponding completed action.
+    // Keep unmatched custom labels visible and editable, never mark results good.
+    const labels = initialTasks.items.map(item =>
+      options.find(option=>option.id===item.id)?.label ?? item.label);
+    setCustomItems(labels.filter(label=>!options.some(option=>option.label===label)));
+    setSelectedItems([...new Set(labels)]);
+  },[initialTasks,options,savedChecklist.loading,savedChecklist.error]);
   const [inHouse, setInHouse] = useState(mode === 'checked' && !workshopDefaults);
   const [error, setError] = useState('');
   const [attempt,setAttempt] = useState<{message:string; field:string} | null>(null);
@@ -256,7 +276,7 @@ export default function DesktopServiceModal({
       event.preventDefault();
       event.stopPropagation();
       if (workEditor) changeEditor(null);
-      else onClose();
+      else dismiss();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -277,8 +297,7 @@ export default function DesktopServiceModal({
     setScheduleDecision(value);
     setError('');
   }
-  const [manualRepair, setManualRepair] = useState(false);
-  const repair = record.problemRepair || (standalone && mode === 'serviced' && manualRepair);
+  const repair = record.problemRepair;
   const actionName = repair ? 'repair' : record.maintenanceType === 'checkup' ? 'checkup' : 'service';
   const metric = record.usageMetric ?? record.assetUsageMetric ?? 'hours';
   const unit = maintenanceUnit(metric);
@@ -312,6 +331,7 @@ export default function DesktopServiceModal({
 
   const [findings, setFindings] = useState<Map<string,Finding>>(() => new Map());
   function updateFinding(label:string, value?:Finding) {
+    touched.current=true;
     setFindings(previous => {
       const next = new Map(previous);
       if (value) next.set(label, value);
@@ -345,11 +365,11 @@ export default function DesktopServiceModal({
     } finally { setSavingPart(false); }
   }
   function selectItem(label: string) {
-    if (mode === 'checked' && !findings.has(label)) updateFinding(label, {result:'good', problem:''});
     setSelectedItems(items => items.includes(label) ? items : [...items, label]);
   }
 
   function toggleItem(label: string) {
+    touched.current=true;
     if (!selectedItems.includes(label)) return selectItem(label);
     updateFinding(label);
     setSelectedItems(items => items.filter(item => item !== label));
@@ -445,9 +465,8 @@ export default function DesktopServiceModal({
     setError('');
     if (workEditor) { setWorkEditor(null); return; }
     if (stage > 1) setStage(current => current - 1);
-    else if (askScheduleLink && scheduleDecision !== null) setScheduleDecision(null);
-    else if (onBack) onBack();
-    else onClose();
+    else if (askScheduleLink && scheduleDecision !== null) dismiss(()=>{touched.current=false; setScheduleDecision(null);});
+    else dismiss(onBack ?? onClose);
   }
 
   function buildWork(): MaintenanceWorkSnapshot[] {
@@ -520,15 +539,17 @@ export default function DesktopServiceModal({
 
   return (
     <div className={styles.overlay} data-website-overlay role="presentation">
-      <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={onClose} aria-label="Close service form" disabled={busy} />
-      <section className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} data-work-selection={stage===1 || undefined} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
+      {exit.confirmation}
+      <button className={`${styles.backdrop} ${!dealerAppMode ? dialogStyles.backdrop : ''}`} type="button" onClick={()=>dismiss()} aria-label="Close service form" disabled={busy} />
+      <section onChangeCapture={event=>{ if ((event.target as HTMLInputElement).type!=='search') touched.current=true; }}
+        className={`${styles.modal} ${!dealerAppMode ? styles.completionModal : ''}`} data-work-selection={stage===1 || undefined} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-labelledby="desktop-service-title">
         <header ref={backgroundRef} className={styles.header}>
           <div>
             <h2 id="desktop-service-title">{reviewing ? `Review completed ${actionName}` : standalone || isSeparateCompletion ? `Record completed ${actionName}` : `Complete scheduled ${actionName}`}</h2>
             <p>{record.assetTitle}</p>
               {!reviewing && assetDetails && <p>{assetDetails}</p>}
           </div>
-          <button className={`${styles.closeButton} ${!dealerAppMode ? styles.squareClose : ''}`} type="button" onClick={onClose} aria-label="Close service form" disabled={busy} data-modal-close="true">
+          <button className={`${styles.closeButton} ${!dealerAppMode ? styles.squareClose : ''}`} type="button" onClick={()=>dismiss()} aria-label="Close service form" disabled={busy} data-modal-close="true">
             <CloseIcon />
           </button>
         </header>
@@ -537,19 +558,12 @@ export default function DesktopServiceModal({
           <div className={styles.body} ref={stageRef} tabIndex={-1} aria-label={`Step ${stage} of ${stageCount}`}>
             {stage===1 && record.brief?.instructions && <p style={{overflowWrap:'anywhere'}}><strong>Workshop instructions</strong> · {record.brief.instructions}</p>}
             {stage === 1 ? <section className={styles.section}>
-              {standalone && mode === 'serviced' && !record.problemRepair && (
-                <fieldset style={{display:'flex',gap:24,border:0,padding:0,margin:'0 0 1rem'}}>
-                  <legend style={{fontWeight:700,marginBottom:8}}>Type of work</legend>
-                  <label><input type="radio" name="workKind" checked={!manualRepair} onChange={()=>setManualRepair(false)} /> Service</label>
-                  <label><input type="radio" name="workKind" checked={manualRepair} onChange={()=>setManualRepair(true)} /> Repair</label>
-                </fieldset>
-              )}
               <div ref={backgroundRef} className={styles.workHeading}>
                 <h3>{mode === 'checked' ? 'What was checked?' : 'What work was done?'}</h3>
                 <div>
-                  <span aria-live="polite">{selectedItems.length} selected</span>
+                  <span aria-live="polite">{selectedItems.length} selected{mode==='checked' && selectedItems.some(item=>!findings.has(item)) ? ' · Choose a result for each check' : ''}</span>
                   <button type="button" disabled={busy || savedChecklist.loading || !!savedChecklist.error || !selectedItems.length}
-                    onClick={() => { setSelectedItems([]); setFindings(new Map()); }}>
+                    onClick={() => { touched.current=true; setSelectedItems([]); setFindings(new Map()); }}>
                     Clear selection
                   </button>
                 </div>

@@ -1671,7 +1671,7 @@ export default function MaintenanceClient({
               )}
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="pin" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><PinIcon/></i><span><strong>Temporary PIN</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage access to this job.</small></span></button>}
-              {!desktop.workspace && managedRecord.status!=='cancelled' && /^[a-f0-9-]{36}$/i.test(managedRecord.id) && <button data-maintenance-action="delete"  className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>{managedRecord.status==='done'?'Hide from list':'Cancel schedule'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>{managedRecord.status==='done'?'Keep completed work in reports.':'Stop this job and its reminders.'}</small></span></button>}
+              {!desktop.workspace && (managedRecord.status==='upcoming' || (managedRecord.status==='done' && /^[a-f0-9-]{36}$/i.test(managedRecord.id))) && <button data-maintenance-action="delete"  className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>{managedRecord.status==='done'?'Hide from list':'Cancel schedule'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>{managedRecord.status==='done'?'Keep completed work in reports.':'Stop this job and its reminders.'}</small></span></button>}
                 </WholeRowGrid>}
               </div>
             </div>
@@ -1769,7 +1769,7 @@ export default function MaintenanceClient({
                 <p>{selectedDraftAsset?.title}</p>
                 {selectedDraftAsset?.meta && <p>{selectedDraftAsset.meta}</p>}
               </div>
-              <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={closeModal} aria-label="Close maintenance trigger selection" data-modal-close="true">
+              <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={()=>leaveSchedule(closeModal)} aria-label="Close maintenance trigger selection" data-modal-close="true">
                 <CloseIcon />
               </button>
             </header>
@@ -1780,7 +1780,7 @@ export default function MaintenanceClient({
               onChoose={chooseTriggerType}
             />
             <footer className={styles.modalFooter}>
-              <button className={styles.secondaryButton} type="button" onClick={backToWorkChoice}>Back</button>
+              <button className={styles.secondaryButton} type="button" onClick={()=>leaveSchedule(backToWorkChoice)}>Back</button>
             </footer>
           </section>
         </div>
@@ -1846,7 +1846,7 @@ export default function MaintenanceClient({
               {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback selector={slide === 'Dealer' && !draft.routing?.dealerId ? '[data-dealer-choice]' : undefined}>{notice.text}</MaintenanceFeedback> : null)}
             </div>
             <footer className={styles.modalFooter}>
-              {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else leaveSchedule(()=>{ if(draft.problemRepair) { if(initialProblem) closeModal(); else backToWorkChoice(); } else setModalMode('trigger-type'); }); }}>Back</button> : null}
+              {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else if(draft.problemRepair) leaveSchedule(initialProblem ? closeModal : backToWorkChoice); else setModalMode('trigger-type'); }}>Back</button> : null}
               {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && choosingManager)} onClick={(event) => {
                 if (slide === 'Dealer' && !draft.routing?.dealerId) {
                   setNotice({type:'error', text:'Choose a dealer or supplier to continue.'});

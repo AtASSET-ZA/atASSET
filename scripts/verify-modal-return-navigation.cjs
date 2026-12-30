@@ -69,7 +69,7 @@ async function main(){
     assert.match(await page.$eval('body',el=>el.textContent),/Dialog closed/);
     console.log('PASS report Close, Cancel, Escape and retained selection');
 
-    await visit('schedule');await clickText('Service or repair');await clickText('By usage');
+    await visit('schedule');await clickText('Service');await clickText('By usage');
     const dueUsage='input[aria-label="Due usage"]';
     await page.waitForSelector(dueUsage);
     await page.click(dueUsage,{clickCount:3});
@@ -79,6 +79,10 @@ async function main(){
     await clickText('By usage');
     assert.equal(await page.$eval(dueUsage,el=>el.value),'150000','Schedule draft survives Back');
     await page.click('[aria-label="Close maintenance form"]');
+    await clickText('Keep editing');
+    assert.equal(await page.$eval(dueUsage,el=>el.value),'150000');
+    await page.click('[aria-label="Close maintenance form"]');
+    await clickText('Discard changes');
     await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
     console.log('PASS maintenance Close and draft retained on Back');
 

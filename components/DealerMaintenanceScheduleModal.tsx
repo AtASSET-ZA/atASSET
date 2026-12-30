@@ -178,13 +178,17 @@ export default function DealerMaintenanceScheduleModal({
   function dismiss() {
     if (!saving) exit.request(dirty.current,onClose);
   }
+  function leaveType() {
+    exit.request(dirty.current,()=>{dirty.current=false;setStep('maintenance-type');});
+  }
   function goBack() {
     if (saving) return;
     setError('');
     if (step === 'form' && scheduleStep > 0) setScheduleStep(current => draft.problemRepair && current===3 ? 1 : current-1);
-    else if (step === 'form' && !initialRecord && !initialProposal)
-      exit.request(dirty.current,()=>{dirty.current=false;setStep(draft.problemRepair?'maintenance-type':'trigger-type');});
-    else if (step === 'trigger-type') setStep('maintenance-type');
+    else if(step==='form' && !initialRecord && !initialProposal) {
+      if(!draft.problemRepair) setStep('trigger-type');
+      else leaveType();
+    } else if (step === 'trigger-type') leaveType();
     else onClose();
   }
 
@@ -418,6 +422,7 @@ export default function DealerMaintenanceScheduleModal({
             </button>
           </header>
           <div className={styles.modalDivider} />
+          {exit.confirmation}
           <MaintenanceTriggerChoices
             maintenanceType={draft.maintenanceType}
             usageMetric={asset.usageMetric}
@@ -428,7 +433,7 @@ export default function DealerMaintenanceScheduleModal({
             }}
           />
           <footer className={styles.modalFooter}>
-            <button className={styles.secondaryButton} type="button" onClick={() => setStep('maintenance-type')}>Back</button>
+            <button className={styles.secondaryButton} type="button" onClick={leaveType}>Back</button>
           </footer>
         </section>
       </div>

@@ -1,4 +1,7 @@
 "use client";
+import {useStockList} from "./ListTypeContext";
+import PartsStep from "./PartsStep";
+import { StepFeedback } from "./asset-register/useAssetFlowTransition";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShareModalCloseButton from "./asset-register/ShareModalCloseButton";
@@ -37,6 +40,7 @@ export function AddPartField({ fields, onAdd, column = false, restorableFields =
   return <><button type="button" aria-label={column ? 'Add column' : undefined} data-add-column={column || undefined} disabled={fields.length >= 12 && !restoreInputs.length && !restorableFields.length} onClick={()=>setOpen(true)}>{column ? <><span aria-hidden="true">+</span> Add column</> : "+ Add detail"}</button>{open && <FieldPicker restoreInputs={restoreInputs} onRestoreInput={id=>{onRestoreInput?.(id);setOpen(false);}} restorableFields={restorableFields} fields={fields} onClose={()=>setOpen(false)} onAdd={f=>{onAdd(f);setOpen(false);}} column={column}/>}</>;
 }
 function FieldPicker({fields,onAdd,onClose,column,restorableFields,restoreInputs,onRestoreInput}:{restoreInputs:{id:string;label:string}[];onRestoreInput:(id:string)=>void;restorableFields:PartDetailField[];fields:PartDetailField[];onAdd:(field:PartDetailField)=>void;onClose:()=>void;column:boolean}) {
+  const isStock = useStockList();
   const dialog = useRef<HTMLDialogElement>(null);
 
   const [choice,setChoice] = useState("");
@@ -50,16 +54,18 @@ function FieldPicker({fields,onAdd,onClose,column,restorableFields,restoreInputs
   const restoreCustomFields = restorableFields.filter(f=>!PART_DETAIL_PRESETS.some(p=>p.id===f.id));
   useEffect(()=>{const opener=document.activeElement as HTMLElement;dialog.current?.showModal();return()=>{dialog.current?.close();opener?.focus({preventScroll:true});};},[]);
   return createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${styles.detailPicker} ${styles.marketplaceChoiceModal} ${styles.columnPicker}`} aria-label={column ? "Add column" : "Add detail"} onCancel={e=>{e.preventDefault();onClose();}}>
-    <header className={styles.sheetToolHeader}><div><h2>{column ? "Add column" : "Add detail"}</h2><p>Optional information for this stocklist</p></div><ShareModalCloseButton aria-label="Close add detail" onClick={onClose}/></header>
-    <div className={styles.sheetToolBody}>
+    <header className={styles.sheetToolHeader}><div><h2>{column ? "Add column" : "Add detail"}</h2></div><ShareModalCloseButton aria-label="Close add detail" onClick={onClose}/></header>
+    <PartsStep step={choice?2:1} label={choice ? "Set visibility" : isStock ? "Choose an item detail" : "Choose a part detail"}/>
+    {choice && <StepFeedback label="Field settings…"/>}
+    <div key={choice} className={styles.sheetToolBody}>
       {!choice ? <>
         <div className={styles.detailPickerChoices}>{[...PART_DETAIL_PRESETS.map(p=>restorableFields.find(f=>f.id===p.id) || p),{id:"custom",label:"Custom field",private:false}].map(f=><button type="button" key={f.id} data-detail={f.id} disabled={f.id!=="custom" && alreadyAdded(f)} title={f.id!=="custom" && alreadyAdded(f) ? "Already added" : undefined} onClick={()=>{setChoice(f.id);setPrivate(f.private);setError("");}}><DetailIcon kind={f.id}/><span><strong>{f.label}</strong><small>{f.id==="custom" ? "Choose your own field name" : examples[f.id]}</small></span></button>)}</div>
         {(restoreInputs.length>0 || restoreCustomFields.length>0) && <section className={styles.detailRestoreInputs} aria-label="Restore removed fields"><h3>Restore removed fields</h3><div className={styles.detailPickerChoices}>{restoreInputs.map(f=><button type="button" key={f.id} aria-label={`Restore ${f.label}`} onClick={()=>onRestoreInput(f.id)}><DetailIcon kind="restore"/><span><strong>{f.label}</strong><small>Restore this field</small></span></button>)}{restoreCustomFields.map(f=><button type="button" key={f.id} aria-label={`Restore ${f.label}`} onClick={()=>{setChoice(f.id);setPrivate(f.private);setError("");}}><DetailIcon kind="restore"/><span><strong>{f.label}</strong><small>Restore custom field</small></span></button>)}</div></section>}
 
-      </> : <div className={styles.detailSelection}><DetailIcon kind={choice}/><div><strong>{choice === "custom" ? "Custom field" : candidates.find(f=>f.id===choice)?.label}</strong><p>{choice === "custom" ? "Choose a name that is clear to your team." : examples[choice]}</p></div><button type="button" onClick={()=>{setChoice("");setError("");}}>Change</button></div>}
-      {choice && <div className={styles.detailFieldSettings}>{choice==="custom" && <label>Field name<input aria-label="Custom field name" maxLength={60} value={name} placeholder="e.g. Dimensions" onChange={e=>setName(e.target.value)}/></label>}<label className={styles.sheetCheck}><input type="checkbox" disabled={restorableFields.some(f=>f.id===choice)} checked={privateField} onChange={e=>setPrivate(e.target.checked)}/>Private to my business</label><p>{privateField ? "Shared dealers and suppliers cannot see this field or its values. It is included in your own downloads." : "Dealers and suppliers with access can see this field and include it in their downloads."} The field is available to all entries in this list; values can be left blank.</p></div>}
+      </> : <div className={styles.detailSelection}><DetailIcon kind={choice}/><div><strong>{choice === "custom" ? "Custom field" : candidates.find(f=>f.id===choice)?.label}</strong><p>{choice === "custom" ? "Choose a name that is clear to your team." : examples[choice]}</p></div></div>}
+      {choice && <div className={styles.detailFieldSettings}>{choice==="custom" && <label>Field name<input autoFocus aria-label="Custom field name" maxLength={60} value={name} placeholder="e.g. Dimensions" onChange={e=>setName(e.target.value)}/></label>}<label className={styles.sheetCheck}><input type="checkbox" disabled={restorableFields.some(f=>f.id===choice)} checked={privateField} onChange={e=>setPrivate(e.target.checked)}/>Private to my business</label><p>{privateField ? "Shared dealers and suppliers cannot see this field or its values. It is included in your own downloads." : "Dealers and suppliers with access can see this field and include it in their downloads."} Values are optional.</p></div>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </div>
-    <footer className={styles.sheetToolFooter}><button type="button" onClick={onClose}>Cancel</button><button type="button" className={styles.primary} disabled={!choice || (choice==="custom" && !name.trim())} onClick={()=>{try {const f=restorableFields.find(f=>f.id===choice) || {id:choice==="custom" ? `custom-${crypto.randomUUID()}` : choice,label:choice==="custom" ? name.trim() : candidates.find(f=>f.id===choice)!.label,private:privateField};validatePartFields([...fields,...restorableFields.filter(old=>old.id!==f.id),f]);onAdd(f);}catch(e){setError((e as Error).message);}}}>{column ? "Next" : "Add detail"}</button></footer>
+    <footer className={styles.sheetToolFooter}><button type="button" onClick={choice ? ()=>{setChoice("");setError("");} : onClose}>{choice?"Back":"Cancel"}</button>{choice && <button type="button" className={styles.primary} disabled={!choice || (choice==="custom" && !name.trim())} onClick={()=>{try {const f=restorableFields.find(f=>f.id===choice) || {id:choice==="custom" ? `custom-${crypto.randomUUID()}` : choice,label:choice==="custom" ? name.trim() : candidates.find(f=>f.id===choice)!.label,private:privateField};validatePartFields([...fields,...restorableFields.filter(old=>old.id!==f.id),f]);onAdd(f);}catch(e){setError((e as Error).message);}}}>{column ? "Add column" : "Add detail"}</button>}</footer>
   </dialog>,document.body);
 }

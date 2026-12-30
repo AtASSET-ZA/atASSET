@@ -2416,3 +2416,48 @@
   :global(:where(html:not(:has([data-website-canvas])))) .itemFooter .detailFooterAction { flex:1 0 100%; }
   :global(:where(html:not(:has([data-website-canvas])))) .itemHeader > div:first-of-type { font-size:14px; }
 }
+
+/* Use the item editor's spacing for follow-up steps and short tools. */
+.modal .flowStep { flex:none; min-width:0; margin:10px 0 14px; color:var(--app-text,#153c31); }
+.flowStep > div:first-child { display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:15px; font-weight:650; }
+.flowStep strong { overflow-wrap:anywhere; }
+.flowStep span { white-space:nowrap; }
+.flowStep .partsProgress { margin-top:12px; }
+.dialogHeader .flowStep { margin-bottom:0; }
+.entryModal:has(.flowStep) .dialogHeader { padding-bottom:10px; margin-bottom:10px; }
+.entryModal:has([data-finish]) { width:min(1080px,96%); height:fit-content; padding:28px; }
+.entryModal [data-finish] .entryFooter, .sheetToolDialog .entryFooter, .detailPicker .sheetToolFooter { justify-content:flex-end; gap:12px; }
+.entryModal [data-finish] .entryFooter { flex-wrap:wrap; }
+.entryModal [data-finish] .actions { flex-wrap:wrap; }
+.partContactStep p { margin:0 0 18px; font-weight:600; }
+.partContactStep .grid { gap:18px 22px; }
+.partContactStep .grid input, .detailPicker .detailFieldSettings input:not([type=checkbox]), .enquiryMessage textarea {
+  background:var(--app-surface-soft,#edf5f1); border-radius:12px; font-weight:600; min-height:48px;
+}
+.entrySummary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:14px 0; }
+.entrySummary div { background:var(--app-surface-soft,#edf5f1); padding:12px 16px; border-radius:12px; overflow-wrap:anywhere; }
+.entrySummary dt { font-size:14px; font-weight:600; }
+.entrySummary dd { margin:5px 0 0; font-weight:750; }
+.modal .entryFooter > button:first-child:not(.primary), .detailPicker .sheetToolFooter button:first-child,
+.enquiryFooter button:not(.primary), .accessFooter button:not(.primary) {
+ background:var(--app-info-soft,#eef5fc); border:1px solid var(--app-info-line,#b7cfe8); color:var(--app-text,#153c31);
+}
+.modal .enquiryBody[data-multiple] { grid-template-columns:minmax(0,1fr); }
+.enquiryModal:has([data-multiple]) { width:min(820px,96%); }
+.enquiryModal:has([data-multiple]) .enquiryHeader { padding-bottom:10px; margin-bottom:0; }
+.enquiryMessage small { font-weight:550; font-size:14px; }
+.accessModal .accessCard { padding:16px 20px; gap:12px; align-items:center; box-shadow:none; }
+.accessModal .accessIdentity > strong { font-size:18px; }
+.accessModal .accessDetails { gap:12px 28px; }
+.accessModal .accessDetails > div { gap:2px; }
+.accessModal .accessStatus { background:transparent; padding:0; border:none; font-size:14px; }
+.accessStatus::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:currentColor; margin-right:8px; }
+.accessModal .accessAction button { min-height:44px; border-radius:12px; font-size:14px; }
+.detailPicker .detailPickerChoices button:enabled { border-radius:14px; background:var(--app-surface-soft,#edf5f1); }
+.detailPicker .detailPickerChoices button:enabled:is(:hover,:focus-visible) { border-color:var(--app-primary,#17654c); }
+.detailPicker .detailPickerChoices button[data-detail=custom] { background:var(--app-info-soft,#eef5fc); }
+@media(max-width:640px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .entrySummary { grid-template-columns:1fr; }
+  :global(:where(html:not(:has([data-website-canvas])))) .entryModal:has([data-finish]) { padding:16px; }
+  :global(:where(html:not(:has([data-website-canvas])))) .accessModal .accessCard { padding:14px; }
+}

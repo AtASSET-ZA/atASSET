@@ -1,5 +1,7 @@
 'use client';
 
+import PartsStep from "./PartsStep";
+import { StepFeedback } from "./asset-register/useAssetFlowTransition";
 import { entryLabel, useStockList } from './ListTypeContext';
 import AtAssetSelect from './AdminSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -102,6 +104,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
   const [scope,setScope] = useState(selected.length?'selected':'all');
   const [field,setField] = useState(-1);
   const [page,setPage] = useState(0);
+  const [reviewing,setReviewing] = useState(false);
   const [drafts,setDrafts] = useState<Record<number,{op:Operation;value:string}>>({});
   const {op,value} = drafts[field] || {op:'fill',value:''};
   const update = (op:Operation,value:string) => {setPage(0);setDrafts({...drafts,[field]:{op,value}});};
@@ -131,7 +134,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     dialog.current?.querySelector('section')?.scrollTo(0,0);
     dialog.current?.querySelector('h2')?.focus();
     setPage(0);
-  },[field,action]);
+  },[field,action,reviewing]);
   const scopeControl = <div className={css.tools}>
     {manage ? <strong>{count} {scope==='selected'?'selected ':''}{entryLabel(isStock, count)}</strong> : <strong>What would you like to change?</strong>}
     {!!selected.length && <button onClick={()=>{setScope(scope==='all'?'selected':'all');setPage(0);}}>
@@ -152,7 +155,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     onClose();
   }
   function apply(){
-    if(!changed.length || error)return;
+    if(!reviewing || !changed.length || error)return;
     onApply(next);
     if(hidden.includes(field))onHidden(hidden.filter(i=>i!==field));
     onClose();
@@ -164,9 +167,11 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
   return createPortal(<dialog ref={dialog} className={[parts.modal,parts.sheetToolDialog,css.dialog,styles.parts].join(' ')}
     data-managing={manage && !action || undefined} data-editing={field>=0 || !!action} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}}>
     <header className={parts.sheetToolHeader}><div>
-      <h2 tabIndex={-1}>{title}</h2>
-      <p>{action?labels[action.index]:manage?'Hidden columns keep their values.':(listName || (isStock ? "Items" : "Parts"))+' · '+count+(count===1?(isStock ? " item" : " part"):(isStock ? " items" : " parts"))+(scope==='selected'?' selected':' in this sheet')}</p>
+      <h2 tabIndex={-1}>{reviewing ? 'Review changes' : title}</h2>
+      <p>{action?labels[action.index]:manage?'Choose columns to show. Hidden values are kept.':(listName || (isStock ? "Items" : "Parts"))+' · '+count+(count===1?(isStock ? " item" : " part"):(isStock ? " items" : " parts"))+(scope==='selected'?' selected':' in this sheet')}</p>
     </div><ShareModalCloseButton aria-label="Close sheet tool" onClick={onClose}/></header>
+    {field>=0 && <PartsStep step={reviewing?2:1} label={reviewing ? labels[field] : "Choose a change"}/>}
+    {reviewing && <StepFeedback label="Reviewing changes…"/>}
     <section className={parts.sheetToolBody} data-columns-body={manage||undefined} data-bulk-body={!manage||undefined}>
       {action ? <>
         {action.kind==='clear' && scopeControl}
@@ -196,7 +201,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
                   <label>
                     <input aria-label={labels[i]} type="checkbox" checked={!draft.includes(i)}
                       onChange={e=>setDraft(e.target.checked?draft.filter(j=>j!==i):[...draft,i])}/>
-                    <strong>{labels[i]}</strong>
+                    <strong>{labels[i]}{extraFields[i-5]?.private && " (Private)"}</strong>
                   </label>
                   <ColumnActions label={labels[i]} removable={removable} onAction={kind=>setAction({index:i,kind})}/>
                 </>}
@@ -205,7 +210,7 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
           </div>)}
         </div>
       </> : <>
-        {field===0 ? <>
+        {!reviewing && (field===0 ? <>
           <div className={css.modes}>{(['remove','add'] as const).map(m=><label className={css.choice} key={m}>
             <input type="radio" name="mode" value={m} checked={mode===m} onChange={()=>setMode(m)}/>
             {m==='add'?'Add prefix or suffix':'Remove prefix or suffix'}
@@ -241,11 +246,11 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
               }}/>}
             </div>
           </div>}
-        </>}
+        </>)}
         {error ? <p role="alert" className={css.error}>{error}</p> : <>
-          {financial && <ImpactTable current={stockImpact(rows,targets,vatIncluded)} after={stockImpact(next,targets,vatIncluded)}/>}
+          {reviewing && financial && <ImpactTable current={stockImpact(rows,targets,vatIncluded)} after={stockImpact(next,targets,vatIncluded)}/>}
           <div role="status" className={css.preview}>{changed.length} will change · {count-changed.length} unchanged</div>
-          {!!changed.length && <details open={!financial} className={table.impact}>
+          {reviewing && !!changed.length && <details open className={table.impact}>
             <summary>Review individual changes</summary>
             <table><thead><tr><th>{isStock ? "Stock code" : "Part number"}</th><th>Current value</th><th>New value</th></tr></thead>
               <tbody>{changed.slice(first*3,first*3+3).map(i=><tr key={i}>
@@ -262,10 +267,11 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
       </>}
     </section>
     <footer className={parts.entryFooter}>
-      <button className={css.back} onClick={()=>action?setAction(null):field>=0?setField(-1):onClose()}>{action||field>=0?'Back':'Cancel'}</button>
+      <button className={css.back} onClick={()=>reviewing?setReviewing(false):action?setAction(null):field>=0?setField(-1):onClose()}>{action||field>=0?'Back':'Cancel'}</button>
       {action ? <button className={parts.sheetDelete} disabled={action.kind==='clear'&&!affected} onClick={applyAction}>{action.kind==='delete'?'Delete column from sheet':'Clear values in sheet'}</button> :
         manage ? <button className={parts.primary} onClick={()=>{onVisibility(draft);if(reset)resetLayout();onClose();}}>Apply</button> :
-        field>=0 && <button className={op==='clear'?parts.sheetDelete:parts.primary} disabled={!changed.length||!!error} onClick={apply}>Apply changes</button>}
+        field>=0 && !reviewing ? <button className={parts.primary} disabled={!changed.length||!!error} onClick={()=>setReviewing(true)}>Review changes</button> :
+        reviewing && <button className={op==='clear'?parts.sheetDelete:parts.primary} disabled={!changed.length||!!error} onClick={apply}>Apply changes</button>}
     </footer>
   </dialog>,document.body);
 }

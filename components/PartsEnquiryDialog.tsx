@@ -1,4 +1,6 @@
 "use client";
+import PartsStep from "./PartsStep";
+import { StepFeedback } from "./asset-register/useAssetFlowTransition";
 import { entryLabel, useStockList } from './ListTypeContext';
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "./WebsitePortal";
@@ -25,6 +27,8 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
 }) {
   const isStock = useStockList();
   const [requestedParts,setRequestedParts] = useState(parts);
+  const multiple = requestedParts.length > 1;
+  const [contact,setContact] = useState(false);
   const [enquiryCompose,setEnquiryCompose] = useState(false);
   const [enquiryPage,setEnquiryPage] = useState(0);
   const [enquiry,setEnquiry] = useState((isStock ? "Please confirm price and availability for these items." : "Please confirm price and availability for these parts."));
@@ -45,7 +49,10 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
       <header className={`${styles.dialogHeader} ${styles.enquiryHeader}`}>
         <div><h2>{isStock ? "Stock enquiry" : "Parts enquiry"}</h2>{listName && <p>{listName}</p>}</div>
       </header>
-      <div className={styles.enquiryBody}>
+      {multiple && <PartsStep step={contact?2:1} label={contact ? dealer.business_name : "Check quantities"}/>}
+      {contact && <StepFeedback label="Contact options…"/>}
+      <div key={String(contact)} className={styles.enquiryBody} data-multiple={multiple || undefined}>
+        {!contact &&
         <section className={styles.enquiryRequest} aria-label={isStock ? "Requested items" : "Requested parts"}>
           <div className={styles.enquirySectionHeading}><h3>{isStock ? "Requested items" : "Requested parts"}</h3><span>{requestedParts.length} {entryLabel(isStock, requestedParts.length)}</span></div>
           <div className={styles.enquiryRequestCard}>
@@ -75,12 +82,13 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
             <button disabled={(enquiryPage + 1) * 2 >= requestedParts.length} onClick={()=>setEnquiryPage(p=>p+1)}>Next</button>
           </nav>}
           {!enquiryValid && <p id={quantityErrorId} role="alert" className={styles.error}>{isStock ? "Enter a positive whole quantity for each item." : "Enter a positive whole quantity for each part."}</p>}
-        </section>
+        </section>}
         {enquiryCompose && !owned && <label className={styles.enquiryMessage}>
           Message to dealer or supplier
+          {contact && <small>{requestedParts.length} {entryLabel(isStock,requestedParts.length)} with quantities included</small>}
           <textarea value={enquiry} maxLength={messageLimit} rows={3} onChange={e=>setEnquiry(e.target.value)} />
         </label>}
-        {!enquiryCompose && <section className={styles.enquiryChannels} aria-label="Contact dealer or supplier">
+        {(!multiple || contact) && !enquiryCompose && <section className={styles.enquiryChannels} aria-label="Contact dealer or supplier">
           <div className={styles.enquirySectionHeading}><h3>Contact dealer or supplier</h3></div>
           <div className={styles.enquiryContactGrid}>
             <button type="button" className={styles.enquiryContact} data-tone="green" disabled={owned || desktop}
@@ -103,8 +111,10 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
         </section>}
         {error && <p role="alert" className={styles.error}>{error}</p>}
       </div>
-      {(enquiryCompose || ledgerHref) && <footer className={styles.enquiryFooter}>
+      {(multiple || enquiryCompose || ledgerHref) && <footer className={styles.enquiryFooter}>
         {ledgerHref && <a className={styles.enquiryLedger} href={ledgerHref}>Open client cost ledger <span aria-hidden="true">→</span></a>}
+        {multiple && !contact && <button className={styles.primary} disabled={busy || !enquiryValid} onClick={()=>setContact(true)}>Continue</button>}
+        {contact && !enquiryCompose && <button disabled={busy} onClick={()=>setContact(false)}>Back</button>}
         {enquiryCompose && <button disabled={busy} onClick={()=>setEnquiryCompose(false)}>Back</button>}
         {enquiryCompose && !owned && <button className={styles.primary} disabled={desktop || busy || !enquiry.trim() || enquiry.length > messageLimit || !enquiryValid} onClick={()=>onSend({items:requestedParts.map(r=>({partNumber:r.partNumber,quantity:Number(r.quantity)})),message:enquiry,text:enquiryText})}><Icon kind="message" />{busy ? "Sending…" : "Send via atASSET"}</button>}
       </footer>}

@@ -163,6 +163,7 @@ test('asset rows offer cost details only for accessible entries, including offse
  const {renderToStaticMarkup} = require('react-dom/server');
  const desktop = {can: () => true};
  const {default: Spending} = load('app/budgets/BudgetAssetSpending.tsx', {
+  '../../components/asset-register/AssetDetailIcon': load('components/asset-register/AssetDetailIcon.tsx', {'./AssetCardDetails.module.css':{default:{}}}),
   '../../components/ListPagination': {default: () => null},
   '../../components/DesktopWorkspace': {useDesktopControls: () => desktop},
   '../../lib/budget-tracking': tracking,
@@ -173,8 +174,11 @@ test('asset rows offer cost details only for accessible entries, including offse
   {id:'b', title:'Trailer', spent:0, hasEntries:false},
   {id:'c', title:'Truck', spent:0, hasEntries:true},
  ]};
- const render = () => renderToStaticMarkup(require('react').createElement(Spending, {budget}));
+ const render = () => renderToStaticMarkup(require('react').createElement(Spending, {budget, photos:new Map([['a','/photo.jpg']])}));
  const html = render();
+ assert.match(html, /src="\/photo.jpg"/);
+ assert.equal(html.match(/data-detail-icon="cube"/g)?.length,2);
+ assert.doesNotMatch(html,/Tractor\.png/);
  assert.match(html, /Costs for Tractor/);
  assert.match(html, /Costs for Truck/);
  assert.match(html, /Trailer/);

@@ -152,8 +152,11 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .track { display: flex; flex: 1 1 6rem; height: .66rem; overflow: hidden; background: #738694; border-radius: 1rem; }
 .track span { background: var(--budget-color); }
 .assetLabel { display:flex; gap:.65rem; align-items:center; overflow-wrap:anywhere; }
-.assetLabel img { width:3rem; height:2.6rem; object-fit:cover; flex-shrink:0; border-radius:.5rem; background:#e2e6e5; }
-.assetLabel img[src="/brand/Tractor.png"] { object-fit:contain; }
+.assetLabel img, .assetCube { width:3rem; height:2.6rem; object-fit:cover; flex-shrink:0; border-radius:.5rem; background:#e2e6e5; }
+.assetCube { display:grid; place-items:center; color:#274639; }
+.assetCube svg { width:1.5rem; height:1.5rem; }
+.warningName { overflow-wrap:anywhere; }
+.budgetMenu button[data-action-tone="warnings"] svg { width:1.5rem; height:1.5rem; }
 .details { cursor: default; }
 .details:not(:empty) { margin-top: 1rem; }
 .disclosure { border-top: 1px solid var(--budget-line, var(--app-line,#bdd6cb)); }
@@ -316,7 +319,8 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .warnings input:focus-visible { outline: 3px solid var(--app-accent,#087745); outline-offset: 3px; }
 .dialog .warnings button { color: white; background: #005339; border-color: transparent; font-weight: 800; }
 .dialog .warnings button:hover { background: #006947; }
-.warnings :disabled { opacity: .65; cursor: wait; }
+.warnings button:disabled { opacity: .65; cursor: wait; }
+.warnings label:has(:disabled), .warnings input:disabled { cursor: default; }
 @media (forced-colors: active) {
   .warnings input { appearance: auto; }
   .warnings input::before { display: none; }

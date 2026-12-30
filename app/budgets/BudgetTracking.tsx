@@ -103,7 +103,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
   const desktop = useDesktopControls();
   const exportAssets = scopeAssetId ? reportAssets.filter(asset => asset.id === scopeAssetId) : reportAssets;
   const [includeDetails,setIncludeDetails]=useState(false);
-  const [warnings,setWarnings] = useState(false);
+  const [warnings,setWarnings] = useState<'defaults' | TrackedBudget | null>(null);
   const linked = useRef('');
   const [pageSize, setPageSize] = useState<ListPageSize>(6);
   const [page, setPage] = useState(1);
@@ -205,7 +205,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         <Icon kind="add" />Add Budget
       </button>
       {showWarnings && <button type="button" className={`${ledger.secondaryButton} ${ledger.costActionButton} ${ledger.costActionBudgets}`}
-        aria-haspopup="dialog" onClick={() => setWarnings(true)}>
+        aria-haspopup="dialog" onClick={() => setWarnings('defaults')}>
         <Icon kind="bell" />Budget warnings
       </button>}
       <button type="button" className={`${ledger.primaryButton} ${ledger.costActionButton} ${ledger.costActionDownload}`}
@@ -296,6 +296,12 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
           <button type="button" data-action-tone="edit" disabled={missingAsset} className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} onClick={() => { setManageId(null); onEdit(selected.id); }}>
             <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><Icon kind="edit" /></i><span><strong>Edit budget</strong><small className={umbrellaStyles.menuOptionSubtitle}>{missingAsset ? 'This asset is unavailable for editing here.' : 'Change assets, costs or the spending limit.'}</small></span>
           </button>
+          {!desktop.workspace && <button type="button" data-action-tone="warnings" aria-haspopup="dialog"
+            className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`}
+            onClick={() => { setManageId(null); setWarnings(selected); }}>
+            <i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><Icon kind="bell" /></i>
+            <span><strong>Budget warnings</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose alerts for this budget.</small></span>
+          </button>}
           <button type="button" data-action-tone="download" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} onClick={() => {
             if (!desktop.allow('exportCosts')) return;
             setManageId(null);
@@ -310,8 +316,11 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         </WholeRowGrid>
       </Dialog>
     ) : null}
-    {warnings && <Dialog title="Budget warnings" onClose={()=>setWarnings(false)}>
-      <WarningSettings close={()=>setWarnings(false)} />
+    {warnings && <Dialog title="Budget warnings" onClose={()=>{
+      if (warnings !== 'defaults') setManageId(warnings.id);
+      setWarnings(null);
+    }}>
+      <WarningSettings budget={warnings === 'defaults' ? undefined : warnings} close={()=>setWarnings(null)} />
     </Dialog>}
     {draftFilters && <BudgetFilterSteps value={draftFilters} assets={exportAssets} change={setDraftFilters}
       close={() => setDraftFilters(null)} clear={() => setFilters(EMPTY_BUDGET_FILTERS)}
@@ -354,28 +363,43 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
 }
 
 
-function WarningSettings({close}:{close:()=>void}) {
-  const [settings,setSettings]=useState<{email:boolean;inbox:boolean}>();
+function WarningSettings({budget,close}:{budget?:TrackedBudget;close:()=>void}) {
+  const [settings,setSettings]=useState<{email:boolean;inbox:boolean;inherit?:boolean;defaultEmail?:boolean;defaultInbox?:boolean}>();
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
-  const url='/api/my-invoices/budgets/warnings';
+  const url='/api/my-invoices/budgets/warnings' + (budget ? '?budgetId='+encodeURIComponent(budget.id) : '');
   useEffect(()=>{
     const controller=new AbortController();
     void fetch(url,{signal:controller.signal,cache:'no-store'}).then(async response=>{
+      if (response.status===403) {
+        if (!controller.signal.aborted) setError('Only the owner can change warnings.');
+        return;
+      }
       if (!response.ok) throw new Error();
       setSettings(await response.json());
-    }).catch(()=>{if(!controller.signal.aborted) setError('Only the owner can change warnings. Close and reopen to retry.');});
+    }).catch(()=>{if(!controller.signal.aborted) setError('Could not load warnings. Close and reopen to retry.');});
     return ()=>controller.abort();
-  },[]);
+  },[url]);
   async function save(){
+    if (!settings || busy) return;
     setBusy(true);
+    setError('');
     try {
-      const result=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+      const result=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({inbox:settings.inbox,email:settings.email,inherit:settings.inherit})});
       if (!result.ok) throw new Error();
       close();
     } catch { setError('Could not save warnings. Try again.'); setBusy(false); }
   }
   return <div className={styles.warnings}>
+    {budget ? <section>
+      <h3 className={styles.warningName}>{budget.assetTitle} · {budget.periodLabel}</h3>
+      {settings && <label>
+        Use default warnings
+        <input type="checkbox" role="switch" disabled={busy} checked={!!settings.inherit}
+          onChange={e=>setSettings({...settings,inherit:e.target.checked})} />
+      </label>}
+      {settings && <p>{settings.inherit ? 'Turn this off to choose how you’re notified for this budget.' : 'Changes apply only to this budget, including future periods.'}</p>}
+    </section> : <p>These defaults apply to all budgets unless you choose different warnings under Manage.</p>}
     <section>
       <h3>When you’ll be warned</h3>
       <ul className={styles.levels}>
@@ -385,14 +409,14 @@ function WarningSettings({close}:{close:()=>void}) {
     </section>
     {settings ? <>
       <section>
-        <h3>How would you like to be notified?</h3>
+        <h3>{settings.inherit ? 'Default notifications' : 'How would you like to be notified?'}</h3>
         <label>
           <Icon kind="bell" />In-app notifications
-          <input type="checkbox" role="switch" disabled={busy} checked={settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})} />
+          <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultInbox : settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})} />
         </label>
         <label>
           <Icon kind="email" />Email my verified account address
-          <input type="checkbox" role="switch" disabled={busy} checked={settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})} />
+          <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultEmail : settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})} />
         </label>
       </section>
       <button type="button" disabled={busy} onClick={save}>{busy?'Saving…':'Save warnings'}</button>

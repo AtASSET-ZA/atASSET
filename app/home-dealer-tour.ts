@@ -26,7 +26,7 @@ export const dealerSlides = [
     benefits: [
       'Forecast upcoming services based on actual usage.',
       'Arrange services and checkups before they become overdue.',
-      'Report problems, request approvals and track repairs.',
+      'Review reported problems, request approvals and track repairs.',
     ],
   },
   {
@@ -66,7 +66,7 @@ export const dealerSlides = [
     headline: 'Source equipment you don’t have in stock.',
     description: 'Find vehicles, machinery and equipment across South Africa to meet customer demand.',
     benefits: [
-      'Search by equipment type, location and condition.',
+      'Find suitable equipment by type, location and condition.',
       'Assess asking prices against atASSET’s estimated values.',
       'Enquire directly with sellers through WhatsApp.',
     ],

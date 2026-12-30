@@ -1,4 +1,5 @@
 "use client";
+import { StepFeedback, FlowFeedback } from '../../../components/asset-register/useAssetFlowTransition';
 import pulse from '../../../components/asset-register/RegisterFieldPulse.module.css';
 import AtAssetSelect from '../../../components/AdminSelect';
 import ExportFormatCards from '../../../components/ExportFormatCards';
@@ -246,7 +247,7 @@ function Modal({
           {download ? <div><h2>{title}</h2></div> : <h2>{title}</h2>}
           {download && <ShareModalCloseButton onClick={onClose} disabled={busy} />}
           {subtitle && <p>{subtitle}</p>}
-          {progress && <div className={styles.partsProgress} role="progressbar" aria-label="Parts workflow" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.value} aria-valuetext={progress.label}>
+          {progress && <div className={styles.partsProgress} role="progressbar" aria-label="List workflow" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.value} aria-valuetext={progress.label}>
             <span key={progress.label} style={{width: `${progress.value}%`}} />
           </div>}
         </header>
@@ -560,6 +561,7 @@ export default function PartsClient({
     return [...exact,...equivalent,...other];
   }, [stock, partQuery]);
   function openUpload() {
+    setImportStage("choose");
     setEditStep("intent");
     setStock(null);
     setDetails({
@@ -614,7 +616,7 @@ export default function PartsClient({
       {canUpload && (
         <button className={styles.addPartsAction} onClick={openUpload} data-tooltip={isStock ? "Add stock manually or import your stocklist." : "Add parts manually or import your stocklist."} data-tooltip-style="description">
           <Icon kind="upload" />
-          {isStock ? "Add / edit stock" : "Add / edit parts"}
+          {isStock ? "Add or edit stock" : "Add or edit parts"}
         </button>
       )}
       {admin && (
@@ -1043,7 +1045,7 @@ export default function PartsClient({
                 >
                   <Icon kind="upload" />
                   <span>
-                    <strong>{isStock ? "Add / edit stock" : "Add / edit parts"}</strong>
+                    <strong>{isStock ? "Add or edit stock" : "Add or edit parts"}</strong>
                     <small>{isStock ? "Enter items or import a stocklist." : "Enter parts or import a stocklist."}</small>
                   </span>
                 </button>
@@ -1397,15 +1399,18 @@ export default function PartsClient({
           <img src={photo.src} alt={'Product photo for '+photo.number} style={{width:'100%',maxHeight:'65dvh',objectFit:'contain'}}/>
         </Modal>}
         {modal === "upload" && (
-          <Modal entry progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? (isStock ? "Choose a specific item" : "Choose a specific part") : importStage === "review" ? (isStock ? "Review items before saving" : "Review parts before saving") : importStage === "settings" ? (isStock ? "Stock settings" : "Parts settings") : importStage === "choose" && editStep === "add" ? (isStock ? "Choose how to add items" : "Choose how to add parts") : importStage === "file" ? (isStock ? "Upload or paste items" : "Upload or paste parts") : importStage === "mapping" ? "Match file columns" : (isStock ? "Enter or edit items" : "Enter or edit parts")}} title={editStep === "add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts") : {intent:(isStock ? "Add / edit stock" : "Add / edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+          <Modal entry progress={editStep === "sheet" || (editStep === "add" && (importStage.startsWith("import-") || importStage === "sheet-entry")) ? undefined : {value: editStep === "intent" ? 20 : editStep === "edit" ? 40 : editStep === "picker" ? 60 : importStage === "review" ? 100 : importStage === "settings" ? 80 : editStep === "add" && importStage === "choose" ? 40 : 60, label: editStep === "intent" ? "Choose add or edit" : editStep === "edit" ? "Choose how to edit" : editStep === "picker" ? (isStock ? "Choose a specific item" : "Choose a specific part") : importStage === "review" ? (isStock ? "Review items before saving" : "Review parts before saving") : importStage === "settings" ? (isStock ? "Stock settings" : "Parts settings") : importStage === "choose" && editStep === "add" ? (isStock ? "Choose how to add items" : "Choose how to add parts") : importStage === "file" ? (isStock ? "Upload or paste items" : "Upload or paste parts") : importStage === "mapping" ? "Match file columns" : (isStock ? "Enter or edit items" : "Enter or edit parts")}} title={editStep === "add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts") : {intent:(isStock ? "Add or edit stock" : "Add or edit parts"),add:(isStock ? "Add stock" : "Add parts"),edit:(isStock ? "Edit stock" : "Edit parts"),picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+            {busy && (editStep === "edit" || (editStep === "add" && importStage === "choose"))
+              ? <FlowFeedback label={isStock ? "Loading items…" : "Loading parts…"} />
+              : !error && <StepFeedback key={editStep === "add" ? importStage : editStep} label="Opening…" />}
             {(editStep === "intent" || editStep === "edit") && <>
               <div className={`${styles.shareChoices} ${styles.entryMethods} ${styles.partsIntent}`}>
                 {editStep === "intent" ? <>
                   <button data-tone="blue" disabled={busy} onClick={() => setEditStep("add")}><Icon kind="plus"/><span><strong>{isStock ? "Add stock" : "Add parts"}</strong><small>{isStock ? "Enter or import new items" : "Enter or import new parts"}</small></span></button>
                   <button data-tone="green" disabled={busy} onClick={() => setEditStep("edit")}><Icon kind="edit"/><span><strong>{isStock ? "Edit stock" : "Edit parts"}</strong><small>{isStock ? "Change items already on this list" : "Change parts already on this list"}</small></span></button>
                 </> : <>
-                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>{isStock ? "Edit a specific item" : "Edit a specific part"}</strong><small>{isStock ? "Search and select a specific item" : "Search and select a specific part"}</small></span></button>
-                  <button data-tone="green" disabled={busy} onClick={() => void openStockEditor("sheet")}><Icon kind="table"/><span><strong>Edit in a sheet</strong><small>{isStock ? "Change multiple items together" : "Change multiple parts together"}</small></span></button>
+                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>{isStock ? "Edit one item" : "Edit one part"}</strong><small>{isStock ? "Search by stock code, description or brand" : "Search by part number, description or brand"}</small></span></button>
+                  <button data-tone="green" disabled={busy} onClick={() => void openStockEditor("sheet")}><Icon kind="table"/><span><strong>{isStock ? "Edit multiple items" : "Edit multiple parts"}</strong><small>{isStock ? "Update items together in a sheet" : "Update parts together in a sheet"}</small></span></button>
                 </>}
               </div>
               {feedback}

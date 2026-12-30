@@ -491,6 +491,7 @@ export default function PartsImportForm({
                     key={value}
                     data-tone={value === "manual" ? "blue" : value === "file" ? "amber" : "green"}
                     type="button"
+                    disabled={busy}
                     onClick={() => value==="manual" || stock ? choose(value) : void run(async()=>{await loadStock();choose(value)})}
                   >
                     <svg
@@ -796,7 +797,7 @@ export default function PartsImportForm({
           )}
         </div>
         {sheetEntry && horizontalSize.content > horizontalSize.width + 1 && <div ref={horizontalRef} className={styles.sheetHorizontalScroll} style={{width: horizontalSize.width}} role="region" aria-label="Scroll sheet columns" tabIndex={0} onScroll={e=>panSheet(e.currentTarget.scrollLeft)}><div style={{width: horizontalSize.content, height: 1}} /></div>}
-        {stage === "choose" && <div className={styles.entryFooter}><button onClick={onBack}>Back</button></div>}
+        {stage === "choose" && <div className={styles.entryFooter}><button disabled={busy} onClick={onBack}>Back</button></div>}
         {stage !== "choose" && (
           <div className={`${styles.entryFooter} ${stage === "entry" && source === "manual" ? styles.partEditFooter : ""}`}>
             {stage === "entry" && source === "manual" && <div className={styles.detailFooterAction}><AddPartField restoreInputs={hiddenInputs.map(i=>({id:String(i),label:baseLabels[i]}))} onRestoreInput={id=>setHiddenInputs(hiddenInputs.filter(i=>i!==Number(id)))} restorableFields={extraFields.filter(f=>hiddenDetails.includes(f.id))} fields={extraFields.filter(f=>!hiddenDetails.includes(f.id))} onAdd={addField}/></div>}

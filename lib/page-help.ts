@@ -66,7 +66,7 @@ export const pageHelp = {
     actions: [
       "Search by part number, stock code, description or brand. Open Filters to narrow the results or change the sort order.",
       "Enquire where available to confirm price and availability with the supplier.",
-      "Use Add / edit parts or Add / edit stock to update the list. Select Download for a PDF or Excel copy.",
+      "Use Add or edit parts or Add or edit stock to update the list. Select Download for a PDF or Excel copy.",
     ],
     start: "Expand Details on a row. If you have editing access, double-click its row or select Edit.",
   },

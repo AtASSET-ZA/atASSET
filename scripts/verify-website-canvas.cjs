@@ -146,6 +146,13 @@ async function checkOwnerJourney(page, width) {
           await page.waitForSelector(close, {hidden:true});
           assert.equal(await href('[data-owner-signup]'), signup + 'annual#signup');
         }
+        // Revisit this package through browser history, then open a fresh one.
+        await page.evaluate(() => history.back());
+        await step('owner-packages');
+        await page.evaluate(() => history.forward());
+        await step('owner-growth');
+        assert.equal(await href('[data-owner-signup]'), signup + 'annual#signup');
+        assert.equal(await page.$eval('[data-owner-period="annual"]', el => el.getAttribute('aria-pressed')), 'true');
       }
     }
     if (i % 2) await clickLabel('Back');

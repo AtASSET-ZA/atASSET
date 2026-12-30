@@ -301,7 +301,7 @@
 .moreLayouts summary span { color: var(--app-muted, #657c71); font-weight: 500; }
 .moreLayouts p { font-size: .82rem; color: var(--app-muted, #657c71); line-height: 1.5; }
 .moreLayouts > button { margin-top: .75rem; }
-.creator .previewPanel { padding: 16px; }
+.creator .previewPanel { padding: var(--preview-padding); }
 .creator .previewToolbar h3 { margin: 0; }
 .creator .preview .canvasButton { display: flex; justify-content: center; }
 .creator .preview .canvas { width: 100%; max-height: 420px; object-fit: contain; }
@@ -357,7 +357,7 @@
 .creator .optionsGrid { align-items:stretch; }
 .creator .priceColumn { align-content:start; }
 .creator .priceColumn > section, .creator .sellerPanel, .creator .photoColumn {
-  display:grid; gap:1rem; align-content:start; padding:1.2rem;
+  display:grid; gap:1rem; align-content:start; padding:1.2rem !important;
   border:1px solid var(--app-line,#d3e0db); border-radius:1.3rem;
 }
 .creator .priceColumn > section { background:var(--app-surface-soft,#f0f8f4); }
@@ -367,8 +367,8 @@
 .sellerPanel h4 svg, .successBody svg { width:1.6rem; height:1.6rem; color:var(--app-accent,#165f49); }
 .creator .sellerPanel > div { gap:.85rem !important; margin:0; }
 .salesperson { max-width:100%; font:inherit; font-size:.9rem; color:inherit; padding:.5rem; border-radius:.6rem; background:var(--app-surface,#fff); border:1px solid var(--app-line,#d3e0db); }
-.creator .photoColumn > label { border:0; background:none; padding:0; box-shadow:none; }
-.creator .photoColumn textarea { min-height:5.5rem; height:6rem; }
+.listingNotes { display:grid; gap:.8rem; grid-template-rows:auto 1fr; min-width:0; }
+.listingNotes textarea { box-sizing:border-box; width:100%; min-height:8rem; padding:1rem; font:inherit; resize:vertical; border:1px solid; border-radius:1rem; }
 .creator .formFooter { margin:0; padding-top:1rem; }
 .creator .previewFooter { margin-top:1rem; }
 .layoutHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.7rem; }
@@ -390,7 +390,7 @@
   outline-offset:3px;
   --action-hover-outline:var(--cue);
   --action-hover-outline-offset:3px;
-  --action-hover-shadow:0 0 0 8px color-mix(in srgb,var(--cue) 28%,transparent);
+  --action-hover-shadow:0 0 0 8px color-mix(in srgb,var(--cue) 35%,transparent);
 }
 .creator [data-cue=red] { --cue:#dc2626; }
 .creator [data-cue=green] { --cue:#159454; }
@@ -400,8 +400,8 @@
   .creator [data-cue=red] { animation-duration:1.15s !important; }
 }
 @keyframes advertCue {
-  0%,100% { outline-offset:2px; box-shadow:0 0 0 3px color-mix(in srgb,var(--cue) 10%,transparent); }
-  50% { outline-offset:4px; box-shadow:0 0 0 9px color-mix(in srgb,var(--cue) 30%,transparent); }
+  0%,100% { outline-offset:2px; box-shadow:0 0 0 3px color-mix(in srgb,var(--cue) 15%,transparent); }
+  50% { outline-offset:4px; box-shadow:0 0 0 9px color-mix(in srgb,var(--cue) 38%,transparent); }
 }
 @media (max-width:680px) {
   :global(:where(html:not(:has([data-website-canvas])))) .creator .studioStepper button { flex-direction:column; }
@@ -457,7 +457,7 @@
 }
 .creator .card form label > span:first-child,
 .creator .card form input::placeholder {
-  color: color-mix(in srgb, var(--app-text, #153c31) 82%, transparent);
+  color: color-mix(in srgb, var(--app-text, #153c31) 90%, transparent);
   opacity: 1;
 }
 .creator .card form :is(input, textarea, button) { scroll-margin-block: 7rem; }
@@ -484,3 +484,44 @@
   :global(:where(html:not(:has([data-website-canvas])))) .creator nav.studioStepper { gap: .5rem; padding: .6rem; }
   :global(:where(html:not(:has([data-website-canvas])))) .creator .formFooter .draftStatus { order: -1; width: 100%; }
 }
+
+/* Local contrast tokens keep the shared Marketplace controls unchanged elsewhere. */
+.creator:has(.studioStepper) {
+  --preview-padding: 1rem;
+  --creator-line: color-mix(in srgb, var(--app-text, #153c31) 28%, var(--app-surface, white));
+  --creator-field-line: color-mix(in srgb, var(--app-text, #153c31) 42%, var(--app-surface, white));
+  --typing-field-surface: color-mix(in srgb, var(--app-accent, #165f49) 12%, var(--app-surface, white));
+  --typing-field-focus: color-mix(in srgb, var(--app-accent, #165f49) 16%, var(--app-surface, white));
+}
+.creator .card :is(.sellerPanel, .photoColumn, .priceColumn > section, .previewPanel, .titleSummary) {
+  border-color: var(--creator-line) !important;
+}
+.creator .card form :is(label:not([data-value-input-surface]) > input, .listingNotes textarea, .detailsSelect > button, [data-compact=true] > div):not(:focus-within, :hover, [aria-expanded=true], [aria-invalid=true]) {
+  border-color: var(--creator-field-line) !important;
+  background-color: var(--typing-field-surface) !important;
+}
+.creator .card form :is(label, .detailsSelect) > span:first-child {
+  color: var(--app-text, #153c31) !important;
+  font-weight: 750 !important;
+}
+.creator .studioStepper button[aria-current='step'] {
+  background: color-mix(in srgb, var(--app-accent, #165f49) 20%, var(--app-surface, white)) !important;
+}
+.creator .studioStepper button:not([aria-current]),
+.creator .layoutGrid .layoutChoice[aria-pressed=false]:not(:hover) {
+  border-color: var(--creator-line);
+}
+
+/* Match the title rows and the space before the first control in each column. */
+.creator .optionHeading, .creator .priceColumn [data-compact=true] > strong {
+  min-height: 2rem;
+  line-height: 1.25;
+}
+.creator .optionHeading .optionIcon { flex-basis: 2rem; height: 2rem; }
+.creator .priceColumn [data-compact=true] { gap: 1rem; }
+.creator .photoColumn, .creator .photoColumn + .sellerPanel { align-self: stretch !important; }
+.creator .photoColumn { grid-template-rows: auto 1fr; }
+.creator .layoutHeader, .creator .previewToolbar { min-height: 3rem; margin-bottom: 1rem; }
+.creator .layoutHeader { margin-top: calc(var(--preview-padding) + 1px); }
+.creator .previewToolbar h3 { font-size: 1.25rem; }
+.creator .layoutHeader .brandingPanel button { min-height: 3rem; }

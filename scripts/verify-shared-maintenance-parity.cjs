@@ -175,16 +175,17 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await page.$$eval('[role=dialog]',nodes=>nodes.filter(node=>node.getClientRects().length).length),1);
  await page.setViewport({width:1440,height:1000});
  for (const [timing,scheduledTypes,expected] of [
-   ['upcoming',['service'],[true,false]],['upcoming',['checkup'],[false,true]],
-   ['upcoming',['service','checkup'],[true,true]],['done',['service','checkup'],[false,false]]
+   ['upcoming',['service'],[true,false,false]],['upcoming',['checkup'],[false,true,false]],
+   ['upcoming',['service','checkup'],[true,true,false]],['done',['service','checkup'],[false,false,false]]
  ]) {
    const disabled=await page.evaluate(async (timing,scheduledTypes)=>{
      fixtureRoot.render(React.createElement(require('components/MaintenanceEntryChoice').default,
-       {assetTitle:'Test tractor',step:'type',timing,scheduledTypes,onClose:()=>{},onType:()=>{}}));
+       {assetTitle:'Test tractor',step:'type',timing,scheduledTypes,onClose:()=>{},onType:()=>{},onRepair:()=>{}}));
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      return [...document.querySelectorAll('button[data-tone]')].map(button=>button.disabled);
    },timing,scheduledTypes);
-   assert.deepEqual(disabled,expected);
+   assert.deepEqual(await page.$$eval('button[data-tone] strong',labels=>labels.map(label=>label.textContent)),['Service','Checkup','Repair']);
+   assert.deepEqual(disabled,expected,'Duplicate routine jobs are blocked, one-off repairs stay available');
  }
  // Use the actual scheduling controls with the shared Next validation.
  await page.evaluate(()=>{

@@ -155,7 +155,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .assetLabel img, .assetCube { width:3rem; height:2.6rem; object-fit:cover; flex-shrink:0; border-radius:.5rem; background:#e2e6e5; }
 .assetCube { display:grid; place-items:center; color:#274639; }
 .assetCube svg { width:1.5rem; height:1.5rem; }
-.warningName { overflow-wrap:anywhere; }
 .budgetMenu button[data-action-tone="warnings"] svg { width:1.5rem; height:1.5rem; }
 .details { cursor: default; }
 .details:not(:empty) { margin-top: 1rem; }
@@ -299,7 +298,6 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .levels li:nth-child(3) { background: #ffcb94; }
 .levels li:last-child { background: #ffd5da; color: #a30820; }
 .warnings label { display: flex; align-items: center; gap: .8rem; padding: .75rem 0; cursor: pointer; font-weight: 700; }
-.warnings label + label { border-top: 1px solid var(--app-line,#d6e4dd); }
 .warnings svg { width: 1.4rem; height: 1.4rem; flex: none; }
 .warnings input {
   appearance: none;
@@ -333,3 +331,35 @@ button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 @media(max-width:600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .page .budgetHeader { flex-wrap:wrap; }
 }
+
+.statusDialog.statusDialog.statusDialog {
+  width: min(68rem, var(--website-dialog-reference-width, 100%)) !important;
+}
+.dialog.dialog.dialog:has(.warnings) {
+  width: min(55rem, var(--website-dialog-reference-width, 100%)) !important;
+  padding: 1.4rem 2rem;
+  max-height: calc(var(--website-visible-height, 100dvh) - 2rem);
+}
+.dialog:has(.warnings) header { padding-bottom: .8rem; }
+.dialog:has(.warnings) header p {
+  margin: .25rem 0 0;
+  color: var(--app-text, #12352d);
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.defaults, .channels label {
+  border-radius: .9rem;
+  border: 1px solid var(--app-line, #cfe1db);
+  background: var(--app-surface-soft, #edf8f3);
+}
+.defaults { padding: .7rem 1rem; }
+.defaults label { padding: 0 0 .2rem; }
+.defaults p, .levels + p { font-size: .93rem; }
+.channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%,19rem), 1fr));
+  gap: .8rem;
+}
+.channels label { padding: .85rem 1rem; }
+.dialog .warnings button { min-height: 3rem; padding: .75rem; }

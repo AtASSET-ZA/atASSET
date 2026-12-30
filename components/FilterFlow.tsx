@@ -345,7 +345,7 @@ function ChoiceGrid({ kind, label, year, yearRange = [1000, 9999], options, valu
   const current = localYear.format(new Date());
   const recent = [current, String(Number(current) - 1)];
   const all = options[0]?.value ?? 'all';
-  const [custom, setCustom] = useState(kind === 'year' && value !== all && !recent.includes(value));
+  const [custom, setCustom] = useState(kind === 'year' && Boolean(value) && value !== all && !recent.includes(value));
   const [input, setInput] = useState(custom ? value : '');
   const setManual = navigation?.setManual;
   useEffect(() => {

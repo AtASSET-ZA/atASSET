@@ -38,7 +38,7 @@ function Icon({ kind }: { kind: string }) {
   if (kind === 'search') return <svg className={ledger.searchIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>;
   return <svg className={kind === 'download' ? umbrellaStyles.manageMenuIconGlyph : undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={kind === 'add' ? 'M12 5v14M5 12h14' : kind === 'download' ? 'M12 3v12m-5-5 5 5 5-5M5 20h14' : kind === 'filter' ? 'M4 6h16M7 12h10M10 18h4' : kind === 'manage' ? 'M4 7h16M4 17h16M8 4v6M16 14v6' : 'M5 3h14v18H5zM9 7h6M9 12h6M9 17h6'} /></svg>;
 }
-function Dialog({ title, onClose, children, report = false, subtitle }: { subtitle?: string; report?: boolean; title: string; onClose: () => void; children: ReactNode }) {
+function Dialog({ title, onClose, children, report = false, subtitle, context }: { context?: string; subtitle?: string; report?: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -58,7 +58,7 @@ function Dialog({ title, onClose, children, report = false, subtitle }: { subtit
         if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }
-    }}><header className={subtitle ? `${registerStyles.modalHeader} ${registerStyles.optionsModalHeader} ${umbrellaStyles.manageHeader}` : report ? undefined : budgetModalStyles.header} data-download-header="true"><div className={subtitle ? registerStyles.modalHeaderText : budgetModalStyles.headerText}><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div><button type="button" className={subtitle ? `${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}` : report ? undefined : budgetModalStyles.close} onClick={onClose} aria-label={`Close ${title.toLowerCase()}`} data-modal-close="true">{report || subtitle ? <span aria-hidden="true">×</span> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>}</button></header>{subtitle ? <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody} ${costCardStyles.manageBody}`}><div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>{children}</div></div> : children}</div>
+    }}><header className={subtitle ? `${registerStyles.modalHeader} ${registerStyles.optionsModalHeader} ${umbrellaStyles.manageHeader}` : report ? undefined : budgetModalStyles.header} data-download-header="true"><div className={subtitle ? registerStyles.modalHeaderText : budgetModalStyles.headerText}><h2>{title}</h2>{(subtitle || context) && <p>{subtitle || context}</p>}</div><button type="button" className={subtitle ? `${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}` : report ? undefined : budgetModalStyles.close} onClick={onClose} aria-label={`Close ${title.toLowerCase()}`} data-modal-close="true">{report || subtitle ? <span aria-hidden="true">×</span> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>}</button></header>{subtitle ? <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody} ${costCardStyles.manageBody}`}><div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>{children}</div></div> : children}</div>
   </div>;
 }
 function rowKey(budget: TrackedBudget) {
@@ -316,7 +316,7 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
         </WholeRowGrid>
       </Dialog>
     ) : null}
-    {warnings && <Dialog title="Budget warnings" onClose={()=>{
+    {warnings && <Dialog title="Budget warnings" context={warnings === 'defaults' ? undefined : warnings.assetTitle + ' · ' + warnings.periodLabel} onClose={()=>{
       if (warnings !== 'defaults') setManageId(warnings.id);
       setWarnings(null);
     }}>
@@ -391,33 +391,34 @@ function WarningSettings({budget,close}:{budget?:TrackedBudget;close:()=>void}) 
     } catch { setError('Could not save warnings. Try again.'); setBusy(false); }
   }
   return <div className={styles.warnings}>
-    {budget ? <section>
-      <h3 className={styles.warningName}>{budget.assetTitle} · {budget.periodLabel}</h3>
-      {settings && <label>
+    {budget ? settings && <section className={styles.defaults}>
+      <label>
         Use default warnings
         <input type="checkbox" role="switch" disabled={busy} checked={!!settings.inherit}
           onChange={e=>setSettings({...settings,inherit:e.target.checked})} />
-      </label>}
-      {settings && <p>{settings.inherit ? 'Turn this off to choose how you’re notified for this budget.' : 'Changes apply only to this budget, including future periods.'}</p>}
+      </label>
+      <p>{settings.inherit ? 'Turn this off to choose how you’re notified for this budget.' : 'Changes apply only to this budget, including future periods.'}</p>
     </section> : <p>These defaults apply to all budgets unless you choose different warnings under Manage.</p>}
     <section>
       <h3>When you’ll be warned</h3>
       <ul className={styles.levels}>
         <li>80%</li><li>90%</li><li>100%</li><li>Over budget</li>
       </ul>
-      <p>Warnings reset each budget period.<br />If an import crosses several limits, you’ll only get the highest warning.</p>
+      <p>Warnings reset each period. Imports trigger only the highest warning.</p>
     </section>
     {settings ? <>
       <section>
         <h3>{settings.inherit ? 'Default notifications' : 'How would you like to be notified?'}</h3>
-        <label>
-          <Icon kind="bell" />In-app notifications
-          <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultInbox : settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})} />
-        </label>
-        <label>
-          <Icon kind="email" />Email my verified account address
-          <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultEmail : settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})} />
-        </label>
+        <div className={styles.channels}>
+          <label>
+            <Icon kind="bell" />In-app notifications
+            <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultInbox : settings.inbox} onChange={e=>setSettings({...settings,inbox:e.target.checked})} />
+          </label>
+          <label>
+            <Icon kind="email" />Verified email
+            <input type="checkbox" role="switch" disabled={busy || settings.inherit} checked={settings.inherit ? !!settings.defaultEmail : settings.email} onChange={e=>setSettings({...settings,email:e.target.checked})} />
+          </label>
+        </div>
       </section>
       <button type="button" disabled={busy} onClick={save}>{busy?'Saving…':'Save warnings'}</button>
     </> : !error && <p role="status">Loading preferences…</p>}

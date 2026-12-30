@@ -93,7 +93,17 @@ async function main(){let server,browser;const created=[];try{
  await page.screenshot({path:'/tmp/budget-desktop.png',fullPage:true});
  await click('Filter');
  await click('Toyota Hilux');
+ const verifyFreshChoice = async () => {
+   assert.equal(await page.$('[role=dialog] button[aria-pressed=true]'),null);
+   assert.doesNotMatch(await page.$eval('[role=dialog]',e=>e.innerText),/\bNext\b/);
+ };
+ await verifyFreshChoice();
  await page.click('[data-choice="monthly"]');
+ await verifyFreshChoice();
+ await page.click('[data-choice="approaching"]');
+ await verifyFreshChoice();
+ await click('Back');
+ assert.equal(await page.$eval('[data-choice="approaching"]',e=>e.getAttribute('aria-pressed')),'true');
  await page.click('[data-choice="approaching"]');
  await page.click('[data-choice="all"]');
  await click('Apply filters');
@@ -139,7 +149,7 @@ async function main(){let server,browser;const created=[];try{
  await click('Select all shown (2)');await click('Next');
  assert.match(await budgetScreen(), /Step 1 of 5/);
  const selectedChoice = '[role="dialog"] button[aria-pressed="true"] strong';
- assert.equal(await page.$eval(selectedChoice, e=>e.textContent), 'Separate limits');
+ assert.equal(await page.$(selectedChoice), null);
  await page.screenshot({path:'/tmp/budget-limits.png'});
  await click('Back');
  assert.equal(await page.$$eval(rows + '[data-asset-choice-selected="true"]', items => items.length), 2);
@@ -147,7 +157,14 @@ async function main(){let server,browser;const created=[];try{
  assert.match(await budgetScreen(), /Step 2 of 5/);
  await click('Back');
  assert.equal(await page.$eval(selectedChoice, e=>e.textContent), 'Shared limit');
- await click('Shared limit');await click('Next');
+ await click('Shared limit');
+ assert.equal(await page.$(selectedChoice), null);
+ assert.doesNotMatch(await budgetScreen(), /Next/);
+ await click('All categories');
+ assert.equal(await page.$(selectedChoice), null);
+ await click('Back');
+ assert.equal(await page.$eval(selectedChoice,e=>e.textContent),'All categories');
+ await click('All categories');
  assert.match(await budgetScreen(), /Step 3 of 5/);
  assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /Shared limit · 2 assets/);
  await page.screenshot({path:'/tmp/budget-period.png'});
@@ -161,9 +178,9 @@ async function main(){let server,browser;const created=[];try{
  await click('Review budget');
  assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/Enter a group name/);
  await page.type('input[placeholder="e.g. Delivery fleet"]','Delivery fleet');await click('Review budget');
- assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /Shared limit/);
+ assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /One limit shared across all 2 assets/);
  const assetSummary='[role=dialog] details summary';
- assert.equal(await page.$eval(assetSummary,e=>e.textContent),'2 assets');
+ assert.equal(await page.$eval(assetSummary,e=>e.textContent),'2 assets selected');
  assert.equal(await page.$eval('[role=dialog] details',e=>e.open),true);
  assert.equal(await page.$$eval('[role=dialog] details li',items=>items.length),2);
  await page.click(assetSummary);
@@ -187,7 +204,10 @@ async function main(){let server,browser;const created=[];try{
  assert.doesNotMatch(await page.$eval(breakdown,e=>e.innerText),/Toyota Hilux|New Holland/);
  await page.click('button[aria-controls="budget-details-new-budget"]');
  await click('Download');await click('Custom download');await click('All budgets');
- for(const value of ['all','all','all','9']) await page.click('[data-choice="'+value+'"]');
+ for(const value of ['all','all','all','9']) {
+   await verifyFreshChoice();
+   await page.click('[data-choice="'+value+'"]');
+ }
  await page.waitForSelector('[data-export-formats] button:not(:disabled)');
  assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/PDF report.*Excel workbook/);
  await click('PDF report');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));

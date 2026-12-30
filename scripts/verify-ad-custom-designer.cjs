@@ -46,6 +46,29 @@ await page.reload({waitUntil:'networkidle2'});
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Set your branding')).click());
 await page.waitForSelector('[data-preview-locked]');
 await click('Layout');if(await page.$('[data-preview-locked]'))throw Error('Layout should reveal the preview');
+const choices = '#studio-layouts button';
+if ((await page.$$(choices)).length !== 4) throw Error('Expected four initial layouts');
+await page.click('[aria-controls="studio-layouts"]');
+if ((await page.$$(choices)).length !== 8) throw Error('Expected all eight layouts');
+await click('Minimal');
+await page.click('[aria-controls="studio-layouts"]');
+if (!await page.$eval(choices + '[aria-pressed="true"]', el => el.innerText.includes('Minimal'))) throw Error('Selected layout lost on collapse');
+await click('Style');
+await page.evaluate(() => {
+  const fill = CanvasRenderingContext2D.prototype.fillText;
+  window.templateWords = [];
+  CanvasRenderingContext2D.prototype.fillText = function (...args) {
+    window.templateWords.push(args[0]);
+    return fill.apply(this, args);
+  };
+});
+await click('Afrikaans');
+await page.waitForFunction(() => window.templateWords.includes('Vraprys') && window.templateWords.some(text => text.includes('onder die ideale verkoopprys')));
+await page.screenshot({path:path.join(temp, 'afrikaans.png')});
+await click('Review');
+await page.waitForSelector('[aria-label="Edit layout"]');
+if (!await page.evaluate(() => document.body.innerText.includes('1 photo') && !document.body.innerText.includes('1 photos'))) throw Error('Incorrect single photo wording');
+await page.click('[aria-label="Edit layout"]');
 await click('Create your own');await page.waitForSelector('dialog[open]');
 // The whole advert must fit at launch and after each format change, including short windows.
 async function assertFits(label){

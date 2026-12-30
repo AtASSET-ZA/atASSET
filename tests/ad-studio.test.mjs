@@ -150,7 +150,7 @@ test('Studio and Marketplace use the same rated WYSIWYG JPEG renderer', async ()
 
   assert.match(marketplace, /createSharedMarketplaceAdJpeg\(shareListing\)/);
   assert.match(studio, /renderMarketplaceAdCanvas\(renderCanvas, previewContent/);
-  assert.match(studio, /Sample details for testing your template/);
+  assert.match(studio, /Sample photos and details only/);
   assert.match(renderer, /id === templateId/);
   assert.match(renderer, /return 'gallery-three'/);
   assert.match(renderer, /return 'duo-split'/);
@@ -183,7 +183,7 @@ test('Studio and Marketplace use the same rated WYSIWYG JPEG renderer', async ()
   assert.match(renderer, /function drawPriceCard/);
   assert.match(renderer, /isGenericEquipmentPlaceholder/);
   assert.match(renderer, /naturalTitle\(content\.title\)/);
-  assert.match(studio, /imageUrls: previewPhotos\.map\(\(photo\) => photo\.previewUrl\)/);
+  assert.match(studio, /imageUrls: previewPhotos\.length \? previewPhotos\.map\(\(photo\) => photo\.previewUrl\)/);
   assert.match(studio, /'BTW ingesluit' : 'VAT included'/);
   assert.match(studio, /'Geen BTW' : 'No VAT'/);
   assert.match(marketplace, /'BTW ingesluit' : 'VAT included'/);
@@ -1284,4 +1284,15 @@ test('advert analytics scope private reads and derive sellers from live inventor
   assert.deepEqual(calls.at(-1).args,[id.slice(6),id,'marketplace',0,1,0,'seller']);
   assert.match(calls.at(-1).sql,/user_id is distinct from \$7/);
   assert.match(calls.at(-1).sql,/marketplace_status='live'/);
+});
+
+test('Afrikaans template comparison follows the selling price basis and rounding', () => {
+  const { afrikaansComparison } = loadTs('lib/marketplace-ad-renderer.ts');
+  const { sellingPriceComparison } = loadTs('lib/selling-price.ts');
+  const compare = (price, realistic) => afrikaansComparison(sellingPriceComparison({
+    askingPriceExVat: price, aim4priceValueExVat: 100, realisticSellingPriceExVat: realistic,
+  }));
+  assert.equal(compare(98), '2% onder die ideale verkoopprys');
+  assert.equal(compare(100.1), 'Teen die ideale verkoopprys');
+  assert.equal(compare(110, 100), 'Bo skatting · 10% bo die realistiese verkoopprys');
 });

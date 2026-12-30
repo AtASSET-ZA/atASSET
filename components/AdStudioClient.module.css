@@ -892,7 +892,7 @@
 
 /* Keep a first template's preview secondary until the user chooses Layout. */
 .previewPanelLocked { overflow: hidden; }
-.previewPanelLocked .previewContent { filter: blur(6px); opacity: .55; pointer-events: none; user-select: none; }
+.previewPanelLocked .previewContent { filter: blur(2px); opacity: .75; pointer-events: none; user-select: none; }
 .previewGuidance { position: absolute; inset: 0; display: grid; place-items: center; padding: 1.5rem; border-radius: inherit; background: var(--app-overlay-soft, #f8fbf95c); }
 .previewGuidanceCard { display: grid; justify-items: center; gap: 1rem; width: min(100%, 23rem); box-sizing: border-box; padding: 1.6rem; border: 1px solid var(--app-info-line, #b8d4f5); border-radius: 1.2rem; background: var(--app-surface, #fff); box-shadow: 0 12px 36px var(--app-shadow-colour, #173b2f18); text-align: center; }
 .previewGuidanceIcon { display: grid; place-items: center; width: 3rem; height: 3rem; border: 1px solid var(--app-info-line, #b8d4f5); border-radius: .9rem; color: var(--app-info, #2466a7); background: var(--app-info-soft, #edf5ff); }
@@ -907,4 +907,68 @@
 .previewPhotoRemove,
 .templateDelete {
   composes: appRedAction from global;
+}
+
+/* Template setup shares the creator's field and selection hierarchy. */
+.workspace {
+  --template-ink: var(--app-text, #173f31);
+  --template-line: color-mix(in srgb, var(--app-accent, #176247) 38%, var(--app-surface, white));
+  --template-tint: color-mix(in srgb, var(--app-accent, #176247) 9%, var(--app-surface, white));
+}
+.workspace :is(.stepIntro p, .reviewGrid small, .checkField small, .colourControl small, .previewNote p, .logoCopy > div > span, .photoCountBadge, .templateFooterStatus > span) {
+  color: color-mix(in srgb, var(--template-ink) 84%, var(--app-surface, white));
+  font-size: .88rem;
+  font-weight: 650;
+}
+.stepper .stepButton { border-color: var(--app-line, #cfddd6); color: var(--template-ink); }
+.stepper .stepButtonActive, .templateGrid .templateChoiceActive, .styleGrid .checkField:has(:checked) {
+  background: var(--template-tint);
+  border-color: var(--app-accent, #176247);
+  box-shadow: inset 0 0 0 1px var(--app-accent, #176247);
+}
+.stepper .stepButtonActive > span:first-child { background: var(--app-surface, white); }
+.formPanel .fieldGrid .settingsInput > input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
+  background: var(--template-tint);
+  border: 1px solid var(--template-line);
+  color: var(--template-ink);
+}
+.settingsInput input:focus-visible, .showLayouts:focus-visible { outline: 3px solid var(--app-accent, #176247); outline-offset: 2px; }
+.settingsInput input:invalid { outline: 3px solid var(--app-warning, #b85a04); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .settingsInput input:invalid { animation: missingDetail 1.45s ease-in-out 3; }
+}
+@keyframes missingDetail { 50% { box-shadow: 0 0 0 8px #df8a2238; } }
+.logoField .logoControls { flex-flow: row wrap; justify-content: center; gap: 1rem; }
+.logoControls .logoPreviewCard { width: 6rem; height: 6rem; }
+.logoControls .logoButtons { width: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.logoControls .logoButtons button { width: auto; padding-inline: 1rem; }
+.templateGrid .miniTemplate { max-height: 6rem; }
+.templateGrid .templateChoice { gap: .45rem; padding: .7rem; }
+.templateGrid .templateTitle { flex-wrap: wrap; }
+.templateTitle b:empty { display: none; }
+.templateGrid .templateTitle b { color: var(--app-accent, #176247); font-weight: 800; }
+.showLayouts {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; margin-top: .9rem; min-height: 3rem; padding: .65rem 1rem;
+  border: 1px solid var(--template-line); border-radius: .9rem; background: var(--template-tint);
+  color: var(--template-ink); font: inherit; font-weight: 750; cursor: pointer;
+}
+.showLayouts:hover { border-color: var(--app-accent, #176247); }
+.showLayouts span { font-size: 1.3rem; }
+.styleGrid .colourControl > div { display: grid; grid-template-columns: minmax(0, 1fr); }
+.styleGrid .colourControl input[type="color"] { width: 100%; height: 3.6rem; padding: .2rem; border-color: var(--template-line); border-radius: .8rem; }
+.colourControl input::-webkit-color-swatch { border-radius: .55rem; border: none; }
+.formPanel .styleGrid .colourControl input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
+  min-height: 2.4rem; font-size: .88rem; text-align: center; background: var(--app-surface, white);
+}
+.styleGrid .checkField { display: grid; gap: .8rem; cursor: pointer; }
+.styleGrid .checkField input { width: 1.4rem; height: 1.4rem; }
+.reviewGrid article { padding: 1rem 6.5rem 1rem 1rem; overflow-wrap: anywhere; gap: .4rem; border-color: var(--template-line); }
+.reviewGrid article > span { color: var(--template-ink); text-transform: none; letter-spacing: normal; font-size: .95rem; }
+.reviewGrid .reviewEdit { display: flex; align-items: center; justify-content: center; gap: .4rem; width: 5.2rem; top: .8rem; right: .8rem; font: inherit; font-weight: 750; background: var(--template-tint); }
+.reviewGrid .reviewEdit svg { width: 1rem; height: 1rem; }
+@media (min-height: 600px) {
+  .actions.templateFooter { position: sticky; bottom: 0; z-index: 2; background: var(--app-surface, white); border-top: 1px solid var(--app-line, #cfddd6); }
+  .formPanel { overflow: clip; }
+  .stepContent :is(input, button) { scroll-margin-block: 8rem; }
 }

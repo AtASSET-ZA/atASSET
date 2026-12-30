@@ -13,7 +13,7 @@ const roles = [
     name: 'Dealers & Suppliers',
     image: 'dealers',
     summary: 'Showcase your stock, source parts and support customers beyond the sale.',
-    href: '/pricing?audience=business',
+    href: '#dealer-shared-assets',
   },
   {
     name: 'Service Providers',

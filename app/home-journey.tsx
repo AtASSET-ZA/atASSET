@@ -5,15 +5,18 @@ import { useHomeScroll } from './use-home-scroll';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import HomeRoleSelector from './home-role-selector';
-import HomeOwnerTour, { ownerPreviewSteps as tour, ownerPreviewTitles } from './home-owner-tour';
+import HomeTour, { ownerSlides } from './home-owner-tour';
+import { dealerSlides } from './home-dealer-tour';
+import HomeBusinessPackages from './home-business-packages';
 import HomeOwnerPackages from './home-owner-packages';
 import styles from './home-journey.module.css';
 
 const noScrollSteps: string[] = [];
 const packages = ['owner-essentials', 'owner-growth', 'owner-professional', 'owner-enterprise'];
 const opening = ['welcome', 'choose-role'];
-const owner = [...tour, 'owner-packages'];
-const steps = [...opening, ...owner];
+const owner = [...ownerSlides.map(slide => slide.slug), 'owner-packages'];
+const dealer = [...dealerSlides.map(slide => slide.slug), 'dealer-packages'];
+const steps = [...opening, ...owner, ...packages, ...dealer, 'dealer-paid'];
 
 function Welcome() {
   return (
@@ -43,17 +46,24 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   const [step, setStep] = useState('welcome');
   const stage = useRef<HTMLDivElement>(null);
   const last = useRef('welcome');
-  const tourIndex = tour.indexOf(step);
+  const isDealer = dealer.includes(step) || step === 'dealer-paid';
+  const tour = isDealer ? dealerSlides : ownerSlides;
+  const tourIndex = tour.findIndex(slide => slide.slug === step);
   const plan = packages.indexOf(step);
-  const previous = plan !== -1 ? 'owner-packages' : steps[steps.indexOf(step) - 1];
 
-  const path = plan !== -1 ? noScrollSteps : opening.includes(step) ? opening : owner;
-  const { home, rail } = useHomeScroll({ steps: path, index: Math.max(0, path.indexOf(step)), previous, navigate });
+  // Each audience has its own scroll track. Never scroll through the role
+  // selector into a tour, or from one audience into the other.
+  const path = plan !== -1 || step === 'dealer-paid' ? noScrollSteps :
+    opening.includes(step) ? opening : isDealer ? dealer : owner;
+  const index = path.indexOf(step);
+  const previous = plan !== -1 ? 'owner-packages' : step === 'dealer-paid' ? 'dealer-packages' :
+    index === 0 && path !== opening ? 'choose-role' : path[index - 1];
+  const { home, rail } = useHomeScroll({ steps: path, index: Math.max(0, index), previous, navigate });
 
   useEffect(() => {
     const sync = () => {
       const target = window.location.hash.slice(1);
-      setStep(steps.includes(target) || packages.includes(target) ? target : 'welcome');
+      setStep(steps.includes(target) ? target : 'welcome');
     };
     sync();
     window.addEventListener('popstate', sync);
@@ -66,8 +76,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
 
   useEffect(() => {
     if (step === last.current) return;
-    const order = [...steps, ...packages];
-    const direction = order.indexOf(step) > order.indexOf(last.current) ? 1 : -1;
+    const direction = steps.indexOf(step) > steps.indexOf(last.current) ? 1 : -1;
     last.current = step;
     if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
       const section = stage.current?.querySelector('section');
@@ -99,7 +108,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
 
   function goBack() {
     // A Hilux shortcut opens a preview without stepping through the tour.
-    const fromHilux = tourIndex !== -1 && window.history.state?.homeFrom === 'welcome';
+    const fromHilux = !isDealer && tourIndex !== -1 && window.history.state?.homeFrom === 'welcome';
     navigate(fromHilux ? 'welcome' : previous, true);
   }
 
@@ -132,17 +141,22 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
             </button>
           )}
           {tourIndex !== -1 && (
-            <nav className={styles.progress} aria-label="Owner previews">
-              {tour.map((slug, index) => (
-                <a key={slug} href={'#' + slug} aria-label={ownerPreviewTitles[index]} aria-current={step === slug ? 'step' : undefined}>
-                  <span>{ownerPreviewTitles[index]}</span>
+            <nav className={styles.progress} aria-label={isDealer ? 'Dealer previews' : 'Owner previews'}>
+              {tour.map(({ slug, title }) => (
+                <a key={slug} href={'#' + slug} aria-label={title} aria-current={step === slug ? 'step' : undefined}>
+                  <span>{title}</span>
                 </a>
               ))}
             </nav>
           )}
           {step === 'welcome' && <Welcome />}
           {step === 'choose-role' && <HomeRoleSelector />}
-          {tourIndex !== -1 && <HomeOwnerTour index={tourIndex} onNext={() => navigate(tour[tourIndex + 1] ?? 'owner-packages')} />}
+          {tourIndex !== -1 && (
+            <HomeTour audience={isDealer ? 'dealer' : 'owner'} slides={tour} index={tourIndex} onNext={() => navigate(path[index + 1])} />
+          )}
+          {(step === 'dealer-packages' || step === 'dealer-paid') && (
+            <HomeBusinessPackages paid={step === 'dealer-paid'} onSelect={() => navigate('dealer-paid')} signedIn={signedIn} />
+          )}
           {(step === 'owner-packages' || plan !== -1) && (
             <HomeOwnerPackages plan={plan === -1 ? null : plan} onSelect={index => navigate(packages[index])} signedIn={signedIn} />
           )}

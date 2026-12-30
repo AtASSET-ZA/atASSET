@@ -1431,16 +1431,16 @@ export default function PartsClient({
         {modal === "upload" && (
           <Modal edit={editStep==="add" && importStage==="manual-entry"} entry={importStage!=="manual-entry"}
             fileStep={editStep==="add" ? ({"import-file":1,"import-mapping":2,"import-entry":3} as Record<string,number>)[importStage] : undefined}
-            progress={editStep === "intent" ? {value:20,label:"Choose add or edit"}
-              : editStep === "edit" ? {value:40,label:"Choose how to edit"}
-              : editStep === "picker" ? {value:60,label:isStock?"Choose item":"Choose part"}
+            progress={editStep === "intent" ? {value:20,label:"Choose add or manage"}
+              : editStep === "edit" ? {value:40,label:"Choose how to manage"}
+              : editStep === "picker" ? {value:60,label:isStock?"Choose an item":"Choose a part"}
               : editStep==="add" && importStage==="choose" ? {value:40,label:isStock?"Choose how to add items":"Choose how to add parts"}
               : undefined}
             title={editStep==="add" && importStage==="manual-entry" ? (isStock ? "Add item" : "Add part")
               : editStep==="add" && importStage.startsWith("import-") ? (isStock ? "Import stock" : "Import parts")
               : editStep==="add" && importStage==="settings" ? "Contact details"
               : editStep==="add" && importStage==="review" ? "Review before saving"
-              : {intent:manageEntryLabel,add:(isStock ? "Add stock" : "Add parts"),edit:manageLabel,picker:(isStock ? "Choose item" : "Choose part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
+              : {intent:manageEntryLabel,add:(isStock ? "Add stock" : "Add parts"),edit:manageLabel,picker:(isStock ? "Choose an item" : "Choose a part"),sheet:(isStock ? "Edit stock" : "Edit parts")}[editStep]} subtitle={current?.name} onClose={close} busy={busy}>
             {busy && (editStep === "edit" || (editStep === "add" && importStage === "choose"))
               ? <FlowFeedback label={isStock ? "Loading items…" : "Loading parts…"} />
               : !error && <StepFeedback key={editStep === "add" ? importStage : editStep} label="Opening…" />}
@@ -1450,7 +1450,7 @@ export default function PartsClient({
                   <button data-tone="blue" disabled={busy} onClick={() => setEditStep("add")}><Icon kind="plus"/><span><strong>{isStock ? "Add stock" : "Add parts"}</strong><small>{isStock ? "Enter or import new items." : "Enter or import new parts."}</small></span></button>
                   <button data-tone="green" disabled={busy} onClick={() => setEditStep("edit")}><Icon kind="manage"/><span><strong>{manageLabel}</strong><small>{isStock ? "Edit or remove existing items." : "Edit or remove existing parts."}</small></span></button>
                 </> : <>
-                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>{isStock ? "Manage one item" : "Manage one part"}</strong><small>{isStock ? "Find and edit an item." : "Find and edit a part."}</small></span></button>
+                  <button data-tone="blue" disabled={busy} onClick={() => void openStockEditor("picker")}><Icon kind="edit"/><span><strong>{isStock ? "Manage a specific item" : "Manage a specific part"}</strong><small>{isStock ? "Find and edit an item." : "Find and edit a part."}</small></span></button>
                   <button data-tone="green" disabled={busy} onClick={() => void openStockEditor("sheet")}><Icon kind="table"/><span><strong>{isStock ? "Manage multiple items" : "Manage multiple parts"}</strong><small>{isStock ? "Edit or remove items in a sheet." : "Edit or remove parts in a sheet."}</small></span></button>
                 </>}
               </div>
@@ -1458,23 +1458,50 @@ export default function PartsClient({
               {editStep === "edit" && <div className={styles.entryFooter}><button disabled={busy} onClick={() => {setError("");setEditStep("intent");}}>Back</button></div>}
             </>}
             {editStep === "picker" && stock && <>
-              <div className={styles.partPickerSearch}><Icon kind="search"/>
-                <input aria-label={isStock ? "Search items to edit" : "Search parts to edit"} placeholder={isStock ? "Search stock code, description or brand" : "Search part number, description or brand"} value={partQuery} onChange={e => {setPartQuery(e.target.value);}} />
-                <button disabled={!partQuery} onClick={() => {setPartQuery("");}}>Clear</button>
+              <div className={styles.partPickerSearch}>
+                <Icon kind="search"/>
+                <input type="search" aria-label={isStock ? "Search items to edit" : "Search parts to edit"}
+                  placeholder={isStock ? "Search by stock code, description or brand" : "Search by part number, description or brand"}
+                  value={partQuery} onChange={e => setPartQuery(e.target.value)} />
+                <span className={styles.partPickerCount} role="status">
+                  {matchingParts.length.toLocaleString()} {entryLabel(isStock, matchingParts.length)}
+                </span>
               </div>
-              <p className={styles.partPickerCount} role="status">
-                {matchingParts.length.toLocaleString()} {partQuery.trim() ? "matching " : ""}{entryLabel(isStock, matchingParts.length)}
-              </p>
-              <div key={partQuery} className={styles.partPickerResults} role="region" aria-label={isStock ? "Items to edit" : "Parts to edit"} tabIndex={0}>
-                {matchingParts.map(r => (
-                  <button key={r.part_number} onClick={() => startPartEdit(r, stock.revision, true)}>
-                    <span><strong>{r.part_number}</strong>{r.description && <small>{r.description}</small>}<small>{[r.brand, `Quantity: ${r.quantity}`].filter(Boolean).join(" · ")}</small></span>
-                    <span className={styles.partPickerEdit}><Icon kind="edit"/>{isStock ? "Edit item" : "Edit part"}</span>
-                  </button>
-                ))}
-                {!matchingParts.length && <p>{partQuery.trim() ? (isStock ? "No matching items." : "No matching parts.") : (isStock ? "There are no items to edit yet." : "There are no parts to edit yet.")}</p>}
+              <div key={partQuery} className={styles.partPickerResults} role="region"
+                aria-label={isStock ? "Items to edit" : "Parts to edit"} tabIndex={0}>
+                {matchingParts.length ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">{isStock ? "Stock code" : "Part number"}</th>
+                        <th scope="col">Description</th>
+                        <th scope="col">Brand</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col" aria-label="Edit" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {matchingParts.map(r => (
+                        <tr key={r.part_number} onClick={() => startPartEdit(r, stock.revision, true)}>
+                          <td><strong>{r.part_number}</strong></td>
+                          <td>{r.description || "—"}</td>
+                          <td>{r.brand || "—"}</td>
+                          <td>{r.quantity}</td>
+                          <td>
+                            <button type="button" className={styles.partPickerEdit}
+                              aria-label={`Edit ${isStock ? "item" : "part"} ${r.part_number}`}>
+                              <Icon kind="edit"/>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p>{partQuery.trim() ? (isStock ? "No matching items." : "No matching parts.") : (isStock ? "There are no items to edit yet." : "There are no parts to edit yet.")}</p>
+                )}
               </div>
-              <div className={`${styles.actions} ${styles.partEditFooter}`}><button onClick={() => setEditStep("edit")}>Back</button><button onClick={close}>Cancel</button></div>
+              <div className={styles.entryFooter}><button onClick={() => setEditStep("edit")}>Back</button></div>
             </>}
             {(editStep === "add" || (editStep === "sheet" && stock)) && <PartsImportForm draftScope={draftScope}
               listId={network}

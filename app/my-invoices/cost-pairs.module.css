@@ -57,7 +57,7 @@
   box-shadow: 0 1.5rem 4rem var(--app-shadow-colour, #14261f33);
   border-radius: 1.55rem;
   --line: 1px solid var(--app-line, #c9d8d2);
-  --pad: clamp(1rem, 2vw, 2rem);
+  --pad: clamp(1rem, 2%, 2rem);
   font-weight: 650;
 }
 .modal header, .modal footer {

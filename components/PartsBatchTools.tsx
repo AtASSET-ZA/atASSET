@@ -169,8 +169,9 @@ export default function PartsBatchTools({tool,rows,selected,hidden,vatIncluded,o
     <header className={parts.sheetToolHeader}><div>
       <h2 tabIndex={-1}>{reviewing ? 'Review changes' : title}</h2>
       <p>{action?labels[action.index]:manage?'Choose columns to show. Hidden values are kept.':(listName || (isStock ? "Items" : "Parts"))+' · '+count+(count===1?(isStock ? " item" : " part"):(isStock ? " items" : " parts"))+(scope==='selected'?' selected':' in this sheet')}</p>
-    </div><ShareModalCloseButton aria-label="Close sheet tool" onClick={onClose}/></header>
+    {field>=0 && <p>{reviewing ? labels[field] : "Choose a change"}</p>}</div>
     {field>=0 && <PartsStep step={reviewing?2:1} label={reviewing ? labels[field] : "Choose a change"}/>}
+    <ShareModalCloseButton aria-label="Close sheet tool" onClick={onClose}/></header>
     {reviewing && <StepFeedback label="Reviewing changes…"/>}
     <section className={parts.sheetToolBody} data-columns-body={manage||undefined} data-bulk-body={!manage||undefined}>
       {action ? <>

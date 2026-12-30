@@ -20,6 +20,16 @@ type Props<T extends PartEditValue> = {
   busy?:boolean; feedback?:ReactNode; backLabel?:string; submitLabel?:string;
 };
 
+function editorFields(existing:PartDetailField[]){
+  // Presets only become list columns after a value is entered. Respect existing private fields and the 12-column limit.
+  const fields = [...existing];
+  for (const preset of PART_DETAIL_PRESETS) {
+    if ((preset.id==="condition" || preset.id==="notes") && existing.length<12 &&
+      !fields.some(f=>f.id===preset.id || f.label.toLowerCase()===preset.label.toLowerCase())) fields.push(preset);
+  }
+  return fields;
+}
+
 function FieldManager({fields,hidden,onApply,onClose}:{
   fields:PartDetailField[]; hidden:string[]; onApply:(ids:string[],added:PartDetailField[])=>void; onClose:()=>void;
 }) {
@@ -34,11 +44,7 @@ function FieldManager({fields,hidden,onApply,onClose}:{
     return ()=>node.close();
   },[]);
   const details=[...fields,...added];
-  const options=[...details];
-  for(const f of PART_DETAIL_PRESETS) {
-    if((f.id==="condition" || f.id==="notes") && details.length<12 &&
-      !details.some(old=>old.id===f.id || old.label.toLowerCase()===f.label.toLowerCase())) options.push(f);
-  }
+  const options=editorFields(details);
   const labels:Record<string,string>={code:stock?"Stock code":"Part number",description:"Description",brand:"Brand",quantity:"Quantity",price:"Unit price"};
   const primary=["code","description","brand"],extra:string[]=[];
   for(const f of options){
@@ -98,12 +104,7 @@ export function PartEditor<T extends PartEditValue>({value,onChange,onSave,onBac
   const visible = (key:string)=>!hidden.includes(key);
   const accessible = (label:string)=>adding ? label+" 1" : label;
 
-  // Presets only become list columns after a value is entered. Respect existing private fields and the 12-column limit.
-  const fields = [...value.extraFields];
-  for (const preset of PART_DETAIL_PRESETS) {
-    if ((preset.id==="condition" || preset.id==="notes") && value.extraFields.length<12 &&
-      !fields.some(f=>f.id===preset.id || f.label.toLowerCase()===preset.label.toLowerCase())) fields.push(preset);
-  }
+  const fields=editorFields(value.extraFields);
   const condition = fields.find(f=>f.id==="condition" || f.label.toLowerCase()==="condition");
   const additional = fields.filter(f=>f!==condition && visible("detail:"+f.id));
   useEffect(()=>{

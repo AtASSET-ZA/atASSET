@@ -1879,7 +1879,13 @@ const appCode =
     const downloadsBefore=sharedActions.filter(a=>a.action==='download').length;
     await click('Download PDF');await page.waitForSelector('dialog');
     assert.equal(sharedActions.filter(a=>a.action==='download').length,downloadsBefore);
-    shareAccess='active';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    // Closing the gate can render before Chromium dispatches the resumed request.
+    shareAccess='active';
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes('/api/parts-share/') &&
+        response.headers()['content-type'] === 'application/pdf' && response.ok()),
+      page.evaluate(()=>window.dispatchEvent(new Event('focus'))),
+    ]);
     await page.waitForFunction(()=>!document.querySelector('dialog'));
     assert.equal(sharedActions.filter(a=>a.action==='download').length,downloadsBefore+1,'Sign-in resumes download');
     shareAccess='sign-in';

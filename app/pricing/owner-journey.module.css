@@ -465,3 +465,16 @@
   :global(html:not(:has([data-website-canvas]))) .clientAssurance button { margin-left: 1.65rem; }
 }
 @media (prefers-reduced-motion: reduce) { .dealerJourney .choice { transition: none; } }
+
+.bandHeader { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem .75rem; }
+.bandHeader strong { font-size: 1.15rem; }
+.trial { display: flex; justify-content: center; padding: .75rem 1rem 1.4rem; }
+.trial .secondary { text-decoration: none; background: #008653; color: white; border-color: #008653; }
+.trial .secondary:hover { background: #006a43; border-color: #006a43; }
+.packageTotal [data-recurring-admin] { margin-left: .3em; }
+@media (max-width: 760px) {
+  :global(html:not(:has([data-website-canvas]))) .simpleOwner:not(.dealerJourney) .finalActions { flex: 1 1 auto; }
+  :global(html:not(:has([data-website-canvas]))) .simpleOwner .finalActions [data-owner-trial] { display: none; }
+  :global(html:not(:has([data-website-canvas]))) .simpleOwner:not(.dealerJourney) .finalActions .restart { flex: none; }
+  :global(html:not(:has([data-website-canvas]))) .simpleOwner:not(.dealerJourney) .finalActions .primary { flex: 1; white-space: normal; text-align: center; }
+}

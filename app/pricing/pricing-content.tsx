@@ -7,17 +7,17 @@ import PackageJourney from './owner-journey';
 import PricingModal from './pricing-modal';
 import ServiceFees from './service-fees';
 import PricingIcon from './pricing-icon';
-import { businessHosting, ownerHosting, rand } from '../../lib/hosting-pricing';
+import { businessHosting, ownerHosting, ownerPackageOptions, rand } from '../../lib/hosting-pricing';
 import type { BillingPlan } from '../../lib/billing-shared';
 import type { PricingAudience } from '../../lib/subscription-options';
 
-function AccountChoice({ title, price, caption, description, features, note, action, onClick }: {
-  title: string; price: string; caption: string; description: string;
+function AccountChoice({ title, price, period = "month", caption, description, features, note, action, onClick }: {
+  title: string; price: string; period?: 'month' | 'year' | null; caption: string; description: string;
   features: string[]; note: ReactNode; action: string; onClick: () => void;
 }) {
   return <button className={styles.accountCard} type="button" aria-haspopup="dialog" onClick={onClick}>
     <span className={styles.accountHeading}><strong className={styles.accountTitle}>{title}</strong></span>
-    <span className={styles.cardPrice}><span className={styles.priceLabel}>{title === 'Owner' ? 'From' : 'Subscription'}</span><span className={styles.priceLine}><strong>{price}</strong><span>/ month</span></span><span className={styles.annualCaption}>{caption}</span></span>
+    <span className={styles.cardPrice}><span className={styles.priceLabel}>{title === 'Owner' && period ? 'From' : 'Subscription'}</span><span className={styles.priceLine}><strong>{price}</strong>{period && <span>/ {period}</span>}</span><span className={styles.annualCaption}>{caption}</span></span>
     <span className={styles.accountDescription}>{description}</span>
     <span className={styles.planFeatures}>{features.map(feature => <span key={feature}><span aria-hidden="true">✓</span>{feature}</span>)}</span>
     <span className={styles.cardNote}>{note}</span>
@@ -31,6 +31,8 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   const [feesTopic, setFeesTopic] = useState<'commission' | undefined>();
   const [ownerTitle, setOwnerTitle] = useState('How many assets?');
   const publishedRate=(key:string,fallback:number)=>offers?.find(p=>p.key===key)?.amountCents??fallback;
+  const firstBand = ownerPackageOptions(offers ?? [])[0];
+  const firstRate = firstBand.monthly ?? firstBand.annual;
   const creditsLabel = freeBusinessCredits === undefined ? 'Monthly action credits' : `${freeBusinessCredits} monthly action credits`;
   const showFees = (topic?: 'commission') => { setFeesTopic(topic); setFeesOpen(true); };
   return <div className={styles.photoSurface}><div className={styles.shell}>
@@ -39,10 +41,12 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
       <p className={styles.heroDescription}>Choose the right account for you.</p>
     </header>
     <section className={styles.pricingChoices} aria-label="Choose your account">
-      <AccountChoice title="Owner" price={rand(publishedRate('owner-band-1-monthly',ownerHosting[0].monthly))} caption={`Or ${rand(publishedRate('owner-band-1-annual',ownerHosting[0].annually))}/year · 1–25 assets`}
+      <AccountChoice title="Owner" price={firstRate ? rand(firstRate.amountCents) : 'Enquire'}
+        period={firstRate ? firstBand.monthly ? 'month' : 'year' : null}
+        caption={`${firstBand.monthly && firstBand.annual ? 'Or ' + rand(firstBand.annual.amountCents) + '/year · ' : ''}${firstBand.range} assets`}
         description="Know what you own, what it’s worth and what it costs."
         features={['Asset registers, valuations & reports', 'Maintenance, fuel & running costs', 'Documents and asset sharing']}
-        note={trialDays+'-day free trial available. Unlimited registers.'} action="Explore Owner plans" onClick={() => setAudience('owner')} />
+        note={signedIn ? 'Unlimited registers. Only active assets count.' : trialDays+'-day free trial available. Unlimited registers.'} action="Explore Owner plans" onClick={() => setAudience('owner')} />
       <AccountChoice title="Free Business" price="R0" caption="No subscription fee"
         description="Work with the assets and enquiries your clients share."
         features={['Registers, shared assets & valuations', 'Parts, maintenance & advert tools', creditsLabel]}
@@ -53,7 +57,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
         note={<>Client hosting from <span className={styles.rate}>{rand(ownerHosting[0].monthly / 4)} per client/month.</span></>} action="Explore Paid Business" onClick={() => setAudience('business')} />
     </section>
     <p className={styles.pricingNote}>No VAT added.</p>
-    <PricingModal owner open={audience === 'owner'} title={ownerTitle} onClose={() => setAudience(null)}><PackageJourney offers={offers} signedIn={signedIn} onTitleChange={setOwnerTitle} /></PricingModal>
+    <PricingModal owner open={audience === 'owner'} title={ownerTitle} onClose={() => setAudience(null)}><PackageJourney offers={offers} trialDays={trialDays} signedIn={signedIn} onTitleChange={setOwnerTitle} /></PricingModal>
     <PricingModal owner open={audience === 'business'} title={ownerTitle} onClose={() => setAudience(null)}><PackageJourney offers={offers} audience="business" signedIn={signedIn} onTitleChange={setOwnerTitle} /></PricingModal>
     <PricingModal open={audience === 'free-business'} title="Free Business" onClose={() => setAudience(null)}>
       <section className={styles.freeBusiness} data-free-business aria-label="Free Business access">

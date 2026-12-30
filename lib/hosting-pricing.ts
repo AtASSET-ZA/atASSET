@@ -25,6 +25,20 @@ export function hostedRegisterBand(assets: number) {
   if (!Number.isSafeInteger(assets) || assets < 0 || assets > 300) throw new RangeError('Review custom client hosting before invoicing.');
   return assets <= 25 ? 0 : assets <= 100 ? 1 : 2;
 }
+
+/** Published comparison only. A member’s existing agreement may have other terms. */
+export function ownerPublishedRate(offers: BillingPlan[], assets?: number | null) {
+  if (assets == null || !Number.isSafeInteger(assets) || assets < 0) return null;
+  if (assets > 300) return 'Enterprise · 301+ active assets · Custom quote';
+  const { name, range, monthly, annual, saving } = ownerPackageOptions(offers)[hostedRegisterBand(assets)];
+  const prices = [
+    monthly && rand(monthly.amountCents) + ' / month',
+    annual && rand(annual.amountCents) + ' / year',
+    saving > 0 && 'Save ' + rand(saving) + ' a year',
+  ].filter(Boolean).join(' · ');
+  return name + ' · ' + range + ' active assets · ' + (prices || 'Contact us for pricing');
+}
+
 export const businessHosting = { monthly: 19900, annually: 199900 } as const;
 export const adminRetainers = [
   { hours: 2, cents: 39900 }, { hours: 5, cents: 89900 }, { hours: 10, cents: 159900 },

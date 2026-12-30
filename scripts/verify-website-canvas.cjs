@@ -105,6 +105,19 @@ async function checkOwnerJourney(page, width) {
     await page.keyboard.press(key);
     await step(expected);
   };
+  const explore = '[data-home-step="welcome"] a[href="#choose-role"]';
+  await page.mouse.move(0, 0);
+  await page.waitForSelector(explore, {visible:true});
+  const pulse = () => page.$eval(explore, link => {
+    const style = getComputedStyle(link, '::after');
+    return { name: style.animationName, duration: parseFloat(style.animationDuration), iterations: Number(style.animationIterationCount) };
+  });
+  const hint = await pulse();
+  assert.ok(hint.name !== 'none' && hint.duration > 0 && hint.iterations > 0 && Number.isFinite(hint.iterations),
+    'Explore atASSET gives a finite pulse');
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);
+  assert.equal((await pulse()).name, 'none', 'Explore respects reduced motion');
+  await page.emulateMediaFeatures([]);
   await step('welcome');
   assert.equal(await href('[data-home-step] a[href="/valuation"]'), '/valuation');
   if (width === 1920) {
@@ -117,7 +130,7 @@ async function checkOwnerJourney(page, width) {
     await page.hover(hero + ' h1');
     for (const [icon, title, slug] of [
       ['Asset Value', 'Asset Values', 'owner-asset-values'],
-      ['Paperwork', 'Paperwork & Sharing', 'owner-paperwork'],
+      ['Paperwork', 'Paperwork', 'owner-paperwork'],
       ['Maintenance', 'Maintenance', 'owner-maintenance'],
     ]) {
       const button = `${hero} button[aria-label="${icon}"]`;
@@ -136,6 +149,7 @@ async function checkOwnerJourney(page, width) {
         buttons => buttons.map(el => el.getAttribute('aria-label'))), [icon]);
       await page.mouse.click(x, y);
       await step(slug);
+      assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
       await clickLabel('Back');
       await step('welcome');
     }
@@ -158,19 +172,20 @@ async function checkOwnerJourney(page, width) {
   await clickLabel('Asset Owners');
   const tour = [
     ['asset-register', 'Asset Register'], ['asset-values', 'Asset Values'],
-    ['costs-budgets', 'Costs & Budgets'], ['fuel', 'Fuel Management'],
-    ['maintenance', 'Maintenance'], ['paperwork', 'Paperwork & Sharing'],
-    ['integrations', 'Integrations'],
+    ['asset-sharing', 'Asset Sharing'], ['costs-budgets', 'Costs & Budgets'],
+    ['fuel', 'Fuel Management'], ['maintenance', 'Maintenance'], ['paperwork', 'Paperwork'],
+    ['integrations', 'Integrations'], ['artificial-intelligence', 'Artificial Intelligence'],
   ];
   await step('owner-asset-register');
-  assert.deepEqual(await page.$$eval(previews, links => links.map(link => link.hash)),
-    tour.map(([slug]) => '#owner-' + slug));
+  assert.deepEqual(await page.$$eval(previews, links => links.map(link => [link.hash, link.getAttribute('aria-label')])),
+    tour.map(([slug, title]) => ['#owner-' + slug, title]));
   await page.click(previews + '[href="#owner-maintenance"]');
   await step('owner-maintenance');
   await page.click(previews + '[href="#owner-asset-register"]');
   await step('owner-asset-register');
   // Dragging the document scrollbar can skip previews within the selected branch.
-  await page.evaluate(() => window.scrollTo({top: innerHeight * 3.1, behavior: 'instant'}));
+  const fuelIndex = tour.findIndex(([slug]) => slug === 'fuel');
+  await page.evaluate(index => window.scrollTo({top: innerHeight * (index + .1), behavior: 'instant'}), fuelIndex);
   await step('owner-fuel');
   await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
   await step('owner-asset-register');
@@ -185,18 +200,21 @@ async function checkOwnerJourney(page, width) {
       ['#owner-' + slug]);
     await page.waitForSelector('[data-owner-tour] img', {visible:true});
     assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
+    assert.equal(await page.$$eval('[data-owner-tour] li', items => items.filter(item => item.textContent.trim()).length), 3,
+      title + ' has three benefits');
     await page.$eval('[data-owner-tour] img', img => img.decode());
     await page.screenshot({path:path.join(output, `owner-${slug}-${width}.png`)});
-    if (index === 0) {
+    if (['asset-register', 'asset-sharing', 'artificial-intelligence'].includes(slug)) {
       await page.click('[data-owner-tour] button[aria-haspopup="dialog"]');
       await page.waitForSelector('[data-owner-tour] dialog[open]', {visible:true});
+      assert.equal(await page.$eval('[data-owner-tour] dialog[open]', el => el.getAttribute('aria-label')), title + ' preview');
       await wheel('[data-owner-tour] dialog[open] img');
       await page.keyboard.press('ArrowDown');
-      await step('owner-asset-register');
+      await step('owner-' + slug);
       assert.ok(await page.$('[data-owner-tour] dialog[open]'));
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-owner-tour] dialog[open]', {hidden:true});
-      await step('owner-asset-register');
+      await step('owner-' + slug);
     }
     await clickLabel(tour[index + 1]?.[1] ?? 'Explore owner packages');
   }
@@ -323,7 +341,7 @@ async function check(browser, url) {
     await visit('/', width, width === 430 ? 760 : 1080);
     await checkOwnerJourney(page, width);
   }
-  console.log('PASS public owner journey, seven product previews and four package choices');
+  console.log('PASS public owner journey, nine product previews and four package choices');
 
   // The timed hero is still used by the gated previews. Exercise its shared
   // engine on a test-only route without granting access to either preview.

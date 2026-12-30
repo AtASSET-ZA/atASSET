@@ -19,8 +19,8 @@ test('public homepage offers a visitor-led journey while preserving public navig
   assert.match(auth, /type === "business" \|\| type === "dealer"/);
 
   const images = [...tour.matchAll(/image: '([a-z-]+)'/g)].map(match => match[1]);
-  assert.deepEqual(images, ['asset-register', 'asset-values', 'costs-and-budgets',
-    'fuel-management', 'maintenance', 'paperwork-and-sharing', 'integrations']);
+  assert.deepEqual(images, ['asset-register', 'asset-values', 'asset-sharing', 'costs-and-budgets',
+    'fuel-management', 'maintenance', 'paperwork', 'integrations', 'artificial-intelligence']);
   for (const image of images) {
     const data = await readFile(new URL('../public/home/owner/' + image + '.webp', import.meta.url));
     assert.equal(data.toString('ascii', 8, 12), 'WEBP', image);

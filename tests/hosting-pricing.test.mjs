@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adminRetainers, clientCount, hostingEstimate, ownerHosting, ownerPackageOptions, rand } from '../lib/hosting-pricing.ts';
+import { adminRetainers, clientCount, hostingEstimate, ownerHosting, ownerPackageOptions, ownerPublishedRate, rand } from '../lib/hosting-pricing.ts';
 
 test('owner package comparisons use the enabled offer pair for the same range in cents', () => {
   const monthly = { key: 'owner-band-2-monthly', accountType: 'owner', interval: 'monthly', amountCents: 19925, enabled: true };
@@ -19,6 +19,16 @@ test('owner package comparisons use the enabled offer pair for the same range in
   assert.equal(third.monthly, undefined);
   assert.equal(third.saving, 0);
   assert.equal(ownerPackageOptions([monthly, { ...annual, amountCents: 250000 }])[1].saving, 0);
+});
+
+test('manage subscription shows the published range, enabled rates and precise savings for active assets', () => {
+  const monthly = { key: 'owner-band-2-monthly', accountType: 'owner', interval: 'monthly', amountCents: 20625, enabled: true };
+  const annual = { ...monthly, key: 'owner-band-2-annual', interval: 'annual', amountCents: 209900 };
+  assert.equal(ownerPublishedRate([monthly, annual], 26), 'Growth · 26–100 active assets · R206.25 / month · R2 099 / year · Save R376 a year');
+  assert.equal(ownerPublishedRate([{ ...monthly, enabled: false }, annual], 100), 'Growth · 26–100 active assets · R2 099 / year');
+  assert.equal(ownerPublishedRate([monthly, annual], 25), 'Essentials · 1–25 active assets · Contact us for pricing');
+  assert.equal(ownerPublishedRate([monthly], 301), 'Enterprise · 301+ active assets · Custom quote');
+  assert.equal(ownerPublishedRate([monthly], null), null);
 });
 
 test('ten small clients add R247.50 to dealer hosting, not full Owner fees', () => {

@@ -117,7 +117,7 @@ type AccountClientProps = {
   canManageDesktopUsers?: boolean;
   inviteLink?: string;
   subscription?: BusinessSubscription;
-  ownerBilling?: { interval: string | null; held: boolean };
+  ownerBilling?: { interval: string | null; held: boolean; publishedRate?: string | null };
   sharedAccount?: boolean;
   canEditSignInSettings?: boolean;
   directoryEmailVerified?: boolean;
@@ -2006,6 +2006,10 @@ export default function AccountClient({
                 {ownerBilling?.interval && <p>Billing interval · {ownerBilling.interval}</p>}
                 {ownerBilling?.held && <p>Billing is on hold. No charge will be taken.</p>}
                 {subscription?.paidSince && <p>Active since {new Date(subscription.paidSince).toLocaleDateString('en-ZA',{timeZone:'Africa/Johannesburg'})}</p>}
+                {ownerBilling && <>
+                  {ownerBilling.publishedRate && <p><strong>Published rates for your asset count</strong><br/>{ownerBilling.publishedRate}</p>}
+                  <p><Link href="/pricing?audience=owner">Compare owner packages</Link>. Your existing billing agreement stays the same.</p>
+                </>}
                 <p><Link href="/contact-us">Contact atASSET</Link> to change your plan or billing interval.</p>
                 <button type="button" className={styles.ghostButton} onClick={() => setActiveAccountModal("invoices")}>View invoices</button>
               </>}</div>

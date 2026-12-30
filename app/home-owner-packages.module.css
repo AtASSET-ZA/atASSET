@@ -199,3 +199,49 @@
   .periods .price b { font-size: 1.7em; }
   .actions a { width: 100%; }
 }
+
+/* The same cards inside the Subscriptions dialog and trial form. */
+.embedded {
+  container-type: inline-size;
+  --compact: 3px;
+  --heading: var(--app-text, #063e2b);
+  --ink: var(--app-text, #13291f);
+  --paper: var(--app-surface, #fff);
+  --border: var(--app-line, #aecfc0);
+  --branch: #009552;
+  --saving: #007841;
+  --selected: linear-gradient(135deg, #f6fff9, #e6f8ee);
+  min-width: 0;
+  color: var(--heading);
+  font-size: 1rem;
+  text-align: center;
+}
+.embedded .card { line-height: 1.4; }
+.embedded .card:focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; }
+.embedded .enterprise h3 { font-size: 1.35em; }
+.embedded .enterprise p { margin: 0; }
+.embedded .periods .price b { font-size: 1.75em; }
+.embedded .ranges .range { font-size: 1.24em; }
+.embedded .ranges .price b { font-size: 1.55em; }
+.embedded .ranges .quote { font-size: 1.15em; }
+.embedded .ranges .card { min-height: 15.35em; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .embedded {
+  --selected: #184333;
+  --saving: #83e8b5;
+  --branch: #55dba0;
+}
+@container (min-width: 740px) {
+  .embedded .ranges { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.3%; margin-top: 0; }
+}
+@container (max-width: 739px) {
+  .embedded .branches:has(+ .ranges) { display: none; }
+  .embedded .ranges { margin-top: .5em; }
+}
+@container (max-width: 560px) {
+  .embedded .card { font-size: .875em; }
+  .embedded .ranges .range { font-size: 1.05em; }
+  .embedded .ranges .card { min-height: 14em; }
+  .embedded .cubes { width: min(100%, 6.5em); }
+  .embedded .periods .card { padding-top: 1.75em; }
+  .embedded .ranges .price b { font-size: 1.3em; }
+}

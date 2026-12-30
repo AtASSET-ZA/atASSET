@@ -23,15 +23,15 @@ import {
   pastePartsCells,
   partCellErrors,
 } from "../lib/parts-editor";
-import { AddPartField, PartDetailInputs, PartInput, DetailIcon } from "./PartsDetailFields";
-import VatPriceInput from "./VatPriceInput";
+import { AddPartField, DetailIcon } from "./PartsDetailFields";
+import { PartEditor, type PartEditValue } from "./PartEditDialog";
 import PartsChoice from "./PartsChoice";
 import ModalSelect from "./AssetModalSelect";
 import SheetColumnHeader, { RowActionsIcon, useSheetColumns } from "./SheetColumnHeader";
 import SpreadsheetUpload from "./SpreadsheetUpload";
 import importStyles from "./PartsImportForm.module.css";
 import PartsSheetTools, { type SheetTool } from "./PartsSheetTools";
-import priceStyles from "./asset-register/AssetDisposal.module.css";
+
 import styles from "../app/dealer/parts/parts.module.css";
 const defaultColumnWidths = [198, 260, 128, 160, 164];
 
@@ -76,15 +76,14 @@ export default function PartsImportForm({
   const [source, setSource] = useState<"manual" | "sheet" | "file" | null>(
     editSnapshot ? "sheet" : null,
   );
-  const [hiddenInputs,setHiddenInputs]=useState<number[]>([]);
-  const [hiddenDetails,setHiddenDetails]=useState<string[]>([]);
+  const [returnToDetails,setReturnToDetails] = useState(false);
   const [priceIncluded,setPriceIncluded]=useState(initialDetails.vatIncluded);
   const [extraFields,setExtraFields] = useState<PartDetailField[]>(initialFields);
   const [importedDetailIds,setImportedDetailIds] = useState<string[]>([]);
   const baseLabels = isStock ? ["Stock code", ...PART_LABELS.slice(1)] : PART_LABELS;
   const labels = [...baseLabels,...extraFields.map(f=>f.label)];
   const emptyRow = () => Array(5 + extraFields.length).fill("") as string[];
-  function addField(field:PartDetailField) {if(extraFields.some(f=>f.id===field.id)){setHiddenDetails(hiddenDetails.filter(id=>id!==field.id));return;}snapshot();revealColumn.current = "detail:" + field.id;setExtraFields([...extraFields,field]);setRows(rows.map(r=>[...r,""]));setPreview(null);}
+  function addField(field:PartDetailField) {if(extraFields.some(f=>f.id===field.id)){return;}snapshot();revealColumn.current = "detail:" + field.id;setExtraFields([...extraFields,field]);setRows(rows.map(r=>[...r,""]));setPreview(null);}
   const [details, setDetails] = useState(initialDetails);
   const [fileName, setFileName] = useState("");
   const [pasteMode, setPasteMode] = useState(false);
@@ -105,9 +104,9 @@ export default function PartsImportForm({
     "choose" | "file" | "mapping" | "entry" | "settings" | "review"
   >(editSnapshot ? "entry" : "choose");
   useLayoutEffect(() => { importHeading.current?.focus(); }, [stage]);
-  useEffect(() => { onStageChange?.(source === "file" && stage !== "choose" ? `import-${stage}` : source === "sheet" && stage === "entry" ? "sheet-entry" : stage); }, [stage, source, onStageChange]);
+  useLayoutEffect(() => { onStageChange?.(source === "manual" && stage === "entry" ? "manual-entry" : source === "file" && stage !== "choose" ? `import-${stage}` : source === "sheet" && stage === "entry" ? "sheet-entry" : stage); }, [stage, source, onStageChange]);
   const [attempted, setAttempted] = useState(false);
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
+
   const [saved, setSaved] = useState("");
   const [tool, setTool] = useState<SheetTool | null>(null);
   const preference = 'aim4price:parts-sheet:hidden:' + (listId ?? 'draft');
@@ -249,7 +248,7 @@ export default function PartsImportForm({
   }
   const actions:StockAction[]=['add','replace','skip'];
   const showError = (i: number, j: number) =>
-    (attempted || (source === "manual" ? touched[`${i}:${j}`] : rows[i]?.[j]?.trim())) ? cellErrors[i]?.[j] : undefined;
+    (attempted || rows[i]?.[j]?.trim()) ? cellErrors[i]?.[j] : undefined;
   function choose(next: "manual" | "sheet" | "file") {
     if (source !== next) {
       setPhotos(new Map());setChoices(new Map());
@@ -265,12 +264,13 @@ export default function PartsImportForm({
     setHiddenColumns(next === "sheet" ? savedVisibility() : []);
     setIssuesOnly(false);
     setPreview(null);
+    setReturnToDetails(false);
     setSource(next);
     setStage(next === "file" ? "file" : "entry");
     setError("");
     setSaved("");
     setAttempted(false);
-    setTouched({});
+
   }
   function continueEntry() {
     setAttempted(true);
@@ -280,7 +280,7 @@ export default function PartsImportForm({
     }
     if (invalid) {
       setHiddenColumns(current => source === "file" ? current.filter(j => !Object.values(cellErrors).some(cells => cells[j])) : []);
-      setError("Check the highlighted cells.");
+      setError(source === "manual" ? Object.values(cellErrors[0] || {})[0] || "Check the details." : "Check the highlighted cells.");
       setPage(issuesOnly ? 0 : Math.floor(Number(Object.keys(errors)[0]) / 50));
       return;
     }
@@ -310,11 +310,12 @@ export default function PartsImportForm({
     if(source!=='manual') draft.clear();
     await onComplete(addAnother);
     if (addAnother) {
+      setReturnToDetails(false);
       setRows([emptyRow()]);
       setPreview(null);
       setStage("entry");
       setAttempted(false);
-      setTouched({});
+
       setSaved((isStock ? "Item saved. Add the next one." : "Part saved. Add the next one."));
     }
   }
@@ -411,7 +412,7 @@ export default function PartsImportForm({
       mappedSignature.current = signature;
     }
     setAttempted(false);
-    setTouched({});
+
     setIssuesOnly(false);
     setStage("entry");
     setPage(0);
@@ -429,8 +430,8 @@ export default function PartsImportForm({
     csv: partsTableCsv(populated.map(normalise)),
     ...(matches.length?{stockRevision:stock?.revision, stockChoices:matches.map(code=>({code,action:choices.get(code)}))}:{}),
     ...(photos.size?{photos:keys.filter(code=>photos.has(code)&&choices.get(code)!=='skip').map(code=>({code,image:photos.get(code)}))}:{}),
-    columns: {...EDITOR_COLUMNS, details:Object.fromEntries(extraFields.flatMap((f,i)=>(source !== "manual" || !hiddenDetails.includes(f.id)) && (source !== "file" || importedDetailIds.includes(f.id) || populated.some(r=>r[5+i]?.trim())) ? [[f.id,5+i]] : []))},
-    extraFields:source==="manual" ? extraFields.filter(f=>!hiddenDetails.includes(f.id) || initialFields.some(old=>old.id===f.id)) : extraFields,
+    columns: {...EDITOR_COLUMNS, details:Object.fromEntries(extraFields.flatMap((f,i)=>(source !== "file" || importedDetailIds.includes(f.id) || populated.some(r=>r[5+i]?.trim())) ? [[f.id,5+i]] : []))},
+    extraFields,
     removedFieldIds: initialFields.filter(f=>!extraFields.some(next=>next.id===f.id)).map(f=>f.id),
     options: { hasHeader: false },
     mode,
@@ -449,6 +450,29 @@ export default function PartsImportForm({
   const selectedSet=new Set(selected);
   const selectedTotals=selected.length ? sheetTotals(rows.map((r,i)=>selectedSet.has(i)?r:['']),cellErrors,existing,choices):null;
   if(draft.prompt && source && source!=='manual')return draft.prompt;
+  if (source === "manual" && stage === "entry") {
+    const row = rows[0] || emptyRow();
+    const factor = details.vatIncluded ? 1.15 : 1;
+    const item: PartEditValue = {
+      partNumber:row[0], description:row[1], quantity:row[2], brand:row[4],
+      price:row[3]?.trim() ? String(Number(row[3])/factor) : "", priceIncluded,
+      extraFields, details:Object.fromEntries(extraFields.map((f,i)=>[f.id,row[5+i] || ""])),
+    };
+    return <PartEditor adding startOnDetails={returnToDetails} subtitle={listName} value={item}
+      onChange={next=>{
+        setPriceIncluded(next.priceIncluded);
+        setExtraFields(next.extraFields);
+        const price = next.price===item.price ? row[3] : next.price ? String(Number(next.price)*factor) : "";
+        setRows([[next.partNumber,next.description,next.quantity,price,next.brand,...next.extraFields.map(f=>next.details[f.id] || "")]]);
+        setPreview(null);
+        setSaved("");
+        setError("");
+      }}
+      feedback={<>{error && <p className={styles.error} role="alert">{listError(error,isStock)}</p>}
+        {saved && <p className={styles.notice} role="status">{saved}</p>}</>}
+      busy={busy} onBack={()=>{setStage("choose");setError("");setSaved("");}}
+      onSave={()=>{setReturnToDetails(true);continueEntry();}} submitLabel="Continue"/>;
+  }
   const stockTotals=<span className={importStyles.stockTotals}>
     {selectedTotals && <>{selected.length} selected · <b>{selectedTotals.units.toLocaleString('en-ZA')} units</b> · <b>{selectedTotals.value}</b> {details.vatIncluded?'incl.':'excl.'} VAT<br/>Sheet total · </>}{populated.length+' '+(entryLabel(isStock, populated.length))} · <b>{totals.units.toLocaleString('en-ZA')} units</b> · <b>{totals.value}</b> {details.vatIncluded?'incl.':'excl.'} VAT
     {totals.unpriced>0 && ' · '+totals.unpriced+' unpriced'}{invalid>0 && ' · '+invalid+' incomplete'}
@@ -550,41 +574,6 @@ export default function PartsImportForm({
             {initialFields.some(f => !extraFields.some(next => next.id === f.id)) && <p className={styles.error}>Columns to delete: {initialFields.filter(f => !extraFields.some(next => next.id === f.id)).map(f => f.label).join(", ")}{isStock ? ". Their values will be removed from every item." : ". Their values will be removed from every part."}</p>}
             {preview && <div role="status" className={importStyles.importSummary}><strong>Ready to import</strong><span>{preview.summary.added} new · {preview.summary.updated} updated · {preview.summary.removed} removed</span><small>{isStock ? "Items not in this file stay unchanged." : "Parts not in this file stay unchanged."}</small></div>}
           </>}
-          {stage === "entry" && source === "manual" && (
-            <div className={`${styles.partEditFields} ${styles.singlePartForm}`}>
-              {[0, 4, 1, 2, 3].filter(j=>!hiddenInputs.includes(j)).map(j => {
-                const label = baseLabels[j];
-                const required = j === 0 || j === 2;
-                const error = showError(0, j);
-                const hint = j === 3 ? "Leave blank for price on request." : undefined;
-                const input = <input
-                  id={`add-part-field-${j}`}
-                  aria-label={`${label} 1`}
-                  required={required}
-                  placeholder={required ? undefined : "Optional"}
-                  value={rows[0]?.[j] || ""}
-                  inputMode={j === 2 ? "numeric" : j === 3 ? "decimal" : undefined}
-                  aria-invalid={Boolean(error)}
-                  aria-describedby={error ? `single-error-${j}` : hint ? "add-part-price-hint" : undefined}
-                  onBlur={() => setTouched(t => ({...t, [`0:${j}`]: true}))}
-                  onChange={e => change([(rows[0] || emptyRow()).map((v, k) => k === j ? e.target.value : v)])}
-                />;
-                return <div key={label} className={`${styles.partEditPrice} ${j === 1 ? styles.partEditDescription : ""}`}>
-                  <label htmlFor={`add-part-field-${j}`}>
-                    {label}{j === 3 && <small>{priceIncluded ? "Incl." : "Excl."} VAT</small>}
-                  </label>
-                  <PartInput label={label} required={required} onRemove={()=>{setHiddenInputs([...hiddenInputs,j]);change([(rows[0] || emptyRow()).map((v,k)=>k===j ? "" : v)]);}}>{j === 3 ? <div className={`${priceStyles.amountControl} ${styles.partEditPriceControl}`}>
-                    <VatPriceInput id={`add-part-field-${j}`} aria-label={`${label} 1`} placeholder="Optional" aria-invalid={Boolean(error)} aria-describedby={error ? `single-error-${j}` : "add-part-price-hint"} onBlur={() => setTouched(t => ({...t, [`0:${j}`]: true}))} included={priceIncluded} vatRate={.15} valueExVat={rows[0]?.[3]?.trim() ? String(Number(rows[0][3])/(details.vatIncluded ? 1.15 : 1)) : ""} onValueChange={price=>change([(rows[0] || emptyRow()).map((v,k)=>k===3 ? (price.trim() && Number.isFinite(Number(price)) ? String(Number(price)*(details.vatIncluded ? 1.15 : 1)) : price) : v)])}/>
-                    <PricingVatToggle label="Unit price VAT basis" included={priceIncluded} onChange={setPriceIncluded}/>
-                  </div> : input}</PartInput>
-                  {hint && <small id="add-part-price-hint">{hint}</small>}
-                  {error && <small className={styles.cellError} id={`single-error-${j}`}>{error}</small>}
-                </div>;
-              })}
-              <PartDetailInputs fields={extraFields.filter(f=>!hiddenDetails.includes(f.id))} onRemove={id=>{setHiddenDetails([...hiddenDetails,id]);change([[...rows[0].slice(0,5),...extraFields.map((f,i)=>f.id===id ? "" : rows[0]?.[5+i] || "")]]);}} values={Object.fromEntries(extraFields.map((f,i)=>[f.id,rows[0]?.[5+i] || ""]))} onChange={values=>change([[...rows[0].slice(0,5),...extraFields.map(f=>values[f.id] || "")]])}/>
-
-            </div>
-          )}
           {stage === "entry" && source !== "manual" && (
             <>
               {totals.matched>0 && <div className={importStyles.reconcile}>
@@ -799,8 +788,7 @@ export default function PartsImportForm({
         {sheetEntry && horizontalSize.content > horizontalSize.width + 1 && <div ref={horizontalRef} className={styles.sheetHorizontalScroll} style={{width: horizontalSize.width}} role="region" aria-label="Scroll sheet columns" tabIndex={0} onScroll={e=>panSheet(e.currentTarget.scrollLeft)}><div style={{width: horizontalSize.content, height: 1}} /></div>}
         {stage === "choose" && <div className={styles.entryFooter}><button disabled={busy} onClick={onBack}>Back</button></div>}
         {stage !== "choose" && (
-          <div className={`${styles.entryFooter} ${stage === "entry" && source === "manual" ? styles.partEditFooter : ""}`}>
-            {stage === "entry" && source === "manual" && <div className={styles.detailFooterAction}><AddPartField restoreInputs={hiddenInputs.map(i=>({id:String(i),label:baseLabels[i]}))} onRestoreInput={id=>setHiddenInputs(hiddenInputs.filter(i=>i!==Number(id)))} restorableFields={extraFields.filter(f=>hiddenDetails.includes(f.id))} fields={extraFields.filter(f=>!hiddenDetails.includes(f.id))} onAdd={addField}/></div>}
+          <div className={styles.entryFooter}>
             <button
               onClick={() => {
                 setError("");

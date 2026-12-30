@@ -2177,7 +2177,6 @@
 .tableWrap.stockTableScroll::-webkit-scrollbar-thumb:hover { background:var(--app-primary,#17654c); }
 .modal ::-webkit-scrollbar-button { display:none; }
 
-.modal.sharedPartEditor { height:650px; }
 .sharedPartEditor .partEditFields input:not(.partEditPriceControl input) { background:var(--app-surface-soft,#edf5f1); font-weight:650; }
 .sharedPartEditor .partEditorBody { flex:1; padding:0 6px 12px 2px; }
 .editSlideTitle { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0; font-size:23px; outline:none; }
@@ -2381,4 +2380,39 @@
 .typeChoices small { font-size:1rem; font-weight:600; line-height:1.35; }
 @media (max-width:600px) {
   :global(:where(html:not(:has([data-website-canvas])))) .typeChoices { grid-template-columns:1fr; }
+}
+
+/* The manual form and the row editor share a fixed header and footer. */
+.modal.sharedPartEditor {
+  height: fit-content;
+  max-height: calc(var(--website-visible-height, 100dvh) - 36px);
+}
+.sharedPartEditor .itemHeader { padding:0; margin:0; border:0; }
+.sharedPartEditor .itemHeader h2 { padding-right:56px; }
+.itemHeader > div:first-of-type {
+  display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+  margin-top:10px; font-weight:650; font-size:16px;
+}
+.itemHeader strong { overflow-wrap:anywhere; min-width:0; }
+.itemHeader span { white-space:nowrap; }
+.itemHeader .partsProgress { margin-top:18px; }
+.sharedPartEditor .itemBody { padding:10px 6px 22px; margin-inline:-6px; scrollbar-gutter:auto; }
+.itemBody h3 { margin:10px 0 0; }
+.itemBody h3 small { font-weight:500; }
+.itemBody .partEditFields { margin:14px 0 0; gap:18px 22px; }
+.itemBody .partEditFields > label { min-width:0; overflow-wrap:anywhere; }
+.itemBody label b { color:var(--app-danger,#b62834); }
+.itemBody .partEditFields > label > input,
+.itemBody .partEditPriceControl { height:48px; box-sizing:border-box; }
+.itemBody .partEditPriceControl input { min-height:0; font-weight:650; }
+.itemBody .partEditPrice { gap:9px; }
+.sharedPartEditor .itemFooter { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.itemFooter .detailFooterAction { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.itemFooter .detailFooterAction button { display:inline-flex; gap:8px; align-items:center; }
+.modal.itemManager { width:min(720px,96%); }
+.itemManager .partEditFields .sheetCheck { display:flex; flex-direction:row; align-items:center; overflow-wrap:anywhere; }
+.itemManager .sheetCheck input { width:20px; min-height:20px; flex-shrink:0; accent-color:var(--app-primary,#17654c); }
+@media(max-width:600px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .itemFooter .detailFooterAction { flex:1 0 100%; }
+  :global(:where(html:not(:has([data-website-canvas])))) .itemHeader > div:first-of-type { font-size:14px; }
 }

@@ -104,6 +104,7 @@ export type DealerMaintenanceScheduleProposal = {
 };
 
 export type DealerMaintenanceScheduleProposalInput = {
+  oneOffRepair?: boolean;
   review?: unknown;
   calendarLimit?: unknown;
   instructions?:unknown;
@@ -1236,7 +1237,10 @@ export async function createDealerMaintenanceSchedule(input: {
       status: 'upcoming',
     }),
   ]);
-  if (
+  const repair = input.draft.oneOffRepair === true;
+  if (repair && (input.proposalId || maintenanceType !== 'service' || input.draft.triggerType !== 'date' || input.draft.recurringEnabled === true))
+    throw Error('Select a one-off repair date.');
+  if (!repair &&
     currentProposals.some(
       (proposal) =>
         proposal.status === 'pending'
@@ -1246,7 +1250,7 @@ export async function createDealerMaintenanceSchedule(input: {
   ) {
     throw new Error('MAINTENANCE_PROPOSAL_ALREADY_EXISTS');
   }
-  if (
+  if (!repair &&
     currentOpenMaintenance.some(
       (record) =>
         record.status === 'upcoming' && !record.problemRepair
@@ -1286,7 +1290,7 @@ export async function createDealerMaintenanceSchedule(input: {
   const recurringIntervalUnit = recurringEnabled
     ? normalizeProposalIntervalUnit(input.draft.recurringIntervalUnit, recurringFallbackUnit)
     : null;
-  const title = asText(input.draft.title).slice(0, 180)
+  const title = repair ? 'Repair' : asText(input.draft.title).slice(0, 180)
     || (maintenanceType === 'checkup' ? 'Scheduled checkup' : 'Scheduled service');
   const notes = asText(input.draft.notes).slice(0, 4000);
 
@@ -1327,22 +1331,22 @@ export async function createDealerMaintenanceSchedule(input: {
     const existing = await client.query(
       `select id from public.asset_maintenance_records
        where user_id = $1 and asset_register_item_id = $2::uuid
-         and maintenance_type = $3 and status = 'upcoming' and linked_problem_id IS NULL limit 1`,
+         and maintenance_type = $3 and status = 'upcoming' and linked_problem_id IS NULL and not is_repair limit 1`,
       [access.owner_user_id, access.asset_register_item_id, maintenanceType],
     );
-    if (existing.rows[0]) throw new Error('MAINTENANCE_ALREADY_SCHEDULED');
+    if (!repair && existing.rows[0]) throw new Error('MAINTENANCE_ALREADY_SCHEDULED');
     const result = await client.query<{ id: string }>(
       `insert into public.asset_maintenance_records (
         user_id, asset_register_item_id, maintenance_type, trigger_type, status,
         title, notes, assigned_field_manager_id, assigned_name,
         due_date, due_usage, usage_metric, alert_before_value, alert_before_unit,
-        recurring_enabled, recurring_interval_value, recurring_interval_unit, calendar_limit,
+        recurring_enabled, recurring_interval_value, recurring_interval_unit, calendar_limit, is_repair,
         created_at, updated_at
       ) values ($1, $2::uuid, $3, $4, 'upcoming', $5, $6, null, '',
-        $7::date, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, now(), now()) returning id::text`,
+        $7::date, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, now(), now()) returning id::text`,
       [access.owner_user_id, access.asset_register_item_id, maintenanceType, triggerType,
         title, notes, dueDate, dueUsage, usageMetric, alertBeforeValue, alertBeforeUnit,
-        recurringEnabled, recurringIntervalValue, recurringIntervalUnit, calendarLimit],
+        recurringEnabled, recurringIntervalValue, recurringIntervalUnit, calendarLimit, repair],
     );
     const maintenanceRecordId = result.rows[0]?.id;
     if (!maintenanceRecordId) throw new Error('MAINTENANCE_NOT_CREATED');

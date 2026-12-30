@@ -119,6 +119,7 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     insert into asset_register_items values('${assetId}','${owner}','Test tractor','tractor',100,'{}',38,1);`);
   const asset = { id: assetId, title: 'Test tractor', userId: owner, kind: 'tractor', hours: 100, equipmentFamilyId: 38, sectorId: 1, specsJson: {} };
   const mod = load('lib/asset-maintenance.ts', {
+    './maintenance-correction': load('lib/maintenance-correction.ts'),
     './schedule-routing': load('lib/schedule-routing.ts'),
     './maintenance-units': load('lib/maintenance-units.ts'),
     './asset-display-details': require('./helpers/load-ts.cjs')('lib/asset-display-details.ts'),
@@ -139,6 +140,19 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     await assert.rejects(mod.recordStandaloneAssetMaintenanceCompletion('other-owner', input), /ASSET_NOT_FOUND/);
 
     const routing = {manager:'workshop',dealerId:'',email:'custom',address:'service@example.test'};
+    const fix = {action:'correctCompletion', revision:first.updatedAtIso, edit:{...load('lib/maintenance-correction.ts').completionEdit(first),note:'QA correction'}};
+    await assert.rejects(mod.changeCompletedMaintenance('other-owner',first.id,fix,{}),/changed/);
+    await assert.rejects(mod.cancelAssetMaintenanceRecord(owner,first.id),/Only upcoming/);
+    await mod.changeCompletedMaintenance(owner,first.id,fix,{});
+    await assert.rejects(mod.changeCompletedMaintenance(owner,first.id,fix,{}),/changed/);
+    const amended = await mod.getAssetMaintenanceRecordById(owner,first.id);
+    assert.deepEqual(amended.maintenanceWork,work);
+    assert.match(amended.completedNotes,/Owner note: QA correction/);
+    await mod.changeCompletedMaintenance(owner,first.id,{action:'hideCompletion',revision:amended.updatedAtIso},{});
+    const kept = await mod.getAssetMaintenanceRecordById(owner,first.id);
+    assert.ok(kept.hiddenFromMaintenance); assert.equal(kept.status,'done');
+    const changes=(await pg.query('SELECT completion_edits FROM asset_maintenance_records WHERE id=$1',[first.id])).rows[0].completion_edits;
+    assert.equal(changes.length,1);assert.equal(changes[0].notes,first.completedNotes);
     const payload = {assetId,maintenanceType:'checkup',triggerType:'date',dueDate:'2027-06-01',routing};
     const created = await mod.createAssetMaintenanceRecord(owner,payload,{ownerRouting:true});
     const scheduledId=created.id;
@@ -367,10 +381,14 @@ test('actual maintenance SQL saves snapshots, preserves them on retry and leaves
     assert.equal((await pg.query('select count(*)::int as n from asset_maintenance_records where generated_from_maintenance_id=$1', [endedId])).rows[0].n, 0);
     // Removing maintenance preserves its details and includes it only in report queries.
     await assert.rejects(mod.cancelAssetMaintenanceRecord('other-owner', endedId), /MAINTENANCE_NOT_FOUND/);
-    await mod.cancelAssetMaintenanceRecord(owner, endedId);
-    assert.ok(!(await mod.listAssetMaintenanceRecords(owner)).some(record => record.id === endedId));
+    await assert.rejects(mod.cancelAssetMaintenanceRecord(owner,endedId), /Only upcoming/);
+    await mod.changeCompletedMaintenance(owner,endedId,{action:'hideCompletion',revision:ended.completed.updatedAtIso},{});
+    const allRecords = await mod.listAssetMaintenanceRecords(owner);
+    assert.ok(!mod.visibleMaintenanceRecords(allRecords,{}, {ownerRouting:true}).some(record => record.id === endedId));
+    assert.ok(mod.visibleMaintenanceRecords(allRecords,{},{}).some(record => record.id === endedId));
     const retained = (await mod.listAssetMaintenanceRecords(owner, { includeCancelled: true })).find(record => record.id === endedId);
-    assert.equal(retained.status, 'cancelled');
+    assert.equal(retained.status, 'done');
+    assert.equal(retained.hiddenFromMaintenance,true);
     assert.deepEqual(retained.maintenanceWork, customWork);
     assert.ok(retained.completedAtIso);
     assert.ok(!(await mod.listAssetMaintenanceRecords('other-owner', { includeCancelled: true })).some(record => record.id === endedId));

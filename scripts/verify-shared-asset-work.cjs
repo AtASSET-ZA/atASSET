@@ -34,6 +34,7 @@ export default function Page(){const [action,setAction]=useState<'details'|'main
  await page.waitForSelector('input[placeholder="e.g. Checked trailer brake lights"]');await page.type('input[placeholder="e.g. Checked trailer brake lights"]','Checked brake lights');
  assert.equal(await page.$$eval('button',buttons=>buttons.find(button=>button.textContent.trim()==='Next')?.disabled),true,'Draft work must be added before continuing');
  await click('+ Add item');
+ await click('All good');
 
  await click('Next');
  await page.waitForSelector('input[type=number]');await page.type('input[type=number]','120');await click('Next');

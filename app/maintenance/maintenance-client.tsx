@@ -1,7 +1,10 @@
 'use client';
 import MaintenanceLinks from './MaintenanceLinks';
 import {ReportPhotos} from '../../components/asset-register/OwnerProblemDialog';
-import {completionText,workKind} from '../../lib/maintenance-display';
+import {selectedWork, type TaskSelection} from '../../lib/maintenance-selection';
+import CompletedMaintenanceEditor from '../../components/CompletedMaintenanceEditor';
+import {useMaintenanceExit} from '../../components/useMaintenanceExit';
+import {completionText,workKind,workSummary} from '../../lib/maintenance-display';
 import WorkshopJobPanel from '../../components/WorkshopJobPanel';
 import type {WorkshopJob,Brief} from '../../lib/workshop-job';
 import dynamic from 'next/dynamic';
@@ -92,6 +95,7 @@ type FieldManagerOption = {
 };
 
 type MaintenanceRecord = {
+  capturedViaScan?: boolean;
   problemRepair?: boolean;
   scheduledByBusiness?: string;
   job?: WorkshopJob;
@@ -435,6 +439,8 @@ function cleanMaintenanceAssetTitle(title: string): string {
 
 function maintenanceDisplayTitle(record: MaintenanceRecord): string {
   const title = record.title?.trim().replace(/^check-up$/i, 'Checkup');
+  if ((record.problemRepair || /^repaired\b/i.test(record.completedNotes || '')) && (!title || /^(?:scheduled |completed )?(?:service|repair)$/i.test(title)))
+    return record.status==='done'?'Completed repair':'Repair';
   if (record.status==='upcoming' && record.calendarLimit && !title) return typeLabel(record.maintenanceType);
   if (record.status === 'done' && ((!title && record.maintenanceType === 'service') || /^(next|scheduled) service$/i.test(title || ''))) return 'Completed service';
   if (record.status === 'done' && (!title || /^(next|scheduled) check[- ]?up$/i.test(title))) return 'Completed checkup';
@@ -547,6 +553,7 @@ function draftPayload(draft: MaintenanceDraft) {
   const isUsage = draft.triggerType === 'usage';
   return {
     assetId: draft.assetId,
+    oneOffRepair: !!draft.problemRepair,
     maintenanceType: draft.maintenanceType,
     triggerType: draft.triggerType,
     title: draft.title,
@@ -669,6 +676,10 @@ export default function MaintenanceClient({
   const [entryTiming, setEntryTiming] = useState<'done' | 'upcoming'>('upcoming');
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MaintenanceDraft | null>(null);
+  const [correction,setCorrection] = useState<MaintenanceRecord|null>(null);
+  const [tasks,setTasks] = useState<TaskSelection>();
+  const scheduleDirty = useRef(false);
+  const exit = useMaintenanceExit();
   const [completedRepair,setCompletedRepair] = useState<MaintenanceRecord|null>(null);
   const dismissRepair = useCallback(()=>setCompletedRepair(null),[]);
   const workLabel = draft?.problemRepair ? 'repair' : draft?.maintenanceType;
@@ -932,6 +943,8 @@ export default function MaintenanceClient({
   function closeModal() { finishModal(false); }
 
   function finishModal(stay:boolean) {
+    scheduleDirty.current = false;
+    setTasks(undefined);
     setPartsAsset(null);
     const shouldReturn = quickLaunchActive && quickLaunchReturnTo;
     setModalMode(null);
@@ -962,22 +975,32 @@ export default function MaintenanceClient({
     setExpandedRecordId(null);
   }
 
-  function startChecklistWork(assetId: string, timing: 'done' | 'upcoming') {
+  function startChecklistWork(assetId: string, timing: 'done' | 'upcoming', selection:TaskSelection) {
     if (!desktop.allow(timing === 'done' ? 'recordMaintenance' : 'scheduleMaintenance')) return;
     const asset = assets.find((item) => item.id === assetId);
     if (!asset) return;
     setNotice(null);
     setEditingRecordId(null);
     setQuickLaunchActive(false);
-    setDraft(emptyDraftForAsset(asset));
+    const selected = selectedWork(selection);
+    setChecklistAssetId(assetId);
+    setTasks(selection);
+    setDraft({...emptyDraftForAsset(asset),...selected});
     setEntryTiming(timing);
-    setModalMode('maintenance-type');
+    setScheduleStep(0);
+    const existing = asset.scheduledTypes?.includes(selected.maintenanceType) ||
+      records.some(r=>r.assetId===assetId && r.status==='upcoming' && !r.problemRepair && r.maintenanceType===selected.maintenanceType);
+    if (timing==='done') setModalMode('record-work');
+    else if (selected.problemRepair) setModalMode('form');
+    else setModalMode(existing ? 'maintenance-type' : 'trigger-type');
   }
 
   function openAddService() {
     if (!desktop.can('recordMaintenance') && !desktop.can('scheduleMaintenance')) {desktop.unavailable();return;}
     setNotice(null);
     setEditingRecordId(null);
+    const asset = assets.find(item=>item.id===activeFilters.assetId);
+    if(asset) return selectAsset(asset);
     setDraft(null);
     setPickerSearch('');
     setModalMode('asset-picker');
@@ -994,9 +1017,21 @@ export default function MaintenanceClient({
     else setModalMode('timing');
   }
 
-  function chooseMaintenanceType(type: MaintenanceType) {
-    updateDraft({ maintenanceType: type });
-    setModalMode(entryTiming === 'done' ? 'record-work' : 'trigger-type');
+  function chooseMaintenanceType(type: MaintenanceType, repair=false) {
+    if (!selectedDraftAsset) return;
+    const selection = tasks && selectedWork(tasks);
+    const same = selection && selection.maintenanceType===type && selection.problemRepair===repair;
+    if (!same) setTasks(undefined);
+    setDraft({...emptyDraftForAsset(selectedDraftAsset), maintenanceType:type, problemRepair:repair,
+      title:repair?'Repair':'', notes:same?selection.notes:''});
+    setScheduleStep(0);
+    setModalMode(entryTiming === 'done' ? 'record-work' : repair ? 'form' : 'trigger-type');
+  }
+  function backToWorkChoice() {
+    setModalMode(tasks ? 'checklists' : 'maintenance-type');
+  }
+  function leaveSchedule(next:()=>void) {
+    if (!isSaving) exit.request(scheduleDirty.current,()=>{ scheduleDirty.current=false; next(); });
   }
 
   function addPrevious(record: MaintenanceRecord) {
@@ -1046,6 +1081,9 @@ export default function MaintenanceClient({
   function openEdit(record: MaintenanceRecord) {
     if (!desktop.allow('scheduleMaintenance')) return;
     setNotice(null);
+    if (record.status==='done' && !desktop.workspace) { setCorrection(record); return; }
+    if (record.status!=='upcoming') return;
+    scheduleDirty.current=false;
     setEditingRecordId(record.id);
     setDraft(draftFromRecord(record));
     setScheduleStep(0);
@@ -1053,6 +1091,7 @@ export default function MaintenanceClient({
   }
 
   function updateDraft(update: Partial<MaintenanceDraft>) {
+    if (modalMode==='form' && Object.entries(update).some(([key,value])=>draft?.[key as keyof MaintenanceDraft]!==value)) scheduleDirty.current=true;
     setNotice(null);
     setDraft((current) => {
       if (!current) return current;
@@ -1289,7 +1328,10 @@ export default function MaintenanceClient({
     setNotice(null);
 
     try {
-      const response = await desktop.request(`/api/maintenance/${record.id}`, { method: 'DELETE' });
+      const response = await desktop.request(`/api/maintenance/${record.id}`, record.status==='done' ? {
+        method:'PATCH', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'hideCompletion',revision:record.updatedAtIso})
+      } : { method: 'DELETE' });
       const payload = (await response.json().catch(() => ({}))) as MaintenancePayload;
 
       if (!response.ok || payload.ok === false) {
@@ -1297,7 +1339,8 @@ export default function MaintenanceClient({
       }
 
       applyPayload(payload);
-      setNotice({ type: 'success', text: 'Removed from maintenance. The record is kept in reports.' });
+      if (activeFilterCount(activeFilters)) await loadData(activeFilters,{silent:true});
+      setNotice({ type:'success', text:record.status==='done' ? 'Hidden from Maintenance. Still included in reports.' : 'Schedule cancelled.' });
       closeModal();
     } catch (error) {
       setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Maintenance record could not be deleted.' });
@@ -1361,7 +1404,11 @@ export default function MaintenanceClient({
             <ChecklistIcon /><span>Checklists</span>
           </button>
           {!desktop.workspace && <button type="button" className={`${styles.toolbarButton} ${styles.toolbarSchedulesButton}`}
-            onClick={()=>{setPickerSearch(''); setModalMode('parts-picker');}} data-tooltip="Manage saved parts for an asset.">
+            onClick={()=>{
+              const asset=assets.find(item=>item.id===activeFilters.assetId);
+              if(asset) {setPartsAsset(asset);setModalMode('parts');}
+              else {setPickerSearch('');setModalMode('parts-picker');}
+            }} data-tooltip="Manage saved parts for an asset.">
             <PartsIcon className={styles.buttonIcon}/>
             <span>Parts</span>
           </button>}
@@ -1377,7 +1424,7 @@ export default function MaintenanceClient({
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search assets, services, checkups, assigned managers or notes..."
+              placeholder="Search assets, maintenance or notes…"
               aria-label="Search maintenance records"
             />
             {search ? (
@@ -1390,6 +1437,10 @@ export default function MaintenanceClient({
             <FilterIcon />Filter{filtersCount ? <strong>{filtersCount}</strong> : null}
           </button>
         </section>
+        {assetById.has(activeFilters.assetId) && <div className={styles.assetContext}>
+          <strong>{assetById.get(activeFilters.assetId)?.title}</strong>
+          <button type="button" onClick={()=>setActiveFilters(current=>({...current,assetId:'all'}))}>Show all assets</button>
+        </div>}
         {scheduleView !== 'all' ? <section className={styles.scheduleOverview} aria-label="Maintenance schedules">
           <div><h2>Maintenance schedules</h2><p>Due dates, usage intervals and assigned managers.</p></div>
           <div className={styles.scheduleTabs}>
@@ -1431,6 +1482,8 @@ export default function MaintenanceClient({
                     : isDueSoon
                       ? styles.maintenanceStatusWarning
                       : record.status === 'cancelled' ? styles.maintenanceStatusNeutral : styles.maintenanceStatusWarning;
+                const summaryLine = isDone ? workSummary(record) : '';
+                const meta = record.assetMeta?.replace(/^Year:\s*(\d{4})\s*·\s*/i,(prefix,year)=>record.assetTitle.includes(year)?'':prefix);
                 const statusText = isDone ? 'Completed ' + workKind(record) : record.status === 'cancelled' ? 'Cancelled' : record.computedStatusLabel || 'Upcoming';
 
                 return (
@@ -1446,9 +1499,10 @@ export default function MaintenanceClient({
                     <div className={styles.invoiceHeader}>
                       <div className={styles.invoiceTitleBlock}>
                         <h2 className={styles.invoiceTitle}>{cleanMaintenanceAssetTitle(record.assetTitle)}</h2>
-                        {record.assetMeta ? <p className={styles.ledgerMeta}>
-                          {record.assetMeta}
+                        {meta ? <p className={styles.ledgerMeta}>
+                          {meta}
                         </p> : null}
+                        {summaryLine && <p className={styles.workSummary}>{summaryLine}</p>}
                         {canComplete && !desktop.workspace && <p className={styles.schedulerLabel}>
                           <ScheduleChoiceIcon kind={record.scheduledByBusiness ? 'dealer' : 'team'} />
                           <span>Scheduled by {record.scheduledByBusiness || 'you'}</span>
@@ -1479,20 +1533,13 @@ export default function MaintenanceClient({
                         </div>
 
                         <div className={styles.rowActions}>
-                          {!reviewFirst && <button
-                            className={`${styles.secondaryButtonSmall} ${styles.invoiceOpenButton} ${isDone ? styles.invoiceCompletedButton : ''}`}
-                            type="button"
-                            onClick={() => {
-                              if (canComplete) openComplete(record);
-                            }}
-                            disabled={!canComplete || busyCompleteId !== null}
-                            data-tooltip={canComplete ? `Record completed work for this scheduled ${record.problemRepair ? 'repair' : typeLabel(record.maintenanceType).toLowerCase()}.` : undefined}
-                            data-tooltip-style="description"
-                            aria-pressed={isDone}
-                            aria-label={isDone ? `${record.assetTitle} ${workKind(record)} completed` : !canComplete ? `${record.assetTitle} maintenance cancelled` : `Complete ${record.problemRepair ? 'repair' : record.maintenanceType} for ${record.assetTitle}`}
-                          >
+                          {!reviewFirst && canComplete && desktop.can('completeMaintenance') && <button
+                            className={`${styles.secondaryButtonSmall} ${styles.invoiceOpenButton}`}
+                            type="button" onClick={() => openComplete(record)}
+                            disabled={busyCompleteId !== null}
+                            aria-label={`Complete ${record.problemRepair ? 'repair' : record.maintenanceType} for ${record.assetTitle}`}>
                             <CheckIcon />
-                            <span>{busyCompleteId === record.id ? 'Saving...' : isDone ? 'Completed' : !canComplete ? 'Cancelled' : record.problemRepair ? 'Complete repair' : record.maintenanceType === 'checkup' ? 'Complete checkup' : 'Complete service'}</span>
+                            <span>{busyCompleteId === record.id ? 'Saving…' : record.problemRepair ? 'Complete repair' : record.maintenanceType==='checkup' ? 'Complete checkup' : 'Complete service'}</span>
                           </button>}
                           <button className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpandedRecordId(expanded ? null : record.id)}>
                             <ChevronDownIcon className={styles.detailsChevron} /><span>{expanded ? 'Hide details' : 'View details'}</span>
@@ -1513,7 +1560,7 @@ export default function MaintenanceClient({
                         </dl>
                         <dl className={styles.ledgerDetailGroup}>
                           <div><dt><CostDetailIcon kind="maintenance" />Work</dt><dd>{maintenanceDisplayTitle(record)}</dd></div>
-                          <div><dt><CostDetailIcon kind="document" />Type</dt><dd>{workKind(record)==='repair' ? 'Repair' : typeLabel(record.maintenanceType)}</dd></div>
+                          {!new RegExp('\\b'+workKind(record)+'\\b','i').test(maintenanceDisplayTitle(record)) && <div><dt><CostDetailIcon kind="document" />Type</dt><dd>{workKind(record)==='repair' ? 'Repair' : typeLabel(record.maintenanceType)}</dd></div>}
                           {isDone && record.completedBy && !record.completedNotes ? <div><dt><CostDetailIcon kind="person" />Completed by</dt><dd>{record.completedBy}</dd></div> : canComplete ? <div><dt><CostDetailIcon kind="person" />Assigned to</dt><dd>{record.assignedName || 'Unassigned'}</dd></div> : null}
                         </dl>
                         <dl className={styles.ledgerDetailGroup}>
@@ -1606,7 +1653,7 @@ export default function MaintenanceClient({
             <div className={`${registerStyles.modalScrollBody} ${registerStyles.optionsScrollBody} ${umbrellaStyles.manageMenuBody}`}>
               <div className={`${registerStyles.optionsContent} ${umbrellaStyles.manageMenuContent}`}>
                 {pinEditor ? <PinSettings kind="job" id={managedRecord.id} back={()=>setPinEditor(false)}/> : <WholeRowGrid className={`${styles.maintenanceMenu} ${registerStyles.optionsGrid} ${registerStyles.assetOptionsGrid} ${umbrellaStyles.manageMenuGrid}`}>
-              {desktop.can('scheduleMaintenance') && (!desktop.workspace || managedRecord.status === 'upcoming') && <button data-maintenance-action="edit" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>Update maintenance details.</small></span></button>}
+              {desktop.can('scheduleMaintenance') && (managedRecord.status === 'upcoming' || (!desktop.workspace && managedRecord.status==='done' && /^[a-f0-9-]{36}$/i.test(managedRecord.id))) && <button data-maintenance-action="edit" className={`${registerStyles.optionActionButton} ${registerStyles.optionFeaturedButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openEdit(managedRecord); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuEditIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg></i><span><strong>Edit</strong><small className={umbrellaStyles.menuOptionSubtitle}>{managedRecord.status==='done'?'Correct completed work.':'Update maintenance details.'}</small></span></button>}
               <button data-maintenance-action="checklist" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction} ${umbrellaStyles.manageMenuReport}`} type="button" onClick={() => { setChecklistAssetId(managedRecord.assetId); setManagedRecord(null); setModalMode('checklists'); }}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuReportIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4m-4 6h4" /></svg></i><span><strong>Download checklist</strong><small className={umbrellaStyles.menuOptionSubtitle}>Choose checklist items for a PDF.</small></span></button>
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="share" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setSharing(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><ShareIcon/></i><span><strong>Share</strong><small className={umbrellaStyles.menuOptionSubtitle}>WhatsApp, QR code or link.</small></span></button>}
@@ -1624,7 +1671,7 @@ export default function MaintenanceClient({
               )}
               {!desktop.workspace && managedRecord.status==='upcoming' && <button data-maintenance-action="pin" type="button" className={`${registerStyles.optionActionButton} ${umbrellaStyles.manageMenuAction}`} onClick={()=>setPinEditor(true)}>
                 <i className={umbrellaStyles.manageMenuIconTile}><PinIcon/></i><span><strong>Temporary PIN</strong><small className={umbrellaStyles.menuOptionSubtitle}>Manage access to this job.</small></span></button>}
-              {!desktop.workspace && <button data-maintenance-action="delete" className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>Delete</strong><small className={umbrellaStyles.menuOptionSubtitle} style={{ whiteSpace: 'nowrap' }}>Remove here. Keep in reports.</small></span></button>}
+              {!desktop.workspace && (managedRecord.status==='upcoming' || (managedRecord.status==='done' && /^[a-f0-9-]{36}$/i.test(managedRecord.id))) && <button data-maintenance-action="delete"  className={`${registerStyles.optionActionButton} ${registerStyles.optionDangerButton} ${umbrellaStyles.manageMenuAction}`} type="button" onClick={() => { setManagedRecord(null); openDelete(managedRecord); }} disabled={deletingRecordId === managedRecord.id}><i className={`${umbrellaStyles.manageMenuIconTile} ${umbrellaStyles.manageMenuRemoveIcon}`} aria-hidden="true"><svg className={umbrellaStyles.manageMenuIconGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></i><span><strong>{managedRecord.status==='done'?'Hide from list':'Cancel schedule'}</strong><small className={umbrellaStyles.menuOptionSubtitle}>{managedRecord.status==='done'?'Keep completed work in reports.':'Stop this job and its reminders.'}</small></span></button>}
                 </WholeRowGrid>}
               </div>
             </div>
@@ -1658,17 +1705,18 @@ export default function MaintenanceClient({
 
       {modalMode === 'record-work' && draft && selectedDraftAsset ? (
         <DesktopServiceModal
+          initialTasks={tasks}
           allowFindingPhotos={!desktop.workspace}
           record={{ id: selectedDraftAsset.id, assetId: selectedDraftAsset.id, assetTitle: selectedDraftAsset.title,
             maintenanceIdentity: selectedDraftAsset.maintenanceIdentity,
             assetKind: selectedDraftAsset.kind, assetCategoryLabel: selectedDraftAsset.categoryLabel,
             assetMeta: selectedDraftAsset.meta,
-            maintenanceType: draft.maintenanceType, title: 'Completed work',
+            maintenanceType: draft.maintenanceType, problemRepair:draft.problemRepair, title: 'Completed work',
             currentUsage: selectedDraftAsset.usageReading, usageMetric: selectedDraftAsset.usageMetric }}
           standalone
           canUpdateUsage={desktop.can('updateUsage')}
           busy={isSaving}
-          onBack={() => setModalMode('maintenance-type')}
+          onBack={backToWorkChoice}
           onClose={closeModal}
           onSubmit={savePastWork}
         />
@@ -1694,9 +1742,23 @@ export default function MaintenanceClient({
           };
         }} scheduledTypes={selectedDraftAsset?.scheduledTypes ??
           records.filter(record => record.assetId === draft.assetId && !record.problemRepair && record.status === 'upcoming').map(record => record.maintenanceType)} historicalRecord={draft.assetId === initialAssetId && quickLaunchReturnTo.startsWith('/disposed-assets')} timing={entryTiming} assetTitle={selectedDraftAsset?.title || ''} assetDetails={selectedDraftAsset?.meta}
-          onClose={closeModal} onBack={() => setModalMode('timing')} onType={chooseMaintenanceType} />
+          onClose={closeModal} onBack={() => setModalMode(tasks?'checklists':'timing')} onType={chooseMaintenanceType} onRepair={()=>chooseMaintenanceType('service',true)} />
       ) : null}
 
+      {exit.confirmation}
+      {correction && <CompletedMaintenanceEditor key={correction.id} record={correction} kind={workKind(correction)}
+        onClose={()=>setCorrection(null)} save={async edit=>{
+          const response = await desktop.request('/api/maintenance/'+correction.id,{
+            method:'PATCH',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'correctCompletion',revision:correction.updatedAtIso,edit})
+          });
+          const data = await response.json();
+          if(!response.ok || !data.ok) throw Error(data.error || 'Could not save changes.');
+          setCorrection(null);
+          applyPayload(data);
+          if (activeFilterCount(activeFilters)) await loadData(activeFilters,{silent:true});
+          setNotice({type:'success',text:'Completed work updated.'});
+        }} />}
       {completedRepair && <MaintenanceLinks key={completedRepair.id} record={completedRepair} prompt dismiss={dismissRepair}/>}
       {modalMode === 'trigger-type' && draft ? (
         <div className={styles.modalBackdrop} data-website-overlay role="dialog" aria-modal="true" aria-labelledby="maintenance-trigger-title">
@@ -1707,7 +1769,7 @@ export default function MaintenanceClient({
                 <p>{selectedDraftAsset?.title}</p>
                 {selectedDraftAsset?.meta && <p>{selectedDraftAsset.meta}</p>}
               </div>
-              <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={closeModal} aria-label="Close maintenance trigger selection" data-modal-close="true">
+              <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={()=>leaveSchedule(closeModal)} aria-label="Close maintenance trigger selection" data-modal-close="true">
                 <CloseIcon />
               </button>
             </header>
@@ -1718,7 +1780,7 @@ export default function MaintenanceClient({
               onChoose={chooseTriggerType}
             />
             <footer className={styles.modalFooter}>
-              <button className={styles.secondaryButton} type="button" onClick={() => setModalMode('maintenance-type')}>Back</button>
+              <button className={styles.secondaryButton} type="button" onClick={()=>leaveSchedule(backToWorkChoice)}>Back</button>
             </footer>
           </section>
         </div>
@@ -1732,7 +1794,7 @@ export default function MaintenanceClient({
                 <h2 id="maintenance-form-title">{slide === 'Notes' ? `Review ${workLabel} schedule` : `Schedule ${workLabel}`}</h2>
                 <p>{cleanMaintenanceAssetTitle(selectedDraftAsset?.title || selectedDraftRecord?.assetTitle || 'Selected asset')}</p>
               </div>
-              <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={closeModal} aria-label="Close maintenance form" data-modal-close="true">
+              <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={()=>leaveSchedule(closeModal)} aria-label="Close maintenance form" data-modal-close="true">
                 <CloseIcon />
               </button>
             </header>
@@ -1784,7 +1846,7 @@ export default function MaintenanceClient({
               {validation.feedback ?? (notice?.type === 'error' ? <MaintenanceFeedback selector={slide === 'Dealer' && !draft.routing?.dealerId ? '[data-dealer-choice]' : undefined}>{notice.text}</MaintenanceFeedback> : null)}
             </div>
             <footer className={styles.modalFooter}>
-              {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else if (draft.problemRepair) closeModal(); else setModalMode('trigger-type'); }}>Back</button> : null}
+              {scheduleStep > 0 || !editingRecordId ? <button className={styles.secondaryButton} type="button" disabled={isSaving} onClick={() => { setNotice(null); if (scheduleStep > 0) setScheduleStep((step) => step - 1); else if(draft.problemRepair) leaveSchedule(initialProblem ? closeModal : backToWorkChoice); else setModalMode('trigger-type'); }}>Back</button> : null}
               {slide !== 'Manager' && slide !== 'Contact method' && slide !== 'Temporary PIN' && <button className={dialogStyles.primaryAction} data-primary-action type="button" disabled={isSaving || (slide === 'Dealer' && choosingManager)} onClick={(event) => {
                 if (slide === 'Dealer' && !draft.routing?.dealerId) {
                   setNotice({type:'error', text:'Choose a dealer or supplier to continue.'});
@@ -1812,14 +1874,14 @@ export default function MaintenanceClient({
             <header className={styles.modalHeader}>
               <div>
                 <h2 id="maintenance-quick-clear-title">
-                  Mark {recordPendingQuickClear.problemRepair ? 'repair' : typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()} as complete?
+                  {recordPendingQuickClear.problemRepair ? 'Mark repair as complete?' : <>Mark {typeLabel(recordPendingQuickClear.maintenanceType).toLowerCase()} as complete?</>}
                 </h2>
                 <p>{cleanMaintenanceAssetTitle(recordPendingQuickClear.assetTitle)}</p>
               </div>
               <button
                 className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`}
                 type="button"
-                onClick={closeModal}
+                onClick={()=>exit.request(!!quickReading || !scheduleNext,closeModal)}
                 disabled={busyCompleteId === recordPendingQuickClear.id}
                 aria-label="Close maintenance completion confirmation"
                 data-modal-close="true"
@@ -1913,7 +1975,7 @@ export default function MaintenanceClient({
           <section data-maintenance-dialog className={`${styles.deleteConfirmModal} ${styles.schedulingDialog} ${styles.deleteMaintenance}`}>
             <header className={styles.modalHeader}>
               <div>
-                <h2 id="maintenance-delete-title">Are you sure you want to delete this?</h2>
+                <h2 id="maintenance-delete-title">{recordPendingDelete.status==='done'?'Hide completed work?':'Cancel this schedule?'}</h2>
               </div>
               <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={closeModal} aria-label="Close delete confirmation" data-modal-close="true">
                 <CloseIcon />
@@ -1921,16 +1983,18 @@ export default function MaintenanceClient({
             </header>
             <div className={styles.modalDivider} />
             <div className={styles.deleteConfirmBody}>
-              {recordPendingDelete.scheduledByBusiness ? <p>This cancels the schedule created by {recordPendingDelete.scheduledByBusiness} for both you and the business. Reminders will stop. Completed maintenance history will stay in your reports.</p> : <p>This removes the record from the maintenance flow and cancels this scheduled work. It stays in reports as cancelled, with its saved details. Previous maintenance history is kept.</p>}
+              {notice?.type==='error' && <p role="alert">{notice.text}</p>}
+              {recordPendingDelete.status==='done' ? <p>This hides the entry from your Maintenance list. It stays completed in reports. Linked costs and future schedules stay unchanged.</p> : recordPendingDelete.scheduledByBusiness ? <p>This cancels the schedule created by {recordPendingDelete.scheduledByBusiness} for both you and the business. Reminders will stop. Completed maintenance history will stay in your reports.</p> : <p>This removes the record from the maintenance flow and cancels this scheduled work. It stays in reports as cancelled, with its saved details. Previous maintenance history is kept.</p>}
               <div className={styles.deleteRecordSummary}>
                 <span>Selected maintenance record</span>
                 <strong>{recordPendingDelete.assetTitle}</strong>
-                <small>{typeLabel(recordPendingDelete.maintenanceType)} · {triggerLabel(recordPendingDelete.triggerType)} · {maintenanceDueValue(recordPendingDelete)} · {recordPendingDelete.assignedName || 'Unassigned'}</small>
+                <small>{workKind(recordPendingDelete)} · {recordPendingDelete.status==='done' ? dateOnly(recordPendingDelete.completedAtIso) : maintenanceDueValue(recordPendingDelete)}</small>
               </div>
             </div>
             <footer className={styles.modalFooter}>
+              <button className={styles.secondaryButton} type="button" disabled={!!deletingRecordId} onClick={closeModal}>Back</button>
               <button className={styles.deleteConfirmButton} type="button" onClick={() => void deleteRecord()} disabled={deletingRecordId === recordPendingDelete.id}>
-                {deletingRecordId === recordPendingDelete.id ? 'Deleting...' : 'Delete record'}
+                {deletingRecordId === recordPendingDelete.id ? 'Saving…' : recordPendingDelete.status==='done'?'Hide from list':'Cancel schedule'}
               </button>
             </footer>
           </section>
@@ -1941,7 +2005,7 @@ export default function MaintenanceClient({
         ...asset,
         title: cleanMaintenanceAssetTitle(asset.title),
         headerMeta: asset.meta,
-      }))} initialAssetId={checklistAssetId} onClose={closeModal} onStartWork={startChecklistWork} /> : null}
+      }))} initialAssetId={checklistAssetId} initialSelection={tasks} onClose={closeModal} onStartWork={startChecklistWork} /> : null}
 
       {modalMode === 'filter' ? (
         <FilterFlow title="Filter maintenance records" onClose={closeModal} onClear={clearFilters} onApply={applyFilters}>

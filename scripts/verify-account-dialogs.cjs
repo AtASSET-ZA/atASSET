@@ -204,11 +204,11 @@ async function main(){
         await page.waitForSelector(whatsapp,{hidden:true});
       }
       await manageDealer();await clickText('Edit');await page.waitForSelector('#maintenance-form-title');
-      await page.click('[aria-label="Close maintenance form"]');await manageDealer();await clickText('Delete');
+      await page.click('[aria-label="Close maintenance form"]');await manageDealer();await clickText('Cancel schedule');
       await page.waitForSelector('#maintenance-delete-title');
       assert.ok(await page.evaluate(()=>document.body.textContent.includes('schedule created by Test dealer')));
       await page.click('[aria-label="Close delete confirmation"]');
-      await visit('owner-schedule');await clickText('Service or repair');await clickText('By usage');
+      await visit('owner-schedule');await clickText('Service');await clickText('By usage');
       await page.waitForSelector('input[aria-label="Due usage"]');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Reminder amount"]');
@@ -282,7 +282,7 @@ async function main(){
       await capture(`cost-${width}`,'[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');
       await page.click('[role="dialog"] button[aria-label="Close dealer or supplier cost decision"]');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
       await visit('correction');await clickText('Update serial number');await capture(`correction-${width}`,'[aria-label="Close correction form"]');
-      await visit('schedule');await clickText('Service or repair');await capture(`schedule-trigger-${width}`,'[aria-label="Close maintenance trigger selection"]');
+      await visit('schedule');await clickText('Service');await capture(`schedule-trigger-${width}`,'[aria-label="Close maintenance trigger selection"]');
       await clickText('By date');await capture(`schedule-form-${width}`,'[aria-label="Close maintenance form"]');
       await clickText('Next');
       await page.waitForSelector('input[aria-label="Reminder amount"]');
@@ -317,7 +317,10 @@ async function main(){
       await clickText('Back');await page.waitForSelector('button[aria-label="Assign to"]');
       assert.equal(await page.$eval('button[aria-label="Assign to"]',el=>el.textContent.trim()),'Test technician');
       await clickText('Back');assert.ok(await page.$('input[aria-label="Repeat interval"]'),'Back preserves repeat settings');
-      await page.click('[aria-label="Close maintenance form"]');await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
+      await page.click('[aria-label="Close maintenance form"]');await clickText('Keep editing');
+      assert.ok(await page.$('input[aria-label="Repeat interval"]'));
+      await page.click('[aria-label="Close maintenance form"]');await clickText('Discard changes');
+      await page.waitForFunction(()=>document.body.textContent.includes('Dialog closed'));
       await visit('schedule');await clickText('Checkup');await clickText('By usage');
       await page.waitForSelector('input[aria-label="Due usage"]');
       await capture(`schedule-usage-${width}`,'[aria-label="Close maintenance form"]');
@@ -516,13 +519,14 @@ async function main(){
         await page.waitForSelector(backToCreator,{visible:true});
         await page.click(backToCreator);
         await page.waitForSelector(manual,{visible:true});
-        async function replaceFixtureDraft(title) {
-          const dialog = 'dialog[open][aria-labelledby="unfinished-title"]';
-          await page.waitForSelector(dialog, {visible:true});
-          assert.equal(await page.$eval(dialog+' #unfinished-draft strong', el=>el.textContent), title);
+        // Changing source retains the current draft until the user explicitly replaces it.
+        const replaceFixtureDraft = async expectedTitle => {
+          const prompt='dialog[open][aria-labelledby="unfinished-title"]';
+          await page.waitForSelector(prompt,{visible:true});
+          assert.equal(await page.$eval(prompt+' #unfinished-draft strong',node=>node.textContent),expectedTitle);
           await clickText('Start new advert');
-          await page.waitForSelector(dialog, {hidden:true});
-        }
+          await page.waitForSelector(prompt,{hidden:true});
+        };
         if(role==='dealer'){
           const entry=page.url();
           const pick=async selector=>{

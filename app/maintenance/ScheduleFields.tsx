@@ -246,7 +246,7 @@ export function ScheduleSummary({ draft, assigned, email, pinEnabled }: {
     </div>
     <div><CostDetailIcon kind={email && email !== 'Off' ? 'mail' : 'clock'}/>
       <span>{reminderLabel} {Number(draft.alertBeforeValue)
-        ? <><strong>{reminder}</strong> before {draft.recurringEnabled ? 'each' : 'the'} {draft.maintenanceType}</>
+        ? <><strong>{reminder}</strong> before {draft.recurringEnabled ? 'each' : 'the'} {draft.problemRepair?'repair':draft.maintenanceType}</>
         : 'when due'}
         {combined && (days ? ' or ' + days + (days === 1 ? ' day' : ' days') + ' before the due date' : ' or on the due date')}
         {email === 'Off' && ' · Email off'}

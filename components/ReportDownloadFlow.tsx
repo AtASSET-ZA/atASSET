@@ -58,7 +58,9 @@ type Props = {
   currentResults?: { description: string; empty?: boolean; download: (format: 'pdf' | 'xlsx') => Promise<void> };
   initialYear?: string; initialMonth?: string;
   renderTimeline?: (selection: ReportSelection, change: (selection: ReportSelection) => void, back: () => void, next: () => void, returning: boolean) => ReactNode;
-  formatOptions?: (selection: ReportSelection) => ReactNode;
+  backClassName?: string;
+  describeReport?: (selection: ReportSelection) => string;
+  formatOptions?: (selection: ReportSelection, currentOnly: boolean) => ReactNode;
   costStep?: { className: string; content: ReactNode; canContinue: boolean };
   pdfOnly?: boolean; instantDownload?: boolean; compactTimeline?: boolean; skipTimeline?: boolean; years?: string[]; budgetPeriods?: boolean; lockedAssetId?: string;
   fields?: Array<{ key: string; label: string; initial: string; options: Choice[]; allAssetsOnly?: boolean }>;
@@ -97,7 +99,7 @@ function ReportOption({ kind, label, description, coloured, pressed, onClick }: 
   return <ScopeChoice pressed={pressed} colour={colour} label={label} description={description} icon={icon} onClick={onClick} />;
 }
 
-export default function ReportDownloadFlow({ currentResults: initialResults, onFormatBack, downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
+export default function ReportDownloadFlow({ backClassName, describeReport, currentResults: initialResults, onFormatBack, downloadDisabled, initialYear = 'all', initialMonth = 'all', renderTimeline, pdfOnly = false, costStep, formatOptions, title, allLabel, scopeKind, assets, years = [], budgetPeriods = false, lockedAssetId, compactTimeline = false, skipTimeline = false, fields = [], scopes = [], onClose, onExit, nextClassName, onDownload }: Props) {
   // Keep the displayed count and submitted rows together while the ledger refreshes.
   const [currentResults] = useState(initialResults);
   const fuelReport = scopeKind === 'fuelSlips' || scopeKind === 'fuelStorage';
@@ -140,7 +142,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
     ? selectedAsset.meta || allLabel
     : selectedAsset?.title || (budgetPeriods && lockedAssetId ? title : allLabel);
   const periodLabel = budgetPeriods ? 'Current budget periods' : selection.year === 'all' ? 'All dates' : `${selection.month === 'all' ? '' : new Date(2000, Number(selection.month)-1).toLocaleString('en-ZA',{month:'long'})+' '}${selection.year}`;
-  const formatDescription = currentOnly && currentResults ? (currentResults.empty ? 'No matching records. Change your filters or choose a custom download.' : currentResults.description) : fuelReport
+  const formatDescription = currentOnly && currentResults ? (currentResults.empty ? 'No matching records. Change your filters or choose a custom download.' : currentResults.description) : describeReport ? describeReport(selection) : fuelReport
     ? [formatContext, periodLabel].join(' · ')
     : scopeKind==='maintenance' && renderTimeline
       ? [selectedAsset?.title, ...fields.map(field=>field.options.find(o=>o.value===selection.fields[field.key])?.label),
@@ -201,7 +203,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
         {step === 'results' && currentResults ? <WholeRowGrid data-download-grid="true">
           <ReportOption kind="all" coloured label="Download current results" description={currentResults.description}
             onClick={() => { setCurrentOnly(true); setStep('format'); }} />
-          <ReportOption kind="asset" coloured label="Custom download" description={scopeKind === 'budgets' ? 'Choose assets, budget types, statuses and dates.' : 'Choose assets, categories and dates.'}
+          <ReportOption kind="asset" coloured label="Custom download" description={scopeKind === 'budgets' ? 'Choose assets, budget periods, statuses and dates.' : 'Choose assets, categories and dates.'}
             onClick={() => { setCurrentOnly(false); setStep('scope'); }} />
         </WholeRowGrid> : step === 'scope' ? <WholeRowGrid className={busy ? undefined : nextClassName} data-download-grid="true">
           <ReportOption kind={scopeKind === 'fuelSlips' || scopeKind === 'maintenance' ? 'receipts' : 'all'} coloured={!!scopeKind} label={allLabel}
@@ -254,7 +256,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
           )}
           {fields.filter(field=>field !== statusField && (!field.allAssetsOnly || selection.assetId === 'all')).map(field=><FilterQuestion menuClassName={budgetPeriods ? `${styles.timelineMenu} ${styles.budgetMenu}` : styles.timelineMenu} key={field.key} label={field.label} value={selection.fields[field.key]} options={field.options} onChange={value=>setSelection(s=>({...s,fields:{...s.fields,[field.key]:value}}))} />)}
         </div> : <>
-          {!(currentOnly && scopeKind === 'budgets') && formatOptions?.(selection)}
+          {formatOptions?.(selection, currentOnly)}
           <ExportFormatCards className={busy ? undefined : nextClassName} pdfOnly={pdfOnly}
             disabled={busy || (downloadDisabled && !currentOnly) || (currentOnly && currentResults?.empty)}
             onChoose={format => {
@@ -267,7 +269,7 @@ export default function ReportDownloadFlow({ currentResults: initialResults, onF
       </div>
       {(scopeKind !== 'maintenance' || step !== 'scope' || currentResults) && <footer data-download-footer="true" data-asset-choice-footer={step === 'asset' ? 'true' : undefined}>
         {step !== 'results' && (step !== 'scope' || currentResults) && !(lockedAssetId && !onFormatBack && (costStep ? step === 'costs' : step === 'timeline' || skipTimeline)) &&
-          <button type="button" disabled={busy} data-export-back onClick={back}>{preferCurrent && currentOnly ? 'Custom download' : 'Back'}</button>}
+          <button type="button" disabled={busy} className={preferCurrent && currentOnly ? undefined : backClassName} data-export-back onClick={back}>{preferCurrent && currentOnly ? 'Custom download' : 'Back'}</button>}
         {scopeKind !== 'maintenance' && <button type="button" disabled={busy} onClick={costStep || fuelReport || step === 'format' ? onClose : back}>Cancel</button>}
         {step === 'costs' && <button type="button" data-download-primary="true" disabled={!costStep?.canContinue}
           onClick={() => setStep('format')}>Next</button>}

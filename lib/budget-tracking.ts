@@ -80,15 +80,15 @@ export function budgetMemberBreakdown(budget: Pick<TrackedBudget, 'members' | 's
   return { rows, hasCredits };
 }
 
-export function budgetFilterLabel(filters: BudgetFilters, search = '') {
+export function budgetFilterLabel(filters: BudgetFilters, search = '', explicit = false) {
   const statuses: Record<string, string> = {on_track:'Within budget', approaching:'Approaching limit', reached:'Budget reached', over_budget:'Over budget'};
   const month = Number(filters.month);
   const date = !filters.year ? 'Current period' : [
     month >= 1 && month <= 12 && new Date(2000, month - 1).toLocaleString('en-ZA', {month:'long'}),
     filters.year === 'all' ? 'All years' : filters.year
-  ].filter(Boolean).join(' ');
-  return [filters.period === 'monthly' ? 'Monthly' : filters.period === 'annual' ? 'Annual' : '',
-    statuses[filters.status], date, search.trim() && 'Search “' + search.trim() + '”'].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(filters.year === 'all' ? ' · ' : ' ');
+  return [filters.period === 'monthly' ? 'Monthly' : filters.period === 'annual' ? 'Annual' : explicit ? 'Monthly and annual' : '',
+    statuses[filters.status] || (explicit ? 'All statuses' : ''), date, search.trim() && 'Search “' + search.trim() + '”'].filter(Boolean).join(' · ');
 }
 
 export function adjustGroupAmount(amount:number, before:string[], after:string[]) {

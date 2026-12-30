@@ -1,3 +1,4 @@
+import reviewStyles from '../../components/BudgetReview.module.css';
 import {useState} from 'react';
 import styles from './page.module.css';
 import { RecordingProgress } from "../fuel/recording-fields";
@@ -32,14 +33,14 @@ export default function BudgetFilterSteps({ value, change, assets, close, clear,
     setAnswered(previous=>({...previous,[key]:true,...(resetMonth ? {month:false} : {})}));
     change({...value,[key]:next,...(resetMonth ? {month:'all'} : {})});
   }
-  return <FilterFlow stepFeedback headerProgress={(index, count) => <RecordingProgress index={index} count={count} />} title={back ? 'Budget report options' : 'Filter budgets'}
+  return <FilterFlow backClassName={reviewStyles.back} stepFeedback headerProgress={(index, count) => <RecordingProgress index={index} count={count} />} title={back ? 'Budget report options' : 'Filter budgets'}
     onClose={close} onBack={back} onClear={clear} onApply={apply}
     advanceOnLastChoice={Boolean(back)} applyLabel={back ? 'Next' : 'Apply filters'} initialStep={returning ? (annual ? 2 : 3) : 0}>
     {assets && <FilterQuestion label="Which asset?" value={choice('asset')}
       assetPicker={{title: 'Choose asset for budget filters', assets}}
       options={[{value:'all', label:'All assets'}, ...assets.map(asset => ({value:asset.id, label:asset.title}))]}
       onChange={next => choose('asset',next)} />}
-    <FilterQuestion label="Which budget type?" presentation="cards" value={choice('period')}
+    <FilterQuestion label="Which budget period?" presentation="cards" value={choice('period')}
       options={[{value:'all',label:'Monthly and annual'}, {value:'monthly',label:'Monthly'}, {value:'annual',label:'Annual'}]}
       onChange={next => choose('period',next)} />
     <FilterQuestion dialogClassName={styles.statusDialog} label="Which budget status?" presentation="cards" value={choice('status')}

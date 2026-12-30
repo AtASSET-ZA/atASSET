@@ -27,6 +27,12 @@ test('budget filters combine search, scope, period and limit status without mixi
  assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'within budget',tracking.EMPTY_BUDGET_FILTERS),[base]);
  assert.deepEqual(tracking.filterTrackedBudgets([base,warning,over],'missing',tracking.EMPTY_BUDGET_FILTERS),[]);
 });
+test('report confirmation spells out unrestricted filters and selected dates', () => {
+  assert.equal(tracking.budgetFilterLabel(tracking.EMPTY_BUDGET_FILTERS, '', true),
+    'Monthly and annual · All statuses · Current period');
+  assert.equal(tracking.budgetFilterLabel({asset:'all',period:'monthly',status:'reached',month:'9',year:'2026'}, 'Fleet', true),
+    'Monthly · Budget reached · September 2026 · Search “Fleet”');
+});
 test('reaching the limit is distinguished from overspending', () => {
   const filters = {...tracking.EMPTY_BUDGET_FILTERS, status:'over_budget'};
   const reached = {...base, spent:1000};
@@ -224,7 +230,7 @@ test('review distinguishes one asset, shared spending and separate limits', () =
  assert.match(register,/All saved assets/);
  assert.doesNotMatch(register,/<details|See \d+ more/);
  const shared = render({assets:assets.slice(0,3),shared:true,period:'Annual',vat:false});
- assert.match(shared,/One limit shared across 3 assets/);
+ assert.match(shared,/One spending limit shared across 3 assets/);
  assert.match(shared,/1 January each year/);
  assert.match(shared,/VAT excluded/);
  assert.doesNotMatch(shared,references);

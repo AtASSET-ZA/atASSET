@@ -2533,3 +2533,35 @@
 .editTypes label:has(:checked) svg { color: var(--app-accent, #176448); }
 .editTypes label:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 3px; }
 .editTypes label:hover { border-color: currentColor; }
+
+.modal.columnPicker .detailPickerChoices button[data-detail="custom"] {
+  grid-column:1 / -1; min-height:86px; background:var(--app-info-soft,#edf5ff);
+  border-color:var(--app-info-line,#9bbfdf);
+}
+.columnPicker .sheetToolHeader h2:focus { outline:none; }
+.columnPicker .detailFieldSettings label { display:grid; gap:10px; font-weight:750; }
+.columnPicker .detailFieldSettings input { width:100%; box-sizing:border-box; }
+.audience { border:0; margin:0; padding:0; min-width:0; }
+.audience legend { padding:0; margin-bottom:12px; font-size:1.1rem; font-weight:800; }
+.audience > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.modal .audience button {
+  position:relative; display:flex; gap:14px; align-items:center; white-space:normal; text-align:left;
+  border:1.5px solid var(--app-success-line,#a2cebd); border-radius:16px;
+  background:var(--app-success-soft,#edf7f2); padding:22px 42px 22px 18px; color:var(--app-text,#153c31);
+  --choice-color:var(--app-primary,#17654c);
+}
+.modal .audience button:last-child {
+  --choice-color:var(--app-info,#246998); background:var(--app-info-soft,#eef6ff); border-color:var(--app-info-line,#a2c3df);
+}
+.modal .audience button[aria-pressed=true] { border-color:var(--choice-color); box-shadow:inset 0 0 0 1px var(--choice-color); }
+.audience button i {
+  position:absolute; right:12px; top:12px; width:22px; height:22px; display:grid; place-items:center;
+  border-radius:50%; background:var(--choice-color); color:white; font-style:normal; font-size:15px;
+}
+.modal .audience .detailIcon { color:var(--choice-color); background:none; border:none; box-shadow:none; }
+.audience strong { display:block; font-size:1.15rem; font-weight:800; }
+.audience small { display:block; font-weight:550; font-size:.95rem; line-height:1.45; margin-top:6px; }
+@media(max-width:760px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .audience > div { grid-template-columns:minmax(0,1fr); }
+  :global(:where(html:not(:has([data-website-canvas])))) .modal.columnPicker .detailPickerChoices small { white-space:normal; }
+}

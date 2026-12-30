@@ -1,26 +1,35 @@
 'use client';
 import { useRef, useState } from 'react';
+import StudioIcon from './StudioIcon';
 import styles from './MarketplacePhotoEditor.module.css';
 
-export default function MarketplacePhotoEditor({ photos, onChange, busy, onBusyChange, disabled = false, maxPhotos = 12, uploadPhotos, hint, strip = false, compact = false }: {
+export default function MarketplacePhotoEditor({ photos, onChange, busy, onBusyChange, disabled = false, maxPhotos = 12, uploadPhotos, hint, strip = false, compact = false, cue, photoErrorId }: {
   photos: string[]; onChange: (photos: string[]) => void; busy: boolean;
   onBusyChange: (busy: boolean) => void; disabled?: boolean; maxPhotos?: number;
-  uploadPhotos?: (files: File[]) => Promise<string[]>; hint?: string; strip?: boolean; compact?: boolean;
+  uploadPhotos?: (files: File[]) => Promise<string[]>; hint?: string; strip?: boolean; cue?: string; photoErrorId?: string; compact?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef<HTMLInputElement>(null);
+  const replacing = useRef(0);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
   const uploadLock = useRef(false);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState('');
   const index = Math.min(selected, Math.max(0, photos.length - 1));
   const locked = busy || disabled;
-  async function upload(files: File[]) {
+  async function upload(files: File[], replaceAt?: number) {
     if (!files.length || locked || uploadLock.current) return;
-    if (photos.length + files.length > maxPhotos) { setError(`Choose up to ${maxPhotos} photos in total.`); return; }
+    if (replaceAt === undefined && photos.length + files.length > maxPhotos) { setError(`Choose up to ${maxPhotos} photos in total.`); return; }
     uploadLock.current = true;
     onBusyChange(true); setError('');
     try {
       if (uploadPhotos) {
         const urls = await uploadPhotos(files);
+        if (replaceAt !== undefined) {
+          if (!urls[0]) throw new Error('Choose another photo.');
+          onChange(photos.map((url, i) => i === replaceAt ? urls[0] : url));
+          return;
+        }
         onChange([...photos, ...urls]); setSelected(photos.length); return;
       }
       const body = new FormData(); body.append('uploadType', 'photo');
@@ -50,21 +59,41 @@ export default function MarketplacePhotoEditor({ photos, onChange, busy, onBusyC
     onChange(next);
   }
   if (strip) return <section className={styles.strip} aria-label="Listing photos">
-    <div className={styles.heading}><strong>Photos</strong><span aria-live="polite">{photos.length} of {maxPhotos}</span></div>
-    {hint && <p className={styles.hint}>{hint}</p>}
+    <div className={styles.heading}><strong><StudioIcon name="image" />Photos</strong><span aria-live="polite">{photos.length} of {maxPhotos}</span></div>
+    {hint && <p className={styles.hint}>{hint}{photos.length > 1 && ' Drag photos to reorder.'}</p>}
     <div className={styles.slots}>
-      {photos.map((url,i) => <div key={url} draggable={!locked}
-        onDragStart={() => {drag.current = i;}} onDragEnd={() => {drag.current = null;}}
-        onDragOver={event => event.preventDefault()}
-        onDrop={event => {event.preventDefault(); if (drag.current !== null) move(drag.current,i); drag.current = null;}}>
+      {photos.map((url,i) => <div key={url} draggable={!locked && photos.length > 1} data-drop={dropIndex === i}
+        onDragStart={event => {
+          drag.current = i;
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', String(i));
+        }}
+        onDragEnd={() => { drag.current = null; setDropIndex(null); }}
+        onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndex(null); }}
+        onDragOver={event => {
+          event.preventDefault();
+          if (drag.current !== null && drag.current !== i) setDropIndex(i);
+        }}
+        onDrop={event => {event.preventDefault(); setDropIndex(null); if (drag.current !== null) move(drag.current,i); drag.current = null;}}>
         <img src={url} alt={`Advert photo ${i+1}`} draggable={false}/>
         <button type="button" disabled={locked} aria-label={`Remove photo ${i+1}`} onClick={()=>{onChange(photos.filter((_,n)=>n!==i));setError('');}}>×</button>
+        {uploadPhotos && <button type="button" className={styles.replace} disabled={locked}
+          aria-label={`Replace photo ${i+1}`} onClick={() => {
+            replacing.current = i;
+            replaceRef.current?.click();
+          }}>Replace</button>}
         {i === 0 ? <span>Main photo</span> : <button type="button" disabled={locked} aria-label={`Set photo ${i+1} as main`} onClick={()=>move(i,0)}>Set as main</button>}
       </div>)}
-      {photos.length < maxPhotos && <button type="button" disabled={locked} onClick={()=>inputRef.current?.click()}>
+      {photos.length < maxPhotos && <button type="button" data-cue={cue} aria-invalid={Boolean(photoErrorId)} aria-describedby={photoErrorId} disabled={locked} onClick={()=>inputRef.current?.click()}>
         <span aria-hidden="true">+</span>{busy ? 'Adding…' : 'Add photos'}
       </button>}
     </div>
+    {uploadPhotos && <input ref={replaceRef} hidden type="file" aria-label="Replacement photo"
+      accept="image/jpeg,image/png,image/webp" disabled={locked} onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) void upload([file], replacing.current);
+      }} />}
     <input ref={inputRef} hidden type="file" aria-label="Add listing photos" accept="image/jpeg,image/png,image/webp" multiple disabled={locked || photos.length >= maxPhotos} onChange={event=>{
       const files = Array.from(event.target.files ?? []);
       event.target.value='';

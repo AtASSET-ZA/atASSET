@@ -123,13 +123,19 @@ test('asset import requires studio and inventory access and reads only the signe
  assert.equal((await read('scope=registers')).status,403);
 });
 
-test('guidance follows required fields, signposts submit errors and never pulses optional inputs', async () => {
+test('guidance follows required fields, signposts submit errors and only flags optional inputs after invalid submission', async () => {
  const {advertGuidance} = await load('lib/advert-creator.ts');
  const missing = {title:'title', askingPrice:'price'};
  assert.deepEqual(advertGuidance(missing,{}),{field:'title',colour:'orange',ready:false});
  assert.equal(advertGuidance(missing,missing).colour,'red');
  assert.equal(advertGuidance({askingPrice:'price'},missing).field,'askingPrice');
- assert.equal(advertGuidance({year:'year'},{year:'year'}).field,undefined);
+ for (const key of ['year','usage','email']) {
+   const errors = {[key]:'invalid'};
+   assert.equal(advertGuidance(errors,{}).field,undefined);
+   assert.deepEqual(advertGuidance(errors,errors),{field:key,colour:'red',ready:false});
+ }
+ const mixed = {year:'year',askingPrice:'price'};
+ assert.equal(advertGuidance(mixed,mixed).field,'askingPrice');
  assert.equal(advertGuidance({email:'email'},{}).ready,false);
  assert.equal(advertGuidance({photos:'photos',phone:'phone'},{}).field,'photos');
  assert.equal(advertGuidance({phone:'phone'},{}).field,'phone');

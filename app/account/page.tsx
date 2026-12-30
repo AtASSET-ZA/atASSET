@@ -1,4 +1,5 @@
-import { getBillingAgreement, isAccountBillingHeld } from '../../lib/billing';
+import { ownerPublishedRate } from '../../lib/hosting-pricing';
+import { getBillingAgreement, isAccountBillingHeld, listBillingPlans } from '../../lib/billing';
 import { canManageTeamAccess } from '../../lib/team-access';
 import {getBusinessCredits} from '../../components/BusinessCredits';
 import { readBusinessAccount } from '../../lib/business-accounts';
@@ -52,16 +53,21 @@ export default async function AccountPage() {
     return sharedAccountPage(session.user, profile, false, false);
   }
   const fullBusiness = profile.accountType === 'dealer' && !isMiddlemanAccountSubtype(profile.accountSubtype);
-  const [scanPinStatus, storageUsage, assetCount, ownerBilling] = await Promise.all([
+  const [scanPinStatus, storageUsage, assetCount, billingDetails] = await Promise.all([
     getAccountScanPinStatus(session.user.id),
     getAccountStorageUsage(session.user.id),
     profile.accountType === 'owner' || fullBusiness ? countActiveRegisterAssets(session.user.id) : undefined,
     profile.accountType === 'owner' && !profile.trialEndsAt
-      ? Promise.all([getBillingAgreement(session.user.id), isAccountBillingHeld(session.user.id)])
-          .then(([agreement, held]) => ({ interval: agreement?.interval ?? null, held }))
+      ? Promise.all([getBillingAgreement(session.user.id), isAccountBillingHeld(session.user.id), listBillingPlans(true).catch(() => [])])
+          .then(([agreement, held, offers]) => ({ interval: agreement?.interval ?? null, held, offers }))
       : undefined,
   ]);
 
+  const ownerBilling = billingDetails ? {
+    interval: billingDetails.interval,
+    held: billingDetails.held,
+    publishedRate: ownerPublishedRate(billingDetails.offers, assetCount),
+  } : undefined;
   const subscription = fullBusiness ? { fullAccess:true, paidSince:null, pending:false, owner:true, remaining:0, limit:0 } : undefined;
   const workspaceInvite = fullBusiness ? (await getBusinessCredits(session.user.id))?.workspace.owner_invite_id : null;
   const invite = workspaceInvite || (profile.inviteId ? 'account-' + profile.inviteId : undefined);

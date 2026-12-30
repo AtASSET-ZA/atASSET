@@ -3,10 +3,11 @@
 import { useRef, useState } from 'react';
 import styles from './home-owner-tour.module.css';
 
-// These are captures of the actual owner tools with demo records. The public
-// tour must never open a visitor's register or load an authenticated document.
+// Use static demo records and an illustrative AI conversation. Public previews
+// must never open a visitor's register, documents or connected assistant.
 const slides = [
   {
+    slug: 'owner-asset-register',
     title: 'Asset Register',
     image: 'asset-register',
     width: 2594, height: 1810,
@@ -20,32 +21,49 @@ const slides = [
     ],
   },
   {
+    slug: 'owner-asset-values',
     title: 'Asset Values',
     image: 'asset-values',
     width: 2048, height: 1436,
     alt: 'The Hilux has an estimated 2027 value of R262 887, down R9 836 from 2026.',
     headline: 'Know what your assets are worth.',
-    description: 'Track how age, usage and condition affect asset values to make better buying, selling and replacement decisions.',
+    description: 'Understand how age, usage and condition affect asset values to make better buying, selling and replacement decisions.',
     benefits: [
+      'Calculate indicative market values.',
       'Track depreciation and forecast future asset values.',
       'Compare estimated selling, trade-in and auction prices.',
-      'Discover, advertise and sell assets through atASSET.',
     ],
   },
   {
+    slug: 'owner-asset-sharing',
+    title: 'Asset Sharing',
+    image: 'asset-sharing',
+    width: 2040, height: 1428,
+    alt: 'Choose who to share with inside atASSET. Dealer or Supplier is highlighted alongside finance and accounting, insurance and licence renewal.',
+    headline: 'Share once. Stay in control.',
+    description: 'Connect directly with the businesses you work with without repeatedly sending the same asset information.',
+    benefits: [
+      'Share maintenance schedules and parts information with dealers and suppliers.',
+      'Give brokers, accountants and financiers access to relevant records.',
+      'Control exactly what each business can view or update.',
+    ],
+  },
+  {
+    slug: 'owner-costs-budgets',
     title: 'Costs & Budgets',
     image: 'costs-and-budgets',
     width: 2570, height: 1756,
     alt: 'The Hilux has used R7 500 of its R10 000 monthly budget, with expenses broken down by category.',
-    headline: 'Understand where your money goes.',
-    description: 'Track the true cost of ownership and decide when to repair, retain or replace an asset.',
+    headline: 'Know what each asset costs to keep.',
+    description: 'Understand the true cost of ownership and decide when to repair, retain or replace an asset.',
     benefits: [
-      'Record expenses across 16 cost categories.',
+      'Track expenses across 16 cost categories.',
       'Compare actual spending against your budgets.',
       'Identify your most expensive assets to operate.',
     ],
   },
   {
+    slug: 'owner-fuel',
     title: 'Fuel Management',
     image: 'fuel-management',
     width: 2570, height: 1756,
@@ -53,52 +71,70 @@ const slides = [
     headline: 'Know where every litre goes.',
     description: 'Monitor fuel purchases, storage and consumption to identify inefficiencies and reduce unnecessary fuel costs.',
     benefits: [
-      'Monitor fuel deliveries and storage tank levels.',
-      'Track fuel purchases and consumption per asset.',
-      'Identify unusual consumption and stock discrepancies.',
+      'Track fuel deliveries, tank levels and stock discrepancies.',
+      'Record fuel purchases and usage per asset.',
+      'Identify unusual consumption and changes in fuel efficiency.',
     ],
   },
   {
+    slug: 'owner-maintenance',
     title: 'Maintenance',
     image: 'maintenance',
     width: 2570, height: 1820,
     alt: 'Upcoming checkup and service for the Hilux alongside a completed brake pad replacement.',
     headline: 'Stay ahead of breakdowns and unexpected expenses.',
-    description: 'Plan services, schedule checkups and keep a complete maintenance history to reduce downtime and extend asset life.',
+    description: 'Plan maintenance around actual usage to reduce downtime and extend the life of your assets.',
     benefits: [
-      'Forecast upcoming services based on actual usage.',
-      'Report problems and track repairs through to completion.',
+      'Forecast upcoming services and schedule checkups.',
+      'Report problems with photos and track repairs to completion.',
       'Coordinate maintenance directly with dealers and suppliers.',
     ],
   },
   {
-    title: 'Paperwork & Sharing',
-    image: 'paperwork-and-sharing',
-    width: 2040, height: 1428,
-    alt: 'Document picker for the Hilux, with two files selected for sharing.',
-    headline: 'Less paperwork. Fewer follow-ups.',
-    description: 'Work directly with your broker, accountant, financier and licensing\u00a0provider without repeatedly capturing and sending the same information.',
+    slug: 'owner-paperwork',
+    title: 'Paperwork',
+    image: 'paperwork',
+    width: 2800, height: 1960,
+    alt: 'Finance, insurance, licence and accounting records for the 2023 Toyota Hilux Single Cab.',
+    headline: 'Less paperwork. Fewer headaches.',
+    description: 'Keep insurance, finance, accounting and licensing information connected to the assets it belongs to.',
     benefits: [
-      'Keep important documents linked to each asset.',
-      'Allow service providers to maintain their own sections of your register.',
-      'Control exactly who can view or update your information.',
+      'Review insurance premiums and insured values per asset.',
+      'Keep financial records and supporting documents together.',
+      'Access important paperwork when you need it most.',
     ],
   },
   {
+    slug: 'owner-integrations',
     title: 'Integrations',
     image: 'integrations',
     width: 1974, height: 1380,
     alt: 'Accounting software options including Sage, Xero, QuickBooks and Zoho Books.',
     headline: 'Get more from the systems you already use.',
-    description: 'Connect your existing tools to atASSET and turn everyday business activity into useful information about your assets.',
+    description: 'Connect your existing tools to atASSET to reduce manual capturing and bring important asset information together.',
     benefits: [
       <><strong>Accounting</strong> — Match supplier invoices to individual assets.</>,
       <><strong>GPS tracking</strong> — Monitor asset locations and movement history.</>,
-      <><strong>Artificial intelligence</strong> — Ask questions about your asset data in plain language.</>,
+      <><strong>WhatsApp</strong> — Share asset information and maintenance details directly.</>,
+    ],
+  },
+  {
+    slug: 'owner-artificial-intelligence',
+    title: 'Artificial Intelligence',
+    image: 'artificial-intelligence',
+    width: 2109, height: 1476,
+    alt: 'Example ChatGPT conversation about the Hilux. December spending totals R7 500, leaving R2 500. Fuel accounts for 55%, services 20%, insurance 15% and repairs 10%.',
+    headline: 'Understand your assets simply by asking.',
+    description: 'Connect your AI assistant to atASSET and turn complex asset information into clear answers, comparisons and reports.',
+    benefits: [
+      'Ask questions about your assets in everyday language.',
+      'Identify spending trends, unusual costs and maintenance needs.',
+      'Prepare personalised summaries and tables to review and share.',
     ],
   },
 ];
 
+export const ownerPreviewSteps = slides.map(slide => slide.slug);
 export const ownerPreviewTitles = slides.map(slide => slide.title);
 
 function ProductPreview({ slide }: { slide: typeof slides[number] }) {

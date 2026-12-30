@@ -5,14 +5,10 @@ import { useHomeScroll } from './use-home-scroll';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import HomeRoleSelector from './home-role-selector';
-import HomeOwnerTour, { ownerPreviewTitles } from './home-owner-tour';
+import HomeOwnerTour, { ownerPreviewSteps as tour, ownerPreviewTitles } from './home-owner-tour';
 import HomeOwnerPackages from './home-owner-packages';
 import styles from './home-journey.module.css';
 
-const tour = [
-  'owner-asset-register', 'owner-asset-values', 'owner-costs-budgets',
-  'owner-fuel', 'owner-maintenance', 'owner-paperwork', 'owner-integrations',
-];
 const noScrollSteps: string[] = [];
 const packages = ['owner-essentials', 'owner-growth', 'owner-professional', 'owner-enterprise'];
 const opening = ['welcome', 'choose-role'];
@@ -35,7 +31,7 @@ function Welcome() {
         </svg>
         <div className={styles.actions}>
           <Link href="/valuation">Value my asset</Link>
-          <a href="#choose-role">Explore atASSET</a>
+          <a className={styles.exploreAction} href="#choose-role">Explore atASSET</a>
         </div>
       </div>
       <Hilux hero />

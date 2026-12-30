@@ -5,13 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './owner-journey.module.css';
 import DealerDetails from './dealer-details';
 import PricingIcon, { type PricingIconName } from './pricing-icon';
-import { adminRetainers, businessHosting, ownerHosting, rand } from '../../lib/hosting-pricing';
+import { OwnerPeriods, OwnerRanges, trialUrl } from './owner-package-cards';
+import packageStyles from '../home-owner-packages.module.css';
+import { adminRetainers, businessHosting, ownerHosting, ownerPackageOptions, rand } from '../../lib/hosting-pricing';
 
-const planLimits = [25, 100, 300];
-const defaultPlans = ownerHosting.map((plan, index) => ({
-  name: plan.name, range: plan.range, limit: planLimits[index],
-  monthly: plan.monthly / 100, yearly: plan.annually / 100,
-}));
 const adminPlans = adminRetainers.map(plan => ({ hours: plan.hours, price: plan.cents / 100 }));
 const money = (amount: number) => rand(Math.round(amount * 100));
 type Setup = 'custom' | 'assisted' | 'self' | 'visit' | 'inspection';
@@ -24,10 +21,10 @@ function Choice({ selected, onClick, title, children, icon }: { selected: boolea
   </button>;
 }
 
-export default function PackageJourney({ offers,onTitleChange, audience = 'owner', signedIn = false }: { offers?:import('../../lib/billing-shared').BillingPlan[];signedIn?: boolean; onTitleChange?: (title: string) => void; audience?: 'owner' | 'business' }) {
+export default function PackageJourney({ offers, trialDays, onTitleChange, audience = 'owner', signedIn = false }: { trialDays?: number; offers?:import('../../lib/billing-shared').BillingPlan[];signedIn?: boolean; onTitleChange?: (title: string) => void; audience?: 'owner' | 'business' }) {
   const dealer = audience === 'business';
   const rate=(key:string,defaultValue:number)=>offers?.find(p=>p.key===key)?.amountCents??defaultValue;
-  const plans=defaultPlans.map((p,i)=>({...p,monthly:rate('owner-band-'+(i+1)+'-monthly',p.monthly*100)/100,yearly:rate('owner-band-'+(i+1)+'-annual',p.yearly*100)/100}));
+  const packages = ownerPackageOptions(offers ?? []);
   const firstStep = dealer ? 6 : 0;
   const [step, setStep] = useState(firstStep);
   const [detail, setDetail] = useState<'funding' | 'commission' | 'setup' | 'admin' | 'billing' | null>(null);
@@ -40,13 +37,24 @@ export default function PackageJourney({ offers,onTitleChange, audience = 'owner
   const [customers, setCustomers] = useState<'self' | 'customers' | null>(null);
   const [admin, setAdmin] = useState<Admin | null>(dealer ? null : 'self');
   const heading = useRef<HTMLHeadingElement>(null);
-  const plan = dealer ? { name: 'Paid Business', monthly: rate('business-standard-monthly',businessHosting.monthly) / 100, yearly: rate('business-standard-annual',businessHosting.annually) / 100, limit: 0 } : assetBand !== null ? plans[assetBand] : undefined;
-  const offerKey=(dealer?'business-standard':'owner-band-'+((assetBand??0)+1))+'-'+(yearly?'annual':'monthly');
-  const signupAvailable=Boolean(plan)&&(!offers||offers.some(p=>p.key===offerKey&&p.enabled));
+  const band = assetBand === null ? undefined : packages[assetBand];
+  const ownerRate = yearly ? band?.annual : band?.monthly;
+  const dealerPlan = {
+    monthly: rate('business-standard-monthly', businessHosting.monthly) / 100,
+    yearly: rate('business-standard-annual', businessHosting.annually) / 100,
+  };
+  const offerKey = dealer ? 'business-standard-' + (yearly ? 'annual' : 'monthly') : ownerRate?.key;
+  const signupAvailable = dealer ? !offers || offers.some(p => p.key === offerKey && p.enabled) : Boolean(offerKey);
+  const customQuote = !dealer && !signupAvailable;
+  const hasExtras = setup !== 'self' || admin !== 'self';
+  const trial = !dealer && !signedIn && trialDays
+    ? <Link href={trialUrl} className={styles.secondary} data-owner-trial>Start your {trialDays}-day free trial</Link>
+    : null;
   const adminPlan = adminPlans.find(item => String(item.hours) === admin);
-  const packagePrice = plan ? (yearly ? plan.yearly : plan.monthly + (adminPlan?.price ?? 0)) : null;
-  const ready = step === 7 ? help !== null : step === 8 ? setup !== null : step === 6 ? customers !== null : step === 0 ? assetBand !== null : step === 5 ? setup === 'visit' || setup === 'inspection' || setup === 'assisted' : step === 1 ? setup !== null : admin !== null;
-  const titles = ['How many assets?', dealer ? 'How will you add your stock?' : 'How will you add your assets?', dealer ? 'Who will manage the records?' : 'Who will manage your register?', dealer ? 'Your Paid Business package' : 'Your Owner package', dealer ? 'Choose monthly admin help' : 'How much admin help do you need?', 'What help do you need?', 'Manage client registers?', 'Choose your support', 'Choose setup help'];
+  const hosting = dealer ? yearly ? dealerPlan.yearly : dealerPlan.monthly : ownerRate ? ownerRate.amountCents / 100 : null;
+  const packagePrice = hosting === null ? null : hosting + (yearly ? 0 : adminPlan?.price ?? 0);
+  const ready = step === 7 ? help !== null : step === 8 ? setup !== null : step === 6 ? customers !== null : step === 5 ? setup === 'visit' || setup === 'inspection' || setup === 'assisted' : step === 1 ? setup !== null : admin !== null;
+  const titles = ['How many assets do you manage?', dealer ? 'How will you add your stock?' : 'How will you add your assets?', dealer ? 'Who will manage the records?' : 'Who will manage your register?', dealer ? 'Your Paid Business package' : 'Your Owner package', dealer ? 'Choose monthly admin help' : 'How much admin help do you need?', 'What help do you need?', 'Manage client registers?', 'Choose your support', 'Choose setup help'];
   const detailTitles = { funding: 'Client hosting rates', commission: 'Partner commission', setup: 'Setup details', admin: 'Monthly admin help', billing: 'What your hosting includes' };
   useEffect(() => { onTitleChange?.(detail ? detailTitles[detail] : titles[step]); }, [step, detail, onTitleChange, dealer]);
   const move = (next: number) => {
@@ -77,7 +85,7 @@ export default function PackageJourney({ offers,onTitleChange, audience = 'owner
     }
     return step === 3 ? 0 : 3;
   };
-  const billing = <div className={styles.billing} role="group" aria-label={`${dealer ? 'Business' : 'Owner'} billing period`}>
+  const billing = <div className={styles.billing} role="group" aria-label="Business billing period">
     <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button>
     <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>Yearly</button>
   </div>;
@@ -116,12 +124,13 @@ export default function PackageJourney({ offers,onTitleChange, audience = 'owner
         ][step]}</p>}
       </div>
 
-      {!detail && step === 0 && <>
-        <div className={styles.assetChoices} role="group" aria-label="Number of active assets">
-          {plans.map((item, index) => <Choice key={item.name} selected={assetBand === index} onClick={() => setAssetBand(index)} title={item.range}><span className={styles.choicePrices}><span className={`${styles.choiceRate} ${styles.rate}`}>{money(item.monthly)}/month</span>{' '}<span className={styles.rate}>or {money(item.yearly)}/year</span></span></Choice>)}
-          <Choice selected={assetBand === 3} onClick={() => setAssetBand(3)} title="301+">Enterprise · quoted for your asset count</Choice>
-        </div>
-      </>}
+      {!detail && step === 0 && <div className={packageStyles.embedded}>
+        <OwnerRanges packages={packages} onSelect={index => {
+          setAssetBand(index);
+          setYearly(!packages[index]?.monthly && !!packages[index]?.annual);
+          move(3);
+        }}/>
+      </div>}
 
       {!detail && step === 1 && <>
         <div className={styles.choices} role="group" aria-label="Setup preference">
@@ -185,13 +194,13 @@ export default function PackageJourney({ offers,onTitleChange, audience = 'owner
           <div aria-live="polite">
             <p className={styles.label}>Paid Business</p>
             <p className={styles.price} data-dealer-package-price>{money(packagePrice ?? 0)}<span>/{yearly ? 'year hosting' : adminPlan ? 'month total' : 'month hosting'}</span></p>
-            {adminPlan && (yearly || !plan) && <p className={styles.annualAdmin} data-recurring-admin>+ {money(adminPlan.price)}/month admin</p>}
-            {adminPlan && plan && !yearly && <p className={styles.totalCaption}>{money(plan.monthly)}/month hosting + {money(adminPlan.price)}/month admin</p>}
+            {adminPlan && yearly && <p className={styles.annualAdmin} data-recurring-admin>+ {money(adminPlan.price)}/month admin</p>}
+            {adminPlan && !yearly && <p className={styles.totalCaption}>{money(dealerPlan.monthly)}/month hosting + {money(adminPlan.price)}/month admin</p>}
             {admin === 'custom' && <p className={styles.totalCaption}>+ Custom admin retainer, quoted separately.</p>}
             {customers === 'customers' && <p className={styles.totalCaption}>Client hosting is additional, priced per client.</p>}
 
           </div>
-          {plan && <div className={styles.reviewBilling}>{billing}<p className={styles.yearlySaving}><strong>Save {money(plan.monthly * 12 - plan.yearly)}/year</strong><span>on yearly hosting</span></p></div>}
+          <div className={styles.reviewBilling}>{billing}<p className={styles.yearlySaving}><strong>Save {money(dealerPlan.monthly * 12 - dealerPlan.yearly)}/year</strong><span>on yearly hosting</span></p></div>
         </div>
         <div className={styles.reviewRows}>
           <div className={styles.reviewRow}><div><span className={styles.rowLabel}>Once-off setup</span><strong>{setupLabel}</strong></div><span>{setup === 'self' ? 'No setup fee' : setup === 'assisted' ? 'R250/hour · once-off' : setup === 'visit' ? 'R450/hour + travel' : 'Separate quote'}</span><button type="button" aria-label="Change setup" onClick={() => { setEditing(true); move(dealer ? 7 : 1); }}>Edit</button></div>
@@ -209,22 +218,22 @@ export default function PackageJourney({ offers,onTitleChange, audience = 'owner
       </div>}
 
       {!detail && !dealer && step === 3 && <div className={styles.review}>
-        <div className={styles.reviewTotal}>
-          <div aria-live="polite">
-            <p className={styles.label}>{plan ? `${plan.name} · up to ${plan.limit} active assets` : 'Enterprise · 301+ assets'}</p>
-            <p className={styles.price} data-owner-package-price>{packagePrice !== null ? money(packagePrice) : 'Custom quote'}{plan && <span>/{yearly ? 'year' : 'month'}{adminPlan && !yearly ? ' total' : ' hosting'}</span>}</p>
-            {adminPlan && (yearly || !plan) && <p className={styles.annualAdmin} data-recurring-admin>+ {money(adminPlan.price)}/month admin</p>}
-            {adminPlan && plan && !yearly && <p className={styles.totalCaption}>{money(plan.monthly)}/month hosting + {money(adminPlan.price)}/month admin</p>}
-            {admin === 'custom' && <p className={styles.totalCaption}>Custom admin help quoted separately.</p>}
+        <div className={packageStyles.embedded}>
+          <div className={styles.bandHeader}>
+            <strong>{band?.name ?? 'Enterprise'} · {band?.range ?? '301+'} active assets</strong>
             <button type="button" className={styles.restart} onClick={() => { setEditing(true); move(0); }}>Change asset range</button>
           </div>
-          {plan && <div className={styles.reviewBilling}>{billing}<p className={styles.yearlySaving}><strong>Save {money(plan.monthly * 12 - plan.yearly)}/year</strong><span>{((1 - plan.yearly / (plan.monthly * 12)) * 100).toFixed(1)}% off hosting</span></p></div>}
+          <OwnerPeriods item={band} selected={ownerRate} onSelect={offer => setYearly(offer.interval === 'annual')}/>
         </div>
         <p className={styles.included}>Self-service uploads and unlimited registers included within your asset limit.</p>
-        {(setup !== 'self' || admin !== 'self') && <div className={styles.reviewRows} aria-label="Optional services">
+        {hasExtras && <div className={styles.reviewRows} aria-label="Optional services">
           {setup !== 'self' && <div className={styles.reviewRow}><div><span className={styles.rowLabel}>Once-off assistance</span><strong>{setupLabel}</strong></div><span>{setup === 'assisted' ? 'R250/hour' : setup === 'visit' ? 'R450/hour + travel' : 'Separate quote'}</span><button type="button" onClick={() => setSetup('self')}>Remove</button></div>}
-          {admin !== 'self' && <div className={styles.reviewRow}><div><span className={styles.rowLabel}>Monthly admin</span><strong>{adminLabel}</strong></div><span>{adminPlan ? `${money(adminPlan.price)}/month${plan && !yearly ? ' included' : ' admin'}` : 'Separate quote'}</span><button type="button" onClick={() => setAdmin('self')}>Remove</button></div>}
-          {plan && adminPlan && <p className={styles.packageTotal}>{yearly ? `${money(plan.yearly)}/year hosting + ${money(adminPlan.price)}/month admin` : `${money(plan.monthly + adminPlan.price)}/month total`}{setup !== 'self' ? ', plus quoted setup costs.' : '.'}</p>}
+          {admin !== 'self' && <div className={styles.reviewRow}><div><span className={styles.rowLabel}>Monthly admin</span><strong>{adminLabel}</strong></div><span>{adminPlan ? `${money(adminPlan.price)}/month${ownerRate && !yearly ? ' included' : ' admin'}` : 'Separate quote'}</span><button type="button" onClick={() => setAdmin('self')}>Remove</button></div>}
+          {adminPlan && packagePrice !== null && <p className={styles.packageTotal} aria-live="polite">
+            <span data-owner-package-price>{money(packagePrice)}/{yearly ? 'year hosting' : 'month total'}</span>
+            {yearly && <span data-recurring-admin>+ {money(adminPlan.price)}/month admin</span>}
+            {setup !== 'self' ? ', plus quoted setup costs.' : '.'}
+          </p>}
         </div>}
         <div className={styles.optionalHelp} aria-label="Optional help and pricing details">
           <button type="button" onClick={() => openDetail('setup')}>Need help uploading?</button>
@@ -261,12 +270,21 @@ export default function PackageJourney({ offers,onTitleChange, audience = 'owner
         </>}
       </div>}
       </div>
-      <div className={styles.navigation}>
+      {step === 0 && !detail ? trial && <div className={styles.trial}>{trial}</div> : <div className={styles.navigation}>
         {detail ? <button type="button" className={styles.secondary} onClick={() => move(detailReturn)}>{detailReturn === 3 ? 'Back to package' : 'Back to choices'}</button> : <>
-        {(dealer ? step !== firstStep && !editing : step === 5 || step === 4 || (!editing && step > firstStep)) ? <button type="button" className={styles.secondary} onClick={() => move(previousStep())}>Back</button> : <span className={styles.note}>{editing ? 'Adjust your choice, then update.' : dealer ? 'Paid Business · '+money(rate('business-standard-monthly',businessHosting.monthly)/100)+'/month' : ready ? 'Your base plan is selected.' : 'Choose your asset range.'}</span>}
-        {step !== 3 ? <button type="button" className={styles.primary} disabled={!ready} onClick={() => { const next = editing && !dealer ? 3 : nextStep(); if (next === 3) setEditing(false); move(next); }}>{(editing && !dealer) || nextStep() === 3 ? editing ? 'Update package' : 'See my package' : 'Continue'} </button> : <div className={styles.finalActions}>{!dealer && <button type="button" className={styles.restart} onClick={restart}>Start again</button>}<Link href={signedIn || !signupAvailable ? "/contact-us" : `/auth?accountType=${audience}&offer=${offerKey}#signup`} className={styles.primary}>{signedIn || !signupAvailable ? "Discuss my package" : "Sign up"}</Link></div>}
+        {!dealer && step === 3 ? null : (dealer ? step !== firstStep && !editing : step === 5 || step === 4 || (!editing && step > firstStep)) ?
+          <button type="button" className={styles.secondary} onClick={() => move(previousStep())}>Back</button> :
+          <span className={styles.note}>{editing ? 'Adjust your choice, then update.' : dealer ? 'Paid Business · '+money(rate('business-standard-monthly',businessHosting.monthly)/100)+'/month' : ready ? 'Your base plan is selected.' : 'Choose your asset range.'}</span>}
+        {step !== 3 ? <button type="button" className={styles.primary} disabled={!ready} onClick={() => { const next = editing && !dealer ? 3 : nextStep(); if (next === 3) setEditing(false); move(next); }}>{(editing && !dealer) || nextStep() === 3 ? editing ? 'Update package' : 'See my package' : 'Continue'} </button> :
+          <div className={styles.finalActions}>
+            {!dealer && hasExtras && <button type="button" className={styles.restart} onClick={restart}>Start again</button>}
+            {trial}
+            <Link href={signedIn || !signupAvailable ? "/contact-us" : `/auth?accountType=${audience}&offer=${offerKey}#signup`} className={styles.primary}>
+              {customQuote ? 'Request a quote' : signedIn || !signupAvailable ? 'Discuss my package' : 'Sign up'}
+            </Link>
+          </div>}
         </>}
-      </div>
+      </div>}
     </div>
   </section>;
 }

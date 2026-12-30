@@ -49,7 +49,7 @@ const symbols = [
     line: 'M360 412V343Q360 312 313 301T248 248V170', icon: 'M2 19 10 11 15 15 23 5M16 5H23V12',
   },
   {
-    title: 'Paperwork', preview: 'Paperwork & Sharing', href: '#owner-paperwork',
+    title: 'Paperwork', preview: 'Paperwork', href: '#owner-paperwork',
     detail: <>Licence expires in <b>24 days</b></>,
     x: 1331, y: 88, dotX: 1160, dotY: 342,
     line: 'M1160 342V164Q1160 88 1219 88H1255', icon: 'M6 2H14L20 8V22H4V2ZM14 2V8H20M8 12H16M8 16H16',

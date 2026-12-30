@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const ts=require('typescript'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
 const root=path.resolve(__dirname,'..');
 const sources={};
-for(const name of ['asset-saleability','selling-price','marketplace','ad-studio','ad-layout','marketplace-ad-renderer'])sources['./'+name]=ts.transpileModule(fs.readFileSync(path.join(root,'lib',name+'.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+for(const name of ['asset-saleability','selling-price','marketplace','ad-studio','ad-layout','ad-price','pricing-vat','marketplace-ad-renderer'])sources['./'+name]=ts.transpileModule(fs.readFileSync(path.join(root,'lib',name+'.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 sources['./tractor-data']='exports.listings=[];exports.tractors=[];';
 (async()=>{
  const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:['--no-sandbox','--disable-dev-shm-usage'],headless:true});

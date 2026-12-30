@@ -20,7 +20,7 @@ import AdvertShareSheet from './AdvertShareSheet';
 import type { MarketplaceListing } from '../lib/marketplace';
 import AssetModalSelect from './AssetModalSelect';
 import MarketplacePhotoEditor from './MarketplacePhotoEditor';
-import { pricingVatAmount } from '../lib/pricing-vat';
+import { advertPrice } from '../lib/ad-price';
 import { calculateMarketplaceDealRating } from '../lib/marketplace';
 
 function sellerBusiness(name: string | undefined, fallback: string) {
@@ -90,8 +90,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     title: details.title, year: details.year,
     usage: details.usage && details.usageUnit !== 'none' ? `${Number(details.usage).toLocaleString('en-ZA')}${details.usageUnit === 'percent' ? '% worked' : ` ${details.usageUnit}`}` : '',
     condition: details.condition === 'serious' ? 'Needs repairs' : details.condition.charAt(0).toUpperCase() + details.condition.slice(1), familyLabel: 'Equipment',
-    askingPriceExVat: pricingVatAmount(Number(details.askingPrice), details.vatLabel === 'vat-included'),
-    ratingAskingPriceExVat: Number(details.askingPrice),
+    askingPriceExVat: Number(details.askingPrice),
     realisticSellingPriceExVat: hasEstimate ? estimate?.realisticSellingPriceExVat : null,
     sellingPriceNeedsReview: hasEstimate ? estimate?.sellingPriceNeedsReview : false,
     dealRating: calculateMarketplaceDealRating({ askingPriceExVat: Number(details.askingPrice), aim4priceValueExVat: hasEstimate ? estimate?.valueExVat : null }).rating,
@@ -362,7 +361,11 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     largeCanvasRef.current.getContext('2d')?.drawImage(canvasRef.current, 0, 0);
     dialogRef.current?.showModal(); dialogRef.current?.querySelector<HTMLButtonElement>('[data-modal-close]')?.focus();
   }
-  const shareText = [details.title, [details.year, content.usage, content.condition].filter(Boolean).join(' · '), `R ${pricingVatAmount(Number(details.askingPrice), details.vatLabel === 'vat-included').toLocaleString('en-ZA')} ${details.vatLabel === 'plus-vat' ? '+ VAT' : details.vatLabel === 'vat-included' ? 'VAT included' : 'No VAT'}`, details.description, content.location, `${details.contactName} · ${details.phone}`, details.email].filter(Boolean).join('\n');
+  const shareText = [
+    details.title, [details.year, content.usage, content.condition].filter(Boolean).join(' · '),
+    advertPrice(content.askingPriceExVat, content.brand).text, details.description, content.location,
+    `${details.contactName} · ${details.phone}`, details.email,
+  ].filter(Boolean).join('\n');
 
   const shareListing: MarketplaceListing = {
     id: published?.listing.id ?? 'draft', title:details.title,brandName:'',brandSlug:'',modelName:details.title,

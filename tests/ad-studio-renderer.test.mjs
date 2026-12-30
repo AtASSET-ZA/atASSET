@@ -30,6 +30,7 @@ async function loadRenderer() {
   }).outputText;
   const module = { exports: {} };
   const dependencies = {
+    './ad-price': loadTs('lib/ad-price.ts'),
     './ad-layout': loadTs('lib/ad-layout.ts'),
     './ad-custom-renderer': loadTs('lib/ad-custom-renderer.ts'),
     './selling-price': loadTs('lib/selling-price.ts'),
@@ -311,7 +312,11 @@ test('all eight saved-brand templates render their promised photo geometry with 
 
       const titleCalls = trace.calls.fillText.filter((call) => call.fontWeight === 860);
       assert.ok(titleCalls.length >= 1, `${option.id} should draw the listing title`);
-      assert.ok(titleCalls.length <= (option.id === 'photo-first' ? 2 : 3), `${option.id} title should stay in its safe line count`);
+      assert.ok(titleCalls.length <= (heading.height < 180 ? 3 : 5), option.id);
+      assert.equal(titleCalls.map(call => call.value).join(' '), contentFor(option.id).title, option.id);
+      assert.ok(titleCalls[0].y - titleCalls[0].fontSize * .82 >= heading.y - .001, option.id);
+      const last = titleCalls.at(-1);
+      assert.ok(last.y + last.fontSize * .18 <= heading.y + heading.height - 46 + .001, option.id);
       titleCalls.forEach((call) => {
         const maximumWidth = heading.width;
         assert.ok(call.measuredWidth <= maximumWidth + .001, `${option.id} title line should fit its safe width`);
@@ -461,7 +466,10 @@ test('optional value strips show only rating and percentage below photos and col
       assert.equal(ideal.calls.fillText.some(call=>call.value.includes('Good value')),false);
     }
     const vat=createTraceCanvas();
-    await renderMarketplaceAdCanvas(vat.canvas,{...contentFor('showcase'),askingPriceExVat:103500,ratingAskingPriceExVat:90000,realisticSellingPriceExVat:100000,showDealRating:true},{includeImages:false,useBestPhotoFit:false});
+    const included = contentFor('showcase');
+    included.brand.vatLabel = 'vat-included';
+    await renderMarketplaceAdCanvas(vat.canvas,{...included,askingPriceExVat:90000,realisticSellingPriceExVat:100000,showDealRating:true},{includeImages:false,useBestPhotoFit:false});
+    assert.ok(vat.calls.fillText.some(call => call.value === 'R 103 500'));
     assert.ok(vat.calls.fillText.some(call=>call.value==='Good value · 10% below realistic selling price'),'VAT display does not affect comparison');
   });
 });
@@ -491,7 +499,7 @@ test('all eight designs reserve a single bottom credit, keep the VAT basis and f
       await renderMarketplaceAdCanvas(canvas, content);
       assert.equal(canvas.width, 1600);
       assert.equal(canvas.height, 900);
-      assert.ok(calls.fillText.some(call => call.value === 'R 12 345 678'), id);
+      assert.ok(calls.fillText.some(call => call.value === 'R 14 197 530'), id);
       assert.ok(calls.fillText.some(call => call.value === 'VAT included'), id);
       assert.ok(calls.fillText.some(call => call.value.startsWith('1 hour ·')), id);
       assert.ok(!calls.fillText.some(call => call.value.startsWith('2023 ·')), id);
@@ -507,4 +515,87 @@ test('all eight designs reserve a single bottom credit, keep the VAT basis and f
       });
     }
   });
+});
+
+test('preview and saved listings agree on every VAT basis and language, including custom price fields', async () => {
+  const { marketplaceListingToAdContent, renderMarketplaceAdCanvas } = await loadRenderer();
+  const { advertPrice } = loadTs('lib/ad-price.ts');
+  const { customElementText } = loadTs('lib/ad-custom-renderer.ts');
+  for (const { id } of TEMPLATE_OPTIONS) {
+    for (const [vatLabel, amount, en, af] of [
+      ['plus-vat', 'R 500 000', '+ VAT', '+ BTW'],
+      ['vat-included', 'R 575 000', 'VAT included', 'BTW ingesluit'],
+      ['no-vat', 'R 500 000', 'No VAT', 'Geen BTW'],
+    ]) {
+      for (const [language, label] of [['en', en], ['af', af]]) {
+        const preview = contentFor(id, '');
+        Object.assign(preview.brand, { vatLabel, language });
+        preview.askingPriceExVat = 500000;
+        const saved = marketplaceListingToAdContent({ ...preview, adBrand: preview.brand });
+        for (const content of [preview, saved]) {
+          const { canvas, calls } = createTraceCanvas();
+          await renderMarketplaceAdCanvas(canvas, content, { includeImages: false, useBestPhotoFit: false });
+          const find = value => calls.fillText.find(call => call.value === value);
+          const price = find(amount);
+          const vat = find(label);
+          const heading = find(language === 'af' ? 'Vraprys' : 'Asking price');
+          const area = dealerLayout(content.brand).price;
+          assert.ok(price && heading && vat, [id, language, vatLabel].join(' '));
+          assert.equal(heading.x, price.x);
+          assert.equal(heading.y, vat.y);
+          assert.ok(heading.x + heading.measuredWidth < vat.x);
+          assert.ok(vat.x + vat.measuredWidth <= area.x + area.width);
+          assert.ok(vat.y < price.y && vat.fontSize >= 24);
+          assert.ok(price.measuredWidth <= area.width);
+          assert.equal(content.askingPriceExVat, 500000);
+          assert.equal(advertPrice(content.askingPriceExVat, content.brand).text, amount + ' ' + label);
+          assert.equal(customElementText({ field: 'price' }, content), amount + ' ' + label);
+        }
+      }
+    }
+  }
+});
+
+test('dealer contacts stay complete and long bakkie names wrap within each layout', async () => {
+  const { renderMarketplaceAdCanvas } = await loadRenderer();
+  for (const { id } of TEMPLATE_OPTIONS) {
+    const content = contentFor(id, '');
+    content.title = 'Toyota Hilux 2.8 GD-6 Legend Double Cab 4×4 Automatic with Factory Towbar';
+    content.sellerName = 'Alex Botha';
+    content.sellerPhone = '+27820001234';
+    content.brand.email = 'sales@capewesterncommercial.co.za';
+    content.brand.website = 'https://www.capewestern.co.za/';
+    const { canvas, calls } = createTraceCanvas();
+    await renderMarketplaceAdCanvas(canvas, content, { includeImages: false, useBestPhotoFit: false });
+    const title = calls.fillText.filter(line => line.fontWeight === 860);
+    assert.equal(title.map(line => line.value).join(' '), content.title);
+    assert.ok(title.some(line => line.value.includes('Double Cab')), id);
+    const { contact } = dealerLayout(content.brand);
+    const rows = [content.sellerName, '+27 82 000 1234', content.brand.email, 'www.capewestern.co.za']
+      .map(value => calls.fillText.find(call => call.value === value));
+    assert.ok(rows.every(Boolean), id);
+    assert.ok(rows[1].fontSize >= 42, id);
+    assert.ok(rows[2].fontSize >= 21, id);
+    for (const line of rows) {
+      const left = line.textAlign === 'right' ? line.x - line.measuredWidth : line.x;
+      assert.ok(left >= contact.x && left + line.measuredWidth <= contact.x + contact.width, id);
+      assert.ok(line.y - line.fontSize / 2 >= contact.y && line.y + line.fontSize / 2 <= contact.y + contact.height, id);
+    }
+  }
+});
+
+test('very long model codes never spill into the photo or the facts row', async () => {
+  const { renderMarketplaceAdCanvas } = await loadRenderer();
+  for (const { id } of TEMPLATE_OPTIONS) {
+    const content = contentFor(id, '');
+    content.title = 'X123456789'.repeat(16);
+    const { canvas, calls } = createTraceCanvas();
+    await renderMarketplaceAdCanvas(canvas, content, { includeImages: false, useBestPhotoFit: false });
+    const { heading } = dealerLayout(content.brand);
+    const lines = calls.fillText.filter(line => line.fontWeight === 860);
+    assert.ok(lines.length > 1 && lines.every(line => line.measuredWidth <= heading.width), id);
+    const visible = lines.map(line => line.value).join('');
+    assert.ok(visible === content.title || (visible.endsWith('…') && content.title.startsWith(visible.slice(0, -1))), id);
+    assert.ok(lines.at(-1).y < heading.y + heading.height - 46, id);
+  }
 });

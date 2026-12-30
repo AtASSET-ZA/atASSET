@@ -14,14 +14,12 @@ import {
   type FormEvent,
 } from 'react';
 import {
-  isLegacyDemoDealer,
+  advertProfileIdentity,
   AD_TEMPLATE_OPTIONS,
   DEFAULT_AD_BRAND_COLORS,
   type AdBrandKit,
   type AdBrandSnapshot,
-  type AdLanguage,
   type AdTemplateId,
-  type AdVatLabel,
 } from '../lib/ad-studio';
 import {
   loadImage,
@@ -33,6 +31,7 @@ import {
 import styles from './AdStudioClient.module.css';
 import LayoutThumbnail from './AdLayoutThumbnail';
 import AdvertCreator from './AdvertCreator';
+import { advertVatLabel } from '../lib/ad-price';
 import { logoPalette } from '../lib/ad-template-tools';
 import AdDesignEditor from './AdDesignEditor';
 import { customDesignPhotoCount } from '../lib/ad-custom-design';
@@ -158,13 +157,9 @@ const EMPTY_KIT: EditableBrandKit = {
 function kitFromDefaults(defaults: ProfileDefaults = {}): EditableBrandKit {
   return {
     ...EMPTY_KIT,
-    // Never infer a dealer's trading identity from the retired demo profile.
-    logoUrl: isLegacyDemoDealer(defaults.businessName) ? '' : defaults.logoUrl ?? '',
-    businessName: isLegacyDemoDealer(defaults.businessName) ? '' : defaults.businessName ?? '',
+    ...advertProfileIdentity(defaults),
     contactName: defaults.contactName ?? '',
     phone: defaults.phone ?? '',
-    email: defaults.email ?? '',
-    website: defaults.website ?? '',
   };
 }
 
@@ -188,12 +183,6 @@ function editableKit(kit: AdBrandKit): EditableBrandKit {
     vatLabel: kit.vatLabel,
     isDefault: kit.isDefault,
   };
-}
-
-function vatPreview(language: AdLanguage, label: AdVatLabel): string {
-  if (label === 'vat-included') return language === 'af' ? 'BTW ingesluit' : 'VAT included';
-  if (label === 'no-vat') return language === 'af' ? 'Geen BTW' : 'No VAT';
-  return language === 'af' ? '+ BTW' : '+ VAT';
 }
 
 function createPreviewPhotoId(): string {
@@ -900,7 +889,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                         <div className={styles.choices}>
                           {(['plus-vat', 'vat-included', 'no-vat'] as const).map((label) => (
                             <button type="button" key={label} aria-pressed={draft.vatLabel === label} onClick={() => update('vatLabel', label)}>
-                              {vatPreview(draft.language, label)}
+                              {advertVatLabel(draft.language, label)}
                             </button>
                           ))}
                         </div>
@@ -948,7 +937,7 @@ export default function AdStudioClient({ draftScope, initialMode = 'home', deale
                     <article>
                       <span>Wording</span>
                       <button className={styles.reviewEdit} type="button" onClick={() => moveToStep(3)} aria-label="Edit wording"><StudioIcon name="edit" />Edit</button>
-                      <strong>{draft.language === 'af' ? 'Afrikaans' : 'English'} · {vatPreview(draft.language, draft.vatLabel)}</strong>
+                      <strong>{draft.language === 'af' ? 'Afrikaans' : 'English'} · {advertVatLabel(draft.language, draft.vatLabel)}</strong>
                       <small>{draft.isDefault ? 'Default advert template' : 'Optional advert template'}</small>
                     </article>
                     {!draft.customDesign && <article className={styles.reviewColours}>

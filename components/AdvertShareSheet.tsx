@@ -1,14 +1,15 @@
 'use client';
 import {type ReactNode,useEffect,useRef,useState} from 'react';
 import {MarketplaceShareDialog} from './FacebookAdvertActions';
+import { advertPrice } from '../lib/ad-price';
 import {downloadMarketplaceAd} from '../lib/marketplace-ad-renderer';
 import type {MarketplaceListing} from '../lib/marketplace';
 import StudioIcon from './StudioIcon';
 import dialogStyles from './AccountDialog.module.css';
 import styles from './AdvertShareSheet.module.css';
 
-export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,prepareAdvert,onAdvertUsed,onClose}:{
-  listing:MarketplaceListing;priceExVat?:string;shareUrl:string;caption:string;prepareAdvert:()=>Promise<File>;onAdvertUsed?:()=>void;onClose:()=>void;
+export default function AdvertShareSheet({listing,showPrice,shareUrl,caption,prepareAdvert,onAdvertUsed,onClose}:{
+  listing:MarketplaceListing;showPrice?:boolean;shareUrl:string;caption:string;prepareAdvert:()=>Promise<File>;onAdvertUsed?:()=>void;onClose:()=>void;
 }) {
   const [channel,setChannel]=useState<'whatsapp'|'facebook'|null>(null);
   const [busy,setBusy]=useState(false);
@@ -25,7 +26,7 @@ export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,pr
   return <>
     <AdvertShareDialog
       listing={listing}
-      priceExVat={priceExVat}
+      showPrice={showPrice}
       caption={caption}
       shareUrl={shareUrl}
       onClose={onClose}
@@ -43,13 +44,13 @@ export default function AdvertShareSheet({listing,priceExVat,shareUrl,caption,pr
 }
 
 export function AdvertShareDialog({
-  listing, shareUrl, caption, priceExVat, onClose, onAdvertUsed, channels, exportAction,
+  listing, shareUrl, caption, showPrice, onClose, onAdvertUsed, channels, exportAction,
   message, setMessage, onShare, image, writeText, closeOnBackdrop = false,
 }: {
   listing: MarketplaceListing;
   shareUrl: string;
   caption: string;
-  priceExVat?: string;
+  showPrice?: boolean;
   onClose: () => void;
   onAdvertUsed?: () => void;
   channels: ReactNode;
@@ -61,6 +62,7 @@ export function AdvertShareDialog({
   writeText?: (value: string) => Promise<void>;
   closeOnBackdrop?: boolean;
 }) {
+  const price = showPrice ? advertPrice(listing.askingPriceExVat, listing.adBrand) : null;
   const ref=useRef<HTMLDialogElement>(null);
   const [showLink,setShowLink]=useState(false);
   const linkRef=useRef<HTMLInputElement>(null);
@@ -106,7 +108,7 @@ export function AdvertShareDialog({
             {listing.location}
           </span> : null}
         </div>
-        {priceExVat ? <div className={styles.price}><strong>{priceExVat}</strong>Excl. VAT</div> : null}
+        {price ? <div className={styles.price}><strong>{price.amount}</strong>{price.vat}</div> : null}
       </div>
       <div className={styles.actions}>
         {channels}

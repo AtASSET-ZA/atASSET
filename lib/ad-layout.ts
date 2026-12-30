@@ -63,7 +63,7 @@ export function dealerLayout(brand: AdBrandSnapshot): DealerLayout {
         dealer: text(1052, 34, 496, 102, onPrimary, 34),
         heading: text(1052, 202, 496, 210, onPrimary, 54),
         price: text(1052, 437, 496, 160, highlight, 76),
-        contact: text(1052, 678, 496, 140, onSecondary, 36),
+        contact: text(1052, 658, 496, 170, onSecondary, 50),
       };
     case 'price-focus':
       return {
@@ -74,7 +74,7 @@ export function dealerLayout(brand: AdBrandSnapshot): DealerLayout {
         dealer: text(1036, 44, 508, 106, onPrimary, 36),
         heading: text(1036, 250, 508, 320, onPrimary, 66),
         price: text(48, 660, 884, 168, onAccent, 114),
-        contact: text(1036, 672, 508, 144, onSecondary, 38),
+        contact: text(1036, 659, 508, 170, onSecondary, 50),
       };
     case 'photo-first':
       return {
@@ -82,10 +82,10 @@ export function dealerLayout(brand: AdBrandSnapshot): DealerLayout {
         panels: [panel(0, 0, 1600, 128, primary), panel(0, 686, 1600, 160, secondary),
           panel(1050, 686, 550, 160, accent)],
         photos: [box(0, 128, 1600, 558)],
-        dealer: text(44, 12, 748, 104, onPrimary, 37),
+        dealer: text(44, 12, 690, 104, onPrimary, 39),
         heading: text(44, 692, 962, 148, onSecondary, 52),
         price: text(1084, 696, 482, 140, onAccent, 68),
-        contact: text(858, 8, 698, 112, onPrimary, 32),
+        contact: text(778, 8, 778, 112, onPrimary, 46),
       };
     case 'classic':
       return {
@@ -93,10 +93,10 @@ export function dealerLayout(brand: AdBrandSnapshot): DealerLayout {
         panels: [panel(0, 0, 1600, 150, primary), panel(0, 150, 1600, 8, accent),
           panel(1020, 561, 532, 208, primary)],
         photos: [box(40, 198, 936, 608)],
-        dealer: text(48, 22, 764, 106, onPrimary, 42),
+        dealer: text(48, 22, 690, 106, onPrimary, 42),
         heading: text(1020, 227, 532, 274, ink, 59),
         price: text(1052, 591, 468, 148, onPrimary, 72),
-        contact: text(902, 16, 650, 118, onPrimary, 34),
+        contact: text(782, 16, 770, 118, onPrimary, 46),
       };
     case 'minimal':
       return {
@@ -106,17 +106,17 @@ export function dealerLayout(brand: AdBrandSnapshot): DealerLayout {
         dealer: text(52, 42, 508, 104, brandInk, 34),
         heading: text(52, 222, 508, 218, ink, 54),
         price: text(52, 464, 508, 142, brandInk, 69),
-        contact: text(52, 658, 508, 144, ink, 34),
+        contact: text(52, 634, 508, 172, ink, 50),
       };
     case 'duo-split':
       return {
         background: white, footer: secondary,
         panels: [panel(0, 666, 1600, 180, primary), panel(1040, 666, 560, 180, accent)],
         photos: [box(0, 140, 796, 526), box(804, 140, 796, 526)],
-        dealer: text(44, 18, 762, 104, brandInk, 40),
+        dealer: text(44, 18, 690, 104, brandInk, 40),
         heading: text(44, 680, 952, 152, onPrimary, 52),
         price: text(1080, 684, 480, 144, onAccent, 70),
-        contact: text(900, 12, 656, 116, ink, 34),
+        contact: text(778, 12, 778, 116, ink, 46),
       };
     case 'gallery-three':
       return {
@@ -124,10 +124,10 @@ export function dealerLayout(brand: AdBrandSnapshot): DealerLayout {
         panels: [panel(0, 592, 1600, 254, white), panel(0, 592, 518, 254, primary),
           panel(1090, 642, 6, 154, accent)],
         photos: [box(0, 0, 1090, 584), box(1098, 0, 502, 288), box(1098, 296, 502, 288)],
-        dealer: text(36, 608, 446, 96, onPrimary, 30),
+        dealer: text(36, 596, 446, 96, onPrimary, 34),
         heading: text(558, 610, 494, 218, ink, 46),
         price: text(1136, 640, 428, 158, brandInk, 66),
-        contact: text(36, 716, 446, 118, onPrimary, 31),
+        contact: text(36, 694, 446, 144, onPrimary, 44),
       };
     case 'catalogue-grid':
       return {
@@ -138,7 +138,7 @@ export function dealerLayout(brand: AdBrandSnapshot): DealerLayout {
         dealer: text(38, 26, 438, 98, onSecondary, 32),
         heading: text(38, 150, 438, 222, onSecondary, 48),
         price: text(38, 429, 438, 150, highlight, 68),
-        contact: text(38, 650, 438, 152, onSecondary, 34),
+        contact: text(38, 638, 438, 178, onSecondary, 48),
       };
   }
 }

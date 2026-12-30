@@ -15,6 +15,7 @@ async function loadTypeScriptModule(path, dependencies = {}) {
   const loadDependency = (specifier) => {
     if (specifier === './business-credits') return {spendBusinessCredit:async()=>{}};
     if (specifier === './ad-custom-design') return loadTs('lib/ad-custom-design.ts');
+    if (specifier === './ad-price') return loadTs('lib/ad-price.ts');
     if (specifier === './ad-layout') return loadTs('lib/ad-layout.ts');
     if (specifier === './ad-custom-renderer') return loadTs('lib/ad-custom-renderer.ts');
     if (specifier === './selling-price') return loadTs('lib/selling-price.ts');
@@ -162,8 +163,7 @@ test('Studio and Marketplace use the same rated WYSIWYG JPEG renderer', async ()
   }
   assert.doesNotMatch(renderer, /LOW PRICE|GREAT PRICE|FAIR PRICE|HIGH PRICE|NO RATING/);
   assert.match(marketplace, /function formatPlaceholderLabel\(listing: MarketplaceListing\): string \{\s*return getListingFamilyLabel\(listing\);\s*\}/);
-  assert.match(renderer, /'BTW ingesluit' : 'VAT included'/);
-  assert.match(renderer, /'Geen BTW' : 'No VAT'/);
+  assert.match(renderer, /advertPrice\(/);
   assert.match(renderer, /#22b24b/);
   assert.match(renderer, /#1e9bb3/);
   assert.match(renderer, /Powered by atASSET/);
@@ -185,10 +185,8 @@ test('Studio and Marketplace use the same rated WYSIWYG JPEG renderer', async ()
   assert.match(renderer, /isGenericEquipmentPlaceholder/);
   assert.match(renderer, /naturalTitle\(content\.title\)/);
   assert.match(studio, /imageUrls: previewPhotos\.length \? previewPhotos\.map\(\(photo\) => photo\.previewUrl\)/);
-  assert.match(studio, /'BTW ingesluit' : 'VAT included'/);
-  assert.match(studio, /'Geen BTW' : 'No VAT'/);
-  assert.match(marketplace, /'BTW ingesluit' : 'VAT included'/);
-  assert.match(marketplace, /'Geen BTW' : 'No VAT'/);
+  assert.match(studio, /advertVatLabel\(/);
+  assert.match(marketplace, /advertPrice\(/);
   assert.doesNotMatch([renderer, studio, marketplace].join('\n'), /VAT INCLUDED|NO VAT|BTW INGESLUIT|GEEN BTW/);
   assert.doesNotMatch(studio, /\/brand\/Tractor\.png/);
   assert.doesNotMatch(marketplace, /JPEG_AD_LOGO_SRC|JPEG_AD_WATERMARK_SRC|CREATED WITH/);
@@ -1325,4 +1323,15 @@ test('only the retired demo dealer identity is excluded from inferred branding',
   assert.ok(!isLegacyDemoDealer('North Coast Dealer'));
   assert.ok(!isLegacyDemoDealer('Aim4price.com Dealer Services'));
   assert.ok(!isLegacyDemoDealer(undefined));
+});
+
+test('new templates omit retired demo contact defaults while saved and unrelated contact details stay intact', () => {
+  const { advertProfileIdentity, sanitizeAdBrandKitInput } = loadTs('lib/ad-studio.ts');
+  const demo = { businessName: 'Aim4price.com Dealer', logoUrl: '/logo.png', email: 'aim4price@example.test', website: 'https://www.aim4price.com/' };
+  assert.deepEqual(advertProfileIdentity(demo), { businessName: '', logoUrl: '', email: '', website: '' });
+  assert.equal(sanitizeAdBrandKitInput(demo).email, demo.email);
+  const real = { ...demo, businessName: 'Equipment Sales' };
+  assert.deepEqual(advertProfileIdentity(real), real);
+  const details = { email: 'sales@example.test', website: 'aim4price.com.example.test' };
+  assert.deepEqual(advertProfileIdentity({ ...demo, ...details }), { ...details, businessName: '', logoUrl: '' });
 });

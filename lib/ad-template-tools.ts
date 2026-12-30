@@ -65,11 +65,17 @@ export function editableLayout(brand: AdBrandSnapshot) {
   field('usage', heading.x + 90, metaY, heading.width - 238, 46, 24, heading.ink);
   field('condition', heading.x + heading.width - 148, metaY, 148, 46, 24, heading.ink);
   field('price', price.x, price.y + 20, price.width, price.height - 20, price.size * .8, price.ink);
-  const half = contact.width / 2;
-  field('contact', contact.x, contact.y, half, 48, 24, contact.ink);
-  field('phone', contact.x + half, contact.y, half, 48, contact.size, contact.ink);
-  field('email', contact.x, contact.y + 48, contact.width, 32, 20, contact.ink);
-  field('website', contact.x, contact.y + 80, contact.width, 32, 20, contact.ink);
+  const stacked = contact.width < 600;
+  const detailHeight = stacked && contact.height >= 160 ? 36 : 30;
+  const primaryHeight = contact.height - 2 * detailHeight;
+  const nameHeight = stacked ? Math.round(primaryHeight * .4) : primaryHeight;
+  const nameWidth = stacked ? contact.width : Math.round(contact.width * .48);
+  field('contact', contact.x, contact.y, nameWidth, nameHeight, 30, contact.ink);
+  field('phone', contact.x + (stacked ? 0 : nameWidth), contact.y + (stacked ? nameHeight : 0),
+    stacked ? contact.width : contact.width - nameWidth, stacked ? primaryHeight - nameHeight : primaryHeight,
+    contact.size, contact.ink);
+  field('email', contact.x, contact.y + primaryHeight, contact.width, detailHeight, 24, contact.ink);
+  field('website', contact.x, contact.y + primaryHeight + detailHeight, contact.width, detailHeight, 24, contact.ink);
   design.elements.push({
     ...createAdDesignElement('text'), text: 'Powered by atASSET', x: 1250, y: 858, width: 316, height: 34,
     font: 'Montserrat', fontSize: 18, align: 'right', color: contrast(footer),

@@ -33,7 +33,8 @@ const ADVERT_STEPS = [
   { id: 3, label: 'Preview & share', icon: 'review' },
 ] as const;
 
-export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom", kits, fallbackBrand, estimateHref, assetRegisterHref = '/asset-register', assetsEndpoint, middlemanMode = false, initialBrandId, initialManual = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
+export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom", kits, fallbackBrand, estimateHref, assetRegisterHref = '/asset-register', assetsEndpoint, middlemanMode = false, initialBrandId, initialManual = false, ownerAdvert = false, publishEndpoint = '/api/ad-studio/publish', includeShowroom = true, marketplaceHref = '/marketplace/browse', onEditBranding }: {
+  ownerAdvert?: boolean;
   draftScope?: string; showroomHref?: string; kits: AdBrandKit[]; fallbackBrand: AdBrandSnapshot; estimateHref: string; assetRegisterHref?: string; assetsEndpoint?: string; middlemanMode?: boolean; initialBrandId?: string; initialManual?: boolean; publishEndpoint?: string; includeShowroom?: boolean; marketplaceHref?: string; onEditBranding?: () => void;
 }) {
   const defaultKit = kits.find(kit => kit.id === initialBrandId) ?? kits.find(kit => kit.isDefault) ?? kits[0];
@@ -42,6 +43,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   const brand = selectedKit ?? fallbackBrand;
   const [useCustomDesign, setUseCustomDesign] = useState(Boolean((defaultKit ?? fallbackBrand).customDesign));
   const [template, setTemplate] = useState<AdTemplateId>(defaultKit?.templateId ?? fallbackBrand.templateId);
+  const [automatic, setAutomatic] = useState(ownerAdvert);
   const [details, setDetails] = useState<AdvertDetails>(() => ({
     title: '', year: '', usage: '', usageUnit: 'hours', condition: 'good', askingPrice: '',
     vatLabel: (defaultKit ?? fallbackBrand).vatLabel, location: '', description: '',
@@ -85,11 +87,14 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   const [province, setProvince] = useState('');
   const [area, setArea] = useState('');
   const hasEstimate = estimateMatchesAdvert(estimate, details, advertSource === 'asset' ? sourceAssetId.current : '');
-  const hasEnoughPhotos = photos.length >= (useCustomDesign && brand.customDesign ? customDesignPhotoCount(brand.customDesign) : (AD_TEMPLATE_OPTIONS.find(item => item.id === template)?.photoCount ?? 1));
+  const layoutPhotos = automatic ? 1 : AD_TEMPLATE_OPTIONS.find(item => item.id === template)?.photoCount ?? 1;
+  const hasEnoughPhotos = photos.length >= (useCustomDesign && brand.customDesign ? customDesignPhotoCount(brand.customDesign) : layoutPhotos);
   const content = useMemo<MarketplaceAdContent>(() => ({
+    design: automatic ? 'aim4price-marketplace' : 'saved-brand',
     title: details.title, year: details.year,
     usage: details.usage && details.usageUnit !== 'none' ? `${Number(details.usage).toLocaleString('en-ZA')}${details.usageUnit === 'percent' ? '% worked' : ` ${details.usageUnit}`}` : '',
-    condition: details.condition === 'serious' ? 'Needs repairs' : details.condition.charAt(0).toUpperCase() + details.condition.slice(1), familyLabel: 'Equipment',
+    condition: details.condition === 'serious' ? (ownerAdvert ? 'Requires attention' : 'Needs repairs')
+      : details.condition.charAt(0).toUpperCase() + details.condition.slice(1), familyLabel: 'Equipment',
     askingPriceExVat: Number(details.askingPrice),
     realisticSellingPriceExVat: hasEstimate ? estimate?.realisticSellingPriceExVat : null,
     sellingPriceNeedsReview: hasEstimate ? estimate?.sellingPriceNeedsReview : false,
@@ -98,8 +103,12 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     showDealRating: hasEstimate && showRating,
     sellerName: details.contactName, sellerPhone: details.phone, sellerCompany: details.businessName,
     location: [area, province].filter(Boolean).join(', '), imageUrls: photos,
-    brand: { ...brand, customDesign: useCustomDesign ? brand.customDesign : null, templateId: template, vatLabel: details.vatLabel, contactName: details.contactName, phone: details.phone, email: details.email, businessName: details.businessName },
-  }), [details, brand, template, useCustomDesign, photos, hasEstimate, estimate, showRating, area, province]);
+    brand: { ...brand, ownerLayout: ownerAdvert ? (automatic ? 'automatic' : 'selected') : undefined,
+      customDesign: useCustomDesign ? brand.customDesign : null, templateId: template, vatLabel: details.vatLabel,
+      contactName: details.contactName, phone: details.phone, email: details.email, businessName: details.businessName },
+  }), [details, brand, template, useCustomDesign, photos, hasEstimate, estimate, showRating, area, province, automatic, ownerAdvert]);
+  const automaticContent = useMemo<MarketplaceAdContent>(() => !ownerAdvert || automatic
+    ? content : { ...content, design: 'aim4price-marketplace' }, [content, automatic, ownerAdvert]);
   const [finishedAdvert, setFinishedAdvert] = useState<MarketplaceAdContent | null>(null);
   const stepComplete = {
     1: furthestStep > 1 && !Object.keys(advertStepErrors(details, 1)).length,
@@ -109,9 +118,9 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   };
   const rating = getMarketplaceAdRating(content);
   const availableLayouts = AD_TEMPLATE_OPTIONS.filter(item => item.photoCount <= photos.length);
-  const visibleLayouts = availableLayouts.slice(0,4);
+  const visibleLayouts = availableLayouts.slice(0, ownerAdvert ? 3 : 4);
   const currentLayout = availableLayouts.find(item => item.id === template);
-  if (currentLayout && !visibleLayouts.includes(currentLayout)) visibleLayouts[3] = currentLayout;
+  if (!automatic && currentLayout && !visibleLayouts.includes(currentLayout)) visibleLayouts[visibleLayouts.length - 1] = currentLayout;
   const additionalLayouts = AD_TEMPLATE_OPTIONS.filter(item => !visibleLayouts.includes(item));
   const [preferences, setPreferences] = useState<AdvertPreferences>();
   const [loaded, setLoaded] = useState(!draftScope);
@@ -249,12 +258,12 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     const missingPhotos = Math.max(0, item.photoCount - photos.length);
     return <button type="button" key={item.id}
       className={`${studioStyles.templateChoice} ${styles.layoutChoice}`}
-      aria-pressed={!useCustomDesign && template === item.id} disabled={missingPhotos > 0 || publishing}
-      onClick={() => { setUseCustomDesign(false); preferredLayout.current = item.id; setTemplate(item.id); }}>
+      aria-pressed={!automatic && !useCustomDesign && template === item.id} disabled={missingPhotos > 0 || publishing}
+      onClick={() => { setAutomatic(false); setUseCustomDesign(false); preferredLayout.current = item.id; setTemplate(item.id); }}>
       <LayoutThumbnail content={content} templateId={item.id} />
       <strong>{item.name}</strong>
       <small>{missingPhotos ? `Add ${missingPhotos} photo${missingPhotos === 1 ? '' : 's'}` : `${item.photoCount} photo${item.photoCount === 1 ? '' : 's'}`}</small>
-      {!useCustomDesign && template === item.id ? <span className={styles.layoutSelected} aria-hidden="true"><StudioIcon name="check" /></span> : null}
+      {!automatic && !useCustomDesign && template === item.id ? <span className={styles.layoutSelected} aria-hidden="true"><StudioIcon name="check" /></span> : null}
     </button>;
   }
 
@@ -304,8 +313,9 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
         }
       }
     }
-    if (next === 3 && !useCustomDesign) {
+    if (next === 3 && !useCustomDesign && !automatic) {
       const preferred = availableLayouts.find(item => item.id === preferredLayout.current);
+      if (ownerAdvert && !preferred) setAutomatic(true);
       setTemplate(preferred?.id ?? availableLayouts.find(item => item.photoCount === photos.length)?.id ?? 'photo-first');
     }
     setFurthestStep(current => Math.max(current, next));
@@ -320,6 +330,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
     beginAdvert(asset);
   }
   function beginAdvert(asset?: AdvertSourceAsset) {
+    setAutomatic(ownerAdvert);
     setHasDraft(true);
     setResumeStep(1);
     uploadedPhotos.current.clear();
@@ -605,15 +616,23 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
           }}><StudioIcon name="edit" />Edit branding</button> : null}
         </section> : null}</div>
         {brand.customDesign ? <button type="button" className={styles.secondary} aria-pressed={useCustomDesign} disabled={publishing} onClick={() => setUseCustomDesign(true)}><StudioIcon name="palette" />Use my custom design</button> : null}
-        <div className={styles.layoutGrid} aria-label="Advert layouts">{visibleLayouts.map(layoutChoice)}</div>
+        <div className={styles.layoutGrid} aria-label="Advert layouts">
+          {ownerAdvert && <button type="button" className={`${studioStyles.templateChoice} ${styles.layoutChoice}`}
+            aria-pressed={automatic} disabled={publishing} onClick={() => setAutomatic(true)}>
+            <LayoutThumbnail content={automaticContent} />
+            <strong>Automatic</strong>
+            {automatic && <span className={styles.layoutSelected} aria-hidden="true"><StudioIcon name="check" /></span>}
+          </button>}
+          {visibleLayouts.map(layoutChoice)}
+        </div>
         {additionalLayouts.length ? <details className={styles.moreLayouts}>
           <summary>More layouts <span>({additionalLayouts.length})</span></summary>
           
           <div className={styles.layoutGrid} aria-label="More advert layouts">{additionalLayouts.map(layoutChoice)}</div>
           {photos.length < 4 && <button type="button" className={styles.secondary} disabled={publishing} onClick={() => goTo(2)}><StudioIcon name="image" />Add photos</button>}
         </details> : null}
-        <p className={styles.layoutHelp}>{useCustomDesign ? 'Your saved design, filled with this asset’s photos and details.' : AD_TEMPLATE_OPTIONS.find(item => item.id === template)?.description}</p>
-      </div><div className={styles.previewPanel}><div className={styles.previewToolbar}><h3>Advert preview <span className={styles.layoutName}>{useCustomDesign && brand.customDesign ? 'Custom design' : currentLayout?.name}</span></h3><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={rendering || previewReady !== content} onClick={openPreview}><StudioIcon name="preview" />Enlarge</button></div><button className={styles.canvasButton} disabled={rendering || previewReady !== content} onClick={openPreview} aria-label="Open advert preview"><canvas ref={canvasRef} className={styles.canvas} width={1600} height={900} aria-label="Your advert preview" /></button>
+        <p className={styles.layoutHelp}>{automatic ? 'Fits your photos automatically.' : useCustomDesign ? 'Your saved design, filled with this asset’s photos and details.' : AD_TEMPLATE_OPTIONS.find(item => item.id === template)?.description}</p>
+      </div><div className={styles.previewPanel}><div className={styles.previewToolbar}><h3>Advert preview <span className={styles.layoutName}>{automatic ? 'Automatic' : useCustomDesign && brand.customDesign ? 'Custom design' : currentLayout?.name}</span></h3><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={rendering || previewReady !== content} onClick={openPreview}><StudioIcon name="preview" />Enlarge</button></div><button className={styles.canvasButton} disabled={rendering || previewReady !== content} onClick={openPreview} aria-label="Open advert preview"><canvas ref={canvasRef} className={styles.canvas} width={1600} height={900} aria-label="Your advert preview" /></button>
         {rendering ? <p className={styles.previewStatus} role="status">Updating preview…</p> : null}
       </div></div>
       {!hasEnoughPhotos && <p role="alert">Add more photos or select a different layout.</p>}

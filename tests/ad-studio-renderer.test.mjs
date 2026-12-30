@@ -599,3 +599,201 @@ test('very long model codes never spill into the photo or the facts row', async 
     assert.ok(lines.at(-1).y < heading.y + heading.height - 46, id);
   }
 });
+
+test('standard adverts use just the supplied photos and show each buyer detail once', async () => {
+  const { renderMarketplaceAdCanvas, marketplaceListingToAdContent } = await loadRenderer();
+  const photos = ['fake://photo-1', 'fake://photo-2', 'fake://photo-3', 'fake://photo-4'];
+  await withFakeImages(IMAGE_DIMENSIONS, async () => {
+    for (let count = 0; count <= 4; count++) {
+      const content = marketplaceListingToAdContent({
+        title: 'Toyota Hilux 2.8 GD-6 Legend Double Cab 4×4 Automatic with Factory Towbar',
+        imageUrls: photos.slice(0, count), yearModel: 2023, hours: 48500, usageUnit: 'km',
+        conditionLabel: 'Good', sellerName: 'Alex Botha', sellerPhone: '0820000000',
+        area: 'George, Western Cape', province: 'Western Cape', askingPriceExVat: 685000,
+        sellerEmail: 'alex@example.com', aim4priceValueExVat: 700000,
+      });
+      const { canvas, calls } = createTraceCanvas();
+      await renderMarketplaceAdCanvas(canvas, content, { requireImages: true });
+      const visible = [...new Map(calls.drawImage.map(call => [call.source, call])).values()];
+      assert.deepEqual(visible.map(call => call.source), photos.slice(0, count));
+      for (const image of visible) {
+        assert.ok(image.x >= 0 && image.y >= 0 && image.x + image.width <= 1600 && image.y + image.height <= 900);
+        for (const other of visible) {
+          if (image === other) continue;
+          assert.ok(image.x + image.width <= other.x || other.x + other.width <= image.x ||
+            image.y + image.height <= other.y || other.y + other.height <= image.y);
+        }
+      }
+      if (count === 1) assert.ok(visible[0].width >= 980 && visible[0].height >= 660);
+      if (count === 2) assert.ok(visible[1].x > visible[0].x && visible[1].y === visible[0].y);
+      if (count >= 3) assert.ok(visible.slice(1).every(image => image.y > visible[0].y));
+      const text = calls.fillText.map(call => call.value.replace(/\s/g, ' '));
+      assert.ok(!text.some(value => /Main photo|Photo [2-4]|not set|N\/A/i.test(value)));
+      for (const value of ['Alex Botha', '082 000 0000', 'alex@example.com', '2023 · 48 500 km · Good',
+        'George, Western Cape', 'R 685 000', '+ VAT', '2% below ideal selling price', 'Powered by atASSET']) {
+        assert.equal(text.filter(t => t === value).length, 1, count + ' photos, ' + value);
+      }
+      const title = calls.fillText.filter(call => call.fontWeight === 860);
+      assert.equal(title.map(line => line.value).join(' '), content.title);
+      assert.ok(title.some(line => line.value.includes('Double Cab')));
+      assert.ok(calls.fillText.find(call => call.value === '082 000 0000').fontSize >= 48);
+      for (const line of calls.fillText) {
+        const left = line.textAlign === 'right' ? line.x - line.measuredWidth : line.x;
+        assert.ok(left >= 0 && left + line.measuredWidth <= 1600 && line.y >= 0 && line.y < 900, line.value);
+      }
+    }
+  });
+});
+
+test('standard previews collapse missing photos and omit placeholder text and hidden valuations', async () => {
+  const { renderMarketplaceAdCanvas, marketplaceListingToAdContent } = await loadRenderer();
+  await withFakeImages(IMAGE_DIMENSIONS, async () => {
+    const content = marketplaceListingToAdContent({
+      title: 'Tractor', imageUrls: ['/brand/Tractor.png?t=2', 'fake://missing', 'fake://photo-1'],
+      sellerName: 'Marketplace seller', sellerPhone: '+27 00 000 0000', area: 'Undisclosed',
+      askingPriceExVat: 420000, realisticSellingPriceExVat: 460000, showDealRating: false,
+    });
+    const { canvas, calls } = createTraceCanvas();
+    await renderMarketplaceAdCanvas(canvas, content);
+    const photo = calls.drawImage.at(-1);
+    assert.equal(photo.source, 'fake://photo-1');
+    assert.ok(photo.width >= 980 && photo.height >= 660);
+    const text = calls.fillText.map(call => call.value).join(' ');
+    assert.doesNotMatch(text, /seller|Undisclosed|selling price|000 0000|N\/A|not set|Main photo|Photo \d/i);
+    assert.match(text, /R 420 000/);
+    await assert.rejects(renderMarketplaceAdCanvas(canvas, content, { requireImages: true }), /photo could not be loaded/);
+  });
+});
+
+test('standard artwork ignores custom branding but keeps the VAT basis, language and available contacts', async () => {
+  const { renderMarketplaceAdCanvas, marketplaceListingToAdContent } = await loadRenderer();
+  await withFakeImages(IMAGE_DIMENSIONS, async () => {
+    const custom = contentFor('minimal');
+    const content = marketplaceListingToAdContent({
+      ...custom, title: '2021 Landini Super 110', yearModel: 2021, hours: 1500, usageUnit: 'hours',
+      conditionLabel: 'Good', askingPriceExVat: 500000, realisticSellingPriceExVat: 625000, showDealRating: true,
+      adBrand: { ...custom.brand, primaryColor: '#d8123d', vatLabel: 'vat-included', language: 'af',
+        businessName: 'Noordhoek Boerdery', contactName: 'Alex Botha', email: 'alex@example.com',
+        website: 'https://www.example.com', customDesign: { size: 'portrait' } },
+    }, { design: 'aim4price-marketplace' });
+    const { canvas, calls } = createTraceCanvas();
+    await renderMarketplaceAdCanvas(canvas, content);
+    const text = calls.fillText.map(call => call.value.replace(/\s/g, ' '));
+    assert.equal(canvas.width, 1600);
+    assert.equal(canvas.height, 900);
+    assert.ok(!calls.drawImage.some(draw => draw.source.includes('logo')));
+    assert.ok(!calls.fillRect.some(rect => rect.fillStyle === '#d8123d'));
+    assert.ok(text.includes('1 500 uur · Goed'));
+    assert.ok(text.includes('R 575 000') && text.includes('BTW ingesluit'));
+    assert.ok(text.some(value => value.includes('20% onder die realistiese verkoopprys')));
+    assert.equal(text.join(' ').match(/2021/g)?.length, 1);
+    const contacts = ['Noordhoek Boerdery', 'Alex Botha', '082 123 4567', 'alex@example.com', 'www.example.com', 'Powered by atASSET']
+      .map(value => calls.fillText.find(call => call.value === value));
+    assert.ok(contacts.every(Boolean));
+    for (let i = 1; i < contacts.length; i++) {
+      const previous = contacts[i - 1];
+      assert.ok(previous.y + previous.fontSize / 2 < contacts[i].y - contacts[i].fontSize / 2);
+    }
+  });
+});
+
+test('portrait, panoramic and mixed owner photos use their available space in upload order', async () => {
+  const { renderMarketplaceAdCanvas, marketplaceListingToAdContent } = await loadRenderer();
+  const portrait = 'fake://photo-3', wide = 'fake://panorama';
+  const dimensions = { ...IMAGE_DIMENSIONS, [wide]: { width: 2700, height: 900 } };
+  await withFakeImages(dimensions, async () => {
+    async function frames(imageUrls) {
+      const { canvas, calls } = createTraceCanvas();
+      const content = marketplaceListingToAdContent({ title: 'Excavator', imageUrls, sellerPhone: '0820000000' });
+      await renderMarketplaceAdCanvas(canvas, content, { requireImages: true });
+      const photos = [...new Map(calls.drawImage.map(call => [call.source, call])).values()];
+      assert.deepEqual(photos.map(photo => photo.source), imageUrls);
+      return photos;
+    }
+    const [tall] = await frames([portrait]);
+    assert.equal(tall.height, 900);
+    assert.equal(tall.width, 675);
+    const [panorama] = await frames([wide]);
+    assert.equal(panorama.width, 1600);
+    const [lead, detailA, detailB, detailC] = await frames([portrait, 'fake://photo-1', 'fake://photo-2', 'fake://photo-4']);
+    assert.equal(lead.height, 900);
+    assert.ok(lead.x + lead.width < detailA.x);
+    assert.ok(detailA.y + detailA.height < detailB.y && detailB.y + detailB.height < detailC.y);
+  });
+});
+
+test('automatic owner artwork keeps real facts, omits placeholders and preserves seller title variants', async () => {
+  const { renderMarketplaceAdCanvas, marketplaceListingToAdContent } = await loadRenderer();
+  async function textFor(listing) {
+    const { canvas, calls } = createTraceCanvas();
+    const content = marketplaceListingToAdContent({ sellerPhone: '*** 1234', sellerName: 'atASSET seller',
+      area: 'Undisclosed', province: 'South Africa', askingPriceExVat: 685000, ...listing });
+    await renderMarketplaceAdCanvas(canvas, content, { includeImages: false });
+    return calls.fillText.map(call => call.value).join(' ').replace(/\s+/g, ' ');
+  }
+  const land = await textFor({ title: 'Apple orchard', detailFacts: [{ key: 'size', value: '210 ha' }] });
+  assert.match(land, /Apple orchard 210 ha/);
+  assert.doesNotMatch(land, /hours|Undisclosed|South Africa|seller|1234|N\/A|not set/);
+  const car = await textFor({ title: 'Toyota Hilux · 2.8 GD-6 · 2023 · 48 500 km · Good',
+    yearModel: 2023, hours: 48500, usageUnit: 'km', conditionLabel: 'Good' });
+  assert.match(car, /Toyota Hilux 2.8 GD-6 2023 · 48 500 km · Good/);
+  for (const fact of ['2023', '48 500 km', 'Good']) assert.equal(car.split(fact).length, 2);
+  const stock = await textFor({ title: 'Orchard bins', hours: 440, usageUnit: 'none', familyLabel: 'Stock' });
+  assert.doesNotMatch(stock, /440|hours/);
+  assert.match(stock, /Orchard bins Stock/);
+});
+
+test('manual owner layout and VAT choices survive publication, showroom downloads and file sharing', async () => {
+  const { marketplaceListingToAdContent } = await loadRenderer();
+  const { normalizeAdvertPublication } = loadTs('lib/advert-publication.ts');
+  const { normalizeAdBrandSnapshot } = loadTs('lib/ad-studio.ts');
+  for (const ownerLayout of ['automatic', 'selected']) {
+    for (const vatLabel of ['no-vat', 'plus-vat', 'vat-included']) {
+      const publication = normalizeAdvertPublication({
+        id: 'd81704ea-f99f-49b6-8fe2-3462b4a91388',
+        details: { title: 'Hilux', askingPrice: '685000', condition: 'good', usageUnit: 'km',
+          contactName: 'Alex Botha', phone: '0820000000', email: 'alex@example.com', vatLabel },
+        brand: { ownerLayout, templateId: 'classic' }, photos: ['/api/asset-register/uploads/test-photo'],
+      });
+      const adBrand = normalizeAdBrandSnapshot(JSON.parse(JSON.stringify(publication.brand)));
+      const listing = { title: 'Hilux', adBrand, sellerCompany: 'Unselected profile name', imageUrls: publication.photos };
+      for (const design of [undefined, 'aim4price-marketplace', 'saved-brand']) {
+        const content = marketplaceListingToAdContent(listing, { design });
+        assert.equal(content.design, ownerLayout === 'automatic' ? 'aim4price-marketplace' : 'saved-brand');
+        assert.equal(content.brand.templateId, ownerLayout === 'automatic' ? 'showcase' : 'classic');
+        assert.equal(content.brand.vatLabel, vatLabel);
+        assert.equal(content.sellerCompany, '');
+        assert.equal(content.sellerPhone, '0820000000');
+      }
+      const masked = normalizeAdBrandSnapshot(adBrand, { exposeContact: false });
+      const publicView = marketplaceListingToAdContent({ ...listing, adBrand: masked });
+      assert.equal(publicView.sellerPhone, '');
+      assert.equal(publicView.brand.email, '');
+      assert.equal(publicView.sellerName, '');
+    }
+  }
+});
+
+test('long owner titles, large amounts and the optional comparison fit across photo counts', async () => {
+  const { renderMarketplaceAdCanvas, marketplaceListingToAdContent } = await loadRenderer();
+  await withFakeImages(IMAGE_DIMENSIONS, async () => {
+    for (let count = 0; count <= 4; count++) {
+      const { canvas, calls } = createTraceCanvas();
+      const title = 'X2026'.repeat(32);
+      const content = marketplaceListingToAdContent({
+        title, yearModel: 2023, askingPriceExVat: 999999999999, realisticSellingPriceExVat: 1000000000000,
+        sellerName: 'Alex Botha', sellerPhone: '0820000000', sellerEmail: 'alex@example.com',
+        imageUrls: Array.from({ length: count }, (_, i) => 'fake://photo-' + (i + 1)),
+      });
+      await renderMarketplaceAdCanvas(canvas, content, { requireImages: true });
+      const displayed = calls.fillText.filter(line => line.fontWeight === 860);
+      assert.equal(displayed.map(line => line.value).join(''), title);
+      const number = calls.fillText.find(line => line.value === 'R 999 999 999 999');
+      const basis = calls.fillText.find(line => line.value === 'At realistic selling price');
+      const credit = calls.fillText.find(line => line.value === 'Powered by atASSET');
+      assert.ok(number && basis && credit && number.y < basis.y && basis.y < credit.y);
+      assert.ok(basis.fontSize >= 20);
+      assert.equal(calls.fillText.filter(line => line.value === 'Powered by atASSET').length, 1);
+    }
+  });
+});

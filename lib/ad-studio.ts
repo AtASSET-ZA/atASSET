@@ -91,6 +91,8 @@ export type AdVatLabel = 'plus-vat' | 'vat-included' | 'no-vat';
 
 export type AdBrandSnapshot = {
   customDesign?: AdCustomDesign | null;
+  /** Manual owner listings can use the automatic artwork or an explicitly chosen template. */
+  ownerLayout?: 'automatic' | 'selected';
   brandKitId?: string;
   name: string;
   templateId: AdTemplateId;
@@ -174,6 +176,8 @@ export function normalizeAdBrandSnapshot(
 
   return {
     customDesign: normalizeAdCustomDesign(record.customDesign ?? record.custom_design),
+    ...(record.ownerLayout === 'automatic' || record.ownerLayout === 'selected'
+      ? { ownerLayout: record.ownerLayout } : {}),
     brandKitId: asText(record.brandKitId ?? record.brand_kit_id, 120) || undefined,
     name: asText(record.name, 100) || 'Default style',
     templateId: normalizeAdTemplateId(record.templateId ?? record.template_id),

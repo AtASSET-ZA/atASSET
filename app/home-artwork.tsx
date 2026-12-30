@@ -1,0 +1,84 @@
+import Image from 'next/image';
+import { useId } from 'react';
+import styles from './home-artwork.module.css';
+
+// Trace in source pixels so the mesh, rear wheel and pickup stay aligned at
+// any canvas scale. The underlying artwork remains visible throughout the scan.
+function LoadBed() {
+  const id = useId();
+  const surface = 'M958 390L1482 384Q1495 402 1493 418L1492 530Q1488 592 1462 615L1381 641Q1368 506 1309 509C1202 505 1222 670 1184 663Q1159 660 1130 666L947 684Z';
+  return <svg viewBox="0 0 1536 1024" className={styles.scan} aria-hidden="true" fill="none">
+    <defs>
+      <clipPath id={id + 'panel'}><path d={surface}/></clipPath>
+      <linearGradient id={id + 'paint'} x1=".04" y1=".02" x2=".28" y2=".84">
+        <stop stopColor="#14a872"/><stop offset=".28" stopColor="#057751"/>
+        <stop offset=".73" stopColor="#036846"/><stop offset=".83" stopColor="#0a8456"/><stop offset="1" stopColor="#034832"/>
+      </linearGradient>
+    </defs>
+    <g clipPath={`url(#${id}panel)`}>
+      <path d={surface} fill={`url(#${id}paint)`} fillOpacity=".94"/>
+      <g stroke="#c7ffe0" strokeWidth="1.7" opacity=".78">
+        {Array.from({length: 26}, (_, i) => <path key={i} transform={`translate(${956 + i * 22} 0)`}
+          d="M0 380q15 28 13 53l-2 164q-2 38-22 96"/>)}
+        {Array.from({length: 15}, (_, i) => <path key={i} d={`M950 ${397 + i * 21}L1500 ${392 + i * 15.6}`}/>)}
+      </g>
+      <g stroke="#dcffeb" strokeWidth="3">
+        <path d="M1182 665C1209 613 1200 502 1300 500Q1374 498 1388 643M978 418L1495 412M982 609L1220 586"/>
+        <rect x="1225" y="433" width="44" height="60" rx="12"/>
+        <path d="M1495 411L1461 500Q1459 532 1495 526" fill="#045439"/>
+      </g>
+    </g>
+    <g stroke="#0ba568" strokeWidth="9" strokeLinecap="round" opacity=".8">
+      <path d="M903 198Q966 201 988 390L1480 383M967 235L1454 261Q1473 264 1468 379M974 282L1493 296M982 332L1494 341M1214 377V269Q1218 250 1230 250"/>
+    </g>
+    <g stroke="#b7ffda" strokeWidth="2.4" transform="rotate(2 1286 683)">
+      <path fill="#005038" fillOpacity=".78" d="M1280 555C1380 556 1380 795 1290 805L1250 804C1143 802 1168 579 1233 554Z"/>
+      {[1, .88, .69, .59, .41, .17].map(size =>
+        <ellipse key={size} cx="1288" cy="681" rx={67 * size} ry={123 * size}/>)}
+      {Array.from({length: 24}, (_, i) => <path key={i} d="M0 78V123" transform={`translate(1288 681) scale(.545 1) rotate(${i * 15})`}/>)}
+    </g>
+  </svg>;
+}
+
+const symbols = [
+  { x: 161, y: 40, line: 'M360 412V343Q360 312 313 301T248 248V208', icon: 'M2 19 10 11 15 15 23 5M16 5H23V12' },
+  { x: 1246, y: 12, line: 'M1160 342V164Q1160 95 1219 95H1255', icon: 'M6 2H14L20 8V22H4V2ZM14 2V8H20M8 12H16M8 16H16' },
+  { x: 1308, y: 960, line: 'M1124 727V994Q1124 1046 1177 1046H1319', icon: 'M21 5A6 6 0 0 1 14 13L6 21A2.5 2.5 0 0 1 2.5 17.5L10.5 9.5A6 6 0 0 1 18 2L14 6L17 9Z' },
+];
+
+function Connections() {
+  return <svg className={styles.connections} viewBox="0 0 1536 1152" aria-hidden="true" fill="none"
+    stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+    {symbols.map(({x,y,line,icon}, index) => (
+      <g key={icon}>
+        <path className={styles.lead} pathLength="1" d={line} strokeWidth="5"/>
+        <circle cx={[360,1160,1124][index]} cy={[412,342,727][index]} r="13" fill="currentColor" stroke="var(--paper)" strokeWidth="4"/>
+        <g className={styles.badge}>
+          <rect x={x} y={y} width="170" height="170" rx="36" fill="var(--paper)" stroke="var(--border)" strokeWidth="1.6"/>
+          <path d={icon} transform={`translate(${x+36} ${y+36}) scale(4.1)`} strokeWidth="1.95"/>
+        </g>
+      </g>
+    ))}
+  </svg>;
+}
+
+export function Hilux({ hero = false }: { hero?: boolean }) {
+  return <div className={hero ? styles.hero : styles.truck}>
+    <div className={styles.vehicle}>
+      <Image priority={hero} unoptimized src="/home/digital-hilux.webp" width={1536} height={1024}
+        alt={hero ? 'A Toyota Hilux becoming a digital record of its value, paperwork and maintenance.' : ''} />
+      <LoadBed/>
+    </div>
+    {hero && <Connections/>}
+  </div>;
+}
+
+export function RoleArtwork({ image }: { image: string }) {
+  return <div className={styles.roleImage} aria-hidden="true">
+    {image === 'asset-owners' ? <Hilux/> :
+      <div className={styles.product} data-product={image}>
+        <Image width={887} height={887} src={`/home/${image}.webp`} unoptimized alt="" />
+        <span className={styles.mesh}/>
+      </div>}
+  </div>;
+}

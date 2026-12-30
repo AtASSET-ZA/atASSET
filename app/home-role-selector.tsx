@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import { RoleArtwork } from './home-artwork';
 import Link from 'next/link';
 import styles from './home-journey.module.css';
 
@@ -29,15 +29,17 @@ export default function HomeRoleSelector() {
       <h1 id="choose-role-title">Explore atASSET</h1>
       <p>How would you like to use atASSET?</p>
       <svg className={styles.roleBranches} viewBox="0 0 1320 104" aria-hidden="true">
-        <path d="M660 10V104 M220 104V78Q220 52 246 52H1074Q1100 52 1100 78V104" />
         <circle cx="660" cy="10" r="8" />
+        <path className={styles.armMiddle} pathLength="1" d="M660 10V104"/>
+        <path className={styles.armLeft} pathLength="1" d="M660 52H246Q220 52 220 78V104"/>
+        <path className={styles.armRight} pathLength="1" d="M660 52H1074Q1100 52 1100 78V104"/>
         {[220, 660, 1100].map(x => <circle key={x} cx={x} cy="104" r="8" />)}
       </svg>
       <div className={styles.roleGrid}>
         {roles.map(({ name, image, summary, href }) => {
           const content = (
             <>
-              <Image width={420} height={258} alt="" src={`/home/${image}.webp`} />
+              <RoleArtwork image={image}/>
               <h2>{name}</h2>
               <p>{summary}</p>
               <svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true">

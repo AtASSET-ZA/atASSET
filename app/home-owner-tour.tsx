@@ -99,6 +99,8 @@ const slides = [
   },
 ];
 
+export const ownerPreviewTitles = slides.map(slide => slide.title);
+
 function ProductPreview({ slide }: { slide: typeof slides[number] }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [zoomed, setZoomed] = useState(false);
@@ -135,7 +137,7 @@ export default function HomeOwnerTour({ index, onNext }: { index: number; onNext
           <h1>{slide.title}</h1>
           <h2>{slide.headline}</h2>
           <p>{slide.description}</p>
-          <ul>{slide.benefits.map((benefit, position) => <li key={position}>{benefit}</li>)}</ul>
+          <ul key={slide.image}>{slide.benefits.map((benefit, position) => <li key={position}>{benefit}</li>)}</ul>
           <button type="button" className={styles.next} onClick={onNext}>
             {slides[index + 1]?.title ?? 'Explore owner packages'}
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8">

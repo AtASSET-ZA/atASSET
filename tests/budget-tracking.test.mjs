@@ -249,3 +249,26 @@ test('review distinguishes one asset, shared spending and separate limits', () =
  assert.doesNotMatch(separate,references);
  assert.match(separate,/Next assets/);
 });
+
+test('collapsed cards distinguish scope, categories and computed spending warnings', () => {
+  const {renderToStaticMarkup} = require('react-dom/server');
+  const Pills = load('app/budgets/BudgetPills.tsx', {
+    './page.module.css': {default: {pills: 'pills'}},
+    '../../lib/cost-categories': load('lib/cost-categories.ts'),
+    '../my-invoices/LedgerIcons': load('app/my-invoices/LedgerIcons.tsx'),
+    '../../components/asset-register/AssetDetailIcon': load('components/asset-register/AssetDetailIcon.tsx', {
+      './AssetCardDetails.module.css': {default: {}},
+    }),
+  }).default;
+  const render = (spent, categories, assetCount = 0) => renderToStaticMarkup(require('react').createElement(Pills, {
+    assetCount, categories, position: tracking.budgetPosition({...base, spent}),
+  }));
+  const shared = render(799.99, [], 3);
+  assert.match(shared, /data-detail-icon="cube".*3 assets.*Shared budget/);
+  assert.doesNotMatch(shared, /Within budget|Approaching limit|All categories|<button/);
+  assert.match(render(800, ['service']), /Services.*Approaching limit/);
+  assert.match(render(1000, ['insurance','repair']), /Insurance, Repairs.*Budget reached/);
+  assert.match(render(1000.01, ['fuel']), /Fuel.*Over budget/);
+  assert.match(render(1200, [], 4), /4 assets.*Shared budget.*Over budget/);
+  assert.match(render(0, []), /All categories/);
+});

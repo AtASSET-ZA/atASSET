@@ -7,6 +7,7 @@ import { isScrollbarInteraction } from '../../lib/scrollbar-interaction';
 import { categorySummary } from '../../lib/cost-categories';
 import { PageHelpHeading } from '../../components/PageHelp';
 import { useDesktopControls } from '../../components/DesktopWorkspace';
+import BudgetPills from './BudgetPills';
 import BudgetFilterSteps from './BudgetFilters';
 import LedgerDetailsCard from '../../components/LedgerDetailsCard';
 import ReportDownloadFlow, { type ReportSelection } from '../../components/ReportDownloadFlow';
@@ -239,9 +240,9 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
       const assetCount = budget.groupAssetIds?.length ?? 0;
       const period = budget.period === 'annual' ? `Annual ${budget.periodLabel}` : budget.periodLabel;
       const subtitle = [
-        assetCount ? `${assetCount} ${assetCount === 1 ? 'asset' : 'assets'}` : '',
+        !folded && assetCount ? `${assetCount} ${assetCount === 1 ? 'asset' : 'assets'}` : '',
         ...(folded ? [
-          categorySummary(budget.categories, ''),
+          assetCount > 0 && categorySummary(budget.categories, ''),
           period,
           `${budgetAmountLabel(budget.amount)} budget`,
         ] : [
@@ -265,7 +266,10 @@ export default function BudgetTracking({ budgets, loading, error, onRetry, onRef
                 <button type="button" className={styles.overdueLink} onClick={() => onEdit(budget.id)}>Review unavailable assets</button>}
             </div>
           </div>
-          {folded && <BudgetSummary budget={budget} folded />}
+          {folded && <>
+            <BudgetSummary budget={budget} folded />
+            <BudgetPills assetCount={assetCount} categories={budget.categories} position={position} />
+          </>}
           <div className={`${ledger.rowActions} ${styles.cardActions}`}>
             <button type="button" className={`${ledger.secondaryButtonSmall} ${ledger.invoiceEditButton}`} aria-expanded={expandedId === rowKey(budget)} aria-controls={`budget-details-${rowKey(budget)}`} onClick={() => toggleBudget(rowKey(budget))}>
               <ChevronDownIcon className={folded ? ledger.invoiceDetailsChevron : styles.chevron} />

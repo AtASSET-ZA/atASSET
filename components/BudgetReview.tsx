@@ -1,39 +1,72 @@
 'use client';
 
-import {useState} from 'react';
+import { useState } from 'react';
 import AssetDetailIcon from './asset-register/AssetDetailIcon';
-import {budgetAmountLabel as money, budgetAssetReference} from '../lib/budget-tracking';
+import { budgetAmountLabel as money } from '../lib/budget-tracking';
 import styles from './BudgetReview.module.css';
 
-type Asset = {id:string; title:string; serialNumber?:string; identifiers?:string[]; meta?:string};
+type Asset = { id: string; title: string };
 type Props = {
   assets: Asset[];
   scope: string;
   period: string;
   total: number;
-  perAsset?: (id:string)=>number;
+  perAsset?: (id: string) => number;
   shared: boolean;
   vat: boolean;
   costs: string;
   fuel?: boolean;
   saving: boolean;
-  edit: (step:0|2|3|4)=>void;
+  edit: (step: 0 | 2 | 3 | 4) => void;
 };
 
-function reference(asset:Asset) {
-  return asset.serialNumber ? 'Serial / VIN: ' + asset.serialNumber :
-    asset.identifiers?.length ? budgetAssetReference(asset) : asset.meta;
+const PAGE_SIZE = 3;
+
+function ReviewAssets({ assets, scope, perAsset }: Pick<Props, 'assets' | 'scope' | 'perAsset'>) {
+  const [page, setPage] = useState(0);
+  if (assets.length <= 1) return <div>{assets[0]?.title || scope}</div>;
+
+  // The first asset stays visible on every page. Only page the remaining names.
+  const remaining = assets.length - 1;
+  const pages = Math.ceil(remaining / PAGE_SIZE);
+  const index = Math.min(page, pages - 1);
+  const start = 1 + index * PAGE_SIZE;
+  function assetLine(asset: Asset) {
+    return <span className={styles.assetLine}>
+      <span>{asset.title}</span>
+      {perAsset && <strong>{money(perAsset(asset.id))}</strong>}
+    </span>;
+  }
+
+  return <details className={styles.list} onToggle={event => {
+    if (!event.currentTarget.open) setPage(0);
+  }}>
+    <summary>
+      {assetLine(assets[0])}
+      <span className={styles.toggle}>
+        <span className={styles.more}>+ See {remaining} more</span>
+        <span className={styles.less}>Show less</span>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m3 6 5 5 5-5"/>
+        </svg>
+      </span>
+    </summary>
+    <ul>{assets.slice(start, start + PAGE_SIZE).map(asset =>
+      <li key={asset.id}>{assetLine(asset)}</li>
+    )}</ul>
+    {pages > 1 && <div className={styles.pager}>
+      <button type="button" disabled={index === 0} onClick={() => setPage(index - 1)}>Previous</button>
+      <span aria-live="polite">{index + 1} of {pages}</span>
+      <button type="button" disabled={index + 1 === pages} onClick={() => setPage(index + 1)}>Next assets</button>
+    </div>}
+  </details>;
 }
 
-export default function BudgetReview({assets,scope,period,total,perAsset,shared,vat,costs,fuel,saving,edit}:Props) {
-  const [page,setPage]=useState(0);
-  const count=assets.length;
-  const pages=Math.ceil(count/3);
-  const index=Math.min(page,Math.max(0,pages-1));
-  const multiple=count>1;
-  const single=count===1 ? assets[0] : undefined;
-  function action(step:0|2|3|4,label:string) {
-    return <button type="button" className={styles.edit} disabled={saving} onClick={()=>edit(step)}>
+export default function BudgetReview({ assets, scope, period, total, perAsset, shared, vat, costs, fuel, saving, edit }: Props) {
+  const count = assets.length;
+  const limit = shared ? 'Shared ' : count > 1 ? 'Combined ' : '';
+  function action(step: 0 | 2 | 3 | 4, label: string) {
+    return <button type="button" className={styles.edit} disabled={saving} onClick={() => edit(step)}>
       <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
         <path d="m15 5 4 4M3 21l5-1L21 7a2.83 2.83 0 0 0-4-4L4 16Z"/>
       </svg>{label}
@@ -42,38 +75,26 @@ export default function BudgetReview({assets,scope,period,total,perAsset,shared,
   return <section className={styles.panel} aria-labelledby="budget-modal-title">
     <div className={styles.limit}>
       <div>
-        <strong>{shared ? 'Shared ' : multiple ? 'Combined ' : ''}{shared || multiple ? period.toLowerCase() : period} spending limit</strong>
+        <strong>{limit}{limit ? period.toLowerCase() : period} spending limit</strong>
         <div className={styles.amount}><b>{money(total)}</b>{vat ? 'VAT included' : 'VAT excluded'}</div>
-        {multiple && <small>{shared ? 'One limit shared across all ' + count + ' assets.' : 'Separate limits for ' + count + ' assets.'}</small>}
+        {count > 1 && <small>{shared ? 'One limit shared across ' + count + ' assets.' : 'Separate limits for ' + count + ' assets.'}</small>}
       </div>
-      {action(4,'Edit limit & VAT')}
+      {action(4, 'Edit limit & VAT')}
     </div>
     <div className={styles.row}>
-      <strong><AssetDetailIcon kind="cube"/>{single ? 'Asset' : 'Assets'}</strong>
-      {multiple ? <details className={styles.list} open={count<=3}>
-        <summary>{count} assets selected</summary>
-        <ul>{assets.slice(index*3,index*3+3).map(asset=><li key={asset.id}>
-          <AssetDetailIcon kind="cube"/><span>{asset.title}</span>
-          <small>{reference(asset)}</small>
-          {perAsset && <strong>{money(perAsset(asset.id))}</strong>}
-        </li>)}</ul>
-        {pages>1 && <div className={styles.pager}>
-          <button type="button" disabled={!index} onClick={()=>setPage(index-1)}>Previous</button>
-          <span aria-live="polite">{index+1} of {pages}</span>
-          <button type="button" disabled={index+1>=pages} onClick={()=>setPage(index+1)}>Next assets</button>
-        </div>}
-      </details> : <div>{single?.title || scope}{single && <small>{reference(single)}</small>}</div>}
-      {action(0,single ? 'Edit asset' : 'Edit assets')}
+      <strong><AssetDetailIcon kind="cube"/>{count === 1 ? 'Asset' : 'Assets'}</strong>
+      <ReviewAssets assets={assets} scope={scope} perAsset={perAsset}/>
+      {action(0, count === 1 ? 'Edit asset' : 'Edit assets')}
     </div>
     <div className={styles.row}>
       <strong><AssetDetailIcon kind="calculator"/>Cost categories</strong>
-      <div>{costs}{fuel!==undefined && <small>Fuel slips {fuel ? 'included' : 'excluded'}</small>}</div>
-      {action(2,'Edit costs')}
+      <div>{costs}{fuel !== undefined && <small>Fuel slips {fuel ? 'included' : 'excluded'}</small>}</div>
+      {action(2, 'Edit costs')}
     </div>
     <div className={styles.row}>
       <strong><AssetDetailIcon kind="clock"/>Reset date</strong>
-      <div>{period==='Monthly' ? '1st of every month' : '1 January each year'}</div>
-      {action(3,'Edit period')}
+      <div>{period === 'Monthly' ? '1st of every month' : '1 January each year'}</div>
+      {action(3, 'Edit period')}
     </div>
   </section>;
 }

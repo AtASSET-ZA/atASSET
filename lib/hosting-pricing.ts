@@ -1,9 +1,26 @@
+import type { BillingPlan } from './billing-shared';
+
 /** Public estimates only. Changing these rates does not alter existing billing agreements. */
 export const ownerHosting = [
-  { range: '1–25', monthly: 9900, annually: 99900 },
-  { range: '26–100', monthly: 19900, annually: 199900 },
-  { range: '101–300', monthly: 39900, annually: 399900 },
+  { name: 'Essentials', range: '1–25', monthly: 9900, annually: 99900 },
+  { name: 'Growth', range: '26–100', monthly: 19900, annually: 199900 },
+  { name: 'Professional', range: '101–300', monthly: 39900, annually: 399900 },
 ] as const;
+
+/** Only public, enabled offers can be selected for signup. Keep all amounts in cents. */
+export function ownerPackageOptions(offers: BillingPlan[]) {
+  return ownerHosting.map(({ name, range }, index) => {
+    const offer = (interval: 'monthly' | 'annual') => offers.find(item =>
+      item.accountType === 'owner' && item.enabled && item.interval === interval &&
+      item.key === `owner-band-${index + 1}-${interval}` &&
+      Number.isSafeInteger(item.amountCents) && item.amountCents > 0);
+    const monthly = offer('monthly');
+    const annual = offer('annual');
+    const saving = monthly && annual ? Math.max(0, monthly.amountCents * 12 - annual.amountCents) : 0;
+    return { name, range, monthly, annual, saving };
+  });
+}
+
 export function hostedRegisterBand(assets: number) {
   if (!Number.isSafeInteger(assets) || assets < 0 || assets > 300) throw new RangeError('Review custom client hosting before invoicing.');
   return assets <= 25 ? 0 : assets <= 100 ? 1 : 2;

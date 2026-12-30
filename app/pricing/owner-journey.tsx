@@ -7,10 +7,9 @@ import DealerDetails from './dealer-details';
 import PricingIcon, { type PricingIconName } from './pricing-icon';
 import { adminRetainers, businessHosting, ownerHosting, rand } from '../../lib/hosting-pricing';
 
-const planNames = ['Essentials', 'Growth', 'Professional'];
 const planLimits = [25, 100, 300];
 const defaultPlans = ownerHosting.map((plan, index) => ({
-  name: planNames[index], range: plan.range, limit: planLimits[index],
+  name: plan.name, range: plan.range, limit: planLimits[index],
   monthly: plan.monthly / 100, yearly: plan.annually / 100,
 }));
 const adminPlans = adminRetainers.map(plan => ({ hours: plan.hours, price: plan.cents / 100 }));

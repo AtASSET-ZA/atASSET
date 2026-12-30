@@ -1,66 +1,54 @@
-'use client';
-
+import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
-import styles from './page.module.css';
+import styles from './home-journey.module.css';
 
-const ROLE_SECTION_HASH = '#choose-role';
+const roles = [
+  {
+    name: 'Asset Owners',
+    image: 'asset-owners',
+    summary: 'Track asset values, understand ownership costs and stay ahead of maintenance.',
+    href: '#owner-asset-register',
+  },
+  {
+    name: 'Dealers & Suppliers',
+    image: 'dealers',
+    summary: 'Showcase your stock, source parts and support customers beyond the sale.',
+    href: '/pricing?audience=business',
+  },
+  {
+    name: 'Service Providers',
+    image: 'providers',
+    summary: 'Simplify insurance, finance, accounting and licensing through shared asset information.',
+    href: '/pricing?audience=business',
+  },
+];
 
 export default function HomeRoleSelector() {
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
-
-  useEffect(() => {
-    let frame: number | null = null;
-
-    const focusHeadingWhenTargeted = () => {
-      if (window.location.hash !== ROLE_SECTION_HASH) return;
-
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        frame = null;
-        headingRef.current?.focus({ preventScroll: true });
-      });
-    };
-
-    focusHeadingWhenTargeted();
-    window.addEventListener('hashchange', focusHeadingWhenTargeted);
-
-    return () => {
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      window.removeEventListener('hashchange', focusHeadingWhenTargeted);
-    };
-  }, []);
-
   return (
-    <section
-      id="choose-role"
-      className={styles.roleSection}
-      aria-labelledby="choose-role-title"
-    >
-      <div className={styles.shell}>
-        <h2
-          ref={headingRef}
-          id="choose-role-title"
-          className={styles.roleTitle}
-          tabIndex={-1}
-        >
-          Which describes you best?
-        </h2>
-
-        <div className={styles.roleGrid}>
-          <article className={styles.roleCard}>
-            <h3>Owner</h3>
-            <p>For farms, companies and individuals managing their own assets, costs and maintenance.</p>
-            <Link href="/pricing?audience=owner" className={styles.rolePricing} aria-label="See Owner subscriptions">Subscriptions</Link>
-            <Link href="/pricing?audience=owner" className={styles.roleAction}>Find my package</Link>
-          </article>
-          <article className={styles.roleCard}>
-            <h3>Business</h3>
-            <p>Manage stock, parts, shared assets and hosted client registers for your business.</p>
-            <Link href="/pricing?audience=business" className={styles.rolePricing} aria-label="See Business subscriptions">Subscriptions</Link>
-            <Link href="/pricing?audience=business" className={styles.roleAction}>Find my package</Link>
-          </article>
-        </div>
+    <section id="choose-role" className={styles.explore} aria-labelledby="choose-role-title">
+      <h1 id="choose-role-title">Explore atASSET</h1>
+      <p>How would you like to use atASSET?</p>
+      <svg className={styles.roleBranches} viewBox="0 0 1320 104" aria-hidden="true">
+        <path d="M660 10V104 M220 104V78Q220 52 246 52H1074Q1100 52 1100 78V104" />
+        <circle cx="660" cy="10" r="8" />
+        {[220, 660, 1100].map(x => <circle key={x} cx={x} cy="104" r="8" />)}
+      </svg>
+      <div className={styles.roleGrid}>
+        {roles.map(({ name, image, summary, href }) => {
+          const content = (
+            <>
+              <Image width={420} height={258} alt="" src={`/home/${image}.webp`} />
+              <h2>{name}</h2>
+              <p>{summary}</p>
+              <svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 12h19m-7-7 7 7-7 7" stroke="currentColor" strokeWidth="2.5" fill="none" />
+              </svg>
+            </>
+          );
+          return href.startsWith('#')
+            ? <a key={name} href={href} className={styles.role} aria-label={name}>{content}</a>
+            : <Link key={name} href={href} className={styles.role} aria-label={name}>{content}</Link>;
+        })}
       </div>
     </section>
   );

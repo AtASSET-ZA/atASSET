@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import AppHeader from '../../components/AppHeader';
+import HomeHeroExperience from '../../app/home-hero-experience';
+import homeStyles from '../../app/page.module.css';
 import DropdownOverlay from '../../components/DropdownOverlay';
 import FriendlySelect from '../../app/account/friendly-select';
 import AssetRegisterClient from '../../app/asset-register/asset-register-client';
@@ -26,6 +28,12 @@ export default function CanvasValidationPage() {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(true);
   const [value, setValue] = useState('one');
+  // The restricted audience previews still use the timed story engine.
+  if (page === 'story') return <main className={homeStyles.page} data-home-page data-public-photo="home">
+    <AppHeader active="home" brandAlignment="working-column" />
+    <HomeHeroExperience />
+    <section id="choose-role" className={homeStyles.roleSection} />
+  </main>;
   if (page === 'shared-assets') return <SharedAssets dealerWorkspaceMode />;
   if (page === 'workspace') return <><AppHeader active="workspace" /><main data-workspace-page>
     <div className={workspaceStyles.shell}><WorkspaceGrid role="owner" userId="canvas-fixture"

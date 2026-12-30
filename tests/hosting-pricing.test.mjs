@@ -1,6 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adminRetainers, clientCount, hostingEstimate, ownerHosting, rand } from '../lib/hosting-pricing.ts';
+import { adminRetainers, clientCount, hostingEstimate, ownerHosting, ownerPackageOptions, rand } from '../lib/hosting-pricing.ts';
+
+test('owner package comparisons use the enabled offer pair for the same range in cents', () => {
+  const monthly = { key: 'owner-band-2-monthly', accountType: 'owner', interval: 'monthly', amountCents: 19925, enabled: true };
+  const annual = { ...monthly, key: 'owner-band-2-annual', interval: 'annual', amountCents: 199900 };
+  const [first, second, third] = ownerPackageOptions([
+    { ...annual, key: 'owner-band-3-annual' }, annual, monthly,
+    { ...monthly, key: 'owner-band-1-monthly', enabled: false },
+    { ...monthly, key: 'owner-band-3-monthly', accountType: 'business' },
+  ]);
+  assert.equal(first.monthly, undefined);
+  assert.equal(first.annual, undefined);
+  assert.equal(second.range, '26–100');
+  assert.equal(second.monthly, monthly);
+  assert.equal(second.annual, annual);
+  assert.equal(second.saving, 39200);
+  assert.equal(third.monthly, undefined);
+  assert.equal(third.saving, 0);
+  assert.equal(ownerPackageOptions([monthly, { ...annual, amountCents: 250000 }])[1].saving, 0);
+});
 
 test('ten small clients add R247.50 to dealer hosting, not full Owner fees', () => {
   const result = hostingEstimate('dealer', 'monthly', 0, [10, 0, 0], -1);

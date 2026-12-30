@@ -11,6 +11,16 @@ const chromium = require('@sparticuz/chromium');
 const root = path.resolve(__dirname, '..');
 const output = process.env.CANVAS_OUTPUT_DIR || path.join(root, '.next/canvas-validation');
 const widths = [1440, 1920, 1600, 1366, 1280, 1024, 768, 430];
+const storyRoute = '/canvas-validation?page=story';
+// Deliberately differ from default prices and terms to catch hardcoded offers.
+const ownerOffers = {
+  billingHeld: false, terms: { trial_days: 21 },
+  plans: [[9900, 99900], [25000, 250000], [39900, 399900]].flatMap((rates, index) =>
+    ['monthly', 'annual'].map((interval, i) => ({
+      key: `owner-band-${index + 1}-${interval}`, accountType: 'owner', enabled: true,
+      amountCents: rates[i], interval, version: 1,
+    }))),
+};
 const user = { id:'canvas-fixture', name:'Canvas Test Owner', email:'canvas@example.invalid', accountType:'owner', accountSubtype:null };
 const profile = { userId:user.id,name:user.name,displayName:user.name,email:user.email,accountType:'owner',accountSubtype:'',logoUrl:'',extraPhotoUrls:[],businessName:'Test farm',phone:'',province:'Gauteng',townCity:'Test town',addressLine1:'',addressLine2:'',websiteUrl:'',vatNumber:'',notes:'',marketplaceSellerName:'',marketplacePhone:'',marketplaceEmail:'',marketplaceLocation:'',partnerServices:'',partnerBrandFocus:'',partnerDescription:'',partnerDirectoryStatus:'inactive',partnerLatitude:null,partnerLongitude:null,partnerServiceRadiusKm:null,discoveryParticipationEnabled:false,partnerDirectoryEnabled:false,createdAtIso:null,updatedAtIso:null };
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -61,6 +71,89 @@ async function checkAssetImportLayout(page) {
   assert.equal(await page.$eval('input[aria-label="Serial / VIN row 1"]', input => input.value), '');
 }
 
+async function checkOwnerJourney(page, width) {
+  const clickLabel = async label => {
+    const target = await page.waitForFunction(text =>
+      [...document.querySelectorAll('[data-home-step] :is(a,button)')]
+        .find(el => el.offsetWidth && el.textContent.trim().startsWith(text)), {}, label);
+    await target.asElement().click();
+    await target.dispose();
+  };
+  const step = async key => {
+    const selector = `[data-home-step="${key}"]`;
+    await page.waitForSelector(selector, {visible:true});
+    assert.equal(new URL(page.url()).hash, key === 'welcome' ? '' : '#' + key);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      `${key} at ${width}px should fit the canvas`);
+  };
+  const href = async selector => {
+    await page.waitForSelector(selector, {visible:true});
+    return page.$eval(selector, el => el.getAttribute('href'));
+  };
+  await step('welcome');
+  assert.equal(await href('[data-home-step] a[href="/valuation"]'), '/valuation');
+  await clickLabel('Explore atASSET');
+  await step('choose-role');
+  assert.equal(await page.$eval('[data-home-step] h1', el => el.textContent.trim()), 'Explore atASSET');
+  for (const role of ['Dealers & Suppliers', 'Service Providers']) {
+    assert.equal(await href(`#choose-role a[aria-label="${role}"]`), '/pricing?audience=business');
+  }
+  await clickLabel('Asset Owners');
+  const tour = [
+    ['asset-register', 'Asset Register'], ['asset-values', 'Asset Values'],
+    ['costs-budgets', 'Costs & Budgets'], ['fuel', 'Fuel Management'],
+    ['maintenance', 'Maintenance'], ['paperwork', 'Paperwork & Sharing'],
+    ['integrations', 'Integrations'],
+  ];
+  for (const [index, [slug, title]] of tour.entries()) {
+    await step('owner-' + slug);
+    await page.waitForSelector('[data-owner-tour] img', {visible:true});
+    assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
+    await page.$eval('[data-owner-tour] img', img => img.decode());
+    await page.screenshot({path:path.join(output, `owner-${slug}-${width}.png`)});
+    if (index === 0) {
+      await page.click('[data-owner-tour] button[aria-haspopup="dialog"]');
+      await page.waitForSelector('[data-owner-tour] dialog[open]', {visible:true});
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-owner-tour] dialog[open]', {hidden:true});
+      await step('owner-asset-register');
+    }
+    await clickLabel(tour[index + 1]?.[1] ?? 'Explore owner packages');
+  }
+  await step('owner-packages');
+  await page.waitForFunction(() => document.querySelector('[data-owner-trial]')?.textContent.includes('21'));
+  assert.equal(await href('[data-owner-trial]'), '/auth?accountType=owner&offer=free#signup');
+  for (const [i, name] of ['essentials', 'growth', 'professional', 'enterprise'].entries()) {
+    await page.waitForSelector(`[data-owner-range="${i}"]`, {visible:true});
+    await page.click(`[data-owner-range="${i}"]`);
+    await step('owner-' + name);
+    if (name === 'enterprise') {
+      assert.equal(await href('[data-owner-quote]'), '/contact-us');
+      assert.equal(await page.$('[data-owner-signup]'), null);
+    } else {
+      const signup = `/auth?accountType=owner&offer=owner-band-${i + 1}-`;
+      assert.equal(await href('[data-owner-signup]'), signup + 'monthly#signup');
+      await page.click('[data-owner-period="annual"]');
+      assert.equal(await href('[data-owner-signup]'), signup + 'annual#signup');
+      if (name === 'growth') {
+        const offer = await page.$eval('[data-owner-period="annual"]', el => el.textContent.replace(/\s/g, ''));
+        assert.match(offer, /R2500.*R500/, 'Configured yearly price and saving');
+        for (const topic of ['setup', 'admin']) {
+          await page.click(`[data-owner-help="${topic}"]`);
+          const close = '[aria-label="Close optional support"]';
+          await page.waitForSelector(close, {visible:true});
+          await page.click(close);
+          await page.waitForSelector(close, {hidden:true});
+          assert.equal(await href('[data-owner-signup]'), signup + 'annual#signup');
+        }
+      }
+    }
+    if (i % 2) await clickLabel('Back');
+    else await page.evaluate(() => history.back());
+    await step('owner-packages');
+  }
+}
+
 async function check(browser, url) {
   const page = await browser.newPage();
   const errors=[]; page.on('pageerror', e=>{errors.push(e.message);console.error('Browser error',page.url(),e.stack)});
@@ -80,7 +173,8 @@ async function check(browser, url) {
       })});
     }
     if (target.pathname === '/api/billing/plans') {
-      return request.respond({status:200, contentType:'application/json', body:JSON.stringify({billingHeld:true, plans:[]})});
+      const body = new URL(page.url()).pathname === '/' ? ownerOffers : {billingHeld:true, plans:[]};
+      return request.respond({status:200, contentType:'application/json', body:JSON.stringify(body)});
     }
     if(target.pathname.startsWith('/api/')) {
       const body = target.pathname==='/api/me' ? {ok:true,signedIn,user:signedIn?user:null} : target.pathname==='/api/account-profile' ? {ok:true,profile} : {ok:true,register:{id:'canvas-register',name:'Test farm',businessName:'Test farm',assetCount:0},items:[],assets:[],groups:[],registers:[{id:'canvas-register',name:'Test farm',businessName:'Test farm',assetCount:0}],notifications:[],listings:[],storages:[],recentEvents:[],recentFuelSlips:[],requests:[],budgets:[],scanPin:{enabled:false,hasPin:false,updatedAtIso:null},enabled:false,hasPin:false};
@@ -137,8 +231,16 @@ async function check(browser, url) {
       return {headerFits,scale,width:origin.width/scale,scroll:document.documentElement.scrollWidth,viewport:innerWidth,items};
     });
   }
-  // Resume typing after visit() pauses the story for stable layout checks.
-  await visit('/', 1920, 1080);
+  // Exercise the public owner journey at both desktop and phone canvas scales.
+  for (const width of [1920, 430]) {
+    await visit('/', width, width === 430 ? 760 : 1080);
+    await checkOwnerJourney(page, width);
+  }
+  console.log('PASS public owner journey, seven product previews and four package choices');
+
+  // The timed hero is still used by the gated previews. Exercise its shared
+  // engine on a test-only route without granting access to either preview.
+  await visit(storyRoute, 1920, 1080);
   await page.evaluate(() => document.querySelector('[data-story-pause-control][aria-pressed="true"]')?.click());
   const exploreViews = 'button[aria-label="Explore the views"]:enabled';
   await page.waitForSelector(exploreViews, { visible: true });
@@ -209,7 +311,7 @@ async function check(browser, url) {
     });
   }
   for (const width of [1920, 430]) {
-    await visit('/', width, width === 430 ? 760 : 1080);
+    await visit(storyRoute, width, width === 430 ? 760 : 1080);
     await page.evaluate(() => {
       const section = document.querySelector('section[data-story-step]');
       const sticky = section.querySelector('[class*="heroSticky"]');
@@ -315,7 +417,7 @@ async function check(browser, url) {
   }
   assert.deepEqual(previewIssues, [], 'Homepage cards must fit without clipped text or overlapping valuation sections');
   console.log('PASS five static homepage cards and two-line maintenance heading: desktop and narrow viewport');
-  for(const [name,route,auth] of (process.env.CANVAS_INTERACTIONS_ONLY?[]:[['home','/',false],['estimate','/valuation',false],['register','/canvas-validation?page=register',true],['marketplace','/canvas-validation?page=marketplace',true],['fuel','/canvas-validation?page=fuel',true],['account','/canvas-validation?page=account',true]])) {
+  for(const [name,route,auth] of (process.env.CANVAS_INTERACTIONS_ONLY?[]:[['home','/',false],['story',storyRoute,false],['estimate','/valuation',false],['register','/canvas-validation?page=register',true],['marketplace','/canvas-validation?page=marketplace',true],['fuel','/canvas-validation?page=fuel',true],['account','/canvas-validation?page=account',true]])) {
     signedIn=auth;
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.evaluate(()=>sessionStorage.clear());
@@ -323,7 +425,7 @@ async function check(browser, url) {
     for(const width of widths) {
       await visit(route,width);
       const actual=await geometry();
-      if (name === 'home') await assertHeroFitsViewport();
+      if (name === 'story') await assertHeroFitsViewport();
       if (name === 'marketplace') {
         const left = await page.$eval('aside[aria-label="Marketplace filters"]', sidebar => sidebar.getBoundingClientRect().left);
         assert.ok(Math.abs(left) < 1, `Marketplace sidebar starts at ${left}px on a ${width}px screen`);
@@ -348,7 +450,7 @@ async function check(browser, url) {
     console.log(`PASS ${name}: ${widths.length} widths`);
   }
   // Height controls the visible story hero, without changing other composition.
-  await visit('/',1366,768);const tall=await geometry();await page.setViewport({width:1366,height:600});
+  await visit(storyRoute,1366,768);const tall=await geometry();await page.setViewport({width:1366,height:600});
   // Wait for the visual viewport resize event and React layout effect to settle.
   // A fixed 150ms delay intermittently measured the previous viewport height.
   await page.waitForFunction(() => {

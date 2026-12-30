@@ -1514,6 +1514,12 @@ function mergeCompletedScanHistory(
   return sortMaintenanceRecords(merged);
 }
 
+// Hide only from the owner's workspace. Reports and shared service history keep completed work.
+export function visibleMaintenanceRecords(history: AssetMaintenanceRecord[], filters: AssetMaintenanceListFilters, options: AssetMaintenanceDataOptions) {
+  return options.ownerRouting && !filters.includeCancelled
+    ? history.filter(record => !record.hiddenFromMaintenance) : history;
+}
+
 export async function listAssetMaintenanceData(
   userId: string,
   filters: AssetMaintenanceListFilters = {},
@@ -1620,9 +1626,7 @@ export async function listAssetMaintenanceData(
   const history = options.includeCompletedScanHistory
     ? mergeCompletedScanHistory(userId, assets, persistedRecords, completedScanHistory, filters)
     : persistedRecords;
-  // Hiding a card is a personal display choice. Reports and shared history retain the completion.
-  const records = options.ownerRouting && !filters.includeCancelled
-    ? history.filter(record => !record.hiddenFromMaintenance) : history;
+  const records = visibleMaintenanceRecords(history, filters, options);
 
   return {
     assets,

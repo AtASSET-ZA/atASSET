@@ -1,4 +1,5 @@
 'use client';
+import { advertPrice } from './ad-price';
 import { contrast, dealerLayout, type DealerLayout, type Rect } from './ad-layout';
 import { renderCustomAd } from './ad-custom-renderer';
 import { sellingPriceComparison } from './selling-price';
@@ -25,7 +26,6 @@ export type MarketplaceAdContent = {
   condition: string;
   familyLabel: string;
   askingPriceExVat: number;
-  ratingAskingPriceExVat?: number;
   aim4priceValueExVat?: number | null;
   realisticSellingPriceExVat?: number | null;
   sellingPriceNeedsReview?: boolean;
@@ -85,14 +85,6 @@ function naturalTitle(value: string): string {
     .join('');
 }
 
-function money(value: number): string {
-  return new Intl.NumberFormat('en-ZA', {
-    style: 'currency',
-    currency: 'ZAR',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(value) ? value : 0).replace('ZAR', 'R').replace(/[,\u00a0\u202f]/g, ' ');
-}
-
 function isRating(value: unknown): value is MarketplaceDealRating {
   return value === 'low' || value === 'great' || value === 'fair' || value === 'high' || value === 'none';
 }
@@ -101,17 +93,17 @@ function isManualListing(listing: MarketplaceListing): boolean {
   return clean(listing.assetKind).toLowerCase().replace(/[\s_-]+/g, '-') === 'manual';
 }
 
-export function getMarketplaceAdRating(content: Pick<MarketplaceAdContent, 'dealRating' | 'askingPriceExVat' | 'aim4priceValueExVat' | 'realisticSellingPriceExVat' | 'sellingPriceNeedsReview' | 'ratingAskingPriceExVat'>): MarketplaceAdRatingPresentation {
-  const comparison = sellingPriceComparison({...content,askingPriceExVat:content.ratingAskingPriceExVat ?? content.askingPriceExVat});
-  const rating = calculateMarketplaceDealRating({...content,askingPriceExVat:content.ratingAskingPriceExVat ?? content.askingPriceExVat}).rating;
+export function getMarketplaceAdRating(content: Pick<MarketplaceAdContent, 'dealRating' | 'askingPriceExVat' | 'aim4priceValueExVat' | 'realisticSellingPriceExVat' | 'sellingPriceNeedsReview'>): MarketplaceAdRatingPresentation {
+  const comparison = sellingPriceComparison(content);
+  const rating = calculateMarketplaceDealRating(content).rating;
   return {...RATING_PRESENTATION[rating],label:comparison?.label ?? 'Not assessed'};
 }
 
 function hasValueStrip(content: MarketplaceAdContent) {
-  return content.showDealRating !== false && sellingPriceComparison({...content,askingPriceExVat:content.ratingAskingPriceExVat ?? content.askingPriceExVat}) !== null;
+  return content.showDealRating !== false && sellingPriceComparison(content) !== null;
 }
 function drawValueStrip(context: CanvasRenderingContext2D, content: MarketplaceAdContent, rect: Rect, ink?: string) {
-  const comparison = sellingPriceComparison({...content,askingPriceExVat:content.ratingAskingPriceExVat ?? content.askingPriceExVat});
+  const comparison = sellingPriceComparison(content);
   if (!hasValueStrip(content) || !comparison) return;
   context.save();
   if (!ink) {
@@ -120,17 +112,11 @@ function drawValueStrip(context: CanvasRenderingContext2D, content: MarketplaceA
   }
   context.textAlign='left';context.textBaseline='middle';
   context.fillStyle = ink ?? '#173f31';
-  context.font='750 22px Montserrat, Inter, Arial, sans-serif';
   const text = content.brand.language === 'af' ? afrikaansComparison(comparison)
     : comparison.basis === 'realistic' ? `${comparison.label} · ${comparison.difference}` : comparison.difference;
-  context.fillText(fitText(context,text,rect.width-36),rect.x+18,rect.y+rect.height/2);
+  setFittedFont(context, text, rect.width - 36, 750, ink ? 26 : 22, 20);
+  context.fillText(fitText(context, text, rect.width - 36), rect.x + 18, rect.y + rect.height / 2);
   context.restore();
-}
-
-function vatLabel(brand: AdBrandSnapshot): string {
-  if (brand.vatLabel === 'vat-included') return brand.language === 'af' ? 'BTW ingesluit' : 'VAT included';
-  if (brand.vatLabel === 'no-vat') return brand.language === 'af' ? 'Geen BTW' : 'No VAT';
-  return brand.language === 'af' ? '+ BTW' : '+ VAT';
 }
 
 function listingImages(listing: MarketplaceListing): string[] {
@@ -177,6 +163,7 @@ export function afrikaansComparison(comparison: NonNullable<ReturnType<typeof se
 const afConditions: Record<string, string> = {
   new: 'Nuut', excellent: 'Uitstekend', good: 'Goed', fair: 'Redelik', poor: 'Swak',
   average: 'Gemiddeld', 'very good': 'Baie goed', 'condition not set': '',
+  used: 'Gebruik', 'needs repairs': 'Herstelwerk nodig',
 };
 
 function equipmentMeta(content: MarketplaceAdContent): string {
@@ -332,61 +319,78 @@ type FittedTextResult = {
   lines: string[];
 };
 
-function layoutTextLines(context: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = clean(text).split(/\s+/).filter(Boolean);
-  const output: string[] = [];
+// Keep model descriptions such as “Double Cab” together. Split a single long
+// identifier only as a last resort, once the smallest readable size is reached.
+function layoutTextLines(context: CanvasRenderingContext2D, words: string[], width: number, splitLong = false) {
+  const lines: string[] = [];
   let line = '';
-
-  words.forEach((word) => {
+  for (const word of words) {
     const candidate = line ? `${line} ${word}` : word;
-    if (line && context.measureText(candidate).width > maxWidth) {
-      output.push(line);
-      line = word;
-    } else {
+    if (context.measureText(candidate).width <= width) {
       line = candidate;
+      continue;
     }
-  });
-  if (line) output.push(line);
-  return output;
+    if (line) lines.push(line);
+    line = word;
+    if (splitLong && context.measureText(word).width > width) {
+      line = '';
+      for (const character of word) {
+        if (line && context.measureText(line + character).width > width) {
+          lines.push(line);
+          line = '';
+        }
+        line += character;
+      }
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
 function fittedTextLayout(
   context: CanvasRenderingContext2D,
   text: string,
-  maxWidth: number,
+  rect: Rect,
   options: FittedTextOptions,
-): { fontSize: number; lineHeight: number; lines: string[] } {
-  let fontSize = options.maximumSize;
-  let lines: string[] = [];
-
-  while (fontSize >= options.minimumSize) {
-    context.font = `${options.weight} ${fontSize}px Montserrat, Inter, Arial, sans-serif`;
-    lines = layoutTextLines(context, text, maxWidth);
-    const allLinesFit = lines.every((line) => context.measureText(line).width <= maxWidth);
-    if (lines.length <= options.maximumLines && allLinesFit) break;
-    fontSize -= 1;
+) {
+  const words = clean(text).match(/\b(?:double|single|extra|xtra|extended|super|crew) cab\b|\S+/gi) ?? [];
+  function measure(size: number) {
+    context.font = `${options.weight} ${size}px Montserrat, Inter, Arial, sans-serif`;
+    const lineHeight = Math.round(size * (options.lineHeightRatio ?? 1.08));
+    const available = Math.floor((rect.height - size) / lineHeight) + 1;
+    const limit = Math.max(1, Math.min(available, options.maximumLines));
+    const lines = layoutTextLines(context, words, rect.width, size === options.minimumSize);
+    return { lines, limit, lineHeight };
   }
 
-  fontSize = Math.max(options.minimumSize, fontSize);
-  context.font = `${options.weight} ${fontSize}px Montserrat, Inter, Arial, sans-serif`;
-  lines = layoutTextLines(context, text, maxWidth);
-  if (lines.length > options.maximumLines) {
-    const visible = lines.slice(0, options.maximumLines);
-    visible[visible.length - 1] = fitText(
-      context,
-      lines.slice(options.maximumLines - 1).join(' '),
-      maxWidth,
-    );
-    lines = visible;
-  } else {
-    lines = lines.map((line) => fitText(context, line, maxWidth));
+  // Fit both dimensions before drawing so descenders and the facts row stay clear.
+  let low = options.minimumSize;
+  let high = options.maximumSize;
+  while (low < high) {
+    const size = Math.ceil((low + high) / 2);
+    const { lines, limit } = measure(size);
+    if (lines.length <= limit && lines.every(line => context.measureText(line).width <= rect.width)) low = size;
+    else high = size - 1;
   }
-
-  return {
-    fontSize,
-    lineHeight: Math.round(fontSize * (options.lineHeightRatio ?? 1.08)),
-    lines,
-  };
+  const { lines, limit, lineHeight } = measure(low);
+  if (lines.length > limit) {
+    lines.length = limit;
+    lines[limit - 1] = fitText(context, lines[limit - 1] + '…', rect.width);
+  } else if (lines.length > 1 && lines.join(' ') === words.join(' ')) {
+    // Like text-wrap: balance, find the narrowest width with the same line count.
+    // A short final word can then share a line with its neighbours.
+    let min = Math.max(...words.map(word => context.measureText(word).width));
+    let max = rect.width;
+    while (max - min > 1) {
+      const middle = (min + max) / 2;
+      const balanced = layoutTextLines(context, words, middle);
+      if (balanced.length <= lines.length) {
+        max = middle;
+        lines.splice(0, lines.length, ...balanced);
+      } else min = middle;
+    }
+  }
+  return { fontSize: low, lineHeight, lines };
 }
 
 function drawFittedMultilineText(
@@ -395,7 +399,7 @@ function drawFittedMultilineText(
   rect: Rect,
   options: FittedTextOptions,
 ): FittedTextResult {
-  const layout = fittedTextLayout(context, text, rect.width, options);
+  const layout = fittedTextLayout(context, text, rect, options);
   const blockHeight = layout.fontSize + Math.max(0, layout.lines.length - 1) * layout.lineHeight;
   const top = options.verticalAlign === 'center'
     ? rect.y + Math.max(0, (rect.height - blockHeight) / 2)
@@ -705,20 +709,25 @@ function optionalBrandContacts(content: MarketplaceAdContent): string[] {
 }
 
 function drawPriceCard(context: CanvasRenderingContext2D, content: MarketplaceAdContent, area: DealerLayout['price']) {
-  const price = money(content.askingPriceExVat);
+  const { amount: price, vat } = advertPrice(content.askingPriceExVat, content.brand);
   const { x, y, width, height, ink, size } = area;
   context.save();
   context.fillStyle = ink;
   context.textBaseline = 'middle';
   context.textAlign = 'left';
   const priceSize = setFittedFont(context, price, width, 950, size, 26);
-  const top = y + (height - priceSize - 40) / 2;
-  // Keep the tax treatment legible even for an eight-figure price.
-  context.fillText(price, x, top + 40 + priceSize / 2, width);
-  context.font = '700 24px Montserrat, Inter, Arial, sans-serif';
-  context.fillText(content.brand.language === 'af' ? 'Vraprys' : 'Asking price', x, top + 12);
-  context.textAlign = 'right';
-  context.fillText(vatLabel(content.brand), x + width, top + 12);
+  const top = y + (height - priceSize - 44) / 2;
+  context.fillText(price, x, top + 44 + priceSize / 2, width);
+
+  // Group VAT with the label even on the wide Price focus banner.
+  const label = content.brand.language === 'af' ? 'Vraprys' : 'Asking price';
+  const gap = 16;
+  const labelSize = setFittedFont(context, label + vat, width - 2 * gap - 2, 750, 30, 22);
+  const divider = x + context.measureText(label).width + gap;
+  context.fillText(label, x, top + 15);
+  context.fillText(vat, divider + gap + 2, top + 15);
+  context.globalAlpha = .75;
+  context.fillRect(Math.round(divider), top + (30 - labelSize) / 2, 3, labelSize);
   context.restore();
 }
 
@@ -726,50 +735,70 @@ function drawHeading(context: CanvasRenderingContext2D, content: MarketplaceAdCo
   const { x, y, width, height, ink, size } = area;
   const title = naturalTitle(content.title);
   const meta = equipmentMeta(content);
-  const maxLines = height < 180 ? 2 : 3;
+  const maxLines = height < 180 ? 3 : 5;
   context.save();
   context.textAlign = 'left';
   context.textBaseline = 'alphabetic';
   context.fillStyle = ink;
-  const result = drawFittedMultilineText(context, title, { x, y, width, height: height - 44 }, {
+  const result = drawFittedMultilineText(context, title, { x, y, width, height: height - 46 }, {
     weight: 860, maximumSize: size, minimumSize: 26, maximumLines: maxLines,
     lineHeightRatio: 1.06, verticalAlign: 'center',
   });
-  setFittedFont(context, meta, width, 650, 26, 18);
-  context.fillText(fitText(context, meta, width), x, result.bottom + 35);
+  setFittedFont(context, meta, width, 690, 30, 19);
+  context.fillText(fitText(context, meta, width), x, result.bottom + 36);
   context.restore();
 }
 
 function drawContactDetails(context: CanvasRenderingContext2D, content: MarketplaceAdContent, area: DealerLayout['contact']) {
   const { x, y, width, height, ink, size } = area;
   const optional = optionalBrandContacts(content);
-  const name = clean(content.sellerCompany) ? clean(content.sellerName) : '';
+  const company = clean(content.sellerCompany);
+  const name = company && company.toLowerCase() !== clean(content.sellerName).toLowerCase()
+    ? clean(content.sellerName) : '';
   const phone = displayPhone(content.sellerPhone);
-  const stacked = width < 600 && height >= 136;
-  const firstRow = y + (height - (stacked && name && phone ? 78 : 38) - optional.length * 29) / 2 + 18;
+  const stacked = width < 600;
+  const compact = stacked && height < 150;
+  const nameSize = compact ? 30 : 32;
+  const detailSize = compact || (!stacked && optional.length > 1) ? 25 : 27;
+  const gap = compact || !stacked ? 6 : 8;
   context.save();
   context.fillStyle = ink;
   context.textBaseline = 'middle';
   context.textAlign = 'left';
-  const phoneWidth = !name || stacked ? width : width * .54;
+
+  const phoneWidth = stacked ? width : width * .5;
+  const phoneSize = setFittedFont(context, phone, phoneWidth, 840, size, 18);
+  const phoneFont = context.font;
+  const columnWidth = stacked || !phone ? width : width - Math.min(phoneWidth, context.measureText(phone).width) - 28;
+  // If an address needs the full header, put it below the name and number.
+  context.font = '620 23px Montserrat, Inter, Arial, sans-serif';
+  const fullRow = !stacked && optional.some(line => context.measureText(line).width > columnWidth);
+  const primaryHeight = fullRow && phone ? Math.max(nameSize, phoneSize) : name ? nameSize : 0;
+  const numberHeight = stacked && phone ? phoneSize : 0;
+  const rows = Number(primaryHeight > 0) + Number(numberHeight > 0) + optional.length;
+  const block = primaryHeight + numberHeight + optional.length * detailSize + Math.max(0, rows - 1) * gap;
+  let top = y + (height - block) / 2;
   if (name) {
-    const nameWidth = !phone || stacked ? width : width - phoneWidth - 16;
-    setFittedFont(context, name, nameWidth, 750, 26, 17);
-    context.fillText(fitText(context, name, nameWidth), x, firstRow);
+    setFittedFont(context, name, columnWidth, 730, nameSize, 18);
+    context.fillText(fitText(context, name, columnWidth), x, top + primaryHeight / 2);
   }
-  const numberRow = firstRow + (stacked && name && phone ? 40 : 0);
   if (phone) {
-    setFittedFont(context, phone, phoneWidth, 820, size, 16);
-    const right = !stacked && Boolean(name);
-    context.textAlign = right ? 'right' : 'left';
-    context.fillText(phone, right ? x + width : x, right ? y + height / 2 : numberRow, phoneWidth);
+    context.font = phoneFont;
+    context.textAlign = stacked ? 'left' : 'right';
+    const phoneY = stacked ? top + (name ? primaryHeight + gap : 0) + phoneSize / 2
+      : fullRow ? top + primaryHeight / 2 : y + height / 2;
+    context.fillText(phone, stacked ? x : x + width, phoneY, phoneWidth);
   }
+  if (primaryHeight) top += primaryHeight + gap;
+  if (numberHeight) top += numberHeight + gap;
   context.textAlign = 'left';
-  const detailWidth = !stacked && name && phone ? width - phoneWidth - 16 : width;
-  optional.forEach((line, index) => {
-    setFittedFont(context, line, detailWidth, 600, 21, 15);
-    context.fillText(fitText(context, line, detailWidth), x, numberRow + 36 + index * 29);
-  });
+  const detailWidth = fullRow ? width : columnWidth;
+  for (const line of optional) {
+    setFittedFont(context, line, detailWidth, 620, detailSize, 15);
+    // A truncated email or URL is unusable. Keep the complete address.
+    context.fillText(line, x, top + detailSize / 2, detailWidth);
+    top += detailSize + gap;
+  }
   context.restore();
 }
 
@@ -919,8 +948,7 @@ async function renderAim4priceStandardCanvas(
     context.restore();
   }
 
-  const price = money(content.askingPriceExVat);
-  const vat = vatLabel(content.brand);
+  const { amount: price, vat } = advertPrice(content.askingPriceExVat, content.brand);
   context.save();
   context.fillStyle = '#102f26';
   setFittedFont(context, price, contentWidth - 128, 950, 68, 48);
@@ -988,8 +1016,9 @@ function drawDealerAdvert(
     context.fillStyle = ink;
     context.textBaseline = 'middle';
     context.textAlign = withRating ? 'right' : 'left';
-    context.font = '650 20px Montserrat, Inter, Arial, sans-serif';
-    context.fillText(fitText(context, content.location, withRating ? 394 : 1200), withRating ? 1312 : 40, 873);
+    const locationWidth = withRating ? 394 : 1200;
+    setFittedFont(context, content.location, locationWidth, 680, 25, 18);
+    context.fillText(fitText(context, content.location, locationWidth), withRating ? 1312 : 40, 873);
     context.restore();
   }
   drawPlatformCredit(context, 1560, 873, ink);

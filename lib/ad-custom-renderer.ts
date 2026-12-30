@@ -1,10 +1,11 @@
+import { advertPrice } from './ad-price';
 import { AD_DESIGN_SIZES, normalizeAdCustomDesign, type AdDesignElement } from './ad-custom-design';
 import type { MarketplaceAdContent } from './marketplace-ad-renderer';
 
 export function customElementText(e: AdDesignElement, c: MarketplaceAdContent): string {
   const brand = c.brand;
-  const vat = brand.vatLabel === 'plus-vat' ? (brand.language === 'af' ? '+ BTW' : '+ VAT') : brand.vatLabel === 'vat-included' ? (brand.language === 'af' ? 'BTW ingesluit' : 'VAT included') : (brand.language === 'af' ? 'Geen BTW' : 'No VAT');
-  const fields = { title: c.title, price: `${new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 }).format(c.askingPriceExVat).replace(/[,\u00a0\u202f]/g, ' ')} ${vat}`,
+  if (e.field === 'price') return advertPrice(c.askingPriceExVat, brand).text;
+  const fields = { title: c.title,
     year: c.year, usage: c.usage, condition: c.condition, business: brand.businessName || c.sellerCompany,
     contact: brand.contactName || c.sellerName, phone: brand.phone || c.sellerPhone, email: brand.email, website: brand.website };
   return e.field ? fields[e.field] || '' : e.text;
@@ -46,12 +47,21 @@ export async function renderCustomAd(canvas: HTMLCanvasElement, content: Marketp
     if (e.kind === 'rectangle') ctx.fillRect(e.x, e.y, e.width, e.height);
     else if (e.kind === 'circle') { ctx.beginPath(); ctx.ellipse(e.x + e.width / 2, e.y + e.height / 2, e.width / 2, e.height / 2, 0, 0, Math.PI * 2); ctx.fill(); }
     else if (e.kind === 'text') {
-      const text = customElementText(e, content);
+      const price = e.field === 'price' ? advertPrice(content.askingPriceExVat, content.brand) : null;
+      const text = price?.text ?? customElementText(e, content);
+      const available = e.width - 12;
       let size = e.fontSize, lines: string[] = [];
       do {
         ctx.font = `${e.bold ? 700 : 400} ${size}px ${e.font}, Arial, sans-serif`;
-        lines = textLines(ctx, text, e.width - 12);
-        if (lines.length * size * 1.2 <= e.height - 8 || size <= 12) break;
+        // Only break a live price between the complete amount and its VAT label.
+        if (price) {
+          lines = ctx.measureText(text).width <= available || size * 2.4 > e.height - 8
+            ? [text] : [price.amount, price.vat];
+        } else if (e.field === 'phone') lines = [text];
+        else lines = textLines(ctx, text, available);
+        const fits = lines.length * size * 1.2 <= e.height - 8
+          && lines.every(line => ctx.measureText(line).width <= available);
+        if (fits || size <= 12) break;
         size = Math.max(12, size - 1);
       } while (true);
       ctx.textBaseline = 'top'; ctx.textAlign = e.align;
@@ -62,7 +72,7 @@ export async function renderCustomAd(canvas: HTMLCanvasElement, content: Marketp
           while (line && ctx.measureText(`${line}…`).width > e.width - 12) line = line.slice(0, -1);
           line += '…';
         }
-        ctx.fillText(line, x, e.y + 4 + index * size * 1.2);
+        ctx.fillText(line, x, e.y + 4 + index * size * 1.2, available);
       });
     } else {
       const img = images[i];

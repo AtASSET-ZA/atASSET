@@ -121,3 +121,23 @@ test('logo suggestions ignore transparency and white space and support a single 
   assert.equal(palette.accentColor, '#fabe14');
   assert.equal(new Set(Object.values(pixels([0,0,0,255]))).size, 3);
 });
+
+test('editable gallery fields keep price groups, tax labels and phone numbers intact at narrow widths', async () => {
+  const { editableLayout } = loadTs('lib/ad-template-tools.ts');
+  const brand = brandApi.sanitizeAdBrandKitInput({
+    templateId: 'gallery-three', phone: '+27 82 000 1234', vatLabel: 'vat-included', language: 'af',
+  });
+  const design = editableLayout(brand);
+  const elements = design.elements.filter(e => ['price', 'phone'].includes(e.field));
+  const calls = [];
+  const ctx = {
+    fillRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    measureText(text) { return { width: text.length * parseFloat(this.font.split(' ')[1]) * .55 }; },
+    fillText(text, x, y, maxWidth) { calls.push({ text, x, y, maxWidth }); },
+  };
+  const content = { askingPriceExVat: 12_345_678, brand: { ...brand, customDesign: { ...design, elements } } };
+  await renderCustomAd({ getContext: () => ctx }, content, async () => null, {});
+  assert.deepEqual(calls.map(call => call.text), ['R 14 197 530', 'BTW ingesluit', brand.phone]);
+  assert.equal(calls[0].x, calls[1].x);
+  assert.equal(calls[2].maxWidth, elements[1].width - 12);
+});

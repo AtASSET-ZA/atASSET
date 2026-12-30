@@ -7,6 +7,7 @@ import PricingVatToggle from './PricingVatToggle';
 import { publicSiteUrl } from '../lib/public-site-url';
 import { marketplaceDealComparison } from '../lib/selling-price';
 
+import { advertPrice } from '../lib/ad-price';
 import AdvertShareSheet from './AdvertShareSheet';
 import AssetModalSelect from './AssetModalSelect';
 import { showroomListingTitle, showroomListingDetails } from '../lib/showroom-presentation';
@@ -903,7 +904,7 @@ export function MiddlemanShowroomManager({
           {message ? <p role="status">{message}</p> : null}
         </div>
       </ShowroomDialog> : null}
-      {shareTarget ? <AdvertShareSheet listing={shareTarget} priceExVat={money(shareTarget.askingPriceExVat)} shareUrl={publicSiteUrl(`/marketplace/browse?listing=${encodeURIComponent(shareTarget.id)}&preview=photo`)} caption={[showroomListingTitle(shareTarget), showroomListingDetails(shareTarget), `${money(shareTarget.askingPriceExVat)} excl. VAT`, shareTarget.description, shareTarget.sellerName, shareTarget.sellerPhone].filter(Boolean).join('\n')} prepareAdvert={() => prepareAdvert(shareTarget)} onClose={() => setShareTarget(null)} /> : null}
+      {shareTarget ? <AdvertShareSheet listing={shareTarget} showPrice shareUrl={publicSiteUrl(`/marketplace/browse?listing=${encodeURIComponent(shareTarget.id)}&preview=photo`)} caption={[showroomListingTitle(shareTarget), showroomListingDetails(shareTarget), advertPrice(shareTarget.askingPriceExVat, shareTarget.adBrand).text, shareTarget.description, shareTarget.sellerName, shareTarget.sellerPhone].filter(Boolean).join('\n')} prepareAdvert={() => prepareAdvert(shareTarget)} onClose={() => setShareTarget(null)} /> : null}
 
       {showroomIntroOpen ? (
         <div className={styles.listingManagerBackdrop} data-website-overlay onClick={(event) => { if (event.target === event.currentTarget) setShowroomIntroOpen(false); }}>

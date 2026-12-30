@@ -54,9 +54,15 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const listing={id:'sample',title:'2014 Agrico Track Filler',yearModel:2014,usageUnit:'percent',lifeWorkedPercent:30,conditionLabel:'Good',familyLabel:'Disc Harrows',askingPriceExVat:39015,sellerCompany:'Example dealer',sellerName:'Dealer contact',sellerPhone:'0821234567',description:'Ready for inspection.',imageSrc:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',imageUrls:[]};
  await page.setContent('<style>*{box-sizing:border-box}body{margin:0;font-family:Arial}#app{padding:16px;max-width:640px}'+sheets.join('\n')+'</style><div id="app"></div>');
  await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
- await page.addScriptTag({content:runtime+';window.renderer=require("lib/marketplace-ad-renderer");ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("components/FacebookAdvertActions").default,{listing:'+JSON.stringify(listing)+'}));'});
+ await page.addScriptTag({content:runtime+';window.renderer=require("lib/marketplace-ad-renderer");window.captionFor=require("components/FacebookAdvertActions").marketplaceShareCaption;ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("components/FacebookAdvertActions").default,{listing:'+JSON.stringify(listing)+'}));'});
  await page.click('button');
  await page.waitForSelector('dialog[open]');
+ const inclusiveCaption = await page.evaluate(listing => window.captionFor({
+   ...listing, askingPriceExVat:500000, adBrand:{ language:'af', vatLabel:'vat-included' }
+ }), listing);
+ assert.match(inclusiveCaption,/R 575 000 BTW ingesluit/);
+ await page.click('dialog footer button');
+ await page.waitForSelector('a[href*="facebook.com"]');
  for(const width of [640,390,320]){
  await page.setViewport({width,height:800});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -70,10 +76,12 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  assert.equal(await columns(),2,'canonical canvas retains desktop destinations at 320px');
  await page.evaluate(()=>{const app=document.getElementById('app');app.removeAttribute('data-website-canvas');app.style.width='';});
  assert.equal(await columns(),1,'returning to native restores stacking');
+ await page.click('dialog footer button');
+ await page.waitForSelector('textarea');
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copied=text;}}}));
  await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Copy caption').click());await page.waitForFunction(()=>document.body.textContent.includes('Caption copied.'));
  assert.match(await page.evaluate(()=>window.copied),/30% worked/);
- assert.match(await page.evaluate(()=>window.copied),/Contact for more information: 0821234567/);
+ assert.match(await page.evaluate(()=>window.copied),/Call or WhatsApp Dealer contact on 0821234567/);
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('Denied');}}}));
  await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Copy caption').click());
  await page.waitForFunction(()=>document.body.textContent.includes('Select and copy'));

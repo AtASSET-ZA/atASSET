@@ -4,6 +4,20 @@ export function isLegacyDemoDealer(name?: string) {
   return /^aim4price(?:\.com)? dealer$/i.test(name?.trim() ?? '');
 }
 
+// Only used when suggesting defaults for a new design. Saved kits and seller
+// details entered in the editor remain authoritative.
+export function advertProfileIdentity(profile: Partial<Pick<AdBrandSnapshot, 'businessName' | 'logoUrl' | 'email' | 'website'>>) {
+  const demo = isLegacyDemoDealer(profile.businessName);
+  const email = profile.email ?? '';
+  const website = profile.website ?? '';
+  return {
+    businessName: demo ? '' : profile.businessName ?? '',
+    logoUrl: demo ? '' : profile.logoUrl ?? '',
+    email: demo && /^(?:aim4price(?:\.com)?@|[^@]+@aim4price\.com$)/i.test(email.trim()) ? '' : email,
+    website: demo && /^(?:https?:\/\/)?(?:www\.)?aim4price\.com(?:[/?#]|$)/i.test(website.trim()) ? '' : website,
+  };
+}
+
 export const AD_TEMPLATE_OPTIONS = [
   {
     id: 'showcase',

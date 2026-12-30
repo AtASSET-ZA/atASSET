@@ -6,6 +6,7 @@ import PricingVatToggle from '../../components/PricingVatToggle';
 import { marketplacePhoto } from '../../lib/marketplace-photo';
 import { publicSiteUrl } from '../../lib/public-site-url';
 import { marketplaceListingFacts } from '../../lib/marketplace-listing-facts';
+import { advertPrice } from '../../lib/ad-price';
 import { AdvertShareDialog } from '../../components/AdvertShareSheet';
 import type { AdvertMetric } from '../../lib/advert-analytics';
 import StudioIcon from '../../components/StudioIcon';
@@ -1073,7 +1074,7 @@ function buildListingShareUrl(listing: MarketplaceListing): string {
 function buildListingShareText(listing: MarketplaceListing): string {
   return [
     listingDisplayTitle(listing),
-    `${money(listing.askingPriceExVat)} ${getAdVatLabel(listing)}`,
+    advertPrice(listing.askingPriceExVat, listing.adBrand).text,
     formatLocation(listing),
     'View this listing on atASSET.',
   ].join(' • ');
@@ -1380,13 +1381,6 @@ function getAdSellerName(listing: MarketplaceListing): string {
 function getAdSellerPhone(listing: MarketplaceListing): string {
   const phone = String(listing.adBrand?.phone || listing.sellerPhone || '').trim();
   return isPlaceholderContactPhone(phone) ? DEFAULT_MARKETPLACE_CONTACT_PHONE : phone;
-}
-
-function getAdVatLabel(listing: MarketplaceListing): string {
-  const language = listing.adBrand?.language === 'af' ? 'af' : 'en';
-  if (listing.adBrand?.vatLabel === 'vat-included') return language === 'af' ? 'BTW ingesluit' : 'VAT included';
-  if (listing.adBrand?.vatLabel === 'no-vat') return language === 'af' ? 'Geen BTW' : 'No VAT';
-  return language === 'af' ? '+ BTW' : '+ VAT';
 }
 
 function getPublicMarketplaceListing(listing: MarketplaceListing): MarketplaceListing {
@@ -1710,7 +1704,7 @@ function drawAlternateBrandedAdCanvas(
   const primaryText = canvasContrastColor(primary);
   const secondaryText = canvasContrastColor(secondary);
   const sellerBrand = listing.adBrand?.businessName || listing.sellerCompany || listing.sellerName || 'Marketplace seller';
-  const price = `${money(listing.askingPriceExVat)} ${getAdVatLabel(listing)}`;
+  const { text: price, amount, vat } = advertPrice(listing.askingPriceExVat, listing.adBrand);
   const contact = `${getAdSellerName(listing)}  ·  ${getAdSellerPhone(listing)}`;
   const listingImage = listingImages[0];
 
@@ -1857,10 +1851,10 @@ function drawAlternateBrandedAdCanvas(
     context.save();
     context.fillStyle = secondary;
     context.font = '950 55px Montserrat, Inter, Arial, sans-serif';
-    context.fillText(fitCanvasText(context, money(listing.askingPriceExVat), 545), 66, 520);
+    context.fillText(fitCanvasText(context, amount, 545), 66, 520);
     context.fillStyle = primary;
     context.font = '850 24px Montserrat, Inter, Arial, sans-serif';
-    context.fillText(getAdVatLabel(listing), 68, 563);
+    context.fillText(vat, 68, 563);
     context.fillStyle = '#455c54';
     context.font = '800 26px Montserrat, Inter, Arial, sans-serif';
     context.fillText(fitCanvasText(context, contact, 550), 68, 680);
@@ -1915,9 +1909,9 @@ function drawAlternateBrandedAdCanvas(
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.font = '950 57px Montserrat, Inter, Arial, sans-serif';
-  context.fillText(fitCanvasText(context, money(listing.askingPriceExVat), 530), 1233, 260);
+  context.fillText(fitCanvasText(context, amount, 530), 1233, 260);
   context.font = '850 28px Montserrat, Inter, Arial, sans-serif';
-  context.fillText(getAdVatLabel(listing), 1233, 326);
+  context.fillText(vat, 1233, 326);
   context.restore();
   drawBrandedAdvertDetails(context, listing, 962, 442, 540, secondary, accent, { compact: true, centered: true });
   context.save();
@@ -2015,7 +2009,7 @@ async function drawListingAdCanvas(
   context.save();
   context.fillStyle = '#050505';
   context.letterSpacing = '-3.4px';
-  const rawPriceText = money(listing.askingPriceExVat);
+  const { amount: rawPriceText, vat } = advertPrice(listing.askingPriceExVat, listing.adBrand);
   let priceFontSize = 72;
 
   while (priceFontSize > 50) {
@@ -2034,7 +2028,7 @@ async function drawListingAdCanvas(
   context.letterSpacing = '0px';
   context.font = `850 ${Math.max(28, Math.round(priceFontSize * 0.47))}px Montserrat, Inter, Arial, sans-serif`;
   context.fillStyle = brandPrimary;
-  context.fillText(getAdVatLabel(listing), contentX + Math.min(contentWidth - 118, adPriceWidth + 24), contentY + 58);
+  context.fillText(vat, contentX + Math.min(contentWidth - 118, adPriceWidth + 24), contentY + 58);
 
   context.fillStyle = '#0c0d0d';
   context.font = '850 38px Montserrat, Inter, Arial, sans-serif';
@@ -3988,7 +3982,7 @@ export default function MarketplaceClient({
         <AdvertShareDialog
           key={shareListing.id}
           listing={{ ...shareListing, title: listingDisplayTitle(shareListing), location: formatLocation(shareListing) }}
-          priceExVat={money(shareListing.askingPriceExVat)}
+          showPrice
           caption={[buildListingShareText(shareListing), shareUrl].join('\n')}
           shareUrl={shareUrl}
           message={shareFeedback}

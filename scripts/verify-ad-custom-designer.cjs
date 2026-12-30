@@ -15,13 +15,15 @@ const browser=await puppeteer.launch({executablePath:await requireApp('@sparticu
 const page=await browser.newPage();await page.setViewport({width:1500,height:1000});
 await page.evaluateOnNewDocument(()=>Object.defineProperty(window,'outerWidth',{get:()=>window.innerWidth,configurable:true}));
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
-let kits=[];await page.setRequestInterception(true);
+let kits=[];
+let profileDefaults={businessName:'Aim4price.com Dealer',contactName:'Example seller',phone:'082 000 0000',email:'aim4price@example.test'};
+await page.setRequestInterception(true);
 page.on('request',req=>{
  if(req.url().includes('/api/me')) return req.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,user:null})});
  if(req.url().includes('/api/admin/')) return req.respond({status:200,contentType:'application/json',body:'{}'});
  if(req.url().includes('/api/ad-studio/brand-kits')){
   if(req.method()==='PUT'){const body=JSON.parse(req.postData());kits=[{...body,id:'00000000-0000-4000-8000-000000000001',isDefault:true}];return req.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,kit:kits[0]})});}
-  return req.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,kits,canManage:true,profileDefaults:{businessName:'Skimmelkrans Equipment',contactName:'Kuyler',phone:'082 123 4567',email:'sales@example.com'}})});
+  return req.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,kits,canManage:true,profileDefaults})});
  }
  req.continue();
 });
@@ -37,6 +39,7 @@ await page.type('[aria-label="Listing title"]', 'TEST Tipper trailer');
 await page.type('input[aria-label^="Asking price"]', '195000');
 await click('Continue');
 const upload = await page.waitForSelector('input[aria-label="Add listing photos"]');
+if (await page.$eval('input[aria-label="Business email"]', el => el.value)) throw Error('Retired demo email prefilled in Create Advert');
 const portrait = path.join(temp, 'test-portrait.png');
 await requireApp('sharp')({ create: { width: 360, height: 640, channels: 3, background: '#d91285' } }).png().toFile(portrait);
 await upload.uploadFile(portrait);
@@ -71,6 +74,7 @@ await click('Preview advert');
 await page.click('details:has([aria-label="More advert layouts"]) summary');
 await checkThumbnails('[aria-label="Advert layouts"] button:enabled, [aria-label="More advert layouts"] button:enabled', 8);
 await page.screenshot({path:path.join(temp,'creator-layouts.png')});
+profileDefaults={businessName:'Skimmelkrans Equipment',contactName:'Example seller',phone:'082 000 0000',email:'sales@example.com'};
 await page.reload({waitUntil:'networkidle2'});
 await page.waitForFunction(()=>document.body.innerText.includes('Advert Template'));
 await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Set your branding')).click());
@@ -80,6 +84,7 @@ await page.waitForFunction(selector => {
   const canvas = document.querySelector(selector);
   return !canvas.closest('button').disabled && canvas.getContext('2d').getImageData(40, 40, 1, 1).data[3] > 0;
 }, {}, livePreview);
+if (await page.$eval('form input[type=email]', el => el.value) !== profileDefaults.email) throw Error('Dealer email missing');
 await page.screenshot({path:path.join(temp,'first-template.png')});
 const logo = await page.$('form input[type="file"]');
 await logo.uploadFile(path.resolve('public/brand/atasset-icon.png'));
@@ -106,6 +111,13 @@ await page.evaluate(() => {
 });
 await click('Afrikaans');
 await page.waitForFunction(() => window.templateWords.includes('Vraprys') && window.templateWords.some(text => text.includes('onder die ideale verkoopprys')));
+await page.evaluate(() => { window.templateWords = []; });
+await click('BTW ingesluit');
+await page.waitForFunction(() => window.templateWords.includes('R 787 750') && window.templateWords.includes('BTW ingesluit')
+  && window.templateWords.includes('2% onder die ideale verkoopprys'));
+await page.evaluate(() => { window.templateWords = []; });
+await click('Geen BTW');
+await page.waitForFunction(() => window.templateWords.includes('R 685 000') && window.templateWords.includes('Geen BTW'));
 await page.screenshot({path:path.join(temp, 'afrikaans.png')});
 await click('Review');
 await page.waitForSelector('[aria-label="Edit layout"]');

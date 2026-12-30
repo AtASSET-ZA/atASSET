@@ -1,5 +1,6 @@
 'use client';
 
+import { advertPrice } from '../lib/ad-price';
 import { marketplacePhoto } from '../lib/marketplace-photo';
 import { publicSiteUrl } from '../lib/public-site-url';
 import { assetDisplayFacts } from '../lib/asset-display-details';
@@ -11,8 +12,7 @@ import styles from './FacebookAdvertActions.module.css';
 
 export function marketplaceShareCaption(listing: MarketplaceListing) {
   const content = marketplaceListingToAdContent(listing);
-  const price = new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 }).format(content.brand.vatLabel === 'vat-included' ? content.askingPriceExVat * 1.15 : content.askingPriceExVat);
-  const vat = content.brand.vatLabel === 'vat-included' ? 'VAT included' : content.brand.vatLabel === 'no-vat' ? 'No VAT' : '+ VAT';
+  const price = advertPrice(content.askingPriceExVat, content.brand);
   const phone = content.sellerPhone?.trim();
   const year = content.year && !content.title.includes(content.year) ? content.year : '';
   const details = [year, content.usage, content.condition]
@@ -24,7 +24,7 @@ export function marketplaceShareCaption(listing: MarketplaceListing) {
     : content.brand.email;
   const link = listing.id && publicSiteUrl('/marketplace/browse?listing=' + encodeURIComponent(listing.id));
   return [
-    `${content.title}\n${price} ${vat}`,
+    `${content.title}\n${price.text}`,
     [details.join(' · '), location].filter(Boolean).join('\n'),
     contact,
     link && `View listing on atASSET\n${link}`,

@@ -1972,7 +1972,7 @@ export default function MyInvoicesClient({
   }, [flow, dealerMode, sharedFlow, desktop.workspace, pastExpense, quickLaunchActive, assetLockedForFlow]);
 
   const formTitle = manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
-    : pastExpense ? 'Add past expense' : 'Enter cost manually';
+    : editingInvoiceId ? 'Edit cost' : pastExpense ? 'Add past expense' : 'Enter cost manually';
   const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 'details');
   const identityVisible = invoiceFieldsVisible;
   const amountsVisible = invoiceFieldsVisible;
@@ -3040,7 +3040,7 @@ export default function MyInvoicesClient({
   }
 
   function returnToCostForm() {
-    setFlow(draft.source === 'automatic' ? 'review' : 'manual-form');
+    setFlow(!editingInvoiceId && draft.source === 'automatic' ? 'review' : 'manual-form');
   }
 
   function chooseCostCategory(category: string) {
@@ -3510,7 +3510,8 @@ export default function MyInvoicesClient({
     derivedAmount.current = null;
     setReviewReturn(false);
     setDraft(draftFromInvoice(invoice, asset));
-    setFlow(invoice.source === 'automatic' ? 'review' : 'manual-form');
+    // The capture source stays on the draft. All saved invoices use the same editor.
+    setFlow('manual-form');
   }
 
   function openDeleteInvoiceDialog(invoice: InvoiceRecord) {
@@ -4988,8 +4989,8 @@ export default function MyInvoicesClient({
           progress={manualCostWizardOpen
             ? <RecordingProgress index={manualIndex} count={manualSteps.length} />
             : <small className={`${fuelStyles.recordingProgress} ${costReviewStyles.source}`}>{captureMethodLabel(draft.source)}</small>}
-          question={!manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 'details' ? 'Add the invoice details'
-            : usageStep ? <>{usageTitle} <span className={costReviewStyles.optional}>(Optional)</span></> : manualCostWizardStep === 'work' ? 'Describe the work' : manualCostWizardStep === 'attachment' ? 'Invoice or receipt · Optional' : undefined}
+          question={!manualCostWizardOpen ? 'Invoice details' : manualCostWizardStep === 'details' ? (editingInvoiceId ? 'Invoice details' : 'Add the invoice details')
+            : usageStep ? <>{usageTitle} <span className={costReviewStyles.optional}>(Optional)</span></> : manualCostWizardStep === 'work' ? 'Describe the work' : manualCostWizardStep === 'attachment' ? (draft.source === 'automatic' ? 'Original invoice or receipt' : 'Invoice or receipt · Optional') : undefined}
           busy={isSaving}
           onClose={finishModal}
           onSubmit={handleInvoiceFormSubmit}
@@ -5017,7 +5018,7 @@ export default function MyInvoicesClient({
             )}
           </>}
         >
-          {extractionWarnings.length ? (
+          {invoiceFieldsVisible && extractionWarnings.length ? (
             <div className={styles.warningBox}>
               {extractionWarnings.map((warning) => <p key={warning}>{warning}</p>)}
             </div>
@@ -5186,8 +5187,14 @@ export default function MyInvoicesClient({
                 </label>
               </div>
 
-              {draft.source !== 'manual' && uploadedDocument?.uploadUrl ? (
-                <DocumentFileLink className={styles.fileLink} href={accountScopedUrl(uploadedDocument.uploadUrl)} target="_blank" rel="noreferrer">Open attached invoice/photo: {uploadedDocument.fileName}</DocumentFileLink>
+            </>
+          ) : null}
+
+          {draft.source === 'automatic' && (!manualCostWizardOpen || (!manualOnly && manualCostWizardStep === 'attachment')) && (
+            <>
+              {!uploadedDocument?.uploadUrl && <p>No invoice file available.</p>}
+              {uploadedDocument?.uploadUrl ? (
+                <DocumentFileLink className={styles.fileLink} href={accountScopedUrl(uploadedDocument.uploadUrl)} target="_blank" rel="noreferrer">View invoice · {uploadedDocument.fileName}</DocumentFileLink>
               ) : null}
 
               {rawTextPreview ? (
@@ -5197,7 +5204,7 @@ export default function MyInvoicesClient({
                 </details>
               ) : null}
             </>
-          ) : null}
+          )}
 
           {!manualOnly && draft.source === 'manual' && (!manualCostWizardOpen || manualCostWizardStep === 'attachment') ? (
             <ManualCostAttachment
@@ -5268,7 +5275,9 @@ export default function MyInvoicesClient({
                   )}
                   {!manualOnly && <div className={costReviewStyles.heading}>
                     <span>Attachment · {manualAttachment?.name ?? uploadedDocument?.fileName ?? 'None'}</span>
-                    {reviewEdit('attachment', 'attachment')}
+                    {draft.source === 'automatic' ? (
+                      uploadedDocument?.uploadUrl && <DocumentFileLink className={styles.fileLink} href={accountScopedUrl(uploadedDocument.uploadUrl)} target="_blank" rel="noreferrer">View invoice</DocumentFileLink>
+                    ) : reviewEdit('attachment', 'attachment')}
                   </div>}
                   <div className={costReviewStyles.heading}>
                   {[draft.maintenanceWorkDone, draft.partsSupplied, draft.repairWorkDone, draft.notes].some((value) => value.trim()) ? (

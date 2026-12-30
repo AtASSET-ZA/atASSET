@@ -18,7 +18,7 @@ export default function LayoutThumbnail({ content, templateId }: {
     setFailed(false);
     const render = () => {
       const sample = templateId
-        ? { ...content, brand: { ...content.brand, templateId, customDesign: null } }
+        ? { ...content, design: 'saved-brand' as const, brand: { ...content.brand, templateId, customDesign: null } }
         : content;
       const scratch = document.createElement('canvas');
       void renderMarketplaceAdCanvas(scratch, sample, { useBestPhotoFit: false, thumbnail: true })

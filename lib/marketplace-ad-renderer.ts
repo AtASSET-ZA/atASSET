@@ -99,24 +99,12 @@ export function getMarketplaceAdRating(content: Pick<MarketplaceAdContent, 'deal
   return {...RATING_PRESENTATION[rating],label:comparison?.label ?? 'Not assessed'};
 }
 
-function hasValueStrip(content: MarketplaceAdContent) {
-  return content.showDealRating !== false && sellingPriceComparison(content) !== null;
-}
-function drawValueStrip(context: CanvasRenderingContext2D, content: MarketplaceAdContent, rect: Rect, ink?: string) {
+function comparisonText(content: MarketplaceAdContent): string {
+  if (content.showDealRating === false) return '';
   const comparison = sellingPriceComparison(content);
-  if (!hasValueStrip(content) || !comparison) return;
-  context.save();
-  if (!ink) {
-    fillRounded(context, rect, 14, '#edf3f0');
-    strokeRounded(context, rect, 14, '#d5e1db', 1.5);
-  }
-  context.textAlign='left';context.textBaseline='middle';
-  context.fillStyle = ink ?? '#173f31';
-  const text = content.brand.language === 'af' ? afrikaansComparison(comparison)
-    : comparison.basis === 'realistic' ? `${comparison.label} · ${comparison.difference}` : comparison.difference;
-  setFittedFont(context, text, rect.width - 36, 750, ink ? 26 : 22, 20);
-  context.fillText(fitText(context, text, rect.width - 36), rect.x + 18, rect.y + rect.height / 2);
-  context.restore();
+  if (!comparison) return '';
+  if (content.brand.language === 'af') return afrikaansComparison(comparison);
+  return comparison.basis === 'realistic' ? `${comparison.label} · ${comparison.difference}` : comparison.difference;
 }
 
 function listingImages(listing: MarketplaceListing): string[] {
@@ -169,6 +157,14 @@ const afConditions: Record<string, string> = {
 function equipmentMeta(content: MarketplaceAdContent): string {
   const year = clean(content.year);
   const inTitle = /^\d{4}$/.test(year) && clean(content.title).split(/\W+/).includes(year);
+  if (content.design === 'aim4price-marketplace') {
+    const usage = clean(content.usage).replace(/^1 hours$/, '1 hour').replace(/(\d),(?=\d{3}\b)/g, '$1 ');
+    const facts = distinctValues([inTitle ? '' : year, usage, content.condition])
+      .filter(value => !/^(?:n\/a|not applicable|not assessed|unknown|.*not set)$/i.test(value));
+    if (facts.length) return facts.join(' · ');
+    const family = clean(content.familyLabel);
+    return /^(?:equipment|manual|asset|other)$/i.test(family) || clean(content.title).toLowerCase().includes(family.toLowerCase()) ? '' : family;
+  }
   const values = [inTitle || year === 'N/A' ? '' : year, content.usage.replace(/^1 hours$/, '1 hour'), content.condition]
     .map(clean)
     .filter((value) => value && !/not set$/i.test(value));
@@ -214,7 +210,13 @@ export function marketplaceListingToAdContent(
   options: MarketplaceAdJpegOptions = {},
 ): MarketplaceAdContent {
   const familyLabel = clean(listing.familyLabel) || clean(listing.assetKind) || 'Equipment';
-  const design = options.design ?? (listing.adBrand ? 'saved-brand' : 'aim4price-marketplace');
+  // Owner-created listings store contact details and VAT in a snapshot too.
+  // A saved choice must survive a different default in the showroom and share dialogs.
+  const ownerLayout = listing.adBrand?.customDesign || listing.adBrand?.brandKitId ? undefined : listing.adBrand?.ownerLayout;
+  const design = ownerLayout === 'automatic' ? 'aim4price-marketplace'
+    : ownerLayout === 'selected' ? 'saved-brand'
+    : options.design ?? (listing.adBrand ? 'saved-brand' : 'aim4price-marketplace');
+  const standard = design === 'aim4price-marketplace';
   const brand = resolveMarketplaceBrand(listing, design);
   const calculatedRating = calculateMarketplaceDealRating({
     askingPriceExVat: listing.askingPriceExVat,
@@ -223,10 +225,13 @@ export function marketplaceListingToAdContent(
   }).rating;
 
   return {
-    title: listingTitle(listing),
+    title: standard ? clean(listing.title) || listingTitle(listing) : listingTitle(listing),
     year: listing.detailFacts ? listing.detailFacts.find(fact => fact.key === 'year')?.value ?? '' : listingYear(listing),
-    usage: listing.detailFacts ? listing.detailFacts.find(fact => fact.key === 'usage')?.value ?? '' : listingUsage(listing),
-    condition: listing.detailFacts ? listing.conditionLabel ?? '' : titleCase(clean(listing.conditionLabel || listing.conditionKey) || 'Condition not set'),
+    usage: listing.detailFacts
+      ? listing.detailFacts.find(fact => fact.key === 'usage' || (standard && fact.key === 'size'))?.value ?? ''
+      : standard && listing.usageUnit === 'none' ? '' : listingUsage(listing),
+    condition: listing.detailFacts ? listing.conditionLabel ?? listing.detailFacts.find(fact => fact.key === 'condition')?.value ?? ''
+      : titleCase(clean(listing.conditionLabel || listing.conditionKey) || 'Condition not set'),
     familyLabel: titleCase(familyLabel),
     askingPriceExVat: Number(listing.askingPriceExVat) || 0,
     aim4priceValueExVat: Number(listing.aim4priceValueExVat) || null,
@@ -236,8 +241,8 @@ export function marketplaceListingToAdContent(
     showDealRating: listing.showDealRating !== false,
     sellerName: clean(brand.contactName || listing.sellerName),
     sellerPhone: clean(brand.phone || listing.sellerPhone),
-    sellerCompany: clean(brand.businessName || listing.sellerCompany) || 'Marketplace seller',
-    location: [clean(listing.area), clean(listing.province)].filter(Boolean).join(', '),
+    sellerCompany: ownerLayout ? clean(brand.businessName) : clean(brand.businessName || listing.sellerCompany) || 'Marketplace seller',
+    location: [clean(listing.area), clean(listing.province)].filter(Boolean).join(', ') || (standard ? clean(listing.location) : ''),
     imageUrls: listingImages(listing),
     brand,
     design,
@@ -417,33 +422,6 @@ function drawFittedMultilineText(
   };
 }
 
-function wrapText(context: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number, lines = 2): number {
-  const words = text.split(/\s+/).filter(Boolean);
-  const output: string[] = [];
-  let wordIndex = 0;
-
-  while (wordIndex < words.length && output.length < lines) {
-    let line = '';
-    while (wordIndex < words.length) {
-      const candidate = line ? `${line} ${words[wordIndex]}` : words[wordIndex];
-      if (line && context.measureText(candidate).width > maxWidth) break;
-      line = candidate;
-      wordIndex += 1;
-      if (context.measureText(line).width > maxWidth) break;
-    }
-
-    if (output.length === lines - 1 && wordIndex < words.length) {
-      line = `${line} ${words.slice(wordIndex).join(' ')}`.trim();
-      wordIndex = words.length;
-    }
-
-    if (line) output.push(fitText(context, line, maxWidth));
-  }
-
-  output.forEach((value, index) => context.fillText(value, x, y + index * lineHeight));
-  return y + output.length * lineHeight;
-}
-
 function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, rect: Rect, radius: number) {
   const sourceWidth = image.naturalWidth || image.width;
   const sourceHeight = image.naturalHeight || image.height;
@@ -504,7 +482,7 @@ function isGenericEquipmentPlaceholder(source: string): boolean {
   return normalized.endsWith('/brand/tractor.png') || normalized === 'brand/tractor.png';
 }
 
-function drawCameraIcon(context: CanvasRenderingContext2D, rect: Rect, color: string, subtle = false) {
+function drawCameraIcon(context: CanvasRenderingContext2D, rect: Rect, color: string) {
   const tileSize = Math.max(78, Math.min(132, Math.min(rect.width, rect.height) * .34));
   const tile: Rect = {
     x: rect.x + (rect.width - tileSize) / 2,
@@ -512,7 +490,7 @@ function drawCameraIcon(context: CanvasRenderingContext2D, rect: Rect, color: st
     width: tileSize,
     height: tileSize,
   };
-  const foreground = subtle ? '#91a69c' : contrast(color);
+  const foreground = contrast(color);
   const width = tileSize * .57;
   const height = tileSize * .38;
   const x = tile.x + (tile.width - width) / 2;
@@ -520,14 +498,14 @@ function drawCameraIcon(context: CanvasRenderingContext2D, rect: Rect, color: st
   const lineWidth = Math.max(4, tileSize * .047);
 
   context.save();
-  context.shadowColor = subtle ? 'transparent' : 'rgba(8, 35, 28, .2)';
+  context.shadowColor = 'rgba(8, 35, 28, .2)';
   context.shadowBlur = 16;
   context.shadowOffsetY = 7;
-  if (!subtle) fillRounded(context, tile, tileSize * .25, color);
+  fillRounded(context, tile, tileSize * .25, color);
   context.shadowColor = 'transparent';
   context.strokeStyle = foreground;
   context.fillStyle = foreground;
-  context.lineWidth = subtle ? Math.max(2, tileSize * .03) : lineWidth;
+  context.lineWidth = lineWidth;
   context.lineCap = 'round';
   context.lineJoin = 'round';
 
@@ -676,10 +654,10 @@ function drawBrandHeader(
   }
 }
 
-function drawPlatformCredit(context: CanvasRenderingContext2D, x: number, y: number, color: string) {
+function drawPlatformCredit(context: CanvasRenderingContext2D, x: number, y: number, color: string, size = 18) {
   context.save();
   context.fillStyle = color;
-  context.font = '650 18px Montserrat, Inter, Arial, sans-serif';
+  context.font = '650 ' + size + 'px Montserrat, Inter, Arial, sans-serif';
   context.textAlign = 'right';
   context.textBaseline = 'middle';
   context.fillText('Powered by atASSET', x, y);
@@ -722,7 +700,7 @@ function drawPriceCard(context: CanvasRenderingContext2D, content: MarketplaceAd
   // Group VAT with the label even on the wide Price focus banner.
   const label = content.brand.language === 'af' ? 'Vraprys' : 'Asking price';
   const gap = 16;
-  const labelSize = setFittedFont(context, label + vat, width - 2 * gap - 2, 750, 30, 22);
+  const labelSize = setFittedFont(context, label + vat, width - 2 * gap - 2, 750, content.design === 'aim4price-marketplace' ? 36 : 30, 22);
   const divider = x + context.measureText(label).width + gap;
   context.fillText(label, x, top + 15);
   context.fillText(vat, divider + gap + 2, top + 15);
@@ -733,19 +711,23 @@ function drawPriceCard(context: CanvasRenderingContext2D, content: MarketplaceAd
 
 function drawHeading(context: CanvasRenderingContext2D, content: MarketplaceAdContent, area: DealerLayout['heading']) {
   const { x, y, width, height, ink, size } = area;
+  const standard = content.design === 'aim4price-marketplace';
   const title = naturalTitle(content.title);
   const meta = equipmentMeta(content);
-  const maxLines = height < 180 ? 3 : 5;
+  const maxLines = standard ? 7 : height < 180 ? 3 : 5;
   context.save();
   context.textAlign = 'left';
   context.textBaseline = 'alphabetic';
   context.fillStyle = ink;
-  const result = drawFittedMultilineText(context, title, { x, y, width, height: height - 46 }, {
-    weight: 860, maximumSize: size, minimumSize: 26, maximumLines: maxLines,
+  const factsHeight = standard ? (meta ? 52 : 0) : 46;
+  const result = drawFittedMultilineText(context, title, { x, y, width, height: height - factsHeight }, {
+    weight: 860, maximumSize: size, minimumSize: standard ? 22 : 26, maximumLines: maxLines,
     lineHeightRatio: 1.06, verticalAlign: 'center',
   });
-  setFittedFont(context, meta, width, 690, 30, 19);
-  context.fillText(fitText(context, meta, width), x, result.bottom + 36);
+  if (meta) {
+    setFittedFont(context, meta, width, 690, standard ? 38 : 30, 19);
+    context.fillText(fitText(context, meta, width), x, result.bottom + (standard ? 43 : 36));
+  }
   context.restore();
 }
 
@@ -802,181 +784,205 @@ function drawContactDetails(context: CanvasRenderingContext2D, content: Marketpl
   context.restore();
 }
 
-function drawAim4priceStandardPhoto(
-  context: CanvasRenderingContext2D,
-  content: MarketplaceAdContent,
-  image: HTMLImageElement | null,
-  rect: Rect,
-  primary: boolean,
-) {
-  context.save();
-  context.shadowColor = 'rgba(9, 35, 28, .13)';
-  context.shadowBlur = primary ? 24 : 14;
-  context.shadowOffsetY = primary ? 12 : 7;
-  fillRounded(context, rect, primary ? 28 : 17, '#edf3f0');
-  context.restore();
-
-  if (image) {
-    drawCover(context, image, rect, primary ? 27 : 16);
-  } else {
-    const gradient = context.createLinearGradient(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height);
-    gradient.addColorStop(0, '#eff5f2');
-    gradient.addColorStop(1, '#dfeae5');
-    fillRounded(context, rect, primary ? 27 : 16, gradient);
-    drawCameraIcon(context, rect, content.brand.primaryColor, true);
-    if (primary) {
-      context.save();
-      context.fillStyle = '#60766e';
-      context.font = '750 18px Montserrat, Inter, Arial, sans-serif';
-      context.textAlign = 'center';
-      context.fillText('Main photo', rect.x + rect.width / 2, rect.y + rect.height * .75);
-      context.restore();
-    }
-  }
-
-  strokeRounded(context, rect, primary ? 27 : 16, primary ? '#d2ded9' : '#ffffff', primary ? 2 : 3);
-}
-
-function drawAim4priceStandardDetail(
-  context: CanvasRenderingContext2D,
-  label: string,
-  value: string,
-  rect: Rect,
-) {
-  fillRounded(context, rect, 13, '#ffffff');
-  strokeRounded(context, rect, 13, '#d6e2dd', 2);
-  context.save();
-  context.fillStyle = '#6b7e77';
-  context.font = '750 16px Montserrat, Inter, Arial, sans-serif';
-  context.fillText(label, rect.x + 18, rect.y + 26);
-  context.fillStyle = '#17362c';
-  setFittedFont(context, value, rect.width - 36, 850, 24, 17);
-  context.fillText(fitText(context, value, rect.width - 36), rect.x + 18, rect.y + 60);
-  context.restore();
-}
-
-function drawAim4priceStandardContact(
-  context: CanvasRenderingContext2D,
-  content: MarketplaceAdContent,
-  rect: Rect,
-) {
-  fillRounded(context, rect, 16, '#f7faf8');
-  strokeRounded(context, rect, 16, '#165f49', 2);
-  const optional = optionalBrandContacts(content);
-  context.save();
-  context.fillStyle = '#17362c';
-  context.font = '850 22px Montserrat, Inter, Arial, sans-serif';
-  context.fillText(fitText(context, content.sellerCompany, rect.width - 36), rect.x + 18, rect.y + 34);
-  context.fillStyle = '#526b62';
-  context.font = '700 17px Montserrat, Inter, Arial, sans-serif';
-  const primary = [clean(content.sellerName), displayPhone(content.sellerPhone)].filter(Boolean).join(' · ');
-  context.fillText(fitText(context, primary, rect.width - 36), rect.x + 18, rect.y + 70);
-  optional.slice(0, 2).forEach((line, index) => {
-    context.fillText(fitText(context, line, rect.width - 36), rect.x + 18, rect.y + 104 + index * 28);
+// The first photo always stays first. Size each row or column by aspect
+// ratio, with a minimum share so a portrait detail never becomes a sliver.
+const photoGap = 8;
+function photoStrip(aspects: number[], area: Rect, vertical = false): Rect[] {
+  const weights = aspects.map(ratio => vertical ? 1 / ratio : ratio);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const span = (vertical ? area.height : area.width) - photoGap * (weights.length - 1);
+  let edge = 0;
+  let total = 0;
+  return weights.map((weight, i) => {
+    total += weight;
+    const previous = edge;
+    const start = previous + i * photoGap;
+    edge = Math.round(span * total / sum);
+    const size = edge - previous;
+    return vertical ? { ...area, y: area.y + start, height: size } : { ...area, x: area.x + start, width: size };
   });
+}
+
+function standardPhotos(images: HTMLImageElement[], hasContact: boolean) {
+  const ratios = images.map(image => Math.max(.55, Math.min(3, image.naturalWidth / image.naturalHeight)));
+  const clamp = (value: number, min: number, max: number) => Math.round(Math.max(min, Math.min(value, max)));
+  const rowRatio = ratios.reduce((sum, ratio) => sum + ratio, 0);
+  if (!images.length) return { frames: [], width: 1000, height: 694, banner: false };
+  if (images.length <= 2) {
+    const row = (width: number, height: number, banner = false) => ({
+      frames: photoStrip(ratios, { x: 0, y: 0, width, height }), width, height, banner,
+    });
+    // Panoramas and two landscape photos get the full width above the details.
+    if (rowRatio >= 2.45) return row(1600, clamp(1600 / rowRatio, 446, hasContact ? 490 : 580), true);
+    if (rowRatio < 1.23) return row(clamp(900 * rowRatio, 610, 1000), 900);
+    if (!hasContact) return row(clamp(830 * rowRatio, 1000, 1080), 834);
+    const width = clamp(660 * rowRatio, 1000, 1080);
+    return row(width, clamp(1.08 * width / rowRatio, 590, 694));
+  }
+  const [lead, ...others] = ratios;
+  const height = 900;
+  const side = lead < 1.16;
+  // A portrait leads a column of photos. A landscape leads a row.
+  const stripRatio = side ? 1 / others.reduce((sum, ratio) => sum + 1 / ratio, 0) : rowRatio - lead;
+  const width = side ? clamp(height * (lead + stripRatio), 920, 1060) : 1000;
+  const main = side
+    ? { x: 0, y: 0, width: clamp((width - photoGap) * lead / (lead + stripRatio), 476, 670), height }
+    : { x: 0, y: 0, width, height: clamp((height - photoGap) * stripRatio / (lead + stripRatio), 540, 680) };
+  const x = side ? main.width + photoGap : 0;
+  const y = side ? 0 : main.height + photoGap;
+  const details = photoStrip(others, { x, y, width: width - x, height: height - y }, side);
+  return { frames: [main, ...details], width, height, banner: false };
+}
+
+function distinctValues(values: string[]) {
+  return values.map(clean).filter((value, i, all) =>
+    value && all.findIndex(other => other.toLowerCase() === value.toLowerCase()) === i);
+}
+
+function drawStandardLocation(context: CanvasRenderingContext2D, location: string, x: number, y: number, width: number) {
+  if (!location) return;
+  context.save();
+  context.fillStyle = context.strokeStyle = DEFAULT_AD_BRAND_COLORS.primary;
+  context.lineWidth = 4;
+  context.lineJoin = 'round';
+  context.beginPath();
+  context.arc(x + 15, y - 4, 13, Math.PI * .8, Math.PI * 2.2);
+  context.lineTo(x + 15, y + 16);
+  context.closePath();
+  context.stroke();
+  context.beginPath();
+  context.arc(x + 15, y - 4, 4, 0, Math.PI * 2);
+  context.fill();
+  context.textBaseline = 'middle';
+  setFittedFont(context, location, width - 44, 710, 36, 20);
+  context.fillText(location, x + 44, y, width - 44);
   context.restore();
 }
 
-async function renderAim4priceStandardCanvas(
+function standardContact(content: MarketplaceAdContent) {
+  const names = distinctValues([content.sellerCompany, content.sellerName])
+    .filter(name => !/^(?:(?:atasset|aim4price|marketplace) seller|seller|contact person|n\/a|unknown)$/i.test(name));
+  const digits = clean(content.sellerPhone).replace(/\D/g, '');
+  const phone = !digits || /^(?:27)?0+$/.test(digits) || /[*•]|xx/i.test(content.sellerPhone) ? '' : displayPhone(content.sellerPhone);
+  const contacts = distinctValues(optionalBrandContacts(content));
+  return { names, phone, contacts, available: !!(names.length || phone || contacts.length) };
+}
+
+function drawStandardContact(context: CanvasRenderingContext2D, contact: ReturnType<typeof standardContact>, left: number, y: number) {
+  const { names, phone, contacts } = contact;
+  const wide = left === 0;
+  const separatePhone = wide && !!phone;
+  const dense = names.length + contacts.length >= 3;
+  const rows = [
+    ...names.map(text => ({ text, size: wide ? (dense ? 38 : 44) : dense ? 28 : 37, weight: 730 })),
+    ...(!wide && phone ? [{ text: phone, size: dense ? 52 : 61, weight: 850 }] : []),
+    ...contacts.map(text => ({ text, size: wide ? (dense ? 32 : 38) : dense ? 25 : 34, weight: 620 })),
+  ];
+  const x = wide ? 44 : left + 42;
+  const width = wide ? (separatePhone ? 812 : 1240) : 1558 - x;
+  context.save();
+  context.fillStyle = DEFAULT_AD_BRAND_COLORS.primary;
+  context.fillRect(left, y, MARKETPLACE_AD_WIDTH - left, MARKETPLACE_AD_HEIGHT - y);
+  context.fillStyle = '#ffffff';
+  context.textBaseline = 'middle';
+  // Leave the bottom right clear for the platform credit even with a company,
+  // person, phone, email and website all supplied.
+  const gap = dense ? 6 : 10;
+  const height = rows.reduce((sum, row) => sum + row.size, 0) + gap * Math.max(0, rows.length - 1);
+  let top = y + ((wide ? MARKETPLACE_AD_HEIGHT : 860) - y - height) / 2;
+  for (const { text, size, weight } of rows) {
+    setFittedFont(context, text, width, weight, size, 18);
+    context.fillText(text, x, top + size / 2, width);
+    top += size + gap;
+  }
+  if (separatePhone) {
+    context.textAlign = rows.length ? 'right' : 'left';
+    setFittedFont(context, phone, 656, 850, 70, 24);
+    context.fillText(phone, rows.length ? 1558 : x, (y + 880) / 2, 656);
+  }
+  drawPlatformCredit(context, 1558, 870, '#ffffff', 23);
+  context.restore();
+}
+
+// Older listings can append a year, reading or condition to the title.
+// Remove only facts already shown below, preserving seller-written variants.
+function standardTitle(content: MarketplaceAdContent) {
+  const key = (value: string) => clean(value).toLowerCase().replace(/(\d)[, ](?=\d{3}\b)/g, '$1');
+  const facts = [content.year, content.usage, content.condition].map(key);
+  const [name, ...parts] = clean(content.title).replace(/^year (?:unknown|not set)\s+/i, '').split(/\s*[·•]\s*/);
+  return [name, ...parts.filter(part => !facts.includes(key(part)))].filter(Boolean).join(' ') || content.title;
+}
+
+async function renderStandardAdvert(
   context: CanvasRenderingContext2D,
   content: MarketplaceAdContent,
   includeImages: boolean,
   requireImages = false,
-): Promise<void> {
-  const sources = includeImages ? content.imageUrls.slice(0, 4) : [];
-  const images = await Promise.all([
-    ...sources.map((source) => isGenericEquipmentPlaceholder(source) ? Promise.resolve(null) : loadImage(source)),
-  ]);
-  if (requireImages && sources.some((source, index) => !isGenericEquipmentPlaceholder(source) && !images[index])) {
+) {
+  const sources = includeImages
+    ? content.imageUrls.filter(url => url && !isGenericEquipmentPlaceholder(url)).slice(0, 4)
+    : [];
+  const loaded = await Promise.all(sources.map(loadImage));
+  if (requireImages && loaded.some(image => !image)) {
     throw new Error('An advert photo could not be loaded. Please retry the JPEG download.');
   }
-
-  const width = MARKETPLACE_AD_WIDTH;
-  const height = MARKETPLACE_AD_HEIGHT;
-  const frame: Rect = { x: 36, y: 36, width: width - 72, height: height - 72 };
-  const stripHeight = hasValueStrip(content) ? 84 : 0;
-  const photoArea: Rect = { x: 64, y: 72, width: 904, height: 764 - stripHeight };
-  const contentX = 1010;
-  const contentWidth = 526;
-  const thumbGap = 14;
-  const thumbHeight = 158;
-  const photoRowGap = 16;
-  const mainHeight = photoArea.height - thumbHeight - photoRowGap;
-  const thumbWidth = (photoArea.width - thumbGap * 2) / 3;
-
-  context.clearRect(0, 0, width, height);
-  const background = context.createLinearGradient(0, 0, width, height);
-  background.addColorStop(0, '#edf3f0');
-  background.addColorStop(1, '#dfe9e4');
-  context.fillStyle = background;
-  context.fillRect(0, 0, width, height);
-
+  const images = loaded.filter((image): image is HTMLImageElement => image !== null);
+  const { primary, secondary, accent } = DEFAULT_AD_BRAND_COLORS;
+  const locations = distinctValues((content.location ?? '').split(','))
+    .filter(part => !/^(?:undisclosed|unknown|n\/a)$/i.test(part));
+  const location = locations.length === 1 && /^south africa$/i.test(locations[0]) ? '' : locations.join(', ');
+  content = { ...content, title: standardTitle(content) };
+  const contact = standardContact(content);
+  const photos = standardPhotos(images, contact.available);
+  const panel = photos.banner ? 1000 : photos.width;
+  const x = panel + 42;
+  const width = MARKETPLACE_AD_WIDTH - x - 42;
+  const contactTop = !contact.available ? 834 : photos.banner ? 716 : photos.height === 900 ? 658 : photos.height;
   context.save();
-  context.shadowColor = 'rgba(12, 28, 24, .11)';
-  context.shadowBlur = 30;
-  context.shadowOffsetY = 18;
-  fillRounded(context, frame, 40, '#ffffff');
-  context.restore();
-  strokeRounded(context, frame, 40, '#d7e1dd', 2);
-  const mainPhoto: Rect = { ...photoArea, height: mainHeight };
-  drawAim4priceStandardPhoto(context, content, images[0] ?? null, mainPhoto, true);
-  for (let index = 0; index < 3; index += 1) {
-    drawAim4priceStandardPhoto(context, content, images[index + 1] ?? null, {
-      x: photoArea.x + index * (thumbWidth + thumbGap),
-      y: photoArea.y + mainHeight + photoRowGap,
-      width: thumbWidth,
-      height: thumbHeight,
-    }, false);
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, MARKETPLACE_AD_WIDTH, MARKETPLACE_AD_HEIGHT);
+  context.textAlign = 'left';
+  photos.frames.forEach((rect, index) => drawPhoto(context, content, images[index], index, rect));
+
+  // Price, VAT and comparison share one area. Keep the price centred when
+  // the seller switches the comparison off.
+  let priceCenter: number;
+  if (!images.length) {
+    context.fillStyle = '#e8f3f0';
+    context.fillRect(0, 0, panel, contactTop);
+    drawStandardLocation(context, location, 60, 96, 880);
+    context.fillStyle = accent;
+    context.fillRect(60, 160, 90, 10);
+    drawHeading(context, content, { x: 60, y: 196, width: 860, height: 372, size: 90, ink: secondary });
+    priceCenter = contactTop / 2;
+  } else if (photos.banner) {
+    drawStandardLocation(context, location, 44, photos.height + 40, 896);
+    const top = photos.height + (location ? 72 : 20);
+    drawHeading(context, content, { x: 44, y: top, width: 896, height: contactTop - top - 14, size: 53, ink: secondary });
+    priceCenter = (photos.height + contactTop) / 2;
+  } else {
+    drawStandardLocation(context, location, x, 59, width);
+    context.fillStyle = accent;
+    context.fillRect(x, location ? 104 : 52, 84, 8);
+    const top = location ? 128 : 76;
+    const divider = contactTop - 242;
+    drawHeading(context, content, { x, y: top, width, height: divider - top - 23, size: 64, ink: secondary });
+    context.fillStyle = '#cfddd7';
+    context.fillRect(x, divider, width, 2);
+    priceCenter = contactTop - 121;
   }
-
-  context.save();
-  context.strokeStyle = '#e0e8e4';
-  context.lineWidth = 2;
-  context.beginPath();
-  context.moveTo(989, 78);
-  context.lineTo(989, 824);
-  context.stroke();
+  const comparison = comparisonText(content);
+  const lines = comparison ? comparison.split(' · ') : [];
+  const priceY = priceCenter - (lines.length > 1 ? 118 : comparison ? 105 : 82);
+  drawPriceCard(context, content, { x, y: priceY, width, height: 164, ink: primary, size: 88 });
+  lines.forEach((line, i) => {
+    context.textBaseline = 'middle';
+    context.fillStyle = primary;
+    setFittedFont(context, line, width, 720, lines.length > 1 ? 26 : 31, 19);
+    context.fillText(line, x, priceY + 178 + 31 * i, width);
+  });
+  drawStandardContact(context, contact, photos.height === 900 ? panel : 0, contactTop);
   context.restore();
-
-  drawValueStrip(context, content, {x:64,y:768,width:904,height:68});
-  if (content.location) {
-    context.save();
-    context.fillStyle = '#61756e';
-    context.font = '750 17px Montserrat, Inter, Arial, sans-serif';
-    context.textAlign = 'right';
-    context.fillText(fitText(context, content.location, 280), contentX + contentWidth, 104);
-    context.restore();
-  }
-
-  const { amount: price, vat } = advertPrice(content.askingPriceExVat, content.brand);
-  context.save();
-  context.fillStyle = '#102f26';
-  setFittedFont(context, price, contentWidth - 128, 950, 68, 48);
-  context.fillText(price, contentX, 196);
-  const priceWidth = context.measureText(price).width;
-  context.font = '850 21px Montserrat, Inter, Arial, sans-serif';
-  context.fillText(vat, contentX + Math.min(contentWidth - 110, priceWidth + 20), 190);
-  context.fillStyle = '#17362c';
-  context.font = '850 40px Montserrat, Inter, Arial, sans-serif';
-  const titleBottom = wrapText(context, naturalTitle(content.title), contentX, 252, contentWidth, 44, 2);
-  context.fillStyle = '#63776f';
-  context.font = '700 18px Montserrat, Inter, Arial, sans-serif';
-  const metaY = titleBottom - 15;
-  context.fillText(fitText(context, equipmentMeta(content), contentWidth), contentX, metaY);
-  context.restore();
-
-  const detailGap = 12;
-  const detailWidth = (contentWidth - detailGap) / 2;
-  const detailHeight = 72;
-  const detailTop = Math.max(376, metaY + 28);
-  const secondDetailTop = detailTop + detailHeight + detailGap;
-  const contactTop = secondDetailTop + detailHeight + 18;
-  drawAim4priceStandardDetail(context, 'Year', content.year || 'N/A', { x: contentX, y: detailTop, width: detailWidth, height: detailHeight });
-  drawAim4priceStandardDetail(context, 'Usage', content.usage || 'Not set', { x: contentX + detailWidth + detailGap, y: detailTop, width: detailWidth, height: detailHeight });
-  drawAim4priceStandardDetail(context, 'Condition', content.condition || 'Not set', { x: contentX, y: secondDetailTop, width: detailWidth, height: detailHeight });
-  drawAim4priceStandardDetail(context, 'Equipment', content.familyLabel || 'Equipment', { x: contentX + detailWidth + detailGap, y: secondDetailTop, width: detailWidth, height: detailHeight });
-  drawAim4priceStandardContact(context, content, { x: contentX, y: contactTop, width: contentWidth, height: 168 });
-  drawPlatformCredit(context, contentX + contentWidth, 834, '#17362c');
 }
 
 function drawDealerAdvert(
@@ -1009,16 +1015,24 @@ function drawDealerAdvert(
   context.globalAlpha = .18;
   context.fillRect(0, 846, MARKETPLACE_AD_WIDTH, 2);
   context.restore();
-  drawValueStrip(context, content, { x: 22, y: 846, width: 902, height: 54 }, ink);
+  const comparison = comparisonText(content);
+  if (comparison) {
+    context.save();
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    context.fillStyle = ink;
+    setFittedFont(context, comparison, 866, 750, 26, 20);
+    context.fillText(fitText(context, comparison, 866), 40, 873);
+    context.restore();
+  }
   if (content.location) {
-    const withRating = hasValueStrip(content);
     context.save();
     context.fillStyle = ink;
     context.textBaseline = 'middle';
-    context.textAlign = withRating ? 'right' : 'left';
-    const locationWidth = withRating ? 394 : 1200;
+    context.textAlign = comparison ? 'right' : 'left';
+    const locationWidth = comparison ? 394 : 1200;
     setFittedFont(context, content.location, locationWidth, 680, 25, 18);
-    context.fillText(fitText(context, content.location, locationWidth), withRating ? 1312 : 40, 873);
+    context.fillText(fitText(context, content.location, locationWidth), comparison ? 1312 : 40, 873);
     context.restore();
   }
   drawPlatformCredit(context, 1560, 873, ink);
@@ -1031,7 +1045,7 @@ export async function renderMarketplaceAdCanvas(
 ): Promise<AdTemplateId> {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas is unavailable.');
-  if (content.design !== 'aim4price-marketplace' && content.brand.language === 'af') {
+  if (content.brand.language === 'af') {
     content = {
       ...content,
       usage: content.usage.replace(/hours?$/i, 'uur').replace(/% worked$/i, '% gewerk').replace(/^Usage not set$/i, ''),
@@ -1052,7 +1066,7 @@ export async function renderMarketplaceAdCanvas(
   if (typeof document !== 'undefined' && 'fonts' in document) await document.fonts.ready.catch(() => undefined);
 
   if (content.design === 'aim4price-marketplace') {
-    await renderAim4priceStandardCanvas(context, content, options.includeImages !== false, options.requireImages);
+    await renderStandardAdvert(context, content, options.includeImages !== false, options.requireImages);
     return 'showcase';
   }
 

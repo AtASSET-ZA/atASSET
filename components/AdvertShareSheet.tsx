@@ -119,7 +119,7 @@ export function AdvertShareDialog({
         {shareUrl ? <button type="button" aria-expanded={showLink} aria-controls="advert-direct-link" onClick={()=>setShowLink(open=>!open)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6M11 6l2-2a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-6 1M13 18l-2 2a5 5 0 0 1-7-7l3-3a5 5 0 0 1 6-1"/></svg>
           {showLink ? 'Hide link' : 'Show link'}
-        </button> : <p>Publish to Marketplace &amp; showroom to get a listing link. You can share the advert and photos now.</p>}
+        </button> : <p>You can share the advert and photos now. Publish to Marketplace to get a listing link.</p>}
         <button type="button" className={styles.caption} onClick={()=>void copy(caption, onAdvertUsed)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h6"/></svg>
           Copy advert text

@@ -758,12 +758,7 @@ test('Owner showroom JPEGs stay standard while Dealer and Middleman Brand Kits r
   assert.match(rendererSource, /options\.design \?\? \(listing\.adBrand \? 'saved-brand' : 'aim4price-marketplace'\)/);
   assert.doesNotMatch(rendererSource, /AIM4PRICE_STANDARD_LOGO_SRC|drawAim4priceStandardLogo/);
   assert.doesNotMatch(rendererSource, /WATERMARK_SRC|drawAim4priceStandardWatermark|atasset-icon\.png/);
-  assert.match(rendererSource, /content\.design === 'aim4price-marketplace'[\s\S]*?renderAim4priceStandardCanvas/);
-  assert.match(rendererSource, /drawAim4priceStandardDetail\(context, 'Year'/);
-  assert.match(rendererSource, /drawAim4priceStandardDetail\(context, 'Condition'/);
-  assert.match(rendererSource, /const thumbGap = 14/);
-  assert.match(rendererSource, /const photoRowGap = 16/);
-  assert.match(rendererSource, /const detailGap = 12/);
+  assert.match(rendererSource, /content\.design === 'aim4price-marketplace'[\s\S]*?renderStandardAdvert/);
   assert.equal(branded.brand.templateId, 'minimal');
   assert.equal(branded.brand.primaryColor, customBrand.primaryColor);
   assert.equal(branded.design, 'saved-brand');
@@ -793,7 +788,7 @@ test('Owner showroom JPEGs stay standard while Dealer and Middleman Brand Kits r
     measureText: (value) => ({ width: String(value).length * 18 }),
     fillText: (value, x, y) => {
       drawnText.push(String(value));
-      drawnCalls.push({ value: String(value), x, y });
+      drawnCalls.push({ value: String(value), x, y, font: drawingContext.font });
     },
   }, {
     get(target, property) {
@@ -812,16 +807,12 @@ test('Owner showroom JPEGs stay standard while Dealer and Middleman Brand Kits r
   assert.equal(canvas.height, 900);
   assert.ok(!drawnText.includes('atASSET'));
   assert.ok(drawnText.includes('Powered by atASSET'));
-  assert.ok(drawnText.includes('Year'));
-  assert.ok(drawnText.includes('Condition'));
-  assert.ok(drawnText.includes('N/A'));
-  assert.ok(!drawnText.includes('0'));
-  const titleLines = drawnCalls
-    .filter((call) => call.x === 1010 && (call.y === 252 || call.y === 296))
-    .map((call) => call.value);
+  assert.ok(!drawnText.some(text => /^(Year|Condition|N\/A|0|Main photo|Photo [2-4])$|not set/i.test(text)));
+  assert.equal(drawnText.filter(text => text === 'Fallback Seller').length, 1);
+  const titleLines = drawnCalls.filter(call => call.font.startsWith('860 ')).map(call => call.value);
   assert.ok(titleLines.length >= 2);
   assert.equal(titleLines.join(' '), longTitle);
-  assert.ok(titleLines.every((line) => drawingContext.measureText(line).width <= 526));
+  assert.ok(titleLines.every((line) => drawingContext.measureText(line).width <= 860));
 });
 
 test('showroom logos inherit Advert Studio branding and allow a compact showroom-only override', async () => {
@@ -1009,8 +1000,7 @@ test('rating visibility follows the advert through Marketplace, showroom and JPE
   assert.match(route, /showDealRating: body\.showDealRating !== false/);
   assert.match(marketplaceDb, /marketplace_show_deal_rating/);
   assert.match(marketplaceUi, /listing\.showDealRating === false/);
-  assert.match(renderer, /function hasValueStrip[\s\S]*?return content\.showDealRating !== false && sellingPriceComparison/);
-  assert.match(renderer, /if \(!hasValueStrip\(content\) \|\| !comparison\) return/);
+  assert.match(renderer, /function comparisonText[\s\S]*?if \(content\.showDealRating === false\) return ''/);
 });
 
 test('Marketplace only applies Brand Kits to dealer listings', async () => {

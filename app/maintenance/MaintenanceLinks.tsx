@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect, useState} from 'react';
+import {createPortal} from '../../components/WebsitePortal';
 import OwnerProblemDialog from '../../components/asset-register/OwnerProblemDialog';
 import styles from './page.module.css';
 
@@ -63,9 +64,9 @@ export default function MaintenanceLinks({record, prompt, dismiss, suggested}:{
   const cost = links?.costs.find(item=>item.id===links.linked);
   const back = '/maintenance?'+new URLSearchParams({assetId,maintenanceId:record.id});
   const add = '/my-invoices?'+new URLSearchParams({view:'costs',assetId,add:'1',returnTo:back});
-  const button = styles.secondaryButtonSmall;
+  const button = styles.secondaryButtonSmall+' '+styles.linkAction;
   const feedback = error && <span role="alert">{error} <button type="button" className={button} onClick={()=>setRetry(v=>v+1)}>Refresh</button></span>;
-  if (problem && show) return <OwnerProblemDialog key={problem.id} problem={{...problem,assetId,title:record.assetTitle}}
+  if (problem && show) return createPortal(<OwnerProblemDialog key={problem.id} problem={{...problem,assetId,title:record.assetTitle}}
     completedRepair={done} linked busy={busy} onClose={()=>{setShow(false);dismiss?.();}} onResolve={async()=>{
       setBusy(true);
       try {
@@ -76,7 +77,7 @@ export default function MaintenanceLinks({record, prompt, dismiss, suggested}:{
         setRetry(v=>v+1);
         dismiss?.();
       } finally {setBusy(false);}
-    }}/>;
+    }}/>,document.body);
   if (prompt || !links) return feedback || null;
   return <div style={{display:'flex',flexWrap:'wrap',gap:12,alignItems:'center',gridColumn:'1 / -1'}} onClick={e=>e.stopPropagation()}>
     {problem && <button type="button" className={button} onClick={()=>setShow(true)}>
@@ -93,7 +94,7 @@ export default function MaintenanceLinks({record, prompt, dismiss, suggested}:{
         </dl>
         {cost.reused && <p>Also linked to other work. Counted once in the Cost Ledger.</p>}
         <a href={'/my-invoices?view=costs&invoiceId='+cost.id}>Manage cost</a>
-      </details> : <span>Linked cost unavailable</span>}
+      </details> : <span>Linked cost unavailable. <a href="/my-invoices?view=costs">Check Cost Ledger</a></span>}
       <button type="button" disabled={busy} className={button} onClick={()=>link(null)}>Unlink cost</button>
     </> : choose ? <>
       {links.costs.length ? <>
@@ -107,7 +108,7 @@ export default function MaintenanceLinks({record, prompt, dismiss, suggested}:{
       </> : <span>No costs saved for this asset.</span>}
       <a className={button} href={add}>+ Add new cost</a>
       <button type="button" className={button} disabled={busy} onClick={()=>setChoose(false)}>Cancel</button>
-    </> : <button type="button" className={button} onClick={()=>setChoose(true)}>Link cost</button>)}
+    </> : <button type="button" className={button+' '+styles.costAction} onClick={()=>setChoose(true)}>Link cost</button>)}
     {feedback}
   </div>;
 }

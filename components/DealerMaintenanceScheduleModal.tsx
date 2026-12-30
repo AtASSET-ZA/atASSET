@@ -1,4 +1,6 @@
 'use client';
+import {selectedWork, type TaskSelection} from '../lib/maintenance-selection';
+import {useMaintenanceExit} from './useMaintenanceExit';
 import {reminderDeadline} from '../lib/maintenance-units';
 import {cardScheduleReview} from './MaintenanceScheduleFooter';
 import MaintenanceFeedback, {useMaintenanceFields} from './MaintenanceFeedback';
@@ -20,6 +22,7 @@ import styles from '../app/maintenance/page.module.css';
 import accountStyles from '../app/account/page.module.css';
 
 type Props = {
+  initialTasks?:TaskSelection;
   onExistingEdit?: (record:DealerMaintenanceRecordSummary)=>void;
   onExistingWork?: (asset:DealerMaintenanceTrackedAsset,record:DealerMaintenanceRecordSummary)=>void;
   onExistingReview?: (asset:DealerMaintenanceTrackedAsset,record:DealerMaintenanceRecordSummary)=>void;
@@ -122,6 +125,7 @@ function draftFromRecord(
 ): Draft {
   return {
     maintenanceType: record.maintenanceType,
+    problemRepair:record.problemRepair,
     triggerType: record.triggerType,
     combined: !!record.calendarLimit,
     calendarDays: String(record.calendarLimit?.alertDays ?? 7),
@@ -142,7 +146,7 @@ function selectedAssetLabel(asset: DealerMaintenanceTrackedAsset): string {
 }
 
 export default function DealerMaintenanceScheduleModal({
-  onExistingEdit,onExistingWork,onExistingReview,
+  onExistingEdit,onExistingWork,onExistingReview, initialTasks,
   accessId,
   allowJobPin=false,
   externalShare,
@@ -167,16 +171,31 @@ export default function DealerMaintenanceScheduleModal({
   const validation = useMaintenanceFields();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const exit=useMaintenanceExit();
+  const dirty=useRef(false);
+  const work=draft.problemRepair?'repair':draft.maintenanceType;
   const dialogRef = useLeadDialog(dismiss, saving);
   function dismiss() {
-    if (!saving) onClose();
+    if (!saving) exit.request(dirty.current,onClose);
+  }
+  function leaveType() {
+    exit.request(dirty.current,()=>{
+      dirty.current=false;
+      setRecipient(previous=>previous ? {staffId:'',email:'dealer',address:''} : null);
+      setTemporaryPin('');
+      setInstructions('');
+      setScheduleStep(0);
+      setStep('maintenance-type');
+    });
   }
   function goBack() {
     if (saving) return;
     setError('');
-    if (step === 'form' && scheduleStep > 0) setScheduleStep((current) => current - 1);
-    else if (step === 'form' && !initialRecord && !initialProposal) setStep('trigger-type');
-    else if (step === 'trigger-type') setStep('maintenance-type');
+    if (step === 'form' && scheduleStep > 0) setScheduleStep(current => draft.problemRepair && current===3 ? 1 : current-1);
+    else if(step==='form' && !initialRecord && !initialProposal) {
+      if(!draft.problemRepair) setStep('trigger-type');
+      else leaveType();
+    } else if (step === 'trigger-type') leaveType();
     else onClose();
   }
 
@@ -224,6 +243,11 @@ export default function DealerMaintenanceScheduleModal({
         } else if (initialRecord) {
           setDraft(draftFromRecord(initialRecord, payload.asset));
           setStep('form');
+        } else if (initialTasks) {
+          const selected=selectedWork(initialTasks);
+          const exists=!selected.problemRepair && payload.asset.openMaintenanceRecords.some(item=>!item.problemRepair && item.maintenanceType===selected.maintenanceType);
+          setDraft({...emptyDraft(payload.asset),...selected});
+          setStep(exists?'maintenance-type':selected.problemRepair?'form':'trigger-type');
         } else {
           setDraft(emptyDraft(payload.asset));
           setStep('maintenance-type');
@@ -239,9 +263,10 @@ export default function DealerMaintenanceScheduleModal({
     }
     void load();
     return () => controller.abort();
-  }, [accessId, initialProposal?.id, initialRecord?.id, externalShare?.token, externalShare?.assetId]);
+  }, [accessId, initialProposal?.id, initialRecord?.id, externalShare?.token, externalShare?.assetId, initialTasks]);
 
   function updateDraft(update: Partial<Draft>) {
+    if (step==='form') dirty.current=true;
     setDraft((current) => {
       const next = { ...current, ...update };
       if (update.triggerType === 'date' && current.triggerType !== 'date') {
@@ -296,6 +321,7 @@ export default function DealerMaintenanceScheduleModal({
         accessId,
         leadId: leadId || null,
         maintenanceType: draft.maintenanceType,
+        oneOffRepair: !!draft.problemRepair,
         triggerType: draft.triggerType,
         title: initialProposal?.title || initialRecord?.title || '',
         notes: draft.notes,
@@ -348,7 +374,7 @@ export default function DealerMaintenanceScheduleModal({
         <section data-maintenance-dialog className={`${styles.formModal} ${styles.maintenanceStepModal} ${styles.schedulingDialog}`}>
           <header className={styles.modalHeader}>
             <div>
-              <h2 id="dealer-schedule-loading-title">{initialRecord ? 'Edit schedule' : initialProposal ? `Schedule ${draft.maintenanceType}` : 'Schedule maintenance'}</h2>
+              <h2 id="dealer-schedule-loading-title">{initialRecord ? 'Edit schedule' : initialProposal ? `Schedule ${work}` : 'Schedule maintenance'}</h2>
               <p>{loading ? 'Loading the shared asset…' : 'The shared asset could not be opened.'}</p>
             </div>
             <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={dismiss} aria-label="Close maintenance schedule" data-modal-close="true">
@@ -377,7 +403,14 @@ export default function DealerMaintenanceScheduleModal({
         edit:!missed && onExistingEdit ? ()=>onExistingEdit(job) : undefined
       };
     }} scheduledTypes={asset.openMaintenanceRecords.filter(item=>!item.problemRepair).map(record => record.maintenanceType)} assetTitle={asset.assetTitle} assetDetails={selectedAssetLabel(asset)}
-      onClose={dismiss} onType={maintenanceType => { updateDraft({ maintenanceType }); setStep('trigger-type'); }} />;
+      onClose={dismiss} onRepair={()=>{
+        setDraft({...emptyDraft(asset), problemRepair:true,notes:initialTasks?.mode==='repaired'?selectedWork(initialTasks).notes:''});
+        setScheduleStep(0);setStep('form');
+      }} onType={maintenanceType => {
+        const selected=initialTasks && selectedWork(initialTasks);
+        setDraft({...emptyDraft(asset),maintenanceType,notes:selected && !selected.problemRepair && selected.maintenanceType===maintenanceType?selected.notes:''});
+        setStep('trigger-type');
+      }} />;
 
   }
 
@@ -396,6 +429,7 @@ export default function DealerMaintenanceScheduleModal({
             </button>
           </header>
           <div className={styles.modalDivider} />
+          {exit.confirmation}
           <MaintenanceTriggerChoices
             maintenanceType={draft.maintenanceType}
             usageMetric={asset.usageMetric}
@@ -406,7 +440,7 @@ export default function DealerMaintenanceScheduleModal({
             }}
           />
           <footer className={styles.modalFooter}>
-            <button className={styles.secondaryButton} type="button" onClick={() => setStep('maintenance-type')}>Back</button>
+            <button className={styles.secondaryButton} type="button" onClick={leaveType}>Back</button>
           </footer>
         </section>
       </div>
@@ -415,10 +449,11 @@ export default function DealerMaintenanceScheduleModal({
 
   return (
     <div className={`${styles.page} ${styles.modalBackdrop} ${styles.maintenanceChoiceBackdrop}`} data-website-overlay style={externalShare ? { zIndex: 26000 } : undefined} role="dialog" ref={node => { dialogRef.current = node; }} tabIndex={-1} aria-modal="true" aria-labelledby="dealer-maintenance-form-title">
-      <section data-maintenance-dialog data-review={scheduleStep === lastStep || undefined} className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
+      {exit.confirmation}
+      <section onChangeCapture={()=>{dirty.current=true;}} data-maintenance-dialog data-review={scheduleStep === lastStep || undefined} className={`${styles.formModal} ${styles.schedulingDialog} ${styles.simpleScheduleDialog} ${styles.ownerSchedule}`}>
         <header className={styles.modalHeader}>
           <div>
-            <h2 id="dealer-maintenance-form-title">{scheduleStep === lastStep ? `Review ${draft.maintenanceType} schedule` : `Schedule ${draft.maintenanceType}`}</h2>
+            <h2 id="dealer-maintenance-form-title">{scheduleStep === lastStep ? `Review ${work} schedule` : `Schedule ${work}`}</h2>
             <p>{asset.assetTitle}</p>
           </div>
           <button className={`${accountStyles.modalCloseButton} ${accountStyles.passwordModalCloseButton}`} type="button" onClick={dismiss} disabled={saving} aria-label="Close maintenance form" data-modal-close="true">
@@ -426,7 +461,7 @@ export default function DealerMaintenanceScheduleModal({
           </button>
         </header>
         <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
-          Step {scheduleStep + 1} of {lastStep + 1} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
+          Step {scheduleStep + (draft.problemRepair && scheduleStep>2 ? 0 : 1)} of {lastStep + (draft.problemRepair ? 0 : 1)} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>
@@ -436,19 +471,20 @@ export default function DealerMaintenanceScheduleModal({
               pinEnabled={offerPin ? !!temporaryPin : undefined}/>}
             {scheduleStep===lastStep && recipient?.email==='custom' && !temporaryPin && <p>Email alone grants no job access.</p>}
             {scheduleStep===5 && offerPin ? (
-              <TemporaryPinChoice external={recipient?.email==='custom'} maintenanceType={draft.maintenanceType} pin={temporaryPin} choose={pin=>{
+              <TemporaryPinChoice external={recipient?.email==='custom'} maintenanceType={work} pin={temporaryPin} choose={pin=>{
+                if (temporaryPin !== pin) dirty.current=true;
                 setTemporaryPin(pin);
                 setScheduleStep(scheduleStep + 1);
               }}/>
-            ) : scheduleStep===6 && offerPin && temporaryPin ? <TemporaryPinStep key={temporaryPin} maintenanceType={draft.maintenanceType} pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? <>
+            ) : scheduleStep===6 && offerPin && temporaryPin ? <TemporaryPinStep key={temporaryPin} maintenanceType={work} pin={temporaryPin} change={setTemporaryPin}/> : scheduleStep === 3 && recipient ? <>
               <MaintenanceDropdown person label="Assign to" value={recipient.staffId}
                 options={[{value:'',label:'My business account'},...staff]}
-                onChange={staffId=>setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}/>
+                onChange={staffId=>{dirty.current=true;setRecipient({staffId,email:staffId ? 'off':'dealer',address:''})}}/>
             </> : scheduleStep === 4 && recipient ? <>
               <MaintenanceDropdown label="Email reminders" mail value={recipient.email}
                 options={[...(!recipient.staffId ? [{value:'dealer',label:'My business email'}] : []),
                   {value:'custom',label:'Enter email address'},{value:'off',label:'Off'}]}
-                onChange={email=>setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}/>
+                onChange={email=>{dirty.current=true;setRecipient({...recipient,email:email as DealerRecipient['email'],address:''})}}/>
               {recipient.email === 'custom' && <label className={styles.filterField}>
                 <span>Send assignment and reminders to</span>
                 <input type="email" required maxLength={254} value={recipient.address} placeholder="name@example.com"
@@ -472,9 +508,9 @@ export default function DealerMaintenanceScheduleModal({
             if(scheduleStep===4 && recipient?.email==='custom' && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(recipient.address.trim())){
               setError('Enter one valid reminder email address.');return;
             }
-            if (scheduleStep < lastStep) setScheduleStep((current) => current + 1);
+            if (scheduleStep < lastStep) setScheduleStep(current=>draft.problemRepair && current===1 ? 3 : current+1);
             else void submit();
-          }}>{saving ? 'Saving…' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : `Schedule ${draft.maintenanceType}`}</button>}
+          }}>{saving ? 'Saving…' : scheduleStep < lastStep ? 'Next' : initialRecord || initialProposal ? 'Save changes' : draft.problemRepair ? 'Schedule repair' : `Schedule ${draft.maintenanceType}`}</button>}
         </footer>
       </section>
     </div>

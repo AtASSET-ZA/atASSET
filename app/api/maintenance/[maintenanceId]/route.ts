@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from '../../../../lib/auth-session';
 import {
   cancelAssetMaintenanceRecord,
+  changeCompletedMaintenance,
   listAssetMaintenanceData,
   updateAssetMaintenanceRecord,
   type AssetMaintenanceDraftInput,
@@ -53,7 +54,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ ok: false, error: 'Maintenance record id is required.' }, { status: 400 });
   }
 
-  let body: AssetMaintenanceDraftInput;
+  let body: AssetMaintenanceDraftInput & {action?: string; revision?:string; edit?: import('../../../../lib/maintenance-correction').CompletionEdit};
 
   try {
     body = (await request.json()) as AssetMaintenanceDraftInput;
@@ -69,6 +70,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ok},{status:ok?200:409});
   }
   try {
+    if (body.action === 'correctCompletion' || body.action === 'hideCompletion') {
+      const {isTrustedRequestOrigin} = await import('../../../../lib/trusted-request-origin');
+      if (!isTrustedRequestOrigin(request.headers.get('origin'),new URL(request.url).origin))
+        return NextResponse.json({ok:false},{status:403});
+      await changeCompletedMaintenance(userId,maintenanceId,
+        {action:body.action,revision:body.revision || '',edit:body.edit},maintenanceEntryDebit(userId,true));
+      return NextResponse.json({ok:true,...await listAssetMaintenanceData(userId,{}, {ownerRouting:true})});
+    }
     const record = await updateAssetMaintenanceRecord(userId, maintenanceId, body, { ...maintenanceEntryDebit(userId,true), ownerRouting: true });
     const data = await listAssetMaintenanceData(userId, {}, { ownerRouting: true });
     return NextResponse.json({ ok: true, record, ...data });

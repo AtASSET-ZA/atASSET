@@ -1,4 +1,5 @@
 'use client';
+import type {TaskSelection} from '../lib/maintenance-selection';
 import WholeRowGrid from './WholeRowGrid';
 import { useEffect, useState } from 'react';
 import AppAssetChecklistButton from './AppAssetChecklistButton';
@@ -15,7 +16,7 @@ export default function AppMaintenanceActions({ apiBase, assetTitle, onRecord, o
   showPartsDownload?: boolean;
   ownerManage?: boolean;
   scheduleLabel?: string;
-  apiBase: string; assetTitle: string; onRecord?: () => void; onSchedule?: () => void; canViewChecklist?: boolean; canParts?: boolean;
+  apiBase: string; assetTitle: string; onRecord?: (selection?:TaskSelection) => void; onSchedule?: (selection?:TaskSelection) => void; canViewChecklist?: boolean; canParts?: boolean;
 }) {
   const [access, setAccess] = useState<{ canRecord: boolean; canSchedule: boolean } | null>(null);
   useEffect(() => {
@@ -30,22 +31,22 @@ export default function AppMaintenanceActions({ apiBase, assetTitle, onRecord, o
   if (ownerManage) {
     const card = `${assetStyles.optionActionButton} ${assetStyles.ownerCommandAction}`;
     return <>
-      {record && <button type="button" data-manage-action="addMaintenance" className={card} onClick={record}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon}/><span><strong>Add maintenance</strong><small>Log checks, services or repairs.</small></span></button>}
-      {canViewChecklist && <AppAssetChecklistButton endpoint={`${apiBase}/checklist`} className={card} manageAction="maintenance" onRecord={record} onSchedule={schedule}><AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>Checklists</strong><small>View checks and service tasks.</small></span></AppAssetChecklistButton>}
+      {record && <button type="button" data-manage-action="addMaintenance" className={card} onClick={()=>record()}><AssetActionIcon action="addMaintenance" className={assetStyles.buttonIcon}/><span><strong>Add maintenance</strong><small>Log checks, services or repairs.</small></span></button>}
+      {canViewChecklist && <AppAssetChecklistButton endpoint={`${apiBase}/checklist`} className={card} manageAction="maintenanceChecklists" onRecord={record} onSchedule={schedule}><AssetActionIcon action="maintenanceChecklists" className={assetStyles.buttonIcon}/><span><strong>Checklists</strong><small>View checks and service tasks.</small></span></AppAssetChecklistButton>}
       {canParts && <AppAssetPartsButton endpoint={`${apiBase}/parts`} assetTitle={assetTitle} className={card} downloadOnly={showPartsDownload} manageAction="viewParts"><AssetActionIcon action="viewParts" className={assetStyles.buttonIcon}/><span>
         <strong>{showPartsDownload ? 'Download parts list' : 'Parts'}</strong>
         <small>{showPartsDownload ? 'Download saved parts as PDF or Excel.' : 'View and add parts.'}</small>
       </span></AppAssetPartsButton>}
-      {schedule && <button type="button" data-manage-action="maintenanceSchedules" className={card} onClick={schedule}><AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>{scheduleLabel}</strong><small>{scheduleLabel === 'Edit schedule' ? 'Update the schedule.' : 'Plan upcoming work.'}</small></span></button>}
+      {schedule && <button type="button" data-manage-action="maintenanceSchedules" className={card} onClick={()=>schedule()}><AssetActionIcon action="maintenanceSchedules" className={assetStyles.buttonIcon}/><span><strong>{scheduleLabel}</strong><small>{scheduleLabel === 'Edit schedule' ? 'Update the schedule.' : 'Plan upcoming work.'}</small></span></button>}
     </>;
   }
   return <section className={styles.section} aria-label="Maintenance actions">
     <header className={styles.heading}><h2>Maintenance</h2><p>Record completed work, find parts or plan the next job.</p></header>
     <WholeRowGrid className={`${styles.grid} ${actionStyles.grid} ${actionStyles.maintenance}`} data-manage-actions>
-    {record && <button className={styles.card} data-manage-action="addMaintenance" type="button" onClick={record}><Icon kind="add"/><span><strong>Add maintenance</strong><small>Record completed checks, services or repairs.</small></span></button>}
-    {canViewChecklist && <AppAssetChecklistButton endpoint={`${apiBase}/checklist`} className={styles.card} manageAction="maintenance" onRecord={record} onSchedule={schedule}><Icon kind="checklist"/><span><strong>Checklists</strong><small>View checks, service tasks and custom items.</small></span></AppAssetChecklistButton>}
+    {record && <button className={styles.card} data-manage-action="addMaintenance" type="button" onClick={()=>record()}><Icon kind="add"/><span><strong>Add maintenance</strong><small>Record completed checks, services or repairs.</small></span></button>}
+    {canViewChecklist && <AppAssetChecklistButton endpoint={`${apiBase}/checklist`} className={styles.card} manageAction="maintenanceChecklists" onRecord={record} onSchedule={schedule}><Icon kind="checklist"/><span><strong>Checklists</strong><small>View checks, service tasks and custom items.</small></span></AppAssetChecklistButton>}
     {canParts && <AppAssetPartsButton endpoint={`${apiBase}/parts`} assetTitle={assetTitle} className={styles.card} manageAction="viewParts"><Icon kind="parts"/><span><strong>Parts</strong><small>View and add part numbers for this asset.</small></span></AppAssetPartsButton>}
-    {schedule && <button className={styles.card} data-manage-action="maintenanceSchedules" type="button" onClick={schedule}><Icon kind="schedule"/><span><strong>{scheduleLabel}</strong><small>{scheduleLabel === 'Edit schedule' ? 'Update the schedule.' : 'Create a schedule for this asset.'}</small></span></button>}
+    {schedule && <button className={styles.card} data-manage-action="maintenanceSchedules" type="button" onClick={()=>schedule()}><Icon kind="schedule"/><span><strong>{scheduleLabel}</strong><small>{scheduleLabel === 'Edit schedule' ? 'Update the schedule.' : 'Create a schedule for this asset.'}</small></span></button>}
     </WholeRowGrid>
   </section>;
 }

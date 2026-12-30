@@ -1174,6 +1174,7 @@ export default function ScanClient({
   const accountOpened = useRef(false);
   const accountQuery = publicScan && accessStep === 'account' ? '?qrAccount=1' : '';
   const [fuelReady, setFuelReady] = useState(false);
+  const [repairEntry,setRepairEntry]=useState(false);
   const [screen, setScreen] = useState<'menu' | 'finish' | 'service' | 'checkup' | 'maintenance' | 'fuel' | 'slip' | 'storage'>('menu');
   const [confirmation, setConfirmation] = useState<{ message: string; offline: boolean } | null>(null);
   useEffect(() => {
@@ -3482,11 +3483,11 @@ export default function ScanClient({
       </>;
     }
     if (screen === 'maintenance') return <div className={styles.scanWork} data-compact-phone-actions><MaintenanceEntryChoice assetTitle={asset.title} assetDetails={usage}
-      step="type" timing="done" onType={setScreen} onClose={menu} onBack={menu} /></div>;
+      step="type" timing="done" onType={type=>{setRepairEntry(false);setScreen(type)}} onRepair={()=>{setRepairEntry(true);setScreen('service')}} onClose={menu} onBack={menu} /></div>;
     if (screen === 'service' || screen === 'checkup') return <div className={styles.scanWork} data-compact-phone-actions><DesktopServiceModal
       record={{ id: asset.id, assetId: asset.id, assetTitle: asset.title, maintenanceIdentity: asset.maintenanceIdentity,
         assetKind: asset.kind, assetCategoryLabel: asset.equipmentFamilyLabel, assetMeta: asset.detailLine,
-        maintenanceType: screen, title: 'Completed work', assignedName: operatorName,
+        maintenanceType: screen, problemRepair:screen==='service' && repairEntry, title: 'Completed work', assignedName: operatorName,
         currentUsage: isMeterUsageMode(asset) ? asset.hours : null,
         usageMetric: asset.usageMode === 'km' || asset.usageMode === 'hours' ? asset.usageMode : null }}
       uploadFindingPhotos={rights?.uploadPhotos === false ? undefined : async (files:File[])=>(await uploadScanPhotoFiles(files)).map(photo=>photo.url)}

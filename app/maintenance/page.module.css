@@ -2836,7 +2836,7 @@
 }
 
 .pageTitleBlock h1 {
-  font-size: clamp(2.18rem, calc(var(--website-design-vw, 1vw) * 3.9), 3.25rem);
+  font-size: clamp(2.18rem, calc(var(--website-design-vw, 1vw) * 3.9), 3.55rem);
   letter-spacing: -0.066em;
 }
 
@@ -4935,7 +4935,7 @@
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 0.75rem;
   margin: 0;
   padding: 1rem 2rem 1.5rem;
   border-top: 1px solid var(--app-line, rgba(18, 45, 37, 0.11));
@@ -4945,7 +4945,7 @@
 .schedulingDialog.schedulingDialog .modalFooter :is(.primaryButton, .secondaryButton, .deleteConfirmButton) { min-width: 8.75rem; min-height: 3rem; padding: 0.65rem 1rem; border-radius: 1rem; font-size: 0.95rem; font-weight: 700; line-height: 1.3; white-space: normal; }
 .schedulingDialog .modalFooter .secondaryButton { color: var(--app-text, #12352d); background: var(--app-info-soft, #f2f5f8); border: 1px solid var(--app-info-line, #d2deed); box-shadow: none; }
 .schedulingDialog .modalFooter .primaryButton { background: linear-gradient(180deg, #1a5a45, #124233); border-color: var(--app-line, rgba(18, 66, 51, 0.2)); box-shadow: 0 12px 24px var(--app-shadow-colour, rgba(18, 66, 51, 0.16)); }
-.schedulingDialog .modalFooter .deleteConfirmButton { background: linear-gradient(180deg, var(--app-danger-soft, #c94d4d), #a93636); border-color: var(--app-danger-line, rgba(151, 43, 43, 0.34)); box-shadow: 0 12px 24px var(--app-shadow-colour, rgba(142, 43, 43, 0.12)); }
+.schedulingDialog .modalFooter .deleteConfirmButton { background: linear-gradient(180deg, #b32d39, #94202e); color:#fff; border-color: var(--app-danger-line, rgba(151, 43, 43, 0.34)); box-shadow: 0 12px 24px var(--app-shadow-colour, rgba(142, 43, 43, 0.12)); }
 .schedulingDialog .modalFooter button:focus-visible { outline: 3px solid var(--app-accent, rgba(43, 138, 99, 0.3)); outline-offset: 3px; }
 
 @media (max-width: 600px) {
@@ -5019,9 +5019,16 @@
 [data-tracker-card]:has([data-kind="intervals"] button) .recordScheduledWork {
   display: none;
 }
-.ledgerCard .invoiceOpenButton { color: var(--app-danger, #824013); border-color: var(--app-danger-line, #d59160); background: linear-gradient(180deg, var(--app-surface, #fff), var(--app-warning-soft, #fff4e9)); }
-.ledgerCard .invoiceOpenButton:hover:not(:disabled) { background: var(--app-warning-soft, #fff0df); border-color: var(--app-danger-line, #b86e39); color: var(--app-danger, #70320d); }
-.ledgerCard .invoiceCompletedButton { color: var(--app-text, #196344); border-color: var(--app-line, #b7d9c5); background: var(--app-surface-soft, #e6f5ec); }
+.ledgerCard .invoiceOpenButton {
+  color: var(--app-warning, #814410);
+  border-color: var(--app-warning-line, #d9b282);
+  background: linear-gradient(180deg,var(--app-surface,#fff),var(--app-warning-soft,#fff3e4));
+}
+.ledgerCard .invoiceOpenButton:hover:not(:disabled) {
+  background:var(--app-warning-soft,#fff0df);
+  border-color:var(--app-warning,#915416);
+  color:var(--app-warning,#70320d);
+}
 .ledgerManageButton { color: var(--app-text, #0b563f); border: 1px solid var(--app-line, #6fc997); background: linear-gradient(180deg, var(--app-surface, #fff), var(--app-surface-soft, #eaf8f1)); }
 .ledgerManageButton:hover:not(:disabled) { background: var(--app-surface-soft, #e4f5ec); border-color: var(--app-line, #40a875); }
 .ledgerCard .rowActions .detailsChevron { width: 1.05rem; height: 1.05rem; padding: 0.15rem; box-sizing: content-box; border: 1px solid var(--app-info-line, #bbdafa); border-radius: 50%; background: var(--app-info-soft, #e5f3ff); transition: transform 160ms ease; }
@@ -5369,7 +5376,7 @@
   background:var(--app-surface-soft,#eaf5ee);
 }
 .maintenanceQuickClearModal .repeatChoice small { color:var(--app-text,#36574a); }
-.ledgerCard .invoiceOpenButton:disabled:not(.invoiceCompletedButton) {
+.ledgerCard .invoiceOpenButton:disabled {
   opacity:1; cursor:not-allowed; color:var(--app-muted,#55665f);
   background:var(--app-surface-soft,#f3f5f4); border-color:var(--app-line,#d5ded9); box-shadow:none;
 }
@@ -5675,16 +5682,16 @@
   border-color: var(--app-info-line, #92b6d3);
   color: var(--app-info, #18486a);
 }
-.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]) {
+.schedulingDialog:not([data-work-types]):not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]) {
   --choice-ink: var(--app-success, #146449);
   --choice-line: color-mix(in srgb, var(--choice-ink) 34%, var(--choice-base));
   --choice-background: var(--choice-base);
 }
-.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]):enabled:is(:hover,:focus-visible) {
+.schedulingDialog:not([data-work-types]):not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"]):enabled:is(:hover,:focus-visible) {
   --choice-background: color-mix(in srgb, var(--choice-ink) 3%, var(--choice-base));
   border-color: var(--choice-ink);
 }
-.schedulingDialog:not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"])[aria-pressed="true"] {
+.schedulingDialog:not([data-work-types]):not([data-fuel-recording] *) .maintenanceOptions .maintenanceChoiceCard[data-tone]:not([data-tone="red"])[aria-pressed="true"] {
   --choice-background: color-mix(in srgb, var(--choice-ink) 8%, var(--choice-base));
   border-color: var(--choice-ink);
 }
@@ -5916,7 +5923,7 @@
 .maintenanceMenu [data-maintenance-action="edit"],
 .maintenanceMenu [data-manage-action="maintenanceSchedules"] {--menu-tone:#087248;--menu-light:#85e2b7}
 .maintenanceMenu [data-maintenance-action="checklist"],
-.maintenanceMenu [data-manage-action="maintenance"] {--menu-tone:#7035a4;--menu-light:#d5afff}
+.maintenanceMenu [data-manage-action="maintenanceChecklists"] {--menu-tone:#7035a4;--menu-light:#d5afff}
 .maintenanceMenu [data-maintenance-action="parts"],
 .maintenanceMenu [data-manage-action="viewParts"] {--menu-tone:#185a9c;--menu-light:#9bcbff}
 .maintenanceMenu [data-maintenance-action="share"],
@@ -5928,7 +5935,7 @@
 .maintenanceMenu.maintenanceMenu > button[data-maintenance-action="delete"] strong {
   color:var(--menu-ink) !important;
 }
-.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenance"],[data-manage-action="viewParts"]) {
+.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenanceChecklists"],[data-manage-action="viewParts"]) {
   --menu-ink:var(--menu-tone);
   --menu-base:var(--app-surface,#fff);
   --menu-edge:color-mix(in srgb,var(--menu-ink) 47%,var(--menu-base));
@@ -5940,7 +5947,7 @@
   --menu-ink:var(--menu-light);
   --menu-base:#162622;
 }
-.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenance"],[data-manage-action="viewParts"]) :is(i,svg) {
+.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenanceChecklists"],[data-manage-action="viewParts"]) :is(i,svg) {
   color:var(--menu-ink) !important;
 }
 .maintenanceMenu.maintenanceMenu > button[data-maintenance-action] > i {
@@ -5954,7 +5961,7 @@
   box-shadow:none !important;
 }
 .maintenanceMenu > button[data-maintenance-action] > i > svg {width:1.65rem;height:1.65rem}
-.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenance"],[data-manage-action="viewParts"]):enabled:is(:hover,:focus-visible) {
+.maintenanceMenu.maintenanceMenu > button:is([data-maintenance-action],[data-manage-action="maintenanceSchedules"],[data-manage-action="maintenanceChecklists"],[data-manage-action="viewParts"]):enabled:is(:hover,:focus-visible) {
   border-color:var(--menu-ink) !important;
   background:color-mix(in srgb,var(--menu-ink) 14%,var(--menu-base)) !important;
   box-shadow:0 4px 14px color-mix(in srgb,var(--menu-ink) 17%,transparent) !important;
@@ -6055,3 +6062,82 @@
   font-size:.94rem;
 }
 .ownerSchedule[data-review] .scheduleQuestion > p {margin:0;font-size:.92rem;font-weight:600}
+
+.correctionFields {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.correctionFields > label { display: grid; gap: .45rem; min-width: 0; font-weight: 700; }
+.correctionFields > label:nth-child(n+5) { grid-column: 1 / -1; }
+.correctionFields > label > input {
+  width: 100%; min-width: 0; font: inherit; color: var(--app-text,#103c31);
+  border: 1px solid var(--app-line,#b2cdc2); border-radius: .85rem; padding: .8rem;
+  background: var(--app-surface-soft,#eaf7f1);
+}
+@media (max-width: 620px) { :global(:where(html:not(:has([data-website-canvas])))) .correctionFields { grid-template-columns: minmax(0,1fr); } }
+
+.workSummary {
+  margin: 0; color:var(--app-text,#173a30);
+  font-weight:650; font-size:.95rem; line-height:1.4;
+  overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+.ledgerCard .rowActions :is(button,a) { box-shadow:none; }
+.ledgerCard .rowActions .invoiceEditButton {
+  color:var(--app-info,#1e4466);
+  border-color:var(--app-info-line,#93b5ce);
+  background:linear-gradient(var(--app-surface,#fff),var(--app-info-soft,#e9f2fb));
+}
+.ledgerCard .rowActions .ledgerManageButton {
+  color:var(--app-text,#105941); border-color:color-mix(in srgb,var(--app-accent,#117c59) 48%,var(--app-surface,#fff));
+  background:linear-gradient(var(--app-surface,#fff),var(--app-surface-soft,#e5f5ef));
+}
+.workloadFilters, .weekNavigation {
+  display:flex; flex-wrap:wrap; gap:.7rem; align-items:center;
+}
+.workloadFilters {margin-block:1rem;}
+.weekNavigation {flex-basis:100%; justify-content:space-between; padding-top:.3rem;}
+.weekNavigation strong {text-align:center; line-height:1.4; overflow-wrap:anywhere;}
+.workloadFilters button, .ledgerCard .neutralAction, .ledgerCard .linkAction, .ledgerCard .stopAction {
+  display:inline-flex; align-items:center; justify-content:center; gap:.5rem;
+  min-height:2.85rem; padding:.65rem 1rem; border-radius:.92rem;
+  font:inherit; font-weight:700; font-size:.94rem; line-height:1.3; text-decoration:none;
+  color:var(--app-text,#17392f); background:var(--app-surface,#fff);
+  border:1px solid var(--app-line,#abc2bc); box-shadow:none;
+}
+.workloadFilters button:hover, .ledgerCard :is(.neutralAction,.linkAction):hover {
+  background:var(--app-info-soft,#e7f1fb); border-color:var(--app-info-line,#83afdb);
+}
+.workloadFilters button[aria-pressed="true"] {background:#115840; color:#fff; border-color:#115840;}
+.ledgerCard .linkAction.costAction {
+  color:var(--checklist-purple,#643a92); background:color-mix(in srgb,#9660cc 10%,var(--app-surface,#fff));
+  border-color:color-mix(in srgb,#9660cc 46%,var(--app-surface,#fff));
+}
+:global(html[data-app-theme="dark"]) .ledgerCard .linkAction.costAction {color:#d7bdff;}
+.ledgerCard .stopAction {color:var(--app-danger,#922035); border-color:var(--app-danger-line,#d6a3a9);}
+.ledgerCard .stopAction:hover {background:var(--app-danger-soft,#faeded);}
+.workloadFilters button:focus-visible, .ledgerCard :is(.linkAction,.neutralAction,.stopAction):focus-visible {
+  outline:3px solid var(--app-accent,#197856); outline-offset:3px;
+}
+.schedulingDialog.schedulingDialog .modalFooter > button {
+  min-height:3rem; font-size:.94rem; border-radius:.92rem; font-weight:800; line-height:1.3;
+}
+.schedulingDialog .modalFooter > button.secondaryButton {
+  color:var(--app-info,#173b62); background:var(--app-info-soft,#eaf2fa);
+}
+@media(max-width:680px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .workloadFilters > button {flex:1 1 9rem;}
+  :global(:where(html:not(:has([data-website-canvas])))) .weekNavigation strong {order:-1;flex:1 0 100%;}
+  :global(:where(html:not(:has([data-website-canvas])))) .weekNavigation button {flex:1;}
+}
+
+.schedulingDialog:not([data-fuel-recording] *):has(.maintenanceChoiceGrid) .modalFooter .secondaryButton {
+  background:var(--app-info-soft,#e6f0fa); border-color:var(--app-info-line,#92b6d3);
+  color:var(--app-info,#18486a); flex-basis:8.75rem;
+}
+.assetContext {
+  display:flex; gap:.75rem; align-items:center; flex-wrap:wrap;
+  margin:.75rem 0; color:var(--app-text,#17382d); overflow-wrap:anywhere;
+}
+.assetContext button {background:transparent; border:0; color:var(--app-info,#245989); text-decoration:underline; font:inherit; cursor:pointer;}

@@ -11,7 +11,7 @@ async function setup(){
  CREATE TABLE account_profiles(user_id text,display_name text,business_name text,phone text,logo_url text);
  CREATE TABLE "user"(id text,email text);
  CREATE TABLE asset_leads(id uuid PRIMARY KEY,owner_user_id text,partner_user_id text,asset_register_item_id uuid,included_sections_json jsonb);
- CREATE TABLE asset_maintenance_records(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),linked_problem_id text,user_id text,asset_register_item_id uuid,maintenance_type text,trigger_type text,calendar_limit jsonb,status text,title text,notes text,assigned_field_manager_id uuid,assigned_name text,due_date date,due_usage numeric,usage_metric text,alert_before_value numeric,alert_before_unit text,recurring_enabled boolean,recurring_interval_value numeric,recurring_interval_unit text,created_at timestamptz,updated_at timestamptz);
+ CREATE TABLE asset_maintenance_records(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),linked_problem_id text,is_repair boolean NOT NULL DEFAULT false,user_id text,asset_register_item_id uuid,maintenance_type text,trigger_type text,calendar_limit jsonb,status text,title text,notes text,assigned_field_manager_id uuid,assigned_name text,due_date date,due_usage numeric,usage_metric text,alert_before_value numeric,alert_before_unit text,recurring_enabled boolean,recurring_interval_value numeric,recurring_interval_unit text,created_at timestamptz,updated_at timestamptz);
  INSERT INTO asset_register_items VALUES('${A}','owner','Tractor');`);
  let beforeWrite=null, linkActive=true;const usage=[];
  const sharedScope={token:'a'.repeat(43),assetId:A,user:{id:'free-recipient',email:'free@example.test'},lead:{ownerId:'owner',share:{senderName:'Owner'},details:{permissions:{maintenanceSchedules:true}}}};
@@ -51,6 +51,17 @@ test('permitted dealer creates an active owner schedule immediately, without a p
  assert.equal(records.length,1);assert.equal(records[0].id,result.maintenanceRecordId);assert.equal(records[0].user_id,'owner');assert.equal(records[0].status,'upcoming');assert.equal(Number(records[0].recurring_interval_value),6);
  assert.equal((await x.pg.query('SELECT * FROM dealer_maintenance_schedule_proposals')).rows.length,0);
  await assert.rejects(x.create(),/MAINTENANCE_ALREADY_SCHEDULED/);
+ }finally{await x.pg.close();}
+});
+test('one-off dealer repairs are independent of recurring service',async()=>{
+ const x=await setup();try{
+ const draft={accessId:S,maintenanceType:'service',triggerType:'date',dueDate:'2027-02-01',oneOffRepair:true,recurringEnabled:false};
+ await x.create({draft});
+ await x.create();
+ await assert.rejects(x.create(),/MAINTENANCE_ALREADY_SCHEDULED/);
+ await assert.rejects(x.create({draft:{...draft,recurringEnabled:true}}),/one-off repair/);
+ const rows=(await x.pg.query('SELECT is_repair,recurring_enabled FROM asset_maintenance_records ORDER BY is_repair')).rows;
+ assert.deepEqual(rows,[{is_repair:false,recurring_enabled:true},{is_repair:true,recurring_enabled:false}]);
  }finally{await x.pg.close();}
 });
 test('foreign dealer, revoked shares, missing permission and mismatched leads cannot create schedules',async()=>{

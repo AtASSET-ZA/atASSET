@@ -5,7 +5,7 @@ import { RecordingProgress } from '../fuel/recording-fields';
 import {selectedWork, type TaskSelection} from '../../lib/maintenance-selection';
 import CompletedMaintenanceEditor from '../../components/CompletedMaintenanceEditor';
 import {useMaintenanceExit} from '../../components/useMaintenanceExit';
-import {completionText,workKind,workSummary} from '../../lib/maintenance-display';
+import {completionText,workKind,cardWork,cardUnits,cardTarget} from '../../lib/maintenance-display';
 import WorkshopJobPanel from '../../components/WorkshopJobPanel';
 import type {WorkshopJob,Brief} from '../../lib/workshop-job';
 import dynamic from 'next/dynamic';
@@ -397,24 +397,19 @@ function repeatInterval(record: MaintenanceRecord): string {
   return `Every ${numberText(value)}${label === '%' ? '%' : ' ' + (value === 1 ? label.replace(/s$/, '') : label)}`;
 }
 
-function maintenanceDueCaption(record: MaintenanceRecord): string {
-  if(record.calendarLimit)return 'Due at or by';
-  return record.triggerType === 'date' ? 'Due Date' : 'Due Usage';
-}
-
-function maintenanceCardValue(record: MaintenanceRecord): string {
-  if (record.status !== 'done') return maintenanceDueValue(record);
-  if (record.triggerType === 'date') return dateOnly(record.completedAtIso);
-  return record.completedUsage === null
-    ? 'Reading not recorded'
-    : formatUsage(record.completedUsage, record.usageMetric ?? record.assetUsageMetric);
-}
-
-function maintenanceCardCaption(record: MaintenanceRecord): string {
-  if(record.calendarLimit && record.status!=='done')return 'Whichever comes first';
-  if (record.status !== 'done') return (record.triggerType === 'date' ? 'Scheduled date' : 'Scheduled usage');
-  if (record.triggerType === 'date') return 'Completed on';
-  return record.completedAtIso ? 'Completed on ' + dateOnly(record.completedAtIso) : 'Usage at completion';
+function maintenanceCardTarget(record: MaintenanceRecord) {
+  if (record.status === 'done') {
+    if (record.completedAtIso) return { value: dateOnly(record.completedAtIso), caption: 'Completed on' };
+    if (record.completedUsage != null) return {
+      value: cardUnits(formatUsage(record.completedUsage, record.usageMetric ?? record.assetUsageMetric)),
+      caption: 'Usage at completion',
+    };
+    return { value: 'Date not recorded', caption: '' };
+  }
+  if (record.status === 'cancelled') return { value: cardUnits(maintenanceDueValue(record)), caption: 'Originally scheduled' };
+  const interval = record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit
+    ? repeatInterval(record) : '';
+  return cardTarget(record, maintenanceDueValue(record), interval);
 }
 
 function maintenanceTimingLabel(record: MaintenanceRecord): string {
@@ -1469,9 +1464,11 @@ export default function MaintenanceClient({
                     : isDueSoon
                       ? styles.maintenanceStatusWarning
                       : record.status === 'cancelled' ? styles.maintenanceStatusNeutral : styles.maintenanceStatusWarning;
-                const summaryLine = isDone ? workSummary(record) : '';
+                const work = cardWork(record);
+                const target = maintenanceCardTarget(record);
+                const timing = cardUnits(maintenanceTimingLabel(record));
                 const meta = record.assetMeta?.replace(/^Year:\s*(\d{4})\s*·\s*/i,(prefix,year)=>record.assetTitle.includes(year)?'':prefix);
-                const statusText = isDone ? 'Completed ' + workKind(record) : record.status === 'cancelled' ? 'Cancelled' : record.computedStatusLabel || 'Upcoming';
+                const statusText = isDone ? 'Completed' : record.status === 'cancelled' ? 'Cancelled' : record.computedStatusLabel || 'Upcoming';
 
                 return (
                   <MaintenanceDetailsCard
@@ -1486,22 +1483,21 @@ export default function MaintenanceClient({
                     <div className={styles.invoiceHeader}>
                       <div className={styles.invoiceTitleBlock}>
                         <h2 className={styles.invoiceTitle}>{cleanMaintenanceAssetTitle(record.assetTitle)}</h2>
-                        {!isDone && <p className={styles.workSummary}>{workKind(record)==='repair' ? 'Repair' : typeLabel(record.maintenanceType)}</p>}
-                        {summaryLine && <p className={styles.workSummary}>{summaryLine}</p>}
+                        <p className={styles.workSummary}><strong>{work.label}</strong>{work.summary && <> · {work.summary}</>}</p>
                         {canComplete && record.job && !desktop.workspace &&
                           <WorkshopJobPanel key={record.job.version} id={record.id} job={record.job} refresh={()=>loadData()}/>}
                         {canComplete && record.usageChanged && <p className={styles.scheduleRecordMeta}>Confirm the reading before booking.</p>}
                         <div className={styles.ledgerBadges}>
                           <span className={`${styles.maintenanceStatusPill} ${statusPillClass}`}><span aria-hidden="true" className={styles.statusSymbol}>{isDone ? '✓' : record.status === 'cancelled' ? '−' : needsAttention ? '!' : '◷'}</span>{statusText}</span>
-                          {maintenanceTimingLabel(record) && maintenanceTimingLabel(record)!==statusText ? <span className={styles.timingLabel}>{maintenanceTimingLabel(record)}</span> : null}
+                          {timing && timing !== statusText ? <span className={styles.timingLabel}>{timing}</span> : null}
                         </div>
                       </div>
 
                       <div className={styles.invoiceHeaderAside}>
                         <div className={styles.invoiceValueBlock}>
-                          <strong className={styles.invoicePrice}>{maintenanceCardValue(record)}</strong>
-                          <span className={styles.invoiceVatLabel}>{maintenanceCardCaption(record)}{scheduleView==='all' && record.status==='upcoming' && record.recurringEnabled && !record.calendarLimit && record.recurringIntervalValue && record.recurringIntervalUnit ? ' • '+repeatInterval(record).replace('machine hour','hour') : ''}</span>
-                        </div>
+                          <strong className={styles.invoicePrice}>{target.value}</strong>
+                          {target.caption && <span className={styles.invoiceVatLabel}>{target.caption}</span>}
+                      </div>
 
                         <div className={styles.rowActions}>
                           {!reviewFirst && canComplete && desktop.can('completeMaintenance') && <button
@@ -1540,7 +1536,7 @@ export default function MaintenanceClient({
                             {record.completedAtIso ? <div><dt><CostDetailIcon kind="calendar" />Completed on</dt><dd>{dateOnly(record.completedAtIso)}</dd></div> : null}
                             {record.completedUsage !== null ? <div><dt><CostDetailIcon kind="usage" />Usage at completion</dt><dd>{formatUsage(record.completedUsage, record.usageMetric ?? record.assetUsageMetric)}</dd></div> : null}
                           </> : canComplete ? <>
-                            <div><dt><CostDetailIcon kind={record.triggerType === 'date' ? 'calendar' : 'usage'} />{maintenanceCardCaption(record)}</dt><dd>{maintenanceDueValue(record)}</dd></div>
+                            <div><dt><CostDetailIcon kind={record.triggerType === 'date' ? 'calendar' : 'usage'} />{record.calendarLimit ? 'Whichever comes first' : record.triggerType === 'date' ? 'Scheduled date' : 'Scheduled usage'}</dt><dd>{maintenanceDueValue(record)}</dd></div>
                             {record.alertBeforeValue !== null && record.alertBeforeUnit ? <div><dt><CostDetailIcon kind={record.triggerType === "usage" ? "usage" : "clock"} />Reminder</dt><dd>{maintenanceAlertLabel(record)}</dd></div> : null}
                           </> : null}
                           {record.recurringEnabled && record.recurringIntervalValue && record.recurringIntervalUnit ? <div><dt><CostDetailIcon kind="calendar" />Interval</dt><dd>{repeatInterval(record)}</dd></div> : null}

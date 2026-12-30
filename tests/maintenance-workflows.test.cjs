@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const load = require('./helpers/load-ts.cjs');
 const {completionEdit,validatedCorrection} = load('lib/maintenance-correction.ts');
 const {categories,selectedWork} = load('lib/maintenance-selection.ts');
-const {workSummary, workKind} = load('lib/maintenance-display.ts');
+const {workSummary, workKind, cardWork, cardTarget, cardUnits} = load('lib/maintenance-display.ts');
 const original = {
   completedAtIso:'2026-11-05T23:30:00Z', completedUsage:15, assetUsageMetric:'hours',
   completedBy:'Chris · Dealer or Supplier entry by Workshop',
@@ -65,4 +65,30 @@ test('The owner and workshop flows keep completion, repair, checklist and schedu
     assert.match(read(path),/initialTasks=/);
   }
   assert.doesNotMatch(read('components/DesktopServiceModal.tsx'),/updateFinding\(label, \{result:'good'/);
+});
+
+test('Card targets distinguish scheduled readings, dates and shared limits', () => {
+  const job = {triggerType:'usage', dueUsage:3250, dueDate:null};
+  assert.deepEqual(cardTarget(job, '3 250 machine hours', 'Every 250 machine hours'), {
+    value:'Due at 3 250 hours', caption:'Every 250 hours',
+  });
+  assert.equal(cardUnits('1 machine hour remaining'), '1 hour remaining');
+  assert.equal(cardUnits('2 166 machine hours overdue'), '2 166 hours overdue');
+  assert.equal(cardTarget(job, '3 250 km', '').value, 'Due at 3 250 km');
+  assert.equal(cardTarget(job, '80%', '').value, 'Due at 80%');
+  const both = {...job, dueDate:'2027-01-10', calendarLimit:{months:6}};
+  assert.deepEqual(cardTarget(both, '3 250 machine hours or 10 January 2027', ''), {
+    value:'Due at 3 250 hours or 10 January 2027', caption:'Whichever comes first',
+  });
+  assert.equal(cardTarget({...both, dueUsage:null}, '10 January 2027', '').value, 'Due on 10 January 2027');
+  assert.equal(cardTarget({...job, dueUsage:null}, 'Usage not shared', '').value, 'Usage not shared');
+  assert.deepEqual(cardTarget({triggerType:'date',dueDate:both.dueDate}, '10 January 2027', 'Every month'),
+    { value:'Due on 10 January 2027', caption:'Every month' });
+});
+
+test('Card work keeps the type separate from the completion summary', () => {
+  const job = {status:'done', maintenanceType:'service', completedNotes:'Repaired\nRepair details: Bracket tightened'};
+  assert.deepEqual(cardWork(job), {label:'Repair', summary:'Bracket tightened'});
+  assert.deepEqual(cardWork({...job,status:'upcoming'}), {label:'Service', summary:''});
+  assert.deepEqual(cardWork({...job,maintenanceType:'checkup',completedNotes:'Checked'}), {label:'Checkup', summary:''});
 });

@@ -61,3 +61,27 @@ export function workSummary(record: Pick<JobDetails,'completedNotes'>) {
   }
   return '';
 }
+
+// Use the already formatted, permission-scoped values from each register.
+export function cardUnits(text: string) {
+  return text.replace(/\bmachine (hours?)\b/g, '$1');
+}
+
+export function cardTarget(
+  record: { triggerType: string; dueUsage: number | null; dueDate: string | null; calendarLimit?: object | null },
+  formatted: string,
+  interval: string,
+) {
+  const usage = record.triggerType === 'usage' && record.dueUsage != null;
+  const date = !!record.dueDate && (record.triggerType === 'date' || !!record.calendarLimit);
+  if (!usage && !date) return { value: formatted, caption: '' };
+  const value = (usage ? 'Due at ' : 'Due on ') + cardUnits(formatted);
+  return { value, caption: usage && date ? 'Whichever comes first' : cardUnits(interval) };
+}
+
+export function cardWork(record: JobDetails) {
+  const kind = workKind(record);
+  const label = kind === 'repair' ? 'Repair' : kind === 'checkup' ? 'Checkup' : 'Service';
+  const summary = record.status === 'done' ? workSummary(record) : '';
+  return { label, summary: summary.toLowerCase() === kind ? '' : summary };
+}

@@ -12,7 +12,6 @@ import styles from "../app/dealer/parts/parts.module.css";
 
 export type SheetTool = { kind: "columns" | "bulk" } | { kind: "row"; index: number };
 export type PartsToolProps = {
-  addColumn?: React.ReactNode;
   labels?: string[];
   removableFieldIds?: string[];
   extraFields?: PartDetailField[];
@@ -20,7 +19,7 @@ export type PartsToolProps = {
   vatIncluded: boolean;
   tool: SheetTool; rows: string[][]; selected: number[]; hidden: number[];
   resetLayout: () => void;
-  onVisibility: (columns: number[]) => void;
+  onVisibility: (columns: number[], added: PartDetailField[]) => void;
   onHidden: (columns: number[]) => void;
   onApply: (rows: string[][], removing?: boolean, fields?: PartDetailField[]) => void;
   onClose: () => void;

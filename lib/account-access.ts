@@ -34,12 +34,13 @@ export async function getAccountAccess(user: {
   };
 }
 
-export async function redirectAdminToAdmin(): Promise<void> {
+export async function redirectAdminToAdmin() {
   const session = await getAnyServerSession();
 
   if (session?.user?.id && isAim4priceAdminEmail(session.user.email)) {
     redirect("/admin");
   }
+  return session;
 }
 
 export async function requireActivePageAccess(options: { allowBusiness?: boolean; allowBusinessWorkspace?:boolean } = {}) {

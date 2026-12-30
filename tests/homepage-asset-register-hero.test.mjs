@@ -5,23 +5,36 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('homepage plays one slower timed tour, stays on its final feature, then follows scroll in both directions', async () => {
-  const [page, hero, preview, roleSelector, styles, auth] = await Promise.all([
+test('public homepage offers a visitor-led journey while preserving public navigation and schema', async () => {
+  const [page, tour, auth] = await Promise.all([
     read('app/page.tsx'),
-    read('app/home-hero-experience.tsx'),
-    read('app/home-asset-preview.tsx'),
-    read('app/home-role-selector.tsx'),
-    read('app/page.module.css'),
+    read('app/home-owner-tour.tsx'),
     read('app/auth/auth-client.tsx'),
   ]);
-
+  assert.match(page, /await redirectAdminToAdmin\(\)/);
   assert.match(page, /<AppHeader active="home" brandAlignment="working-column" \/>/);
-  assert.match(page, /import HomeHeroExperience from '\.\/home-hero-experience'/);
-  assert.match(page, /<HomeHeroExperience \/>/);
-  assert.doesNotMatch(page, /import HomeAssetPreview/);
-  assert.match(page, /import HomeRoleSelector from '\.\/home-role-selector'/);
-  assert.match(page, /<HomeRoleSelector \/>/);
-  assert.ok(page.indexOf('<HomeHeroExperience />') < page.indexOf('<HomeRoleSelector />'));
+  assert.match(page, /<HomeJourney\b/);
+  assert.match(page, /<PublicPageSchema path="\/" \/>/);
+  assert.doesNotMatch(page, /<HomeHeroExperience\b|<HomeAssetPreview\b/);
+  assert.match(auth, /type === "business" \|\| type === "dealer"/);
+
+  const images = [...tour.matchAll(/image: '([a-z-]+)'/g)].map(match => match[1]);
+  assert.deepEqual(images, ['asset-register', 'asset-values', 'costs-and-budgets',
+    'fuel-management', 'maintenance', 'paperwork-and-sharing', 'integrations']);
+  for (const image of images) {
+    const data = await readFile(new URL('../public/home/owner/' + image + '.webp', import.meta.url));
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP', image);
+  }
+});
+
+test('audience previews retain the timed story, playback controls and bidirectional scrolling', async () => {
+  const [hero, preview, styles, audience] = await Promise.all([
+    read('app/home-hero-experience.tsx'),
+    read('app/home-asset-preview.tsx'),
+    read('app/page.module.css'),
+    read('app/home-preview/audience-home.tsx'),
+  ]);
+  assert.match(audience, /<HomeHeroExperience variant=\{homeStories\[audience\]\}/);
 
   const heroStages = hero.slice(
     hero.indexOf('export const HERO_STAGES'),
@@ -182,23 +195,6 @@ test('homepage plays one slower timed tour, stays on its final feature, then fol
   assert.match(hero, /\{isDesktopStory &&[\s\S]*?!isManuallyControlled &&[\s\S]*?!hasAutoplayFinished \? \(/);
   assert.match(hero, /data-story-pause-control/);
   assert.match(hero, /isPaused \? 'Continue animation' : 'Pause animation'/);
-
-  assert.doesNotMatch(page, /<section[\s\S]*?id="choose-role"/);
-  assert.match(roleSelector, /^'use client';/);
-  assert.match(roleSelector, /<section[\s\S]*?id="choose-role"[\s\S]*?className=\{styles\.roleSection\}/);
-  assert.match(roleSelector, /window\.location\.hash !== ROLE_SECTION_HASH/);
-  assert.match(roleSelector, /addEventListener\('hashchange', focusHeadingWhenTargeted\)/);
-  assert.match(roleSelector, /removeEventListener\('hashchange', focusHeadingWhenTargeted\)/);
-  assert.doesNotMatch(roleSelector, /useState|return null|scrollIntoView/);
-  assert.match(roleSelector, /id="choose-role-title"[\s\S]*?Which describes you best\?/);
-  const accountChoices = [...roleSelector.matchAll(/<article className=\{styles\.roleCard\}>\s*<h3>([^<]+)<\/h3>/g)]
-    .map(([, label]) => label);
-  assert.deepEqual(accountChoices, ['Owner', 'Business']);
-  assert.equal((roleSelector.match(/href="\/pricing\?audience=(?:owner|business)"/g) ?? []).length, 4);
-  assert.equal((roleSelector.match(/<Link href="\/pricing\?audience=(?:owner|business)" className=\{styles\.roleAction\}>Find my package<\/Link>/g) ?? []).length, 2);
-  assert.equal((roleSelector.match(/<Link\b/g) ?? []).length, 4);
-  assert.match(roleSelector, /focus\(\{ preventScroll: true \}\)/);
-  assert.match(auth, /type === "business" \|\| type === "dealer"/);
 
   assert.deepEqual(
     [...preview.matchAll(/key: '([^']+)'/g)].map((match) => match[1]),

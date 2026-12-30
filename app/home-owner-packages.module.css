@@ -1,0 +1,154 @@
+/* Follow the same logical coordinate system as the product previews. */
+.packages, .review {
+  --selected: linear-gradient(135deg, #f5fff9, #e9f9f0);
+  --saving: #007841;
+  --action-hover-shadow: 0 8px 21px #007b411e;
+  --action-hover-outline: #008653;
+  width: min(91.67%, 70em);
+  margin-inline: auto;
+  padding-block: clamp(.8em, var(--stage-height) - 35em, 1.4em) 1em;
+  color: var(--heading);
+  font-size: clamp(16px, min(1.31cqi, var(--stage-height) / 37), 22px);
+  letter-spacing: -.02em;
+  line-height: 1.4;
+  text-align: center;
+}
+.review { max-width: 47.27em; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .review {
+  --selected: #184333;
+  --saving: #83e8b5;
+}
+.packages h1, .review h1 { margin: 0; font-size: 3em; line-height: 1.15; letter-spacing: -.045em; font-weight: 845; }
+.review h1 { font-size: 2.82em; }
+.packages h2, .review h2 { font-size: 1.45em; font-weight: 715; margin: .25em 0 .15em; line-height: 1.28; letter-spacing: -.035em; }
+.review h2 { margin-block: .42em .28em; }
+.review h2 span { font-weight: 570; }
+.packages p, .review p { margin: 0; color: var(--ink); text-wrap: balance; }
+.packages p[role], .review p[role] { margin-top: 2em; }
+.branches { display: block; position: relative; z-index: 1; width: 100%; overflow: visible; color: var(--branch); margin-top: .54em; pointer-events: none; }
+
+.ranges, .periods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.3%; }
+.periods { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.08%; }
+.card, .enterprise {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: .55em;
+  border: 1px solid var(--border);
+  border-radius: 1.15em;
+  background: var(--paper);
+  box-shadow: 0 9px 20px #007b4116;
+  font: inherit;
+  font-weight: 485;
+  color: var(--ink);
+  letter-spacing: inherit;
+}
+.card { position: relative; flex-direction: column; cursor: pointer; }
+.card:hover { border-color: var(--branch); }
+.card[aria-pressed='true'] {
+  border-color: var(--branch);
+  background: var(--selected);
+  outline: 1px solid var(--branch);
+}
+.packages :is(button, a):focus-visible, .review :is(button, a):focus-visible,
+.details a:focus-visible { outline: 3px solid var(--branch, #007841); outline-offset: 4px; }
+.cubes { display: block; width: 8.36em; height: auto; filter: drop-shadow(0 .32em .22em #004d3526); }
+.ranges .card { min-height: 16.3em; justify-content: flex-start; }
+.range { color: var(--heading); font-size: 1.5em; font-weight: 795; letter-spacing: -.04em; line-height: 1.18; }
+.ranges .range { margin-block: .09em .52em; }
+.price, .quote { color: var(--heading); line-height: 1.14; display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; column-gap: .32em; }
+.price b { font-size: 1.91em; font-weight: 785; letter-spacing: -.04em; }
+.quote { font-size: 1.45em; padding-top: .23em; letter-spacing: -.035em; }
+.ranges .price, .ranges .quote { margin-bottom: .22em; }
+.ranges .card > svg:last-child { margin-top: auto; height: 1.5em; color: var(--branch); margin-bottom: .75em; }
+
+.periods .card, .enterprise { min-height: 9.9em; gap: .5em; }
+.periods .card:only-child { grid-column: 1 / -1; width: min(100%, 23em); justify-self: center; }
+.periods .range { font-size: 1.36em; font-weight: 745; }
+.periods .price { font-size: 1.09em; font-weight: 545; }
+.periods .price b { font-size: 2.33em; font-weight: 820; line-height: 1.05; }
+.check {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 1em;
+  top: 1em;
+  width: 1.41em;
+  height: 1.41em;
+  color: white;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+}
+.check svg { width: 100%; }
+[aria-pressed='true'] .check { background: #008653; border-color: #008653; }
+.saving { color: var(--saving); }
+.enterprise { text-align: left; gap: 2em; }
+.enterprise .cubes { width: 11em; }
+.enterprise h3 { font-size: 1.77em; font-weight: 795; letter-spacing: -.04em; margin: 0 0 .3em; color: var(--heading); line-height: 1.18; }
+.enterprise p { max-width: 24em; line-height: 1.48; }
+
+.support, .support button, .actions, .primary, .secondary { display: flex; align-items: center; justify-content: center; }
+.support, .actions { flex-wrap: wrap; }
+.support { margin: 1.7em auto 0; min-height: 3.64em; gap: .25em 1.64em; border-block: 1px solid var(--border); }
+.support span { font-weight: 525; color: var(--ink); padding-right: 1.52em; border-right: 1px solid var(--border); }
+.support button { border: 0; padding: .5em .25em; border-radius: .4em; background: none; gap: .44em; font-weight: 690; letter-spacing: inherit; cursor: pointer; color: var(--heading); }
+.support span, .support button { font-size: .95em; }
+.support svg { width: 1.28em; color: var(--branch); }
+.support svg:last-child { width: 1em; }
+.actions { gap: 1em; margin: 1.68em auto 0; }
+.primary, .secondary {
+  min-height: 2.92em;
+  padding: .62em 1.44em;
+  gap: 1.1em;
+  border: 2px solid #008653;
+  border-radius: .64em;
+  background: #008653;
+  box-shadow: 0 8px 18px #00865720;
+  color: white;
+  font-size: 1.09em;
+  font-weight: 730;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  text-decoration: none;
+  cursor: pointer;
+}
+.packages .primary { font-size: 1.18em; min-height: 2.8em; padding-inline: 1.58em; }
+.primary:hover { background: #006d44; }
+.primary svg { width: 1.2em; }
+.secondary { color: var(--heading); background: var(--paper); border-color: var(--branch); box-shadow: none; }
+.packages .note, .review .note { margin-top: .64em; font-size: .86em; font-weight: 510; }
+.review .note { margin-top: 1.1em; }
+
+.details { color: #183b30; font-size: 1.05rem; line-height: 1.55; }
+.details p { margin: 0; }
+.details dl { border-top: 1px solid #cee3d5; }
+.details dl > div { display: flex; justify-content: space-between; gap: .75em; padding: .72em 0; border-bottom: 1px solid #cee3d5; }
+.details dd { font-weight: 720; margin: 0; }
+.details .primary { width: fit-content; margin: 1.25em auto 0; font-size: 1em; }
+
+/* Outside the fixed desktop canvas, keep prices and both actions readable. */
+@container (max-width: 1024px) {
+  .ranges { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85em; margin-top: 1.5em; }
+  .packages .branches { display: none; }
+}
+@container (max-width: 800px) {
+  .packages,
+  .review { padding-top: .25em; }
+  .packages h1,
+  .review h1 { font-size: 2em; }
+  .support span { flex-basis: 100%; border: none; padding: .75em 0 0; }
+  .support { column-gap: .45em; }
+  .support button { font-size: .86em; }
+  .enterprise { flex-direction: column; text-align: center; padding: 1em; gap: .25em; }
+  .actions { margin-top: 1.25em; gap: .75em; }
+  .actions a { padding-inline: .8em; font-size: 1em; }
+}
+@container (max-width: 560px) {
+  .range,
+  .quote { font-size: 1.05em; }
+  .card { font-size: .88em; }
+  .check { top: .5em; right: .5em; width: 1.1em; height: 1.1em; }
+  .periods .price b { font-size: 1.7em; }
+  .actions a { width: 100%; }
+}

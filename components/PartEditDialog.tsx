@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 import ShareModalCloseButton from "./asset-register/ShareModalCloseButton";
 import { StepFeedback } from "./asset-register/useAssetFlowTransition";
 import pulse from "./asset-register/RegisterFieldPulse.module.css";
-import { AddPartField } from "./PartsDetailFields";
+import batch from "./parts-batch.module.css";
+import { AddPartField, FieldPicker, pickerStyle, DetailIcon } from "./PartsDetailFields";
 import { PART_DETAIL_PRESETS, type PartDetailField } from "../lib/parts-network-csv";
 import VatPriceInput from "./VatPriceInput";
 import priceStyles from "./asset-register/AssetDisposal.module.css";
@@ -19,32 +20,66 @@ type Props<T extends PartEditValue> = {
   busy?:boolean; feedback?:ReactNode; backLabel?:string; submitLabel?:string;
 };
 
-function FieldManager({options,hidden,onApply,onClose}:{
-  options:{id:string;label:string}[]; hidden:string[]; onApply:(ids:string[])=>void; onClose:()=>void;
+function FieldManager({fields,hidden,onApply,onClose}:{
+  fields:PartDetailField[]; hidden:string[]; onApply:(ids:string[],added:PartDetailField[])=>void; onClose:()=>void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [draft,setDraft] = useState(hidden);
+  const stock=useStockList();
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [draft,setDraft]=useState(hidden);
+  const [added,setAdded]=useState<PartDetailField[]>([]);
+  const [adding,setAdding]=useState(false);
   useEffect(()=>{
     const node=dialog.current!;
     node.showModal();
     return ()=>node.close();
   },[]);
-  return createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${styles.itemManager}`}
-    aria-label="Manage fields" onCancel={e=>{e.preventDefault();onClose();}}>
-    <header className={styles.sheetToolHeader}>
-      <div><h2>Manage fields</h2><p>Choose which optional fields to show. Hidden values are kept.</p></div>
-      <ShareModalCloseButton onClick={onClose}/>
-    </header>
-    <div className={styles.sheetToolBody}>
-      <div className={styles.partEditFields}>
-        {options.map(({id,label})=><label className={styles.sheetCheck} key={id}>
-          <input type="checkbox" checked={!draft.includes(id)} onChange={e=>setDraft(e.target.checked ? draft.filter(k=>k!==id) : [...draft,id])}/>
-          {label}
-        </label>)}
+  const details=[...fields,...added];
+  const options=[...details];
+  for(const f of PART_DETAIL_PRESETS) {
+    if((f.id==="condition" || f.id==="notes") && details.length<12 &&
+      !details.some(old=>old.id===f.id || old.label.toLowerCase()===f.label.toLowerCase())) options.push(f);
+  }
+  const labels:Record<string,string>={code:stock?"Stock code":"Part number",description:"Description",brand:"Brand",quantity:"Quantity",price:"Unit price"};
+  const primary=["code","description","brand"],extra:string[]=[];
+  for(const f of options){
+    const id="detail:"+f.id;
+    labels[id]=f.label+(f.private?" (Private)":"");
+    (f.id==="condition" || f.label.toLowerCase()==="condition" ? primary : extra).push(id);
+  }
+  const total=Object.keys(labels).length;
+  function group(title:string,ids:string[]){
+    return ids.length>0 && <section className={batch.fieldGroup}><h3>{title}</h3>
+      {ids.map(id=><div key={id} className={batch.manageColumnRow}>
+        {id==="code"||id==="quantity" ? <div className={batch.locked}><DetailIcon kind="lock"/><strong>{labels[id]}</strong><small>Required</small></div> :
+          <label><input type="checkbox" checked={!draft.includes(id)} onChange={e=>setDraft(e.target.checked?draft.filter(k=>k!==id):[...draft,id])}/>
+            <strong>{labels[id]}</strong></label>}
+      </div>)}
+    </section>;
+  }
+  const close=()=>adding?setAdding(false):onClose();
+  return createPortal(<dialog ref={dialog} className={[styles.modal,styles.sheetToolDialog,adding?pickerStyle:batch.parts].join(" ")}
+    data-managing={!adding||undefined} aria-label={adding?"Add field":"Manage fields"} onCancel={e=>{e.preventDefault();close();}}>
+    {adding ? <FieldPicker fields={details} onClose={close} onAdd={f=>{
+      setAdded([...added,f]);setDraft(draft.filter(k=>k!=="detail:"+f.id));setAdding(false);
+    }}/> : <>
+      <header className={styles.sheetToolHeader}>
+        <div><h2>Manage fields</h2><p>Choose which fields to show. Hiding a field keeps its value.</p></div>
+        <ShareModalCloseButton onClick={close}/>
+      </header>
+      <div className={styles.sheetToolBody}>
+        <div className={batch.toolbar}>
+          <strong>{total-draft.filter(id=>id in labels).length} of {total} fields visible</strong>
+          <button onClick={()=>setDraft([])}>Show all</button>
+          <button onClick={()=>setDraft([])}>Restore defaults</button>
+          <button data-add-column disabled={details.length>=12} onClick={()=>setAdding(true)}>+ Add field</button>
+        </div>
+        <div className={batch.fieldGroups}>
+          {group(stock?"Item details":"Part details",primary)}
+          <div>{group("Stock & pricing",["quantity","price"])}{group("Additional details",extra)}</div>
+        </div>
       </div>
-    </div>
-    <footer className={styles.actions}><button onClick={onClose}>Cancel</button>
-      <button className={styles.primary} onClick={()=>onApply(draft)}>Apply</button></footer>
+      <footer className={styles.sheetToolFooter}><button className={styles.primary} onClick={()=>onApply(draft,added)}>Apply</button></footer>
+    </>}
   </dialog>,document.body);
 }
 
@@ -62,7 +97,7 @@ export function PartEditor<T extends PartEditValue>({value,onChange,onSave,onBac
   const active = invalidCode ? "partNumber" : !value.quantity.trim() ? "quantity" : "";
   const visible = (key:string)=>!hidden.includes(key);
   const accessible = (label:string)=>adding ? label+" 1" : label;
-  const core = {brand:"Brand",description:"Description",price:"Unit price"};
+
   // Presets only become list columns after a value is entered. Respect existing private fields and the 12-column limit.
   const fields = [...value.extraFields];
   for (const preset of PART_DETAIL_PRESETS) {
@@ -71,8 +106,6 @@ export function PartEditor<T extends PartEditValue>({value,onChange,onSave,onBac
   }
   const condition = fields.find(f=>f.id==="condition" || f.label.toLowerCase()==="condition");
   const additional = fields.filter(f=>f!==condition && visible("detail:"+f.id));
-  const options = [...Object.entries(core).map(([id,label])=>({id,label})),
-    ...fields.map(f=>({id:"detail:"+f.id,label:f.label+(f.private?" (Private)":"")}))];
   useEffect(()=>{
     body.current?.scrollTo(0,0);
     body.current?.querySelector<HTMLInputElement>("input")?.focus({preventScroll:true});
@@ -151,7 +184,14 @@ export function PartEditor<T extends PartEditValue>({value,onChange,onSave,onBac
         <button type="submit" disabled={busy} className={styles.primary}>{busy?"Saving…":more?submitLabel:"Continue"}</button>
       </footer>
     </form>
-    {manage && <FieldManager options={options} hidden={hidden} onClose={()=>setManage(false)} onApply={ids=>{setHidden(ids);setManage(false);}}/>}
+    {manage && <FieldManager fields={value.extraFields} hidden={hidden} onClose={()=>setManage(false)} onApply={(ids,added)=>{
+      if(added.length){
+        onChange({...value,extraFields:[...value.extraFields,...added]});
+        const last=added[added.length-1];
+        if(!ids.includes("detail:"+last.id)) setMore(last.id!=="condition" && last.label.toLowerCase()!=="condition");
+      }
+      setHidden(ids);setManage(false);
+    }}/>}
   </>;
 }
 

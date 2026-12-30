@@ -469,7 +469,7 @@ export default function DealerMaintenanceScheduleModal({
           </button>
         </header>
         <span className={styles.scheduleHiddenLabel} role="status" tabIndex={-1} data-schedule-step>
-          Step {scheduleStep + (draft.problemRepair && scheduleStep>2 ? 0 : 1)} of {lastStep + (draft.problemRepair ? 0 : 1)} · {scheduleStep === lastStep ? 'Notes' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
+          {scheduleStep === lastStep ? 'Review schedule' : ['Due', 'Reminder', 'Repeat', 'Assignment', 'Email reminder','Temporary PIN','Your temporary PIN'][scheduleStep]}
         </span>
         <div key={scheduleStep} className={`${styles.formModalScrollBody} ${maintenanceStyles.body}`}>
           <div className={styles.scheduleQuestion}>

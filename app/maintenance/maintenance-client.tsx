@@ -926,7 +926,9 @@ export default function MaintenanceClient({
   );
 
   function closeModal() {
-    setChecklistOrigin(null); finishModal(false); }
+    setChecklistOrigin(null);
+    finishModal(false);
+  }
 
   function finishModal(stay:boolean) {
     scheduleDirty.current = false;
@@ -1775,7 +1777,7 @@ export default function MaintenanceClient({
               </button>
             </header>
 
-            <span className={styles.scheduleHiddenLabel} role="status">Step {scheduleStep + 1} of {slides.length} · {slide}</span>
+            <span className={styles.scheduleHiddenLabel} role="status">{slide === 'Notes' ? 'Review schedule' : slide}</span>
             <div key={scheduleStep} className={`${styles.formModalScrollBody} ${dialogStyles.body}`}>
               <div className={styles.scheduleQuestion}>
                 {draft.problemRepair && !editingRecordId && initialProblem && slide==='Notes' &&

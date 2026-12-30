@@ -1,6 +1,6 @@
 # Aim4price invoicing v1
 
-Admin → Billing is the central invoice workspace. Accounts and Work Tracker link directly into the selected customer's billing workspace. Customers, including accounts awaiting activation, can open `/billing` to see issued invoices, balances and PDF downloads.
+Admin → Billing is the central invoice workspace. Accounts links directly into the selected customer's billing workspace. Customers, including accounts awaiting activation, can open `/billing` to see issued invoices, balances and PDF downloads.
 
 ## Setup before enabling signup invoices
 
@@ -15,8 +15,8 @@ This follows the existing long-running Railway/Next.js instrumentation model. A 
 
 ## Invoice workflow
 
-- Choose an account, create a draft, enter billing details and an explicit payment due date. Business name and customer/PO reference are optional and appear on the PDF. Account business/address details prefill missing saved billing details; **Use account details** explicitly replaces an override. A new manual invoice starts with a blank customer reference. The payment reference remains the invoice number. Add manual lines or selected completed Work Tracker sessions at an agreed hourly rate.
-- Saving reserves selected work so it cannot appear on two invoices. Drafts can be edited or deleted. Changing a reserved work charge requires deleting and recreating the draft.
+- Choose an account, create a draft, enter billing details and an explicit payment due date. Business name and customer/PO reference are optional and appear on the PDF. Account business/address details prefill missing saved billing details; **Use account details** explicitly replaces an override. A new manual invoice starts with a blank customer reference. The payment reference remains the invoice number. Enter invoice items manually.
+- Drafts can be edited or deleted. Historical charges on existing drafts are preserved.
 - **Save & preview** opens the saved draft in a focused preview dialog. Review it, then choose **Issue & email** inside that dialog. Issued invoices open through **View invoice** in both Admin and customer Billing; PDF download becomes available after the preview loads. Draft PDF downloads retain draft wording and are rendered fresh from the latest saved details. **Issue & download PDF** assigns the final invoice number and freezes the invoice without queuing an email; **Issue & email** also queues delivery. Issued PDFs have no draft wording. Failed previews show a retry action.
 - Issuing an invoice assigns a unique invoice number, freezes issuer/customer/charge details and the canonical HTML, and queues the PDF email in the same transaction. Repeating the issue request does not create another invoice/email.
 - Record only verified receipts. Partial payments are supported. Repeating the same payment request is safe; amounts above the outstanding balance are rejected. Payment entries are audited and do not activate account access.
@@ -27,7 +27,7 @@ Signup plans still store a next billing **review** date and do not automatically
 - **Manual billing:** create, preview, issue/email and record payment for individual invoices. Manual charges are additional to an enabled recurring agreement; check for overlapping charges.
 - **Automatic billing:** choose an account and save customer details, recurring line items, monthly/yearly frequency, first/next invoice date and days to pay. Save paused while pricing is undecided. Enabling requires explicit confirmation of customer agreement and displays the amount, recipient and start date. Public plan changes do not change account agreements.
 
-Apply migration `114-billing-agreements.sql` to existing databases (runtime schema creation also includes these idempotent tables). Existing accounts are not enrolled. The existing production Node worker checks approved agreements every 30 seconds, issues each due invoice and queues its email in one transaction. Account/date generation keys and row locks prevent duplicate scheduled invoices. Dates use the agreed calendar day with month-end clamping, retaining January 31 and leap-day anchors. Work Tracker charges remain manual.
+Apply migration `114-billing-agreements.sql` to existing databases (runtime schema creation also includes these idempotent tables). Existing accounts are not enrolled. The existing production Node worker checks approved agreements every 30 seconds, issues each due invoice and queues its email in one transaction. Account/date generation keys and row locks prevent duplicate scheduled invoices. Dates use the agreed calendar day with month-end clamping, retaining January 31 and leap-day anchors.
 
 Pause stops future generation, not already-issued invoices or queued mail. Pauses and agreement edits are audited with the actor and a snapshot. A stale editor must refresh after a worker run or another edit. Changes affect future invoices only. If an entire additional billing period has elapsed, the worker pauses the agreement for review instead of back-billing. Generation errors are visible on the agreement and automatic-billing account list; the worker retries. The list shows up to 200 agreements; any account remains selectable through the account picker.
 
@@ -57,7 +57,7 @@ Reference: [Resend send-email API](https://resend.com/docs/api-reference/emails/
 
 ## Validation
 
-`node --test tests/billing*.test.mjs` exercises the actual PostgreSQL schema and billing queries in PGlite, monetary/date validation, draft edits, work reservations, ownership, invoice/payment idempotency, signup quote validation, API authorization/origin checks, retry payload stability and expired retry review. PGlite stubs advisory locks; production concurrent-lock behavior still needs deployed PostgreSQL verification.
+`node --test tests/billing*.test.mjs` exercises the actual PostgreSQL schema and billing queries in PGlite, monetary/date validation, draft edits, legacy charges, ownership, invoice/payment idempotency, signup quote validation, API authorization/origin checks, retry payload stability and expired retry review. PGlite stubs advisory locks; production concurrent-lock behavior still needs deployed PostgreSQL verification.
 
 `node scripts/verify-billing-report.cjs` renders synthetic one-page and three-page invoices. `node scripts/verify-admin-review.cjs` covers Admin rendering/navigation plus the billing draft composer at desktop and phone widths. Evidence is uploaded by the billing CI workflow. No production authentication, database or live Resend delivery is exercised by these fixtures.
 

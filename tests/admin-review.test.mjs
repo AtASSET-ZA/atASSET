@@ -27,7 +27,7 @@ test('admin mutations reject missing/untrusted origins and accept configured pub
   const previous = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    for (const path of ['users', 'valuations', 'marketplace', 'sold-assets', 'work-tracker', 'maintenance-catalogue', 'capture-requests/example']) {
+    for (const path of ['users', 'valuations', 'marketplace', 'sold-assets', 'maintenance-catalogue', 'capture-requests/example']) {
       for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
         for (const origin of [null, 'null', 'https://evil.test', 'https://aim4price.com.evil.test']) {
           const response = middleware({ method, nextUrl: new URL(`http://internal:3000/api/admin/${path}`), headers: new Headers(origin ? { origin } : {}) });
@@ -59,14 +59,11 @@ const users = load('app/api/admin/users/route.ts', { ...shared,
   '../../../../lib/admin-users': { setAdminUserAccountStatus: async () => { writes++; }, listAdminUsers: async () => [] },
   '../../../../lib/admin-account-notifications': {}, '../../../../lib/auth': {}, '../../../../lib/email': {},
 });
-const tracker = load('app/api/admin/work-tracker/route.ts', { ...shared,
-  '../../../../lib/admin-work-tracker': {}, '../../../../lib/admin-work-tracker-shared': {},
-});
 const marketplace = load('app/api/admin/marketplace/route.ts', { ...shared, '../../../../lib/admin-marketplace': {} });
 const outcomes = load('app/api/admin/sold-assets/route.ts', { ...shared, '../../../../lib/asset-transfers': {} });
 
 test('admin action endpoints reject null, array and scalar JSON without reaching mutations', async () => {
-  for (const handler of [users.POST, tracker.POST, tracker.PATCH, tracker.DELETE, marketplace.DELETE, outcomes.POST]) {
+  for (const handler of [users.POST, marketplace.DELETE, outcomes.POST]) {
     for (const body of [null, [], 'invalid', 4, false]) {
       const result = await handler({ json: async () => body });
       assert.equal(result.status, 400);

@@ -42,7 +42,7 @@ test('manual preferences use a clean versioned contract and retain the current a
 });
 test('content shares one canonical canvas while website artwork stays outside its zoom', async () => {
   const [layout, host, css] = await Promise.all([read('app/layout.tsx'), read('components/SiteWorkspaceZoom.tsx'), read('components/SiteWorkspaceZoom.module.css')]);
-  assert.match(layout, /<SiteWorkspaceZoom footer=\{<AppFooter \/>\} operational=\{<AdminWorkTrackerBar \/>\}>[\s\S]*?<AppPatternBackground>\{children\}<\/AppPatternBackground>/);
+  assert.match(layout, /<SiteWorkspaceZoom footer=\{<AppFooter \/>\}>[\s\S]*?<AppPatternBackground>\{children\}<\/AppPatternBackground>/);
   assert.match(host, /width: WEBSITE_DESIGN_WIDTH,[\s\S]*zoom: scale/);
   assert.match(host, /<AppViewportBackground \/>[\s\S]*?<div ref=\{canvasRef\}/);
   assert.match(host, /data-website-canvas data-website-scale=\{scale\}>[\s\S]*?\{children\}[\s\S]*?\{footer\}[\s\S]*?id=\{WEBSITE_OVERLAY_ROOT_ID\}/);
@@ -70,7 +70,7 @@ test('native product and operational routes are excluded with exact path boundar
     assert.equal(isNativeWorkspace(prefix), true);
     assert.equal(isNativeWorkspace(`${prefix}/nested/page`), true);
   }
-  for (const route of ['/scan', '/scan/ASSET-123', '/fuel-scan/FUEL-123', '/admin', '/admin/billing', '/admin/work-tracker', '/', '/account', '/dealer-costs', '/asset-register', '/account/owner-app', '/scan-help', '/tracker', '/tracker/pair-help', '/business-network/accept', '/business-network/example', '/business-network/accept/', '/asset-share', '/asset-share/example-token']) assert.equal(isNativeWorkspace(route), false);
+  for (const route of ['/scan', '/scan/ASSET-123', '/fuel-scan/FUEL-123', '/admin', '/admin/billing', '/', '/account', '/dealer-costs', '/asset-register', '/account/owner-app', '/scan-help', '/tracker', '/tracker/pair-help', '/business-network/accept', '/business-network/example', '/business-network/accept/', '/asset-share', '/asset-share/example-token']) assert.equal(isNativeWorkspace(route), false);
 });
 test('phone entry handles orientation and zoom independently per session', async () => {
   assert.equal(WEBSITE_PHONE_SHORT_SIDE_MAX, 560);

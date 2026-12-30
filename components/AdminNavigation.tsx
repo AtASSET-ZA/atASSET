@@ -19,7 +19,6 @@ export type AdminSection =
   | "asset-map"
   | "discovery"
   | "sold-assets"
-  | "work-tracker"
   | "capture-queue"
   | "annual-review";
 
@@ -70,11 +69,6 @@ export const ADMIN_LINKS: Array<{
     key: "sold-assets",
   },
   {
-    href: "/admin/work-tracker",
-    label: "Work Tracker",
-    key: "work-tracker",
-  },
-  {
     href: "/admin/capture-queue",
     label: "Capture Queue",
     key: "capture-queue",
@@ -87,7 +81,7 @@ export const ADMIN_LINKS: Array<{
 ];
 
 export const ADMIN_GROUPS: Array<{ title: string; keys: AdminSection[] }> = [
-  { title: "Accounts & service", keys: ["accounts", "asset-emails", "billing", "capture-queue", "work-tracker"] },
+  { title: "Accounts & service", keys: ["accounts", "asset-emails", "billing", "capture-queue"] },
   { title: "Assets & marketplace", keys: ["discovery", "marketplace", "sold-assets", "asset-map"] },
   { title: "Insights & tools", keys: ["annual-review", "videos", "ai-connections", "dashboard", "valuations", "asset-options", "maintenance-catalogue"] },
 ];

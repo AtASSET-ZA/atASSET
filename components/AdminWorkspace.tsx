@@ -11,7 +11,6 @@ const icons: Record<string, string> = {
   accounts: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
   billing: 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',
   'capture-queue': 'M4 3h10l6 6v12H4z M14 3v6h6 M8 14h8 M8 17h5',
-  'work-tracker': 'M12 8v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   'asset-emails': 'M3 5h18v14H3z M3 5l9 7 9-7',
   marketplace: 'M3 9l2-6h14l2 6 M3 9h18 M5 9v12h14V9 M9 21v-7h6v7',
   discovery: 'M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',

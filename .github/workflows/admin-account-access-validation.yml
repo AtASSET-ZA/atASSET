@@ -1,15 +1,8 @@
-name: Admin work tracker validation
+name: Admin account access validation
 
 on:
   pull_request:
     paths:
-      - '.github/workflows/admin-work-tracker-validation.yml'
-      - 'app/admin/work-tracker/**'
-      - 'app/api/admin/work-tracker/**'
-      - 'components/AdminWorkTrackerBar*'
-      - 'lib/admin-work-tracker*'
-      - 'database/migrations/83-admin-work-tracker.sql'
-      - 'tests/admin-work-tracker*'
       - 'app/layout.tsx'
       - 'app/admin/admin-client.tsx'
       - 'app/admin/page.module.css'
@@ -40,8 +33,6 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-      - name: Test Admin work tracker
-        run: npm run test:admin-work-tracker
 
       - name: Test Admin accounts
         run: npm run test:admin-accounts

@@ -2,7 +2,6 @@ import { ownerHosting, businessHosting, hostedRegisterBand } from './hosting-pri
 import { randomUUID } from 'node:crypto';
 import type { PoolClient, QueryResultRow } from 'pg';
 import { getDb } from './db';
-import { ensureAdminWorkTrackerSchema } from './admin-work-tracker';
 import { BILLING_SCHEMA_SQL } from './billing-schema';
 import { BILLING_ISSUER, BILLING_ACCOUNT_TYPES, cleanCustomer, cleanLines, dateKey, validDate, nextBillingDate, type BillingInvoice, type BillingPlan, type BillingLine, nextAgreementDate, billingAccountCustomer } from './billing-shared';
 import { buildBillingInvoiceHtml } from './billing-report';
@@ -94,18 +93,16 @@ export async function getBillingInvoice(id: string, userId: string | null, admin
   return result.rows[0];
 }
 export async function getBillingWorkspace(userId: string) {
-  await Promise.all([ensureBillingSchema(), ensureAdminWorkTrackerSchema()]);
+  await ensureBillingSchema();
   const profile=await getDb().query(`select u.id,u.name,u.email,p.customer,p.next_billing_date,p.interval,p.amount_cents,to_jsonb(ap) as account_profile from "user" u left join aim4price_billing_profiles p on p.user_id=u.id left join account_profiles ap on ap.user_id=u.id where u.id=$1`,[userId]);
   if (!profile.rows[0]) throw new BillingError('Account not found.');
-  const work=await getDb().query(`select s.id,s.started_at,s.duration_seconds,s.note from admin_work_sessions s
-    where s.client_user_id=$1 and s.stopped_at is not null and not exists(select 1 from aim4price_billing_work w where w.work_session_id=s.id) order by s.started_at desc limit 200`,[userId]);
   const p=profile.rows[0];
   const accountCustomer=billingAccountCustomer(p,p.account_profile??{});
   const control=(await getDb().query('select held,version from aim4price_billing_controls where user_id=$1',[userId])).rows[0];
   const selected=(await getDb().query("select quote->'plan' as plan from aim4price_billing_signup_jobs where user_id=$1",[userId])).rows[0]?.plan;
   const ap=p.account_profile;
   const planLabel=selected ? selected.description+' · '+selected.interval : ap?.account_type==='owner'&&ap.owner_trial_requested ? 'Owner trial' : ap?.account_type==='business'?'Free Business':ap?.account_type==='dealer'?(ap.account_subtype==='equipment-middleman'?'Free Middleman':'Paid Business'):'Owner';
-  return { planLabel,accessStatus:ap?.account_status,control:control??{held:false,version:0}, signupType:p.account_profile?.account_type, trialEnd:p.account_profile?.owner_trial_ends_at??null, supportsHostedRegisters:p.account_profile?.account_type === 'dealer' && p.account_profile?.account_subtype !== 'equipment-middleman', agreement:await getBillingAgreement(userId), agreementHistory:(await getDb().query('select action,detail,created_at from aim4price_billing_agreement_events where user_id=$1 order by id desc limit 20',[userId])).rows, accountCustomer, customer:{...accountCustomer,...p.customer,businessName:p.customer?.businessName||accountCustomer.businessName,address:p.customer?.address||accountCustomer.address,reference:''}, nextBillingDate:p.next_billing_date, interval:p.interval ?? 'once', amountCents:Number(p.amount_cents ?? 0), work:work.rows };
+  return { planLabel,accessStatus:ap?.account_status,control:control??{held:false,version:0}, signupType:p.account_profile?.account_type, trialEnd:p.account_profile?.owner_trial_ends_at??null, supportsHostedRegisters:p.account_profile?.account_type === 'dealer' && p.account_profile?.account_subtype !== 'equipment-middleman', agreement:await getBillingAgreement(userId), agreementHistory:(await getDb().query('select action,detail,created_at from aim4price_billing_agreement_events where user_id=$1 order by id desc limit 20',[userId])).rows, accountCustomer, customer:{...accountCustomer,...p.customer,businessName:p.customer?.businessName||accountCustomer.businessName,address:p.customer?.address||accountCustomer.address,reference:''}, nextBillingDate:p.next_billing_date, interval:p.interval ?? 'once', amountCents:Number(p.amount_cents ?? 0) };
 }
 export async function globalBillingControl() {
   await ensureBillingSchema();
@@ -154,34 +151,18 @@ export async function setBillingHold(input: Record<string,unknown>, actor: strin
 
 export async function createBillingDraft(input: Record<string, unknown>, actor: string): Promise<string> {
   let customer,lines,dueDate;
-  try { customer=cleanCustomer(input.customer);lines=Array.isArray(input.lines) && input.lines.length===0 ? [] : cleanLines(input.lines);dueDate=validDate(input.dueDate); } catch(e) { throw new BillingError((e as Error).message); }
+  try { customer=cleanCustomer(input.customer);lines=cleanLines(input.lines);dueDate=validDate(input.dueDate); } catch(e) { throw new BillingError((e as Error).message); }
   const userId=String(input.userId ?? ''),id=billingId(input.id),note=String(input.note??'').trim();
   if(note.length>1500)throw new BillingError('Keep the invoice note below 1,500 characters.');
-  const workIds=Array.isArray(input.workSessionIds)?[...new Set(input.workSessionIds.map(String))].sort():[];
-  if(workIds.length>40)throw new BillingError('Select at most 40 work sessions.');
+  if(Array.isArray(input.workSessionIds) && input.workSessionIds.length)throw new BillingError('Refresh Billing and enter invoice items manually.');
   return transaction(async db=>{
     await db.query('select pg_advisory_xact_lock(hashtext($1))',['billing-draft:'+id]);
     if((await db.query('select 1 from aim4price_billing_deletions where invoice_id=$1',[id])).rowCount)throw new BillingError('This invoice was permanently deleted. Start a new draft.');
     const existing=await db.query('select id,user_id from aim4price_billing_invoices where id=$1',[id]);
     if(existing.rows[0]) { if(existing.rows[0].user_id!==userId)throw new BillingError('This request reference is already used.'); return id; }
     if(!(await db.query('select id from "user" where id=$1',[userId])).rows[0])throw new BillingError('Account not found.');
-    const finalLines: BillingLine[]=[...lines];
-    if(workIds.length) {
-      const rate=Number(input.hourlyRateCents);
-      if(!Number.isSafeInteger(rate)||rate<=0||rate>99999999)throw new BillingError('Enter an agreed hourly rate for selected work.');
-      const work=await db.query(`select id,note,duration_seconds,stopped_at from admin_work_sessions where id=any($1::text[]) and client_user_id=$2 order by id for update`,[workIds,userId]);
-      if(work.rows.length!==workIds.length||work.rows.some(r=>!r.stopped_at||r.duration_seconds<=0))throw new BillingError('Only completed work belonging to this account can be invoiced.');
-      for(const row of work.rows) {
-        if((await db.query('select 1 from aim4price_billing_work where work_session_id=$1',[row.id])).rowCount)throw new BillingError('Some selected work is already on another invoice.');
-        const cents=Math.round(rate*row.duration_seconds/3600);
-        if(!Number.isSafeInteger(cents)||cents<1)throw new BillingError('Selected work has no chargeable amount.');
-        finalLines.push({description:`Admin work - ${Math.round(row.duration_seconds/60)} minutes${row.note?' - '+String(row.note).slice(0,240):''}`,quantity:1,unitCents:cents,totalCents:cents,workSessionId:row.id});
-      }
-    }
-    try { cleanLines(finalLines); } catch(e) { throw new BillingError((e as Error).message); }
-    const total=finalLines.reduce((sum,line)=>sum+line.totalCents,0);
-    await db.query(`insert into aim4price_billing_invoices(id,user_id,customer,issuer,lines,total_cents,due_date,note) values($1,$2,$3,$4,$5,$6,$7,$8)`,[id,userId,JSON.stringify(customer),JSON.stringify(BILLING_ISSUER),JSON.stringify(finalLines),total,dueDate,note]);
-    for(const workId of workIds)await db.query('insert into aim4price_billing_work(work_session_id,invoice_id) values($1,$2)',[workId,id]);
+    const total=lines.reduce((sum,line)=>sum+line.totalCents,0);
+    await db.query(`insert into aim4price_billing_invoices(id,user_id,customer,issuer,lines,total_cents,due_date,note) values($1,$2,$3,$4,$5,$6,$7,$8)`,[id,userId,JSON.stringify(customer),JSON.stringify(BILLING_ISSUER),JSON.stringify(lines),total,dueDate,note]);
     await db.query('insert into aim4price_billing_profiles(user_id,customer) values($1,$2) on conflict(user_id) do update set customer=$2,updated_at=now()',[userId,JSON.stringify({...customer,reference:''})]);
     await event(db,id,actor,'draft_created');return id;
   });

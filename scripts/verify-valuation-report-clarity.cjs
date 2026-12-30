@@ -16,7 +16,7 @@ fs.mkdirSync(out, { recursive: true });
 const pure = new Set([
   'email-brand',
   'fuel-report', 'report-theme', 'maintenance-report-style', 'report-print', 'simple-xlsx', 'usage-readings',
-  'asset-groups-shared', 'admin-work-tracker-shared', 'report-chronology',
+  'asset-groups-shared', 'report-chronology',
   'asset-depreciation-timeline', 'depreciation-umbrella-summary',
   'ownership-budget-tracker',
 ]);

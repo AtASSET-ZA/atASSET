@@ -2325,14 +2325,14 @@ export default function MyInvoicesClient({
     setInvoiceDateTyped(false);
     if (!formOpen && !costUploadOpen) return;
     const frame = requestAnimationFrame(() => {
-      if (correctingDate && costStep === 'details') {
-        const dateInput = costFormRef.current?.querySelector<HTMLInputElement>('input[aria-label="Invoice date"]');
-        if (dateInput) { dateInput.focus(); return; }
+      if (costStep === 'details') {
+        const dateInput = costFormRef.current?.querySelector<HTMLInputElement>('input[data-correct-date]');
+        if (dateInput) { dateInput.focus({ preventScroll: true }); return; }
       }
       costFormRef.current?.querySelector('h2')?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [costStep, formOpen, costUploadOpen, correctingDate]);
+  }, [costStep, formOpen, costUploadOpen]);
 
   useEffect(() => {
     if (!formOpen && !costUploadOpen) return;
@@ -5075,7 +5075,7 @@ export default function MyInvoicesClient({
                     if (event.target instanceof HTMLInputElement) setInvoiceDateTyped(Boolean(event.target.value));
                   }}>
                     <span className={fuelStyles.fuelEntryLabel}>Invoice date</span>
-                    <DateInput {...costGuide.field('invoiceDate')} aria-required="true" aria-label="Invoice date" value={draft.invoiceDate}
+                    <DateInput {...costGuide.field('invoiceDate')} aria-required="true" aria-label="Invoice date" value={draft.invoiceDate} data-correct-date={correctingDate || undefined}
                       onValueChange={value => setDraftField('invoiceDate', value)} />
                     {costGuide.hint('invoiceDate')}
                   </label>

@@ -66,7 +66,8 @@ export function advertStepErrors(details: AdvertDetails, step: 1 | 2, photoCount
 export function advertGuidance(errors: AdvertFieldErrors, submitted: AdvertFieldErrors) {
   const required = (['title', 'askingPrice', 'photos', 'contactName', 'phone'] as const)
     .filter(key => errors[key]);
-  const invalid = required.find(key => submitted[key]);
+  const invalid = required.find(key => submitted[key])
+    ?? (['year', 'usage', 'email'] as const).find(key => errors[key] && submitted[key]);
   return {
     field: invalid ?? required[0],
     colour: invalid ? 'red' : 'orange',

@@ -49,3 +49,25 @@
 .slots > div button { cursor:pointer; }
 .slots > div button:first-of-type { position:absolute; top:.3rem; right:.3rem; width:1.6rem; height:1.6rem; color:#153c31; background:white; border-radius:50%; border:0; font-size:1.2rem; }
 @media (max-width:600px) { :global(:where(html:not(:has([data-website-canvas])))) .slots { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.strip .heading strong { display: flex; align-items: center; gap: .6rem; }
+.strip .heading svg { width: 1.6rem; height: 1.6rem; color: var(--app-accent, #165f49); }
+.strip .heading span, .strip .hint { color: var(--app-text, #153c31); font-weight: 600; margin: 0; }
+.strip .slots { gap: .9rem; margin-block: .3rem; }
+.strip .slots > button { border-width: 2px; font-size: 1rem; }
+.slots > div[data-drop=true] { outline: 3px solid var(--app-accent, #165f49); outline-offset: 3px; }
+.slots > div .replace {
+  position: absolute;
+  top: .3rem;
+  left: .3rem;
+  border: 0;
+  border-radius: .45rem;
+  background: white;
+  color: #153c31;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 750;
+  padding: .35rem .45rem;
+}
+.slots > div > span:last-child { background: #10553e; }
+.slots > div > button:last-child { background: #142e36e6; }

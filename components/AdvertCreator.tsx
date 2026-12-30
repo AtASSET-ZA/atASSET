@@ -68,7 +68,11 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   const [uploading, setUploading] = useState(false);
   const [rendering, setRendering] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { headingRef.current?.focus(); }, [step]);
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+    if (step > 0) container.current?.querySelector('nav')?.scrollIntoView({ block: 'start' });
+    else headingRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [step]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const largeCanvasRef = useRef<HTMLCanvasElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -146,7 +150,8 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
       other.contactName === item.contactName && other.phone === item.phone) === i);
   useEffect(() => {
     if (!invalidAttempt) return;
-    const target = container.current?.querySelector<HTMLElement>('[data-cue="red"], [aria-invalid="true"]');
+    const target = container.current?.querySelector<HTMLElement>('[data-cue="red"]')
+      ?? container.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     const control = target?.querySelector<HTMLElement>('input:not([type=file]),button:not(:disabled)') ?? target;
     control?.focus({preventScroll:true});
     target?.scrollIntoView({block:'center'});
@@ -195,21 +200,34 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
   },[draftScope]);
 
   const writes = useRef(Promise.resolve());
-  function saveWorkspace(value: AdvertWorkspace) {
+  const revision = useRef(0);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const draftStatus = draftScope && hasDraft && !published && !storageError ? (
+    <span className={styles.draftStatus} role="status">
+      {draftSaved && !uploading ? 'Draft saved on this device' : 'Saving draft…'}
+    </span>
+  ) : null;
+  function saveWorkspace(value: AdvertWorkspace, version?: number) {
     if (!draftScope) return;
     writes.current = writes.current.then(async () => {
-      try { await advertWorkspace(draftScope,value); setStorageError(false); }
+      try {
+        await advertWorkspace(draftScope,value);
+        setStorageError(false);
+        if (version === revision.current) setDraftSaved(true);
+      }
       catch { setStorageError(true); }
     });
   }
   useEffect(() => {
     if (!draftScope || !loaded || !hasDraft || published) return;
+    const version = ++revision.current;
+    setDraftSaved(false);
     const save = () => saveWorkspace({preferences,draft:{
       details, province, area, estimate, showRating, source:advertSource,
       sourceId:sourceAssetId.current, publicationId:publicationId.current,
       step:step || resumeStep, furthest:furthestStep, brandId, template, custom:useCustomDesign,
       photos:photos.map(url => photoFiles.current.get(url) ?? url), updated:Date.now(),
-    }});
+    }}, version);
     const timer = window.setTimeout(save,300);
     function flush() { window.clearTimeout(timer); save(); }
     function beforeLeave(event: BeforeUnloadEvent) {
@@ -524,10 +542,10 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
 <div className={styles.optionsGrid}>        <section className={`${styles.optionCard} ${marketplaceStyles.marketplaceSellerPanel} ${styles.sellerPanel}`} aria-labelledby="machinery-details-title">
           <div className={styles.optionHeading}><span className={styles.optionIcon} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 5v9l9 5 9-5V8M12 13v9" /></svg></span><div className={marketplaceStyles.marketplaceSellerHeader}><h4 id="machinery-details-title">Asset details</h4></div></div>
           <div className={styles.fields}>
-        <label className={marketplaceStyles.marketplaceContactField}><span>Year</span><input inputMode="numeric" value={details.year} placeholder="Optional" onChange={e => update('year',e.target.value)} {...fieldA11y('year')} />{fieldError('year')}</label>
+        <label className={marketplaceStyles.marketplaceContactField}><span>Year</span><input data-cue={cue('year')} inputMode="numeric" value={details.year} placeholder="Optional" onChange={e => update('year',e.target.value)} {...fieldA11y('year')} />{fieldError('year')}</label>
         <AssetModalSelect label="Condition" buttonLabel="Condition" className={styles.detailsSelect} menuClassName={styles.detailsMenu} usePortal={false} showDescriptions={false} value={details.condition} onChange={value => update('condition', value)} options={['excellent','good','fair','used','serious'].map(value => ({value, label: value === 'serious' ? 'Needs repairs' : value.charAt(0).toUpperCase()+value.slice(1)}))} />
         <AssetModalSelect<AdvertDetails['usageUnit']> label="Usage unit" buttonLabel="Usage unit" className={styles.detailsSelect} menuClassName={styles.detailsMenu} usePortal={false} showDescriptions={false} value={details.usageUnit} onChange={value => update('usageUnit', value)} options={[{value:'hours',label:'Hours'},{value:'km',label:'Kilometres'},{value:'percent',label:'Life worked (%)'},{value:'none',label:'Not applicable'}]} />
-        <label className={`${marketplaceStyles.marketplaceContactField} ${styles.usageField}`}><span>Usage</span><input aria-label={details.usageUnit === 'none' ? 'Usage not applicable' : `Usage (${details.usageUnit === 'percent' ? 'percentage' : details.usageUnit})`} inputMode="decimal" value={details.usageUnit === 'none' ? '' : details.usage} disabled={details.usageUnit === 'none'} placeholder={details.usageUnit === 'none' ? 'Not applicable' : 'Optional'} onChange={e => update('usage',e.target.value)} {...fieldA11y('usage')} />{details.usageUnit !== 'none' ? <em className={styles.usageUnitBadge} aria-hidden="true">{details.usageUnit === 'percent' ? '%' : details.usageUnit}</em> : null}{fieldError('usage')}</label>
+        <label className={`${marketplaceStyles.marketplaceContactField} ${styles.usageField}`}><span>Usage</span><input data-cue={cue('usage')} aria-label={details.usageUnit === 'none' ? 'Usage not applicable' : `Usage (${details.usageUnit === 'percent' ? 'percentage' : details.usageUnit})`} inputMode="decimal" value={details.usageUnit === 'none' ? '' : details.usage} disabled={details.usageUnit === 'none'} placeholder={details.usageUnit === 'none' ? 'Not applicable' : 'Optional'} onChange={e => update('usage',e.target.value)} {...fieldA11y('usage')} />{details.usageUnit !== 'none' ? <em className={styles.usageUnitBadge} aria-hidden="true">{details.usageUnit === 'percent' ? '%' : details.usageUnit}</em> : null}{fieldError('usage')}</label>
 
         </div></section>
 <div className={styles.priceColumn}>            <section className={marketplaceStyles.marketplacePricePanel} tabIndex={-1} {...fieldA11y('askingPrice')}><MarketplacePriceInput compact cue={cue('askingPrice')} noVat={details.vatLabel === 'no-vat'} value={details.askingPrice} onChange={value => update('askingPrice', value)} vatIncluded={details.vatLabel === 'vat-included'} showVatToggle={false} />{fieldError('askingPrice')}
@@ -546,13 +564,13 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
           </div>
         )}
       </section></div></div>
-      <div className={`${styles.formFooter} ${marketplaceStyles.marketplaceActions}`}><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} onClick={() => { setResumeStep(step); setStep(0); }}>Change source</button><button type="submit" data-cue={!uploading && guidance.ready ? 'green' : undefined} className={`${styles.primary} ${marketplaceStyles.primaryButton}`}>Continue</button></div>
+      <div className={`${styles.formFooter} ${marketplaceStyles.marketplaceActions}`}><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} onClick={() => { setResumeStep(step); setStep(0); }}>Change source</button>{draftStatus}<button type="submit" data-cue={!uploading && guidance.ready ? 'green' : undefined} className={`${styles.primary} ${marketplaceStyles.primaryButton}`}>Continue</button></div>
       </form></div> : null}
     {step === 2 ? <div className={styles.card}>
       <h2 className={studioStyles.srOnly} ref={headingRef} tabIndex={-1}>Photos &amp; contact</h2>
       <form noValidate className={marketplaceStyles.marketplaceForm} onSubmit={event => { event.preventDefault(); goTo(3); }}>
         <div className={marketplaceStyles.marketplaceBodyGrid}><div className={styles.photoColumn}>
-            <div tabIndex={-1} data-cue={uploading ? undefined : cue('photos')} {...fieldA11y('photos')}><MarketplacePhotoEditor compact strip photos={photos} onChange={changePhotos} busy={uploading} onBusyChange={setUploading} uploadPhotos={uploadPhotos} maxPhotos={4} hint={requiredPhotos > 1 ? `This layout needs ${requiredPhotos} photos. You can add up to 4.` : 'Add 1 to 4 photos. Your main photo appears first.'} />{fieldError('photos')}
+            <div><MarketplacePhotoEditor compact strip cue={uploading ? undefined : cue('photos')} photoErrorId={fieldErrors.photos ? "advert-error-photos" : undefined} photos={photos} onChange={changePhotos} busy={uploading} onBusyChange={setUploading} uploadPhotos={uploadPhotos} maxPhotos={4} hint={requiredPhotos > 1 ? `This layout needs ${requiredPhotos} photos. You can add up to 4.` : 'Add 1 to 4 photos. Your main photo appears first.'} />{fieldError('photos')}
               {requiredPhotos > photos.length && requiredPhotos > 1 && <button type="button" className={styles.secondary} onClick={() => {setUseCustomDesign(false); setFieldErrors(current => ({...current,photos:undefined}));}}>Use standard layout</button>}</div>
             <label className={marketplaceStyles.marketplaceNotesField}><span>Listing notes</span><textarea value={details.description} maxLength={2000} placeholder="Add important buyer notes, extras, service history or known issues." onChange={e => update('description', e.target.value)} /></label>
           </div>
@@ -572,7 +590,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
             </div>
           </section>
         </div>
-      <div className={`${styles.formFooter} ${marketplaceStyles.marketplaceActions}`}><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} onClick={() => goTo(1)} disabled={uploading}>Back</button><button type="submit" data-cue={!uploading && guidance.ready ? 'green' : undefined} className={`${styles.primary} ${marketplaceStyles.primaryButton}`} disabled={uploading}>Preview advert</button></div>
+      <div className={`${styles.formFooter} ${marketplaceStyles.marketplaceActions}`}><button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} onClick={() => goTo(1)} disabled={uploading}>Back</button>{draftStatus}<button type="submit" data-cue={!uploading && guidance.ready ? 'green' : undefined} className={`${styles.primary} ${marketplaceStyles.primaryButton}`} disabled={uploading}>Preview advert</button></div>
       </form></div> : null}
     {step === 3 ? <div className={styles.card}>
       <h2 className={studioStyles.srOnly} ref={headingRef} tabIndex={-1}>Preview &amp; share</h2>
@@ -601,6 +619,7 @@ export default function AdvertCreator({ draftScope, showroomHref = "/my-showroom
       {!hasEnoughPhotos && <p role="alert">Add more photos or select a different layout.</p>}
       <div className={`${styles.formFooter} ${styles.previewFooter}`}>
         <button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={publishing} onClick={() => goTo(2)}>Back</button>
+        {draftStatus}
         <div className={styles.previewFooterActions}>
           <button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={busy || rendering || publishing || previewReady !== content || !hasEnoughPhotos} onClick={() => exportPng()}><StudioIcon name="download" />{busy ? 'Preparing…' : 'Download PNG'}</button>
           <button type="button" className={`${styles.secondary} ${marketplaceStyles.secondaryButton}`} disabled={busy || rendering || publishing || previewReady !== content || !hasEnoughPhotos} onClick={() => setShareOpen(true)}><StudioIcon name="share" />Share advert</button>

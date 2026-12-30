@@ -54,8 +54,9 @@ function FieldPicker({fields,onAdd,onClose,column,restorableFields,restoreInputs
   const restoreCustomFields = restorableFields.filter(f=>!PART_DETAIL_PRESETS.some(p=>p.id===f.id));
   useEffect(()=>{const opener=document.activeElement as HTMLElement;dialog.current?.showModal();return()=>{dialog.current?.close();opener?.focus({preventScroll:true});};},[]);
   return createPortal(<dialog ref={dialog} className={`${styles.modal} ${styles.sheetToolDialog} ${styles.detailPicker} ${styles.marketplaceChoiceModal} ${styles.columnPicker}`} aria-label={column ? "Add column" : "Add detail"} onCancel={e=>{e.preventDefault();onClose();}}>
-    <header className={styles.sheetToolHeader}><div><h2>{column ? "Add column" : "Add detail"}</h2></div><ShareModalCloseButton aria-label="Close add detail" onClick={onClose}/></header>
+    <header className={styles.sheetToolHeader}><div><h2>{column ? "Add column" : "Add detail"}</h2><p>{choice ? "Set visibility" : isStock ? "Choose an item detail" : "Choose a part detail"}</p></div>
     <PartsStep step={choice?2:1} label={choice ? "Set visibility" : isStock ? "Choose an item detail" : "Choose a part detail"}/>
+    <ShareModalCloseButton aria-label="Close add detail" onClick={onClose}/></header>
     {choice && <StepFeedback label="Field settings…"/>}
     <div key={choice} className={styles.sheetToolBody}>
       {!choice ? <>

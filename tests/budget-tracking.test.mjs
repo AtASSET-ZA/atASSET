@@ -202,25 +202,50 @@ test('review distinguishes one asset, shared spending and separate limits', () =
   './asset-register/AssetDetailIcon':load('components/asset-register/AssetDetailIcon.tsx',{'./AssetCardDetails.module.css':{default:{}}}),
   '../lib/budget-tracking':tracking,
  }).default;
- const assets = Array.from({length:4},(_,index)=>({id:String(index),title:'Asset '+index,identifiers:['A4P-00'+index]}));
+ const assets = [
+  {id:'a', title:'John Deere 6135B', identifiers:['A4P-001036']},
+  {id:'b', title:'New Holland TT4.90', serialNumber:'TEST-002'},
+  {id:'c', title:'Massey Ferguson 4708', meta:'Usage: 3200 hours'},
+  {id:'d', title:'Toyota Hilux'},
+  {id:'e', title:'Claas Rollant 340'},
+ ];
+ const references = /A4P-|Serial|VIN|TEST-002|Usage:/;
  const render = props => renderToStaticMarkup(require('react').createElement(Review,{
   assets:assets.slice(0,1),period:'Monthly',total:300,vat:true,costs:'Fuel',fuel:false,...props
  }));
  const single = render({});
- assert.match(single,/A4P-000/);
+ assert.match(single,/John Deere 6135B/);
+ assert.doesNotMatch(single,references);
  assert.match(single,/VAT included/);
  assert.match(single,/Fuel slips excluded/);
  assert.match(single,/1st of every month/);
- assert.doesNotMatch(single,/details|Shared|Combined/);
+ assert.doesNotMatch(single,/<details|See \d+ more|Shared|Combined/);
+ const register = render({assets:[],scope:'All saved assets',shared:true});
+ assert.match(register,/All saved assets/);
+ assert.doesNotMatch(register,/<details|See \d+ more/);
  const shared = render({assets:assets.slice(0,3),shared:true,period:'Annual',vat:false});
- assert.match(shared,/One limit shared across all 3 assets/);
+ assert.match(shared,/One limit shared across 3 assets/);
  assert.match(shared,/1 January each year/);
  assert.match(shared,/VAT excluded/);
- assert.match(shared,/A4P-002/);
- const separate = render({assets,perAsset:id=>[25,50,75,150][Number(id)]});
- assert.match(separate,/Separate limits for 4 assets/);
+ assert.doesNotMatch(shared,references);
+ assert.doesNotMatch(shared,/<details[^>]*\bopen\b/);
+ assert.match(shared,/<summary[^>]*>[\s\S]*John Deere 6135B[\s\S]*See 2 more[\s\S]*<\/summary>/);
+ assert.equal(shared.match(/John Deere 6135B/g)?.length,1);
+ assert.match(shared,/<li\b[\s\S]*New Holland TT4\.90[\s\S]*Massey Ferguson 4708/);
+ assert.doesNotMatch(shared,/Next assets/);
+ const fullPage = render({assets:assets.slice(0,4),shared:true});
+ assert.match(fullPage,/See 3 more/);
+ assert.match(fullPage,/Toyota Hilux/);
+ assert.doesNotMatch(fullPage,/Next assets/);
+ const limits = {a:25,b:50,c:75,d:100,e:50};
+ const separate = render({assets,perAsset:id=>limits[id]});
+ assert.match(separate,/Separate limits for 5 assets/);
  assert.match(separate,/R 300/);
+ assert.match(separate,/<summary[^>]*>[\s\S]*R 25[\s\S]*<\/summary>/);
+ assert.match(separate,/See 4 more/);
  assert.match(separate,/R 75/);
- assert.doesNotMatch(separate,/A4P-003/);
+ assert.match(separate,/Toyota Hilux/);
+ assert.doesNotMatch(separate,/Claas Rollant 340/);
+ assert.doesNotMatch(separate,references);
  assert.match(separate,/Next assets/);
 });

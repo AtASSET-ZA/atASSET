@@ -37,20 +37,21 @@ async function main(){let server,browser;const created=[];try{
    const layout = await page.$eval('[data-budget-tracking]', root => {
      const box = element => element.getBoundingClientRect();
      const actions = [...root.querySelectorAll('[aria-label="Budget actions"] button')];
-     const [add, download] = actions.map(box);
+     const [add, warnings, download] = actions.map(box);
      const card = root.querySelector('#cost-budget-budget-one');
      const balance = box(card.querySelector('strong'));
      const details = box(card.querySelector('button[aria-controls="budget-details-budget-one"]'));
      return {
        labels: actions.map(button => button.textContent.trim()),
        dedicatedRow: box(root.querySelector('h1')).bottom < add.top && add.bottom < box(root.querySelector('input[type="search"]')).top,
-       paired: add.right < download.left && Math.abs(add.width - download.width) < 1 && Math.abs(add.top - download.top) < 1,
+       aligned: add.right < warnings.left && warnings.right < download.left &&
+         [warnings,download].every(action=>Math.abs(action.width-add.width)<1 && Math.abs(action.top-add.top)<1),
        amountsFirst: card.innerText.includes('Budget remaining'),
        balanceAboveActions: balance.bottom <= details.top,
      };
    });
    assert.deepEqual(layout, {
-     labels:['Add Budget','Download'], dedicatedRow:true, paired:true, amountsFirst:true, balanceAboveActions:true,
+     labels:['Add Budget','Budget warnings','Download'], dedicatedRow:true, aligned:true, amountsFirst:true, balanceAboveActions:true,
    });
  };
  await page.screenshot({path:'/tmp/current-budget.png'});
@@ -144,8 +145,21 @@ async function main(){let server,browser;const created=[];try{
  assert.match(await budgetScreen(), /Step 1 of 4/);
  assert.match(await budgetScreen(), /Which costs should count\?/);
  assert.doesNotMatch(await budgetScreen(), /Separate limits|Shared limit/);
- await click('Back');
- await click('Clear selection');
+ await click('All categories');
+ await click('Annual');
+ await page.type('#budget-limit-amount','1500');
+ await click('Review budget');
+ const singleReview = await budgetScreen();
+ assert.match(singleReview,/Step 4 of 4/);
+ assert.match(singleReview,/New Holland TT4\.90/);
+ assert.match(singleReview,/R 1 500/);
+ assert.doesNotMatch(singleReview,/A4P-|Serial|VIN|TEST-001|See \d+ more/);
+ assert.equal(await page.$('[role=dialog] details'),null);
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('dialog[open]');await click('Discard');
+ assert.equal(budgets.length,3);
+ await click('Add Budget');
+ await page.waitForSelector('[data-asset-choice-list]');
  await click('Select all shown (2)');await click('Next');
  assert.match(await budgetScreen(), /Step 1 of 5/);
  const selectedChoice = '[role="dialog"] button[aria-pressed="true"] strong';
@@ -178,14 +192,19 @@ async function main(){let server,browser;const created=[];try{
  await click('Review budget');
  assert.match(await page.$eval('[role=dialog]',e=>e.textContent),/Enter a group name/);
  await page.type('input[placeholder="e.g. Delivery fleet"]','Delivery fleet');await click('Review budget');
- assert.match(await page.$eval('[role=dialog]', e=>e.textContent), /One limit shared across all 2 assets/);
+ assert.match(await budgetScreen(), /One limit shared across 2 assets/);
  const assetSummary='[role=dialog] details summary';
- assert.equal(await page.$eval(assetSummary,e=>e.textContent),'2 assets selected');
- assert.equal(await page.$eval('[role=dialog] details',e=>e.open),true);
- assert.equal(await page.$$eval('[role=dialog] details li',items=>items.length),2);
- await page.click(assetSummary);
  assert.equal(await page.$eval('[role=dialog] details',e=>e.open),false);
+ assert.match(await page.$eval(assetSummary,e=>e.innerText),/New Holland TT4\.90\s*\+\s*See 1 more/);
+ assert.doesNotMatch(await budgetScreen(),/Toyota Hilux|TEST-001|A4P-/);
  await page.click(assetSummary);
+ assert.equal(await page.$eval('[role=dialog] details',e=>e.open),true);
+ assert.match(await page.$eval(assetSummary,e=>e.innerText),/Show less/);
+ assert.deepEqual(await page.$$eval('[role=dialog] details li',items=>items.map(e=>e.innerText.trim())),['Toyota Hilux']);
+ assert.doesNotMatch(await budgetScreen(),/TEST-00[12]|A4P-|Serial|VIN/);
+ await page.keyboard.press('Enter');
+ assert.equal(await page.$eval('[role=dialog] details',e=>e.open),false);
+ assert.doesNotMatch(await budgetScreen(),/Toyota Hilux/);
  await click('Save budget');await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
  const group=budgets.find(b=>b.groupName==='Delivery fleet');
  assert.deepEqual(group.groupAssetIds,['tractor','truck']);assert.equal(group.assetId,null);

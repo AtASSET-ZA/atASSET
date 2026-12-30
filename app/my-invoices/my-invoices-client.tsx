@@ -4518,7 +4518,7 @@ export default function MyInvoicesClient({
                 ) : null}
                 <button
                   type="button"
-                  className={`${styles.secondaryButton} ${wizardStyles.secondaryAction}`}
+                  className={`${styles.secondaryButton} ${wizardStyles.secondaryAction} ${reviewStyles.back}`}
                   onClick={goBackBudgetWizard}
                   disabled={budgetSaving}
                 >
@@ -4529,7 +4529,7 @@ export default function MyInvoicesClient({
                     {budgetWizardStep === 4 ? 'Review budget' : 'Next'}
                   </button>
                 ) : (
-                  <button key="budget-save" type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction}`} onClick={() => void saveCostBudget()} disabled={budgetSaving}>
+                  <button key="budget-save" type="button" className={`${styles.primaryButton} ${wizardStyles.primaryAction} ${reviewStyles.save}`} onClick={() => void saveCostBudget()} disabled={budgetSaving}>
                     {budgetSaving ? 'Saving...' : editingBudgetId ? 'Save changes' : !sharedBudget && selectedBudgetAssets.length > 1 ? `Save ${selectedBudgetAssets.length} budgets` : 'Save budget'}
                   </button>
                 )}

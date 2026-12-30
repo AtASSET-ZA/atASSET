@@ -967,8 +967,6 @@
 .reviewGrid article > span { color: var(--template-ink); text-transform: none; letter-spacing: normal; font-size: .95rem; }
 .reviewGrid .reviewEdit { display: flex; align-items: center; justify-content: center; gap: .4rem; width: 5.2rem; top: .8rem; right: .8rem; font: inherit; font-weight: 750; background: var(--template-tint); }
 .reviewGrid .reviewEdit svg { width: 1rem; height: 1rem; }
-@media (min-height: 600px) {
-  .actions.templateFooter { position: sticky; bottom: 0; z-index: 2; background: var(--app-surface, white); border-top: 1px solid var(--app-line, #cfddd6); }
-  .formPanel { overflow: clip; }
-  .stepContent :is(input, button) { scroll-margin-block: 8rem; }
-}
+.actions.templateFooter { position: sticky; bottom: 0; z-index: 2; background: var(--app-surface, white); border-top: 1px solid var(--app-line, #cfddd6); }
+.formPanel { overflow: clip; }
+.stepContent :is(input, button) { scroll-margin-block: 8rem; }

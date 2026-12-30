@@ -1,3 +1,4 @@
+import { isTrustedRequestOrigin } from '../../../../lib/trusted-request-origin';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMarketplaceManualAccess } from '../../../../lib/marketplace-manual-access';
 import { normalizeAdvertPublication } from '../../../../lib/advert-publication';
@@ -5,8 +6,9 @@ import { publishStudioAdvert } from '../../../../lib/marketplace-db';
 import { getOrCreateMiddlemanShowroom } from '../../../../lib/middleman-showroom-db';
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) return NextResponse.json({ ok: false, error: 'Invalid request origin.' }, { status: 403 });
+  if (!isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin)) {
+    return NextResponse.json({ ok: false, error: 'Invalid request origin.' }, { status: 403 });
+  }
   const access = await getMarketplaceManualAccess();
   if (!access) return NextResponse.json({ ok: false, error: 'You do not have permission to publish listings.' }, { status: 403 });
   let input;

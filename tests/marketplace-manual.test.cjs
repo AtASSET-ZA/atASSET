@@ -24,10 +24,17 @@ test('manual publication uses one seller-scoped listing and only dealers get a s
   '../../../../lib/marketplace-db':{publishStudioAdvert:async(user,input)=>{assert.equal(user,'seller');publishCalls++;return {id:input.id};}},
   '../../../../lib/middleman-showroom-db':{getOrCreateMiddlemanShowroom:async()=>{showroomCalls++;return {slug:'dealer',isPublic:false};}},
  });
- const req={headers:new Headers({origin:'https://example.com'}),nextUrl:{origin:'https://example.com'},json:async()=>({id:'draft-id'})};
+ const req={headers:new Headers({origin:'https://www.atasset.co.za'}),nextUrl:{origin:'https://0.0.0.0:3000'},json:async()=>({id:'draft-id'})};
  assert.equal((await POST(req)).status,403);
  access={userId:'seller',profile:{accountType:'owner'}};
  let result=await POST(req);assert.equal(result.status,200);assert.equal(result.body.showroomUrl,null);assert.equal(showroomCalls,0);
  access.profile.accountType='dealer';result=await POST(req);assert.equal(result.body.listing.id,'draft-id');assert.equal(result.body.showroomPublic,false);assert.equal(showroomCalls,1);assert.equal(publishCalls,2);
- assert.equal((await POST({...req,headers:new Headers({origin:'https://foreign.example'})})).status,403);assert.equal(publishCalls,2);
+ for (const origin of [null, 'null', 'https://foreign.example', 'https://www.atasset.co.za.invalid']) {
+  const headers = new Headers();
+  if (origin !== null) headers.set('origin', origin);
+  const rejected = await POST({...req, headers});
+  assert.equal(rejected.status, 403);
+  assert.equal(rejected.body.error, 'Invalid request origin.');
+ }
+ assert.equal(publishCalls,2);
 });

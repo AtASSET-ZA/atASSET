@@ -20,12 +20,19 @@ test('publishing requires authenticated active dealer and both app permissions; 
   '../../../../lib/marketplace-db':{publishStudioAdvert:async(user,value)=>{calls++;assert.equal(user,'seller');assert.equal(value.id,body.id);return {id:value.id};}},
   '../../../../lib/middleman-showroom-db':{getOrCreateMiddlemanShowroom:async()=>({slug:'dealer',isPublic:false})},
  });
- const request={headers:new Headers({origin:'https://example.com'}),nextUrl:{origin:'https://example.com'},json:async()=>body};
+ const request={headers:new Headers({origin:'https://www.atasset.co.za'}),nextUrl:{origin:'https://0.0.0.0:3000'},json:async()=>body};
  assert.equal((await POST(request)).status,401);
  session={user:{id:'seller'}};profile.accountType='owner';assert.equal((await POST(request)).status,403);
  profile.accountType='dealer';session.dealerApp={role:'staff'};allowed=false;assert.equal((await POST(request)).status,403);
  allowed=true;const result=await POST(request);assert.equal(result.status,200);assert.equal(result.body.showroomPublic,false);assert.equal(calls,1);
- assert.equal((await POST({...request,headers:new Headers({origin:'https://foreign.example'})})).status,403);assert.equal(calls,1);
+ for (const origin of [null, 'null', 'https://foreign.example', 'https://www.atasset.co.za.invalid']) {
+  const headers = new Headers();
+  if (origin !== null) headers.set('origin', origin);
+  const rejected = await POST({...request, headers});
+  assert.equal(rejected.status, 403);
+  assert.equal(rejected.body.error, 'Invalid request origin.');
+ }
+ assert.equal(calls,1);
 });
 test('listing-only publication uses stable identity, owner-scoped updates and never reactivates removed adverts',async()=>{
  const source=fs.readFileSync('lib/marketplace-db.ts','utf8');

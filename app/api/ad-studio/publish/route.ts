@@ -1,3 +1,4 @@
+import { isTrustedRequestOrigin } from '../../../../lib/trusted-request-origin';
 import { getAccountProfile } from '../../../../lib/account-profile';
 import {NextRequest, NextResponse} from 'next/server';
 import {getServerSession, isDealerAppSession} from '../../../../lib/auth-session';
@@ -7,8 +8,9 @@ import {publishStudioAdvert} from '../../../../lib/marketplace-db';
 import {getOrCreateMiddlemanShowroom} from '../../../../lib/middleman-showroom-db';
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) return NextResponse.json({ok:false,error:'Invalid request origin.'},{status:403});
+  if (!isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin)) {
+    return NextResponse.json({ ok: false, error: 'Invalid request origin.' }, { status: 403 });
+  }
   const session = await getServerSession({allowBusinessWorkspace:true, allowDealerApp:true});
   if (!session?.user?.id) return NextResponse.json({ok:false,error:'Sign in to publish.'},{status:401});
   if (isDealerAppSession(session) && (!dealerRoleCan(session.dealerApp.role,'ad_studio') || !dealerRoleCan(session.dealerApp.role,'marketplace'))) return NextResponse.json({ok:false,error:'Your app login cannot publish adverts.'},{status:403});

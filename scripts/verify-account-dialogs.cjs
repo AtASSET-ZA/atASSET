@@ -511,6 +511,14 @@ async function main(){
         await page.waitForSelector(backToCreator,{visible:true});
         await page.click(backToCreator);
         await page.waitForSelector(manual,{visible:true});
+        // Changing source retains the current draft until the user explicitly replaces it.
+        const replaceFixtureDraft = async expectedTitle => {
+          const prompt='dialog[open][aria-labelledby="unfinished-title"]';
+          await page.waitForSelector(prompt,{visible:true});
+          assert.equal(await page.$eval(prompt+' #unfinished-draft strong',node=>node.textContent),expectedTitle);
+          await clickText('Start new advert');
+          await page.waitForSelector(prompt,{hidden:true});
+        };
         if(role==='dealer'){
           const entry=page.url();
           const pick=async selector=>{
@@ -536,14 +544,7 @@ async function main(){
             await page.type(assetSearch,'SN123');
             await pick('label[data-asset-choice-row]');
             await pick('[data-asset-choice-action="primary"]:enabled');
-            if (kind==='client') {
-              // Switching from the business fixture leaves an unfinished local draft.
-              const prompt='dialog[open][aria-labelledby="unfinished-title"]';
-              await page.waitForSelector(prompt,{visible:true});
-              assert.equal(await page.$eval(prompt+' #unfinished-draft strong',node=>node.textContent),'Shop loader');
-              await clickText('Start new advert');
-              await page.waitForSelector(prompt,{hidden:true});
-            }
+            if (kind==='client') await replaceFixtureDraft('Shop loader');
             await page.waitForSelector('input[aria-label="Listing title"]',{visible:true});
             assert.equal(page.url(),entry);
             assert.equal(await page.$eval('input[aria-label="Listing title"]',el=>el.value),kind==='business'?'Shop loader':'Farm tractor');
@@ -551,6 +552,7 @@ async function main(){
           }
         }
         await page.click(manual);
+        if (role==='dealer') await replaceFixtureDraft('Farm tractor');
         await page.waitForFunction(()=>Array.from(document.querySelectorAll('h2')).some(h=>h.textContent==='Advert details'));
       }
       await visit('showroom');

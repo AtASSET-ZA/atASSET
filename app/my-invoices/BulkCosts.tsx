@@ -59,7 +59,7 @@ const titles = {
   choose: 'Add multiple costs',
   file: 'Import costs',
   map: 'Match columns',
-  edit: 'Add asset costs',
+  edit: 'Add multiple costs',
   review: 'Review costs',
 };
 type Stage = keyof typeof titles;

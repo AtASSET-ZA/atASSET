@@ -340,3 +340,23 @@ test('credit rows keep their signs and never offset a cost without review',()=>{
   assert.match(credit.warnings.join(),/Credit note/);
   assert.ok(invalid.errors.totalIncVat);
 });
+
+test('new sheets start with invoice and amount columns and respect saved choices',()=>{
+  const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  let saved=null;
+  try {
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+      getItem:()=>saved,setItem:(_,value)=>{saved=value;}
+    }});
+    assert.deepEqual(costs.columns.filter(key=>!tools.loadVisibility().includes(key)),[
+      'asset','supplierName','invoiceNumber','invoiceDate','costCategory','subtotalExVat','vatAmount','totalIncVat'
+    ]);
+    tools.saveVisibility([]);
+    assert.deepEqual(tools.loadVisibility(),[]);
+    tools.saveVisibility(['asset','notes']);
+    assert.deepEqual(tools.loadVisibility(),['notes']);
+  } finally {
+    if(storage) Object.defineProperty(globalThis,'localStorage',storage);
+    else delete globalThis.localStorage;
+  }
+});

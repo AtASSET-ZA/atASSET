@@ -237,7 +237,7 @@ type CostBudgetsResponse = {
 };
 
 type InvoicesResponse = {
-  paging?: {count:number;total:number;issues:number;years:number[];duplicates:number;undated:number;pairs:number;groups?:string[][]};
+  paging?: {count:number;total:number;issues:number;years:number[];duplicates:number;undated:number;pairs:number;outside?:string[];groups?:string[][]};
   canAttachCosts?: boolean;
   ok: boolean;
   assets?: AssetOption[];
@@ -427,14 +427,14 @@ const MONTH_OPTIONS = [
 const SOURCE_FILTER_OPTIONS: FilterSelectOption[] = [
   { value: 'all', label: 'All cost sources' },
   { value: 'manual', label: 'Manual cost records' },
-  { value: 'automatic', label: 'Uploaded invoice/photo records' },
+  { value: 'automatic', label: 'Automatically captured' },
   { value: 'fuel_slip', label: 'Fuel Slip costs' },
 ];
 
 const DEALER_SOURCE_FILTER_OPTIONS: FilterSelectOption[] = [
   { value: 'all', label: 'All dealer or supplier cost sources' },
   { value: 'manual', label: 'Manual cost records' },
-  { value: 'automatic', label: 'Uploaded invoice/photo records' },
+  { value: 'automatic', label: 'Automatically captured' },
 ];
 
 const usageLabels: Record<UsageMetric, string> = {
@@ -1271,7 +1271,6 @@ export default function MyInvoicesClient({
   const [captureUploadError, setCaptureUploadError] = useState('');
   const [manualAttachment, setManualAttachment] = useState<File | null>(null);
   const [uploadedDocument, setUploadedDocument] = useState<InvoiceDocument | null>(null);
-  const [rawTextPreview, setRawTextPreview] = useState('');
   const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -1786,7 +1785,7 @@ export default function MyInvoicesClient({
       if (!first && !second) return;
       if (first && second) {
         const number = (safeInvoicePage - 1) * invoiceLimit + index + 1;
-        const pair:Pair = {costs:[first,second],number,count:paging.pairs};
+        const pair:Pair = {costs:[first,second],number,count:paging.pairs,outside:paging.outside};
         rows.push({invoice:first,pair,heading:`Pair ${number} of ${paging.pairs}`},{invoice:second,pair});
       } else {
         rows.push({invoice:(first || second)!,heading:b ? 'Match changed · refresh the ledger' : 'Missing date'});
@@ -1972,7 +1971,7 @@ export default function MyInvoicesClient({
   }, [flow, dealerMode, sharedFlow, desktop.workspace, pastExpense, quickLaunchActive, assetLockedForFlow]);
 
   const formTitle = manualCostReviewOpen ? 'Review cost' : flow === 'review' ? 'Review cost details'
-    : editingInvoiceId ? 'Edit cost' : pastExpense ? 'Add past expense' : 'Enter cost manually';
+    : editingInvoiceId ? 'Edit cost' : pastExpense ? 'Add past expense' : 'Add cost';
   const invoiceFieldsVisible = flow === 'review' || (manualCostWizardOpen && manualCostWizardStep === 'details');
   const identityVisible = invoiceFieldsVisible;
   const amountsVisible = invoiceFieldsVisible;
@@ -2030,6 +2029,15 @@ export default function MyInvoicesClient({
   const sourceDraftsRef = useRef<Partial<Record<InvoiceSource, { assetId: string; draft: InvoiceDraft }>>>({});
   const originalDraft = useMemo(() => originalInvoice && selectedAsset
     ? draftFromInvoice(originalInvoice, selectedAsset) : null, [originalInvoice, selectedAsset]);
+  const correctingDate = Boolean(reviewIssues && editingInvoiceId && originalInvoice && !originalInvoice.invoiceDate);
+  const dateOnly = Boolean(correctingDate && originalInvoice && originalDraft && draft.invoiceDate && currentCategory
+    && selectedAssetId === originalInvoice.assetId && selectedCategory === originalInvoice.costCategory && !manualAttachment
+    && !draftChanged({...draft, invoiceDate:originalDraft.invoiceDate}, originalDraft));
+  const workField = selectedCategory === 'repair' ? 'repairWorkDone' : 'maintenanceWorkDone';
+  const otherWork = workField === 'repairWorkDone' ? 'maintenanceWorkDone' : 'repairWorkDone';
+  const showWork = selectedCategory === 'service' || selectedCategory === 'repair'
+    || Boolean(draft.maintenanceWorkDone || draft.repairWorkDone || draft.partsSupplied
+      || originalDraft?.maintenanceWorkDone || originalDraft?.repairWorkDone || originalDraft?.partsSupplied);
   const dirty = Boolean(flow && (
     manualAttachment || automaticUploadPages.length || captureNote.trim() || (invoiceDateTyped && !draft.invoiceDate)
     || (originalInvoice && (originalInvoice.assetId !== selectedAssetId || (originalInvoice.costCategory ?? '') !== selectedCategory))
@@ -2317,6 +2325,10 @@ export default function MyInvoicesClient({
     setInvoiceDateTyped(false);
     if (!formOpen && !costUploadOpen) return;
     const frame = requestAnimationFrame(() => {
+      if (costStep === 'details') {
+        const dateInput = costFormRef.current?.querySelector<HTMLInputElement>('input[data-correct-date]');
+        if (dateInput) { dateInput.focus({ preventScroll: true }); return; }
+      }
       costFormRef.current?.querySelector('h2')?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -2984,7 +2996,6 @@ export default function MyInvoicesClient({
     setCaptureUploadPage('files');
     setCaptureUploadError('');
     setUploadedDocument(null);
-    setRawTextPreview('');
     setExtractionWarnings([]);
     setManualCostWizardStep('details');
     setManualCostWizardError('');
@@ -3017,7 +3028,6 @@ export default function MyInvoicesClient({
     setCaptureUploadPage('files');
     setCaptureUploadError('');
     setUploadedDocument(null);
-    setRawTextPreview('');
     setExtractionWarnings([]);
     setManualCostWizardStep('details');
     setManualCostWizardError('');
@@ -3127,13 +3137,13 @@ export default function MyInvoicesClient({
     if (!costGuide.validate()) return;
     const next = reviewReturn ? 'confirm' : manualSteps[manualIndex + 1];
     setReviewReturn(false);
-    if (next) setManualCostWizardStep(next);
+    if (next) setManualCostWizardStep(dateOnly && manualCostWizardStep === 'details' ? 'confirm' : next);
   }
 
   function goBackManualCostWizard() {
     setManualCostWizardError('');
     setReviewReturn(false);
-    const previous = manualSteps[manualIndex - 1];
+    const previous = dateOnly && manualCostWizardStep === 'confirm' ? 'details' : manualSteps[manualIndex - 1];
     if (previous) setManualCostWizardStep(previous);
   }
 
@@ -3165,7 +3175,6 @@ export default function MyInvoicesClient({
         setCaptureUploadPage('files');
         setCaptureUploadError('');
         setUploadedDocument(null);
-        setRawTextPreview('');
         setExtractionWarnings([]);
         setDraft(buildDraftForAsset('manual', assetId));
       }
@@ -3445,6 +3454,12 @@ export default function MyInvoicesClient({
     if (!desktop.allow('editCosts')) return;
     setReviewPair(null);
     if (invoice.source === 'fuel_slip') { setFuelCostInvoiceId(invoice.id); return; }
+    const asset = costEntryAssets.find(item => item.id === invoice.assetId);
+    if (!invoice.invoiceDate && asset) {
+      setSelectedAssetId(asset.id);
+      editInvoice(invoice, asset);
+      return;
+    }
     setManagedInvoice(invoice);
     beginCostAssetChoice(invoice);
   }
@@ -3483,6 +3498,11 @@ export default function MyInvoicesClient({
 
   function beginCostAssetChoice(invoice: InvoiceRecord) {
     if (!desktop.allow('editCosts')) return;
+    if (invoice.source === 'fuel_slip') {
+      setManagedInvoice(null);
+      setFuelCostInvoiceId(invoice.id);
+      return;
+    }
     setPickerSearch('');
     setPickerOwnerId(costEntryAssets.find(asset => asset.id === invoice.assetId)?.ownerUserId ?? '');
     setSelectedAssetId(invoice.assetId);
@@ -3502,7 +3522,6 @@ export default function MyInvoicesClient({
     setCaptureUploadPage('files');
     setCaptureUploadError('');
     setUploadedDocument(invoice.document);
-    setRawTextPreview((invoice.document?.rawExtractedText ?? '').slice(0, 3000));
     setExtractionWarnings(invoice.document?.extractionWarnings ?? []);
     setManualCostWizardStep('details');
     setManualCostWizardError('');
@@ -3708,7 +3727,7 @@ export default function MyInvoicesClient({
                 data-tooltip-style="description"
               >
                 <ReportFileIcon />
-                <span>{approvalRestricted ? 'Approvals (owner only)' : 'Needs approval'}</span>{approvalCount > 0 && <span className={styles.approvalCount}>{approvalCount}</span>}
+                <span>Needs approval</span>{approvalCount > 0 && <span className={styles.approvalCount}>{approvalCount}</span>}
               </button>
             ) : null}
 
@@ -3724,6 +3743,7 @@ export default function MyInvoicesClient({
           </section>
         ) : null}
 
+        {approvalRestricted && canReviewCaptureRequests && <p role="status">Sign in directly as the owner to review approvals.</p>}
         {approvalsOpen && canReviewCaptureRequests ? (
           <AllocationCards rows={pendingApprovals} files={invoiceFiles} assets={costEntryAssets} status={allocationStatus} money={formatReviewMoney} dateLabel={formatDate}
             onBack={() => setApprovalsOpen(false)}
@@ -3811,8 +3831,12 @@ export default function MyInvoicesClient({
         {!isLoading && filteredLedger && !reviewIssues && (
           <div className={costCardStyles.resultTotal} role="status">
             <span>{matchCount.toLocaleString('en-ZA')} matching {matchCount === 1 ? 'cost' : 'costs'}
+              {activeFilters.assetId !== 'all' && ` · ${assets.find(asset=>asset.id===activeFilters.assetId)?.title || 'Selected asset'}`}
+              {activeFilters.source !== 'all' && ` · ${sourceLabel(activeFilters.source)}`}
+              {!activeFilters.range && activeFilters.month !== 'all' && ` · ${MONTH_OPTIONS[Number(activeFilters.month)-1]}`}
+              {!activeFilters.range && activeFilters.year !== 'all' && ` · ${activeFilters.year}`}
               {activeFilters.category !== 'all' && ` · ${costCategory(activeFilters.category)?.label}`}
-              {activeFilters.supplier && ` · ${supplierOptions.find(option=>option.value===activeFilters.supplier)?.label}`}
+              {activeFilters.supplier && ` · ${supplierOptions.find(option=>option.value===activeFilters.supplier)?.label ?? activeFilters.supplier}`}
               {activeFilters.range && ` · ${formatDate(activeFilters.from)} – ${formatDate(activeFilters.to)}`}
             </span>
             <strong>Total incl. VAT <span>{formatReviewMoney(matchingTotal)}</span></strong>
@@ -3850,6 +3874,7 @@ export default function MyInvoicesClient({
                           {invoice.source === 'automatic' ? <AutomaticInvoiceIcon /> : <OpenFileIcon />}
                           <span>{sourceLabel(invoice.source)}</span>
                         </span>
+                        {pair?.outside?.includes(invoice.id) && <span className={pairStyles.pill}>Outside filters · Shown for comparison only</span>}
                         {invoice.possibleDuplicate && <span className={pairStyles.pill}>Possible duplicate</span>}
                         {!invoice.invoiceDate && <span className={pairStyles.pill}>Missing date · excluded from budgets</span>}
                         {dealerMode ? <span className={styles.invoiceSourceBadge}>{ownerStorageLabel(invoice.ownerStorageStatus)}</span> : null}
@@ -3866,7 +3891,7 @@ export default function MyInvoicesClient({
                             <OpenFileIcon className={styles.buttonIcon} /><span>Open file</span>
                           </DocumentFileLink>
                         ) : null}
-                        <button type="button" className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} aria-expanded={expanded} aria-controls={detailsId} onClick={(event) => { if (invoice.source === 'fuel_slip') { manageCostTriggerRef.current = event.currentTarget; setConfirmingCostAsset(false); setFuelCostInvoiceId(invoice.id); } else setExpandedInvoiceId(expanded ? null : cardId); }}>
+                        <button type="button" className={`${styles.secondaryButtonSmall} ${styles.invoiceEditButton}`} aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpandedInvoiceId(expanded ? null : cardId)}>
                           <ChevronDownIcon className={styles.invoiceDetailsChevron} /><span>{expanded ? 'Hide details' : 'View details'}</span>
                         </button>
                         <button type="button" className={`${styles.secondaryButtonSmall} ${reviewGroups ? pairStyles.review : styles.invoiceManageButton}`}
@@ -4756,7 +4781,7 @@ export default function MyInvoicesClient({
             label="Which source?"
             presentation="cards" value={draftFilters.source}
             options={(dealerMode ? DEALER_SOURCE_FILTER_OPTIONS : SOURCE_FILTER_OPTIONS).map(option => ({
-              ...option, label: option.value === 'all' ? 'All sources' : option.value === 'manual' ? 'Manual' : option.value === 'automatic' ? 'Uploaded' : option.label,
+              ...option, label: option.value === 'all' ? 'All sources' : option.value === 'manual' ? 'Manual entry' : option.value === 'automatic' ? 'Automatically captured' : option.label,
             }))}
             onChange={(value) => setDraftFilters((current) => ({ ...current, source: value as FilterSource }))}
           />
@@ -5003,7 +5028,7 @@ export default function MyInvoicesClient({
               }} disabled={isSaving}>Back</button>}
             {manualCostWizardOpen && manualCostWizardStep !== 'confirm' ? (
               <button type="button" className={`${fuelStyles.primaryButton} ${wizardStyles.primaryAction} ${costAction}`} onClick={continueManualCostWizard} disabled={isSaving}>
-                {reviewReturn ? 'Return to review' : (usageStep && !draft.usageReading.trim()) ||
+                {reviewReturn ? 'Return to review' : dateOnly && manualCostWizardStep === 'details' ? 'Review changes' : (usageStep && !draft.usageReading.trim()) ||
                   (manualCostWizardStep === 'attachment' && !manualAttachment && !draft.invoiceDocumentId) ? 'Skip for now' : 'Next'}
               </button>
             ) : manualCostWizardOpen ? (
@@ -5050,7 +5075,7 @@ export default function MyInvoicesClient({
                     if (event.target instanceof HTMLInputElement) setInvoiceDateTyped(Boolean(event.target.value));
                   }}>
                     <span className={fuelStyles.fuelEntryLabel}>Invoice date</span>
-                    <DateInput {...costGuide.field('invoiceDate')} aria-required="true" aria-label="Invoice date" value={draft.invoiceDate}
+                    <DateInput {...costGuide.field('invoiceDate')} aria-required="true" aria-label="Invoice date" value={draft.invoiceDate} data-correct-date={correctingDate || undefined}
                       onValueChange={value => setDraftField('invoiceDate', value)} />
                     {costGuide.hint('invoiceDate')}
                   </label>
@@ -5167,24 +5192,26 @@ export default function MyInvoicesClient({
             <>
               {costCategoryControl}
               <div className={`${fuelStyles.formGrid} ${costReviewStyles.workGrid}`}>
-                {(selectedCategory === 'service' || selectedCategory === 'repair' || Boolean(draft.maintenanceWorkDone || draft.repairWorkDone || draft.partsSupplied)) && <>
+                {showWork && <>
                     <label>
-                      <span className={fuelStyles.fuelEntryLabel}>Maintenance work done</span>
-                      <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="maintenance" /><textarea {...costGuide.field('maintenanceWorkDone')} value={draft.maintenanceWorkDone} onChange={(event) => setDraftField('maintenanceWorkDone', event.target.value)} rows={3} placeholder="Describe maintenance completed" /></span>
+                      <span className={fuelStyles.fuelEntryLabel}>Work completed</span>
+                      <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind={workField === 'repairWorkDone' ? 'repairs' : 'maintenance'} /><textarea {...costGuide.field(workField)} value={draft[workField]} onChange={event => setDraftField(workField, event.target.value)} rows={3} placeholder="Describe the work completed" /></span>
                     </label>
                     <label>
                       <span className={fuelStyles.fuelEntryLabel}>Parts supplied</span>
                       <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="parts" /><textarea {...costGuide.field('partsSupplied')} value={draft.partsSupplied} onChange={(event) => setDraftField('partsSupplied', event.target.value)} rows={3} placeholder="List parts supplied" /></span>
                     </label>
-                    <label>
-                      <span className={fuelStyles.fuelEntryLabel}>Repair work done</span>
-                      <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="repairs" /><textarea {...costGuide.field('repairWorkDone')} value={draft.repairWorkDone} onChange={(event) => setDraftField('repairWorkDone', event.target.value)} rows={3} placeholder="Describe repairs completed" /></span>
-                    </label>
-                  </>}
-                <label>
-                  <span className={fuelStyles.fuelEntryLabel}>Description and notes</span>
-                  <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="notes" /><textarea {...costGuide.field('notes')} value={draft.notes} onChange={(event) => setDraftField('notes', event.target.value)} rows={3} placeholder="Additional notes" /></span>
-                </label>
+                    {(draft[otherWork] || originalDraft?.[otherWork]) && <label>
+                      <span className={fuelStyles.fuelEntryLabel}>{otherWork === 'repairWorkDone' ? 'Repair work' : 'Maintenance work'}</span>
+                      <span className={fuelStyles.fuelEntryInput}><textarea {...costGuide.field(otherWork)} value={draft[otherWork]} onChange={event => setDraftField(otherWork,event.target.value)} rows={3} /></span>
+                    </label>}
+                </>}
+                <details className={costReviewStyles.workDetails} open={!showWork || Boolean(draft.notes)}>
+                  <summary>Additional notes (optional)</summary>
+                  <label>
+                    <span className={fuelStyles.fuelEntryInput}><CostEntryIcon kind="notes" /><textarea aria-label="Additional notes" {...costGuide.field('notes')} value={draft.notes} onChange={event => setDraftField('notes',event.target.value)} rows={3} placeholder="Additional notes" /></span>
+                  </label>
+                </details>
               </div>
 
             </>
@@ -5197,12 +5224,6 @@ export default function MyInvoicesClient({
                 <DocumentFileLink className={styles.fileLink} href={accountScopedUrl(uploadedDocument.uploadUrl)} target="_blank" rel="noreferrer">View invoice · {uploadedDocument.fileName}</DocumentFileLink>
               ) : null}
 
-              {rawTextPreview ? (
-                <details className={styles.rawPreview}>
-                  <summary>Raw extraction preview</summary>
-                  <pre>{rawTextPreview}</pre>
-                </details>
-              ) : null}
             </>
           )}
 
@@ -5318,7 +5339,6 @@ export default function MyInvoicesClient({
 
       {fuelCostInvoiceId ? <CostLedgerFuelEditor key={fuelCostInvoiceId} addedByLabel="" costLedgerEntry={{
         invoiceId: fuelCostInvoiceId,
-        assetId: confirmingCostAsset ? selectedAssetId : undefined,
         onClose: closeFuelCostEditor,
         onSaved: () => {
           closeFuelCostEditor();
@@ -5391,7 +5411,7 @@ export default function MyInvoicesClient({
               <p id="delete-cost-confirm-copy">
                 {dealerMode
                   ? 'The cost will disappear from your dealer or supplier workspace. The owner will be notified and can choose whether to keep their copy in the Cost Ledger or delete it permanently.'
-                  : 'This cost record will be permanently removed from the Asset Cost Tracking System, including saved invoice details and any attached invoice/photo file.'}
+                  : 'This will permanently delete the cost and any attached invoice or receipt from the Cost Ledger.'}
               </p>
 
               <div className={styles.deleteConfirmAsset}>
@@ -5408,10 +5428,6 @@ export default function MyInvoicesClient({
               </div>
 
               <div className={styles.deleteConfirmActions}>
-                <button type="button" className={styles.secondaryButton} onClick={closeDeleteInvoiceDialog} disabled={deletingInvoiceId === deleteCandidateInvoice.id}>
-                  Cancel
-                </button>
-
                 <button
                   type="button"
                   className={`${styles.primaryButton} ${styles.deleteConfirmButton}`}

@@ -7,7 +7,7 @@ import ShareModalCloseButton from '../../components/asset-register/ShareModalClo
 import { columns, dateInput, labels, required, type Key, type Row, type SheetAsset } from '../../lib/cost-sheet';
 import { costCategories } from '../../lib/cost-categories';
 import {
-  amounts, displayTotal, financial, formatCell, groups, planEdit, target, totalCents,
+  optionalColumns, amounts, displayTotal, financial, formatCell, groups, planEdit, target, totalCents,
   type Checked, type Prior,
 } from './cost-tools';
 import parts from '../dealer/parts/parts.module.css';
@@ -100,7 +100,7 @@ export default function CostSheetTools({
           {manage ? <div className={css.tools}>
             <strong>{columns.length-draft.length} of {columns.length} columns visible</strong>
             <button onClick={() => {setReset(false);setDraft([]);}}>Show all</button>
-            <button onClick={() => {setReset(true);setDraft([]);}}>Restore defaults</button>
+            <button onClick={() => {setReset(true);setDraft([...optionalColumns]);}}>Restore defaults</button>
             {reset && <small role="status">Apply will also reset column order and widths.</small>}
           </div> : <h3>What would you like to edit?</h3>}
           <div className={css.groups}>

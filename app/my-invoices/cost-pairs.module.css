@@ -166,3 +166,13 @@
 .modal .actions .remove:enabled { background: #ad1729; border-color: #ad1729; color: white; }
 .warning { display: flex; align-items: center; gap: .55rem; margin-right: auto; font-size: .9rem; }
 .warning svg { flex: none; }
+
+.confirmOutside {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .75rem 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.confirmOutside input { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }

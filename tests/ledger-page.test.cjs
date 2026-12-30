@@ -40,6 +40,9 @@ test('ledger pages keep full totals, cross-page matches and undated rows within 
     const filtered=await get(grouped+'&from=2026-12-08');
     assert.equal(filtered.invoices.length,2);
     assert.equal(filtered.paging.total,100);
+    assert.deepEqual(review.paging.outside,[]);
+    const outside=(await db.query("select id from asset_invoices where invoice_date='2026-12-02'")).rows[0].id;
+    assert.deepEqual(filtered.paging.outside,[outside]);
     assert.equal((await get(grouped+'&page=2')).paging.groups[0].length,1);
     const versions=(await db.query('select updated_at from asset_invoices where id=any($1::uuid[]) order by id',[ids])).rows.map(r=>r.updated_at.toISOString());
     const pair={ids,versions};

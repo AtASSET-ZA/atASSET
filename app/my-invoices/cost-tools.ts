@@ -24,12 +24,13 @@ export function formatCell(k: Key, value: string) {
 }
 
 const preference = 'atasset:cost-sheet:hidden';
+export const optionalColumns: Key[] = groups['Work details'];
 export function loadVisibility(): Key[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(preference) || '[]');
+    const saved = JSON.parse(localStorage.getItem(preference) ?? 'null');
     if (Array.isArray(saved)) return columns.filter(k => !required.includes(k) && saved.includes(k));
   } catch { /* The sheet also works without browser storage. */ }
-  return [];
+  return [...optionalColumns];
 }
 export function saveVisibility(keys: Key[]) {
   try { localStorage.setItem(preference, JSON.stringify(keys)); } catch { /* Session only. */ }

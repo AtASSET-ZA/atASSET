@@ -466,30 +466,30 @@ const appCode =
     await page.goto('https://example.test/parts/' + network.id);
     await page.waitForSelector('tbody tr');
     assert.match(await page.$eval('thead', el => el.innerText), /Stock code/);
-    assert.match(await page.evaluate(() => document.body.innerText), /Add or edit stock/);
-    await click("Add or edit stock");
-    await click("Edit stock");
-    const editDialog = '[role="dialog"][aria-label="Edit stock"]';
+    assert.match(await page.evaluate(() => document.body.innerText), /Add or manage stock/);
+    await click("Add or manage stock");
+    await click("Manage stock");
+    const editDialog = '[role="dialog"][aria-label="Manage stock"]';
     await page.waitForSelector(editDialog);
     await page.waitForFunction(selector => !document.querySelector(selector+' [role=status] i'), {}, editDialog);
     assert.ok(await page.$eval(editDialog, dialog => {
       const cards = [...dialog.querySelectorAll('button[data-tone]')];
       const bar = dialog.querySelector('[role=progressbar]').getBoundingClientRect();
       const back = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Back');
-      return cards.length === 2 && cards[0].innerText.includes('Edit one item') &&
-        cards[1].innerText.includes('Edit multiple items') &&
+      return cards.length === 2 && cards[0].innerText.includes('Manage one item') &&
+        cards[1].innerText.includes('Manage multiple items') &&
         Math.abs(cards[0].getBoundingClientRect().left - bar.left) < 2 &&
         Math.abs(cards[1].getBoundingClientRect().right - bar.right) < 2 &&
         Math.abs(back.getBoundingClientRect().right - bar.right) < 2;
     }), 'Stock edit choices, progress and Back align');
     await page.screenshot({path:path.join(output,'stock-edit-choices.png')});
     await click('Back');
-    await page.waitForSelector('[role="dialog"][aria-label="Add or edit stock"]');
-    await click('Edit stock');
+    await page.waitForSelector('[role="dialog"][aria-label="Add or manage stock"]');
+    await click('Manage stock');
     longPickerFixture = true;
     let releaseEditor;
     holdEditorLoad = new Promise(resolve => { releaseEditor = resolve; });
-    await click('Edit one item');
+    await click('Manage one item');
     await page.waitForFunction(() => [...document.querySelectorAll('[role=status]')].some(el =>
       el.textContent === 'Loading items…' && el.querySelector('i')));
     assert.equal(await page.$(editDialog+' button[data-tone]:enabled'), null);
@@ -562,7 +562,7 @@ const appCode =
     assert.ok(await page.evaluate(() => {
       const buttons = [...document.querySelectorAll("button")];
       return !buttons.some(b => b.textContent.trim() === "Back to Parts") &&
-        ["Share", "Add or edit parts", "Manage", "Download"].every(label =>
+        ["Share", "Add or manage parts", "Manage", "Download"].every(label =>
           buttons.find(b => b.textContent.trim() === label)?.closest('[aria-label="Stocklist actions"]'));
     }), "List actions have a dedicated register-style row");
     await page.addStyleTag({content: `@font-face{font-family:PartsPreview;src:url(data:font/woff;base64,${fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64')})} :root{--font-body:PartsPreview;--font-heading:PartsPreview}`});
@@ -776,7 +776,7 @@ const appCode =
     await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
     await page.goto('https://example.test/parts/11111111-1111-4111-8111-111111111111');
     await page.waitForSelector('tbody tr');
-    await click("Add or edit parts");
+    await click("Add or manage parts");
     // Match the normal website: a 1440px canvas with the portal inside the same zoom.
     await page.setViewport({width: 740, height: 285});
     await page.evaluate(() => {
@@ -791,10 +791,10 @@ const appCode =
       document.body.append(canvas);
       canvas.append(document.getElementById("app"), document.getElementById("aim4price-website-overlays"));
     });
-    const chooser = '[role="dialog"][aria-label="Add or edit parts"]';
+    const chooser = '[role="dialog"][aria-label="Add or manage parts"]';
     assert.ok(await page.$eval(chooser, dialog => {
       const bounds = dialog.getBoundingClientRect();
-      const edit = [...dialog.querySelectorAll("button")].find(button => button.innerText.includes("Edit parts"));
+      const edit = [...dialog.querySelectorAll("button")].find(button => button.innerText.includes("Manage parts"));
       return bounds.height > 180 && bounds.top >= 0 && bounds.bottom <= innerHeight + 1
         && edit.getBoundingClientRect().bottom <= bounds.bottom;
     }), "Canonical landscape chooser fits the viewport and shows both choices");
@@ -805,7 +805,7 @@ const appCode =
     assert.ok(await page.$eval(chooser, dialog => {
       if (getComputedStyle(dialog).overflowY !== "auto" || dialog.scrollHeight <= dialog.clientHeight) return false;
       dialog.scrollTop = dialog.scrollHeight;
-      const edit = [...dialog.querySelectorAll("button")].find(button => button.innerText.includes("Edit parts"));
+      const edit = [...dialog.querySelectorAll("button")].find(button => button.innerText.includes("Manage parts"));
       return dialog.scrollTop > 0 && edit.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().bottom;
     }), "The chooser scrolls to its last action on a very short screen");
     await page.$eval("#parts-test-canvas", canvas => canvas.replaceWith(...canvas.childNodes));
@@ -847,7 +847,7 @@ const appCode =
     assert.equal(actions.find((a) => a.action === "import").revision, 1);
     assert.ok(actions.find(a=>a.action==='import').photos[0].image.startsWith('data:image/jpeg;base64,'));
     assert.deepEqual(actions.find(a=>a.action==='import').stockChoices,[{code:'001-ABC',action:'add'}]);
-    await click("Add or edit parts"); await click("Add parts");
+    await click("Add or manage parts"); await click("Add parts");
     await click("Add one part");
     await page.waitForSelector('[aria-label="Part number 1"]');
     await page.setViewport({width:1440,height:720});
@@ -924,7 +924,7 @@ const appCode =
     await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
     assert.equal(actions.filter(a => a.action === 'import').at(-1).mode, 'add');
     assert.equal(parser.parsePartsSnapshot(actions.filter(a => a.action === 'import').at(-1).csv, {partNumber:0,description:1,quantity:2,price:3,brand:4}, {hasHeader:false})[0].partNumber, '000123');
-    await click("Add or edit parts"); await click("Edit parts"); longPickerFixture = true; await click("Edit one part");
+    await click("Add or manage parts"); await click("Manage parts"); longPickerFixture = true; await click("Manage one part");
     await page.waitForSelector('[aria-label="Search parts to edit"]');
     longPickerFixture = false;
     assert.equal(await page.$$eval('[aria-label="Parts to edit"] button', buttons => buttons.length), 42);
@@ -938,7 +938,7 @@ const appCode =
     assert.equal(await page.$eval('[aria-label="Search parts to edit"]', e=>e.value), '001-ABC');
     await click("Back");
     longPickerFixture = true;
-    await click("Edit multiple parts");
+    await click("Manage multiple parts");
     await page.waitForSelector('[aria-label="Part number 1"]');
     assert.equal(await page.$eval('[aria-label="Part number 1"]', e=>e.value), '001-ABC');
     longPickerFixture = false;
@@ -1160,7 +1160,7 @@ const appCode =
     async function paste(selector,text) {
       await page.$eval(selector,(input,text)=>{const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));},text);
     }
-    await click("Add or edit parts"); await click("Add parts");
+    await click("Add or manage parts"); await click("Add parts");
     await click("Add in a sheet");
     await click('Columns'); await click('Add column');
     assert.deepEqual(await page.$$eval('dialog[open] [data-detail]',cards=>cards.map(c=>c.dataset.detail)),detailChoices.map(c=>c.id),'Sheet and individual detail pickers have the same seven cards');
@@ -1291,7 +1291,7 @@ const appCode =
     await page.waitForFunction(()=>document.body.innerText.includes('reviewed rows'));
     await click('Save parts');
     await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
-    await click('Add or edit parts'); await click('Add parts');await click('Import file');
+    await click('Add or manage parts'); await click('Add parts');await click('Import file');
     await page.waitForSelector('[data-parts-import] input[type=file]');
     await page.setViewport({width:1440,height:720});
     await page.waitForSelector('[role=progressbar][aria-valuetext="Step 1 of 3"]');
@@ -1329,7 +1329,7 @@ const appCode =
     workbook.addWorksheet('Stock').addRow(['01.3657074','Dowel',16]);
     workbook.addWorksheet('Other').addRow(['01.3671641','Bush',9]);
     const excelFile=path.join(output,'fixture.xlsx');await workbook.xlsx.writeFile(excelFile);
-    await click('Add or edit parts'); await click('Add parts');await click('Import file');
+    await click('Add or manage parts'); await click('Add parts');await click('Import file');
     await page.waitForSelector('[data-parts-import] input[type=file]');
     await (await page.$('input[type=file]')).uploadFile(excelFile);
     await page.waitForSelector('[aria-label="Use column C as"]');
@@ -1367,7 +1367,7 @@ const appCode =
     await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
     assert.equal(parser.parsePartsSnapshot(actions.filter(a=>a.action==='import').at(-1).csv,{partNumber:0,description:1,quantity:2,price:3,brand:4},{hasHeader:false})[0].partNumber,'01.3671641');
     // Drag/drop and extra fields use the same parser and retain leading zeros and values.
-    await click('Add or edit parts');await click('Add parts');await click('Import file');
+    await click('Add or manage parts');await click('Add parts');await click('Import file');
     await page.waitForSelector('[data-parts-import] input[type=file]');
     await page.$eval('[data-parts-import] input[type=file]', input => {
       const data = new DataTransfer();data.items.add(new File(['bad'], 'stock.txt', {type:'text/plain'}));
@@ -1429,7 +1429,7 @@ const appCode =
       Boolean(dialog.closest("#aim4price-website-overlays")),
     ), "Parts dialogs use the shared website overlay host");
     assert.deepEqual(await page.$$eval('[role=dialog] button strong',els=>els.map(el=>el.textContent)),
-      ['Add or edit parts','Edit list','Download','Manage access','Hide my list','Delete list']);
+      ['Add or manage parts','Edit list','Download','Manage access','Hide list','Delete list']);
     assert.deepEqual(await page.$$eval('[role=dialog] button strong',els=>{
       const rows = new Map();
       for (const el of els) {
@@ -1527,7 +1527,7 @@ const appCode =
       "only table scrolls on phones",
     );
     await page.screenshot({ path: path.join(output, "table-phone.png") });
-    await click("Add or edit parts"); await click("Add parts");
+    await click("Add or manage parts"); await click("Add parts");
     await page.waitForSelector("[role=dialog]");
     assert.ok(
       await page.$eval(
@@ -1559,7 +1559,7 @@ const appCode =
     assert.ok(
       !(await page.evaluate(() =>
         [...document.querySelectorAll("button")].some(
-          (b) => b.textContent.trim() === "Add or edit parts",
+          (b) => b.textContent.trim() === "Add or manage parts",
         ),
       )),
     );
@@ -1752,7 +1752,7 @@ const appCode =
     network.last_updated = null;
     await page.goto("https://example.test/parts/11111111-1111-4111-8111-111111111111");
     await page.waitForFunction(() => document.body.innerText.includes("No parts added yet"));
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll("button")].filter(b => b.textContent.trim() === "Add or edit parts").length === 1));
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll("button")].filter(b => b.textContent.trim() === "Add or manage parts").length === 1));
     assert.equal(await page.$('table, input[type="search"]'), null);
     await page.screenshot({path:path.join(output,"empty-list.png")});
     await click("Add parts");

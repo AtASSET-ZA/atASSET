@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { StockChoices } from '../lib/parts-network-search';
 import ListPagination from './ListPagination';
 import PricingVatToggle from './PricingVatToggle';
 import PartsDescription from './PartsDescription';
 import PartsTableRegion from './PartsTableRegion';
-import { StockFilterPanel, StockHeadings, useStockControls } from './PartsStockControls';
+import { StockHeadings } from './PartsStockControls';
 import styles from '../app/dealer/parts/parts.module.css';
 
 type Match = {
@@ -15,7 +14,7 @@ type Match = {
   public_fields: {id: string; label: string; value: string}[];
   price: string | null; vat_included: boolean;
 };
-type Matches = StockChoices & { rows: Match[]; total: number };
+type Matches = { rows: Match[]; total: number };
 const money = new Intl.NumberFormat('en-ZA', {style:'currency',currency:'ZAR'});
 const pageSize = 20;
 
@@ -31,15 +30,13 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
   const [page, setPage] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const controls = useStockControls(() => setPage(0));
-  const { filters } = controls;
   useEffect(() => setPage(0), [search]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError('');
     const timer = setTimeout(() => {
-      const query = new URLSearchParams({...filters,view:'lookup',search,page:String(page)});
+      const query = new URLSearchParams({view:'lookup',search,page:String(page)});
       void api(undefined, '?' + query, controller.signal).then(result => {
         if (controller.signal.aborted) return;
         const last = Math.max(0, Math.ceil(result.total / pageSize) - 1);
@@ -53,10 +50,10 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 250);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [search, api, page, filters, refresh]);
+  }, [search, api, page, refresh]);
 
   if (error) return <p role="alert" className={styles.error}>{error}</p>;
-  if (!loading && !data?.total && !controls.active.length && !controls.open) {
+  if (!loading && !data?.total) {
     return listCount ? null : <div className={styles.empty} role="status">
       <h2>No matching items or lists</h2><p>Try another part number, stock code, description, brand or list name.</p>
     </div>;
@@ -67,14 +64,12 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
         <strong role="status">{loading ? 'Searching lists…' :
           `${data?.total.toLocaleString('en-ZA') ?? 0} matching ${data?.total === 1 ? 'item' : 'items'}`}</strong>
         {listCount > 0 && <a href="#matching-stocklists">View {listCount} matching {listCount === 1 ? 'list' : 'lists'}</a>}
-        <PricingVatToggle label="Display prices with or without VAT" included={vat} onChange={included=>{setVat(included);controls.changeVat(included);}}/>
-        {controls.button}
+        <PricingVatToggle label="Display prices with or without VAT" included={vat} onChange={setVat}/>
       </div>
-      <StockFilterPanel vat={vat} controls={controls} choices={data} lookup/>
-      {!loading && data && (data.total ? <PartsTableRegion>
+      {!loading && data && <PartsTableRegion>
         <table className={styles.stockTable + ' ' + styles.lookupTable}>
           <thead><tr>
-            <StockHeadings controls={controls} lookup/>
+            <StockHeadings lookup/>
             <th scope="col" className={styles.contactColumn} aria-label="Open list"/>
           </tr></thead>
           <tbody>{data.rows.map((row, index) => (
@@ -97,9 +92,7 @@ export default function StocklistSearch({ search, api, openList, listCount, refr
             </tr>
           ))}</tbody>
         </table>
-      </PartsTableRegion> : <div className={styles.tableEmpty}>
-        <strong>No matching items</strong>{!controls.open && controls.active.length>0 && <button type="button" onClick={controls.clear}>Clear filters</button>}
-      </div>)}
+      </PartsTableRegion>}
     </div>
     {data && data.total > pageSize && <ListPagination label="Matching items pagination" itemCount={data.total} itemLabel="item"
       page={page+1} pageCount={Math.ceil(data.total/pageSize)} pageSize={pageSize} disabled={loading} onPageChange={n=>setPage(n-1)}/>}

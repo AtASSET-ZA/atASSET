@@ -1173,6 +1173,10 @@
 /* Keep the stocklist switch beside its title at every screen size. */
 .stocklistTitle > div { gap: 1.25rem; }
 .stocklistTitle h1 { flex: 1 1 0; }
+@media (max-width: 520px) {
+  :global(:where(html:not(:has([data-website-canvas])))) .detailPage .stocklistTitle > div { gap: .6rem; }
+  :global(:where(html:not(:has([data-website-canvas])))) .detailPage .stocklistTitle h1 { font-size: clamp(1.35rem, 7vw, 2.2rem); }
+}
 
 /* File imports keep the source, column choices and review in one compact frame. */
 .entryModal:has([data-parts-import]) { width:min(1040px,100%); }
@@ -1644,14 +1648,33 @@
 }
 @keyframes partsSlideProgress { from { transform: scaleX(.7); opacity: .5; } to { transform: scaleX(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .partsProgress > span { animation: none; } }
-.downloadScope {
-  margin: 0;
-  color: var(--app-muted, #60756d);
-  font-size: .88rem;
-  font-weight: 650;
-  line-height: 1.5;
+.emptyStock {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  margin: 1rem clamp(14px, 2vw, 24px) 0;
+  padding: 1.5rem 0 2rem;
+  gap: .7rem;
+  border-top: 1px solid var(--app-border, #cbded4);
 }
-
+.emptyStock .openBox { width: clamp(112px, 15vw, 180px); height: auto; }
+.emptyStock h2 { font-size: clamp(1.45rem, 2.5vw, 2.1rem); font-weight: 800; letter-spacing: -.035em; margin: 0; }
+.emptyStock p { margin: 0; line-height: 1.45; font-size: 1.1rem; }
+.emptyStock button.primary { font-size: 1.1rem; min-width: min(100%, 13rem); min-height: 52px; margin-top: .5rem; }
+.modal .downloadName { font-size: 1.1rem; font-weight: 750; text-transform: none; }
+.downloadScope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  color: var(--app-text, #153c31);
+  font-weight: 700;
+  line-height: 1.45;
+}
+.downloadScope > span { display: flex; gap: .6rem; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.downloadScope svg { flex: none; }
+.modal [data-export-formats] button[data-scope-choice] { flex-direction: column; padding: 1rem .75rem; gap: .32rem; border-radius: 1.2rem; }
 .modal .downloadName input {
   background: var(--app-surface-soft, #edf5f1);
   font-weight: 700;
@@ -2269,30 +2292,6 @@
   place-items: center;
 }
 .detailPage .stockTable .partBrand, .detailPage .stockTable .supplier { overflow-wrap:anywhere; }
-.page .filterToggle { background:var(--app-surface-soft,#f1f8f5); font-weight:700; }
-.page .filterToggle[aria-expanded="true"] { border-color:var(--app-accent,#17654c); }
-.modal.sheetToolDialog.stockFilters { overflow:visible; }
-.stockFilters form { display:flex; flex-direction:column; min-height:0; }
-.stockFilters .sheetToolBody { grid-template-columns:minmax(0,1fr); scrollbar-width:auto; }
-.filterGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:18px; }
-.filterGrid > :is(div,label) { min-width:0; display:grid; gap:8px; font-weight:700; overflow-wrap:anywhere; }
-.stockFilters .filterGrid :is(button[role="combobox"],input) {
-  width:100%; min-width:0; min-height:48px; justify-content:space-between;
-  background:var(--app-surface-soft,#edf5f1); font:inherit; padding:10px 14px; border-radius:12px;
-}
-.filterPrice { display:grid; gap:14px; padding-top:18px; border-top:1px solid var(--app-border,#cbded4); }
-.stockFilters .filterPrice > label { display:flex; flex-direction:row; align-items:center; gap:10px; font-weight:650; cursor:pointer; width:fit-content; }
-.filterPrice input:disabled { opacity:.55; }
-.stockFilters .sheetToolFooter { flex-wrap:wrap; }
-.stockFilters .sheetToolFooter button:first-child { margin-right:auto; }
-@media (max-width:600px) {
-  .stockFilters .sheetToolFooter { gap:6px; }
-  .stockFilters .sheetToolFooter button { padding:8px; font-size:14px; }
-}
-.partsPanel .filterToggle[data-active="true"] {
-  border-color:var(--app-primary,#17654c); box-shadow:inset 0 0 0 1px var(--app-primary,#17654c);
-  background:var(--app-success-soft,#e1f5ea); color:var(--app-text,#153c31);
-}
 .lookup { min-width:0; margin:0 0 22px; }
 .lookupHeader { display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; padding:16px 24px; }
 .lookupHeader a { font-weight:650; color:var(--app-text,#173e32); text-underline-offset:4px; }

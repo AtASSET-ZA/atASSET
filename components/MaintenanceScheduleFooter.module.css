@@ -7,7 +7,7 @@
   align-items:center;
   gap:.65rem 1rem;
   margin:1rem -1.38rem -1.3rem;
-  padding:.85rem 1.38rem;
+  padding:.5rem 1.38rem;
   border-top:1px solid var(--edge);
   border-radius:0 0 1.52rem 1.52rem;
   background:var(--wash);
@@ -51,7 +51,7 @@
 .body {gap:.9rem;color:var(--app-text,#173a33);line-height:1.45}
 .body p,.history p {margin:0}
 .body > p {font-weight:650;color:var(--app-text,#173a33)}
-.actions .review {background:linear-gradient(#b92021,#991518);color:white;border-color:#a51d1b;font-weight:800;padding:.7rem 1.3rem}
+.actions .review {background:linear-gradient(#b92021,#991518);color:white;border-color:#a51d1b;font-weight:800;min-height:2.75rem;padding:.52rem 1.3rem}
 .actions .review:hover {background:#891716;text-decoration:none}
 @keyframes reviewPulse {
   from {box-shadow:0 0 0 0 rgb(202 40 40 / 32%)}
@@ -85,7 +85,7 @@
 @media(max-width:760px){
   :global(:where(html:not(:has([data-website-canvas])))) .targets {flex-direction:column;align-items:start;gap:.35rem}
   :global(:where(html:not(:has([data-website-canvas])))) .targets span {border:0;padding:0}
-  :global(:where(html:not(:has([data-website-canvas])))) .banner {margin:1rem -1.05rem -1.05rem;padding:.85rem 1.05rem;border-radius:0 0 1.2rem 1.2rem;column-gap:.6rem}
+  :global(:where(html:not(:has([data-website-canvas])))) .banner {margin:1rem -1.05rem -1.05rem;padding:.6rem 1.05rem;border-radius:0 0 1.2rem 1.2rem;column-gap:.6rem}
   :global(:where(html:not(:has([data-website-canvas])))) .actions {grid-column:1/-1}
   :global(:where(html:not(:has([data-website-canvas])))) .actions {justify-content:space-between}
 }

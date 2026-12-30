@@ -4,7 +4,7 @@ import AtAssetSelect from './AdminSelect';
 import MaintenanceEmailStatus from './MaintenanceEmailStatus';
 import MaintenanceCompletionFields from './MaintenanceCompletionFields';
 import {selectedWork, type TaskSelection} from '../lib/maintenance-selection';
-import {availableLimits, completionText,workKind,technician,workSummary} from '../lib/maintenance-display';
+import {availableLimits, completionText,workKind,technician,cardWork,cardTarget,cardUnits} from '../lib/maintenance-display';
 import WorkshopJobPanel from './WorkshopJobPanel';
 import {plannedDay,weekRange} from '../lib/workshop-job';
 import {seasonalCountdown} from '../lib/average-usage-math';
@@ -1570,6 +1570,12 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                 } : undefined}/>;
               if (!dealerAppMode || !isOpen || asset.sharedLink) {
                 const record = asset.nextMaintenance;
+                const work = record && cardWork(record);
+                const statusText = isCompletedCard ? 'Completed' : asset.statusLabel;
+                const timing = record && !isCompletedCard ? cardUnits(remainingLabel(record, asset.usageMetric)) : '';
+                const target = !record ? { value: 'Not scheduled', caption: 'Maintenance' }
+                  : isCompletedCard ? { value: formatDate(record.completedAtIso), caption: 'Completed on' }
+                  : cardTarget(record, dueLabel(record, asset.usageMetric), record.recurringEnabled ? recurringLabel(record) : '');
                 const danger = asset.status === 'overdue' || asset.status === 'due';
                 const soon = asset.status === 'due_soon' || asset.status === 'usage_needed' || record?.job?.status==='Scheduled';
                 const toggle = () => isOpen ? closeAsset() : void openAsset(asset);
@@ -1581,20 +1587,19 @@ export default function DealerMaintenanceTrackerClient({ initialAssets, dealerAp
                     <div className={owner.invoiceTitleBlock}>
                       <h2 className={owner.invoiceTitle}>{asset.assetTitle}</h2>
                       <p className={styles.ownerName}>{asset.ownerName}</p>
-                      {record && isCompletedCard && workSummary(record) && <p className={owner.workSummary}>{workSummary(record)}</p>}
-                      {record && <p className={owner.ledgerMeta}>
-                        <strong>{workKind(record)==='repair' ? 'Repair' : record.maintenanceType === 'checkup' ? 'Checkup' : 'Service'}</strong>
-                      </p>}
+                      {work && <p className={owner.workSummary}><strong>{work.label}</strong>{work.summary && <> · {work.summary}</>}</p>}
                       <div className={owner.ledgerBadges}>
-                        <span className={`${owner.maintenanceStatusPill} ${danger ? owner.maintenanceStatusDanger : soon ? owner.maintenanceStatusWarning : owner.maintenanceStatusGood}`}>{asset.statusLabel}</span>
-                        {record && !isCompletedCard && remainingLabel(record,asset.usageMetric)!==asset.statusLabel && <span className={owner.timingLabel}>{remainingLabel(record,asset.usageMetric)}</span>}
+                        <span className={owner.maintenanceStatusPill}>
+                          <span aria-hidden="true" className={owner.statusSymbol}>{isCompletedCard ? '✓' : danger ? '!' : '◷'}</span>{statusText}
+                        </span>
+                        {timing && timing !== statusText && timing !== target.value && <span className={owner.timingLabel}>{timing}</span>}
                         {!!activeProblems.length && <button type="button" className={owner.secondaryButtonSmall} onClick={() => void toggleMaintenance(asset,true)}>Open problems ({activeProblems.length})</button>}
                       </div>
                     </div>
                     <div className={owner.invoiceHeaderAside}>
                       <div className={owner.invoiceValueBlock}>
-                        <strong className={owner.invoicePrice}>{!record ? 'Not scheduled' : isCompletedCard ? formatDate(record.completedAtIso) : dueLabel(record,asset.usageMetric)}</strong>
-                        <span className={owner.invoiceVatLabel}>{isCompletedCard ? 'Completed on' : !record ? 'Maintenance' : record.calendarLimit ? 'Whichever comes first' : record.triggerType==='date' ? 'Scheduled date' : 'Scheduled usage'}</span>
+                        <strong className={owner.invoicePrice}>{target.value}</strong>
+                        {target.caption && <span className={owner.invoiceVatLabel}>{target.caption}</span>}
                       </div>
                       {!asset.permissions.canAddMaintenance && <details className={styles.accessHint} data-tracker-actions onClick={event=>event.stopPropagation()}>
                         <summary>{asset.permissions.canCreateMaintenanceSchedules ? 'Scheduling access only' : 'View only'}</summary>

@@ -1493,6 +1493,15 @@ const appCode =
           .querySelector('[role="dialog"]')
           ?.getAttribute("aria-label") === "Edit list",
     );
+    const selectedType = '[role="dialog"] input[name="listType"]:checked';
+    const originalType = await page.$eval(selectedType, el => el.value);
+    const alternateType = originalType === "parts" ? "stock" : "parts";
+    await page.click(`input[name="listType"][value="${alternateType}"]`);
+    assert.equal(await page.$eval(selectedType, el => el.value), alternateType);
+    await page.screenshot({path:path.join(output,"edit-list.png")});
+    await click("Back");
+    await click("Edit list");
+    assert.equal(await page.$eval(selectedType, el => el.value), originalType, "Back discards type changes");
     await click("Back");
     const accessUrl = page.url();
     await click("Manage access");

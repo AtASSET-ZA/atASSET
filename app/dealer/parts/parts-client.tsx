@@ -142,6 +142,7 @@ function Icon({
     | "list"
     | "share"
     | "manage"
+    | "stock"
     | "plus"
     | "folder"
     | "open"
@@ -151,6 +152,7 @@ function Icon({
     | "eye";
 }) {
   const paths = {
+    stock: "M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
     table: "M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16",
     download: "M12 3v13 M7 11l5 5 5-5 M3 17v4h18v-4",
     back: "M19 12H5 M11 6l-6 6 6 6",
@@ -1115,22 +1117,41 @@ export default function PartsClient({
         )}
         {modal === "rename" && (
           <Modal title="Edit list" onClose={close} busy={busy}>
-            <label>List type
-              <select value={listType} onChange={event=>setListType(event.target.value as ListType)} disabled={busy}>
-                <option value="parts">Parts list</option>
-                <option value="stock">Stocklist</option>
-              </select>
-            </label>
-            <label>
+            <label className={styles.stocklistName}>
               List name
               <input
                 value={name}
+                disabled={busy}
                 maxLength={80}
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
+            <fieldset className={styles.editTypes} disabled={busy}>
+              <legend>List type</legend>
+              <div>
+                {(["parts", "stock"] as const).map((type) => (
+                  <label key={type}>
+                    <input
+                      type="radio"
+                      name="listType"
+                      value={type}
+                      checked={listType === type}
+                      onChange={() => setListType(type)}
+                    />
+                    <Icon kind={type === "parts" ? "manage" : "stock"} />
+                    {type === "parts" ? "Parts list" : "Stocklist"}
+                    {listType === type && (
+                      <svg aria-hidden="true" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="11" fill="currentColor" />
+                        <path d="m7 12 3 3 7-7" fill="none" stroke="white" strokeWidth="2" />
+                      </svg>
+                    )}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className={styles.modalFooter}>
-              <button onClick={() => setModal("manage")}>Back</button>
+              <button disabled={busy} onClick={() => setModal("manage")}>Back</button>
               <button
                 className={styles.primary}
                 disabled={busy || !name.trim()}
@@ -1187,7 +1208,7 @@ export default function PartsClient({
                 <small>Spare parts, components and replacements.</small>
               </button>
               <button type="button" onClick={()=>{setListType("stock"); setModal("create");}}>
-                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg></span>
+                <span><Icon kind="stock" /></span>
                 <strong>Stocklist</strong>
                 <small>Products, equipment and general stock.</small>
               </button>

@@ -181,6 +181,27 @@ async function main(){let server,browser;const created=[];try{
  await click('Shared limit');
  assert.equal(await page.$(selectedChoice), null);
  assert.doesNotMatch(await budgetScreen(), /Next/);
+ const originalViewport = page.viewport();
+ await page.setViewport({width:1920,height:870});
+ await click('Specific categories');
+ const categoryGrid = '[data-budget-categories] [data-searchable]';
+ await page.waitForSelector(categoryGrid);
+ const checkCategories = async () => {
+   const layout = await page.$eval(categoryGrid, section => {
+     const cards = section.querySelectorAll('button[data-category]');
+     const grid = cards[0].parentElement;
+     const body = section.parentElement;
+     return [cards.length, grid.scrollHeight - grid.clientHeight, body.scrollHeight - body.clientHeight,
+       cards[cards.length - 1].getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom];
+   });
+   assert.deepEqual(layout, [16, 0, 0, true]);
+ };
+ await checkCategories();
+ await page.click(categoryGrid + ' [data-category="fuel"]');
+ await page.waitForSelector(categoryGrid + ' [role="switch"]');
+ await checkCategories();
+ await click('Back');
+ await page.setViewport(originalViewport);
  await click('All categories');
  assert.equal(await page.$(selectedChoice), null);
  await click('Back');

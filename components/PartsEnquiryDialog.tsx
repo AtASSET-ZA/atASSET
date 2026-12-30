@@ -47,9 +47,9 @@ export default function PartsEnquiryDialog({dealer, listName, parts, owned = fal
     <section ref={ref} className={`${styles.modal} ${styles.enquiryModal}`} role="dialog" aria-modal="true" aria-label={isStock ? "Stock enquiry" : "Parts enquiry"}>
       <div className={styles.closeWrap}><ShareModalCloseButton onClick={onClose} disabled={busy}/></div>
       <header className={`${styles.dialogHeader} ${styles.enquiryHeader}`}>
-        <div><h2>{isStock ? "Stock enquiry" : "Parts enquiry"}</h2>{listName && <p>{listName}</p>}</div>
-      </header>
+        <div><h2>{isStock ? "Stock enquiry" : "Parts enquiry"}</h2>{listName && <p>{listName}</p>}{multiple && <p>{contact ? dealer.business_name : "Check quantities"}</p>}</div>
       {multiple && <PartsStep step={contact?2:1} label={contact ? dealer.business_name : "Check quantities"}/>}
+      </header>
       {contact && <StepFeedback label="Contact options…"/>}
       <div key={String(contact)} className={styles.enquiryBody} data-multiple={multiple || undefined}>
         {!contact &&

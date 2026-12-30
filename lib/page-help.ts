@@ -64,9 +64,9 @@ export const pageHelp = {
     title: "Parts & Stocklists",
     purpose: "Find an item and contact the supplier.",
     actions: [
-      "Search by part number, stock code, description or brand. Open Filters to narrow the results or change the sort order.",
+      "Search by part number, stock code, description or brand.",
       "Enquire where available to confirm price and availability with the supplier.",
-      "Use Add or edit parts or Add or edit stock to update the list. Select Download for a PDF or Excel copy.",
+      "Use Add or manage to update the list. Remove rows in the sheet. Download as PDF or Excel.",
     ],
     start: "Expand Details on a row. If you have editing access, double-click its row or select Edit.",
   },

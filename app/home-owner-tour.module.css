@@ -135,7 +135,6 @@
   align-items: center;
   justify-content: center;
   white-space: nowrap;
-  gap: .82em;
   padding: .67em 1.18em;
   border: 0;
   background: #04834f;
@@ -147,7 +146,6 @@
   line-height: 1.25;
 }
 .next:hover { background: #006b41; }
-.next svg { width: 1.25em; height: 1.25em; flex: none; }
 
 .viewer {
   max-width: min(calc(var(--website-design-vw, 1vw) * 97), calc(var(--website-visible-width, 100dvw) * .97));

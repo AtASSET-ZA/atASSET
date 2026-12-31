@@ -377,7 +377,7 @@ async function checkLandscapeShortcut(page, url) {
   const link = '[data-home-asset] a[href="#owner-paperwork"]';
   await page.waitForSelector(link, {visible:true});
   const {x,y} = await page.$eval(link, el => {
-    const label = [...el.querySelectorAll('span')].find(span => span.textContent.trim() === 'Explore');
+    const label = [...el.querySelectorAll('span')].find(span => span.textContent.trim() === 'View Paperwork');
     const range = document.createRange();
     range.selectNodeContents(label.firstChild);
     const box = range.getBoundingClientRect();
@@ -455,11 +455,24 @@ async function checkHomeJourney(page, width) {
     await page.hover(hero + ' h1');
     const visitShortcut = async (icon, title, slug) => {
       const button = `${hero} button[aria-label="${icon}"]`;
-      const link = `${hero} a[aria-label="Explore ${title}"]`;
+      const link = `${hero} [data-home-asset] a[aria-label$="${title}"]`;
       await page.hover(button);
       await page.waitForSelector(button + '[aria-expanded="true"]');
       assert.equal(await href(link), '#' + slug);
       await step('welcome');
+      if (icon === 'Warranty' || icon === 'Repairs') {
+        const {label, detail, gap} = await page.$eval(link, el => {
+          const badge = el.previousElementSibling.firstElementChild.getBoundingClientRect();
+          const value = el.querySelector('b');
+          return {label:el.ariaLabel, detail:value.parentElement.textContent,
+            gap:badge.left - value.getBoundingClientRect().right};
+        });
+        assert.ok(gap >= 16, icon + ' detail clears the icon');
+        if (icon === 'Warranty') {
+          assert.equal(label, 'View in Asset Register');
+          assert.equal(detail, 'Expires in 8 months');
+        }
+      }
       // Move through the expanded card instead of jumping directly to the link.
       const {x, y} = await page.$eval(link, el => {
         const rect = el.getBoundingClientRect();
@@ -491,6 +504,8 @@ async function checkHomeJourney(page, width) {
     };
     await choose('Shed');
     await choose('Laptop');
+    await visitShortcut('Warranty', 'Asset Register', 'owner-asset-register');
+    await checkShowcase(page, 'Laptop', layout);
     await choose('Drill');
     await visitShortcut('Repairs', 'Maintenance', 'owner-maintenance');
     await checkShowcase(page, 'Drill', layout);
@@ -502,6 +517,29 @@ async function checkHomeJourney(page, width) {
   await keyStep('PageUp', 'welcome');
   await clickLabel('Explore atASSET');
   await step('choose-role');
+  if (width === 1920) {
+    // Exercise the immediate history return before moving to any other preview.
+    // A programmatic click can scroll Back into view and conceal an overlap.
+    for (const [role, first] of [['Asset Owners', 'owner-asset-register'], ['Dealers & Suppliers', 'dealer-shared-assets']]) {
+      await page.click(`#choose-role a[aria-label="${role}"]`);
+      await step(first);
+      await clickLabel('Back');
+      await step('choose-role');
+      const reachable = await page.evaluate(() => {
+        const header = document.querySelector('header').getBoundingClientRect();
+        const back = document.querySelector('[data-home-step] > button');
+        const rect = back.getBoundingClientRect();
+        const title = document.querySelector('#choose-role h1').getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return rect.top >= header.bottom - 1 && title.top >= header.bottom - 1 && back.contains(hit);
+      });
+      assert.ok(reachable, `Back from ${role} leaves the heading and Back control below the header`);
+    }
+    await clickLabel('Back');
+    await step('welcome');
+    await clickLabel('Explore atASSET');
+    await step('choose-role');
+  }
   // Scrolling past a branch must never pick a role for the visitor.
   await wheel('#choose-role h1');
   await step('choose-role');

@@ -86,6 +86,11 @@ export function useHomeScroll(navigation: Navigation) {
 
   useEffect(() => {
     const surface = home.current!;
+    // This journey positions each step on its own scroll track. Native history
+    // restoration can scroll again to #choose-role or #service-providers while
+    // the section animates, hiding Back and the heading behind the header.
+    const restoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
     const target = (direction: Direction) => {
       const { steps, index, previous } = active.current;
       return direction === 1 ? steps[index + 1] : previous;
@@ -124,6 +129,7 @@ export function useHomeScroll(navigation: Navigation) {
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      window.history.scrollRestoration = restoration;
       detach();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);

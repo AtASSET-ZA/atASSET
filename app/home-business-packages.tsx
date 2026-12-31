@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { BillingPlan } from '../lib/billing-shared';
 import { ownerHosting, rand } from '../lib/hosting-pricing';
 import { OptionalSupport, PackageOffers, usePackagePeriod } from './home-package-options';
-import { Arrow, Branches, Cubes, PeriodCards } from './pricing/owner-package-cards';
+import { Branches, Cubes, PeriodCards } from './pricing/owner-package-cards';
 import PricingModal from './pricing/pricing-modal';
 import styles from './home-owner-packages.module.css';
 import business from './home-business-packages.module.css';
@@ -55,7 +55,6 @@ function Compare({ offers, credits, signedIn, onSelect, description, service }: 
           <span>One user</span>
           <strong>{credits} {credits === 1 ? 'credit' : 'credits'} each month</strong>
         </span>
-        <Arrow/>
       </Link>
       <button className={styles.card} type="button" data-business-option="paid" onClick={onSelect}>
         <Cubes index={2}/>
@@ -73,12 +72,11 @@ function Compare({ offers, credits, signedIn, onSelect, description, service }: 
           <span>Staff access included</span>
           <strong>No monthly credit limit</strong>
         </span>
-        <Arrow/>
       </button>
     </div>
     <div className={styles.actions}>
       <Link className={styles.primary} href={freeLocation} data-business-free={!signedIn || undefined}>
-        {signedIn ? 'Go to my account' : 'Create a free business account'} <Arrow/>
+        {signedIn ? 'Go to my account' : 'Create a free business account'}
       </Link>
     </div>
     <p className={styles.note}>Viewing, messaging and sharing are free. Opening <strong>Manage</strong>, saving an entry and downloading a report each use one credit.</p>
@@ -107,7 +105,7 @@ function ClientHosting({ onClose }: { onClose: () => void }) {
         </div>)}
       </div>
       <p className={business.more}>With hosting, you manage the register for your client. They don’t need an atASSET account.</p>
-      <Link className={styles.primary} href="/contact-us">Enquire about hosting <Arrow/></Link>
+      <Link className={styles.primary} href="/contact-us">Enquire about hosting</Link>
       <p className={business.confirm}>Hosting is separate from Paid Business. We’ll confirm the fee and start date with you first.</p>
     </div>
   </PricingModal>;
@@ -130,9 +128,9 @@ function Paid({ offers, signedIn, service }: Pick<Props, 'signedIn' | 'service'>
         <Link className={styles.secondary} href={businessSignup('free', service)} data-business-free>Start with Free Business</Link>}
       {!signedIn && selected?.key ?
         <Link className={styles.primary} href={businessSignup(selected.key, service)} data-business-signup>
-          Continue to sign up <Arrow/>
+          Continue to sign up
         </Link> :
-        <Link className={styles.primary} href="/contact-us" data-business-quote>Discuss my package <Arrow/></Link>}
+        <Link className={styles.primary} href="/contact-us" data-business-quote>Discuss my package</Link>}
     </div>
     <p className={styles.note}>No VAT added. No payment is taken on this page.</p>
   </>;

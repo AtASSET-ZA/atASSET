@@ -50,14 +50,6 @@ const specialities = [
   },
 ];
 
-export function ChoiceArrow() {
-  return (
-    <svg data-choice-arrow width="32" height="32" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M2 12h19m-7-7 7 7-7 7" stroke="currentColor" strokeWidth="2.5" fill="none" />
-    </svg>
-  );
-}
-
 export function RoleBranches() {
   return (
     <svg className={styles.roleBranches} viewBox="0 0 1320 104" preserveAspectRatio="none" aria-hidden="true">
@@ -98,7 +90,6 @@ export default function HomeRoleSelector({ services = false }: { services?: bool
             {services ? <Image className={styles.serviceImage} src={'/home/' + image + '.webp'} width={512} height={512} alt="" /> : <RoleArtwork image={image}/>}
             <h2>{name}</h2>
             <p>{summary}</p>
-            <ChoiceArrow />
           </a>
         ))}
       </div>

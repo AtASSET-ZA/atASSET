@@ -9,15 +9,16 @@
   width: min(89.25%, max(984px, var(--available) * 1.76));
   padding-block: clamp(.85cqi, (var(--available) - 48.3cqi) * .39, 7cqi) 1cqi;
 }
-.shell h1 { font-size: 4.8cqi; font-weight: 815; line-height: 1.08; }
+/* Keep the original heading line box so the branch anchors stay in place. */
+.shell h1 { font-size: 4.32cqi; font-weight: 815; line-height: 1.2; }
 .surface .shell > p { margin: .08em 0 .32em; font-size: 2.04cqi; font-weight: 455; line-height: 1.2; }
 .shell > svg { height: 4.7cqi; }
 .shell > svg circle { transform-box: fill-box; transform-origin: center; scale: .9 1.51; }
 .shell > svg path { vector-effect: non-scaling-stroke; }
 .shell .accountCard {
-  --role-art-width: 84%;
-  --role-art-height: 12cqi;
-  --action-hover-shadow: 0 10px 22px #00805020;
+  --role-art-width: 78%;
+  --role-art-height: 10.68cqi;
+  --action-hover-shadow: inset 0 0 0 .45px #00a363, 0 6px 16px #00845116;
   --action-hover-outline: transparent;
   --page-button-tilt: 0deg;
   display: grid;
@@ -27,7 +28,7 @@
   justify-items: center;
   min-width: 0;
   margin-inline: .56cqi;
-  padding: 1.13cqi 1.9cqi 1.9cqi;
+  padding: 1.4cqi 1.9cqi 1.74cqi;
   border-color: color-mix(in srgb, var(--branch) 42%, var(--border));
   box-shadow: 0 5px 11px #005a3310;
   cursor: pointer;
@@ -38,23 +39,31 @@
   line-height: 1.23;
   letter-spacing: -.035em;
 }
-.shell .accountCard:is(:hover, :focus-visible) {
-  border-color: var(--branch);
+.shell .accountCard:is(:hover, :focus-visible, :active) {
+  transform: none;
+  background: linear-gradient(165deg, #f7fffa, #effdf5 83%, #f4fff9);
+  border-color: #00a363;
   box-shadow: var(--action-hover-shadow);
 }
 .shell .accountCard:focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; }
 .accountTitle {
-  font-size: 2.23em;
+  margin-top: .22em;
+  font-size: 2.07em;
   font-weight: 810;
   letter-spacing: -.048em;
   line-height: 1.17;
 }
 .accountDescription {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
   color: var(--ink);
-  margin: .2em 0 1.14em;
+  margin: .26em 0 .72em;
+  font-size: .974em;
+  line-height: 1.27;
   text-wrap: balance;
 }
-.accountDescription > span { display: inline-block; }
+.accountDescription > span > span { display: block; }
 .priceLine {
   display: flex;
   justify-content: center;
@@ -69,31 +78,37 @@
 }
 .priceLine > span { transform: translateY(-.2em); }
 .priceLine strong {
-  font-size: clamp(1em, 10em / var(--price-length), 2.46em);
+  font-size: clamp(1em, 10em / var(--price-length), 2.26em);
   letter-spacing: -.035em;
   font-weight: 835;
 }
-.annualCaption { color: var(--ink); margin-top: .33em; }
+.annualCaption { align-self: start; color: var(--ink); margin-top: .17em; line-height: 1.32; }
+.annualCaption strong { display: block; font-size: 1.04em; font-weight: 720; margin-top: .19em; color: #007748; }
 .cardAction {
   display: grid;
   place-items: center;
   width: 100%;
-  margin-top: 1.53em;
-  min-height: 2.02em;
-  font-size: 1.27em;
+  margin-top: .60em;
+  min-height: 2.19em;
+  font-size: 1.19em;
   font-weight: 770;
   letter-spacing: -.035em;
   border-radius: .63em;
-  background: #d0f9d5;
+  background: #dbf9e4;
   color: #073f28;
   white-space: nowrap;
 }
-.accountCard:is(:hover, :focus-visible) .cardAction { background: #a7efbc; }
+.accountCard:is(:hover, :focus-visible, :active) .cardAction { background: #c7f6d7; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .accountCard:is(:hover, :focus-visible, :active) {
+  background: #163e31;
+  border-color: var(--branch);
+}
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .annualCaption strong { color: var(--branch); }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .cardAction {
   background: #20563e;
   color: var(--heading);
 }
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .accountCard:is(:hover, :focus-visible) .cardAction {
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .accountCard:is(:hover, :focus-visible, :active) .cardAction {
   background: #266e4c;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -118,6 +133,8 @@
     border-radius: 1.2rem;
   }
   .accountDescription { margin-bottom: .85em; }
+  .accountDescription > span > span { display: inline; }
+  .annualCaption { align-self: center; }
   .cardAction { min-height: 44px; margin-top: 1em; }
 }
 
@@ -178,7 +195,7 @@
   :global(html:not(:has([data-website-canvas]))) .feeTitle { gap: .55rem; }
 }
 
-.freeActions button { background: transparent; border: 0; padding: .5rem 0; color: #24533e; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: underline; text-underline-offset: .25rem; cursor: pointer; }
+.freeActions button:not(.button) { background: transparent; border: 0; padding: .5rem 0; color: #24533e; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: underline; text-underline-offset: .25rem; cursor: pointer; }
 .freeActions :is(button,a):focus-visible { outline: 3px solid #398d67; outline-offset: 3px; border-radius: .25rem; }
 .freeBusiness { display: grid; gap: 1rem; color: #244c3c; }
 .freeSummary { display: flex; align-items: center; gap: .8rem; padding: 1rem; border: 1px solid #d3e3d9; border-radius: .9rem; background: #eff7f2; }
@@ -192,8 +209,24 @@
 .freeBenefits dd { margin: 0; font-size: .9rem; line-height: 1.6; }
 .freeUpgrade { margin: 0; padding-top: .85rem; border-top: 1px solid #dce8e0; font-size: .88rem; font-weight: 600; line-height: 1.6; }
 .freeActions { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1.5rem; }
-.freeActions .button { font-size: .9rem; }
+.freeActions .button { font-size: .9rem; cursor: pointer; }
+.referral { font-size: .9rem; line-height: 1.6; }
+.referral summary { cursor: pointer; font-weight: 700; list-style: none; }
+.referral summary::-webkit-details-marker { display: none; }
+.referral summary::after { content: '+'; float: right; }
+.referral[open] summary::after { content: '−'; }
+.referral p { margin: .35rem 0 0; }
+.freeBusiness[data-business-comparison] { padding-bottom: 1.25rem; }
+.comparisonIntro { font-size: .93rem; line-height: 1.5; margin: 0; }
+.comparison { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; font-size: .95rem; line-height: 1.45; }
+.comparison th, .comparison td { padding: .8rem .6rem; border-bottom: 1px solid #dce8e0; overflow-wrap: anywhere; }
+.comparison th { font-weight: 750; }
+.comparison th:first-child { text-align: left; width: 22%; }
+.comparison tr > :last-child { background: #effaf3; }
+.comparison td span { display: block; }
 @media (max-width: 760px) {
+  :global(html:not(:has([data-website-canvas]))) .comparison { font-size: .82rem; }
+  :global(html:not(:has([data-website-canvas]))) .comparison :is(th,td) { padding: .6rem .25rem; }
   :global(html:not(:has([data-website-canvas]))) .freeBenefits > div { grid-template-columns: 1fr; gap: .15rem; }
   :global(html:not(:has([data-website-canvas]))) .freeSummary { gap: .6rem; padding: .85rem; }
   :global(html:not(:has([data-website-canvas]))) .freeSummary > .accessIcon { display: none; }

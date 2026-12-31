@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { BillingPlan } from '../lib/billing-shared';
 import { adminRetainers, rand } from '../lib/hosting-pricing';
-import { Arrow } from './pricing/owner-package-cards';
 import PricingIcon from './pricing/pricing-icon';
 import PricingModal from './pricing/pricing-modal';
 import styles from './home-owner-packages.module.css';
@@ -13,17 +12,13 @@ type Help = 'setup' | 'admin';
 
 const helpTitles = { setup: 'Help with setup', admin: 'Monthly admin help' };
 
-function Chevron() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>;
-}
-
 export function OptionalSupport({ onHosting }: { onHosting?: () => void }) {
   const [detail, setDetail] = useState<Help | null>(null);
   return <>
     <div className={styles.support} data-extras={onHosting ? true : undefined}>
       <span>{onHosting ? 'Optional extras' : 'Optional support'}</span>
       {onHosting && <button type="button" data-business-help="hosting" aria-haspopup="dialog" onClick={onHosting}>
-        <PricingIcon name="clients"/>Client hosting<Chevron/>
+        <PricingIcon name="clients"/>Client hosting
       </button>}
       {(['setup', 'admin'] as const).map(topic => <button key={topic} type="button"
         data-owner-help={onHosting ? undefined : topic} data-business-help={onHosting ? topic : undefined}
@@ -33,7 +28,6 @@ export function OptionalSupport({ onHosting }: { onHosting?: () => void }) {
             <path d="M4 15v4q0 2 2 2h12q2 0 2-2v-4M12 16V3m-5 5 5-5 5 5"/>
           </svg>}
         {helpTitles[topic]}
-        <Chevron/>
       </button>)}
     </div>
     {detail && <PricingModal open compact title={helpTitles[detail]} closeLabel="Close optional support" onClose={() => setDetail(null)}>
@@ -52,7 +46,7 @@ export function OptionalSupport({ onHosting }: { onHosting?: () => void }) {
             <div key={plan.hours}><dt>Up to {plan.hours} hours</dt><dd>{rand(plan.cents)} / month</dd></div>)}</dl>
           <p>Hours reset each month. For more than 10 hours, ask for a custom quote.</p>
         </>}
-        <Link className={styles.primary} href="/contact-us">Contact atASSET <Arrow/></Link>
+        <Link className={styles.primary} href="/contact-us">Contact atASSET</Link>
       </div>
     </PricingModal>}
   </>;

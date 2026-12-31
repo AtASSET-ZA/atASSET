@@ -1,6 +1,9 @@
 import Image from 'next/image';
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
+import { assetNames, examples, icons, previews, type ShowcaseAsset } from './home-showcase';
 import styles from './home-artwork.module.css';
+
+export type { ShowcaseAsset } from './home-showcase';
 
 // Trace in source pixels so the mesh, rear wheel and pickup stay aligned at
 // any canvas scale. The underlying artwork remains visible throughout the scan.
@@ -75,30 +78,11 @@ function CardLoadBed() {
   </svg>;
 }
 
-// Public examples for the demo Hilux, independent of the visitor's register.
-const symbols = [
-  {
-    title: 'Asset Value', preview: 'Asset Values', href: '#owner-asset-values',
-    detail: <><strong>R272 723</strong> incl. VAT</>,
-    x: 246, y: 88, dotX: 360, dotY: 412,
-    line: 'M360 412V343Q360 312 313 301T248 248V170', icon: 'M2 19 10 11 15 15 23 5M16 5H23V12',
-  },
-  {
-    title: 'Paperwork', preview: 'Paperwork', href: '#owner-paperwork',
-    detail: <>Licence expires in <b>24 days</b></>,
-    x: 1331, y: 88, dotX: 1160, dotY: 342,
-    line: 'M1160 342V164Q1160 88 1219 88H1255', icon: 'M6 2H14L20 8V22H4V2ZM14 2V8H20M8 12H16M8 16H16',
-  },
-  {
-    title: 'Maintenance', preview: 'Maintenance', href: '#owner-maintenance',
-    detail: <>Next service in <b>1 200 km</b></>,
-    x: 1331, y: 1084, dotX: 1124, dotY: 727,
-    line: 'M1124 727V1032Q1124 1084 1177 1084H1250',
-    icon: 'M21 5A6 6 0 0 1 14 13L6 21A2.5 2.5 0 0 1 2.5 17.5L10.5 9.5A6 6 0 0 1 18 2L14 6L17 9Z',
-  },
-];
+// Keep the same control centres for every asset, including the expanded panels.
+const corners = [[246, 88], [1331, 88], [246, 1084], [1331, 1084]] as const;
 
-function Connections() {
+function Connections({ asset }: { asset: ShowcaseAsset }) {
+  const { shortcuts } = examples[asset];
   const id = useId();
   const [active, setActive] = useState<{ index: number; pinned: boolean } | null>(null);
   const opened = useRef<HTMLDivElement>(null);
@@ -124,21 +108,25 @@ function Connections() {
   }, [active]);
 
   return <>
-    <svg className={styles.connections} viewBox="0 0 1536 1152" aria-hidden="true" fill="none"
+    <svg className={styles.connections} viewBox="0 0 816 612" aria-hidden="true" fill="none"
       stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-      {symbols.map(({ title, line, dotX, dotY }, index) => (
+      {shortcuts.map(({ title, line, contrast, dot }, index) => (
         <g key={title} className={active?.index === index ? styles.highlight : undefined}>
-          <path className={styles.lead} pathLength="1" d={line} strokeWidth="5" />
-          <circle cx={dotX} cy={dotY} r="13" fill="currentColor" stroke="var(--paper)" strokeWidth="4" />
+          {(contrast || asset !== 'hilux') &&
+            <path className={styles.outline} d={contrast ?? line} strokeWidth="4.7" />}
+          <path className={styles.lead} pathLength="1" d={line} strokeWidth="2.66" />
+          <circle cx={dot[0]} cy={dot[1]} r="6.9" fill="currentColor" stroke="var(--paper)" strokeWidth="2.12" />
         </g>
       ))}
     </svg>
-    {symbols.map(({ title, icon, detail, href, preview, x, y }, index) => {
+    {shortcuts.map(({ title, detail, emphasis, destination }, index) => {
+      const [x, y] = corners[index];
+      const { href, preview } = previews[destination];
       const open = active?.index === index;
       const panelId = id + '-' + index;
       return (
         <div key={title} ref={open ? opened : null} className={styles.hotspot}
-          data-side={x < 768 ? 'left' : 'right'}
+          data-side={x < 768 ? 'left' : 'right'} data-lower={y > 576 || undefined}
           style={{ '--x': x / 1536 * 100 + '%', '--y': y / 1152 * 100 + '%' } as CSSProperties}
           onPointerEnter={event => {
             if (event.pointerType === 'mouse' && !open) setActive({ index, pinned: false });
@@ -153,7 +141,7 @@ function Connections() {
             <span className={styles.badge}>
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
                 strokeWidth="1.95" strokeLinecap="round" strokeLinejoin="round">
-                <path d={icon} />
+                <path d={icons[title]} />
               </svg>
             </span>
           </button>
@@ -162,7 +150,10 @@ function Connections() {
               aria-describedby={panelId + '-detail'}>
               <span className={styles.card}>
                 <span className={styles.title}>{title}</span>
-                <span id={panelId + '-detail'} className={styles.detail}>{detail}</span>
+                <span id={panelId + '-detail'} className={styles.detail}>
+                  {destination === 'value' ? <><strong>{detail}</strong> {emphasis}</> :
+                    <>{detail} {emphasis && <b>{emphasis}</b>}</>}
+                </span>
                 <span className={styles.explore}>Explore
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.8">
                     <path d="M2 12H21M13 4L21 12L13 20" />
@@ -177,21 +168,57 @@ function Connections() {
   </>;
 }
 
-export function Hilux({ hero = false }: { hero?: boolean }) {
-  const Wrapper = hero ? 'div' : 'span';
-  return <Wrapper className={hero ? styles.hero : styles.truck}>
-    <span className={styles.vehicle}>
-      <Image priority={hero} unoptimized src="/home/digital-hilux.webp" width={1536} height={1024}
-        alt={hero ? 'A Toyota Hilux becoming a digital record of its value, paperwork and maintenance.' : ''} />
-      {hero ? <LoadBed/> : <CardLoadBed/>}
-    </span>
-    {hero && <Connections/>}
-  </Wrapper>;
+const folder = '/home/showcase/';
+
+function ShowcaseImage({ asset }: { asset: ShowcaseAsset }) {
+  const { file, width, height, frame, alt } = examples[asset];
+  const [loaded, setLoaded] = useState(false);
+  const fullSize = (asset === 'hilux' ? '/home/' : folder) + file + '.webp';
+  // Use the cached thumbnail until the selected artwork has decoded.
+  const style: CSSProperties = {
+    left: frame[0] / 816 * 100 + '%',
+    top: frame[1] / 612 * 100 + '%',
+    width: frame[2] / 816 * 100 + '%',
+    backgroundImage: loaded || asset === 'hilux' ? undefined : 'url(' + folder + file + '-thumb.webp)',
+  };
+  return <div className={styles.picture} style={style}>
+    <img width={width} height={height} alt={alt} decoding="async"
+      sizes="55vw" srcSet={folder + file + '-800.webp 800w, ' + fullSize + ' ' + width + 'w'}
+      src={fullSize} onLoad={() => setLoaded(true)} />
+    {asset === 'hilux' && <LoadBed/>}
+  </div>;
+}
+
+export function AssetShowcase({ asset, onSelect }: {
+  asset: ShowcaseAsset;
+  onSelect: (asset: ShowcaseAsset) => void;
+}) {
+  return <div className={styles.hero} data-home-asset={asset}>
+    <ShowcaseImage key={asset} asset={asset} />
+    <Connections key={'shortcuts-' + asset} asset={asset} />
+    <div className={styles.examples} role="group" aria-label="Preview an asset">
+      {assetNames.map(name => {
+        const { label, file, width, height } = examples[name];
+        return <button key={name} type="button" aria-label={label} aria-pressed={name === asset}
+          onClick={() => onSelect(name)}>
+          <span className={styles.mini} data-example={name}>
+            <Image src={folder + file + '-thumb.webp'} width={width} height={height} unoptimized loading="eager" alt="" />
+            {name === 'hilux' && <LoadBed/>}
+          </span>
+        </button>;
+      })}
+    </div>
+  </div>;
 }
 
 export function RoleArtwork({ image, paired = false }: { image: string; paired?: boolean }) {
   return <span className={styles.roleImage} aria-hidden="true">
-    {image === 'asset-owners' ? <Hilux/> :
+    {image === 'asset-owners' ? <span className={styles.truck}>
+        <span className={styles.vehicle}>
+          <Image unoptimized src="/home/digital-hilux.webp" width={1536} height={1024} alt="" />
+          <CardLoadBed/>
+        </span>
+      </span> :
       image === 'dealers' ?
         <Image className={styles.gear} width={paired ? 1000 : 720} height={760}
           src={paired ? '/home/gear-pair.webp' : '/home/gear-single.webp'} unoptimized alt="" /> :

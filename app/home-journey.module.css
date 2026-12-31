@@ -35,7 +35,7 @@
   background: var(--paper);
 }
 
-/* On portrait phones the details open below the vehicle in the free space. */
+/* On portrait phones the details open below the asset in the free space. */
 :global([data-phone-orientation='portrait']:not([data-magnified])) .stage[data-home-step='welcome'] { overflow: clip visible; }
 
 .stage:focus, .stage h1:focus { outline: none; }
@@ -69,29 +69,27 @@
   align-items: center;
 }
 .welcome > div:last-child {
+  width: 96%;
   max-width: calc((var(--stage-height) - 80px) * 1.33);
   justify-self: center;
+  transform: translate(1.7%, -.82%);
 }
 .introduction {
   font-size: 1.1rem;
   letter-spacing: -.022em;
   line-height: 1.44;
 }
-.introduction strong {
-  display: block;
-  font-weight: 790;
-  font-size: 1.33em;
-  letter-spacing: -.038em;
-}
 .introduction h1 {
-  margin: .52em 0 .43em -.045em;
-  font-size: 2.93em;
+  margin: 0 0 0 -.045em;
+  font-size: 2.99em;
   font-weight: 830;
   letter-spacing: -.053em;
   line-height: 1.08;
+  text-wrap: balance;
 }
-.introduction p { color: var(--ink); margin: .73em 0 0; font-weight: 480; }
-.introduction .benefit { color: var(--heading); font-weight: 755; margin-top: 1em; }
+.introduction p { color: var(--ink); margin: 1.45em 0 0; font-weight: 480; font-size: 1.015em; }
+.introduction p:first-of-type { line-height: 1.48; }
+.introduction .benefit { color: var(--heading); font-weight: 755; margin-top: 1.26em; }
 .branches, .roleBranches {
   position: relative;
   z-index: 1;
@@ -107,7 +105,7 @@
   stroke-linecap: round;
   fill: none;
 }
-.branches { margin-top: .8em; height: clamp(52px, var(--stage-height) * .12 - 12px, 84px); }
+.branches { margin-top: 1.13em; height: clamp(52px, var(--stage-height) * .12 - 12px, 84px); }
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -129,6 +127,23 @@
 }
 .actions .exploreAction { position: relative; background: #008752; border-color: #008752; color: #fff; }
 .actions a:hover { background: #00653d; border-color: #00653d; color: white; }
+.subscriptions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  gap: .45em;
+  margin: 1.44em auto 0;
+  color: #006d47;
+  font-size: .93em;
+  line-height: 1.35;
+  font-weight: 640;
+  letter-spacing: -.02em;
+  text-decoration: none;
+}
+.subscriptions svg { width: 1.05em; height: 1.05em; }
+.subscriptions:hover { text-decoration: underline; text-underline-offset: .18em; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .subscriptions { color: var(--branch); }
 
 .explore {
   width: min(84.5%, max(990px, (var(--stage-height) - 82px) * 2.05));
@@ -198,6 +213,7 @@
   .welcome { grid-template-columns: 1fr; padding: 1.25rem; }
   .introduction { width: 100%; font-size: clamp(15px, 3cqi, 20px); }
   .introduction h1 { font-size: 6.3cqi; }
+  .introduction p br { display: none; }
   .actions a { font-size: 1em; }
 }
 

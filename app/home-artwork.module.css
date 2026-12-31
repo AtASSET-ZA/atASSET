@@ -23,13 +23,20 @@
 }
 .vehicle { display: block; position: relative; }
 .vehicle img, .product img { width: 100%; height: auto; }
-.hero .vehicle { top: 4%; }
+.picture {
+  position: absolute;
+  background: center / contain no-repeat;
+  pointer-events: none;
+}
+.picture img, .mini img { display: block; width: 100%; height: auto; }
+.hero:not([data-home-asset='hilux']) .picture { filter: drop-shadow(0 .7cqi .7cqi #001f1922); }
 .scan, .connections, .mesh { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .scan { mask-image: linear-gradient(to right, transparent 58%, black 74%); }
 .connections { color: #008251; }
 .highlight { color: var(--branch); }
-.highlight path { stroke-width: 7; }
-.highlight circle { r: 16px; }
+.outline { stroke: var(--paper); stroke-opacity: .82; }
+.highlight .lead { stroke-width: 3.72; }
+.highlight circle { r: 8.5px; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .connections { color: var(--branch); }
 
 .hotspot {
@@ -73,6 +80,10 @@
   box-shadow: 0 5px 12px #07382e22;
 }
 .badge svg { width: 58%; }
+.trigger[aria-label='Asset Value'][aria-expanded='false'] .badge {
+  border-color: #87c7ad;
+  box-shadow: 0 0 0 .32rem #14956512, 0 .25rem .85rem #0076481f;
+}
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .trigger[aria-expanded='false'] .badge { color: var(--branch); }
 .trigger[aria-expanded='true'] .badge {
   color: white;
@@ -125,16 +136,86 @@
 .explore svg { width: 1.1em; }
 .panel:is(:hover, :focus-visible) .explore { text-decoration: underline; text-underline-offset: .17em; }
 
-/* Preserve the vehicle's geometry while giving taps a larger hit area. */
+/* Lift the two bottom cards above the selector. Bridge the corner between
+   the badge and its card so a diagonal pointer movement keeps it open. */
+.hotspot[data-lower] .panel { transform: translateY(calc(-100% - 5.5cqi)); }
+.hotspot[data-lower] .card { padding-inline: 2.65cqi; transform-origin: bottom left; }
+.hotspot[data-lower][data-side='right'] .card { transform-origin: bottom right; }
+.hotspot[data-lower] .panel::after {
+  content: '';
+  position: absolute;
+  top: 99%;
+  left: 0;
+  width: 21cqi;
+  height: 6cqi;
+  clip-path: polygon(0 0, 100% 0, 50% 100%, 0 100%);
+}
+.hotspot[data-lower][data-side='right'] .panel::after { left: auto; right: 0; transform: scaleX(-1); }
+
+.examples {
+  position: absolute;
+  left: 51.335%;
+  top: 94.0972%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: .28cqi;
+  border: 1px solid #d2e2da;
+  border-radius: 2.35cqi;
+  padding: .5cqi;
+  background: var(--paper);
+  box-shadow: 0 .55cqi 1.5cqi #00392416;
+}
+.examples button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 12.28cqi;
+  height: 8.86cqi;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 1.78cqi;
+  background: transparent;
+  cursor: pointer;
+}
+.examples [aria-pressed='true'] {
+  border-color: #009358;
+  background: color-mix(in srgb, #6aff9b 8%, var(--paper));
+}
+.examples [aria-pressed='false']:hover { background: color-mix(in srgb, var(--branch) 7%, var(--paper)); }
+.examples [aria-pressed='false'] + [aria-pressed='false']::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 18%;
+  width: .14cqi;
+  height: 64%;
+  background: var(--border);
+  opacity: .55;
+}
+.mini { display: block; position: relative; width: 94%; margin-top: 1%; pointer-events: none; }
+.mini[data-example='shed'] { width: 9.86cqi; filter: drop-shadow(0 1px 1px #001f1925); }
+.mini[data-example='laptop'] { width: 10.4cqi; }
+.mini[data-example='drill'] { width: 7cqi; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples { border-color: var(--border); }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples [aria-pressed='true'] { border-color: var(--branch); }
+
+/* Preserve the artwork's geometry while giving taps a larger hit area. */
 :global([data-phone-orientation='landscape']) .hotspot { --target: 16cqi; }
 :global([data-phone-orientation='landscape']) .hotspot .panel { width: 54cqi; }
+:global([data-phone-orientation='landscape']) .hotspot[data-side='right']:not([data-lower]) .panel { width: 62cqi; }
 :global([data-phone-orientation='landscape']) .hotspot .card { height: 17.5cqi; font-size: 3.2cqi; }
+:global([data-phone-orientation='landscape']) .examples button::after {
+  content: '';
+  position: absolute;
+  inset: -2.2cqi 0;
+}
 :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot {
   --target: 28cqi;
   --badge: 16cqi;
 }
 :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel {
-  top: calc(100% + 12cqi);
+  top: calc(100% + 46cqi);
   right: auto;
   left: 3.85%;
   transform: translateX(-50%);
@@ -153,6 +234,20 @@
   grid-column: 2;
   grid-row: 1 / 3;
 }
+
+:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel::after { display: none; }
+:global([data-phone-orientation='portrait']:not([data-magnified])) .examples {
+  top: calc(100% + 26cqi);
+  border-radius: 5cqi;
+  padding: 1cqi;
+}
+:global([data-phone-orientation='portrait']:not([data-magnified])) .examples button {
+  width: 29cqi;
+  height: 29cqi;
+  border-radius: 4cqi;
+}
+:global([data-phone-orientation='portrait']:not([data-magnified])) .mini { width: 94%; }
+:global([data-phone-orientation='portrait']:not([data-magnified])) .mini[data-example='drill'] { width: 19cqi; }
 
 .roleImage {
   width: var(--role-art-width, 94%);
@@ -181,7 +276,7 @@
   .lead { transition: stroke-width 170ms; }
   .explore svg { transition: transform 160ms; }
   .panel:is(:hover, :focus-visible) .explore svg { transform: translateX(.18em); }
-  .hero .scan { animation: scan 580ms cubic-bezier(.27,.75,.25,1) both; }
+  .picture .scan { animation: scan 580ms cubic-bezier(.27,.75,.25,1) both; }
   .lead { stroke-dasharray: 1; animation: draw 340ms ease-out 80ms backwards; }
   .badge { transform-box: fill-box; transform-origin: center; animation: reveal 250ms ease-out 280ms backwards; }
 }

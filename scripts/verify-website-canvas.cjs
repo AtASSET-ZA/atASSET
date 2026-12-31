@@ -260,6 +260,43 @@ async function checkDealerJourney(page, width, controls) {
   await step('choose-role');
 }
 
+async function checkShowcase(page, name, baseline) {
+  const shortcuts = {
+    Hilux: ['Asset Value', 'Fuel', 'Paperwork', 'Maintenance'],
+    Shed: ['Asset Value', 'Insurance', 'Paperwork', 'Maintenance'],
+    Laptop: ['Asset Value', 'Warranty', 'Paperwork', 'Costs'],
+    Drill: ['Asset Value', 'Repairs', 'Paperwork', 'Costs'],
+  };
+  const selector = `[data-home-asset="${name.toLowerCase()}"]`;
+  await page.waitForSelector(selector, {visible:true});
+  const state = await page.$eval(selector, async hero => {
+    const group = hero.querySelector('[role="group"]');
+    const choices = [...group.querySelectorAll('button[aria-pressed]')];
+    const buttons = [...hero.querySelectorAll('button[aria-expanded]')];
+    const images = [...hero.querySelectorAll('img')];
+    await Promise.all(images.map(img => img.decode()));
+    const bounds = el => {
+      const {x, y, width, height} = el.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round);
+    };
+    return {
+      choices: choices.map(button => button.ariaLabel),
+      selected: choices.filter(button => button.getAttribute('aria-pressed') === 'true').map(button => button.ariaLabel),
+      images: images.filter(img => !group.contains(img)).map(img => new URL(img.currentSrc).pathname.split('/').pop()),
+      shortcuts: buttons.map(button => button.ariaLabel),
+      layout: [document.querySelector('#home-hero-title'), hero, group, ...buttons].map(bounds),
+    };
+  });
+  assert.deepEqual(state.choices, Object.keys(shortcuts));
+  assert.deepEqual(state.selected, [name]);
+  const file = name === 'Hilux' ? 'digital-hilux' : name.toLowerCase();
+  assert.equal(state.images.length, 1);
+  assert.ok([file + '.webp', file + '-800.webp'].includes(state.images[0]), `Main artwork matches ${name}`);
+  assert.deepEqual(state.shortcuts, shortcuts[name]);
+  if (baseline) assert.deepEqual(state.layout, baseline, `Switching to ${name} preserves heading, artwork frame and controls`);
+  return state.layout;
+}
+
 async function checkHomeJourney(page, width) {
   const previews = 'nav[aria-label="Owner previews"] a';
   const clickLabel = async label => {
@@ -309,21 +346,17 @@ async function checkHomeJourney(page, width) {
   await page.emulateMediaFeatures([]);
   await step('welcome');
   assert.equal(await href('[data-home-step] a[href="/valuation"]'), '/valuation');
+  assert.equal(await href('[data-home-step] a[href="/pricing"]'), '/pricing');
   if (width === 1920) {
     const hero = '[data-home-step="welcome"]';
     const value = hero + ' button[aria-label="Asset Value"]';
-    assert.deepEqual(await page.$$eval(hero + ' button[aria-expanded]', buttons => buttons.map(b => b.ariaLabel)),
-      ['Asset Value', 'Paperwork', 'Maintenance']);
+    const layout = await checkShowcase(page, 'Hilux');
     await page.hover(value);
     await page.waitForSelector(value + '[aria-expanded="true"]');
     await page.keyboard.press('Escape');
     await page.waitForSelector(value + '[aria-expanded="false"]');
     await page.hover(hero + ' h1');
-    for (const [icon, title, slug] of [
-      ['Asset Value', 'Asset Values', 'owner-asset-values'],
-      ['Paperwork', 'Paperwork', 'owner-paperwork'],
-      ['Maintenance', 'Maintenance', 'owner-maintenance'],
-    ]) {
+    const visitShortcut = async (icon, title, slug) => {
       const button = `${hero} button[aria-label="${icon}"]`;
       const link = `${hero} a[aria-label="Explore ${title}"]`;
       await page.hover(button);
@@ -343,7 +376,24 @@ async function checkHomeJourney(page, width) {
       assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
       await clickLabel('Back');
       await step('welcome');
-    }
+    };
+    await visitShortcut('Asset Value', 'Asset Values', 'owner-asset-values');
+    await visitShortcut('Paperwork', 'Paperwork', 'owner-paperwork');
+    await visitShortcut('Maintenance', 'Maintenance', 'owner-maintenance');
+    // Exercise the additional trips without replaying the entrance pulse on each return.
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);
+    await visitShortcut('Fuel', 'Fuel Management', 'owner-fuel');
+    const choose = async name => {
+      await page.click(`${hero} [role="group"] button[aria-label="${name}"]`);
+      await checkShowcase(page, name, layout);
+    };
+    await choose('Shed');
+    await choose('Laptop');
+    await choose('Drill');
+    await visitShortcut('Repairs', 'Maintenance', 'owner-maintenance');
+    await checkShowcase(page, 'Drill', layout);
+    await choose('Hilux');
+    await page.emulateMediaFeatures([]);
   }
   await wheel('[data-home-step] h1');
   await step('choose-role');

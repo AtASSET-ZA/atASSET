@@ -1,6 +1,6 @@
 'use client';
 
-import { Hilux } from './home-artwork';
+import { AssetShowcase, type ShowcaseAsset } from './home-artwork';
 import { useHomeScroll } from './use-home-scroll';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
@@ -40,14 +40,12 @@ const tours = {
   finance: { slides: financeSlides, path: finance, label: 'Finance previews', back: 'service-providers' },
 };
 
-function Welcome() {
+function Welcome({ asset, onSelect }: { asset: ShowcaseAsset; onSelect: (asset: ShowcaseAsset) => void }) {
   return (
     <section className={styles.welcome} data-compact-phone-actions aria-labelledby="home-hero-title">
       <div className={styles.introduction}>
-        <strong>Welcome to atASSET</strong>
         <h1 id="home-hero-title">Give every physical<br />asset a digital home.</h1>
-        <p>Bringing asset owners and service providers together to simplify how assets are valued, managed and maintained.</p>
-        <p>Enhanced by integrations like AI, accounting and GPS tracking.</p>
+        <p>Bringing asset owners and service providers together <br />to simplify how assets are valued, managed and maintained.</p>
         <p className={styles.benefit}>Save time and money. Make more informed decisions.</p>
         <svg className={styles.branches} viewBox="0 0 600 103" preserveAspectRatio="none" aria-hidden="true">
           <path pathLength="1" d="M300 11V31Q300 52 280 52H166Q146 52 146 72V103" />
@@ -58,14 +56,21 @@ function Welcome() {
           <Link href="/valuation">Value my asset</Link>
           <a className={styles.exploreAction} href="#choose-role">Explore atASSET</a>
         </div>
+        <Link href="/pricing" className={styles.subscriptions}>
+          View subscriptions
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.15" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 12h15m-6-6 6 6-6 6" />
+          </svg>
+        </Link>
       </div>
-      <Hilux hero />
+      <AssetShowcase asset={asset} onSelect={onSelect} />
     </section>
   );
 }
 
 export default function HomeJourney({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
   const [step, setStep] = useState('welcome');
+  const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
   const stage = useRef<HTMLDivElement>(null);
   const last = useRef('welcome');
   const audience = businessAudiences.find(name => step.startsWith(name + '-')) ?? 'owner';
@@ -131,9 +136,9 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   }
 
   function goBack() {
-    // A Hilux shortcut opens a preview without stepping through the tour.
-    const fromHilux = audience === 'owner' && tourIndex !== -1 && window.history.state?.homeFrom === 'welcome';
-    navigate(fromHilux ? 'welcome' : previous, true);
+    // Return to the selected asset when a shortcut opened the preview directly.
+    const fromShowcase = audience === 'owner' && tourIndex !== -1 && window.history.state?.homeFrom === 'welcome';
+    navigate(fromShowcase ? 'welcome' : previous, true);
   }
 
   function followLink(event: MouseEvent<HTMLDivElement>) {
@@ -173,7 +178,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
               ))}
             </nav>
           )}
-          {step === 'welcome' && <Welcome />}
+          {step === 'welcome' && <Welcome asset={asset} onSelect={setAsset} />}
           {step === 'choose-role' && <HomeRoleSelector />}
           {selectingService && <HomeRoleSelector services />}
           {tourIndex !== -1 && (

@@ -532,6 +532,10 @@ async function checkHomeJourney(page, width) {
         await step('owner-packages');
         await clickLabel('Back to Costs & Budgets');
         await step(slug);
+        await page.evaluate(() => history.forward());
+        await step('owner-packages');
+        await page.evaluate(() => history.back());
+        await step(slug);
         await clickLabel('Paperwork');
         await step('owner-paperwork');
         assert.equal(await progress(), 'Asset Owners · Laptop · 4 of 4');
@@ -552,6 +556,15 @@ async function checkHomeJourney(page, width) {
       if (icon === 'Repairs') {
         assert.match(await page.$eval('[data-owner-tour] button [data-asset-example="drill"]',
           el => el.getAttribute('aria-label')), /Chuck replaced/);
+      }
+      if (icon === 'Warranty') {
+        await page.reload({waitUntil:'domcontentloaded'});
+        await step(slug);
+        await page.evaluate(() => history.back());
+        await step('welcome');
+        assert.ok(await page.$('[data-home-asset="laptop"]'));
+        await page.evaluate(() => history.forward());
+        await step(slug);
       }
       await clickLabel('Back to ' + name);
       await step('welcome');

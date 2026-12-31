@@ -148,7 +148,7 @@ function Connections({ asset }: { asset: ShowcaseAsset }) {
             </span>
           </button>
           {open && (
-            <a id={panelId} href={href} className={styles.panel} aria-label={action}
+            <a id={panelId} href={'?tourAsset=' + asset + href} className={styles.panel} aria-label={action}
               aria-describedby={panelId + '-detail'}>
               <span className={styles.card}>
                 <span className={styles.title}>{title}</span>
@@ -216,7 +216,7 @@ export function AssetShowcase({ asset, onSelect, autoStart }: {
       setPrevious(null);
     };
     visibility();
-    if (autoStart && !motion.matches) setPlayback('playing');
+    setPlayback(autoStart && !motion.matches ? 'playing' : 'stopped');
     motion.addEventListener('change', stop);
     document.addEventListener('visibilitychange', visibility);
     return () => {

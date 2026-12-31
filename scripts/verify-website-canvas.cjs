@@ -374,7 +374,7 @@ async function checkLandscapeShortcut(page, url) {
   await page.waitForSelector(shortcut, {visible:true});
   await page.tap(shortcut);
   // A tap on the middle of the panel misses a collision near its bottom edge.
-  const link = '[data-home-asset] a[href="#owner-paperwork"]';
+  const link = '[data-home-asset] a[href="?tourAsset=hilux#owner-paperwork"]';
   await page.waitForSelector(link, {visible:true});
   const {x,y} = await page.$eval(link, el => {
     const label = [...el.querySelectorAll('span')].find(span => span.textContent.trim() === 'View Paperwork');
@@ -396,6 +396,7 @@ async function checkLandscapeShortcut(page, url) {
 
 async function checkHomeJourney(page, width) {
   const previews = 'nav[aria-label="Owner previews"] a';
+  const progress = () => page.$eval('#owner-progress', el => el.textContent.trim());
   const clickLabel = async label => {
     const target = await page.waitForFunction(text =>
       [...document.querySelectorAll('[data-home-step] :is(a,button)')]
@@ -468,7 +469,8 @@ async function checkHomeJourney(page, width) {
       const link = `${hero} [data-home-asset] a[aria-label$="${title}"]`;
       await page.hover(button);
       await page.waitForSelector(button + '[aria-expanded="true"]');
-      assert.equal(await href(link), '#' + slug);
+      const asset = await page.$eval('[data-home-asset]', el => el.dataset.homeAsset);
+      assert.equal(await href(link), '?tourAsset=' + asset + '#' + slug);
       await step('welcome');
       if (icon === 'Warranty' || icon === 'Repairs') {
         const {label, detail, gap} = await page.$eval(link, el => {
@@ -494,12 +496,43 @@ async function checkHomeJourney(page, width) {
       await page.mouse.click(x, y);
       await step(slug);
       assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
+      const [name, ...order] = {
+        hilux: ['Toyota Hilux', 'Asset Values', 'Fuel Management', 'Maintenance', 'Paperwork'],
+        shed: ['Steel Shed', 'Asset Register', 'Asset Values', 'Maintenance', 'Paperwork'],
+        laptop: ['Laptop', 'Asset Register', 'Asset Values', 'Costs & Budgets', 'Paperwork'],
+        drill: ['Cordless Drill', 'Asset Values', 'Costs & Budgets', 'Maintenance', 'Paperwork'],
+      }[asset];
+      assert.deepEqual(await page.$$eval(previews, links => links.map(a => a.ariaLabel)), order);
+      assert.equal(await progress(), `Asset Owners · ${name} · ${order.indexOf(title) + 1} of 4`);
+      assert.equal(await page.$eval(previews + '[aria-current]', a => a.ariaLabel), title);
+      if (asset !== 'hilux') assert.ok(await page.$(`button [data-asset-example="${asset}"]`));
+      if (asset === 'laptop' && icon === 'Costs') {
+        const record = 'button [data-asset-example="laptop"]';
+        assert.match(await page.$eval(record, el => el.ariaLabel), /Battery replacement R1 250/);
+        await clickLabel('View packages');
+        await step('owner-packages');
+        await clickLabel('Back to Costs & Budgets');
+        await step(slug);
+        await clickLabel('Paperwork');
+        await step('owner-paperwork');
+        assert.equal(await progress(), 'Asset Owners · Laptop · 4 of 4');
+        assert.match(await page.$eval(record, el => el.ariaLabel), /Purchase invoice saved.*Warranty expires in 8 months/);
+        await clickLabel('Full owner tour');
+        await step('owner-asset-register');
+        assert.equal(await progress(), 'Asset Owners · 1 of 9');
+        assert.equal(await page.$(record), null);
+        await clickLabel('Back to Paperwork');
+        await step('owner-paperwork');
+        await clickLabel('Back to Costs & Budgets');
+        await step(slug);
+      }
       if (icon === 'Repairs') {
         assert.match(await page.$eval('[data-owner-tour] button [data-asset-example="drill"]',
           el => el.getAttribute('aria-label')), /Chuck replaced/);
       }
-      await clickLabel('Back');
+      await clickLabel('Back to ' + name);
       await step('welcome');
+      assert.ok(await page.$(`[data-home-asset="${asset}"]`));
       await page.waitForSelector(playShowcase, {visible:true});
     };
     await visitShortcut('Asset Value', 'Asset Values', 'owner-asset-values');
@@ -513,11 +546,21 @@ async function checkHomeJourney(page, width) {
       await checkShowcase(page, name, layout);
     };
     await choose('Shed');
+    await visitShortcut('Asset Value', 'Asset Values', 'owner-asset-values');
+    await visitShortcut('Insurance', 'Paperwork', 'owner-paperwork');
+    await visitShortcut('Paperwork', 'Asset Register', 'owner-asset-register');
+    await visitShortcut('Maintenance', 'Maintenance', 'owner-maintenance');
     await choose('Laptop');
     await visitShortcut('Warranty', 'Asset Register', 'owner-asset-register');
+    await visitShortcut('Asset Value', 'Asset Values', 'owner-asset-values');
+    await visitShortcut('Costs', 'Costs & Budgets', 'owner-costs-budgets');
+    await visitShortcut('Paperwork', 'Paperwork', 'owner-paperwork');
     await checkShowcase(page, 'Laptop', layout);
     await choose('Drill');
+    await visitShortcut('Asset Value', 'Asset Values', 'owner-asset-values');
+    await visitShortcut('Costs', 'Costs & Budgets', 'owner-costs-budgets');
     await visitShortcut('Repairs', 'Maintenance', 'owner-maintenance');
+    await visitShortcut('Paperwork', 'Paperwork', 'owner-paperwork');
     await checkShowcase(page, 'Drill', layout);
     await choose('Hilux');
     await page.emulateMediaFeatures([]);
@@ -579,7 +622,11 @@ async function checkHomeJourney(page, width) {
     tour.map(([slug, title]) => ['#owner-' + slug, title]));
   await page.click(previews + '[href="#owner-maintenance"]');
   await step('owner-maintenance');
-  await page.click(previews + '[href="#owner-asset-register"]');
+  await clickLabel('Back to Asset Register');
+  await step('owner-asset-register');
+  await page.evaluate(() => history.forward());
+  await step('owner-maintenance');
+  await page.evaluate(() => history.back());
   await step('owner-asset-register');
   // Dragging the document scrollbar can skip previews within the selected branch.
   const fuelIndex = tour.findIndex(([slug]) => slug === 'fuel');
@@ -594,6 +641,9 @@ async function checkHomeJourney(page, width) {
   await keyStep('ArrowUp', 'owner-asset-register');
   for (const [index, [slug, title]] of tour.entries()) {
     await step('owner-' + slug);
+    assert.equal(await progress(), `Asset Owners · ${index + 1} of ${tour.length}`);
+    assert.equal(await page.$$eval('[data-owner-tour] button', buttons =>
+      buttons.filter(button => button.textContent.trim() === 'View packages').length), index === tour.length - 1 ? 0 : 1);
     assert.deepEqual(await page.$$eval(previews + '[aria-current="step"]', links => links.map(link => link.hash)),
       ['#owner-' + slug]);
     await page.waitForSelector('[data-owner-tour] img', {visible:true});

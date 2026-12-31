@@ -7,7 +7,7 @@ type Navigation = {
   steps: string[];
   index: number;
   previous?: string;
-  navigate: (target: string, back?: boolean, scrolling?: boolean) => void;
+  navigate: (target: string, options: { back?: boolean; scrolling?: boolean }) => void;
 };
 
 function isBlocked(home: HTMLElement) {
@@ -102,34 +102,46 @@ export function useHomeScroll(navigation: Navigation) {
     };
     const advance = (direction: Direction) => {
       const next = target(direction);
-      if (next) active.current.navigate(next, direction < 0);
+      if (next) active.current.navigate(next, { back: direction < 0 });
     };
     // Keep a single wheel listener so a trackpad's momentum cannot skip cards.
     const detach = attachHomeStoryScroll(surface, canStep, advance, () => true);
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-      if (event.target !== document.body && event.target !== document.documentElement &&
-          !(event.target instanceof Element && surface.contains(event.target) && event.target.matches('h1, [data-home-step]'))) return;
+      // The dialog returns focus to its opener. Keep the same Back destination
+      // for keys there and on the Owner controls as on the focused heading.
+      const target = event.target;
+      if (target !== document.body && target !== document.documentElement &&
+          !(target instanceof Element && surface.contains(target) &&
+            target.matches('h1, [data-home-step], [data-home-step^="owner-"] :is(a,button)'))) return;
       const direction = event.key === 'ArrowDown' || event.key === 'PageDown' ? 1 :
         event.key === 'ArrowUp' || event.key === 'PageUp' ? -1 : 0;
       if (!direction || !canStep(direction)) return;
       event.preventDefault();
       if (!event.repeat) advance(direction);
     };
-    const onScroll = () => {
+    let pendingScroll: number | undefined;
+    const readPosition = () => {
       if (!stride.current || isBlocked(surface)) return;
       const { steps, index, navigate } = active.current;
       const position = Math.max(0, Math.min(steps.length - 1, Math.round(window.scrollY / stride.current)));
       if (position === index) return;
-      // Keep the thumb under the pointer, and avoid one browser history entry
-      // per intermediate preview during a drag.
+      // Keep the thumb under the pointer when the new step renders.
       dragging.current = true;
-      navigate(steps[position], false, true);
+      navigate(steps[position], { scrolling: true });
+    };
+    const onScroll = () => {
+      // A drag across several Owner previews should record just its destination.
+      window.clearTimeout(pendingScroll);
+      if (active.current.steps[0]?.startsWith('owner-')) {
+        pendingScroll = window.setTimeout(readPosition, 120);
+      } else readPosition();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.history.scrollRestoration = restoration;
+      window.clearTimeout(pendingScroll);
       detach();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);

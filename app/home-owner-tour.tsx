@@ -207,14 +207,20 @@ function ProductPreview({ slide, audience, asset }: { slide: Slide; audience: Au
   </>;
 }
 
-export default function HomeTour({ audience, slides, index, onNext, asset }: {
+export default function HomeTour({ audience, slides, index, onNext, onPackages, asset, exampleName }: {
   asset: ShowcaseAsset;
+  exampleName?: string;
   audience: Audience;
   slides: Slide[];
   index: number;
   onNext: () => void;
+  onPackages: () => void;
 }) {
   const slide = slides[index];
+  const owner = audience === 'owner';
+  const next = slides[index + 1];
+  const finish = exampleName ? 'Full owner tour' : owner ? 'Explore owner packages' : 'Explore business packages';
+  const primary = <button type="button" className={styles.next} onClick={onNext}>{next?.title ?? finish}</button>;
   return (
     <section className={styles.frame} aria-label={audienceNames[audience]}>
       <div className={styles.tour} style={{ '--preview-aspect': slide.width / slide.height } as CSSProperties}
@@ -226,13 +232,21 @@ export default function HomeTour({ audience, slides, index, onNext, asset }: {
         data-accounting-tour={audience === 'accounting' ? slide.image : undefined}>
         <ProductPreview asset={asset} key={slide.slug} slide={slide} audience={audience} />
         <div className={styles.copy}>
-          <h1 data-long={slide.title.length > 16 || undefined}>{slide.title}</h1>
+          {owner && (
+            <span id="owner-progress" className={styles.position}>
+              {audienceNames.owner} · {exampleName && `${exampleName} · `}{index + 1} of {slides.length}
+            </span>
+          )}
+          <h1 aria-describedby={owner ? 'owner-progress' : undefined} data-long={slide.title.length > 16 || undefined}>{slide.title}</h1>
           <h2>{slide.headline}</h2>
           <p>{slide.description}</p>
           <ul key={slide.image}>{slide.benefits.map((benefit, position) => <li key={position}>{benefit}</li>)}</ul>
-          <button type="button" className={styles.next} onClick={onNext}>
-            {slides[index + 1]?.title ?? (audience === 'owner' ? 'Explore owner packages' : 'Explore business packages')}
-          </button>
+          {owner && (next || exampleName) ? (
+            <div className={styles.actions}>
+              {primary}
+              <button type="button" className={styles.packages} onClick={onPackages}>View packages</button>
+            </div>
+          ) : primary}
         </div>
       </div>
     </section>

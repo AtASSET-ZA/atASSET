@@ -1,6 +1,7 @@
 'use client';
 
 import { AssetShowcase, type ShowcaseAsset } from './home-artwork';
+import { assetNames, examples, previews } from './home-showcase';
 import { useHomeScroll } from './use-home-scroll';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
@@ -47,6 +48,35 @@ const tours = {
   accounting: { slides: accountingSlides, path: accounting, label: 'Accounting previews', back: 'service-providers' },
 };
 
+// Filter in product order, not in the order the four icons are drawn. Even
+// the Hilux shortcut tour is distinct from the full tour's Hilux screenshots.
+const assetTours = new Map(assetNames.map(asset => {
+  const destinations = examples[asset].shortcuts.map(item => previews[item.destination].href);
+  const slides = ownerSlides.filter(slide => destinations.includes('#' + slide.slug));
+  return [asset, { slides, path: slides.map(slide => slide.slug) }];
+}));
+const assetTitles = { hilux: 'Toyota Hilux', shed: 'Steel Shed', laptop: 'Laptop', drill: 'Cordless Drill' };
+
+type HomeLocation = { step: string; example?: ShowcaseAsset; from?: string };
+
+function readLocation(): HomeLocation {
+  const target = window.location.hash.slice(1);
+  const step = steps.includes(target) ? target : 'welcome';
+  const requested = new URLSearchParams(window.location.search).get('tourAsset');
+  const example = assetNames.find(name => name === requested &&
+    (assetTours.get(name)?.path.includes(step) || step === 'owner-packages' || packages.includes(step)));
+  const state = window.history.state;
+  const from = state?.homeStep === step && steps.includes(state.homeFrom) ? state.homeFrom : undefined;
+  return { step, example, from };
+}
+
+function backTitle(previous: string, asset: ShowcaseAsset) {
+  if (previous === 'welcome') return assetTitles[asset];
+  if (previous === 'choose-role') return 'Explore';
+  if (previous === 'owner-packages') return 'Owner Packages';
+  return ownerSlides.find(slide => slide.slug === previous)?.title;
+}
+
 function Welcome({ children }: { children: ReactNode }) {
   return (
     <section className={styles.welcome} data-compact-phone-actions aria-labelledby="home-hero-title">
@@ -73,16 +103,14 @@ function Welcome({ children }: { children: ReactNode }) {
 }
 
 export default function HomeJourney({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
-  const [step, setStep] = useState('welcome');
+  const [{ step, example, from }, setLocation] = useState<HomeLocation>({ step: 'welcome' });
   const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
   const [autoStart, setAutoStart] = useState(true);
   const stage = useRef<HTMLDivElement>(null);
   const last = useRef('welcome');
-  // Only a direct Owner shortcut opts into the selected example. The standard
-  // role tour always starts with the Hilux, independent of the welcome artwork.
-  const [example, setExample] = useState<ShowcaseAsset>('hilux');
   const audience = businessAudiences.find(name => step.startsWith(name + '-')) ?? 'owner';
-  const { slides: tour, path: tourPath, label, back } = tours[audience];
+  const { label, back } = tours[audience];
+  const { slides: tour, path: tourPath } = (example && assetTours.get(example)) || tours[audience];
   const paid = step === audience + '-paid';
   const selectingService = step === 'service-providers';
   const tourIndex = tour.findIndex(slide => slide.slug === step);
@@ -90,18 +118,24 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
 
   // Each audience has its own scroll track. Never scroll through the role
   // selector into a tour, or from one audience into the other.
-  const path = plan !== -1 || paid || selectingService ? noScrollSteps :
+  const ownerStep = step.startsWith('owner-');
+  const path = plan !== -1 || paid || selectingService || (example && step === 'owner-packages') ? noScrollSteps :
     opening.includes(step) ? opening : tourPath;
   const index = path.indexOf(step);
-  const previous = plan !== -1 || paid ? audience + '-packages' : selectingService ? 'choose-role' :
+  const fallback = plan !== -1 || paid ? audience + '-packages' : selectingService ? 'choose-role' :
+    example ? (step === 'owner-packages' ? tourPath[tourPath.length - 1] : 'welcome') :
     index === 0 && path === tourPath ? back : path[index - 1];
+  const previous = ownerStep && from ? from : fallback;
+  const backTo = ownerStep && previous ? backTitle(previous, asset) : undefined;
   const { home, rail } = useHomeScroll({ steps: path, index: Math.max(0, index), previous, navigate });
 
   useEffect(() => {
     const sync = () => {
-      const target = window.location.hash.slice(1);
-      setExample(window.history.state?.homeExample ?? 'hilux');
-      setStep(steps.includes(target) ? target : 'welcome');
+      const location = readLocation();
+      const saved = window.history.state?.homeAsset;
+      setAsset(location.example ?? (assetNames.includes(saved) ? saved : 'hilux'));
+      if (saved) setAutoStart(false);
+      setLocation(location);
     };
     sync();
     window.addEventListener('popstate', sync);
@@ -133,36 +167,41 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   }, [step]);
 
   // Keep every step bookmarkable. A direct link must also have a safe Back destination.
-  function navigate(next: string, back = false, scrolling = false) {
+  function navigate(next: string, { back, scrolling, nextExample = example }: {
+    back?: boolean; scrolling?: boolean; nextExample?: ShowcaseAsset | null;
+  } = {}) {
     if (step === next) return;
-    if (back && window.history.state?.homeFrom === next) {
+    if (back && from === next) {
       window.history.back();
       return;
     }
-    const hash = next === 'welcome' ? '' : '#' + next;
-    const url = window.location.pathname + window.location.search + hash;
-    const homeExample = next.startsWith('owner-') ? (step === 'welcome' ? asset : example) : 'hilux';
-    setExample(homeExample);
-    if (back || scrolling) window.history.replaceState({ homeExample }, '', url);
-    else window.history.pushState({ homeFrom: step, homeExample }, '', url);
-    setStep(next);
-  }
-
-  function goBack() {
-    // Return to the selected asset when a shortcut opened the preview directly.
-    const fromShowcase = audience === 'owner' && tourIndex !== -1 && window.history.state?.homeFrom === 'welcome';
-    navigate(fromShowcase ? 'welcome' : previous, true);
+    // Save the selected artwork on the entry that browser Back will restore,
+    // including after a reload. Selecting an asset never adds a history entry.
+    if (step === 'welcome') {
+      window.history.replaceState({ ...window.history.state, homeAsset: asset }, '');
+    }
+    const url = new URL(window.location.href);
+    url.hash = next === 'welcome' ? '' : next;
+    if (nextExample && next.startsWith('owner-')) url.searchParams.set('tourAsset', nextExample);
+    else url.searchParams.delete('tourAsset');
+    const state = { homeStep: next, homeAsset: asset };
+    if (back || (scrolling && !ownerStep)) window.history.replaceState(state, '', url);
+    else window.history.pushState({ ...state, homeFrom: step }, '', url);
+    setLocation(readLocation());
   }
 
   function followLink(event: MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const anchor = (event.target as Element).closest('a');
     const href = anchor?.getAttribute('href');
-    if (!href || anchor?.target) return;
+    if (!anchor || !href || anchor.target) return;
     // Next's same-page Home/brand links can clear the fragment without firing hashchange.
-    if (href === '/' && step !== 'welcome' && !window.location.search) {
+    if (href === '/' && step !== 'welcome' && (!window.location.search || example)) {
       event.preventDefault();
       navigate('welcome');
+    } else if (href.startsWith('?tourAsset=') && step === 'welcome') {
+      event.preventDefault();
+      navigate(anchor.hash.slice(1), { nextExample: asset });
     } else if (href.startsWith('#') && steps.includes(href.slice(1))) {
       event.preventDefault();
       navigate(href.slice(1));
@@ -175,11 +214,11 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
         {children}
         <div className={styles.stage} data-home-step={step} ref={stage}>
           {previous && (
-            <button className={styles.back} type="button" data-local-step-style onClick={goBack}>
+            <button className={styles.back} type="button" data-local-step-style onClick={() => navigate(previous, { back: true })}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 12h17M12 4l-8 8 8 8" stroke="currentColor" strokeWidth="2.7" fill="none" />
               </svg>
-              Back
+              {backTo ? 'Back to ' + backTo : 'Back'}
             </button>
           )}
           {tourIndex !== -1 && (
@@ -199,7 +238,12 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
           {step === 'choose-role' && <HomeRoleSelector />}
           {selectingService && <HomeRoleSelector services />}
           {tourIndex !== -1 && (
-            <HomeTour asset={example} audience={audience} slides={tour} index={tourIndex} onNext={() => navigate(path[index + 1])} />
+            <HomeTour asset={example ?? 'hilux'} exampleName={example && assetTitles[example]}
+              audience={audience} slides={tour} index={tourIndex}
+              onPackages={() => navigate('owner-packages')}
+              onNext={() => example && !tour[tourIndex + 1]
+                ? navigate(owner[0], { nextExample: null })
+                : navigate(path[index + 1])} />
           )}
           {audience !== 'owner' && (step === audience + '-packages' || paid) && (
             <HomeBusinessPackages paid={paid} onSelect={() => navigate(audience + '-paid')} signedIn={signedIn}

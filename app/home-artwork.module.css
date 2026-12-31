@@ -224,8 +224,9 @@
   --border: #426c5e;
 }
 
-/* Preserve the artwork's geometry while giving taps a larger hit area. */
-:global([data-phone-orientation]) .hotspot { --target: 16cqi; }
+/* Keep controls tappable even when the entire website scales down to fit a phone. */
+:global([data-phone-orientation]) .hero { --tap-size: calc(25px / var(--website-scale, 1)); }
+:global([data-phone-orientation]) .hotspot { --target: max(16cqi, var(--tap-size)); }
 /* Extend the lower touch targets upwards without moving their visible icons
    or stealing taps from the thumbnails and pause control below. */
 :global([data-phone-orientation]) .hotspot[data-lower] .trigger {
@@ -240,18 +241,21 @@
 :global([data-phone-orientation]) .hotspot .panel { width: 54cqi; }
 :global([data-phone-orientation]) .hotspot[data-side='right']:not([data-lower]) .panel { width: 62cqi; }
 :global([data-phone-orientation]) .hotspot .card { height: 17.5cqi; font-size: 3.2cqi; }
+:global([data-phone-orientation]) .examples button[aria-pressed] { min-width: var(--tap-size); }
 :global([data-phone-orientation]) .examples button::after {
   content: '';
   position: absolute;
   inset: -2.4cqi -.55cqi;
+  min-height: var(--tap-size);
 }
 :global([data-phone-orientation]) .examples .rotation {
-  right: -14.85cqi;
-  width: 14cqi;
+  --play-width: max(14cqi, var(--tap-size));
+  right: calc(-.85cqi - var(--play-width));
+  width: var(--play-width);
   height: 14cqi;
   padding: 2.7cqi;
 }
-:global([data-phone-orientation]) .examples .rotation::after { content: none; }
+:global([data-phone-orientation]) .examples .rotation::after { inset: 0; }
 
 .roleImage {
   width: var(--role-art-width, 94%);

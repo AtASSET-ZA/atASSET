@@ -145,9 +145,7 @@ async function checkServiceJourneys(page, width, controls) {
   await step('service-providers');
   const choices = await page.$$eval('#service-providers h2', headings => headings.map(el => el.textContent.trim()));
   assert.deepEqual(choices, ['Accounting', 'Licensing', 'Finance', 'Insurance']);
-  for (const name of ['Accounting', 'Finance']) {
-    assert.equal(await href(`#service-providers a[aria-label="${name}"]`), '/pricing?audience=business');
-  }
+  assert.equal(await href('#service-providers a[aria-label="Accounting"]'), '/pricing?audience=business');
   const artwork = await page.$$eval('#service-providers img', async images => {
     await Promise.all(images.map(img => img.decode()));
     return images.map(img => img.currentSrc);
@@ -161,6 +159,11 @@ async function checkServiceJourneys(page, width, controls) {
       ['licensing-shared-assets', 'Shared Assets'], ['licensing-upcoming-renewals', 'Upcoming Renewals'],
       ['licensing-documents', 'Licence Documents'], ['licensing-updates', 'Licence Updates'],
     ],
+    Finance: [
+      ['finance-shared-assets', 'Shared Assets'], ['finance-asset-value-security', 'Asset Value & Security'],
+      ['finance-agreements', 'Finance Agreements'], ['finance-balances-repayments', 'Balances & Repayments'],
+      ['finance-shared-facilities', 'Shared Facilities'],
+    ],
     Insurance: [
       ['insurance-shared-assets', 'Shared Assets'], ['insurance-cover-review', 'Cover Review'],
       ['insurance-policies-premiums', 'Policies & Premiums'], ['insurance-claims-history', 'Claims History'],
@@ -173,6 +176,9 @@ async function checkServiceJourneys(page, width, controls) {
       audience, role: `#service-providers a[aria-label="${audience}"]`, tour,
     });
     await step(prefix + '-packages');
+    if (audience === 'Finance') {
+      assert.match(await page.$eval('[data-business="compare"]', el => el.innerText), /finance agreements/);
+    }
     assert.equal(await href('[data-business-option="free"]'), '/auth?accountType=business&offer=free#signup');
     await page.click('[data-business-option="paid"]');
     await step(prefix + '-paid');
@@ -548,7 +554,7 @@ async function check(browser, url) {
     await checkHomeJourney(page, width);
   }
   console.log('PASS public owner journey, nine product previews and four package choices');
-  console.log('PASS service provider selector, four Licensing and five Insurance previews, and business package navigation');
+  console.log('PASS service provider selector, Licensing, Finance and Insurance previews, and business package navigation');
   // The public API omits disabled offers. A direct link must select the available period.
   offers = {...homeOffers, plans: homeOffers.plans.filter(plan => plan.key !== 'business-standard-monthly')};
   await visit('/#dealer-paid');

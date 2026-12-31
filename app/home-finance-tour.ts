@@ -1,0 +1,73 @@
+// The shared facility is a separate example from the single-asset Hilux agreement.
+export const financeSlides = [
+  {
+    slug: 'finance-shared-assets',
+    title: 'Shared Assets',
+    image: 'shared-assets',
+    width: 2800, height: 1754,
+    alt: 'Shared Finance register showing the 2023 Toyota Hilux Single Cab, its identifiers, condition, usage and estimated value of R272 723.',
+    headline: 'Spend less time collecting information.',
+    description: 'Access the asset information your clients have already recorded, with their permission.',
+    benefits: [
+      'Verify asset details, serial numbers and ownership.',
+      'Review photos, condition and usage.',
+      'Access supporting documents in one place.',
+    ],
+  },
+  {
+    slug: 'finance-asset-value-security',
+    title: 'Asset Value & Security',
+    image: 'asset-value-security',
+    width: 2100, height: 1587,
+    alt: 'The insured Hilux is pledged as security. Its R310 000 outstanding balance exceeds its estimated market value of R272 723 by R37 277.',
+    headline: 'See how outstanding finance compares to asset value.',
+    description: 'Help clients understand their financial position as asset values and outstanding balances change.',
+    benefits: [
+      'Compare estimated market values against outstanding balances.',
+      'Identify assets where outstanding finance exceeds estimated value.',
+      'Review insurance and security status where shared.',
+    ],
+  },
+  {
+    slug: 'finance-agreements',
+    title: 'Finance Agreements',
+    image: 'agreements',
+    width: 2100, height: 1665,
+    alt: 'Hilux instalment sale agreement for R400 000 over 60 months at 11.75% interest, with an R80 000 balloon payment and the agreement PDF.',
+    headline: 'Keep every agreement connected to its asset.',
+    description: 'Keep finance terms, references and supporting documents together throughout the agreement.',
+    benefits: [
+      'Record financier and agreement details.',
+      'Review interest rates, repayment terms and balloon payments.',
+      'Record settlements and security releases when confirmed.',
+    ],
+  },
+  {
+    slug: 'finance-balances-repayments',
+    title: 'Balances & Repayments',
+    image: 'balances-repayments',
+    width: 2100, height: 1497,
+    alt: 'The Hilux statement balance was R310 000 on 30 November 2026. The 31 December estimate is R305 234. The next monthly instalment of R7 860 is due on 31 January 2027.',
+    headline: 'Know what is outstanding and what’s due next.',
+    description: 'Keep clients informed as their finance agreements progress.',
+    benefits: [
+      'Update outstanding balances from lender statements.',
+      'Review estimated balances between statements.',
+      'Track instalments, payment frequency and upcoming due dates.',
+    ],
+  },
+  {
+    slug: 'finance-shared-facilities',
+    title: 'Shared Facilities',
+    image: 'shared-facilities',
+    width: 2100, height: 1731,
+    alt: 'The Toyota Hilux, Ford Ranger and Isuzu D-Max have a combined estimated value of R982 723 and secure one facility with R850 000 outstanding.',
+    headline: 'Multiple assets. One finance facility.',
+    description: 'See which assets secure a shared finance facility without counting the same outstanding balance more than once.',
+    benefits: [
+      'Link multiple assets to a single facility.',
+      'Review the assets pledged as security.',
+      'Maintain one outstanding facility balance.',
+    ],
+  },
+];

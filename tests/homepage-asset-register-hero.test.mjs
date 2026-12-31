@@ -31,8 +31,11 @@ test('public homepage offers a visitor-led journey while preserving public navig
   const licensingTour = await read('app/home-licensing-tour.ts');
   const licensingImages = [...licensingTour.matchAll(/image: '([a-z-]+)'/g)].map(match => match[1]);
   assert.deepEqual(licensingImages, ['shared-assets', 'upcoming-renewals', 'documents', 'updates']);
+  const financeTour = await read('app/home-finance-tour.ts');
+  const financeImages = [...financeTour.matchAll(/image: '([a-z-]+)'/g)].map(match => match[1]);
+  assert.deepEqual(financeImages, ['shared-assets', 'asset-value-security', 'agreements', 'balances-repayments', 'shared-facilities']);
   for (const [audience, previews] of Object.entries({
-    owner: images, dealer: dealerImages, insurance: insuranceImages, licensing: licensingImages,
+    owner: images, dealer: dealerImages, insurance: insuranceImages, licensing: licensingImages, finance: financeImages,
   })) {
     for (const image of previews) {
       const data = await readFile(new URL(`../public/home/${audience}/${image}.webp`, import.meta.url));

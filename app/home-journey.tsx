@@ -9,6 +9,7 @@ import HomeTour, { ownerSlides } from './home-owner-tour';
 import { dealerSlides } from './home-dealer-tour';
 import { insuranceSlides } from './home-insurance-tour';
 import { licensingSlides } from './home-licensing-tour';
+import { financeSlides } from './home-finance-tour';
 import HomeBusinessPackages from './home-business-packages';
 import HomeOwnerPackages from './home-owner-packages';
 import styles from './home-journey.module.css';
@@ -20,17 +21,23 @@ const owner = [...ownerSlides.map(slide => slide.slug), 'owner-packages'];
 const dealer = [...dealerSlides.map(slide => slide.slug), 'dealer-packages'];
 const insurance = [...insuranceSlides.map(slide => slide.slug), 'insurance-packages'];
 const licensing = [...licensingSlides.map(slide => slide.slug), 'licensing-packages'];
+const finance = [...financeSlides.map(slide => slide.slug), 'finance-packages'];
 const steps = [
   ...opening, ...owner, ...packages, ...dealer, 'dealer-paid', 'service-providers',
-  ...insurance, 'insurance-paid', ...licensing, 'licensing-paid',
+  ...insurance, 'insurance-paid', ...licensing, 'licensing-paid', ...finance, 'finance-paid',
 ];
 
-const businessAudiences = ['dealer', 'insurance', 'licensing'] as const;
+const businessAudiences = ['dealer', 'insurance', 'licensing', 'finance'] as const;
+const packageDescriptions: Partial<Record<typeof businessAudiences[number], string>> = {
+  licensing: 'Both packages let you track licence renewals and manage shared vehicle documents.',
+  finance: 'Both packages let you manage finance agreements and track outstanding balances on shared assets.',
+};
 const tours = {
   owner: { slides: ownerSlides, path: owner, label: 'Owner previews', back: 'choose-role' },
   dealer: { slides: dealerSlides, path: dealer, label: 'Dealer previews', back: 'choose-role' },
   insurance: { slides: insuranceSlides, path: insurance, label: 'Insurance previews', back: 'service-providers' },
   licensing: { slides: licensingSlides, path: licensing, label: 'Licensing previews', back: 'service-providers' },
+  finance: { slides: financeSlides, path: finance, label: 'Finance previews', back: 'service-providers' },
 };
 
 function Welcome() {
@@ -174,7 +181,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
           )}
           {audience !== 'owner' && (step === audience + '-packages' || paid) && (
             <HomeBusinessPackages paid={paid} onSelect={() => navigate(audience + '-paid')} signedIn={signedIn}
-              description={audience === 'licensing' ? 'Both packages let you track licence renewals and manage shared vehicle documents.' : undefined} />
+              description={packageDescriptions[audience]} />
           )}
           {(step === 'owner-packages' || plan !== -1) && (
             <HomeOwnerPackages plan={plan === -1 ? null : plan} onSelect={index => navigate(packages[index])} signedIn={signedIn} />

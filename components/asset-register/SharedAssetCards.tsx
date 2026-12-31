@@ -278,7 +278,12 @@ export default function SharedAssetCards({
         ? (label:string,value:string|number)=>sharedFactEditor(roleAccess.audience,label,audienceCard.actions ?? roleAccess.actions,value,permissionSelection)
         : undefined;
       const onEdit = editFact;
-      if (insurance && !section) return <InsuranceAssetFacts inlineTarget={inlineTarget} permissionSelection={permissionSelection} model={insurance} included={included} values={Object.fromEntries(audienceCard.facts)} editorFor={editorFor} onEdit={onEdit}/>;
+      if (insurance && !section) return <InsuranceAssetFacts key={item.assetId} title={item.title}
+        photo={visible('photos') ? item.photoUrls[photoIndex] : undefined}
+        documentsEndpoint={visible('documents') && !guestReturnTo && shareToken && item.assetId && assetActions.includes('viewDocuments')
+          ? `/api/asset-share-links/${shareToken}/assets/${item.assetId}/documents` : undefined}
+        inlineTarget={inlineTarget} permissionSelection={permissionSelection} model={insurance} included={included}
+        values={Object.fromEntries(audienceCard.facts)} editorFor={editorFor} onEdit={onEdit}/>;
       return section ? <FinanceAssetFacts inlineTarget={inlineTarget} showMakeModel={!!accounting} amounts={audienceCard.finance?.amounts ?? {}} included={included} identity={audienceCard.identity ?? audienceCard.finance?.identity} facts={finance ? audienceCard.facts : audienceCard.facts.filter(([key])=>['Serial / VIN','Registration','Engine number','Year','Usage','Condition'].includes(key))} section={section} editorFor={editorFor} onEdit={onEdit}/>
         : <LicenceAssetFacts inlineTarget={inlineTarget} editing={managed!==null} facts={audienceCard.facts} licence={roleAccess.audience==='Licence renewal partner'} editorFor={editorFor} onEdit={onEdit}/>;
     };

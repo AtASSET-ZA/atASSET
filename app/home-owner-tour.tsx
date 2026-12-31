@@ -1,7 +1,10 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useRef, useState, type ReactNode } from 'react';
 import styles from './home-owner-tour.module.css';
+
+const HomeCoverReview = dynamic(() => import('./home-cover-review'), { ssr: false });
 
 // Use static demo records and an illustrative AI conversation. Public previews
 // must never open a visitor's register, documents or connected assistant.
@@ -145,31 +148,53 @@ type Slide = {
   description: string;
   benefits: ReactNode[];
 };
-type Audience = 'owner' | 'dealer';
+const audienceNames = { owner: 'Asset Owners', dealer: 'Dealers & Suppliers', insurance: 'Insurance' };
+type Audience = keyof typeof audienceNames;
 
 function ProductPreview({ slide, audience }: { slide: Slide; audience: Audience }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [zoomed, setZoomed] = useState(false);
+  const [review, setReview] = useState<'card' | 'viewer' | null>(null);
   const preview = <img src={`/home/${audience}/${slide.image}.webp`} alt={slide.alt} width={slide.width} height={slide.height} />;
 
+  // The amber row opens a demo from either size of the preview. The other
+  // areas retain the standard enlarge and zoom behaviour.
+  function withReview(content: ReactNode, source: 'card' | 'viewer') {
+    if (slide.slug !== 'insurance-cover-review') return content;
+    return <div className={styles.interactivePreview}>
+      {content}
+      <button type="button" className={styles.reviewTarget} aria-label="Review cover" aria-haspopup="dialog"
+        onClick={() => {
+          if (source === 'viewer') dialog.current?.close();
+          setReview(source);
+        }} />
+    </div>;
+  }
+
   return <>
-    <button type="button" className={styles.preview} aria-label={`Enlarge ${slide.title} preview`}
+    {withReview(<button type="button" className={styles.preview} aria-label={`Enlarge ${slide.title} preview`}
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
       {preview}
       <svg className={styles.expand} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5" />
       </svg>
-    </button>
+    </button>, 'card')}
     <dialog ref={dialog} className={styles.viewer} aria-label={`${slide.title} preview`}
-      onClose={() => setZoomed(false)}
+      onClose={() => { if (!review) setZoomed(false); }}
       onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
       <div className={styles.toolbar}>
         <strong>{slide.title}</strong>
         <button type="button" onClick={() => setZoomed(!zoomed)}>{zoomed ? 'Fit to screen' : 'Zoom in'}</button>
         <button type="button" data-modal-close aria-label="Close preview" onClick={() => dialog.current?.close()}>×</button>
       </div>
-      <div className={styles.imageArea} data-zoomed={zoomed} tabIndex={zoomed ? 0 : -1}>{preview}</div>
+      <div className={styles.imageArea} data-zoomed={zoomed} tabIndex={zoomed ? 0 : -1}>
+        {withReview(preview, 'viewer')}
+      </div>
     </dialog>
+    {review && <HomeCoverReview onClose={() => {
+      setReview(null);
+      if (review === 'viewer') dialog.current?.showModal();
+    }} />}
   </>;
 }
 
@@ -181,9 +206,10 @@ export default function HomeTour({ audience, slides, index, onNext }: {
 }) {
   const slide = slides[index];
   return (
-    <section className={styles.frame} aria-label={audience === 'owner' ? 'Asset Owners' : 'Dealers & Suppliers'}>
+    <section className={styles.frame} aria-label={audienceNames[audience]}>
       <div className={styles.tour} data-owner-tour={audience === 'owner' ? slide.image : undefined}
-        data-dealer-tour={audience === 'dealer' ? slide.image : undefined}>
+        data-dealer-tour={audience === 'dealer' ? slide.image : undefined}
+        data-insurance-tour={audience === 'insurance' ? slide.image : undefined}>
         <ProductPreview key={slide.slug} slide={slide} audience={audience} />
         <div className={styles.copy}>
           <h1>{slide.title}</h1>

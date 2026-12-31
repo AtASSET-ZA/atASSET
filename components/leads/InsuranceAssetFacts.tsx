@@ -1,4 +1,5 @@
 import SharedDetailRow,{type InlineTarget} from './SharedDetailRow';
+import CoverReviewPrompt from './CoverReviewPrompt';
 import type {PermissionSelection} from '../../lib/asset-permissions';
 import {allowedPaperworkField} from '../../lib/paperwork-permissions';
 import type {ReportRow} from '../../lib/register-audience-report';
@@ -12,7 +13,8 @@ import card from '../asset-register/AssetCardDetails.module.css';
 import owner from '../../app/asset-register/page.module.css';
 import styles from './FinanceDetails.module.css';
 
-export default function InsuranceAssetFacts({inlineTarget,values,model,included,editorFor,onEdit,permissionSelection}:{
+export default function InsuranceAssetFacts({inlineTarget,values,model,included,editorFor,onEdit,permissionSelection,title,photo,documentsEndpoint}:{
+  title:string;photo?:string;documentsEndpoint?:string;
   permissionSelection?:PermissionSelection;
   values:ReportRow;model:InsuranceCard;included:boolean;
   editorFor?:(label:string,value:string|number)=>FactEditor|undefined;
@@ -77,7 +79,11 @@ export default function InsuranceAssetFacts({inlineTarget,values,model,included,
     {title:'Risk information',icon:'location',rows:risk}].filter(group=>group.rows.some(Boolean));
   return <>
     {model.prompts.length>0 && <div className={styles.insurancePrompts} aria-label="Insurance items to review">
-      {model.prompts.map(({field,label})=>editorFor && allowedPaperworkField(permissionSelection,'insurance',field)
+      {model.prompts.map(({field,label,comparison})=>comparison
+        ? <CoverReviewPrompt key={label} label={label} comparison={comparison} title={title} photo={photo}
+          insurer={model.insurer} policy={model.policy} valuationBasis={text('Valuation basis')} documentsEndpoint={documentsEndpoint}
+          editor={inlineTarget && editorFor?.(model.key,values[model.key] ?? '')} onEdit={onEdit}/>
+        : editorFor && allowedPaperworkField(permissionSelection,'insurance',field)
         ? <button key={label} type="button" onClick={event=>onEdit({action:'cover',paperworkKey:field},event.currentTarget)}>{label} ›</button>
         : <span key={label}>{label}</span>)}
     </div>}

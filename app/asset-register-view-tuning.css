@@ -1,6 +1,6 @@
 /* Asset Register Overview / Assets switch refinement, September 2026.
  * Keep the selected view obvious without the heavy dark-green block.
- * The selector is intentionally scoped to this one labelled control.
+ * Keep the shared register’s unread Messages colour when it is selected or hovered.
  */
 [aria-label='Choose Asset Register view'] {
   border-color: var(--app-line, rgba(198, 219, 209, 0.92));
@@ -10,16 +10,16 @@
     inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 0.9));
 }
 
-[aria-label='Choose Asset Register view'] > button {
+[aria-label='Choose Asset Register view'] > button:where(:not([data-unread='true'])) {
   color: var(--app-text, #29483e);
 }
 
-[aria-label='Choose Asset Register view'] > button:hover {
+[aria-label='Choose Asset Register view'] > button:where(:not([data-unread='true'])):hover {
   border-color: var(--app-line, rgba(71, 143, 112, 0.22));
   background: var(--app-surface-soft, rgba(242, 249, 246, 0.92));
 }
 
-[aria-label='Choose Asset Register view'] > button[aria-pressed='true'] {
+[aria-label='Choose Asset Register view'] > button:where(:not([data-unread='true']))[aria-pressed='true'] {
   color: var(--app-text, #0f5f49) !important;
   border-color: var(--app-accent, rgba(62, 145, 111, 0.28)) !important;
   background: linear-gradient(
@@ -32,7 +32,7 @@
     inset 0 1px 0 var(--app-shadow-colour, rgba(255, 255, 255, 0.94)) !important;
 }
 
-[aria-label='Choose Asset Register view'] > button[aria-pressed='true']:hover {
+[aria-label='Choose Asset Register view'] > button:where(:not([data-unread='true']))[aria-pressed='true']:hover {
   color: var(--app-text, #0d5844) !important;
   border-color: var(--app-accent, rgba(47, 130, 97, 0.34)) !important;
   background: linear-gradient(
@@ -42,17 +42,17 @@
   ) !important;
 }
 
-[aria-label='Choose Asset Register view'] > button[aria-pressed='true'] > span:first-child {
+[aria-label='Choose Asset Register view'] > button:where(:not([data-unread='true']))[aria-pressed='true'] > span:first-child {
   color: var(--app-text, #0f684f) !important;
   border-color: var(--app-accent, rgba(55, 139, 105, 0.2)) !important;
   background: var(--app-surface-soft, rgba(226, 243, 235, 0.98)) !important;
 }
 
-[aria-label='Choose Asset Register view'] > button[aria-pressed='true'] small {
+[aria-label='Choose Asset Register view'] > button:where(:not([data-unread='true']))[aria-pressed='true'] small {
   color: var(--app-muted, #688179) !important;
 }
 
-[aria-label='Choose Asset Register view'] > button[aria-pressed='true'] > span:last-child {
+[aria-label='Choose Asset Register view'] > button:where(:not([data-unread='true']))[aria-pressed='true'] > span:last-child {
   color: var(--app-accent, #5f8275) !important;
 }
 

@@ -1,4 +1,5 @@
 import { RoleArtwork } from './home-artwork';
+import Image from 'next/image';
 import Link from 'next/link';
 import styles from './home-journey.module.css';
 
@@ -19,7 +20,36 @@ const roles = [
     name: 'Service Providers',
     image: 'providers',
     summary: 'Simplify insurance, finance, accounting and licensing through shared asset information.',
-    href: '/pricing?audience=business',
+    href: '#service-providers',
+  },
+];
+
+// Services with no dedicated tour still lead to the business plans.
+const servicePricing = '/pricing?audience=business';
+const specialities = [
+  {
+    name: 'Accounting',
+    image: 'service-accounting',
+    summary: 'Keep client asset registers accurate and simplify year-end reporting.',
+    href: servicePricing,
+  },
+  {
+    name: 'Licensing',
+    image: 'service-licensing',
+    summary: 'Track licence expiry dates and manage renewals for your clients.',
+    href: servicePricing,
+  },
+  {
+    name: 'Finance',
+    image: 'service-finance',
+    summary: 'Connect finance agreements to assets and track outstanding balances.',
+    href: servicePricing,
+  },
+  {
+    name: 'Insurance',
+    image: 'service-insurance',
+    summary: 'Compare insured values with replacement costs and identify potential cover gaps.',
+    href: '#insurance-shared-assets',
   },
 ];
 
@@ -43,17 +73,33 @@ export function RoleBranches() {
   );
 }
 
-export default function HomeRoleSelector() {
+function ServiceBranches() {
   return (
-    <section id="choose-role" className={styles.explore} aria-labelledby="choose-role-title">
-      <h1 id="choose-role-title">Explore atASSET</h1>
-      <p>How would you like to use atASSET?</p>
-      <RoleBranches />
+    <svg className={styles.roleBranches} viewBox="0 0 1560 104" preserveAspectRatio="none" aria-hidden="true">
+      <circle cx="780" cy="10" r="8" />
+      <path pathLength="1" d="M780 10V52"/>
+      <path className={styles.armLeft} pathLength="1" d="M780 52H221Q195 52 195 78V104"/>
+      <path className={styles.armMiddle} pathLength="1" d="M780 52H585V104"/>
+      <path className={styles.armRight} pathLength="1" d="M780 52H975V104"/>
+      <path className={styles.armLast} pathLength="1" d="M780 52H1339Q1365 52 1365 78V104"/>
+      {[195, 585, 975, 1365].map(x => <circle key={x} cx={x} cy="104" r="8" />)}
+    </svg>
+  );
+}
+
+export default function HomeRoleSelector({ services = false }: { services?: boolean }) {
+  const id = services ? 'service-providers' : 'choose-role';
+  const choices = services ? specialities : roles;
+  return (
+    <section id={id} className={styles.explore} data-services={services || undefined} aria-labelledby={id + '-title'}>
+      <h1 id={id + '-title'}>{services ? 'Service Providers' : 'Explore atASSET'}</h1>
+      <p>{services ? 'Which service do you provide?' : 'How would you like to use atASSET?'}</p>
+      {services ? <ServiceBranches /> : <RoleBranches />}
       <div className={styles.roleGrid}>
-        {roles.map(({ name, image, summary, href }) => {
+        {choices.map(({ name, image, summary, href }) => {
           const content = (
             <>
-              <RoleArtwork image={image}/>
+              {services ? <Image className={styles.serviceImage} src={'/home/' + image + '.webp'} width={512} height={512} alt="" /> : <RoleArtwork image={image}/>}
               <h2>{name}</h2>
               <p>{summary}</p>
               <ChoiceArrow />

@@ -6,9 +6,9 @@
   container-type: inline-size;
 }
 
-/* The taller dealer captures need a little more clearance under Back on
+/* The taller dealer and insurance captures need a little more clearance under Back on
    wide, short screens, including the preview's hover enlargement. */
-.frame:has([data-dealer-tour]) {
+.frame:has([data-dealer-tour], [data-insurance-tour]) {
   max-width: max(1010px, (var(--tour-height) - 136px) * 2.24);
 }
 
@@ -65,6 +65,9 @@
 }
 .tour[data-owner-tour='fuel-management'] h1 { font-size: 2.5em; }
 .tour[data-owner-tour='artificial-intelligence'] h1 { font-size: 2.15em; letter-spacing: -.042em; }
+.tour:is([data-insurance-tour='policies-premiums'], [data-insurance-tour='renewals-reports']) h1 {
+  font-size: 2.32em;
+}
 .copy h2 {
   margin: 0 0 .67em;
   font-size: 1.174em;
@@ -164,4 +167,21 @@
   .tour { grid-template-columns: 1fr; gap: 1.25rem; padding-top: 1rem; }
   .copy h1 { font-size: 2.1em; }
   .next { width: 100%; padding-inline: .6rem; }
+}
+
+.interactivePreview { position: relative; }
+.imageArea .interactivePreview { width: fit-content; margin: auto; }
+/* Bounds of the amber action in the 2100 × 1584 Cover Review preview. */
+.reviewTarget {
+  position: absolute;
+  inset: 82.6% 5% 6.6%;
+  padding: 0;
+  border: none;
+  border-radius: .6em;
+  background: transparent;
+  cursor: pointer;
+}
+.reviewTarget:is(:hover, :focus-visible) {
+  outline: 2px solid #aa6a12;
+  background: #f8b3320f;
 }

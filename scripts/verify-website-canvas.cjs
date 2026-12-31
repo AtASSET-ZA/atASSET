@@ -8,6 +8,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const puppeteer = require('puppeteer-core');
 const chromium = require('@sparticuz/chromium');
+const setVat = require('../tests/helpers/vat-switch.cjs');
 const root = path.resolve(__dirname, '..');
 const output = process.env.CANVAS_OUTPUT_DIR || path.join(root, '.next/canvas-validation');
 const widths = [1440, 1920, 1600, 1366, 1280, 1024, 768, 430];
@@ -74,41 +75,55 @@ async function checkAssetImportLayout(page) {
   assert.equal(await page.$eval('input[aria-label="Serial / VIN row 1"]', input => input.value), '');
 }
 
-async function checkDealerJourney(page, width, { clickLabel, step, href, wheel, keyStep }) {
-  const role = '#choose-role a[aria-label="Dealers & Suppliers"]';
-  const previews = 'nav[aria-label="Dealer previews"] a';
-  const tour = [
-    ['dealer-shared-assets', 'Shared Assets'], ['dealer-maintenance-workshop', 'Maintenance & Workshop'],
-    ['dealer-parts-stocklists', 'Parts & Stocklists'], ['dealer-valuations-trade-ins', 'Valuations & Trade-ins'],
-    ['dealer-marketplace', 'Marketplace'], ['dealer-adverts-showroom', 'Adverts & Showroom'],
-  ];
-  assert.equal(await href(role), '#dealer-shared-assets');
+async function checkBusinessPreviews(page, width, { clickLabel, step, href, wheel, keyStep }, { audience, role, tour }) {
+  const panel = `[data-${audience.toLowerCase()}-tour]`;
+  const previews = `nav[aria-label="${audience} previews"] a`;
+  const first = tour[0][0];
+  assert.equal(await href(role), '#' + first);
   await page.click(role);
-  await step('dealer-shared-assets');
+  await step(first);
   assert.deepEqual(await page.$$eval(previews, links => links.map(link => [link.hash, link.getAttribute('aria-label')])),
     tour.map(([slug, title]) => ['#' + slug, title]));
-  await keyStep('ArrowDown', 'dealer-maintenance-workshop');
-  await page.click(previews + '[href="#dealer-shared-assets"]');
+  await keyStep('ArrowDown', tour[1][0]);
+  await page.click(previews + `[href="#${first}"]`);
+  await page.mouse.move(0, 0);
   const images = new Set();
   for (const [index, [slug, title]] of tour.entries()) {
     await step(slug);
     assert.deepEqual(await page.$$eval(previews + '[aria-current="step"]', links => links.map(link => link.hash)), ['#' + slug]);
-    assert.equal(await page.$eval('[data-dealer-tour] h1', el => el.textContent.trim()), title);
-    assert.equal(await page.$$eval('[data-dealer-tour] li', items => items.filter(item => item.textContent.trim()).length), 3);
-    const image = await page.$eval('[data-dealer-tour] img', async img => {
+    assert.equal(await page.$eval(panel + ' h1', el => el.textContent.trim()), title);
+    assert.equal(await page.$$eval(panel + ' li', items => items.filter(item => item.textContent.trim()).length), 3);
+    const image = await page.$eval(panel + ' img', async img => {
       await img.decode();
       return { src: img.currentSrc, alt: img.alt.trim(),
         declared: [Number(img.getAttribute('width')), Number(img.getAttribute('height'))],
         actual: [img.naturalWidth, img.naturalHeight] };
     });
     assert.ok(image.alt, title + ' preview needs alternative text');
+    assert.ok(new URL(image.src).pathname.startsWith(`/home/${audience.toLowerCase()}/`), slug + ' uses its own audience artwork');
     assert.deepEqual(image.declared, image.actual, title + ' reserves the correct preview size');
     images.add(image.src);
     await page.screenshot({path:path.join(output, `${slug}-${width}.png`)});
+    if (slug === 'insurance-cover-review') {
+      const review = '[data-cover-review]';
+      const amounts = () => page.$eval(review, el => el.innerText.replace(/[\s,]/g, ''));
+      await page.click(panel + ' button[aria-label="Review cover"]:not(dialog button)');
+      await page.waitForSelector(review, {visible:true});
+      assert.equal(await page.$(review + ' footer'), null, 'Public demo offers no edit or document controls');
+      assert.match(await amounts(), /R400000.*R450000.*R50000below/i);
+      await page.$eval(review + ' img[alt="2023 Toyota Hilux Single Cab"]', img => img.decode());
+      await page.screenshot({path:path.join(output, `${slug}-modal-${width}.png`)});
+      await setVat(page, 'Include VAT in cover review', true, review);
+      assert.match(await amounts(), /R460000.*R517500.*R57500below/i);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector(review, {hidden:true});
+      await step(slug);
+    }
     if (index === 0) {
-      await page.click('[data-dealer-tour] button[aria-haspopup="dialog"]');
-      const dialog = '[data-dealer-tour] dialog[open]';
+      await page.click(panel + ' button[aria-haspopup="dialog"]');
+      const dialog = panel + ' dialog[open]';
       await page.waitForSelector(dialog, {visible:true});
+      assert.equal(await page.$eval(dialog, el => el.getAttribute('aria-label')), title + ' preview');
       await wheel(dialog + ' img');
       await page.keyboard.press('ArrowDown');
       await step(slug);
@@ -117,7 +132,65 @@ async function checkDealerJourney(page, width, { clickLabel, step, href, wheel, 
     }
     await clickLabel(tour[index + 1]?.[1] ?? 'Explore business packages');
   }
-  assert.equal(images.size, tour.length, 'Each dealer preview has its own image');
+  assert.equal(images.size, tour.length, `Each ${audience} preview has its own image`);
+  return previews;
+}
+
+async function checkInsuranceJourney(page, width, controls) {
+  const { href, step, wheel, clickLabel } = controls;
+  const providers = '#choose-role a[aria-label="Service Providers"]';
+  assert.equal(await href(providers), '#service-providers');
+  await page.click(providers);
+  await page.mouse.move(0, 0);
+  await step('service-providers');
+  const choices = await page.$$eval('#service-providers h2', headings => headings.map(el => el.textContent.trim()));
+  assert.deepEqual(choices, ['Accounting', 'Licensing', 'Finance', 'Insurance']);
+  for (const name of choices.slice(0, 3)) {
+    assert.equal(await href(`#service-providers a[aria-label="${name}"]`), '/pricing?audience=business');
+  }
+  const artwork = await page.$$eval('#service-providers img', async images => {
+    await Promise.all(images.map(img => img.decode()));
+    return images.map(img => img.currentSrc);
+  });
+  assert.equal(new Set(artwork).size, choices.length, 'Each service has its own artwork');
+  await page.screenshot({path:path.join(output, `service-providers-${width}.png`)});
+  await wheel('#service-providers h1');
+  await step('service-providers');
+  const previews = await checkBusinessPreviews(page, width, controls, {
+    audience: 'Insurance', role: '#service-providers a[aria-label="Insurance"]',
+    tour: [
+      ['insurance-shared-assets', 'Shared Assets'], ['insurance-cover-review', 'Cover Review'],
+      ['insurance-policies-premiums', 'Policies & Premiums'], ['insurance-claims-history', 'Claims History'],
+      ['insurance-renewals-reports', 'Renewals & Reports'],
+    ],
+  });
+  await step('insurance-packages');
+  assert.equal(await href('[data-business-option="free"]'), '/auth?accountType=business&offer=free#signup');
+  await page.click('[data-business-option="paid"]');
+  await step('insurance-paid');
+  assert.equal(await href('[data-business-signup]'), '/auth?accountType=business&offer=business-standard-monthly#signup');
+  await clickLabel('Back');
+  await step('insurance-packages');
+  await clickLabel('Back');
+  await step('insurance-renewals-reports');
+  await page.click(previews + '[href="#insurance-shared-assets"]');
+  await step('insurance-shared-assets');
+  await clickLabel('Back');
+  await step('service-providers');
+  await clickLabel('Back');
+  await step('choose-role');
+}
+
+async function checkDealerJourney(page, width, controls) {
+  const { href, step, clickLabel } = controls;
+  const previews = await checkBusinessPreviews(page, width, controls, {
+    audience: 'Dealer', role: '#choose-role a[aria-label="Dealers & Suppliers"]',
+    tour: [
+      ['dealer-shared-assets', 'Shared Assets'], ['dealer-maintenance-workshop', 'Maintenance & Workshop'],
+      ['dealer-parts-stocklists', 'Parts & Stocklists'], ['dealer-valuations-trade-ins', 'Valuations & Trade-ins'],
+      ['dealer-marketplace', 'Marketplace'], ['dealer-adverts-showroom', 'Adverts & Showroom'],
+    ],
+  });
   await step('dealer-packages');
   const free = '/auth?accountType=business&offer=free#signup';
   const signup = '/auth?accountType=business&offer=business-standard-';
@@ -264,11 +337,12 @@ async function checkHomeJourney(page, width) {
   await wheel('#choose-role h1');
   await step('choose-role');
   assert.equal(await page.$eval('[data-home-step] h1', el => el.textContent.trim()), 'Explore atASSET');
-  assert.equal(await href('#choose-role a[aria-label="Service Providers"]'), '/pricing?audience=business');
   const headings = await page.$$eval('#choose-role h2', els => els.map(el => el.getBoundingClientRect().top));
   assert.ok(headings.length === 3 && Math.max(...headings) - Math.min(...headings) < 2,
     'All audience headings must align below the artwork');
-  await checkDealerJourney(page, width, { clickLabel, step, href, wheel, keyStep });
+  const controls = { clickLabel, step, href, wheel, keyStep };
+  await checkInsuranceJourney(page, width, controls);
+  await checkDealerJourney(page, width, controls);
   await clickLabel('Asset Owners');
   const tour = [
     ['asset-register', 'Asset Register'], ['asset-values', 'Asset Values'],
@@ -447,12 +521,13 @@ async function check(browser, url) {
       return {headerFits,scale,width:origin.width/scale,scroll:document.documentElement.scrollWidth,viewport:innerWidth,items};
     });
   }
-  // Exercise both public journeys at desktop and phone canvas scales.
+  // Exercise all public journeys at desktop and phone canvas scales.
   for (const width of [1920, 430]) {
     await visit('/', width, width === 430 ? 760 : 1080);
     await checkHomeJourney(page, width);
   }
   console.log('PASS public owner journey, nine product previews and four package choices');
+  console.log('PASS service provider selector, five Insurance previews and business package navigation');
   // The public API omits disabled offers. A direct link must select the available period.
   offers = {...homeOffers, plans: homeOffers.plans.filter(plan => plan.key !== 'business-standard-monthly')};
   await visit('/#dealer-paid');

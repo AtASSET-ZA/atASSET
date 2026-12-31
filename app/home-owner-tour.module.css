@@ -68,6 +68,12 @@
 }
 
 .copy h1, .copy h2, .copy strong { color: var(--heading); }
+.position {
+  color: color-mix(in srgb, var(--heading) 78%, var(--paper));
+  font-weight: 650;
+  line-height: 1.25;
+  margin-bottom: .8em;
+}
 .copy h1 {
   font-size: 2.69em;
   line-height: 1.07;
@@ -130,6 +136,22 @@
 @keyframes traceBranch {
   from { transform: translateX(-50%) scaleY(0); }
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4em 1.5em;
+  max-width: 100%;
+}
+.packages {
+  border: 0;
+  background: none;
+  color: var(--heading);
+  padding: .6em 0;
+  font-weight: 660;
+  letter-spacing: -.021em;
+  white-space: nowrap;
+}
+.packages:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .18em; }
 .next {
   display: inline-flex;
   align-items: center;
@@ -147,9 +169,15 @@
 }
 .next:hover { background: #006b41; }
 
+/* Phone dialogs inherit a fixed design height. Capture the actual available
+   height outside the dialog so the Owner toolbar stays on short screens. */
+:global([data-phone-orientation='landscape']) .tour[data-owner-tour] {
+  --owner-screen-height: var(--website-visible-height);
+}
 .viewer {
+  --viewer-height: calc(var(--owner-screen-height, var(--website-visible-height, 100dvh)) * .96);
   max-width: min(calc(var(--website-design-vw, 1vw) * 97), calc(var(--website-visible-width, 100dvw) * .97));
-  max-height: calc(var(--website-visible-height, 100dvh) * .96);
+  max-height: var(--viewer-height);
   padding: 0;
   border: 0;
   border-radius: 1.25rem;
@@ -169,7 +197,7 @@
   padding-inline: 1rem;
 }
 .imageArea {
-  --preview-height: calc(var(--website-visible-height, 100dvh) * .96 - 4rem);
+  --preview-height: calc(var(--viewer-height) - 4rem);
   max-height: var(--preview-height);
   overflow: auto;
   overscroll-behavior: contain;

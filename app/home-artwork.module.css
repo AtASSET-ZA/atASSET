@@ -28,6 +28,7 @@
   background: center / contain no-repeat;
   pointer-events: none;
 }
+.picture[data-picture='hilux'] { transform: translateY(-9.98161765%) scale(.9664); }
 .picture img, .mini img { display: block; width: 100%; height: auto; }
 .hero:not([data-home-asset='hilux']) .picture { filter: drop-shadow(0 .7cqi .7cqi #001f1922); }
 .scan, .connections, .mesh { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -40,7 +41,7 @@
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .connections { color: var(--branch); }
 
 .hotspot {
-  --badge: 11.07cqi;
+  --badge: 10.2cqi;
   --target: var(--badge);
   --inset: 1.95cqi;
   --reach: calc(var(--inset) + var(--badge) / 2);
@@ -80,10 +81,6 @@
   box-shadow: 0 5px 12px #07382e22;
 }
 .badge svg { width: 58%; }
-.trigger[aria-label='Asset Value'][aria-expanded='false'] .badge {
-  border-color: #87c7ad;
-  box-shadow: 0 0 0 .32rem #14956512, 0 .25rem .85rem #0076481f;
-}
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .trigger[aria-expanded='false'] .badge { color: var(--branch); }
 .trigger[aria-expanded='true'] .badge {
   color: white;
@@ -154,61 +151,92 @@
 
 .examples {
   position: absolute;
-  left: 51.335%;
-  top: 94.0972%;
+  left: 50.6%;
+  top: 97.45%;
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
-  gap: .28cqi;
-  border: 1px solid #d2e2da;
-  border-radius: 2.35cqi;
-  padding: .5cqi;
-  background: var(--paper);
-  box-shadow: 0 .55cqi 1.5cqi #00392416;
+  gap: 1.85cqi;
 }
 .examples button {
   position: relative;
   display: grid;
   place-items: center;
-  width: 12.28cqi;
-  height: 8.86cqi;
   padding: 0;
-  border: 2px solid transparent;
-  border-radius: 1.78cqi;
-  background: transparent;
   cursor: pointer;
 }
-.examples [aria-pressed='true'] {
-  border-color: #009358;
-  background: color-mix(in srgb, #6aff9b 8%, var(--paper));
+.examples button[aria-pressed] {
+  width: 13.65cqi;
+  height: 9.8826cqi;
+  background: var(--paper);
+  border: 1px solid #c6dbd4;
+  border-radius: 2.05cqi;
+  box-shadow: 0 .35cqi 1.24cqi #0c503815;
 }
-.examples [aria-pressed='false']:hover { background: color-mix(in srgb, var(--branch) 7%, var(--paper)); }
-.examples [aria-pressed='false'] + [aria-pressed='false']::before {
-  content: '';
-  position: absolute;
-  left: -1px;
-  top: 18%;
-  width: .14cqi;
-  height: 64%;
-  background: var(--border);
-  opacity: .55;
+.examples button[aria-pressed='true'] {
+  border: 2px solid #009553;
+  background: #f5fff9;
+  box-shadow: 0 .3cqi 1cqi #0c503811;
 }
+.examples button[aria-pressed='false']:hover { background: color-mix(in srgb, var(--branch) 7%, var(--paper)); }
 .mini { display: block; position: relative; width: 94%; margin-top: 1%; pointer-events: none; }
-.mini[data-example='shed'] { width: 9.86cqi; filter: drop-shadow(0 1px 1px #001f1925); }
-.mini[data-example='laptop'] { width: 10.4cqi; }
-.mini[data-example='drill'] { width: 7cqi; }
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples { border-color: var(--border); }
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples [aria-pressed='true'] { border-color: var(--branch); }
+.mini[data-example='shed'] { width: 11.46cqi; filter: drop-shadow(0 1px 1px #001f1925); }
+.mini[data-example='laptop'] { width: 12.3cqi; }
+.mini[data-example='drill'] { width: 7.66cqi; }
+
+.examples .rotation {
+  position: absolute;
+  right: -8.15cqi;
+  width: 5.9cqi;
+  height: 5.9cqi;
+  border: 0;
+  border-radius: 50%;
+  color: #06724c;
+  background: transparent;
+  --border: #c5dfd5;
+}
+.rotation svg { width: 100%; height: 100%; }
+.clock {
+  stroke: var(--branch);
+  stroke-dasharray: 100;
+  animation: progress 6s linear both;
+}
+@keyframes progress {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+.clock[data-paused],
+.hero:has(.trigger[aria-expanded='true'], .hotspot :focus, .examples [aria-pressed]:focus) .clock {
+  animation-play-state: paused;
+}
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples button[aria-pressed='false'] {
+  border-color: var(--border);
+}
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--branch) 12%, var(--paper));
+  border-color: var(--branch);
+}
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .rotation {
+  color: var(--branch);
+  --border: #426c5e;
+}
 
 /* Preserve the artwork's geometry while giving taps a larger hit area. */
 :global([data-phone-orientation='landscape']) .hotspot { --target: 16cqi; }
+/* Extend the lower touch targets upwards without moving their visible icons
+   or stealing taps from the thumbnails and pause control below. */
+:global([data-phone-orientation='landscape']) .hotspot[data-lower] .trigger {
+  margin-top: -2.6cqi;
+  padding-top: 5.2cqi;
+}
+:global([data-phone-orientation='landscape']) .examples { left: 43.2%; }
 :global([data-phone-orientation='landscape']) .hotspot .panel { width: 54cqi; }
 :global([data-phone-orientation='landscape']) .hotspot[data-side='right']:not([data-lower]) .panel { width: 62cqi; }
 :global([data-phone-orientation='landscape']) .hotspot .card { height: 17.5cqi; font-size: 3.2cqi; }
 :global([data-phone-orientation='landscape']) .examples button::after {
   content: '';
   position: absolute;
-  inset: -2.2cqi 0;
+  inset: -2.4cqi -.55cqi;
 }
 :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot {
   --target: 28cqi;
@@ -237,17 +265,31 @@
 
 :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel::after { display: none; }
 :global([data-phone-orientation='portrait']:not([data-magnified])) .examples {
-  top: calc(100% + 26cqi);
-  border-radius: 5cqi;
-  padding: 1cqi;
+  left: 3.85%;
+  top: calc(100% + 22cqi);
+  gap: 4cqi;
 }
-:global([data-phone-orientation='portrait']:not([data-magnified])) .examples button {
-  width: 29cqi;
+:global([data-phone-orientation='portrait']:not([data-magnified])) .examples button[aria-pressed] {
+  width: 32cqi;
   height: 29cqi;
   border-radius: 4cqi;
 }
+:global([data-phone-orientation='portrait']:not([data-magnified])) .examples .rotation {
+  position: relative;
+  right: auto;
+  width: 29cqi;
+  height: 29cqi;
+  padding: 4.5cqi;
+}
 :global([data-phone-orientation='portrait']:not([data-magnified])) .mini { width: 94%; }
 :global([data-phone-orientation='portrait']:not([data-magnified])) .mini[data-example='drill'] { width: 19cqi; }
+:global([data-phone-orientation='landscape']) .examples .rotation {
+  right: -14.85cqi;
+  width: 14cqi;
+  height: 14cqi;
+  padding: 2.7cqi;
+}
+:global([data-phone-orientation='landscape']) .examples .rotation::after { content: none; }
 
 .roleImage {
   width: var(--role-art-width, 94%);
@@ -271,6 +313,8 @@
 .truck .scan { mask-image: linear-gradient(to right, transparent 59%, #000 72%); }
 
 @media (prefers-reduced-motion: no-preference) {
+  .picture[aria-hidden='true'] { animation: fadeOut 300ms ease-in-out both; }
+  .picture[aria-hidden='true'] + .picture { animation: fadeIn 300ms ease-in-out both; }
   .card { animation: expand 210ms cubic-bezier(.2,.75,.25,1) both; }
   .badge { transition: background-color 160ms, color 160ms, box-shadow 160ms; }
   .lead { transition: stroke-width 170ms; }
@@ -280,6 +324,8 @@
   .lead { stroke-dasharray: 1; animation: draw 340ms ease-out 80ms backwards; }
   .badge { transform-box: fill-box; transform-origin: center; animation: reveal 250ms ease-out 280ms backwards; }
 }
+@keyframes fadeOut { to { opacity: 0; } }
+@keyframes fadeIn { from { opacity: 0; } }
 @keyframes expand { from { opacity: 0; transform: scale(.68, .88); } }
 @keyframes scan {
   from { clip-path: inset(0 44% 0 0); }

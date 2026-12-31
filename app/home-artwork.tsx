@@ -79,7 +79,7 @@ function CardLoadBed() {
 }
 
 // Keep the same control centres for every asset, including the expanded panels.
-const corners = [[246, 88], [1331, 88], [246, 1084], [1331, 1084]] as const;
+const corners = [[140, 30.5], [697, 30.5], [140, 489.5], [697, 489.5]] as const;
 
 function Connections({ asset }: { asset: ShowcaseAsset }) {
   const { shortcuts } = examples[asset];
@@ -110,10 +110,10 @@ function Connections({ asset }: { asset: ShowcaseAsset }) {
   return <>
     <svg className={styles.connections} viewBox="0 0 816 612" aria-hidden="true" fill="none"
       stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-      {shortcuts.map(({ title, line, contrast, dot }, index) => (
+      {shortcuts.map(({ title, line, dot }, index) => (
         <g key={title} className={active?.index === index ? styles.highlight : undefined}>
-          {(contrast || asset !== 'hilux') &&
-            <path className={styles.outline} d={contrast ?? line} strokeWidth="4.7" />}
+          {(asset !== 'hilux' || index === 1 || index === 2) &&
+            <path className={styles.outline} d={line} strokeWidth="4.7" />}
           <path className={styles.lead} pathLength="1" d={line} strokeWidth="2.66" />
           <circle cx={dot[0]} cy={dot[1]} r="6.9" fill="currentColor" stroke="var(--paper)" strokeWidth="2.12" />
         </g>
@@ -126,8 +126,8 @@ function Connections({ asset }: { asset: ShowcaseAsset }) {
       const panelId = id + '-' + index;
       return (
         <div key={title} ref={open ? opened : null} className={styles.hotspot}
-          data-side={x < 768 ? 'left' : 'right'} data-lower={y > 576 || undefined}
-          style={{ '--x': x / 1536 * 100 + '%', '--y': y / 1152 * 100 + '%' } as CSSProperties}
+          data-side={x < 408 ? 'left' : 'right'} data-lower={y > 306 || undefined}
+          style={{ '--x': x / 816 * 100 + '%', '--y': y / 612 * 100 + '%' } as CSSProperties}
           onPointerEnter={event => {
             if (event.pointerType === 'mouse' && !open) setActive({ index, pinned: false });
           }}
@@ -170,10 +170,17 @@ function Connections({ asset }: { asset: ShowcaseAsset }) {
 
 const folder = '/home/showcase/';
 
-function ShowcaseImage({ asset }: { asset: ShowcaseAsset }) {
+function imageSource(asset: ShowcaseAsset) {
+  const { file, width } = examples[asset];
+  const src = (asset === 'hilux' ? '/home/' : folder) + file + '.webp';
+  return { sizes: '55vw', srcSet: folder + file + '-800.webp 800w, ' + src + ' ' + width + 'w', src };
+}
+
+function ShowcaseImage({ asset, outgoing, onExit }: {
+  asset: ShowcaseAsset; outgoing?: boolean; onExit?: () => void;
+}) {
   const { file, width, height, frame, alt } = examples[asset];
   const [loaded, setLoaded] = useState(false);
-  const fullSize = (asset === 'hilux' ? '/home/' : folder) + file + '.webp';
   // Use the cached thumbnail until the selected artwork has decoded.
   const style: CSSProperties = {
     left: frame[0] / 816 * 100 + '%',
@@ -181,32 +188,96 @@ function ShowcaseImage({ asset }: { asset: ShowcaseAsset }) {
     width: frame[2] / 816 * 100 + '%',
     backgroundImage: loaded || asset === 'hilux' ? undefined : 'url(' + folder + file + '-thumb.webp)',
   };
-  return <div className={styles.picture} style={style}>
+  return <div className={styles.picture} style={style} data-picture={asset} aria-hidden={outgoing}
+    onAnimationEnd={event => { if (event.target === event.currentTarget) onExit?.(); }}>
     <img width={width} height={height} alt={alt} decoding="async"
-      sizes="55vw" srcSet={folder + file + '-800.webp 800w, ' + fullSize + ' ' + width + 'w'}
-      src={fullSize} onLoad={() => setLoaded(true)} />
+      {...imageSource(asset)} onLoad={() => setLoaded(true)} />
     {asset === 'hilux' && <LoadBed/>}
   </div>;
 }
 
-export function AssetShowcase({ asset, onSelect }: {
+type Playback = 'playing' | 'paused' | 'stopped';
+
+export function AssetShowcase({ asset, onSelect, autoStart }: {
   asset: ShowcaseAsset;
   onSelect: (asset: ShowcaseAsset) => void;
+  autoStart: boolean;
 }) {
-  return <div className={styles.hero} data-home-asset={asset}>
+  const [playback, setPlayback] = useState<Playback>('stopped');
+  const [previous, setPrevious] = useState<ShowcaseAsset | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const playing = playback === 'playing';
+  const next = assetNames[(assetNames.indexOf(asset) + 1) % assetNames.length];
+
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const visibility = () => setHidden(document.hidden);
+    const stop = () => {
+      setPlayback('stopped');
+      setPrevious(null);
+    };
+    visibility();
+    if (autoStart && !motion.matches) setPlayback('playing');
+    motion.addEventListener('change', stop);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      motion.removeEventListener('change', stop);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [autoStart]);
+
+  // Warm only the next image, after the initial artwork has had priority.
+  useEffect(() => {
+    if (!playing || hidden || next === 'hilux') return;
+    const timer = window.setTimeout(() => {
+      const image = new window.Image();
+      image.fetchPriority = 'low';
+      Object.assign(image, imageSource(next));
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [next, playing, hidden]);
+
+  function select(name: ShowcaseAsset, automatic = false) {
+    if (!automatic || name === 'hilux') setPlayback('stopped');
+    if (asset === name) return;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) setPrevious(asset);
+    onSelect(name);
+  }
+
+  return <div className={styles.hero} data-home-asset={asset}
+    onPointerOver={event => {
+      if (event.pointerType === 'mouse') setHovered(!(event.target as Element).closest('[data-rotation-control]'));
+    }}
+    onPointerLeave={() => setHovered(false)}>
+    {previous && <ShowcaseImage key={previous} asset={previous} outgoing onExit={() => setPrevious(null)} />}
     <ShowcaseImage key={asset} asset={asset} />
     <Connections key={'shortcuts-' + asset} asset={asset} />
     <div className={styles.examples} role="group" aria-label="Preview an asset">
       {assetNames.map(name => {
         const { label, file, width, height } = examples[name];
         return <button key={name} type="button" aria-label={label} aria-pressed={name === asset}
-          onClick={() => onSelect(name)}>
+          onClick={() => select(name)}>
           <span className={styles.mini} data-example={name}>
             <Image src={folder + file + '-thumb.webp'} width={width} height={height} unoptimized loading="eager" alt="" />
             {name === 'hilux' && <LoadBed/>}
           </span>
         </button>;
       })}
+      <button type="button" className={styles.rotation} data-rotation-control=""
+        aria-label={playing ? 'Pause automatic rotation' : 'Play automatic rotation'}
+        onClick={() => setPlayback(playing ? 'paused' : 'playing')}>
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <circle cx="24" cy="24" r="21" fill="var(--paper)" stroke="var(--border)" strokeWidth="2.25" />
+          {/* The progress ring is the clock. Pausing it preserves the remaining time. */}
+          {playback !== 'stopped' && <circle key={asset} data-rotation-progress="" className={styles.clock}
+            data-paused={!playing || hidden || hovered || undefined} cx="24" cy="24" r="21" pathLength="100"
+            strokeWidth="2.6" strokeLinecap="round" transform="rotate(-90 24 24)"
+            onAnimationEnd={() => select(next, true)} />}
+          {playing ? <path stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" d="M20.2 17.5v13m7.6-13v13" />
+            : <path fill="currentColor" d="M19 14.5 34 24 19 33.5Z" />}
+        </svg>
+      </button>
     </div>
   </div>;
 }

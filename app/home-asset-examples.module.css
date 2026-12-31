@@ -11,10 +11,10 @@
 
 /* The viewer fits the record to the same bounds as the static previews. */
 [data-zoomed] .example {
-  width: min(calc(var(--preview-height) * 10 / 7), var(--website-visible-width, 100dvw) * .96);
+  width: min(calc(var(--preview-height) * 10 / 7), var(--reader-width, var(--website-visible-width)) * .96);
   margin: auto;
 }
-[data-zoomed='true'] .example { width: max(1600px, var(--website-visible-width, 100dvw) * 1.4); }
+[data-zoomed='true'] .example { width: max(1600px, var(--reader-width, var(--website-visible-width)) * 1.4); }
 
 .record {
   height: 100%;

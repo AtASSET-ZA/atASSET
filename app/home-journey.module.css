@@ -290,9 +290,9 @@
 .jump { display: none; }
 
 /* Only the journey after Welcome opts out of the scaled desktop canvas in
-   portrait. The header, landing page, landscape and manual zoom stay intact. */
-:global([data-phone-orientation='portrait']:not([data-magnified])) .stage:not([data-home-step='welcome']) {
-  zoom: calc(1 / var(--website-scale));
+   portrait. The header, landing page and landscape stay intact. Manual zoom still applies. */
+:global([data-phone-orientation='portrait']) .stage:not([data-home-step='welcome']) {
+  zoom: calc(1 / var(--website-fit-scale, 1));
   container-type: inline-size;
   display: block;
   padding: 0 0 76px;

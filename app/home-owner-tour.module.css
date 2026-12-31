@@ -194,13 +194,18 @@
   .copy ul { margin-block: 1em 1.18em; }
   .copy li { padding-bottom: .74em; }
   .next { width: 100%; min-height: 47px; padding-inline: .5em; font-size: min(1.04em, 5cqi); }
-  .viewer { --website-visible-height: 100dvh; --website-visible-width: 100dvw; max-width: 96dvw; }
+  .viewer {
+    --reader-width: calc(var(--website-visible-width) * var(--website-fit-scale));
+    --reader-height: calc(var(--website-visible-height) * var(--website-fit-scale));
+    max-width: calc(var(--reader-width) * .96);
+    max-height: calc(var(--reader-height) * .96);
+  }
   .toolbar { padding: .4rem; gap: .4rem; font-size: .86rem; }
   .toolbar button { min-width: 44px; padding-inline: .65rem; flex: none; }
-  .imageArea { --preview-height: calc(96dvh - 5rem); }
+  .imageArea { --preview-height: calc(var(--reader-height) * .96 - 5rem); }
   .imageArea[data-zoomed='true'] > img,
-  .imageArea[data-zoomed='true'] .interactivePreview > img { width: 230dvw; }
-  .imageArea .interactivePreview { max-width: 96dvw; }
+  .imageArea[data-zoomed='true'] .interactivePreview > img { width: calc(var(--reader-width) * 2.3); }
+  .imageArea .interactivePreview { max-width: calc(var(--reader-width) * .96); }
   .imageArea[data-zoomed='true'] .interactivePreview { max-width: none; }
   .expand { opacity: 1; }
   .interactivePreview .reviewTarget {

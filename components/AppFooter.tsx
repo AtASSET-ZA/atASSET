@@ -13,6 +13,8 @@ import { observeModalPresence } from '../lib/modal-presence';
 
 const expandedPages = new Set(['/', '/about-us', '/contact-us']);
 const footerContentId = 'aim4price-footer-content';
+// Server and browser clocks can be in different calendar years on New Year's Day.
+const copyrightYear = new Intl.DateTimeFormat('en-ZA', { year: 'numeric', timeZone: 'Africa/Johannesburg' });
 
 type FooterLink = {
   href: string;
@@ -100,7 +102,6 @@ export default function AppFooter() {
   useLayoutEffect(() => {
     if (footerRef.current) footerRef.current.inert = modalOpen;
   }, [modalOpen, pathname]);
-  const currentYear = new Date().getFullYear();
   const workspace = useMemo(() => getWorkspace(session), [session]);
 
   useEffect(() => {
@@ -212,7 +213,7 @@ export default function AppFooter() {
               </div>
 
               <div className={styles.bottomRow}>
-                <p>© {currentYear} atASSET. All rights reserved.</p>
+                <p>© {copyrightYear.format()} atASSET. All rights reserved.</p>
               </div>
             </div>
           </div>

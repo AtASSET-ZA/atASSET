@@ -5,6 +5,11 @@ import test from 'node:test';
 const footer = readFileSync(new URL('../components/AppFooter.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../components/AppFooter.module.css', import.meta.url), 'utf8');
 
+test('the copyright year uses South African time on both server and client', () => {
+  assert.match(footer, /const copyrightYear = new Intl\.DateTimeFormat\('en-ZA', \{ year: 'numeric', timeZone: 'Africa\/Johannesburg' \}\)/);
+  assert.ok(footer.includes('© {copyrightYear.format()} atASSET.'));
+});
+
 test('footer links match the signed-in account type', () => {
   assert.match(footer, /label: 'Owner tools'[\s\S]*?\/asset-register[\s\S]*?\/maintenance[\s\S]*?\/fuel/);
   assert.match(footer, /label: 'Business tools'[\s\S]*?\/leads[\s\S]*?\/tracking[\s\S]*?\/dealer-costs/);

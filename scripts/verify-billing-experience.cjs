@@ -367,9 +367,18 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
       }
       await content.focus();
       await page.keyboard.down('Control');
+      // Chromium can report scrollTop=0 a frame before the Home animation
+      // finishes. An End key in that gap is swallowed by the pending scroll.
+      await content.evaluate(el=>{
+       window.packageAtTop=false;
+       el.addEventListener('scrollend',function reachedTop(){
+        if(el.scrollTop>1)return;
+        el.removeEventListener('scrollend',reachedTop);
+        window.packageAtTop=true;
+       });
+      });
       await page.keyboard.press('Home');
-      // Finish the return to the top before asking Chromium to scroll down again.
-      await page.waitForFunction(()=>document.querySelector('[data-pricing-content]').scrollTop<=1);
+      await page.waitForFunction(()=>window.packageAtTop);
       await page.keyboard.press('End');
       await page.keyboard.up('Control');
       await page.waitForFunction(()=>{const e=document.querySelector('[data-pricing-content]');return e.scrollTop+e.clientHeight>=e.scrollHeight-2;});

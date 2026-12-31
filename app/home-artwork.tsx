@@ -143,22 +143,23 @@ function Connections() {
 }
 
 export function Hilux({ hero = false }: { hero?: boolean }) {
-  return <div className={hero ? styles.hero : styles.truck}>
-    <div className={styles.vehicle}>
+  const Wrapper = hero ? 'div' : 'span';
+  return <Wrapper className={hero ? styles.hero : styles.truck}>
+    <span className={styles.vehicle}>
       <Image priority={hero} unoptimized src="/home/digital-hilux.webp" width={1536} height={1024}
         alt={hero ? 'A Toyota Hilux becoming a digital record of its value, paperwork and maintenance.' : ''} />
       <LoadBed/>
-    </div>
+    </span>
     {hero && <Connections/>}
-  </div>;
+  </Wrapper>;
 }
 
-export function RoleArtwork({ image }: { image: string }) {
-  return <div className={styles.roleImage} aria-hidden="true">
+export function RoleArtwork({ image, paired = false }: { image: string; paired?: boolean }) {
+  return <span className={styles.roleImage} aria-hidden="true">
     {image === 'asset-owners' ? <Hilux/> :
-      <div className={styles.product} data-product={image}>
+      <span className={styles.product} data-product={image} data-paired={paired || undefined}>
         <Image width={887} height={887} src={`/home/${image}.webp`} unoptimized alt="" />
         <span className={styles.mesh}/>
-      </div>}
-  </div>;
+      </span>}
+  </span>;
 }

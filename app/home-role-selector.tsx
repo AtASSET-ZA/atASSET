@@ -6,19 +6,19 @@ const roles = [
   {
     name: 'Asset Owners',
     image: 'asset-owners',
-    summary: 'Track what your assets are worth, what they cost and when they need maintenance.',
+    summary: 'See what each asset costs and decide when to repair or replace it.',
     href: '#owner-asset-register',
   },
   {
     name: 'Dealers & Suppliers',
     image: 'dealers',
-    summary: 'Showcase your stock, source parts and support customers beyond the sale.',
+    summary: 'Use shared asset details to quote for parts, plan services and discuss trade-ins.',
     href: '#dealer-shared-assets',
   },
   {
     name: 'Service Providers',
     image: 'providers',
-    summary: 'Work with the assets your clients share for accounting, licensing, finance or insurance.',
+    summary: 'Use records your clients share for insurance, finance, licensing and accounting.',
     href: '#service-providers',
   },
 ];
@@ -80,7 +80,8 @@ export default function HomeRoleSelector({ services = false }: { services?: bool
   const id = services ? 'service-providers' : 'choose-role';
   const choices = services ? specialities : roles;
   return (
-    <section id={id} className={styles.explore} data-services={services || undefined} aria-labelledby={id + '-title'}>
+    <section id={id} className={styles.explore} data-services={services || undefined}
+      data-compact-phone-actions={!services || undefined} aria-labelledby={id + '-title'}>
       <h1 id={id + '-title'}>{services ? 'Service Providers' : 'Explore atASSET'}</h1>
       <p>{services ? 'Which service do you provide?' : 'How would you like to use atASSET?'}</p>
       {services ? <ServiceBranches /> : <RoleBranches />}

@@ -52,16 +52,16 @@ function Welcome({ children }: { children: ReactNode }) {
     <section className={styles.welcome} data-compact-phone-actions aria-labelledby="home-hero-title">
       <div className={styles.introduction}>
         <h1 id="home-hero-title">Give every physical<br />asset a digital home.</h1>
-        <p>Bringing asset owners and service providers together <br />to simplify how assets are valued, managed and maintained.</p>
+        <p>Track each asset’s costs, value and service history in one place. Choose who can view or update its record.</p>
         <p className={styles.benefit}>Save time and money. Make more informed decisions.</p>
         <svg className={styles.branches} viewBox="0 0 600 103" preserveAspectRatio="none" aria-hidden="true">
-          <path pathLength="1" d="M300 11V31Q300 52 280 52H166Q146 52 146 72V103" />
-          <path pathLength="1" d="M300 11V31Q300 52 320 52H434Q454 52 454 72V103" />
+          <path pathLength="1" d="M300 11V31Q300 52 280 52H165.5Q145.5 52 145.5 72V103" />
+          <path pathLength="1" d="M300 11V31Q300 52 320 52H434.5Q454.5 52 454.5 72V103" />
           <line x1="300" x2="300" y1="11" y2="11.1" stroke="var(--branch)" strokeWidth="12" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         <div className={styles.actions}>
-          <Link href="/valuation">Value my asset</Link>
           <a className={styles.exploreAction} href="#choose-role">Explore atASSET</a>
+          <Link href="/valuation">Value my asset</Link>
         </div>
         <Link href="/pricing" className={styles.subscriptions}>
           View subscriptions

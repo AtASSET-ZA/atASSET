@@ -57,19 +57,29 @@
 .back svg { width: 1.42rem; }
 .back:hover { color: var(--branch); }
 
+/* Centre the opening screens below the header, leaving some space for phone
+   controls on tall canvases. Keep the artwork's existing height limit. */
+.stage:is([data-home-step='welcome'], [data-home-step='choose-role']) {
+  --available-height: calc(var(--website-visible-height, 900px) - var(--owner-header));
+  --space-below-content: max(0px, (var(--available-height) - 1100px) * .4);
+  min-height: max(31rem, var(--available-height) - var(--space-below-content));
+  padding-block-start: 0;
+  text-rendering: geometricPrecision;
+}
+
 .welcome {
   display: grid;
-  grid-template-columns: 45% 52%;
+  grid-template-columns: 45.5% 51.5%;
   gap: 3%;
-  width: 86%;
+  width: 87%;
   margin: 0 auto;
   align-items: center;
 }
 .welcome > div:last-child {
-  width: 96%;
+  width: 100%;
   max-width: calc((var(--stage-height) - 80px) * 1.33);
   justify-self: center;
-  transform: translate(1.7%, -.82%);
+  transform: translateY(-3%);
 }
 /* On very wide phones the stage can be taller than the visible screen.
    From its centre to the bottom of the rotation control is 42% of the
@@ -79,21 +89,21 @@
   max-width: clamp(28rem, var(--space-below) / .42, (var(--stage-height) - 80px) * 1.33);
 }
 .introduction {
-  font-size: 1.1rem;
+  font-size: 1.24rem;
   letter-spacing: -.022em;
   line-height: 1.44;
 }
 .introduction h1 {
   margin: 0 0 0 -.045em;
-  font-size: 2.99em;
+  font-size: 2.83em;
   font-weight: 830;
   letter-spacing: -.053em;
   line-height: 1.08;
   text-wrap: balance;
 }
-.introduction p { color: var(--ink); margin: 1.45em 0 0; font-weight: 480; font-size: 1.015em; }
-.introduction p:first-of-type { line-height: 1.48; }
-.introduction .benefit { color: var(--heading); font-weight: 755; margin-top: 1.26em; }
+.introduction p { color: var(--ink); margin: 1.1em 0 0; font-weight: 480; text-wrap: balance; }
+.introduction p:first-of-type { font-size: 1.09em; line-height: 1.46; }
+.introduction .benefit { color: var(--heading); font-size: 1.02em; font-weight: 755; margin-top: 1.08em; }
 .branches, .roleBranches {
   position: relative;
   z-index: 1;
@@ -109,18 +119,20 @@
   stroke-linecap: round;
   fill: none;
 }
-.branches { margin-top: 1.13em; height: clamp(52px, var(--stage-height) * .12 - 12px, 84px); }
+.branches { margin-top: .9em; height: clamp(52px, var(--stage-height) * .12 - 10px, 84px); }
 .actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2.9%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The paths end at 24.25% and 75.75%, centred over the two columns. */
+  gap: 3%;
 }
 .actions a {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: .68em .35em;
+  padding: .6em .35em;
   color: var(--heading);
+  background: var(--paper);
   font-size: 1.16em;
   font-weight: 760;
   letter-spacing: -.035em;
@@ -136,9 +148,9 @@
   align-items: center;
   justify-content: center;
   width: fit-content;
-  margin: 1.44em auto 0;
+  margin: 1.1em auto 0;
   color: #006d47;
-  font-size: .93em;
+  font-size: 1em;
   line-height: 1.35;
   font-weight: 640;
   letter-spacing: -.02em;
@@ -194,6 +206,28 @@
   font-weight: 480;
   line-height: 1.32;
 }
+/* Keep the three cards on the same centres as the SVG's equal thirds. */
+.explore:not([data-services]) {
+  width: min(94%, max(900px, (var(--available-height) - 62px) * 1.98));
+  padding-block: 1.9rem .7rem;
+  --role-art-height: 16.6cqi;
+}
+/* The floating rotation control stays at touch size outside the scaled canvas. */
+:global([data-phone-orientation='landscape']:not([data-magnified])) .explore:not([data-services]) {
+  max-width: calc(100% - 120px / var(--website-scale, 1));
+}
+.explore:not([data-services]) h1 { font-size: 4.55cqi; }
+.explore:not([data-services]) > p { font-size: 2.02cqi; margin: .31em 0 .2em; }
+.explore:not([data-services]) .role {
+  margin-inline: .65cqi;
+  padding: 1.55cqi 1.3cqi 1.8cqi;
+}
+.explore:not([data-services]) .role h2 { font-size: 2.56cqi; margin: .32em 0 .37em; }
+.explore:not([data-services]) .role p {
+  width: 92%;
+  font-size: 1.7cqi;
+  margin-bottom: .35em;
+}
 .explore[data-services] .roleGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .explore[data-services] h1 { font-size: 3.42cqi; }
 .explore[data-services] > p { font-size: 1.56cqi; }
@@ -217,7 +251,6 @@
   .welcome { grid-template-columns: 1fr; padding: 1.25rem; }
   .introduction { width: 100%; font-size: clamp(15px, 3cqi, 20px); }
   .introduction h1 { font-size: 6.3cqi; }
-  .introduction p br { display: none; }
   .actions a { font-size: 1em; }
 }
 

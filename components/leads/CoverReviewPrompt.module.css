@@ -1,3 +1,4 @@
+.reviewHost { container: cover-review-host / size; }
 .dialog {
   container: review / inline-size;
   display: flex;
@@ -160,7 +161,7 @@
 /* On short displays or with several schedules, scroll the full dialog so actions
    can never crowd the comparison out of view. */
 .dialog:has(.schedule + .schedule) .body { flex: none; overflow: visible; }
-@media (max-height: 38rem) {
+@container cover-review-host (max-height: 35.5rem) {
   .body { flex: none; overflow: visible; padding-block: .875rem; }
   .header { padding-block: .75rem; }
   .header h2 { font-size: 1.5rem; }

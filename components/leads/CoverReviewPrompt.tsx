@@ -87,7 +87,7 @@ export function CoverReviewDialog({comparison,title,photo,insurer,policy,valuati
   const fact=(label:string,icon:string,value:string)=><div>
     <dt><AssetDetailIcon kind={icon}/>{label}</dt><dd>{value || 'Not recorded'}</dd>
   </div>;
-  return <div className={overlay.overlay} data-website-overlay data-page-scroll-lock role="presentation"
+  return <div className={overlay.overlay+' '+styles.reviewHost} data-website-overlay data-page-scroll-lock role="presentation"
     onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
     <section ref={ref} className={chrome.surface+' '+styles.dialog} role="dialog" aria-modal="true"
       tabIndex={-1} data-cover-review aria-label="Cover review">

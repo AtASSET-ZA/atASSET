@@ -6,6 +6,8 @@ import { adminAiReturnTo } from '../../lib/ai-connection/navigation';
 import { sharedEnquiryReturnTo } from '../../lib/external-share-permissions';
 
 import { money, type BillingPlan } from "../../lib/billing-shared";
+import { readEstimate } from "../../lib/subscription-estimate";
+import SignupEstimate from "./signup-estimate";
 import InstallAtAsset from '../../components/InstallAtAsset';
 import DropdownOverlay from '../../components/DropdownOverlay';
 import Link from "next/link";
@@ -565,6 +567,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     }));
   const [signupPlan,setSignupPlan] = useState<"free" | "paid" | null>(null);
   const [planKey,setPlanKey]=useState('');
+  const [estimateRequest, setEstimateRequest] = useState<{code: string; offer: string} | null>(null);
+  const [showPlanControls, setShowPlanControls] = useState(false);
   const offers=billingPlans.filter(plan=>plan.accountType===signupForm.accountType);
   const planOffer=offers.find(plan=>(plan.key??plan.accountType)===planKey)??offers.find(plan=>plan.interval==='monthly')??offers[0];
   const periodOffers=offers.filter(plan=>plan.interval===planOffer?.interval);
@@ -596,6 +600,10 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
     const params = new URLSearchParams(window.location.search);
     const requestedOffer = params.get('offer');
+    const estimateCode = params.get('estimate');
+    if (estimateCode && requestedOffer && requestedAccountType && !businessSignup) {
+      setEstimateRequest({ code: estimateCode, offer: requestedOffer });
+    }
     const service = params.get('service');
     // An editable suggestion only. Never infer an industry for owner sign-ups.
     const suggestedIndustry = requestedAccountType === 'business' && service
@@ -748,6 +756,12 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   };
 
   const selectedBillingPlan = accountAccess === 'desktop' ? planOffer : undefined;
+  // Optional services are a pricing reference only. Never attach them to the billing request.
+  const currentOffer = signupPlan === 'free' && signupForm.accountType === 'owner' ? 'free'
+    : selectedBillingPlan?.enabled && selectedBillingPlan.key === planKey ? planKey : null;
+  const estimate = estimateRequest && estimateRequest.offer === currentOffer && !billingPricingError
+    ? readEstimate(estimateRequest.code, currentOffer) : null;
+  const showEstimate = estimate?.audience === signupForm.accountType && estimate.services.length > 0;
   useEffect(()=>{setBilling(current=>({...current,accepted:false}));},[selectedBillingPlan?.key,selectedBillingPlan?.accountType,selectedBillingPlan?.version]);
 
   const industryLabel = signupForm.accountType === 'business'
@@ -1133,6 +1147,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 setNotice(null);
                                 setAttempted(false);
                                 setSignupPlan(null);setPlanKey('');
+                                setEstimateRequest(null);
                                 setSignupForm((current) => ({
                                   ...current,
                                   accountType,
@@ -1168,7 +1183,14 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                           </div>
 
                           {signupForm.accountSubtype && <>
-                          <fieldset className={styles.planChoice}>
+                          {showEstimate && <SignupEstimate
+                            estimate={estimate}
+                            plan={selectedBillingPlan}
+                            trialDays={terms.trial_days}
+                            expanded={showPlanControls}
+                            onToggle={() => setShowPlanControls(open => !open)}
+                          />}
+                          <fieldset id="signup-plan-controls" className={styles.planChoice} hidden={showEstimate && !showPlanControls}>
                             <legend className={styles.label}>Choose your starting plan</legend>
                             <div className={styles.planChoices}>
                               {(['free','paid'] as const).map(choice => <label key={choice} className={styles.checkboxRow}>
@@ -1377,6 +1399,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         {selectedBillingPlan ? <div className={styles.billingSignup}>
                           <strong>{billingHeld ? 'Selected plan' : 'Your signup invoice'} · {money(selectedBillingPlan.amountCents)}</strong>
                           <p>{selectedBillingPlan.description} · {selectedBillingPlan.interval === 'once' ? 'One-time charge' : selectedBillingPlan.interval === 'monthly' ? 'Monthly' : 'Annual'} · No VAT applicable.</p>
+                          {showEstimate && <p>Only your subscription is included. Arrange optional services separately with atASSET.</p>}
                           {billingHeld ? <p>Billing is on hold. You won’t receive a signup invoice.</p> : <p>Payment due {selectedBillingPlan.dueDays === 0 ? 'on issue' : `within ${selectedBillingPlan.dueDays} days`}. Your invoice will be available in your account and emailed after signup.</p>}
                           <label>Billing name<input value={billing.name} placeholder={signupForm.name || 'Name or business name'} onChange={e=>setBilling({...billing,name:e.target.value})}/></label>
                           <label>Billing email<input type="email" {...errorProps("billingEmail")} value={billing.email} placeholder={signupForm.email || 'Uses your account email if left blank'} onChange={e=>setBilling({...billing,email:e.target.value})}/>{fieldError("billingEmail")}</label>

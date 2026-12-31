@@ -21,6 +21,17 @@ export function ownerPackageOptions(offers: BillingPlan[]) {
   });
 }
 
+export function businessOffers(plans: BillingPlan[]) {
+  const find = (interval: 'monthly' | 'annual') => plans.find(plan =>
+    plan.accountType === 'business' && plan.enabled && plan.interval === interval &&
+    plan.key === 'business-standard-' + interval &&
+    Number.isSafeInteger(plan.amountCents) && plan.amountCents > 0);
+  const monthly = find('monthly');
+  const annual = find('annual');
+  const saving = monthly && annual ? Math.max(0, monthly.amountCents * 12 - annual.amountCents) : 0;
+  return { monthly, annual, saving };
+}
+
 export function hostedRegisterBand(assets: number) {
   if (!Number.isSafeInteger(assets) || assets < 0 || assets > 300) throw new RangeError('Review custom client hosting before invoicing.');
   return assets <= 25 ? 0 : assets <= 100 ? 1 : 2;

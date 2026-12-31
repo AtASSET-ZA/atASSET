@@ -177,20 +177,21 @@
 .freeSummary > div { flex: 1; }
 .freeSummary strong { font-size: 1rem; line-height: 1.4; }
 .freeSummary p { margin: .3rem 0 0; font-size: .85rem; line-height: 1.5; }
-.freeSummary .freePrice { font-size: 2rem; letter-spacing: -.04em; }
-.freeBenefits { margin: 0; display: grid; gap: .8rem; }
-.freeBenefits > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1rem; }
-.freeBenefits dt { font-size: .9rem; font-weight: 750; line-height: 1.6; }
-.freeBenefits dd { margin: 0; font-size: .9rem; line-height: 1.6; }
-.freeUpgrade { margin: 0; padding-top: .85rem; border-top: 1px solid #dce8e0; font-size: .88rem; font-weight: 600; line-height: 1.6; }
+.freeSummary .freePrice { font-size: 2rem; letter-spacing: -.04em; white-space: nowrap; }
+.freePrice span { font-size: .95rem; letter-spacing: -.02em; }
+.freeBenefits { margin: 0; display: grid; font-size: .93rem; line-height: 1.5; }
+.freeBenefits > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 1rem; padding-block: .75rem; }
+.freeBenefits > div:first-child { padding-top: .25rem; }
+.freeBenefits > div:last-child { padding-bottom: .25rem; }
+.freeBenefits > div + div { border-top: 1px solid #e6eee9; }
+.freeBenefits dt { font-weight: 750; }
+.freeBenefits dd { margin: 0; text-wrap: pretty; }
+.freeBenefits dd strong { white-space: nowrap; }
+.freeUpgrade { margin: 0; font-size: .88rem; line-height: 1.45; }
+.freeBusiness[data-free-business] .freeActions { padding-top: 1rem; border-top: 1px solid #dce8e0; }
+.freeBusiness[data-free-business] .freeActions button { padding-bottom: .15rem; }
 .freeActions { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1.5rem; }
 .freeActions .button { font-size: .9rem; cursor: pointer; }
-.referral { font-size: .9rem; line-height: 1.6; }
-.referral summary { cursor: pointer; font-weight: 700; list-style: none; }
-.referral summary::-webkit-details-marker { display: none; }
-.referral summary::after { content: '+'; float: right; }
-.referral[open] summary::after { content: '−'; }
-.referral p { margin: .35rem 0 0; }
 .freeBusiness[data-business-comparison] { padding-bottom: 1.25rem; }
 .comparisonIntro { font-size: .93rem; line-height: 1.5; margin: 0; }
 .comparison { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; font-size: .95rem; line-height: 1.45; }
@@ -205,5 +206,6 @@
   :global(html:not(:has([data-website-canvas]))) .freeBenefits > div { grid-template-columns: 1fr; gap: .15rem; }
   :global(html:not(:has([data-website-canvas]))) .freeSummary { gap: .6rem; padding: .85rem; }
   :global(html:not(:has([data-website-canvas]))) .freeSummary > .accessIcon { display: none; }
+  :global(html:not(:has([data-website-canvas]))) .freePrice span { display: none; }
   :global(html:not(:has([data-website-canvas]))) .freeActions { flex-wrap: wrap; }
 }

@@ -454,7 +454,7 @@
 .dealerJourney .reviewRow { grid-template-columns: minmax(0, 1fr) auto 3rem; gap: 1rem; padding-block: .55rem; }
 .dealerJourney .rowLabel { font-size: .75rem; margin-bottom: .1rem; }
 .dealerJourney .reviewRow strong, .dealerJourney .reviewRow > span { font-size: .85rem; }
-.dealerJourney .reviewRow button { font-size: .78rem; border-radius: .5rem; text-decoration: none; background: #f3f7f4; min-height: 2.4rem; }
+.dealerJourney .reviewRow button { justify-self: stretch; font-size: .8rem; font-weight: 650; border-radius: .5rem; text-decoration: none; background: #eef6f1; min-height: 2.4rem; }
 .dealerJourney .detailLinks { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; margin: 0; }
 .dealerJourney .detailLinks button { font-size: .8rem; min-height: 2.2rem; padding-block: .3rem; }
 .dealerJourney .detailLinks .restart { margin-left: auto; }
@@ -509,3 +509,35 @@
   :global(html:not(:has([data-website-canvas]))) .simpleOwner:not(.dealerJourney) .finalActions .restart { flex: none; }
   :global(html:not(:has([data-website-canvas]))) .simpleOwner:not(.dealerJourney) .finalActions .primary { flex: 1; white-space: normal; text-align: center; }
 }
+
+/* Keep the package price, optional services and signup actions in separate rows. */
+.simpleOwner .trial { padding: 0; }
+.simpleOwner .navigation > a.restart { text-underline-offset: .2em; }
+.simpleOwner .setupTerms { padding-block: .65rem; }
+.simpleOwner .setupTerms summary { font-size: .96rem; }
+.setupTerms p { font-size: .92rem; line-height: 1.55; }
+.standardBusiness .included { margin-top: 1rem; }
+.standardBusiness .extraServices { margin-top: .8rem; padding-block: .8rem .2rem; border-bottom: none; }
+.dealerJourney:has([data-standard-business]) .finalActions { width: 100%; justify-content: space-between; }
+.dealerJourney:has([data-standard-business]) .finalActions .restart { padding-inline: 0; }
+
+.simpleOwner .packageTotal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .55rem;
+  padding-block: .68rem;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.packageTotal > span:first-child { margin-right: auto; }
+.simpleOwner .packageTotal [data-recurring-admin] { margin: 0; }
+.simpleOwner .review:has([aria-label='Optional services']) { gap: .65rem; }
+.simpleOwner .review:has([aria-label='Optional services']) .optionalHelp { border: none; padding: 0; }
+.simpleOwner .review:has([aria-label='Optional services']) .rowLabel { display: none; }
+.simpleOwner .review:has([aria-label='Optional services']) .bandHeader strong { font-size: 1.06rem; }
+.simpleOwner .review:has([aria-label='Optional services']) .bandHeader + svg { margin-top: 0; }
+.simpleOwner .review:has([aria-label='Optional services']) .reviewRow { padding-block: .25rem; }
+.simpleOwner .review:has([aria-label='Optional services']) [data-owner-period] { min-height: 7.1em; padding-block: .55em; gap: .25em; }
+.simpleOwner .review:has([aria-label='Optional services']) .optionalHelp > button { min-height: 2.35rem; padding-block: .3rem; }
+.dealerJourney .review:has(.reviewRows) { gap: .6rem; }
+.dealerJourney .review:has(.reviewRows) .reviewRow { padding-block: .43rem; }

@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import type { BillingPlan } from '../lib/billing-shared';
-import { ownerHosting, rand } from '../lib/hosting-pricing';
+import { businessOffers, ownerHosting, rand } from '../lib/hosting-pricing';
 import { OptionalSupport, PackageOffers, usePackagePeriod } from './home-package-options';
 import { Branches, Cubes, PeriodCards } from './pricing/owner-package-cards';
 import PricingModal from './pricing/pricing-modal';
@@ -21,17 +20,6 @@ type Props = {
 function businessSignup(offer: string, service: Props['service']) {
   const suggestion = service ? '&service=' + service : '';
   return `/auth?accountType=business&offer=${offer}${suggestion}#signup`;
-}
-
-function businessOffers(plans: BillingPlan[]) {
-  const find = (interval: 'monthly' | 'annual') => plans.find(plan =>
-    plan.accountType === 'business' && plan.enabled && plan.interval === interval &&
-    plan.key === 'business-standard-' + interval &&
-    Number.isSafeInteger(plan.amountCents) && plan.amountCents > 0);
-  const monthly = find('monthly');
-  const annual = find('annual');
-  const saving = monthly && annual ? Math.max(0, monthly.amountCents * 12 - annual.amountCents) : 0;
-  return { monthly, annual, saving };
 }
 
 type Offers = ReturnType<typeof businessOffers>;

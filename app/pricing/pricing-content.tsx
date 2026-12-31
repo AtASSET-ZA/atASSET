@@ -1,15 +1,15 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
-import { useId, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
 import { RoleArtwork } from '../home-artwork';
 import { RoleBranches } from '../home-role-selector';
 import home from '../home-journey.module.css';
 import styles from './pricing.module.css';
 import PackageJourney from './owner-journey';
 import PricingModal from './pricing-modal';
-import PricingIcon from './pricing-icon';
+import { FreeBusiness } from './free-business';
+import { readEstimate, type PackageEstimate } from '../../lib/subscription-estimate';
 import { businessHosting, ownerPackageOptions, rand } from '../../lib/hosting-pricing';
 import type { BillingPlan } from '../../lib/billing-shared';
 import type { PricingAudience } from '../../lib/subscription-options';
@@ -55,12 +55,34 @@ type PricingProps = {
   offers?: BillingPlan[];
   trialDays?: number;
   freeBusinessCredits?: number;
-  referralCredits?: number;
 };
 
-export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, referralCredits, offers, trialDays }: PricingProps) {
-  const [audience, setAudience] = useState<PricingAudience | 'compare-from-free' | 'paid-package' | null>(initialAudience);
+export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, offers, trialDays }: PricingProps) {
+  const [audience, setAudience] = useState<PricingAudience | 'compare-from-free' | 'compare-from-paid' | null>(initialAudience);
   const [ownerTitle, setOwnerTitle] = useState('How many assets?');
+  const [resume, setResume] = useState<PackageEstimate | null>(null);
+  const [paidYearly, setPaidYearly] = useState<boolean>();
+  // The same link works after browser Back and via Edit services in signup.
+  useEffect(() => {
+    const saved = readEstimate(new URLSearchParams(window.location.search).get('resume'));
+    if (saved) {
+      setResume(saved);
+      setAudience(saved.audience);
+    }
+  }, []);
+  function discardEstimate() {
+    setResume(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('resume')) {
+      url.searchParams.delete('resume');
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }
+  function close() {
+    discardEstimate();
+    setPaidYearly(undefined);
+    setAudience(null);
+  }
   const publishedRate = (key: string, fallback: number) => offers?.find(p => p.key === key)?.amountCents ?? fallback;
   const businessMonthly = rand(publishedRate('business-standard-monthly', businessHosting.monthly));
   const businessAnnual = rand(publishedRate('business-standard-annual', businessHosting.annually));
@@ -101,12 +123,16 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
         />
       </section>
     </div>
-    <PricingModal owner open={audience === 'owner'} title={ownerTitle} onClose={() => setAudience(null)}><PackageJourney offers={offers} trialDays={trialDays} signedIn={signedIn} onTitleChange={setOwnerTitle} /></PricingModal>
-    <PricingModal owner open={audience === 'paid-package'} title={ownerTitle} onClose={() => setAudience(null)}>
-      <PackageJourney offers={offers} audience="business" signedIn={signedIn} onTitleChange={setOwnerTitle}
-        onBackToComparison={() => setAudience('business')} />
+    <PricingModal owner open={audience === 'owner'} title={ownerTitle} onClose={close}>
+      <PackageJourney offers={offers} trialDays={trialDays} signedIn={signedIn} onTitleChange={setOwnerTitle}
+        resume={resume?.audience === 'owner' ? resume : null} onDiscardEstimate={discardEstimate} />
     </PricingModal>
-    <PricingModal open={audience === 'business' || audience === 'compare-from-free'} title="Compare Business plans" onClose={() => setAudience(null)}>
+    <PricingModal owner open={audience === 'business'} title={ownerTitle} onClose={close}>
+      <PackageJourney offers={offers} audience="business" signedIn={signedIn} onTitleChange={setOwnerTitle}
+        resume={resume?.audience === 'business' ? resume : null} initialYearly={paidYearly} onDiscardEstimate={discardEstimate}
+        onCompare={yearly => { setPaidYearly(yearly); setAudience('compare-from-paid'); }} />
+    </PricingModal>
+    <PricingModal open={audience === 'compare-from-paid' || audience === 'compare-from-free'} title="Compare Business plans" onClose={close}>
       <section className={styles.freeBusiness} data-business-access data-business-comparison>
         <p className={styles.comparisonIntro}>Both plans let you work with assets shared by clients, manage stocklists and publish adverts.</p>
         <table className={styles.comparison} aria-label="Free Business and Paid Business">
@@ -120,25 +146,12 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
         <p className={styles.comparisonIntro}>Viewing records, messaging and sharing links use no credits. Optional client hosting and admin help cost extra.</p>
         <div className={styles.freeActions}>
           <button type="button" onClick={() => setAudience('free-business')}>{audience === 'compare-from-free' ? 'Back' : 'View Free Business'}</button>
-          <button type="button" className={styles.button} onClick={() => setAudience('paid-package')}>View Paid Business</button>
+          <button type="button" className={styles.button} onClick={() => setAudience('business')}>View Paid Business</button>
         </div>
       </section>
     </PricingModal>
-    <PricingModal open={audience === 'free-business'} title="Free Business" onClose={() => setAudience(null)}>
-      <section className={styles.freeBusiness} data-free-business aria-label="Free Business access">
-        <div className={styles.freeSummary}><span className={styles.accessIcon}><PricingIcon name="link" /></span><div><strong>{monthlyCredits}</strong><p>Your allowance resets monthly. Check your balance in Account.</p></div><strong className={styles.freePrice}>{rand(0)}</strong></div>
-        <dl className={styles.freeBenefits}>
-          <div><dt>What uses a credit?</dt><dd>Each time you open Manage, save an entry or download a report, you use one credit.</dd></div>
-          <div><dt>What stays free?</dt><dd>Viewing records, messaging and sharing links use no credits.</dd></div>
-          <div><dt>Your workspace</dt><dd>Manage registers, stocklists and adverts. Update shared assets with your client’s permission.</dd></div>
-        </dl>
-        {referralCredits !== undefined && referralCredits > 0 && <details className={styles.referral}>
-          <summary>Invite an owner</summary>
-          <p>Earn {referralCredits} extra {referralCredits === 1 ? 'credit' : 'credits'} when an invited owner verifies their email and adds their first asset.</p>
-        </details>}
-        <p className={styles.freeUpgrade}>Choose Paid Business for staff access and unlimited actions.</p>
-        <div className={styles.freeActions}><button type="button" onClick={() => setAudience('compare-from-free')}>Compare Paid Business</button><Link className={styles.button} href={signedIn ? '/account' : '/auth?accountType=business&offer=free#signup'}>{signedIn ? 'Go to my account' : 'Create free account'}</Link></div>
-      </section>
+    <PricingModal open={audience === 'free-business'} title="Free Business" onClose={close}>
+      <FreeBusiness freeBusinessCredits={freeBusinessCredits} signedIn={signedIn} onCompare={() => setAudience('compare-from-free')} />
     </PricingModal>
   </div>;
 }

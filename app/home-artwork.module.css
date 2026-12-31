@@ -1,68 +1,41 @@
 .hero {
   position: relative;
   width: 100%;
-  aspect-ratio: 750 / 596;
+  aspect-ratio: 4 / 3;
   isolation: isolate;
   container-type: inline-size;
-  --emerald: #009550;
 }
-.hero::before, .hero::after {
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: -14% -9%;
+  background: radial-gradient(ellipse at 55% 50%, #3ad89425, transparent 69%);
+}
+.hero::after {
   content: '';
   position: absolute;
   z-index: -1;
-  pointer-events: none;
+  inset: 58% 0 0;
+  background: repeating-linear-gradient(82deg, #11865733 0 1px, transparent 1px 9%),
+    repeating-linear-gradient(176deg, #11865733 0 1px, transparent 1px 17%);
+  transform: perspective(280px) rotateX(60deg) rotate(-4deg);
+  mask-image: radial-gradient(ellipse at center, black, transparent 69%);
 }
-.hero::before {
-  inset: -15% -15%;
-  background: radial-gradient(ellipse at 48% 51%, #37e69c1f, transparent 70%);
-}
-.hero::after {
-  inset: 60% 1% 5%;
-  background: repeating-linear-gradient(90deg, #18825720 0 1px, transparent 1px 7%),
-    repeating-linear-gradient(0deg, #18825720 0 1px, transparent 1px 15%);
-  transform: perspective(44cqi) rotateX(62deg) rotate(-5deg);
-  transform-origin: center 32%;
-  mask-image: radial-gradient(ellipse at center, #0004, transparent 69%);
-}
-
 .vehicle { display: block; position: relative; }
 .vehicle img, .product img { width: 100%; height: auto; }
-/* The image occupies x50 y94, 590 × 393 on the connectors' 750 × 596 canvas. */
-.hero .vehicle { left: 6.6667%; top: 15.7718%; width: 78.6667%; }
+.hero .vehicle { top: 4%; }
 .scan, .connections, .mesh { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.scan { mask-image: linear-gradient(to right, transparent 59%, #000 72%); }
-.connections { color: var(--emerald); }
-.highlight path { stroke-width: 4; }
-.highlight circle { r: 9px; }
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .hero { --emerald: var(--branch); }
-
-.playback {
-  position: absolute;
-  top: 90.6%;
-  left: 53.65%;
-  transform: translate(-50%, -50%);
-  display: grid;
-  place-items: center;
-  width: 5.5cqi;
-  aspect-ratio: 1;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: var(--emerald);
-  background: transparent;
-  cursor: pointer;
-}
-.playback svg { width: 54%; }
-.playback[data-waiting]:not(:hover, :focus-visible) { opacity: 0; }
-.playback:is(:hover, :focus-visible) { background: var(--paper); box-shadow: 0 0 0 1px var(--border); }
-@media (prefers-reduced-motion: reduce) {
-  .playback { display: none; }
-}
+.scan { mask-image: linear-gradient(to right, transparent 58%, black 74%); }
+.connections { color: #008251; }
+.highlight { color: var(--branch); }
+.highlight path { stroke-width: 7; }
+.highlight circle { r: 16px; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .connections { color: var(--branch); }
 
 .hotspot {
-  --badge: 12.25cqi;
+  --badge: 11.07cqi;
   --target: var(--badge);
-  --inset: 1.55cqi;
+  --inset: 1.95cqi;
   --reach: calc(var(--inset) + var(--badge) / 2);
   --gap: calc(var(--badge) + 2 * var(--inset) + 1cqi);
   position: absolute;
@@ -94,13 +67,13 @@
   width: var(--badge);
   aspect-ratio: 1;
   border-radius: 21%;
-  color: var(--emerald);
+  color: #046a46;
   background: var(--paper);
-  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  box-shadow: 0 .85cqi 1.9cqi #07382e13;
+  border: 1px solid var(--border);
+  box-shadow: 0 5px 12px #07382e22;
 }
-.badge svg { width: 67%; }
-.trigger[aria-label='Licence'] svg { width: 77%; }
+.badge svg { width: 58%; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .trigger[aria-expanded='false'] .badge { color: var(--branch); }
 .trigger[aria-expanded='true'] .badge {
   color: white;
   background: #00864e;
@@ -108,12 +81,11 @@
   box-shadow: inset 0 -4px 10px #014d3724;
 }
 
-/* Open into the clear space along the same row. The whole hit area exists
-   immediately so the pointer can cross from the icon into the growing card. */
+/* The link's full hit area is present from the first frame of expansion. */
 .panel {
   left: calc(var(--x) - var(--reach));
   transform: translateY(-50%);
-  width: 40cqi;
+  width: 47cqi;
   border-radius: 3cqi;
   z-index: 1;
   color: var(--heading);
@@ -124,12 +96,12 @@
   display: grid;
   align-content: center;
   gap: .64cqi;
-  padding: 1.6cqi 1.6cqi 1.6cqi var(--gap);
-  height: 15.4cqi;
+  padding: 1.7cqi 1.95cqi 1.7cqi var(--gap);
+  height: 16.5cqi;
   border: 1.5px solid var(--branch);
   border-radius: inherit;
   background: var(--paper);
-  font-size: 2.67cqi;
+  font-size: 2.68cqi;
   line-height: 1.2;
   letter-spacing: -.035em;
   white-space: nowrap;
@@ -138,34 +110,33 @@
 .hotspot[data-side='right'] .panel {
   left: auto;
   right: calc(100% - var(--x) - var(--reach));
+  width: 49cqi;
 }
 .hotspot[data-side='right'] .card {
-  padding-inline: 2cqi var(--gap);
+  padding-inline: 2.65cqi var(--gap);
   transform-origin: calc(100% - var(--reach)) center;
 }
 .title { font-weight: 790; }
-.detail { font-size: .81em; font-weight: 500; color: var(--ink); }
-.detail b { color: var(--heading); font-size: 1.1em; font-weight: 750; }
-.explore { color: #007744; font-weight: 735; font-size: .92em; }
+.detail { font-size: .85em; font-weight: 500; color: var(--ink); }
+.detail strong { color: var(--heading); font-size: 1.65em; font-weight: 820; }
+.detail b { color: var(--heading); font-size: 1.2em; font-weight: 790; }
+.explore { display: flex; align-items: center; gap: .35em; color: #007744; font-weight: 735; font-size: .92em; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .explore { color: var(--branch); }
+.explore svg { width: 1.1em; }
 .panel:is(:hover, :focus-visible) .explore { text-decoration: underline; text-underline-offset: .17em; }
 
-/* Preserve connection points on the fitted canvas while enlarging touch areas. */
-:global([data-phone-orientation]) .hotspot { --target: 17cqi; }
-@media (pointer: coarse) {
-  .playback { left: 3.75%; width: 10cqi; }
-  .hotspot .panel { width: 47cqi; }
-  .hotspot .card { height: 18.5cqi; font-size: 3.45cqi; }
-}
-:global([data-phone-orientation='portrait']:not([data-magnified])) .playback { width: 20cqi; left: 53.65%; }
+/* Preserve the vehicle's geometry while giving taps a larger hit area. */
+:global([data-phone-orientation='landscape']) .hotspot { --target: 16cqi; }
+:global([data-phone-orientation='landscape']) .hotspot .panel { width: 54cqi; }
+:global([data-phone-orientation='landscape']) .hotspot .card { height: 17.5cqi; font-size: 3.2cqi; }
 :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot {
-  --target: 26cqi;
+  --target: 28cqi;
   --badge: 16cqi;
 }
 :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel {
   top: calc(100% + 12cqi);
   right: auto;
-  left: 7%;
+  left: 3.85%;
   transform: translateX(-50%);
   width: 180cqi;
   border-radius: 8cqi;
@@ -181,7 +152,6 @@
 :global([data-phone-orientation='portrait']:not([data-magnified])) .explore {
   grid-column: 2;
   grid-row: 1 / 3;
-  align-self: center;
 }
 
 .roleImage {
@@ -203,14 +173,17 @@
     repeating-linear-gradient(160deg, #8bffc88c 0 1px, transparent 1px 5%), #007442a6;
   mask-image: linear-gradient(to right, transparent 51%, #000 84%);
 }
+.truck .scan { mask-image: linear-gradient(to right, transparent 59%, #000 72%); }
 
 @media (prefers-reduced-motion: no-preference) {
   .card { animation: expand 210ms cubic-bezier(.2,.75,.25,1) both; }
   .badge { transition: background-color 160ms, color 160ms, box-shadow 160ms; }
   .lead { transition: stroke-width 170ms; }
-  .hero .scan { animation: scan 820ms cubic-bezier(.27,.75,.25,1) both; }
-  .lead { stroke-dasharray: 1; animation: draw 400ms ease-out 260ms backwards; }
-  .badge { transform-origin: center; animation: reveal 250ms ease-out 480ms backwards; }
+  .explore svg { transition: transform 160ms; }
+  .panel:is(:hover, :focus-visible) .explore svg { transform: translateX(.18em); }
+  .hero .scan { animation: scan 580ms cubic-bezier(.27,.75,.25,1) both; }
+  .lead { stroke-dasharray: 1; animation: draw 340ms ease-out 80ms backwards; }
+  .badge { transform-box: fill-box; transform-origin: center; animation: reveal 250ms ease-out 280ms backwards; }
 }
 @keyframes expand { from { opacity: 0; transform: scale(.68, .88); } }
 @keyframes scan {

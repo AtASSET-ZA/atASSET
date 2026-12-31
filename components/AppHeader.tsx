@@ -694,7 +694,7 @@ export default function AppHeader({
   useEffect(() => setHeaderHydrated(true), []);
   const primaryHref = ctaHref ?? signupHref;
   const pathname = usePathname();
-  const isLandingPage = pathname === '/' || pathname === '/pricing';
+  const isPricingPage = pathname === '/pricing';
   const brandAlignmentClass =
     brandAlignment === 'working-column' ? styles.brandWorkingColumn : '';
   const searchParams = useSearchParams();
@@ -2339,7 +2339,7 @@ export default function AppHeader({
   return (
     <>
       {(session || desktopContext) && <MaintenancePhone prompt />}
-      <header className={`${styles.header} ${isLandingPage ? styles.landingHeader : ''}`}>
+      <header className={`${styles.header} ${isPricingPage ? styles.landingHeader : ''}`}>
         <div
           data-disposed-header={disposedRegister || undefined}
           className={`${styles.inner} ${isDealerAccount ? styles.innerDealer : ''} ${!isLoadingSession && !session ? styles.innerPublic : ''} ${usesCompactHeader ? styles.innerCompact : ''} ${brandAlignmentClass ? styles.innerBrandAligned : ''}`}
@@ -2358,7 +2358,7 @@ export default function AppHeader({
           {/* The canvas fits independently of the portal that hosts its manual controls. */}
           <div
             className={styles.zoomHost}
-            data-website-zoom-host={headerHydrated && (!isLandingPage || session) ? 'ready' : undefined}
+            data-website-zoom-host={headerHydrated && (!isPricingPage || session) ? 'ready' : undefined}
           />
 
           <nav
@@ -2440,7 +2440,7 @@ export default function AppHeader({
                       data-access-restricted={desktopContext ? "true" : undefined}
                     >
                       <svg className={styles.notificationIcon} viewBox="0 0 24 24" aria-hidden="true">
-                        {isLandingPage ? (
+                        {isPricingPage ? (
                           <path
                             d="M12 2v2m-2 16a2.2 2.2 0 0 0 4 0M5 11a7 7 0 1 1 14 0c0 3 1 5 2 6H3c1-1 2-3 2-6Z"
                             fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"

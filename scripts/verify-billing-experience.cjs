@@ -80,8 +80,9 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
  const browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await chromium.executablePath(),headless:true,pipe:true,ignoreDefaultArgs:["--hide-scrollbars"],args:["--no-sandbox","--disable-setuid-sandbox","--disable-dev-shm-usage","--disable-gpu"]});
  try{
   const page=await browser.newPage();let verificationRequests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);
+  const planImages=['/home/digital-hilux.webp','/home/business-individual.webp','/home/business-team.webp'];
   page.on('request',request=>{const url=request.url();
-   if (['https://billing.test/home/digital-hilux.webp','https://billing.test/home/gear-single.webp','https://billing.test/home/gear-pair.webp'].includes(url)) {
+   if (planImages.some(src=>url==='https://billing.test'+src)) {
      return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public',new URL(url).pathname))});
    }
    if(url.endsWith('/api/billing/plans'))return request.respond({status:503,contentType:'application/json',body:'{}'});if(url.endsWith('/api/auth/sign-up/email')){const payload=JSON.parse(request.postData());assert.equal(payload.accountType,'business');assert.equal(payload.accountSubtype,'contributor');assert.equal(payload.acceptedTerms,true);return request.respond({contentType:'application/json',body:'{"ok":true}'});}if(url.endsWith('/api/auth/send-verification-email'))return request.respond({status:++verificationRequests%2?503:200,contentType:'application/json',body:'{}'});if(url.endsWith('/api/guest-access'))return request.respond({contentType:'application/json',body:'{"ok":true}'});if(url.startsWith('https://billing.test/asset-share/'))return request.respond({contentType:'text/html',body:'<h1>Shared enquiry</h1>'});if(url.endsWith('/api/auth/sign-out')){assert.equal(request.method(),'POST');return request.respond({contentType:'application/json',body:'{}'});}if(url.endsWith('/api/auth/get-session'))return request.respond({contentType:'application/json',body:'null'});if(new URL(url).origin==='https://billing.test'&&new URL(url).pathname==='/auth')return request.respond({contentType:'text/html',body:'<h1>Login</h1>'});if(url.includes('/brand/invoice-drop-hero.webp'))return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public/brand/invoice-drop-hero.webp'))});if(url.includes('/brand/atasset-icon.png'))return request.respond({contentType:'image/png',body:fs.readFileSync(path.join(root,'public/brand/atasset-icon.png'))});if(url.includes('/api/billing/invoices/'))return request.respond({contentType:'text/html',body:html});if(url.includes('/api/billing/invoices?'))return request.respond({contentType:'application/json',body:JSON.stringify({invoices:Array.from({length:8},(_,i)=>({...invoice,id:invoice.id.slice(0,-1)+i,number:'A4P-2026-00000'+(i+1)})),total:8,preparing:false})});if(url.startsWith('data:'))return request.continue();if(url==='https://billing.test/')return request.respond({contentType:'text/html',body:'<html></html>'});return request.abort();});
@@ -229,33 +230,54 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
       });
       assert.ok(offsets.every(offset=>offset<2),'Home branches connect to the centre of each plan');
      }
-     const cards=await page.$$eval(choices+' button',els=>els.map(card=>({
-       text:card.textContent,
-       action:card.lastElementChild.textContent,
-       src:card.querySelector('img').getAttribute('src'),
-       fits:card.scrollWidth<=card.clientWidth+1,
-       rows:[...card.children].map(child=>child.getBoundingClientRect().top),
-     })));
-     assert.deepEqual(cards.map(card=>card.src),['/home/digital-hilux.webp','/home/gear-single.webp','/home/gear-pair.webp']);
-     assert.deepEqual(cards.map(card=>card.action),['View Owner packages','See what’s included','View Business plans']);
+     const cards=await page.$$eval(choices+' > button[aria-haspopup="dialog"]',els=>els.map(card=>{
+       const image=card.querySelector('img');
+       const title=document.getElementById(card.getAttribute('aria-labelledby'));
+       const [description,price,caption]=card.getAttribute('aria-describedby').split(/\s+/).map(id=>document.getElementById(id));
+       const amount=price.querySelector('strong'),benefit=caption.querySelector('strong');
+       const fields=[title,description,price,caption];
+       const rows=[title,description,amount,caption,benefit];
+       // Count rendered lines, including soft wraps within a line of copy.
+       const lines=new Set(),range=document.createRange();
+       const words=document.createTreeWalker(description,NodeFilter.SHOW_TEXT);
+       while(words.nextNode()){
+         range.selectNodeContents(words.currentNode);
+         for(const rect of range.getClientRects())if(rect.width>0)lines.add(Math.round(rect.top));
+       }
+       return {
+         text:card.textContent,
+         label:title.textContent,
+         fullCard:fields.every(field=>card.contains(field)) && card.lastElementChild===caption &&
+           fields.map(field=>field.textContent).join('')===card.textContent,
+         src:image.getAttribute('src'),
+         loaded:image.complete && image.naturalWidth>0 && image.getBoundingClientRect().height>0,
+         fits:card.scrollWidth<=card.clientWidth+1 && card.scrollHeight<=card.clientHeight+1,
+         lines:lines.size,
+         amountSize:parseFloat(getComputedStyle(amount).fontSize),
+         rows:rows.map(el=>el.getBoundingClientRect().top),
+       };
+     }));
+     assert.deepEqual(cards.map(card=>card.src),planImages);
+     assert.ok(cards.every(card=>card.loaded),'All three subscription illustrations are visible');
+     assert.deepEqual(cards.map(card=>card.label),['Owner','Free Business','Paid Business']);
+     assert.ok(cards.every(card=>card.fullCard),'Each card opens its own dialog with no additional action row');
      assert.ok(cards.every(card=>card.fits),'Every plan fits its card');
      assert.match(cards[0].text,/Manage assets you or your business own\. Track their value, costs and maintenance\.From R99 \/ monthR999 \/ year · 1–25 active assets21-day free trial/);
      assert.match(cards[1].text,/Work with assets your clients share with you, at no monthly cost\.R0 \/ month500 action credits per monthViewing uses no credits/);
      assert.match(cards[2].text,/Manage clients and stock with your team, without action limits\.R199 \/ monthR1 999 \/ yearStaff access included/);
-     if(width===1440)assert.ok(cards.every(card=>card.rows.every((top,i)=>Math.abs(top-cards[0].rows[i])<2)),'All six rows align across the plans');
-     assert.doesNotMatch(await page.$eval('[data-subscriptions]',e=>e.textContent),/✓|per client|success fees|Partner earnings|No VAT/);
-     assert.equal(await page.$(choices+' [data-choice-arrow]'),null,'Explore actions have no arrows');
-     const prices=await page.$$eval('button[aria-haspopup="dialog"]',els=>els.slice(0,3).map(e=>{const amount=[...e.querySelectorAll('strong')].find(n=>/^(R99|R199|R0)$/.test(n.textContent));return {top:amount.getBoundingClientRect().top,size:parseFloat(getComputedStyle(amount).fontSize)};}));
-     assert(prices.every(p=>p.size>=40),'Subscription prices are prominent');
-     if(width===1440)assert(Math.max(...prices.map(p=>p.top))-Math.min(...prices.map(p=>p.top))<2,'Subscription prices align across cards');
+     if(width===1440){
+      assert.deepEqual(cards.map(card=>card.lines),[3,3,3],'Each desktop description has three lines');
+      assert.ok(cards.every(card=>card.rows.every((top,i)=>Math.abs(top-cards[0].rows[i])<2)),'Titles, descriptions, prices, captions and benefits align across plans');
+     }
+     assert.doesNotMatch(await page.$eval('[data-subscriptions]',e=>e.textContent),/✓|per client|success fees|Partner earnings|No VAT|View Owner packages|See what[’']s included|View Business plans/);
+     assert.equal(await page.$(choices+' [data-choice-arrow]'),null,'Subscription cards have no forward arrows');
+     assert.ok(cards.every(card=>card.amountSize>=40),'Subscription prices are prominent');
 
      assert.equal(await page.$('details'),null,'Detailed terms stay inside the selected journey');
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Already have an account?')),false,'Account management does not repeat beneath pricing');
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Monthly or yearly?')),false);
      assert.equal(await page.$('[data-subscriptions] a[href="/contact-us"]'),null);
 
-     assert.equal(await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Paid Business')).textContent.includes('R199')),true);
-     assert.deepEqual(await page.$$eval('section[aria-label="Choose your account"] button',els=>els.map(e=>e.querySelector('strong').textContent)),['Owner','Free Business','Paid Business']);
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Middleman access')),false);
      await page.screenshot({path:path.join(evidence,`subscription-three-options-${width}.png`),fullPage:true});
      await page.focus('section[aria-label="Choose your account"] button');await page.keyboard.press('Enter');

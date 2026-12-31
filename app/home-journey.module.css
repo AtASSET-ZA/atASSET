@@ -1,5 +1,5 @@
 .home {
-  --owner-header: 4.875rem;
+  --owner-header: calc(5.75rem + 2px);
   --owner-back: 0px;
   --paper: #fff;
   --heading: #063e2b;
@@ -13,6 +13,8 @@
   min-height: var(--website-visible-height, 900px);
   overflow-anchor: none;
 }
+
+.home[data-subscriptions] { --owner-header: 4.875rem; }
 
 :global(html[data-background='dark']) .home,
 :global(html[data-app-theme='dark']) .home {
@@ -34,6 +36,9 @@
   min-height: var(--stage-height);
   background: var(--paper);
 }
+
+/* On portrait phones the details open below the vehicle in the free space. */
+:global([data-phone-orientation='portrait']:not([data-magnified])) .stage[data-home-step='welcome'] { overflow: clip visible; }
 
 .stage:focus, .stage h1:focus { outline: none; }
 .stage :is(button, a):focus-visible { outline: 3px solid var(--branch); outline-offset: 4px; }
@@ -57,55 +62,38 @@
 .back svg { width: 1.42rem; }
 .back:hover { color: var(--branch); }
 
-.stage[data-home-step='welcome'] {
-  padding-block-start: clamp(0px, (var(--stage-height) - 610px) * .25, 32px);
-}
-/* On portrait phones the details open below the vehicle in the free space. */
-:global([data-phone-orientation='portrait']:not([data-magnified])) .stage[data-home-step='welcome'] { overflow: clip visible; }
 .welcome {
-  --hero-heading: #052d17;
-  --hero-ink: #111815;
-  --branch: #009955;
   display: grid;
-  grid-template-columns: 45.5% 48.3%;
-  column-gap: 1.65%;
-  width: 92.9%;
+  grid-template-columns: 45% 52%;
+  gap: 3%;
+  width: 86%;
   margin: 0 auto;
   align-items: center;
 }
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .welcome {
-  --hero-heading: var(--heading);
-  --hero-ink: var(--ink);
-  --branch: #55dba0;
-}
 .welcome > div:last-child {
-  max-width: calc((var(--stage-height) - 26px) * 1.25);
-  align-self: end;
+  max-width: calc((var(--stage-height) - 80px) * 1.33);
   justify-self: center;
-  margin-bottom: -0.65%;
 }
 .introduction {
-  color: var(--hero-heading);
-  font-size: min(1.36cqi, var(--stage-height) / 28);
-  letter-spacing: -.032em;
-  line-height: 1.46;
+  font-size: 1.1rem;
+  letter-spacing: -.022em;
+  line-height: 1.44;
 }
 .introduction strong {
   display: block;
-  font-weight: 740;
-  font-size: 1.3em;
-  line-height: 1.2;
+  font-weight: 790;
+  font-size: 1.33em;
   letter-spacing: -.038em;
 }
 .introduction h1 {
-  margin: .64em 0 .43em -.035em;
-  font-size: 2.99em;
-  font-weight: 815;
-  letter-spacing: -.048em;
-  line-height: 1.14;
+  margin: .52em 0 .43em -.045em;
+  font-size: 2.93em;
+  font-weight: 830;
+  letter-spacing: -.053em;
+  line-height: 1.08;
 }
-.introduction p { color: var(--hero-ink); margin: .7em 0 0; font-weight: 450; }
-.introduction .benefit { color: inherit; font-size: 1.05em; font-weight: 755; margin-top: .9em; }
+.introduction p { color: var(--ink); margin: .73em 0 0; font-weight: 480; }
+.introduction .benefit { color: var(--heading); font-weight: 755; margin-top: 1em; }
 .branches, .roleBranches {
   position: relative;
   z-index: 1;
@@ -121,9 +109,7 @@
   stroke-linecap: round;
   fill: none;
 }
-.branches, .actions { width: 93.8%; }
-.branches { margin-top: 1em; height: 3.4em; }
-.branches path { stroke-width: 3.5; }
+.branches { margin-top: .8em; height: clamp(52px, var(--stage-height) * .12 - 12px, 84px); }
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -134,17 +120,16 @@
   justify-content: center;
   align-items: center;
   padding: .68em .35em;
-  color: inherit;
-  font-size: 1.23em;
-  line-height: 1.22;
+  color: var(--heading);
+  font-size: 1.16em;
   font-weight: 760;
   letter-spacing: -.035em;
-  border: .11em solid var(--branch);
+  border: 2px solid var(--branch);
   border-radius: .56em;
-  white-space: nowrap;
+  box-shadow: 0 6px 14px #13553812;
   text-decoration: none;
 }
-.actions .exploreAction { position: relative; background: #009958; border-color: #009958; color: #fff; }
+.actions .exploreAction { position: relative; background: #008752; border-color: #008752; color: #fff; }
 .actions a:hover { background: #00653d; border-color: #00653d; color: white; }
 
 .explore {

@@ -297,50 +297,23 @@ async function checkHomeJourney(page, width) {
   if (width === 1920) {
     const hero = '[data-home-step="welcome"]';
     const value = hero + ' button[aria-label="Asset Value"]';
-    const current = hero + ' button[aria-expanded="true"]';
-    const features = [
-      ['Licence', 'Paperwork', 'owner-paperwork', '24 days'],
-      ['Fuel', 'Fuel Management', 'owner-fuel', '8.33 L/100 km'],
-      ['Asset Value', 'Asset Values', 'owner-asset-values', 'R272 723'],
-      ['Maintenance', 'Maintenance', 'owner-maintenance', '6 323 km'],
-    ];
     assert.deepEqual(await page.$$eval(hero + ' button[aria-expanded]', buttons => buttons.map(b => b.ariaLabel)),
-      features.map(([label]) => label));
-    await page.waitForSelector(current);
-    const first = await page.$eval(current, button => button.ariaLabel);
-    await page.waitForFunction((selector, label) => {
-      const open = document.querySelectorAll(selector);
-      return open.length === 1 && open[0].ariaLabel !== label;
-    }, {}, current, first);
-    assert.equal(await page.$eval(current, button => button.ariaLabel),
-      features[(features.findIndex(([label]) => label === first) + 1) % features.length][0]);
-    await page.click(hero + ' button[aria-label="Pause Hilux previews"]');
-    await page.waitForSelector(hero + ' button[aria-label="Play Hilux previews"]');
-    await page.keyboard.press('Escape');
-    await page.waitForSelector(current, {hidden:true});
-    await page.keyboard.press('Tab');
-    await page.waitForSelector(hero + ' button[aria-label="Licence"]:focus[aria-expanded="true"]');
-    await page.keyboard.press('Tab');
-    await page.waitForSelector(hero + ' a[href="#owner-paperwork"]:focus');
-    await page.keyboard.press('Escape');
-    await page.waitForSelector(hero + ' button[aria-label="Licence"]:focus[aria-expanded="false"]');
-    await page.click(value);
-    await page.hover(hero + ' h1');
-    assert.equal(await page.$eval(current, button => button.ariaLabel), 'Asset Value', 'Click pins the preview');
-    await page.click(hero + ' h1');
-    await page.waitForSelector(current, {hidden:true});
+      ['Asset Value', 'Paperwork', 'Maintenance']);
     await page.hover(value);
     await page.waitForSelector(value + '[aria-expanded="true"]');
     await page.keyboard.press('Escape');
     await page.waitForSelector(value + '[aria-expanded="false"]');
     await page.hover(hero + ' h1');
-    for (const [icon, title, slug, detail] of features) {
+    for (const [icon, title, slug] of [
+      ['Asset Value', 'Asset Values', 'owner-asset-values'],
+      ['Paperwork', 'Paperwork', 'owner-paperwork'],
+      ['Maintenance', 'Maintenance', 'owner-maintenance'],
+    ]) {
       const button = `${hero} button[aria-label="${icon}"]`;
       const link = `${hero} a[aria-label="Explore ${title}"]`;
       await page.hover(button);
       await page.waitForSelector(button + '[aria-expanded="true"]');
       assert.equal(await href(link), '#' + slug);
-      assert.ok((await page.$eval(link, a => a.textContent)).includes(detail));
       await step('welcome');
       // Move through the expanded card instead of jumping directly to the link.
       const {x, y} = await page.$eval(link, el => {
@@ -515,16 +488,16 @@ async function check(browser, url) {
     await page.goto(url+route,{waitUntil:'networkidle2',timeout:120000});
     await page.evaluate(async()=>{await document.fonts.ready;sessionStorage.removeItem('canvas-test-unzoomed-width')});
     await page.waitForSelector('[data-website-canvas]');
-    const landingPage = ['/', '/pricing'].includes(new URL(page.url()).pathname);
-    if (landingPage && !signedIn) {
+    const pricingPage = new URL(page.url()).pathname === '/pricing';
+    if (pricingPage && !signedIn) {
       await page.waitForSelector('header a[href="/auth#login"]', {visible:true});
       assert.equal(await page.$('[data-site-workspace-zoom-controls]'), null, 'Visitors retain Auto without manual controls');
     } else {
-      await page.waitForSelector('[data-site-workspace-zoom-controls]', {visible:landingPage});
+      await page.waitForSelector('[data-site-workspace-zoom-controls]', {visible:pricingPage});
     }
-    if (landingPage) {
+    if (pricingPage) {
       const headerHeight = await page.$eval('header:has([data-header-nav-viewport])', header => header.offsetHeight);
-      assert.ok(headerHeight >= 76 && headerHeight <= 80, 'Compact landing header fits the opening slide');
+      assert.ok(headerHeight >= 76 && headerHeight <= 80, 'Subscriptions keeps its compact header');
     }
     await page.evaluate(()=>{
       [...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Pause animation')?.click();
@@ -815,7 +788,8 @@ async function check(browser, url) {
   // Header actions, notifications, Manage and the footer use real components.
   signedIn=true;await page.evaluate(()=>sessionStorage.clear());
   await visit('/', 1366, 768);
-  assert.ok((await geometry()).headerFits, 'Owner controls fit the landing header');
+  assert.ok((await geometry()).headerFits, 'Owner controls fit the homepage header');
+  assert.ok(await page.$eval('header:has([data-header-nav-viewport])', header => header.offsetHeight >= 92), 'Home keeps the standard header');
   assert.deepEqual(await page.$$eval('[data-header-nav-viewport] a', links => links.map(link => link.pathname)),
     ['/', '/asset-register', '/workspace', '/valuation']);
   await page.click('[aria-label="Open manage menu"]');

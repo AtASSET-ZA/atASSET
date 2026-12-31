@@ -4612,7 +4612,7 @@
   outline-offset: -3px;
 }
 
-/* The workspace header stays light. Home and Subscriptions share their page palette. */
+/* Only Subscriptions uses its own header palette. */
 .header.header {
   background: var(--landing-surface, #f7faf8) !important;
 }

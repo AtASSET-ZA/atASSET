@@ -34,6 +34,13 @@ export function insuranceMoney(value:unknown) {
   return amount===null ? '' : financeCardMoney(amount,'',false).value;
 }
 
+export type CoverComparison = {
+  insuredExVat:number;
+  insuredInclVat:number|null;
+  replacementExVat:number;
+  noVat:boolean;
+};
+
 // Only use the recipient's report. A group limit never represents an individual sum.
 export function insuranceCard(row:ReportRow,today='',selection?:PermissionSelection) {
   const policyVisible=canView(selection,'policy');
@@ -76,9 +83,9 @@ export function insuranceCard(row:ReportRow,today='',selection?:PermissionSelect
     const money=financeCardMoney(amount,amountKey,included);
     return money.value+' · '+money.basis;
   }
-  const prompts:{label:string;field:string}[]=[];
-  const prompt=(label:string,field:string)=>{
-    if(allowedPaperworkField(selection,'insurance',field,'view')) prompts.push({label,field});
+  const prompts:{label:string;field:string;comparison?:CoverComparison}[]=[];
+  const prompt=(label:string,field:string,comparison?:CoverComparison)=>{
+    if(allowedPaperworkField(selection,'insurance',field,'view')) prompts.push(comparison ? {label,field,comparison} : {label,field});
   };
   let renewalLabel=renewal ? 'Renews '+renewal : '';
   let urgent=false;
@@ -98,9 +105,13 @@ export function insuranceCard(row:ReportRow,today='',selection?:PermissionSelect
       else if(row['Individual allocation']!=='No individual allocation') prompt('Confirm allocation','assetGroupAmount');
     }
     if(!liability && amount!==null && !vat && basis!=='No VAT') prompt('Confirm VAT basis',grouped?'assetGroupAmount':'scheduledAmount');
-    if(!liability && reviewReplacement(row)) {
-      const gap=replacementGap(net,row['Replacement value excl. VAT']);
-      if(gap) prompt(gap,'scheduledAmount');
+    if(policyVisible && net!==null && reviewReplacement(row)) {
+      const replacement=financeAmount(row['Replacement value excl. VAT']);
+      const gap=replacementGap(net,replacement);
+      if(gap && replacement!==null) prompt(gap,'scheduledAmount',{
+        insuredExVat:net,insuredInclVat:basis==='Including VAT' ? raw : null,
+        replacementExVat:replacement,noVat:basis==='No VAT',
+      });
     }
     if(cover && Object.entries(row).some(([k,v])=>k.startsWith('Cover terms · ') && String(v).startsWith('To confirm')))
       prompt('Confirm outstanding cover limits','coverTerms');

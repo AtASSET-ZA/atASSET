@@ -1171,6 +1171,7 @@ const root=path.resolve(__dirname,'..');
      await click('Cancel');
    }
  }
+ await require('./assert-shared-cover-review.cjs')(page);
  // Shared insurance uses the finance header and focused, permission-scoped editors.
  await page.evaluate(()=>{
    const row={Asset:'2022 John Deere 6135B',Status:'Insured',Insurer:'Santam',Policy:'0101','Serial / VIN':'123',

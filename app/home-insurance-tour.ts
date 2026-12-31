@@ -1,0 +1,73 @@
+// Static examples from the same demonstration policy. No shared client data is requested.
+export const insuranceSlides = [
+  {
+    slug: 'insurance-shared-assets',
+    title: 'Shared Assets',
+    image: 'shared-assets',
+    width: 2400, height: 1905,
+    alt: 'Shared Insurance view of a 2023 Toyota Hilux Single Cab, with its owner, serial number, location and policy details.',
+    headline: 'Spend less time collecting information.',
+    description: 'Work directly from your client’s asset register, with their permission.',
+    benefits: [
+      'Access asset details, photos and supporting documents.',
+      'Review where assets are kept and how they’re used.',
+      'Keep information up to date without capturing it twice.',
+    ],
+  },
+  {
+    slug: 'insurance-cover-review',
+    title: 'Cover Review',
+    image: 'cover-review',
+    width: 2100, height: 1584,
+    alt: 'The Hilux is insured for R400 000, which is R50 000 below its R450 000 replacement value, excluding VAT.',
+    headline: 'Spot potential gaps before a claim.',
+    description: 'Help clients see how their cover compares with the cost of replacing an asset.',
+    benefits: [
+      'Check how each asset is valued on the policy schedule.',
+      'Compare both amounts with VAT included or excluded.',
+      'Show clients the difference in rand and discuss any changes.',
+    ],
+  },
+  {
+    slug: 'insurance-policies-premiums',
+    title: 'Policies & Premiums',
+    image: 'policies-premiums',
+    width: 2100, height: 1482,
+    alt: 'The Hilux costs R1 250 a month to insure, out of a total monthly policy premium of R4 850. Its excess is R5 000.',
+    headline: 'Show clients what they’re paying for.',
+    description: 'When one policy covers several assets, explain what each one costs to insure.',
+    benefits: [
+      'Find the policy number and open the shared schedule.',
+      'Compare each asset’s premium with the policy total.',
+      'Review cover, excesses and renewal dates with your client.',
+    ],
+  },
+  {
+    slug: 'insurance-claims-history',
+    title: 'Claims History',
+    image: 'claims-history',
+    width: 2100, height: 1470,
+    alt: 'The Hilux has a R32 000 hail claim under assessment and a settled windscreen claim with R6 800 paid out.',
+    headline: 'Know where each claim stands.',
+    description: 'When a client calls, open the asset to see what happened and what’s still outstanding.',
+    benefits: [
+      'Find incident dates and claim references for each asset.',
+      'Review shared photos, repair quotes and reports.',
+      'Compare the claim amount, excess paid and final settlement.',
+    ],
+  },
+  {
+    slug: 'insurance-renewals-reports',
+    title: 'Renewals & Reports',
+    image: 'renewals-reports',
+    width: 2100, height: 1464,
+    alt: 'A shared valuation report and policy details for the Hilux, 30 days before its 1 September 2027 renewal.',
+    headline: 'Give clients time to review their cover.',
+    description: 'See which policies renew in the next 60 days and what needs attention.',
+    benefits: [
+      'Compare insured values with current replacement costs.',
+      'Check premiums and follow up on outstanding claims.',
+      'Use shared valuation reports to explain any changes.',
+    ],
+  },
+];

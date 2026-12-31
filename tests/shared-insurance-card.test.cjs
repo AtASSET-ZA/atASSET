@@ -77,9 +77,15 @@ test('insurance reviews use the report date, compare like bases and respect grou
   const card=insuranceCard(row,'2026-12-13');
   assert.equal(card.status,'Insured');
   assert.equal(card.renewalLabel,'Confirm renewal · 11 Dec 2026');
-  assert.ok(card.prompts.some(p=>p.field==='scheduledAmount'));
+  assert.deepEqual(card.prompts.find(p=>p.field==='scheduledAmount')?.comparison,
+    {insuredExVat:100000,insuredInclVat:115000,replacementExVat:130000,noVat:false});
+  for(const view of [['insured'],['policy','valuation']]){
+    const restricted=insuranceCard(row,'2026-12-13',{view,update:[]});
+    assert.ok(!restricted.prompts.some(p=>p.comparison),'Both policy and insured amount must be shared');
+  }
   assert.equal(insuranceCard(row,'2026-12-10').renewalLabel,'Renewal due in 1 day');
-  for(const patch of [{'Cover terms · Theft':'First loss'},{'Valuation basis':'Agreed value'},{'Replacement value excl. VAT':100000}])
+  for(const patch of [{'Cover terms · Theft':'First loss'},{'Valuation basis':'Agreed value'},{'Replacement value excl. VAT':100000},
+    {'How is it listed?':'Under a group'},{'Confirmed cover type':'Third party only'}])
     assert.ok(!insuranceCard({...row,...patch}).prompts.some(p=>p.field==='scheduledAmount'));
   const incomplete=insuranceCard({Status:'Insured'});
   assert.ok(incomplete.prompts.some(p=>p.field==='listing'));

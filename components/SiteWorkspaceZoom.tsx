@@ -532,8 +532,6 @@ export default function SiteWorkspaceZoom({ children, footer }: {
     width: WEBSITE_DESIGN_WIDTH,
     zoom: scale,
     '--website-scale': scale,
-    // The portrait reading layout uses the device fit, independent of user zoom.
-    '--website-fit-scale': automaticScale,
     '--website-design-width': `${WEBSITE_DESIGN_WIDTH}px`,
     '--website-dialog-reference-width': `${WEBSITE_DESIGN_WIDTH}px`,
     '--website-design-height': `${WEBSITE_DESIGN_HEIGHT}px`,

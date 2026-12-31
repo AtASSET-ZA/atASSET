@@ -245,19 +245,3 @@
   .embedded .periods .card { padding-top: 1.75em; }
   .embedded .ranges .price b { font-size: 1.3em; }
 }
-
-@container (max-width: 560px) {
-  .packages, .review { --row-gap: 1.1em; width: 91%; font-size: 1rem; }
-  .packages h2, .review h2 { font-size: 1.17em; margin-block: .55em; }
-  .packages .ranges { gap: .65em; margin-top: 1em; }
-  .packages .card, .review .card { padding: .7em .35em; }
-  .packages .ranges .card { min-height: 0; }
-  .packages .ranges .cubes { width: 5em; }
-  .packages .ranges .range { font-size: 1.09em; }
-  .packages .price b { font-size: 1.42em; }
-  .review .periods .price b { font-size: 1.55em; }
-  .review .periods .range { font-size: 1.12em; }
-  .review .periods .card { padding-top: 1.65em; }
-  .packages .primary, .review .actions a { min-height: 46px; gap: .65em; font-size: 1rem; padding-inline: .4em; }
-  .review .support button { min-height: 44px; }
-}

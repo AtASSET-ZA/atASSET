@@ -360,9 +360,16 @@ async function checkShowcaseRotation(page, layout) {
 }
 
 async function checkLandscapeShortcut(page, url) {
-  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
-  await page.setViewport({width:844,height:390,isMobile:true,hasTouch:true,isLandscape:true,deviceScaleFactor:2});
+  const phone = {width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:2};
+  await page.setViewport(phone);
   await page.goto(url + '/', {waitUntil:'networkidle2',timeout:120000});
+  await page.waitForSelector('[data-mobile-landscape-entry]', {visible:true});
+  await page.waitForSelector('[data-website-canvas][inert] [data-rotation-progress]');
+  assert.equal(await page.$eval('[data-rotation-progress]', el => getComputedStyle(el).animationPlayState),
+    'paused', 'The first asset waits while the visitor turns their phone');
+  await page.setViewport({...phone,width:844,height:390,isLandscape:true});
+  await page.waitForSelector('[data-mobile-landscape-entry]', {hidden:true});
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
   const shortcut = '[data-phone-orientation="landscape"] [data-home-asset="hilux"] button[aria-label="Paperwork"]';
   await page.waitForSelector(shortcut, {visible:true});
   await page.tap(shortcut);
@@ -378,8 +385,13 @@ async function checkLandscapeShortcut(page, url) {
   });
   await page.touchscreen.tap(x,y);
   await page.waitForSelector('[data-home-step="owner-paperwork"] [data-owner-tour]', {visible:true});
+  await page.setViewport(phone);
+  await page.waitForSelector('[data-phone-orientation="portrait"] [data-owner-tour]');
+  assert.equal(await page.$eval('[data-home-step]', el => getComputedStyle(el).zoom), '1',
+    'The preview uses the same scale as the rest of the website');
+  await page.waitForSelector('[data-home-step] nav[aria-label="Owner previews"]', {visible:true});
   await page.emulateMediaFeatures([]);
-  console.log('PASS landscape Paperwork link opens from the Explore text');
+  console.log('PASS phone prompt, landscape Paperwork link and shared preview layout');
 }
 
 async function checkHomeJourney(page, width) {

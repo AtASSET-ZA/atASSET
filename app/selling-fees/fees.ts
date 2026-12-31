@@ -12,18 +12,22 @@ export const bands = [
 
 const money = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
+export function formatAmount(amount: number) {
+  return money.format(amount).replace(/,/g, ' ');
+}
+
 export function rand(amount: number) {
-  return (amount < 0 ? '−R' : 'R') + money.format(Math.abs(amount));
+  return (amount < 0 ? '−R ' : 'R ') + formatAmount(Math.abs(amount));
 }
 
 function boundary(value: number) {
-  return value >= 1_000_000 ? 'R' + value / 1_000_000 + ' million' : rand(value);
+  return value >= 1_000_000 ? 'R ' + value / 1_000_000 + ' million' : rand(value);
 }
 
 export function bandLabel(index: number) {
   const upper = bands[index].limit;
   if (!index) return 'Up to ' + boundary(upper);
-  return 'Over ' + boundary(bands[index - 1].limit) + (isFinite(upper) ? '–' + boundary(upper) : '');
+  return 'Over ' + boundary(bands[index - 1].limit) + (isFinite(upper) ? ' to ' + boundary(upper) : '');
 }
 
 export function estimate(input: string) {

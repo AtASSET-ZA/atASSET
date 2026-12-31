@@ -58,17 +58,35 @@ export default function Page(){const [open,setOpen]=useState(true);const [files,
  await page.waitForSelector('form[data-recording-step="usage"]');
  await fillNumbers(['42 123']);
  await click('Next');await page.waitForFunction(()=>document.body.textContent.includes('Describe the work'));
- const workFields = await page.$eval('textarea[placeholder="Additional notes"]', notes => {
-  const grid = notes.closest('label').parentElement;
+ // Work and parts are side by side. Optional notes expand across both columns.
+ const notesSelector = 'textarea[aria-label="Additional notes"]';
+ await page.$eval(notesSelector, notes => {
+   const details = notes.closest('details');
+   if (!details || details.open) throw Error('Additional notes should start collapsed');
+   details.querySelector('summary').click();
+ });
+ await page.waitForSelector(notesSelector, {visible:true});
+ const workFields = await page.$eval(notesSelector, notes => {
+  const grid = notes.closest('details').parentElement;
   // Each text control fills its grid cell, including the leading field icon.
   const cells = [...grid.querySelectorAll('textarea')].map(field => {
    const surface = field.parentElement.getBoundingClientRect();
-   const cell = field.closest('label').getBoundingClientRect();
-   return {x:cell.left, y:cell.top, fits:field.clientWidth>0 && Math.abs(surface.left-cell.left)<2 && Math.abs(surface.width-cell.width)<2};
+   const label = field.closest('label');
+   const cell = label.getBoundingClientRect();
+   const style = getComputedStyle(label);
+   // The optional notes panel has a padded label. Check the content box on both sides.
+   const scale = cell.width / label.offsetWidth;
+   const left = cell.left + scale * (parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft));
+   const right = cell.right - scale * (parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight));
+   return {x:cell.left, y:cell.top, fits:field.clientWidth>0 && Math.abs(surface.left-left)<2 && Math.abs(surface.right-right)<2};
   });
-  return {columns:new Set(cells.map(cell=>cell.x)).size, rows:new Set(cells.map(cell=>cell.y)).size, fits:cells.map(cell=>cell.fits)};
+  return {columns:new Set(cells.map(cell=>cell.x)).size, rows:new Set(cells.map(cell=>cell.y)).size,
+    fields:[...grid.querySelectorAll('textarea')].map(field=>field.placeholder),
+    fullWidth:Math.abs(notes.closest('label').getBoundingClientRect().width-grid.getBoundingClientRect().width)<2,
+    fits:cells.map(cell=>cell.fits)};
  });
- assert.deepEqual(workFields, {columns:2, rows:2, fits:[true,true,true,true]});
+ assert.deepEqual(workFields, {columns:2, rows:2, fields:['Describe the work completed','List parts supplied','Additional notes'],
+   fullWidth:true, fits:[true,true,true]});
  await click('Next');
  // Manual costs now offer an optional supporting document before review.
  await page.waitForSelector('form[data-recording-step="attachment"] input[type=file]');

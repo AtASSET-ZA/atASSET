@@ -533,14 +533,11 @@
 .simpleOwner .packageTotal [data-recurring-admin] { margin: 0; }
 .simpleOwner .review:has([aria-label='Optional services']) { gap: .65rem; }
 .simpleOwner .review:has([aria-label='Optional services']) .optionalHelp { border: none; padding: 0; }
-.simpleOwner .review:has([aria-label='Optional services']) .reviewRow { padding-block: .42rem; }
 .simpleOwner .review:has([aria-label='Optional services']) .rowLabel { display: none; }
 .simpleOwner .review:has([aria-label='Optional services']) .bandHeader strong { font-size: 1.06rem; }
-@media (min-width: 761px) {
-  .simpleOwner .review:has([aria-label='Optional services']) .bandHeader + svg { margin-top: 0; }
-  .simpleOwner .review:has([aria-label='Optional services']) .reviewRow { padding-block: .25rem; }
-  .simpleOwner .review:has([aria-label='Optional services']) [data-owner-period] { min-height: 7.1em; padding-block: .55em; gap: .25em; }
-  .simpleOwner .review:has([aria-label='Optional services']) .optionalHelp > button { min-height: 2.35rem; padding-block: .3rem; }
-  .dealerJourney .review:has(.reviewRows) { gap: .6rem; }
-  .dealerJourney .review:has(.reviewRows) .reviewRow { padding-block: .43rem; }
-}
+.simpleOwner .review:has([aria-label='Optional services']) .bandHeader + svg { margin-top: 0; }
+.simpleOwner .review:has([aria-label='Optional services']) .reviewRow { padding-block: .25rem; }
+.simpleOwner .review:has([aria-label='Optional services']) [data-owner-period] { min-height: 7.1em; padding-block: .55em; gap: .25em; }
+.simpleOwner .review:has([aria-label='Optional services']) .optionalHelp > button { min-height: 2.35rem; padding-block: .3rem; }
+.dealerJourney .review:has(.reviewRows) { gap: .6rem; }
+.dealerJourney .review:has(.reviewRows) .reviewRow { padding-block: .43rem; }

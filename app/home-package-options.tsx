@@ -37,7 +37,7 @@ export function OptionalSupport({ onHosting }: { onHosting?: () => void }) {
       </button>)}
     </div>
     {detail && <PricingModal open compact title={helpTitles[detail]} closeLabel="Close optional support" onClose={() => setDetail(null)}>
-      <div className={styles.details}>
+      <div className={styles.details} data-home-support>
         {detail === 'setup' ? <>
           <p>Upload asset details, photos and documents yourself at no extra cost, or ask for help getting started.</p>
           <dl>

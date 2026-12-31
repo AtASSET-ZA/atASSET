@@ -1,9 +1,12 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import styles from './home-owner-tour.module.css';
+import type { ShowcaseAsset } from './home-showcase';
+import { assetPreview } from './home-asset-examples';
 
+const HomeFinanceComparison = dynamic(() => import('./home-finance-comparison'), { ssr: false });
 const HomeCoverReview = dynamic(() => import('./home-cover-review'), { ssr: false });
 
 // Use static demo records and an illustrative AI conversation. Public previews
@@ -16,11 +19,11 @@ export const ownerSlides = [
     width: 2594, height: 1810,
     alt: 'Demo register showing a 2023 Toyota Hilux Single Cab valued at R272 723, including VAT.',
     headline: 'Everything you own, in one place.',
-    description: 'Give every asset a digital home and spend less time searching through spreadsheets, folders and paperwork.',
+    description: 'Find an asset’s photos, documents and history in one record.',
     benefits: [
-      'Organise assets across multiple businesses and locations.',
+      'Organise assets by business and location.',
       'Group related assets and track their combined value.',
-      'Access asset information instantly using QR\u00a0codes.',
+      'Scan a QR code to open an asset’s record.',
     ],
   },
   {
@@ -30,11 +33,11 @@ export const ownerSlides = [
     width: 2048, height: 1436,
     alt: 'The Hilux has an estimated 2027 value of R262 887, down R9 836 from 2026.',
     headline: 'Know what your assets are worth.',
-    description: 'Understand how age, usage and condition affect asset values to make better buying, selling and replacement decisions.',
+    description: 'Compare today’s estimate with next year’s projected value.',
     benefits: [
-      'Calculate indicative market values.',
-      'Track depreciation and forecast future asset values.',
-      'Compare estimated selling, trade-in and auction prices.',
+      'See how usage and condition affect future value.',
+      'Explore estimated selling, trade-in and auction prices.',
+      'Check what a replacement could cost.',
     ],
   },
   {
@@ -44,11 +47,11 @@ export const ownerSlides = [
     width: 2040, height: 1428,
     alt: 'Choose who to share with inside atASSET. Dealer or Supplier is highlighted alongside finance and accounting, insurance and licence renewal.',
     headline: 'Share once. Stay in control.',
-    description: 'Connect directly with the businesses you work with without repeatedly sending the same asset information.',
+    description: 'Share the records you already keep with the businesses you work with.',
     benefits: [
-      'Share maintenance schedules and parts information with dealers and suppliers.',
-      'Give brokers, accountants and financiers access to relevant records.',
-      'Control exactly what each business can view or update.',
+      'Share parts lists and service schedules with dealers.',
+      'Choose which records each provider can see.',
+      'Select “View only” or “Allow updating”.',
     ],
   },
   {
@@ -58,11 +61,11 @@ export const ownerSlides = [
     width: 2570, height: 1756,
     alt: 'The Hilux has used R7 500 of its R10 000 monthly budget, with expenses broken down by category.',
     headline: 'Know what each asset costs to keep.',
-    description: 'Understand the true cost of ownership and decide when to repair, retain or replace an asset.',
+    description: 'Use your spending history to decide when to repair or replace an asset.',
     benefits: [
       'Track expenses across 16 cost categories.',
-      'Compare actual spending against your budgets.',
-      'Identify your most expensive assets to operate.',
+      'Compare spending with your budget.',
+      'See which assets cost the most to run.',
     ],
   },
   {
@@ -72,11 +75,11 @@ export const ownerSlides = [
     width: 2570, height: 1756,
     alt: 'A 60-litre diesel fill for the Hilux, with the tank balance, average consumption and fuel cost per kilometre.',
     headline: 'Know where every litre goes.',
-    description: 'Monitor fuel purchases, storage and consumption to identify inefficiencies and reduce unnecessary fuel costs.',
+    description: 'Keep fuel deliveries to your tanks separate from purchases at the pump.',
     benefits: [
-      'Track fuel deliveries, tank levels and stock discrepancies.',
-      'Record fuel purchases and usage per asset.',
-      'Identify unusual consumption and changes in fuel efficiency.',
+      'Check tank levels and spot stock differences.',
+      'Record each fill against the asset that used it.',
+      'Track fuel cost per kilometre or operating hour.',
     ],
   },
   {
@@ -85,12 +88,12 @@ export const ownerSlides = [
     image: 'maintenance',
     width: 2570, height: 1820,
     alt: 'Upcoming checkup and service for the Hilux alongside a completed brake pad replacement.',
-    headline: 'Stay ahead of breakdowns and unexpected expenses.',
-    description: 'Plan maintenance around actual usage to reduce downtime and extend the life of your assets.',
+    headline: 'Stay ahead of breakdowns.',
+    description: 'Plan services and checkups around how you use each asset.',
     benefits: [
-      'Forecast upcoming services and schedule checkups.',
-      'Report problems with photos and track repairs to completion.',
-      'Coordinate maintenance directly with dealers and suppliers.',
+      'See when the next service is due by date or usage.',
+      'Report problems with photos and track repairs.',
+      'Coordinate work with dealers and suppliers.',
     ],
   },
   {
@@ -100,11 +103,11 @@ export const ownerSlides = [
     width: 2800, height: 1960,
     alt: 'Finance, insurance, licence and accounting records for the 2023 Toyota Hilux Single Cab.',
     headline: 'Less paperwork. Fewer headaches.',
-    description: 'Keep insurance, finance, accounting and licensing information connected to the assets it belongs to.',
+    description: 'Keep insurance, finance, accounting and licensing records with each asset.',
     benefits: [
-      'Review insurance premiums and insured values per asset.',
-      'Keep financial records and supporting documents together.',
-      'Access important paperwork when you need it most.',
+      'Review premiums and insured values.',
+      'Find finance agreements and purchase invoices.',
+      'Check licence expiry dates and find renewal documents.',
     ],
   },
   {
@@ -113,12 +116,12 @@ export const ownerSlides = [
     image: 'integrations',
     width: 1974, height: 1380,
     alt: 'Accounting software options including Sage, Xero, QuickBooks and Zoho Books.',
-    headline: 'Get more from the systems you already use.',
-    description: 'Connect your existing tools to atASSET to reduce manual capturing and bring important asset information together.',
+    headline: 'Use the tools you already know.',
+    description: 'Bring existing records into atASSET and share updates without retyping them.',
     benefits: [
-      <><strong>Accounting</strong> — Match supplier invoices to individual assets.</>,
-      <><strong>GPS tracking</strong> — Monitor asset locations and movement history.</>,
-      <><strong>WhatsApp</strong> — Share asset information and maintenance details directly.</>,
+      <><strong>Accounting</strong> — Match supplier bills to assets by serial number or VIN.</>,
+      <><strong>GPS tracking</strong> — Check locations and movement history.</>,
+      <><strong>WhatsApp</strong> — Share asset and maintenance details.</>,
     ],
   },
   {
@@ -127,12 +130,12 @@ export const ownerSlides = [
     image: 'artificial-intelligence',
     width: 2109, height: 1476,
     alt: 'Example ChatGPT conversation about the Hilux. December spending totals R7 500, leaving R2 500. Fuel accounts for 55%, services 20%, insurance 15% and repairs 10%.',
-    headline: 'Understand your assets simply by asking.',
-    description: 'Connect your AI assistant to atASSET and turn complex asset information into clear answers, comparisons and reports.',
+    headline: 'Get answers in plain language.',
+    description: 'Give a compatible AI assistant read-only access to your atASSET records.',
     benefits: [
-      'Ask questions about your assets in everyday language.',
-      'Identify spending trends, unusual costs and maintenance needs.',
-      'Prepare personalised summaries and tables to review and share.',
+      'Ask how much you spent on an asset this month.',
+      'Compare costs and spot unusual spending.',
+      'Prepare summaries and tables to review and share.',
     ],
   },
 ];
@@ -154,19 +157,22 @@ const audienceNames = {
 };
 type Audience = keyof typeof audienceNames;
 
-function ProductPreview({ slide, audience }: { slide: Slide; audience: Audience }) {
+function ProductPreview({ slide, audience, asset }: { slide: Slide; audience: Audience; asset: ShowcaseAsset }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [zoomed, setZoomed] = useState(false);
   const [review, setReview] = useState<'card' | 'viewer' | null>(null);
-  const preview = <img src={`/home/${audience}/${slide.image}.webp`} alt={slide.alt} width={slide.width} height={slide.height} />;
+  const finance = slide.slug === 'finance-asset-value-security';
+  const Comparison = finance ? HomeFinanceComparison : HomeCoverReview;
+  const example = audience === 'owner' ? assetPreview(asset, slide.slug) : null;
+  const preview = example ?? <img src={`/home/${audience}/${slide.image}.webp`} alt={slide.alt} width={slide.width} height={slide.height} />;
 
   // The amber row opens a demo from either size of the preview. The other
   // areas retain the standard enlarge and zoom behaviour.
   function withReview(content: ReactNode, source: 'card' | 'viewer') {
-    if (slide.slug !== 'insurance-cover-review') return content;
+    if (!finance && slide.slug !== 'insurance-cover-review') return content;
     return <div className={styles.interactivePreview}>
       {content}
-      <button type="button" className={styles.reviewTarget} aria-label="Review cover" aria-haspopup="dialog"
+      <button type="button" className={styles.reviewTarget} aria-label={finance ? 'Compare' : 'Review cover'} aria-haspopup="dialog"
         onClick={() => {
           if (source === 'viewer') dialog.current?.close();
           setReview(source);
@@ -194,14 +200,15 @@ function ProductPreview({ slide, audience }: { slide: Slide; audience: Audience 
         {withReview(preview, 'viewer')}
       </div>
     </dialog>
-    {review && <HomeCoverReview onClose={() => {
+    {review && <Comparison onClose={() => {
       setReview(null);
       if (review === 'viewer') dialog.current?.showModal();
     }} />}
   </>;
 }
 
-export default function HomeTour({ audience, slides, index, onNext }: {
+export default function HomeTour({ audience, slides, index, onNext, asset }: {
+  asset: ShowcaseAsset;
   audience: Audience;
   slides: Slide[];
   index: number;
@@ -210,15 +217,16 @@ export default function HomeTour({ audience, slides, index, onNext }: {
   const slide = slides[index];
   return (
     <section className={styles.frame} aria-label={audienceNames[audience]}>
-      <div className={styles.tour} data-owner-tour={audience === 'owner' ? slide.image : undefined}
+      <div className={styles.tour} style={{ '--preview-aspect': slide.width / slide.height } as CSSProperties}
+        data-owner-tour={audience === 'owner' ? slide.image : undefined}
         data-dealer-tour={audience === 'dealer' ? slide.image : undefined}
         data-insurance-tour={audience === 'insurance' ? slide.image : undefined}
         data-licensing-tour={audience === 'licensing' ? slide.image : undefined}
         data-finance-tour={audience === 'finance' ? slide.image : undefined}
         data-accounting-tour={audience === 'accounting' ? slide.image : undefined}>
-        <ProductPreview key={slide.slug} slide={slide} audience={audience} />
+        <ProductPreview asset={asset} key={slide.slug} slide={slide} audience={audience} />
         <div className={styles.copy}>
-          <h1>{slide.title}</h1>
+          <h1 data-long={slide.title.length > 16 || undefined}>{slide.title}</h1>
           <h2>{slide.headline}</h2>
           <p>{slide.description}</p>
           <ul key={slide.image}>{slide.benefits.map((benefit, position) => <li key={position}>{benefit}</li>)}</ul>

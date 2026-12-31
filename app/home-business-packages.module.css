@@ -81,5 +81,16 @@
 @container (max-width: 560px) {
   .compare [data-business-option] > svg:first-child { max-width: 85%; }
   .compare [data-business-option] { min-height: auto; gap: .25em; }
-  .hosting [role="group"] { grid-template-columns: 1fr; }
+  .hosting [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-top: 1rem; }
+  .hosting [data-band] { min-height: 0; padding-block: .5rem .75rem; }
+  .hosting [data-band] > svg { width: 4.5rem; }
+  .hosting [data-band] > strong:first-of-type { font-size: 1.05em; margin-bottom: .35em; }
+  .hosting [data-band] > strong:nth-of-type(2) { font-size: 1.05em; }
+  .hosting [data-band] b { font-size: 1.3em; }
+  .hosting .more, .hosting a { margin-top: 1rem; }
+  .hosting a { font-size: 1em; min-height: 44px; padding-inline: .7rem; }
+  .compare[data-business] { font-size: 1rem; }
+  .compare [data-business-option] > svg:first-child { width: 5.5em; }
+  .compare [data-business-option] > svg:last-child { margin-bottom: 0; }
+  .compare [data-business-option] .details { flex: 1; }
 }

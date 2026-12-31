@@ -1,0 +1,72 @@
+.example {
+  display: block;
+  container-type: inline-size;
+  aspect-ratio: 10 / 7;
+  text-align: left;
+  color: #073e2e;
+  background: #f0f6f3;
+  border-radius: 1em;
+  padding: 1.8%;
+}
+
+/* The viewer fits the record to the same bounds as the static previews. */
+[data-zoomed] .example {
+  width: min(calc(var(--preview-height) * 10 / 7), var(--reader-width, var(--website-visible-width)) * .96);
+  margin: auto;
+}
+[data-zoomed='true'] .example { width: max(1600px, var(--reader-width, var(--website-visible-width)) * 1.4); }
+
+.record {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr 1fr auto;
+  padding: 3.2cqi;
+  background: white;
+  border: 1px solid #b5d9ca;
+  border-radius: 2.65cqi;
+  font-size: 2.3cqi;
+  line-height: 1.24;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+.heading {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 1cqi;
+  padding-bottom: 2.6cqi;
+  border-bottom: 1px solid #d3e5dd;
+}
+.heading strong { font-size: 3.8cqi; font-weight: 830; letter-spacing: -.04em; }
+.heading span:last-child { grid-area: 1 / 2 / 3 / 3; justify-self: end; color: #00754c; }
+.record > img {
+  grid-row: span 2;
+  align-self: center;
+  width: 98%;
+  height: 33cqi;
+  object-fit: contain;
+  background: linear-gradient(145deg, #f6faf8, #e8f4ee);
+  border-radius: 2cqi;
+}
+.fact {
+  display: grid;
+  align-content: center;
+  gap: .95cqi;
+  padding-left: 3.4cqi;
+}
+.fact > span { display: flex; align-items: center; gap: 1.1cqi; color: #274d40; }
+.fact svg { width: 1.17em; height: 1.17em; color: #00754c; }
+.fact strong { font-size: 3.45cqi; font-weight: 800; letter-spacing: -.034em; text-wrap: balance; }
+.fact:nth-last-child(4) strong { font-size: 4.3cqi; }
+.fact:nth-last-child(3) { border-top: 1px solid #d3e5dd; }
+.fact:nth-last-child(-n+2) {
+  font-size: 2.15cqi;
+  background: #f5faf8;
+  padding: 2.25cqi 2.6cqi;
+  border: 1px solid #c3ded3;
+  border-radius: 1.85cqi 0 0 1.85cqi;
+}
+.fact:last-child { border-left: 0; border-radius: 0 1.85cqi 1.85cqi 0; }
+.fact:nth-last-child(-n+2) strong { font-size: 2.55cqi; }

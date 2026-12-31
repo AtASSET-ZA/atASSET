@@ -104,6 +104,18 @@ async function checkBusinessPreviews(page, width, { clickLabel, step, href, whee
     assert.deepEqual(image.declared, image.actual, title + ' reserves the correct preview size');
     images.add(image.src);
     await page.screenshot({path:path.join(output, `${slug}-${width}.png`)});
+    if (slug === 'finance-asset-value-security') {
+      const review = '[data-finance-comparison]';
+      const amounts = () => page.$eval(review, el => el.innerText.replace(/[\s,]/g, ''));
+      await page.click(panel + ' button[aria-label="Compare"]:not(dialog button)');
+      await page.waitForSelector(review, {visible:true});
+      assert.match(await amounts(), /R272723.*R310000.*R37277above/i);
+      await setVat(page, 'Include VAT in finance comparison', false, review);
+      assert.match(await amounts(), /R237150\.43.*R269565\.22.*R32414\.79above/i);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector(review, {hidden:true});
+      await step(slug);
+    }
     if (slug === 'insurance-cover-review') {
       const review = '[data-cover-review]';
       const amounts = () => page.$eval(review, el => el.innerText.replace(/[\s,]/g, ''));
@@ -186,10 +198,13 @@ async function checkServiceJourneys(page, width, controls) {
     if (audience === 'Accounting') {
       assert.match(await page.$eval('[data-business="compare"]', el => el.innerText), /depreciation and book values/);
     }
-    assert.equal(await href('[data-business-option="free"]'), '/auth?accountType=business&offer=free#signup');
+    if (audience === 'Insurance') {
+      assert.match(await page.$eval('[data-business="compare"]', el => el.innerText), /cover, premiums and claims/);
+    }
+    assert.equal(await href('[data-business-option="free"]'), `/auth?accountType=business&offer=free&service=${prefix}#signup`);
     await page.click('[data-business-option="paid"]');
     await step(prefix + '-paid');
-    assert.equal(await href('[data-business-signup]'), '/auth?accountType=business&offer=business-standard-monthly#signup');
+    assert.equal(await href('[data-business-signup]'), `/auth?accountType=business&offer=business-standard-monthly&service=${prefix}#signup`);
     await clickLabel('Back');
     await step(prefix + '-packages');
     await clickLabel('Back');
@@ -421,6 +436,10 @@ async function checkHomeJourney(page, width) {
       await page.mouse.click(x, y);
       await step(slug);
       assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
+      if (icon === 'Repairs') {
+        assert.match(await page.$eval('[data-owner-tour] button [data-asset-example="drill"]',
+          el => el.getAttribute('aria-label')), /Chuck replaced/);
+      }
       await clickLabel('Back');
       await step('welcome');
       await page.waitForSelector(playShowcase, {visible:true});

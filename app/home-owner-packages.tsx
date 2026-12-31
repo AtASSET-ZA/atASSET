@@ -16,8 +16,8 @@ type Pricing = { packages: OwnerPackage[]; trialDays: number };
 
 function Ranges({ packages, trialDays, signedIn, onSelect }: Pricing & Pick<Props, 'signedIn' | 'onSelect'>) {
   return <>
-    <h2>How many assets do you manage?</h2>
-    <p>The same powerful tools, with pricing based on your number of active assets.</p>
+    <h2>How many active assets do you manage?</h2>
+    <p>Count active assets across all your registers. Leave out sold and archived assets.</p>
     <OwnerRanges packages={packages} onSelect={onSelect}/>
     {!signedIn && <>
       <div className={styles.actions}>

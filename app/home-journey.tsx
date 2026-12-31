@@ -31,7 +31,9 @@ const steps = [
 ];
 
 const businessAudiences = ['dealer', 'insurance', 'licensing', 'finance', 'accounting'] as const;
-const packageDescriptions: Partial<Record<typeof businessAudiences[number], string>> = {
+const packageDescriptions: Record<typeof businessAudiences[number], string> = {
+  dealer: 'Both packages let you manage stock, track maintenance and publish adverts.',
+  insurance: 'Both packages let you review cover, premiums and claims on assets your clients share.',
   licensing: 'Both packages let you track licence renewals and manage shared vehicle documents.',
   finance: 'Both packages let you manage finance agreements and track outstanding balances on shared assets.',
   accounting: 'Both packages let you review purchases, depreciation and book values on shared assets.',
@@ -79,6 +81,9 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   const [autoStart, setAutoStart] = useState(true);
   const stage = useRef<HTMLDivElement>(null);
   const last = useRef('welcome');
+  // Only a direct Owner shortcut opts into the selected example. The standard
+  // role tour always starts with the Hilux, independent of the welcome artwork.
+  const [example, setExample] = useState<ShowcaseAsset>('hilux');
   const audience = businessAudiences.find(name => step.startsWith(name + '-')) ?? 'owner';
   const { slides: tour, path: tourPath, label, back } = tours[audience];
   const paid = step === audience + '-paid';
@@ -98,6 +103,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   useEffect(() => {
     const sync = () => {
       const target = window.location.hash.slice(1);
+      setExample(window.history.state?.homeExample ?? 'hilux');
       setStep(steps.includes(target) ? target : 'welcome');
     };
     sync();
@@ -138,8 +144,10 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
     }
     const hash = next === 'welcome' ? '' : '#' + next;
     const url = window.location.pathname + window.location.search + hash;
-    if (back || scrolling) window.history.replaceState({}, '', url);
-    else window.history.pushState({ homeFrom: step }, '', url);
+    const homeExample = next.startsWith('owner-') ? (step === 'welcome' ? asset : example) : 'hilux';
+    setExample(homeExample);
+    if (back || scrolling) window.history.replaceState({ homeExample }, '', url);
+    else window.history.pushState({ homeFrom: step, homeExample }, '', url);
     setStep(next);
   }
 
@@ -178,6 +186,17 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
             </button>
           )}
           {tourIndex !== -1 && (
+            <label className={styles.jump}>
+              {label.replace(' previews', '')} · {tourIndex + 1} of {tour.length}
+              <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
+                <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2"/>
+              </svg>
+              <select aria-label={label} value={step} onChange={event => navigate(event.target.value)}>
+                {tour.map(({ slug, title }) => <option key={slug} value={slug}>{title}</option>)}
+              </select>
+            </label>
+          )}
+          {tourIndex !== -1 && (
             <nav className={styles.progress} aria-label={label}>
               {tour.map(({ slug, title }) => (
                 <a key={slug} href={'#' + slug} aria-label={title} aria-current={step === slug ? 'step' : undefined}>
@@ -194,11 +213,11 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
           {step === 'choose-role' && <HomeRoleSelector />}
           {selectingService && <HomeRoleSelector services />}
           {tourIndex !== -1 && (
-            <HomeTour audience={audience} slides={tour} index={tourIndex} onNext={() => navigate(path[index + 1])} />
+            <HomeTour asset={example} audience={audience} slides={tour} index={tourIndex} onNext={() => navigate(path[index + 1])} />
           )}
           {audience !== 'owner' && (step === audience + '-packages' || paid) && (
             <HomeBusinessPackages paid={paid} onSelect={() => navigate(audience + '-paid')} signedIn={signedIn}
-              description={packageDescriptions[audience]} />
+              service={audience === 'dealer' ? undefined : audience} description={packageDescriptions[audience]} />
           )}
           {(step === 'owner-packages' || plan !== -1) && (
             <HomeOwnerPackages plan={plan === -1 ? null : plan} onSelect={index => navigate(packages[index])} signedIn={signedIn} />

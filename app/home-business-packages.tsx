@@ -12,12 +12,16 @@ import business from './home-business-packages.module.css';
 
 type Props = {
   paid: boolean;
-  description?: string;
+  description: string;
+  service?: 'accounting' | 'insurance' | 'finance' | 'licensing';
   onSelect: () => void;
   signedIn: boolean;
 };
 
-const freeSignup = '/auth?accountType=business&offer=free#signup';
+function businessSignup(offer: string, service: Props['service']) {
+  const suggestion = service ? '&service=' + service : '';
+  return `/auth?accountType=business&offer=${offer}${suggestion}#signup`;
+}
 
 function businessOffers(plans: BillingPlan[]) {
   const find = (interval: 'monthly' | 'annual') => plans.find(plan =>
@@ -32,14 +36,14 @@ function businessOffers(plans: BillingPlan[]) {
 
 type Offers = ReturnType<typeof businessOffers>;
 
-function Compare({ offers, credits, signedIn, onSelect, description }: Pick<Props, 'signedIn' | 'onSelect' | 'description'> & {
+function Compare({ offers, credits, signedIn, onSelect, description, service }: Pick<Props, 'signedIn' | 'onSelect' | 'description' | 'service'> & {
   offers: Offers; credits: number;
 }) {
   const rate = offers.monthly ?? offers.annual;
-  const freeLocation = signedIn ? '/account' : freeSignup;
+  const freeLocation = signedIn ? '/account' : businessSignup('free', service);
   return <>
-    <h2>Who will use atASSET?</h2>
-    <p>{description ?? 'Both packages let you manage stock, track maintenance and publish adverts.'}</p>
+    <h2>Will you work alone or with a team?</h2>
+    <p>{description}</p>
     <Branches count={2}/>
     <div className={styles.ranges} role="group" aria-label="Business plans">
       <Link className={styles.card} data-business-option="free" href={freeLocation}>
@@ -77,7 +81,7 @@ function Compare({ offers, credits, signedIn, onSelect, description }: Pick<Prop
         {signedIn ? 'Go to my account' : 'Create a free business account'} <Arrow/>
       </Link>
     </div>
-    <p className={styles.note}>Viewing is free. You use one credit each time you open <strong>Manage</strong>, save an entry or download a report.</p>
+    <p className={styles.note}>Viewing, messaging and sharing are free. Opening <strong>Manage</strong>, saving an entry and downloading a report each use one credit.</p>
   </>;
 }
 
@@ -85,8 +89,8 @@ function ClientHosting({ onClose }: { onClose: () => void }) {
   // These are the published hosting estimates. The enquiry does not add
   // registers, change a subscription or create a billing agreement.
   return <PricingModal open compact title="Client hosting" closeLabel="Close client hosting" onClose={onClose}>
-    <div className={business.hosting} data-hosting="cards">
-      <p className={business.intro}>Manage assets for your clients. They don’t need an atASSET account.</p>
+    <div className={business.hosting} data-home-support data-hosting="cards">
+      <p className={business.intro}>There’s no hosting fee for your own stock or assets clients share with you.</p>
       <p className={business.rule}>We quote <strong>one fee per client</strong>, based on their total active assets across all registers.</p>
       <Branches count={4}/>
       <div className={styles.ranges} role="group" aria-label="Estimated client hosting fees">
@@ -102,14 +106,14 @@ function ClientHosting({ onClose }: { onClose: () => void }) {
           </>}
         </div>)}
       </div>
-      <p className={business.more}>You pay no hosting fee for your own stock or assets clients share with you.</p>
+      <p className={business.more}>With hosting, you manage the register for your client. They don’t need an atASSET account.</p>
       <Link className={styles.primary} href="/contact-us">Enquire about hosting <Arrow/></Link>
       <p className={business.confirm}>Hosting is separate from Paid Business. We’ll confirm the fee and start date with you first.</p>
     </div>
   </PricingModal>;
 }
 
-function Paid({ offers, signedIn }: { offers: Offers; signedIn: boolean }) {
+function Paid({ offers, signedIn, service }: Pick<Props, 'signedIn' | 'service'> & { offers: Offers }) {
   const { selected, onSelect } = usePackagePeriod('businessAnnual', offers);
   const [hosting, setHosting] = useState(false);
   return <>
@@ -123,9 +127,9 @@ function Paid({ offers, signedIn }: { offers: Offers; signedIn: boolean }) {
     {hosting && <ClientHosting onClose={() => setHosting(false)}/>}
     <div className={styles.actions}>
       {signedIn ? <Link className={styles.secondary} href="/account">Go to my account</Link> :
-        <Link className={styles.secondary} href={freeSignup} data-business-free>Start with Free Business</Link>}
+        <Link className={styles.secondary} href={businessSignup('free', service)} data-business-free>Start with Free Business</Link>}
       {!signedIn && selected?.key ?
-        <Link className={styles.primary} href={`/auth?accountType=business&offer=${selected.key}#signup`} data-business-signup>
+        <Link className={styles.primary} href={businessSignup(selected.key, service)} data-business-signup>
           Continue to sign up <Arrow/>
         </Link> :
         <Link className={styles.primary} href="/contact-us" data-business-quote>Discuss my package <Arrow/></Link>}
@@ -134,14 +138,14 @@ function Paid({ offers, signedIn }: { offers: Offers; signedIn: boolean }) {
   </>;
 }
 
-export default function HomeBusinessPackages({ paid, onSelect, signedIn, description }: Props) {
+export default function HomeBusinessPackages({ paid, onSelect, signedIn, description, service }: Props) {
   return <section className={paid ? `${styles.review} ${business.paid}` : `${styles.packages} ${business.compare}`}
     data-business={paid ? 'paid' : 'compare'} aria-labelledby="business-package-title">
     <h1 id="business-package-title" tabIndex={-1}>{paid ? 'Paid Business' : 'Business Packages'}</h1>
     <PackageOffers audience="business">{(plans, credits) => {
       const offers = businessOffers(plans);
-      return paid ? <Paid offers={offers} signedIn={signedIn}/> :
-        <Compare offers={offers} credits={credits} signedIn={signedIn} onSelect={onSelect} description={description}/>;
+      return paid ? <Paid service={service} offers={offers} signedIn={signedIn}/> :
+        <Compare service={service} offers={offers} credits={credits} signedIn={signedIn} onSelect={onSelect} description={description}/>;
     }}</PackageOffers>
   </section>;
 }

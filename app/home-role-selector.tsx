@@ -6,7 +6,7 @@ const roles = [
   {
     name: 'Asset Owners',
     image: 'asset-owners',
-    summary: 'Track asset values, understand ownership costs and stay ahead of maintenance.',
+    summary: 'Track what your assets are worth, what they cost and when they need maintenance.',
     href: '#owner-asset-register',
   },
   {
@@ -18,7 +18,7 @@ const roles = [
   {
     name: 'Service Providers',
     image: 'providers',
-    summary: 'Simplify insurance, finance, accounting and licensing through shared asset information.',
+    summary: 'Work with the assets your clients share for accounting, licensing, finance or insurance.',
     href: '#service-providers',
   },
 ];
@@ -27,7 +27,7 @@ const specialities = [
   {
     name: 'Accounting',
     image: 'service-accounting',
-    summary: 'Keep client asset registers accurate and simplify year-end reporting.',
+    summary: 'Review purchases, depreciation and book values at year-end.',
     href: '#accounting-shared-assets',
   },
   {
@@ -39,13 +39,13 @@ const specialities = [
   {
     name: 'Finance',
     image: 'service-finance',
-    summary: 'Connect finance agreements to assets and track outstanding balances.',
+    summary: 'Review finance agreements and balances on shared assets.',
     href: '#finance-shared-assets',
   },
   {
     name: 'Insurance',
     image: 'service-insurance',
-    summary: 'Compare insured values with replacement costs and identify potential cover gaps.',
+    summary: 'Compare cover with replacement costs and review claims.',
     href: '#insurance-shared-assets',
   },
 ];

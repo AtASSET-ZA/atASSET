@@ -43,7 +43,7 @@ const specialities = [
     name: 'Finance',
     image: 'service-finance',
     summary: 'Connect finance agreements to assets and track outstanding balances.',
-    href: servicePricing,
+    href: '#finance-shared-assets',
   },
   {
     name: 'Insurance',

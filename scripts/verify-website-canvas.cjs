@@ -136,7 +136,7 @@ async function checkBusinessPreviews(page, width, { clickLabel, step, href, whee
   return previews;
 }
 
-async function checkInsuranceJourney(page, width, controls) {
+async function checkServiceJourneys(page, width, controls) {
   const { href, step, wheel, clickLabel } = controls;
   const providers = '#choose-role a[aria-label="Service Providers"]';
   assert.equal(await href(providers), '#service-providers');
@@ -145,7 +145,7 @@ async function checkInsuranceJourney(page, width, controls) {
   await step('service-providers');
   const choices = await page.$$eval('#service-providers h2', headings => headings.map(el => el.textContent.trim()));
   assert.deepEqual(choices, ['Accounting', 'Licensing', 'Finance', 'Insurance']);
-  for (const name of choices.slice(0, 3)) {
+  for (const name of ['Accounting', 'Finance']) {
     assert.equal(await href(`#service-providers a[aria-label="${name}"]`), '/pricing?audience=business');
   }
   const artwork = await page.$$eval('#service-providers img', async images => {
@@ -156,27 +156,36 @@ async function checkInsuranceJourney(page, width, controls) {
   await page.screenshot({path:path.join(output, `service-providers-${width}.png`)});
   await wheel('#service-providers h1');
   await step('service-providers');
-  const previews = await checkBusinessPreviews(page, width, controls, {
-    audience: 'Insurance', role: '#service-providers a[aria-label="Insurance"]',
-    tour: [
+  const services = {
+    Licensing: [
+      ['licensing-shared-assets', 'Shared Assets'], ['licensing-upcoming-renewals', 'Upcoming Renewals'],
+      ['licensing-documents', 'Licence Documents'], ['licensing-updates', 'Licence Updates'],
+    ],
+    Insurance: [
       ['insurance-shared-assets', 'Shared Assets'], ['insurance-cover-review', 'Cover Review'],
       ['insurance-policies-premiums', 'Policies & Premiums'], ['insurance-claims-history', 'Claims History'],
       ['insurance-renewals-reports', 'Renewals & Reports'],
     ],
-  });
-  await step('insurance-packages');
-  assert.equal(await href('[data-business-option="free"]'), '/auth?accountType=business&offer=free#signup');
-  await page.click('[data-business-option="paid"]');
-  await step('insurance-paid');
-  assert.equal(await href('[data-business-signup]'), '/auth?accountType=business&offer=business-standard-monthly#signup');
-  await clickLabel('Back');
-  await step('insurance-packages');
-  await clickLabel('Back');
-  await step('insurance-renewals-reports');
-  await page.click(previews + '[href="#insurance-shared-assets"]');
-  await step('insurance-shared-assets');
-  await clickLabel('Back');
-  await step('service-providers');
+  };
+  for (const [audience, tour] of Object.entries(services)) {
+    const prefix = audience.toLowerCase();
+    const previews = await checkBusinessPreviews(page, width, controls, {
+      audience, role: `#service-providers a[aria-label="${audience}"]`, tour,
+    });
+    await step(prefix + '-packages');
+    assert.equal(await href('[data-business-option="free"]'), '/auth?accountType=business&offer=free#signup');
+    await page.click('[data-business-option="paid"]');
+    await step(prefix + '-paid');
+    assert.equal(await href('[data-business-signup]'), '/auth?accountType=business&offer=business-standard-monthly#signup');
+    await clickLabel('Back');
+    await step(prefix + '-packages');
+    await clickLabel('Back');
+    await step(tour.at(-1)[0]);
+    await page.click(previews + `[href="#${tour[0][0]}"]`);
+    await step(tour[0][0]);
+    await clickLabel('Back');
+    await step('service-providers');
+  }
   await clickLabel('Back');
   await step('choose-role');
 }
@@ -343,7 +352,7 @@ async function checkHomeJourney(page, width) {
   assert.ok(headings.length === 3 && Math.max(...headings) - Math.min(...headings) < 2,
     'All audience headings must align below the artwork');
   const controls = { clickLabel, step, href, wheel, keyStep };
-  await checkInsuranceJourney(page, width, controls);
+  await checkServiceJourneys(page, width, controls);
   await checkDealerJourney(page, width, controls);
   await clickLabel('Asset Owners');
   const tour = [
@@ -539,7 +548,7 @@ async function check(browser, url) {
     await checkHomeJourney(page, width);
   }
   console.log('PASS public owner journey, nine product previews and four package choices');
-  console.log('PASS service provider selector, five Insurance previews and business package navigation');
+  console.log('PASS service provider selector, four Licensing and five Insurance previews, and business package navigation');
   // The public API omits disabled offers. A direct link must select the available period.
   offers = {...homeOffers, plans: homeOffers.plans.filter(plan => plan.key !== 'business-standard-monthly')};
   await visit('/#dealer-paid');

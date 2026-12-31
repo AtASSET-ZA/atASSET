@@ -12,6 +12,7 @@ import business from './home-business-packages.module.css';
 
 type Props = {
   paid: boolean;
+  description?: string;
   onSelect: () => void;
   signedIn: boolean;
 };
@@ -31,14 +32,14 @@ function businessOffers(plans: BillingPlan[]) {
 
 type Offers = ReturnType<typeof businessOffers>;
 
-function Compare({ offers, credits, signedIn, onSelect }: Pick<Props, 'signedIn' | 'onSelect'> & {
+function Compare({ offers, credits, signedIn, onSelect, description }: Pick<Props, 'signedIn' | 'onSelect' | 'description'> & {
   offers: Offers; credits: number;
 }) {
   const rate = offers.monthly ?? offers.annual;
   const freeLocation = signedIn ? '/account' : freeSignup;
   return <>
     <h2>Who will use atASSET?</h2>
-    <p>Both packages let you manage stock, track maintenance and publish adverts.</p>
+    <p>{description ?? 'Both packages let you manage stock, track maintenance and publish adverts.'}</p>
     <Branches count={2}/>
     <div className={styles.ranges} role="group" aria-label="Business plans">
       <Link className={styles.card} data-business-option="free" href={freeLocation}>
@@ -133,14 +134,14 @@ function Paid({ offers, signedIn }: { offers: Offers; signedIn: boolean }) {
   </>;
 }
 
-export default function HomeBusinessPackages({ paid, onSelect, signedIn }: Props) {
+export default function HomeBusinessPackages({ paid, onSelect, signedIn, description }: Props) {
   return <section className={paid ? `${styles.review} ${business.paid}` : `${styles.packages} ${business.compare}`}
     data-business={paid ? 'paid' : 'compare'} aria-labelledby="business-package-title">
     <h1 id="business-package-title" tabIndex={-1}>{paid ? 'Paid Business' : 'Business Packages'}</h1>
     <PackageOffers audience="business">{(plans, credits) => {
       const offers = businessOffers(plans);
       return paid ? <Paid offers={offers} signedIn={signedIn}/> :
-        <Compare offers={offers} credits={credits} signedIn={signedIn} onSelect={onSelect}/>;
+        <Compare offers={offers} credits={credits} signedIn={signedIn} onSelect={onSelect} description={description}/>;
     }}</PackageOffers>
   </section>;
 }

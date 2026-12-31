@@ -280,7 +280,8 @@ async function checkShowcase(page, name, baseline) {
     const group = hero.querySelector('[role="group"]');
     const choices = [...group.querySelectorAll('button[aria-pressed]')];
     const buttons = [...hero.querySelectorAll('button[aria-expanded]')];
-    const images = [...hero.querySelectorAll('img')];
+    // The outgoing artwork can still be fading out when selection changes.
+    const images = [...hero.querySelectorAll('img')].filter(img => !img.closest('[aria-hidden="true"]'));
     await Promise.all(images.map(img => img.decode()));
     const bounds = el => {
       const {x, y, width, height} = el.getBoundingClientRect();
@@ -291,7 +292,9 @@ async function checkShowcase(page, name, baseline) {
       selected: choices.filter(button => button.getAttribute('aria-pressed') === 'true').map(button => button.ariaLabel),
       images: images.filter(img => !group.contains(img)).map(img => new URL(img.currentSrc).pathname.split('/').pop()),
       shortcuts: buttons.map(button => button.ariaLabel),
-      layout: [document.querySelector('#home-hero-title'), hero, group, ...buttons].map(bounds),
+      below: choices.every(choice => buttons.every(button =>
+        choice.getBoundingClientRect().top > button.getBoundingClientRect().bottom)),
+      layout: [document.querySelector('#home-hero-title'), hero, group, ...buttons, ...choices].map(bounds),
     };
   });
   assert.deepEqual(state.choices, Object.keys(shortcuts));
@@ -300,8 +303,45 @@ async function checkShowcase(page, name, baseline) {
   assert.equal(state.images.length, 1);
   assert.ok([file + '.webp', file + '-800.webp'].includes(state.images[0]), `Main artwork matches ${name}`);
   assert.deepEqual(state.shortcuts, shortcuts[name]);
+  assert.ok(state.below, 'Asset choices occupy a separate row beneath the shortcuts');
   if (baseline) assert.deepEqual(state.layout, baseline, `Switching to ${name} preserves heading, artwork frame and controls`);
   return state.layout;
+}
+
+const playShowcase = '[data-home-asset] button[aria-label="Play automatic rotation"]';
+const pauseShowcase = '[data-home-asset] button[aria-label="Pause automatic rotation"]';
+
+async function checkShowcaseRotation(page, layout) {
+  const progress = '[data-home-asset] [data-rotation-progress]';
+  const resume = async () => {
+    await page.click(playShowcase);
+    await page.waitForSelector(pauseShowcase, {visible:true});
+    await page.mouse.move(0, 0);
+    await page.$eval(pauseShowcase, el => el.blur());
+  };
+  await page.click(pauseShowcase);
+  await page.waitForSelector(playShowcase, {visible:true});
+  await resume();
+  // Advance the browser's actual CSS clock. This exercises the same end events
+  // as a complete pass without waiting six seconds per asset in CI.
+  for (const name of ['Shed', 'Laptop', 'Drill', 'Hilux']) {
+    await page.waitForFunction(selector => document.querySelector(selector)?.getAnimations()
+      .some(a => a.playState === 'running'), {}, progress);
+    const duration = await page.$eval(progress, el => {
+      const clock = el.getAnimations().find(a => a.playState === 'running');
+      clock.finish();
+      return clock.effect.getTiming().duration;
+    });
+    assert.equal(duration, 6000, 'Each asset gets six seconds');
+    await checkShowcase(page, name, layout);
+  }
+  await page.waitForSelector(playShowcase, {visible:true});
+  await resume();
+  await page.click('[data-home-asset] [role="group"] button[aria-label="Shed"]');
+  await page.waitForSelector(playShowcase, {visible:true});
+  await checkShowcase(page, 'Shed', layout);
+  await page.click('[data-home-asset] [role="group"] button[aria-label="Hilux"]');
+  await checkShowcase(page, 'Hilux', layout);
 }
 
 async function checkHomeJourney(page, width) {
@@ -318,7 +358,8 @@ async function checkHomeJourney(page, width) {
     await page.waitForSelector(selector, {visible:true});
     await page.$eval(selector, async stage => {
       await Promise.allSettled(stage.getAnimations({subtree:true})
-        .filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).map(a => a.finished));
+        .filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity
+          && !a.effect?.target?.matches('[data-rotation-progress]')).map(a => a.finished));
     });
     assert.equal(new URL(page.url()).hash, key === 'welcome' ? '' : '#' + key);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
@@ -341,23 +382,22 @@ async function checkHomeJourney(page, width) {
   const explore = '[data-home-step="welcome"] a[href="#choose-role"]';
   await page.mouse.move(0, 0);
   await page.waitForSelector(explore, {visible:true});
-  const pulse = () => page.$eval(explore, link => {
-    const style = getComputedStyle(link, '::after');
-    return { name: style.animationName, duration: parseFloat(style.animationDuration), iterations: Number(style.animationIterationCount) };
-  });
-  const hint = await pulse();
-  assert.ok(hint.name !== 'none' && hint.duration > 0 && hint.iterations > 0 && Number.isFinite(hint.iterations),
-    'Explore atASSET gives a finite pulse');
-  await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);
-  assert.equal((await pulse()).name, 'none', 'Explore respects reduced motion');
-  await page.emulateMediaFeatures([]);
+  assert.equal(await page.$eval(explore, link => getComputedStyle(link, '::after').animationName),
+    'none', 'Explore atASSET stays still while the assets rotate');
+  if (width === 430) {
+    await page.waitForSelector(playShowcase, {visible:true});
+    await checkShowcase(page, 'Hilux');
+    await page.emulateMediaFeatures([]);
+  }
   await step('welcome');
   assert.equal(await href('[data-home-step] a[href="/valuation"]'), '/valuation');
   assert.equal(await href('[data-home-step] a[href="/pricing"]'), '/pricing');
   if (width === 1920) {
     const hero = '[data-home-step="welcome"]';
     const value = hero + ' button[aria-label="Asset Value"]';
+    await page.waitForSelector(pauseShowcase, {visible:true});
     const layout = await checkShowcase(page, 'Hilux');
+    await checkShowcaseRotation(page, layout);
     await page.hover(value);
     await page.waitForSelector(value + '[aria-expanded="true"]');
     await page.keyboard.press('Escape');
@@ -383,11 +423,12 @@ async function checkHomeJourney(page, width) {
       assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
       await clickLabel('Back');
       await step('welcome');
+      await page.waitForSelector(playShowcase, {visible:true});
     };
     await visitShortcut('Asset Value', 'Asset Values', 'owner-asset-values');
     await visitShortcut('Paperwork', 'Paperwork', 'owner-paperwork');
     await visitShortcut('Maintenance', 'Maintenance', 'owner-maintenance');
-    // Exercise the additional trips without replaying the entrance pulse on each return.
+    // Exercise the remaining shortcuts with reduced motion.
     await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);
     await visitShortcut('Fuel', 'Fuel Management', 'owner-fuel');
     const choose = async name => {
@@ -618,6 +659,7 @@ async function check(browser, url) {
   await compareSubscriptionHeader();
   // Exercise all public journeys at desktop and phone canvas scales.
   for (const width of [1920, 430]) {
+    if (width === 430) await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);
     await visit('/', width, width === 430 ? 760 : 1080);
     await checkHomeJourney(page, width);
   }

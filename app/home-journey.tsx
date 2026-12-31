@@ -45,7 +45,7 @@ const tours = {
   accounting: { slides: accountingSlides, path: accounting, label: 'Accounting previews', back: 'service-providers' },
 };
 
-function Welcome({ asset, onSelect }: { asset: ShowcaseAsset; onSelect: (asset: ShowcaseAsset) => void }) {
+function Welcome({ children }: { children: ReactNode }) {
   return (
     <section className={styles.welcome} data-compact-phone-actions aria-labelledby="home-hero-title">
       <div className={styles.introduction}>
@@ -68,7 +68,7 @@ function Welcome({ asset, onSelect }: { asset: ShowcaseAsset; onSelect: (asset: 
           </svg>
         </Link>
       </div>
-      <AssetShowcase asset={asset} onSelect={onSelect} />
+      {children}
     </section>
   );
 }
@@ -76,6 +76,7 @@ function Welcome({ asset, onSelect }: { asset: ShowcaseAsset; onSelect: (asset: 
 export default function HomeJourney({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
   const [step, setStep] = useState('welcome');
   const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
+  const [autoStart, setAutoStart] = useState(true);
   const stage = useRef<HTMLDivElement>(null);
   const last = useRef('welcome');
   const audience = businessAudiences.find(name => step.startsWith(name + '-')) ?? 'owner';
@@ -112,6 +113,8 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
     if (step === last.current) return;
     const direction = steps.indexOf(step) > steps.indexOf(last.current) ? 1 : -1;
     last.current = step;
+    // Returning from any preview must keep its asset still.
+    if (step !== 'welcome') setAutoStart(false);
     if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
       const section = stage.current?.querySelector('section');
       section?.animate([
@@ -183,7 +186,11 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
               ))}
             </nav>
           )}
-          {step === 'welcome' && <Welcome asset={asset} onSelect={setAsset} />}
+          {step === 'welcome' && (
+            <Welcome>
+              <AssetShowcase asset={asset} onSelect={setAsset} autoStart={autoStart} />
+            </Welcome>
+          )}
           {step === 'choose-role' && <HomeRoleSelector />}
           {selectingService && <HomeRoleSelector services />}
           {tourIndex !== -1 && (

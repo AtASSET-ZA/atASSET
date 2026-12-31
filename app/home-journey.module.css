@@ -257,16 +257,6 @@
 .explore:has(.role:nth-child(3):is(:hover, :focus-visible)) .armRight,
 .explore:has(.role:nth-child(4):is(:hover, :focus-visible)) .armLast { stroke-width: 5; }
 @media (prefers-reduced-motion: no-preference) {
-  /* Follow the entrance of the branches without moving their endpoints. */
-  .exploreAction::after {
-    content: '';
-    position: absolute;
-    inset: -2px;
-    pointer-events: none;
-    border-radius: inherit;
-    animation: explorePulse 2.1s ease-out .65s 2;
-  }
-  .exploreAction:is(:hover, :focus, :active)::after { visibility: hidden; }
   .branches path, .roleBranches path { stroke-dasharray: 1; animation: branch 400ms ease-out backwards; transition: stroke-width 200ms; }
   .roleBranches circle:not(:first-child) { animation: appear 180ms ease-out 240ms backwards; }
   .role { animation: rise 320ms ease-out 150ms backwards; transition: transform 200ms, box-shadow 200ms, border-color 200ms; }
@@ -277,11 +267,6 @@
   .role [data-choice-arrow], .actions a, .progress a::before { transition: transform 180ms, background-color 180ms; }
   .role:is(:hover, :focus-visible) [data-choice-arrow] { transform: translateX(4px); }
   .actions a:hover { transform: translateY(-2px); }
-}
-@keyframes explorePulse {
-  0% { box-shadow: 0 0 0 0 #00955200; }
-  18% { box-shadow: 0 0 0 3px #00955261; }
-  76%, 100% { box-shadow: 0 0 0 12px #00955200; }
 }
 @keyframes branch { from { stroke-dashoffset: 1; } }
 @keyframes rise { from { opacity: .15; transform: translateY(14px); } }

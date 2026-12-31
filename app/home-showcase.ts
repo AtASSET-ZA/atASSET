@@ -32,7 +32,6 @@ interface Shortcut {
   emphasis?: string;
   dot: [number, number];
   line: string;
-  contrast?: string;
 }
 
 interface Example {
@@ -51,56 +50,55 @@ export const examples: Record<ShowcaseAsset, Example> = {
     file: 'digital-hilux', width: 1536, height: 1024, frame: [0, 24.48, 816],
     shortcuts: [
       { title: 'Asset Value', destination: 'value', detail: 'R272 723', emphasis: 'incl. VAT',
-        dot: [191.25, 218.875], line: 'M191.25 218.875V182.22Q191.25 165.75 166.28 159.91T131.75 131.75V90.31' },
+        dot: [198.533, 167.183], line: 'M198.533 167.183V125.208Q198.533 100.208 173.533 100.208H165Q140 100.208 140 75.208V30.5' },
       { title: 'Fuel', destination: 'fuel', detail: 'Last fill', emphasis: '60 ℓ diesel',
-        dot: [662.47, 270.41], line: 'M662.47 270.41V152.47Q662.47 131.75 684.78 131.75H685.31Q707.09 131.75 707.09 109.97V79.16',
-        contrast: 'M662.47 270.41V140.78' },
+        dot: [653.92, 216.986], line: 'M653.92 216.986V113.953Q653.92 92.413 675.46 92.413H675.46Q697 92.413 697 70.873V30.5' },
       { title: 'Paperwork', destination: 'paperwork', detail: 'Licence expires in', emphasis: '24 days',
-        dot: [130.69, 393.66], line: 'M130.69 393.66V537.63', contrast: 'M130.69 393.66V475.47' },
+        dot: [140.008, 336.095], line: 'M140.008 336.095L140 489.5' },
       { title: 'Maintenance', destination: 'maintenance', detail: 'Next service in', emphasis: '1 200 km',
-        dot: [597.13, 386.22], line: 'M597.13 386.22V466.44Q597.13 496.19 626.88 496.19H677.34Q707.09 496.19 707.09 525.94V536.56' },
+        dot: [590.775, 328.905], line: 'M590.775 328.905V400.262Q590.775 425.262 615.775 425.262H672Q697 425.262 697 450.262V489.5' },
     ],
   },
   shed: {
     label: 'Shed', alt: 'Empty steel shed with open doors and a green digital mesh on the roof and side.',
-    file: 'shed', width: 1536, height: 1024, frame: [42, 33, 750],
+    file: 'shed', width: 1536, height: 1024, frame: [42, -21, 750],
     shortcuts: [
       { title: 'Asset Value', destination: 'value', detail: 'R850 000',
-        dot: [226, 209], line: 'M161 47H198Q226 47 226 75V209' },
+        dot: [226, 155], line: 'M140 31H198Q226 31 226 59V155' },
       { title: 'Insurance', destination: 'paperwork', detail: 'Cover renews in', emphasis: '32 days',
-        dot: [610, 223], line: 'M680 47H638Q610 47 610 75V223' },
+        dot: [610, 169], line: 'M697 31H638Q610 31 610 59V169' },
       { title: 'Paperwork', destination: 'register', detail: 'Building plans on file',
-        dot: [155, 399], line: 'M131 544V502C131 480 155 480 155 458V399' },
+        dot: [155, 345], line: 'M140 490V425C140 403 155 403 155 381V345' },
       { title: 'Maintenance', destination: 'maintenance', detail: 'Roof check in', emphasis: '14 days',
-        dot: [683, 399], line: 'M707 544V502C707 480 683 480 683 458V399' },
+        dot: [683, 345], line: 'M697 490V425C697 403 683 403 683 381V345' },
     ],
   },
   laptop: {
     label: 'Laptop', alt: 'Open laptop with a green digital mesh across the screen and keyboard.',
-    file: 'laptop', width: 1536, height: 1024, frame: [94, 80, 650],
+    file: 'laptop', width: 1536, height: 1024, frame: [88, 62, 662],
     shortcuts: [
       { title: 'Asset Value', destination: 'value', detail: 'R18 500',
-        dot: [226, 147], line: 'M161 47H198Q226 47 226 75V147' },
+        dot: [223, 130], line: 'M140 31H199Q223 31 223 55V130' },
       { title: 'Warranty', destination: 'register', detail: 'Warranty expires in', emphasis: '8 months',
-        dot: [493, 147], line: 'M680 47H521Q493 47 493 75V147' },
+        dot: [494, 130], line: 'M697 31H518Q494 31 494 55V130' },
       { title: 'Paperwork', destination: 'paperwork', detail: 'Purchase invoice saved',
-        dot: [252, 412], line: 'M131 544V440Q131 412 159 412H252' },
+        dot: [249, 401], line: 'M140 490V427Q140 401 166 401H249' },
       { title: 'Costs', destination: 'costs', detail: 'Battery replacement', emphasis: 'R1 250',
-        dot: [582, 415], line: 'M707 544V494Q707 466 679 466H610Q582 466 582 438V415' },
+        dot: [585, 401], line: 'M697 490V470Q697 449 676 449H606Q585 449 585 428V401' },
     ],
   },
   drill: {
     label: 'Drill', alt: 'Cordless drill with a green digital mesh over the motor and battery.',
-    file: 'drill', width: 1199, height: 1312, frame: [189, 28, 444],
+    file: 'drill', width: 1199, height: 1312, frame: [189, -16, 444],
     shortcuts: [
       { title: 'Asset Value', destination: 'value', detail: 'R2 450',
-        dot: [292, 111], line: 'M161 47H264Q292 47 292 75V111' },
+        dot: [292, 68], line: 'M140 31H272Q292 31 292 51V68' },
       { title: 'Repairs', destination: 'maintenance', detail: 'Chuck replaced', emphasis: '12 days ago',
-        dot: [556, 106], line: 'M680 47H584Q556 47 556 75V106' },
+        dot: [556, 68], line: 'M697 31H576Q556 31 556 51V68' },
       { title: 'Paperwork', destination: 'paperwork', detail: 'Receipt and warranty saved',
-        dot: [452, 312], line: 'M131 544V340Q131 312 159 312H452' },
+        dot: [425, 312], line: 'M140 490V392Q140 368 164 368H401Q425 368 425 344V312' },
       { title: 'Costs', destination: 'costs', detail: 'Repair cost', emphasis: 'R380',
-        dot: [526, 437], line: 'M707 544V465Q707 437 679 437H526' },
+        dot: [526, 393], line: 'M697 490V421Q697 393 669 393H526' },
     ],
   },
 };

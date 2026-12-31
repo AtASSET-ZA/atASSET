@@ -1,5 +1,5 @@
-// The dealer's view of the same demo Hilux throughout the journey.
-// Keep public pages independent of accounts, shared records and live listings.
+// The Hilux demo and the Marketplace snapshot use static previews.
+// No account, shared record or live inventory queries are needed.
 export const dealerSlides = [
   {
     slug: 'dealer-shared-assets',
@@ -61,8 +61,8 @@ export const dealerSlides = [
     slug: 'dealer-marketplace',
     title: 'Marketplace',
     image: 'marketplace',
-    width: 2540, height: 1780,
-    alt: 'Marketplace listing for a 2023 Toyota Hilux in George at R230 000 with a Good value rating and a Contact seller button.',
+    width: 2520, height: 1485,
+    alt: 'Marketplace search and categories alongside three Western Cape listings rated Fair value. New Holland T6050 Plus at R425 000, Landini 5-100H at R78 750 and a 2.5-Cube Dam Scoop at R30 000, excluding VAT.',
     headline: 'Source equipment you don’t have in stock.',
     description: 'Find vehicles, machinery and equipment across South Africa to meet customer demand.',
     benefits: [

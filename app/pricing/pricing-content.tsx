@@ -2,6 +2,9 @@
 
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { RoleArtwork } from '../home-artwork';
+import { ChoiceArrow, RoleBranches } from '../home-role-selector';
+import home from '../home-journey.module.css';
 import styles from './pricing.module.css';
 import PackageJourney from './owner-journey';
 import PricingModal from './pricing-modal';
@@ -11,18 +14,35 @@ import { businessHosting, ownerHosting, ownerPackageOptions, rand } from '../../
 import type { BillingPlan } from '../../lib/billing-shared';
 import type { PricingAudience } from '../../lib/subscription-options';
 
-function AccountChoice({ title, price, period = "month", caption, description, features, note, action, onClick }: {
-  title: string; price: string; period?: 'month' | 'year' | null; caption: string; description: string;
-  features: string[]; note: ReactNode; action: string; onClick: () => void;
+function AccountChoice({ title, price, period = 'month', caption, description, features, note, onClick }: {
+  title: 'Owner' | 'Free Business' | 'Paid Business';
+  price: string;
+  period?: 'month' | 'year' | null;
+  caption: string;
+  description: string;
+  features: [string, string, string];
+  note: ReactNode;
+  onClick: () => void;
 }) {
-  return <button className={styles.accountCard} type="button" aria-haspopup="dialog" onClick={onClick}>
-    <span className={styles.accountHeading}><strong className={styles.accountTitle}>{title}</strong></span>
-    <span className={styles.cardPrice}><span className={styles.priceLabel}>{title === 'Owner' && period ? 'From' : 'Subscription'}</span><span className={styles.priceLine}><strong>{price}</strong>{period && <span>/ {period}</span>}</span><span className={styles.annualCaption}>{caption}</span></span>
-    <span className={styles.accountDescription}>{description}</span>
-    <span className={styles.planFeatures}>{features.map(feature => <span key={feature}><span aria-hidden="true">✓</span>{feature}</span>)}</span>
-    <span className={styles.cardNote}>{note}</span>
-    <span className={styles.cardAction}>{action}<span aria-hidden="true">→</span></span>
-  </button>;
+  const owner = title === 'Owner';
+  return (
+    <button className={`${home.role} ${styles.accountCard}`} type="button" aria-haspopup="dialog" onClick={onClick}>
+      <RoleArtwork image={owner ? 'asset-owners' : 'dealers'} paired={title === 'Paid Business'} />
+      <strong className={styles.accountTitle}>{title}</strong>
+      <span className={styles.accountDescription}>{description}</span>
+      <span className={styles.priceLine}>
+        {owner && period && <span>From</span>}
+        <strong>{price}</strong>
+        {period && <span>/ {period}</span>}
+      </span>
+      <span className={styles.annualCaption}>{caption}</span>
+      <span className={styles.planFeatures}>
+        {features.map(feature => <span key={feature}><span aria-hidden="true">✓</span>{feature}</span>)}
+      </span>
+      <span className={styles.cardNote}>{note}</span>
+      <span className={styles.cardAction}>Explore {title}<ChoiceArrow /></span>
+    </button>
+  );
 }
 
 export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits,referralCredits,offers,trialDays=30 }: { offers?:BillingPlan[];trialDays?:number;signedIn?: boolean; initialAudience?: PricingAudience | null; referralCredits?:number; freeBusinessCredits?: number }) {
@@ -35,28 +55,50 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   const firstRate = firstBand.monthly ?? firstBand.annual;
   const creditsLabel = freeBusinessCredits === undefined ? 'Monthly action credits' : `${freeBusinessCredits} monthly action credits`;
   const showFees = (topic?: 'commission') => { setFeesTopic(topic); setFeesOpen(true); };
-  return <div className={styles.photoSurface}><div className={styles.shell}>
-    <header className={styles.hero}>
+  return <div className={`${home.home} ${styles.surface}`} data-subscriptions>
+    <div className={`${home.explore} ${styles.shell}`}>
       <h1>Subscriptions</h1>
-      <p className={styles.heroDescription}>Choose the right account for you.</p>
-    </header>
-    <section className={styles.pricingChoices} aria-label="Choose your account">
-      <AccountChoice title="Owner" price={firstRate ? rand(firstRate.amountCents) : 'Enquire'}
-        period={firstRate ? firstBand.monthly ? 'month' : 'year' : null}
-        caption={`${firstBand.monthly && firstBand.annual ? 'Or ' + rand(firstBand.annual.amountCents) + '/year · ' : ''}${firstBand.range} assets`}
-        description="Know what you own, what it’s worth and what it costs."
-        features={['Asset registers, valuations & reports', 'Maintenance, fuel & running costs', 'Documents and asset sharing']}
-        note={signedIn ? 'Unlimited registers. Only active assets count.' : trialDays+'-day free trial available. Unlimited registers.'} action="Explore Owner plans" onClick={() => setAudience('owner')} />
-      <AccountChoice title="Free Business" price="R0" caption="No subscription fee"
-        description="Work with the assets and enquiries your clients share."
-        features={['Registers, shared assets & valuations', 'Parts, maintenance & advert tools', creditsLabel]}
-        note="View shared assets for free. Upgrade when needed." action="Explore Free Business" onClick={() => setAudience('free-business')} />
-      <AccountChoice title="Paid Business" price={rand(publishedRate('business-standard-monthly',businessHosting.monthly))} caption={`Or ${rand(publishedRate('business-standard-annual',businessHosting.annually))}/year`}
-        description="Manage your stock, clients and team in one workspace."
-        features={['Registers, Parts & Stock', 'Maintenance, costs & advert tools', 'Staff access · no monthly credit limit']}
-        note={<>Client hosting from <span className={styles.rate}>{rand(ownerHosting[0].monthly / 4)} per client/month.</span></>} action="Explore Paid Business" onClick={() => setAudience('business')} />
-    </section>
-    <p className={styles.pricingNote}>No VAT added.</p>
+      <p>Which account is right for you?</p>
+      <RoleBranches />
+      <section className={`${home.roleGrid} ${styles.pricingChoices}`} aria-label="Choose your account">
+        <AccountChoice
+          title="Owner"
+          price={firstRate ? rand(firstRate.amountCents) : 'Enquire'}
+          period={firstRate ? firstBand.monthly ? 'month' : 'year' : null}
+          caption={`${firstBand.monthly && firstBand.annual ? rand(firstBand.annual.amountCents) + '/year · ' : ''}${firstBand.range} active assets`}
+          description="Know what you own, what it’s worth and what it costs."
+          features={['Track asset values and costs', 'Stay ahead of maintenance', 'Share assets and documents']}
+          note={!signedIn && trialDays > 0 ? `${trialDays}-day free trial available` : 'Unlimited registers. Only active assets count.'}
+          onClick={() => setAudience('owner')}
+        />
+        <AccountChoice
+          title="Free Business"
+          price="R0"
+          caption={freeBusinessCredits === undefined ? creditsLabel : `${freeBusinessCredits} action credits per month`}
+          description="Work with the assets your clients share."
+          features={['Access shared asset details', 'Update records with permission', 'Respond to client enquiries']}
+          note="Viewing, messaging and sharing are free"
+          onClick={() => setAudience('free-business')}
+        />
+        <AccountChoice
+          title="Paid Business"
+          price={rand(publishedRate('business-standard-monthly', businessHosting.monthly))}
+          caption={`${rand(publishedRate('business-standard-annual', businessHosting.annually))}/year`}
+          description="Manage your clients, stock and team in one place."
+          features={['No monthly credit limit', 'Set staff access and permissions', 'Host clients’ asset registers']}
+          note={<>Optional hosting from <span className={styles.rate}>{rand(ownerHosting[0].monthly / 4)} per client/month.</span></>}
+          onClick={() => setAudience('business')}
+        />
+      </section>
+      <footer className={styles.closing}>
+        <span>No VAT added.</span>
+        <div className={styles.serviceActions}>
+          <button type="button" aria-haspopup="dialog" onClick={() => showFees()}>Services &amp; success fees</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => showFees('commission')}>Partner earnings</button>
+        </div>
+        <span>Need help choosing? <Link href="/contact-us">Talk to atASSET <span aria-hidden="true">→</span></Link></span>
+      </footer>
+    </div>
     <PricingModal owner open={audience === 'owner'} title={ownerTitle} onClose={() => setAudience(null)}><PackageJourney offers={offers} trialDays={trialDays} signedIn={signedIn} onTitleChange={setOwnerTitle} /></PricingModal>
     <PricingModal owner open={audience === 'business'} title={ownerTitle} onClose={() => setAudience(null)}><PackageJourney offers={offers} audience="business" signedIn={signedIn} onTitleChange={setOwnerTitle} /></PricingModal>
     <PricingModal open={audience === 'free-business'} title="Free Business" onClose={() => setAudience(null)}>
@@ -73,10 +115,5 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
       </section>
     </PricingModal>
     <PricingModal open={feesOpen} title="Success fees & services" onClose={() => setFeesOpen(false)}><ServiceFees initialTopic={feesTopic} /></PricingModal>
-    <div className={styles.serviceStrip}><div><strong>Extra help, when you need it.</strong><p>Setup, admin and success fees are agreed separately.</p></div><div className={styles.serviceActions}><button type="button" aria-haspopup="dialog" onClick={() => showFees()}>Services &amp; success fees</button><button type="button" aria-haspopup="dialog" onClick={() => showFees('commission')}>Partner earnings</button></div></div>
-    <div className={styles.closing}>
-      <div><h2>Need a hand choosing?</h2><p>We’ll help you find the right account and support.</p></div>
-      <Link className={styles.contactButton} href="/contact-us"><PricingIcon name="support" /><span>Talk to atASSET</span></Link>
-    </div>
-  </div></div>;
+  </div>;
 }

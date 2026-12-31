@@ -5,7 +5,6 @@ import { getAnyServerSession } from '../../lib/auth-session';
 import PricingContent from './pricing-content';
 import { pricingAudience } from '../../lib/subscription-options';
 import { listBillingPlans, signupTerms } from '../../lib/billing';
-import styles from './pricing.module.css';
 
 // The shared header reads search params and the visitor's session.
 // Match the request-time rendering used by the other public website pages.
@@ -23,7 +22,7 @@ export default async function PricingPage({ searchParams }: { searchParams?: { a
   const [offers,terms]=await Promise.all([listBillingPlans(),signupTerms()]);
   const initialAudience = pricingAudience(searchParams?.audience);
   return (
-    <main className={styles.page}>
+    <main>
       <AppHeader active="none" />
       <PricingContent signedIn={Boolean(session?.user?.id)} initialAudience={initialAudience} offers={offers} trialDays={terms.trial_days} freeBusinessCredits={terms.monthly_credits} referralCredits={terms.referral_credits} />
       <PublicPageSchema path="/pricing" />

@@ -222,8 +222,8 @@
 }
 .viewportHomeGlow { display: none; }
 /* Keep the public home surface continuous beyond the scaled canvas. */
-:global(body:has([data-home-step])) .viewportBackdrop { background: var(--app-surface, white); }
-:global(body:has([data-home-step])) .viewportBackdrop > * { display: none; }
+:global(body:has([data-home-step], [data-subscriptions])) .viewportBackdrop { background: var(--app-surface, white); }
+:global(body:has([data-home-step], [data-subscriptions])) .viewportBackdrop > * { display: none; }
 :global(body:has([data-home-page]):not(:has([data-home-step]))) .viewportHomeGlow {
   display: block;
   position: fixed;

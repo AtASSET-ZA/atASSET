@@ -4,17 +4,19 @@
   padding-top: clamp(0px, (var(--website-visible-height, 900px) - 1020px) * .18, 120px);
 }
 .surface .shell {
+  /* Tighten gaps on short laptop screens without reducing type or hit targets. */
+  --compact: clamp(0px, (790px - var(--website-visible-height, 900px)) / 6, 16px);
   width: min(93%, max(1050px, var(--stage-height) * 1.61));
-  padding-block: clamp(14px, 1.6cqi, 26px) .5rem;
+  padding-block: max(10px, 1.6cqi - var(--compact)) .5rem;
 }
 .shell > svg { height: 5.2cqi; }
 .shell > svg circle { transform-box: fill-box; transform-origin: center; scale: 1 1.51; }
 .shell .accountCard {
-  --role-art-width: 66%;
-  --role-art-height: 10.6cqi;
+  --role-art-width: calc(66% - var(--compact) * 1.8);
+  --role-art-height: calc(10.6cqi - var(--compact));
   --action-hover-outline: transparent;
   min-width: 0;
-  padding: 1cqi 1.6cqi 1.55cqi;
+  padding: 1cqi 1.6cqi calc(1.55cqi - var(--compact) * .3);
   cursor: pointer;
   text-align: center;
   font: inherit;
@@ -31,7 +33,7 @@
 }
 .accountDescription {
   color: var(--ink);
-  margin: .32em 0 .86em;
+  margin: .32em 0 calc(.86em - var(--compact) * .3);
   max-width: 18em;
   min-height: 2.64em;
   text-wrap: balance;
@@ -52,8 +54,8 @@
   display: grid;
   gap: .43em;
   width: 100%;
-  margin: .98em 0 0;
-  padding: .91em 0 1.35em;
+  margin: calc(.98em - var(--compact) * .4) 0 0;
+  padding: calc(.91em - var(--compact) * .4) 0 calc(1.35em - var(--compact) * .6);
   border-top: 1px solid var(--border);
   text-align: left;
   color: var(--ink);
@@ -71,7 +73,7 @@
   display: inline-flex;
   align-items: center;
   gap: .4em;
-  margin-top: .8em;
+  margin-top: calc(.8em - var(--compact) * .35);
   font-size: 1.13em;
   font-weight: 730;
 }
@@ -83,7 +85,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .2rem 1rem;
-  margin: .85cqi .9cqi 0;
+  margin: max(0px, .85cqi - var(--compact) * .6) .9cqi 0;
   color: var(--ink);
   font-size: max(14px, 1.2cqi);
   letter-spacing: -.02em;
@@ -108,7 +110,7 @@
 
 /* The website usually scales its desktop canvas. Stack when the canvas itself is narrow. */
 @container (max-width: 970px) {
-  .surface .shell { width: min(92%, 460px); }
+  .surface .shell { --compact: 0px; width: min(92%, 460px); }
   .shell h1 { font-size: 2.15rem; }
   .surface .shell > p { font-size: 1.05rem; margin-bottom: 1.25rem; }
   .shell > svg { display: none; }

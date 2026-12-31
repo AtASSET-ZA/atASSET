@@ -274,6 +274,8 @@
 }
 .gear { width: 100%; height: 100%; object-fit: contain; }
 .product { position: relative; width: 62%; }
+:global([data-home-step='choose-role']) .gear { height: 87%; }
+:global([data-home-step='choose-role']) .product { width: 64%; }
 .mesh {
   clip-path: polygon(51% 20%, 86% 9%, 86% 76%, 51% 91%);
   background: repeating-linear-gradient(to right, #8bffc88c 0 1px, transparent 1px 5%),

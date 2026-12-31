@@ -440,8 +440,18 @@ async function checkHomeJourney(page, width) {
     await page.emulateMediaFeatures([]);
   }
   await step('welcome');
-  assert.equal(await href('[data-home-step] a[href="/valuation"]'), '/valuation');
-  assert.equal(await href('[data-home-step] a[href="/pricing"]'), '/pricing');
+  const actions = await page.$$eval('[data-home-step="welcome"] section > div:first-child a', links =>
+    links.map(link => {
+      const {x, width, height} = link.getBoundingClientRect();
+      return {href: link.getAttribute('href'), centre: x + width / 2, width, height};
+    }));
+  assert.deepEqual(actions.map(a => a.href), ['#choose-role', '/valuation', '/pricing']);
+  const [exploreAction, valueAction, subscriptions] = actions;
+  assert.ok(exploreAction.centre < valueAction.centre &&
+    Math.abs(exploreAction.width - valueAction.width) < 1 && exploreAction.height === valueAction.height,
+    'Explore comes first with two equally sized actions');
+  assert.ok(Math.abs((exploreAction.centre + valueAction.centre) / 2 - subscriptions.centre) < 1,
+    'Subscriptions stays centred under both actions');
   if (width === 1920) {
     const hero = '[data-home-step="welcome"]';
     const value = hero + ' button[aria-label="Asset Value"]';
@@ -544,9 +554,16 @@ async function checkHomeJourney(page, width) {
   await wheel('#choose-role h1');
   await step('choose-role');
   assert.equal(await page.$eval('[data-home-step] h1', el => el.textContent.trim()), 'Explore atASSET');
-  const headings = await page.$$eval('#choose-role h2', els => els.map(el => el.getBoundingClientRect().top));
-  assert.ok(headings.length === 3 && Math.max(...headings) - Math.min(...headings) < 2,
-    'All audience headings must align below the artwork');
+  const cards = await page.$$eval('#choose-role a', links => links.map(link => {
+    const {width, height} = link.getBoundingClientRect();
+    const title = link.querySelector('h2').getBoundingClientRect().top;
+    const description = link.querySelector('p').getBoundingClientRect().top;
+    return {width, height, title, description};
+  }));
+  assert.equal(cards.length, 3);
+  for (const key of ['width', 'height', 'title', 'description']) {
+    assert.ok(cards.every(card => Math.abs(card[key] - cards[0][key]) < 1), `Explore cards align on ${key}`);
+  }
   const controls = { clickLabel, step, href, wheel, keyStep };
   await checkServiceJourneys(page, width, controls);
   await checkDealerJourney(page, width, controls);

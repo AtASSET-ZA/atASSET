@@ -359,6 +359,29 @@ async function checkShowcaseRotation(page, layout) {
   await checkShowcase(page, 'Hilux', layout);
 }
 
+async function checkLandscapeShortcut(page, url) {
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+  await page.setViewport({width:844,height:390,isMobile:true,hasTouch:true,isLandscape:true,deviceScaleFactor:2});
+  await page.goto(url + '/', {waitUntil:'networkidle2',timeout:120000});
+  const shortcut = '[data-phone-orientation="landscape"] [data-home-asset="hilux"] button[aria-label="Paperwork"]';
+  await page.waitForSelector(shortcut, {visible:true});
+  await page.tap(shortcut);
+  // A tap on the middle of the panel misses a collision near its bottom edge.
+  const link = '[data-home-asset] a[href="#owner-paperwork"]';
+  await page.waitForSelector(link, {visible:true});
+  const {x,y} = await page.$eval(link, el => {
+    const label = [...el.querySelectorAll('span')].find(span => span.textContent.trim() === 'Explore');
+    const range = document.createRange();
+    range.selectNodeContents(label.firstChild);
+    const box = range.getBoundingClientRect();
+    return {x:box.left + box.width / 2, y:box.top + box.height / 2};
+  });
+  await page.touchscreen.tap(x,y);
+  await page.waitForSelector('[data-home-step="owner-paperwork"] [data-owner-tour]', {visible:true});
+  await page.emulateMediaFeatures([]);
+  console.log('PASS landscape Paperwork link opens from the Explore text');
+}
+
 async function checkHomeJourney(page, width) {
   const previews = 'nav[aria-label="Owner previews"] a';
   const clickLabel = async label => {
@@ -609,6 +632,8 @@ async function check(browser, url) {
     return request.continue();
   });
   await page.evaluateOnNewDocument(()=>{
+    // Switching to touch emulation reloads the initial blank tab before the first visit.
+    if (location.href === 'about:blank') return;
     // CDP's setViewport does not change outerWidth. Supply the browser window
     // width explicitly; browser zoom is tested separately with this held fixed.
     Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>Number(sessionStorage.getItem('canvas-test-unzoomed-width'))||innerWidth});
@@ -674,6 +699,7 @@ async function check(browser, url) {
       return {headerFits,scale,width:origin.width/scale,scroll:document.documentElement.scrollWidth,viewport:innerWidth,items};
     });
   }
+  await checkLandscapeShortcut(page, url);
   await visit('/', 1366, 768);
   await compareSubscriptionHeader();
   // Exercise all public journeys at desktop and phone canvas scales.

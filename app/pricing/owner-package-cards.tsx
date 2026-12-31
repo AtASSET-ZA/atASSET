@@ -8,12 +8,6 @@ import styles from '../home-owner-packages.module.css';
 export type OwnerPackage = ReturnType<typeof ownerPackageOptions>[number];
 export const trialUrl = '/auth?accountType=owner&offer=free#signup';
 
-export function Arrow() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-    <path d="M2 12h19m-8-8 8 8-8 8" />
-  </svg>;
-}
-
 // The faces share a 30° isometric grid. Draw the far pieces of each layer first.
 export function Cubes({ index }: { index: number }) {
   const id = useId();
@@ -99,7 +93,6 @@ export function OwnerRanges({ packages, onSelect }: {
             <strong className={styles.quote}>{item ? 'Contact us' : 'Custom quote'}</strong>
             <span>{item ? 'Ask about availability' : 'Tailored to your asset count'}</span>
           </>}
-          <Arrow/>
         </button>;
       })}
     </div>

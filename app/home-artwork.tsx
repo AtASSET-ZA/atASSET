@@ -119,9 +119,11 @@ function Connections({ asset }: { asset: ShowcaseAsset }) {
         </g>
       ))}
     </svg>
-    {shortcuts.map(({ title, detail, emphasis, destination }, index) => {
+    {shortcuts.map(({ title, detail, shortDetail, emphasis, destination }, index) => {
       const [x, y] = corners[index];
       const { href, preview } = previews[destination];
+      const action = destination === 'register' || title === 'Insurance' || title === 'Repairs'
+        ? 'View in ' + preview : 'View ' + preview;
       const open = active?.index === index;
       const panelId = id + '-' + index;
       return (
@@ -146,19 +148,15 @@ function Connections({ asset }: { asset: ShowcaseAsset }) {
             </span>
           </button>
           {open && (
-            <a id={panelId} href={href} className={styles.panel} aria-label={'Explore ' + preview}
+            <a id={panelId} href={href} className={styles.panel} aria-label={action}
               aria-describedby={panelId + '-detail'}>
               <span className={styles.card}>
                 <span className={styles.title}>{title}</span>
                 <span id={panelId + '-detail'} className={styles.detail}>
                   {destination === 'value' ? <><strong>{detail}</strong> {emphasis}</> :
-                    <>{detail} {emphasis && <b>{emphasis}</b>}</>}
+                    <>{shortDetail ?? detail} {emphasis && <b>{emphasis}</b>}</>}
                 </span>
-                <span className={styles.explore}>Explore
-                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.8">
-                    <path d="M2 12H21M13 4L21 12L13 20" />
-                  </svg>
-                </span>
+                <span className={styles.explore}>{action}</span>
               </span>
             </a>
           )}
@@ -268,7 +266,7 @@ export function AssetShowcase({ asset, onSelect, autoStart }: {
         aria-label={playing ? 'Pause automatic rotation' : 'Play automatic rotation'}
         onClick={() => setPlayback(playing ? 'paused' : 'playing')}>
         <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-          <circle cx="24" cy="24" r="21" fill="var(--paper)" stroke="var(--border)" strokeWidth="2.25" />
+          <circle cx="24" cy="24" r="21" fill="var(--paper)" stroke="var(--border)" strokeWidth="2.65" />
           {/* The progress ring is the clock. Pausing it preserves the remaining time. */}
           {playback !== 'stopped' && <circle key={asset} data-rotation-progress="" className={styles.clock}
             data-paused={!playing || hidden || hovered || undefined} cx="24" cy="24" r="21" pathLength="100"

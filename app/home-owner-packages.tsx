@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useLayoutEffect } from 'react';
 import { OptionalSupport, PackageOffers, usePackagePeriod } from './home-package-options';
-import { Arrow, OwnerRanges, OwnerPeriods, trialUrl, type OwnerPackage } from './pricing/owner-package-cards';
+import { OwnerRanges, OwnerPeriods, trialUrl, type OwnerPackage } from './pricing/owner-package-cards';
 import { ownerPackageOptions } from '../lib/hosting-pricing';
 import styles from './home-owner-packages.module.css';
 
@@ -21,7 +21,7 @@ function Ranges({ packages, trialDays, signedIn, onSelect }: Pricing & Pick<Prop
     <OwnerRanges packages={packages} onSelect={onSelect}/>
     {!signedIn && <>
       <div className={styles.actions}>
-        <Link className={styles.primary} href={trialUrl} data-owner-trial>Start your {trialDays}-day free trial <Arrow/></Link>
+        <Link className={styles.primary} href={trialUrl} data-owner-trial>Start your {trialDays}-day free trial</Link>
       </div>
       <p className={styles.note}>No need to choose a package first.</p>
     </>}
@@ -48,9 +48,9 @@ function Review({ item, signedIn, trialDays }: { item?: OwnerPackage; signedIn: 
       {signedIn ? <Link className={styles.secondary} href="/account">Go to my account</Link> :
         <Link className={styles.secondary} href={trialUrl} data-owner-trial>Start a {trialDays}-day free trial</Link>}
       {signup ? <Link className={styles.primary} href={`/auth?accountType=owner&offer=${signup}#signup`} data-owner-signup>
-        Continue to sign up <Arrow/>
+        Continue to sign up
       </Link> : <Link className={styles.primary} href="/contact-us" data-owner-quote>
-        {selected ? 'Discuss my package' : 'Request a quote'} <Arrow/>
+        {selected ? 'Discuss my package' : 'Request a quote'}
       </Link>}
     </div>
     <p className={styles.note}>{selected ? 'No payment is taken on this page.' : 'We’ll confirm pricing with you before you commit.'}</p>

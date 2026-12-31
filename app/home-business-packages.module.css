@@ -8,11 +8,10 @@
 
 .compare [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.08%; }
 .compare [data-business-option] {
-  min-height: calc(19.9em - 2.45 * var(--compact));
+  min-height: calc(18em - 2.1 * var(--compact));
   text-decoration: none;
 }
 .compare [data-business-option] > svg:first-child { width: calc(7.82em - 1.6 * var(--compact)); }
-.compare [data-business-option] > svg:last-child { margin-bottom: calc(.6em - .4 * var(--compact)); }
 .details {
   display: flex;
   flex-direction: column;

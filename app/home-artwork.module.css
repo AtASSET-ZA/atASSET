@@ -45,7 +45,7 @@
   --target: var(--badge);
   --inset: 1.95cqi;
   --reach: calc(var(--inset) + var(--badge) / 2);
-  --gap: calc(var(--badge) + 2 * var(--inset) + 1cqi);
+  --gap: calc(var(--reach) + var(--target) / 2 + max(16px, 2.95cqi));
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -94,6 +94,8 @@
   left: calc(var(--x) - var(--reach));
   transform: translateY(-50%);
   width: 47cqi;
+  /* Expand away from the pinned icon if the description or link needs more room. */
+  min-width: max-content;
   border-radius: 3cqi;
   z-index: 1;
   color: var(--heading);
@@ -128,14 +130,13 @@
 .detail { font-size: .85em; font-weight: 500; color: var(--ink); }
 .detail strong { color: var(--heading); font-size: 1.65em; font-weight: 820; }
 .detail b { color: var(--heading); font-size: 1.2em; font-weight: 790; }
-.explore { display: flex; align-items: center; gap: .35em; color: #007744; font-weight: 735; font-size: .92em; }
+.explore { color: #007744; font-weight: 735; font-size: .92em; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .explore { color: var(--branch); }
-.explore svg { width: 1.1em; }
 .panel:is(:hover, :focus-visible) .explore { text-decoration: underline; text-underline-offset: .17em; }
 
 /* Lift the two bottom cards above the selector. Bridge the corner between
    the badge and its card so a diagonal pointer movement keeps it open. */
-.hotspot[data-lower] .panel { transform: translateY(calc(-100% - 5.5cqi)); }
+.hotspot[data-lower] .panel { transform: translateY(calc(-100% - var(--badge) / 2 - 1.4cqi)); }
 .hotspot[data-lower] .card { padding-inline: 2.65cqi; transform-origin: bottom left; }
 .hotspot[data-lower][data-side='right'] .card { transform-origin: bottom right; }
 .hotspot[data-lower] .panel::after {
@@ -175,7 +176,7 @@
 }
 .examples button[aria-pressed='true'] {
   border: 2px solid #009553;
-  background: #f5fff9;
+  background: #e1f9ea;
   box-shadow: 0 .3cqi 1cqi #0c503811;
 }
 .examples button[aria-pressed='false']:hover { background: color-mix(in srgb, var(--branch) 7%, var(--paper)); }
@@ -193,7 +194,7 @@
   border-radius: 50%;
   color: #06724c;
   background: transparent;
-  --border: #c5dfd5;
+  --border: #88bca9;
 }
 .rotation svg { width: 100%; height: 100%; }
 .clock {
@@ -213,15 +214,16 @@
   animation-play-state: paused;
 }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples button[aria-pressed='false'] {
-  border-color: var(--border);
+  background: color-mix(in srgb, white 16%, var(--paper));
+  border-color: #648779;
 }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .examples button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--branch) 12%, var(--paper));
+  background: color-mix(in srgb, var(--branch) 27%, var(--paper));
   border-color: var(--branch);
 }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .rotation {
   color: var(--branch);
-  --border: #426c5e;
+  --border: #76a995;
 }
 
 /* Use the same layout at every zoom. On an upright phone a 112px tap target
@@ -235,7 +237,7 @@
   margin-top: -2.6cqi;
   padding-top: 5.2cqi;
 }
-/* Keep the full Explore link above the enlarged tap target, including its upward offset. */
+/* Keep the full preview link above the enlarged tap target, including its upward offset. */
 :global([data-phone-orientation]) .hotspot[data-lower] .panel {
   transform: translateY(calc(-100% - var(--target) / 2 - 3cqi));
 }
@@ -286,8 +288,6 @@
   .card { animation: expand 210ms cubic-bezier(.2,.75,.25,1) both; }
   .badge { transition: background-color 160ms, color 160ms, box-shadow 160ms; }
   .lead { transition: stroke-width 170ms; }
-  .explore svg { transition: transform 160ms; }
-  .panel:is(:hover, :focus-visible) .explore svg { transform: translateX(.18em); }
   .picture .scan { animation: scan 580ms cubic-bezier(.27,.75,.25,1) both; }
   .lead { stroke-dasharray: 1; animation: draw 340ms ease-out 80ms backwards; }
   .badge { transform-box: fill-box; transform-origin: center; animation: reveal 250ms ease-out 280ms backwards; }

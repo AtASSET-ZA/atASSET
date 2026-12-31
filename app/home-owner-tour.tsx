@@ -232,9 +232,6 @@ export default function HomeTour({ audience, slides, index, onNext, asset }: {
           <ul key={slide.image}>{slide.benefits.map((benefit, position) => <li key={position}>{benefit}</li>)}</ul>
           <button type="button" className={styles.next} onClick={onNext}>
             {slides[index + 1]?.title ?? (audience === 'owner' ? 'Explore owner packages' : 'Explore business packages')}
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8">
-              <path d="M2 12H21M13 4L21 12L13 20" />
-            </svg>
           </button>
         </div>
       </div>

@@ -136,7 +136,6 @@
   align-items: center;
   justify-content: center;
   width: fit-content;
-  gap: .45em;
   margin: 1.44em auto 0;
   color: #006d47;
   font-size: .93em;
@@ -145,7 +144,6 @@
   letter-spacing: -.02em;
   text-decoration: none;
 }
-.subscriptions svg { width: 1.05em; height: 1.05em; }
 .subscriptions:hover { text-decoration: underline; text-underline-offset: .18em; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .subscriptions { color: var(--branch); }
 
@@ -196,7 +194,6 @@
   font-weight: 480;
   line-height: 1.32;
 }
-.role > svg { width: 2.35cqi; height: auto; margin-top: auto; color: var(--branch); }
 .explore[data-services] .roleGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .explore[data-services] h1 { font-size: 3.42cqi; }
 .explore[data-services] > p { font-size: 1.56cqi; }
@@ -208,8 +205,11 @@
 .serviceImage { width: 14.5cqi; height: 14.5cqi; object-fit: contain; }
 .explore[data-services] .role h2 { font-size: 1.9cqi; }
 .explore[data-services] .role p { font-size: 1.24cqi; }
-.explore[data-services] .role > svg { width: 1.97cqi; }
-.role:hover, .role:focus-visible { border-color: var(--branch); box-shadow: 0 10px 24px #00805029; }
+.role:is(:hover, :focus-visible, :active) {
+  border-color: var(--branch);
+  background: color-mix(in srgb, var(--branch) 7%, var(--paper));
+  box-shadow: 0 10px 24px #00805020;
+}
 
 @container (max-width: 800px) {
   .stage { --owner-back: 50px; }
@@ -263,13 +263,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .branches path, .roleBranches path { stroke-dasharray: 1; animation: branch 400ms ease-out backwards; transition: stroke-width 200ms; }
   .roleBranches circle:not(:first-child) { animation: appear 180ms ease-out 240ms backwards; }
-  .role { animation: rise 320ms ease-out 150ms backwards; transition: transform 200ms, box-shadow 200ms, border-color 200ms; }
+  .role { animation: rise 320ms ease-out 150ms backwards; transition: background-color 200ms, box-shadow 200ms, border-color 200ms; }
   .role:nth-child(2) { animation-delay: 190ms; }
   .role:nth-child(3) { animation-delay: 230ms; }
   .role:nth-child(4) { animation-delay: 270ms; }
-  .role:is(:hover, :focus-visible) { transform: translateY(-4px); box-shadow: 0 11px 23px #017d4320; }
-  .role [data-choice-arrow], .actions a, .progress a::before { transition: transform 180ms, background-color 180ms; }
-  .role:is(:hover, :focus-visible) [data-choice-arrow] { transform: translateX(4px); }
+  .actions a, .progress a::before { transition: transform 180ms, background-color 180ms; }
   .actions a:hover { transform: translateY(-2px); }
 }
 @keyframes branch { from { stroke-dashoffset: 1; } }

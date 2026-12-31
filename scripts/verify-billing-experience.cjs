@@ -237,13 +237,13 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        rows:[...card.children].map(child=>child.getBoundingClientRect().top),
      })));
      assert.deepEqual(cards.map(card=>card.src),['/home/digital-hilux.webp','/home/gear-single.webp','/home/gear-pair.webp']);
-     assert.deepEqual(cards.map(card=>card.action),['Explore Owner','Explore Free Business','Explore Paid Business']);
+     assert.deepEqual(cards.map(card=>card.action),['View Owner packages','See what’s included','View Business plans']);
      assert.ok(cards.every(card=>card.fits),'Every plan fits its card');
-     assert.match(cards[0].text,/Know what you own, what it’s worth and what it costs\.From R99 \/ monthR999 \/ year · 1–25 active assets/);
-     assert.match(cards[1].text,/Work with the assets your clients share with you\.R0 \/ month500 action credits per month/);
-     assert.match(cards[2].text,/Manage clients and stock with your team, without credit limits\.R199 \/ monthR1 999 \/ year/);
+     assert.match(cards[0].text,/Manage assets you or your business own\. Track their value, costs and maintenance\.From R99 \/ monthR999 \/ year · 1–25 active assets21-day free trial/);
+     assert.match(cards[1].text,/Work with assets your clients share with you, at no monthly cost\.R0 \/ month500 action credits per monthViewing uses no credits/);
+     assert.match(cards[2].text,/Manage clients and stock with your team, without action limits\.R199 \/ monthR1 999 \/ yearStaff access included/);
      if(width===1440)assert.ok(cards.every(card=>card.rows.every((top,i)=>Math.abs(top-cards[0].rows[i])<2)),'All six rows align across the plans');
-     assert.doesNotMatch(await page.$eval('[data-subscriptions]',e=>e.textContent),/✓|free trial|per client|success fees|Partner earnings|No VAT/);
+     assert.doesNotMatch(await page.$eval('[data-subscriptions]',e=>e.textContent),/✓|per client|success fees|Partner earnings|No VAT/);
      assert.equal(await page.$(choices+' [data-choice-arrow]'),null,'Explore actions have no arrows');
      const prices=await page.$$eval('button[aria-haspopup="dialog"]',els=>els.slice(0,3).map(e=>{const amount=[...e.querySelectorAll('strong')].find(n=>/^(R99|R199|R0)$/.test(n.textContent));return {top:amount.getBoundingClientRect().top,size:parseFloat(getComputedStyle(amount).fontSize)};}));
      assert(prices.every(p=>p.size>=40),'Subscription prices are prominent');
@@ -264,6 +264,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden','Background document scrollbar is removed while pricing is open');
      assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight),false,'Asset choices fit without an internal scrollbar');
      assert.equal(await page.$$eval('[data-owner-range]',els=>els.length),4);
+     assert.equal(await page.$('[data-owner-range] > svg:last-child'),null,'No separate forward arrow on a package');
      assert.ok(await page.$('[aria-label="Pricing assistance"] a[href="/contact-us"]'),'Owner details keep contact assistance');
      assert.match(await page.$eval('[aria-label="Pricing assistance"]',e=>e.textContent),/Services & success fees/);
      for (const [index,expected] of [/1–25 assets.*R99 \/ month.*R999 \/ year/,/26–100 assets.*R206.25 \/ month.*R2 099 \/ year/,/101–300 assets.*R399 \/ month.*R3 999 \/ year/,/301\+ assets.*Custom quote/].entries()) {
@@ -367,6 +368,8 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
       await content.focus();
       await page.keyboard.down('Control');
       await page.keyboard.press('Home');
+      // Finish the return to the top before asking Chromium to scroll down again.
+      await page.waitForFunction(()=>document.querySelector('[data-pricing-content]').scrollTop<=1);
       await page.keyboard.press('End');
       await page.keyboard.up('Control');
       await page.waitForFunction(()=>{const e=document.querySelector('[data-pricing-content]');return e.scrollTop+e.clientHeight>=e.scrollHeight-2;});
@@ -380,14 +383,31 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'auto','Document scrolling returns after closing pricing');
      await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Paid Business')).click());
      await page.waitForSelector('[role="dialog"]');
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/customers.*asset registers/);
+     const checkComparison=async()=>{
+       await page.waitForSelector('[data-business-comparison]');
+       const table=await page.$eval('[data-business-comparison] table',el=>el.textContent);
+       assert.match(table,/Free Business.*Paid Business.*R0 \/ month.*R199 \/ month.*R1 999 \/ year/);
+       assert.match(table,/500 action credits per month.*Unlimited actions.*Staff access.*Not included.*Included/);
+       assert.equal(await page.$eval('[data-business-comparison]',e=>e.parentElement.scrollWidth>e.parentElement.clientWidth+1),false);
+     };
+     await checkComparison();
+     await page.screenshot({path:path.join(evidence,`business-comparison-${width}.png`)});
+     await clickText('View Paid Business');
+     await page.waitForSelector('[data-standard-business]');
+     assert.equal(await page.$eval('[data-dealer-package-price]',e=>e.textContent),'R199/month hosting');
+     assert.equal(await page.$('[aria-label="Customer registers"]'),null,'Standard subscription needs no hosting decision');
+     await clickText('Back');
+     await checkComparison();
+     await clickText('View Paid Business');
+     await clickText('Add optional services');
+     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Will you host asset registers for clients/);
      const hostingRate=await page.$eval('[aria-label="Customer registers"] button:last-child',card=>{
        const rate=[...card.querySelectorAll('span')].find(el=>el.textContent==='R24.75 per client/month');
        const r=rate.getBoundingClientRect(),b=card.getBoundingClientRect();
        return {lines:rate.getClientRects().length,fits:r.left>=b.left&&r.right<=b.right};
      });
      assert.deepEqual(hostingRate,{lines:1,fits:true},'Hosted client rate stays on one line inside the paid journey');
-     assert.match(await page.$eval('[data-dealer-journey]',e=>e.textContent),/Registers, Parts & Stock/);
+     assert.match(await page.$eval('[data-dealer-journey]',e=>e.textContent),/Staff access and unlimited actions/);
      await page.screenshot({path:path.join(evidence,`dealer-client-options-${width}.png`)});
      await clickText('View client hosting rates');
      assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/R24.75\/month.*R249.75\/year/);
@@ -435,9 +455,10 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Free Business')).click());
      await page.waitForSelector('[data-free-business]');
      const terms=await page.$eval('[data-free-business]',e=>e.textContent);
-     assert.match(terms,/500 monthly action credits.*One action credit covers one completed action/);
+     assert.match(terms,/500 action credits per month.*allowance resets monthly/);
      assert.match(terms,/open Manage.*save an entry.*download a report.*one credit/);
      assert.match(terms,/Viewing records.*messaging.*sharing links use no credits/);
+     assert.equal(await page.$eval('[data-free-business] details',e=>e.open),false,'Referral is optional');
      assert.match(terms,/37 extra credits.*verifies their email and adds their first asset/);
      assert.ok(await page.$('[data-free-business] a[href="/auth?accountType=business&offer=free#signup"]'),'Free Business uses the free signup route');
      assert.match(await page.$eval('[data-free-business]',e=>e.textContent),/Paid Business for staff access and unlimited actions/);
@@ -454,6 +475,12 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      }
      await page.setViewport({width,height:1000});
      await clickText('Compare Paid Business');
+     await checkComparison();
+     await clickText('Back');
+     await page.waitForSelector('[data-free-business]');
+     await clickText('Compare Paid Business');
+     await clickText('View Paid Business');
+     await clickText('Add optional services');
      await page.waitForSelector('[aria-label="Customer registers"]');
      assert.equal(await page.$('[data-free-business]'),null,'Comparing switches to the Paid Business flow');
      await choose('[aria-label="Customer registers"] button:last-child');

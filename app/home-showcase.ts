@@ -29,6 +29,7 @@ interface Shortcut {
   title: keyof typeof icons;
   destination: keyof typeof previews;
   detail: string;
+  shortDetail?: string;
   emphasis?: string;
   dot: [number, number];
   line: string;
@@ -79,7 +80,7 @@ export const examples: Record<ShowcaseAsset, Example> = {
     shortcuts: [
       { title: 'Asset Value', destination: 'value', detail: 'R18 500',
         dot: [223, 130], line: 'M140 31H199Q223 31 223 55V130' },
-      { title: 'Warranty', destination: 'register', detail: 'Warranty expires in', emphasis: '8 months',
+      { title: 'Warranty', destination: 'register', detail: 'Warranty expires in', shortDetail: 'Expires in', emphasis: '8 months',
         dot: [494, 130], line: 'M697 31H518Q494 31 494 55V130' },
       { title: 'Paperwork', destination: 'paperwork', detail: 'Purchase invoice saved',
         dot: [249, 401], line: 'M140 490V427Q140 401 166 401H249' },

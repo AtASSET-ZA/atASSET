@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useId, useState, type CSSProperties } from 'react';
 import { RoleArtwork } from '../home-artwork';
@@ -13,23 +14,27 @@ import { businessHosting, ownerPackageOptions, rand } from '../../lib/hosting-pr
 import type { BillingPlan } from '../../lib/billing-shared';
 import type { PricingAudience } from '../../lib/subscription-options';
 
-function AccountChoice({ title, price, period = 'month', caption, benefit, description, action, onClick }: {
+function AccountChoice({ title, price, period = 'month', caption, benefit, description, onClick }: {
   title: 'Owner' | 'Free Business' | 'Paid Business';
   price: string;
   period?: 'month' | 'year' | null;
   caption: string;
   benefit?: string;
   description: string[];
-  action: string;
   onClick: () => void;
 }) {
   const owner = title === 'Owner';
+  const team = title === 'Paid Business';
   const id = useId();
   return (
     <button className={`${home.role} ${styles.accountCard}`} type="button"
-      aria-haspopup="dialog" aria-labelledby={`${id}-title ${id}-action`}
+      aria-haspopup="dialog" aria-labelledby={id + '-title'}
       aria-describedby={`${id}-description ${id}-price ${id}-caption`} onClick={onClick}>
-      <RoleArtwork image={owner ? 'asset-owners' : 'dealers'} paired={title === 'Paid Business'} />
+      {owner ? <RoleArtwork image="asset-owners" /> : (
+        <Image className={styles.businessArt} alt="" unoptimized
+          src={team ? '/home/business-team.webp' : '/home/business-individual.webp'}
+          width={team ? 308 : 208} height={172} />
+      )}
       <strong id={id + '-title'} className={styles.accountTitle}>{title}</strong>
       <span id={id + '-description'} className={styles.accountDescription}>
         <span>{description.map((line, i) => <span key={line}>{i > 0 && ' '}{line}</span>)}</span>
@@ -40,7 +45,6 @@ function AccountChoice({ title, price, period = 'month', caption, benefit, descr
         {period && <span> / {period}</span>}
       </span>
       <span id={id + '-caption'} className={styles.annualCaption}>{caption}{benefit && <strong>{benefit}</strong>}</span>
-      <span id={id + '-action'} className={styles.cardAction}>{action}</span>
     </button>
   );
 }
@@ -77,7 +81,6 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
           caption={`${firstBand.monthly && firstBand.annual ? rand(firstBand.annual.amountCents) + ' / year · ' : ''}${firstBand.range} active assets`}
           benefit={trialDays && trialDays > 0 ? `${trialDays}-day free trial` : undefined}
           description={['Manage assets you or your', 'business own. Track their value,', 'costs and maintenance.']}
-          action="View Owner packages"
           onClick={() => setAudience('owner')}
         />
         <AccountChoice
@@ -85,8 +88,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
           price={rand(0)}
           caption={monthlyCredits}
           benefit="Viewing uses no credits"
-          description={['Work with assets your clients', 'share with you, at no monthly cost.']}
-          action="See what’s included"
+          description={['Work with assets', 'your clients share with you,', 'at no monthly cost.']}
           onClick={() => setAudience('free-business')}
         />
         <AccountChoice
@@ -94,8 +96,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
           price={businessMonthly}
           caption={`${businessAnnual} / year`}
           benefit="Staff access included"
-          description={['Manage clients and stock with', 'your team, without action limits.']}
-          action="View Business plans"
+          description={['Manage clients and stock', 'with your team,', 'without action limits.']}
           onClick={() => setAudience('business')}
         />
       </section>

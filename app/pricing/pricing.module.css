@@ -1,5 +1,5 @@
 /* Share Explore's stage, branch drawing and entrance motion. The three
-   columns share six rows, including when a published price changes width. */
+   columns share five rows, including when a published price changes width. */
 .surface[data-subscriptions] {
   --available: calc(var(--website-visible-height, 100dvh) - var(--owner-header));
   min-height: var(--available);
@@ -16,19 +16,19 @@
 .shell > svg circle { transform-box: fill-box; transform-origin: center; scale: .9 1.51; }
 .shell > svg path { vector-effect: non-scaling-stroke; }
 .shell .accountCard {
-  --role-art-width: 78%;
-  --role-art-height: 10.68cqi;
+  --role-art-width: 92%;
+  --role-art-height: 9.38cqi;
   --action-hover-shadow: inset 0 0 0 .45px #00a363, 0 6px 16px #00845116;
   --action-hover-outline: transparent;
   --page-button-tilt: 0deg;
   display: grid;
-  grid-row: span 6;
+  grid-row: span 5;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: subgrid;
   justify-items: center;
   min-width: 0;
   margin-inline: .56cqi;
-  padding: 1.4cqi 1.9cqi 1.74cqi;
+  padding: 3.12cqi 1.9cqi 3.4cqi;
   border-color: color-mix(in srgb, var(--branch) 42%, var(--border));
   box-shadow: 0 5px 11px #005a3310;
   cursor: pointer;
@@ -46,21 +46,22 @@
   box-shadow: var(--action-hover-shadow);
 }
 .shell .accountCard:focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; }
+.businessArt { width: var(--role-art-width); height: var(--role-art-height); object-fit: contain; }
 .accountTitle {
-  margin-top: .22em;
-  font-size: 2.07em;
+  margin-top: .5em;
+  font-size: 2.04em;
   font-weight: 810;
   letter-spacing: -.048em;
-  line-height: 1.17;
+  line-height: 1.2;
 }
 .accountDescription {
   align-self: stretch;
   display: grid;
   place-items: center;
   color: var(--ink);
-  margin: .26em 0 .72em;
-  font-size: .974em;
-  line-height: 1.27;
+  margin: .39em 0 1.12em;
+  font-size: .98em;
+  line-height: 1.315;
   text-wrap: balance;
 }
 .accountDescription > span > span { display: block; }
@@ -82,38 +83,13 @@
   letter-spacing: -.035em;
   font-weight: 835;
 }
-.annualCaption { align-self: start; color: var(--ink); margin-top: .17em; line-height: 1.32; }
-.annualCaption strong { display: block; font-size: 1.04em; font-weight: 720; margin-top: .19em; color: #007748; }
-.cardAction {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  margin-top: .60em;
-  min-height: 2.19em;
-  font-size: 1.19em;
-  font-weight: 770;
-  letter-spacing: -.035em;
-  border-radius: .63em;
-  background: #dbf9e4;
-  color: #073f28;
-  white-space: nowrap;
-}
-.accountCard:is(:hover, :focus-visible, :active) .cardAction { background: #c7f6d7; }
+.annualCaption { align-self: start; color: var(--ink); margin-top: .47em; line-height: 1.32; }
+.annualCaption strong { display: block; font-size: 1.065em; font-weight: 720; margin-top: .46em; color: #007748; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .accountCard:is(:hover, :focus-visible, :active) {
   background: #163e31;
   border-color: var(--branch);
 }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .annualCaption strong { color: var(--branch); }
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .cardAction {
-  background: #20563e;
-  color: var(--heading);
-}
-:global(html:is([data-background='dark'], [data-app-theme='dark'])) .accountCard:is(:hover, :focus-visible, :active) .cardAction {
-  background: #266e4c;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cardAction { transition: background-color 180ms; }
-}
 
 /* The website usually scales its desktop canvas. Stack when the canvas itself is narrow. */
 @container (max-width: 970px) {
@@ -124,7 +100,7 @@
   .shell .pricingChoices { grid-template-columns: 1fr; gap: 1.15rem; }
   .shell .accountCard {
     --role-art-width: min(87%, 290px);
-    --role-art-height: min(43cqi, 148px);
+    --role-art-height: min(35cqi, 120px);
     display: flex;
     grid-row: auto;
     font-size: clamp(13px, 4.55cqi, 17px);
@@ -135,7 +111,6 @@
   .accountDescription { margin-bottom: .85em; }
   .accountDescription > span > span { display: inline; }
   .annualCaption { align-self: center; }
-  .cardAction { min-height: 44px; margin-top: 1em; }
 }
 
 /* Subscription dialogs */

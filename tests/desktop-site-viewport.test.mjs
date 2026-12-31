@@ -62,6 +62,18 @@ test('the Home hero keeps reliable playback without a mobile-only video asset', 
   assert.match(styleSource, /\.heroVideoPlay\s*\{[^}]*display:\s*inline-flex/s);
 });
 
+test('Value Asset keeps the website header and shows the example only before entering the wizard', async () => {
+  const client = await readFile(new URL('../app/valuation/valuation-client.tsx', import.meta.url), 'utf8');
+  assert.match(client, /<AppHeader active="valuation" \/>/);
+  assert.match(client, /const showWelcome = welcomeEnabled && !welcomeDismissed && step === 1 && !selectedSector/);
+  const welcome = client.match(/if \(showWelcome\) \{([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(welcome);
+  assert.match(welcome, /setWelcomeDismissed\(true\);\s*scrollWizardToStart\(\);[\s\S]*?Start valuation/);
+  assert.match(welcome, /<figcaption>[\s\S]*?Example valuation[\s\S]*?<\/figcaption>/);
+  assert.match(welcome, /<dt>New replacement price<\/dt>\s*<dd>R 450 000<\/dd>/);
+  assert.match(welcome, /<dt>Estimated value today<\/dt>\s*<dd>R 315 000<\/dd>/);
+});
+
 test('Get Estimate keeps the website viewport stable, uses R5k replacement slider steps and presents family results above the backdrop', async () => {
   const [pageSource, polishSource, polishStyles] = await Promise.all([
     readFile(valuationPagePath, 'utf8'),

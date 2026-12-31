@@ -148,7 +148,10 @@ type Slide = {
   description: string;
   benefits: ReactNode[];
 };
-const audienceNames = { owner: 'Asset Owners', dealer: 'Dealers & Suppliers', insurance: 'Insurance', licensing: 'Licensing', finance: 'Finance' };
+const audienceNames = {
+  owner: 'Asset Owners', dealer: 'Dealers & Suppliers', insurance: 'Insurance',
+  licensing: 'Licensing', finance: 'Finance', accounting: 'Accounting',
+};
 type Audience = keyof typeof audienceNames;
 
 function ProductPreview({ slide, audience }: { slide: Slide; audience: Audience }) {
@@ -211,7 +214,8 @@ export default function HomeTour({ audience, slides, index, onNext }: {
         data-dealer-tour={audience === 'dealer' ? slide.image : undefined}
         data-insurance-tour={audience === 'insurance' ? slide.image : undefined}
         data-licensing-tour={audience === 'licensing' ? slide.image : undefined}
-        data-finance-tour={audience === 'finance' ? slide.image : undefined}>
+        data-finance-tour={audience === 'finance' ? slide.image : undefined}
+        data-accounting-tour={audience === 'accounting' ? slide.image : undefined}>
         <ProductPreview key={slide.slug} slide={slide} audience={audience} />
         <div className={styles.copy}>
           <h1>{slide.title}</h1>

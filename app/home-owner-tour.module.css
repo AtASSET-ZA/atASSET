@@ -8,7 +8,7 @@
 
 /* The taller business captures need a little more clearance under Back on
    wide, short screens, including the preview's hover enlargement. */
-.frame:has([data-dealer-tour], [data-insurance-tour], [data-licensing-tour], [data-finance-tour]) {
+.frame:has([data-dealer-tour], [data-insurance-tour], [data-licensing-tour], [data-finance-tour], [data-accounting-tour]) {
   max-width: max(1010px, (var(--tour-height) - 136px) * 2.24);
 }
 
@@ -41,9 +41,9 @@
 }
 
 .preview img { width: 100%; height: auto; border-radius: 1em; }
-/* Keep the two taller Finance previews below Back on landscape phones
+/* Keep taller business previews below Back on landscape phones
    without moving the text column between steps. */
-.tour:is([data-finance-tour='agreements'], [data-finance-tour='shared-facilities']) .preview {
+.tour:is([data-finance-tour='agreements'], [data-finance-tour='shared-facilities'], [data-accounting-tour]) .preview {
   max-width: calc((var(--tour-height) - 136px) * 1.2);
   justify-self: center;
 }
@@ -85,7 +85,9 @@
 .tour[data-finance-tour='asset-value-security'] h1 { font-size: 2.03em; }
 .tour[data-finance-tour='agreements'] h1 { font-size: 2.11em; }
 .tour[data-finance-tour='balances-repayments'] h1 { font-size: 1.88em; }
-.tour[data-finance-tour='shared-facilities'] h1 { font-size: 2.56em; }
+.tour:is([data-finance-tour='shared-facilities'], [data-accounting-tour='year-end-review']) h1 { font-size: 2.56em; }
+.tour:is([data-accounting-tour='purchases-classification'], [data-accounting-tour='depreciation-book-value']) h1 { font-size: 1.7em; }
+.tour[data-accounting-tour='asset-status-disposals'] h1 { font-size: 1.85em; }
 .copy h2 {
   margin: 0 0 .67em;
   font-size: 1.174em;

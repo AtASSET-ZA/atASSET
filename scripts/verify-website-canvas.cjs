@@ -520,7 +520,15 @@ async function checkHomeJourney(page, width) {
       if (asset === 'laptop' && icon === 'Costs') {
         const record = 'button [data-asset-example="laptop"]';
         assert.match(await page.$eval(record, el => el.ariaLabel), /Battery replacement R1 250/);
+        // Visit Costs twice with different origins. Reloading Packages must
+        // preserve both entries, even after switching into the full tour.
+        await page.click(previews + '[href="#owner-asset-values"]');
+        await step('owner-asset-values');
+        await clickLabel('Costs & Budgets');
+        await step(slug);
         await clickLabel('View packages');
+        await step('owner-packages');
+        await page.reload({waitUntil:'domcontentloaded'});
         await step('owner-packages');
         await clickLabel('Back to Costs & Budgets');
         await step(slug);
@@ -534,6 +542,10 @@ async function checkHomeJourney(page, width) {
         assert.equal(await page.$(record), null);
         await clickLabel('Back to Paperwork');
         await step('owner-paperwork');
+        await clickLabel('Back to Costs & Budgets');
+        await step(slug);
+        await clickLabel('Back to Asset Values');
+        await step('owner-asset-values');
         await clickLabel('Back to Costs & Budgets');
         await step(slug);
       }

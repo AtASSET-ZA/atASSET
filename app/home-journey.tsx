@@ -171,14 +171,16 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
     back?: boolean; scrolling?: boolean; nextExample?: ShowcaseAsset | null;
   } = {}) {
     if (step === next) return;
+    // Remember the landing selection without adding a visit. After a reload the
+    // router can also replace a restored entry's custom state. Keep its origin
+    // intact when leaving again, including for browser Forward.
+    const current = window.history.state;
+    if (step === 'welcome' || (ownerStep && from && current?.homeFrom !== from)) {
+      window.history.replaceState({ ...current, homeStep: step, homeFrom: from, homeAsset: asset }, '');
+    }
     if (back && from === next) {
       window.history.back();
       return;
-    }
-    // Save the selected artwork on the entry that browser Back will restore,
-    // including after a reload. Selecting an asset never adds a history entry.
-    if (step === 'welcome') {
-      window.history.replaceState({ ...window.history.state, homeAsset: asset }, '');
     }
     const url = new URL(window.location.href);
     url.hash = next === 'welcome' ? '' : next;

@@ -1,6 +1,5 @@
 import { RoleArtwork } from './home-artwork';
 import Image from 'next/image';
-import Link from 'next/link';
 import styles from './home-journey.module.css';
 
 const roles = [
@@ -24,14 +23,12 @@ const roles = [
   },
 ];
 
-// Services with no dedicated tour still lead to the business plans.
-const servicePricing = '/pricing?audience=business';
 const specialities = [
   {
     name: 'Accounting',
     image: 'service-accounting',
     summary: 'Keep client asset registers accurate and simplify year-end reporting.',
-    href: servicePricing,
+    href: '#accounting-shared-assets',
   },
   {
     name: 'Licensing',
@@ -96,19 +93,14 @@ export default function HomeRoleSelector({ services = false }: { services?: bool
       <p>{services ? 'Which service do you provide?' : 'How would you like to use atASSET?'}</p>
       {services ? <ServiceBranches /> : <RoleBranches />}
       <div className={styles.roleGrid}>
-        {choices.map(({ name, image, summary, href }) => {
-          const content = (
-            <>
-              {services ? <Image className={styles.serviceImage} src={'/home/' + image + '.webp'} width={512} height={512} alt="" /> : <RoleArtwork image={image}/>}
-              <h2>{name}</h2>
-              <p>{summary}</p>
-              <ChoiceArrow />
-            </>
-          );
-          return href.startsWith('#')
-            ? <a key={name} href={href} className={styles.role} aria-label={name}>{content}</a>
-            : <Link key={name} href={href} className={styles.role} aria-label={name}>{content}</Link>;
-        })}
+        {choices.map(({ name, image, summary, href }) => (
+          <a key={name} href={href} className={styles.role} aria-label={name}>
+            {services ? <Image className={styles.serviceImage} src={'/home/' + image + '.webp'} width={512} height={512} alt="" /> : <RoleArtwork image={image}/>}
+            <h2>{name}</h2>
+            <p>{summary}</p>
+            <ChoiceArrow />
+          </a>
+        ))}
       </div>
     </section>
   );

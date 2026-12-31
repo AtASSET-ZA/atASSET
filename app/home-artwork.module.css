@@ -152,38 +152,36 @@
 
 /* Preserve connection points on the fitted canvas while enlarging touch areas. */
 :global([data-phone-orientation]) .hotspot { --target: 17cqi; }
-@media (max-width: 1024px) {
+@media (pointer: coarse) {
   .playback { left: 3.75%; width: 10cqi; }
   .hotspot .panel { width: 47cqi; }
   .hotspot .card { height: 18.5cqi; font-size: 3.45cqi; }
 }
-@media (orientation: portrait) {
-  :global([data-phone-orientation='portrait']:not([data-magnified])) .playback { width: 20cqi; left: 53.65%; }
-  :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot {
-    --target: 26cqi;
-    --badge: 16cqi;
-  }
-  :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel {
-    top: calc(100% + 12cqi);
-    right: auto;
-    left: 7%;
-    transform: translateX(-50%);
-    width: 180cqi;
-    border-radius: 8cqi;
-  }
-  :global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .card {
-    height: auto;
-    padding: 6cqi 8cqi;
-    grid-template-columns: 1fr auto;
-    column-gap: 2cqi;
-    font-size: 8cqi;
-    transform-origin: center top;
-  }
-  :global([data-phone-orientation='portrait']:not([data-magnified])) .explore {
-    grid-column: 2;
-    grid-row: 1 / 3;
-    align-self: center;
-  }
+:global([data-phone-orientation='portrait']:not([data-magnified])) .playback { width: 20cqi; left: 53.65%; }
+:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot {
+  --target: 26cqi;
+  --badge: 16cqi;
+}
+:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel {
+  top: calc(100% + 12cqi);
+  right: auto;
+  left: 7%;
+  transform: translateX(-50%);
+  width: 180cqi;
+  border-radius: 8cqi;
+}
+:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .card {
+  height: auto;
+  padding: 6cqi 8cqi;
+  grid-template-columns: 1fr auto;
+  column-gap: 2cqi;
+  font-size: 8cqi;
+  transform-origin: center top;
+}
+:global([data-phone-orientation='portrait']:not([data-magnified])) .explore {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
 }
 
 .roleImage {

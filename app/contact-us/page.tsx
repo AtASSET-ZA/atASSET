@@ -1,19 +1,19 @@
 import PublicPageSchema from '../../components/PublicPageSchema';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
-import Image from "next/image";
-import Link from "next/link";
 import AppHeader from "../../components/AppHeader";
 import { redirectAdminToAdmin } from "../../lib/account-access";
+import CopyContact from "./CopyContact";
 import styles from "./contact-us.module.css";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const phone = '062 572 1650';
 
 export const metadata = publicPageMetadata(
   '/contact-us',
   'Contact atASSET – Support & Enquiries',
-  `Contact atASSET for help getting started, using your account or managing your assets. Call 062 572 1650 or email ${ATASSET_CONTACT_EMAIL}.`,
+  `Contact atASSET for help getting started, using your account or managing your assets. Call ${phone} or email ${ATASSET_CONTACT_EMAIL}.`,
 );
 
 function PhoneIcon() {
@@ -45,58 +45,35 @@ export default async function ContactUsPage() {
   await redirectAdminToAdmin();
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-contact-page>
       <AppHeader active="none" />
       <section className={styles.panel} aria-labelledby="contact-title">
-        <div>
-          <h1 id="contact-title">Contact us</h1>
-          <p className={styles.headline}>Let’s talk.</p>
-          <p>Need help getting started or have a question about atASSET?</p>
-
-          <address className={styles.contactDetails}>
-            <a href="tel:+27625721650" className={styles.contactLink} aria-label="Call 062 572 1650">
+        <h1 id="contact-title">How can we help?</h1>
+        <p>Get in touch with the atASSET team.</p>
+        <div className={styles.branches} aria-hidden="true" />
+        <address className={styles.contactDetails}>
+          <div className={styles.card}>
+            <a href="tel:+27625721650" className={styles.contactLink} aria-label={`Call us on ${phone}`}>
               <span className={styles.contactIcon}><PhoneIcon /></span>
-              062 572 1650
+              Call us
             </a>
-            <a href={`mailto:${ATASSET_CONTACT_EMAIL}`} className={styles.contactLink} aria-label={`Email ${ATASSET_CONTACT_EMAIL}`}>
-              <span className={styles.contactIcon}><EmailIcon /></span>
-              {ATASSET_CONTACT_EMAIL}
-            </a>
+            <CopyContact value={phone} label="phone number" />
+          </div>
+          <div className={styles.card}>
             <a href="https://wa.me/27625721650" className={styles.contactLink} target="_blank" rel="noopener noreferrer">
               <span className={styles.contactIcon}><WhatsAppIcon /></span>
-              Chat on WhatsApp
+              WhatsApp
+              <span className={styles.detail}>Start a chat</span>
             </a>
-          </address>
-
-          <p>
-            New to atASSET?{" "}
-            <Link href="/about-us" className={styles.textLink}>
-              About us <span aria-hidden="true">→</span>
-            </Link>
-          </p>
-        </div>
-        {/* Render the black artwork with transparent whites, including inside the letters. */}
-        <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
-          <defs>
-            <filter id="contact-wordmark-alpha" colorInterpolationFilters="sRGB">
-              <feColorMatrix type="luminanceToAlpha" />
-              <feComponentTransfer>
-                <feFuncA type="linear" slope="-1.1" intercept="1.05" />
-              </feComponentTransfer>
-              <feComposite in2="SourceAlpha" operator="in" />
-            </filter>
-          </defs>
-        </svg>
-        <Image
-          src="/brand/atasset-outline.webp"
-          alt="atASSET"
-          width={1746}
-          height={901}
-          sizes="430px"
-          priority
-          className={styles.wordmark}
-          style={{ filter: "url(#contact-wordmark-alpha)" }}
-        />
+          </div>
+          <div className={styles.card}>
+            <a href={`mailto:${ATASSET_CONTACT_EMAIL}`} className={styles.contactLink} aria-label={`Email us at ${ATASSET_CONTACT_EMAIL}`}>
+              <span className={styles.contactIcon}><EmailIcon /></span>
+              Email us
+            </a>
+            <CopyContact value={ATASSET_CONTACT_EMAIL} label="email address" />
+          </div>
+        </address>
       </section>
       <PublicPageSchema path="/contact-us" />
     </main>

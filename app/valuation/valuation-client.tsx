@@ -6311,32 +6311,36 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
     if (showWelcome) {
       return (
         <section className={styles.welcomeStep} aria-labelledby="valuation-welcome-title">
-          <div className={styles.sectorIntro}>
-            <p className={styles.welcomeIntro}>Welcome to atASSET Value</p>
-            <h1 id="valuation-welcome-title" className={styles.stepTitle}>Find out what <span>your asset is worth</span></h1>
-            <p className={styles.stepText}>You enter your asset details and today’s new replacement price. atASSET applies its own depreciation model to estimate what your asset is worth today.</p>
+          <div className={styles.welcomeCopy}>
+            <h1 id="valuation-welcome-title">What’s your asset <span>worth today?</span></h1>
+            <p>Enter your asset details and the cost of a new replacement. atASSET applies depreciation to estimate your asset’s current value.</p>
+            <button
+              type="button"
+              className={styles.welcomeStart}
+              onClick={() => {
+                setWelcomeDismissed(true);
+                scrollWizardToStart();
+              }}
+            >
+              Start valuation
+            </button>
           </div>
-          <button
-            type="button"
-            className={`${styles.sectorBigCard} ${styles.sectorBigCardLive} ${styles.welcomeStart}`}
-            onClick={() => {
-              setWelcomeDismissed(true);
-              scrollWizardToStart();
-            }}
-          >
-            <ContourCardSurface />
-            <span className={styles.welcomeCardBody}>
-              <span className={styles.estimateChoiceIcon}>{renderEstimateChoiceIcon('basic')}</span>
-              <span className={styles.welcomeCardLabel}>
-                <strong className={styles.sectorLabel}>Start here</strong>
-                <span className={styles.welcomeArrow} aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false">
-                    <path d="M4 12h15m-6-6 6 6-6 6" />
-                  </svg>
-                </span>
-              </span>
-            </span>
-          </button>
+          <figure className={styles.welcomeExample}>
+            <figcaption>
+              <span className={styles.welcomeCube} aria-hidden="true" />
+              <span className={styles.welcomeCaption}>Example valuation</span>
+            </figcaption>
+            <dl>
+              <div>
+                <dt>New replacement price</dt>
+                <dd>R 450 000</dd>
+              </div>
+              <div>
+                <dt>Estimated value today</dt>
+                <dd>R 315 000</dd>
+              </div>
+            </dl>
+          </figure>
         </section>
       );
     }

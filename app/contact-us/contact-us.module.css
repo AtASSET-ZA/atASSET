@@ -1,130 +1,218 @@
 .page {
-  color: var(--text-strong);
+  display: flex;
+  flex-direction: column;
+  min-height: min(var(--website-visible-height, 100dvh), 900px);
+  gap: 1rem;
+  padding-bottom: 1rem;
 }
 
 .panel {
-  box-sizing: border-box;
+  --paper: #fff;
+  --ink: #063e2b;
+  --detail: #292e2b;
+  --accent: #00834b;
+  --hover: #f0faf5;
+  --card-gap: 1.125rem;
+  --copy-size: 2.5rem;
   width: var(--shell-width);
-  margin: 4rem auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 36%;
-  align-items: center;
-  gap: 4rem;
-  padding: 2rem 3.5rem;
-  border-radius: 1.65rem;
-  background: #fff;
-  box-shadow: 0 6px 24px rgb(16 42 34 / 7%);
-  color: #1f2925;
-  font-size: 1.25rem;
-  font-weight: 500;
-  line-height: 1.45;
+  margin: auto;
+  padding: clamp(1.5rem, calc(var(--website-visible-height, 900px) * .061), 2.8rem) 4.5%;
+  border-radius: 2rem;
+  border: 1px solid rgb(18 61 43 / 12%);
+  background: var(--paper);
+  box-shadow: 0 6px 18px rgb(16 55 40 / 8%);
+  text-align: center;
+  color: var(--ink);
 }
 
-.panel :is(h1, p) {
-  margin: 0;
-}
-
-.panel h1,
-.panel .headline {
-  color: var(--brand-900);
-  line-height: 1.15;
-  font-weight: 800;
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .panel {
+  --paper: #112822;
+  --ink: #f2fcf6;
+  --detail: #dcece5;
+  --accent: #55dba0;
+  --hover: #203e33;
+  border-color: #426c5e;
 }
 
 .panel h1 {
-  font-size: 1.65rem;
-  letter-spacing: -0.025em;
+  margin: 0;
+  font-size: 3.55rem;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -.05em;
 }
 
-.panel .headline {
-  margin: 0.5rem 0 0.75rem;
-  font-size: 4rem;
-  letter-spacing: -0.045em;
+.panel p {
+  margin: .7rem 0 0;
+  color: var(--detail);
+  font-size: 1.625rem;
+  font-weight: 500;
+  letter-spacing: -.02em;
+  line-height: 1.25;
 }
 
-.wordmark {
-  display: block;
-  width: 100%;
-  height: auto;
+/* Each outer branch ends one grid track and gap from the centre. */
+.branches {
+  position: relative;
+  margin: 1.5rem auto 0;
+  width: calc((100% + var(--card-gap)) * 2 / 3);
+  height: clamp(3rem, calc(var(--website-visible-height, 900px) * .09), 4.125rem);
+  color: var(--accent);
+  background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
+}
+
+.branches::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: .875rem;
+  height: .875rem;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.branches::after {
+  content: '';
+  position: absolute;
+  inset: 40% -1px 0;
+  border: 2px solid currentColor;
+  border-bottom: 0;
+  border-radius: 2rem 2rem 0 0;
 }
 
 .contactDetails {
-  margin: 1rem 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--card-gap);
   font-style: normal;
 }
 
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 10.75rem;
+  padding: 1.25rem .75rem;
+  border: 1px solid var(--accent);
+  border-radius: 1.3rem;
+  box-shadow: 0 4px 9px rgb(10 63 39 / 6%);
+  background: var(--paper);
+}
+
+.card:hover,
+.card:focus-within {
+  background: var(--hover);
+  box-shadow: 0 5px 14px rgb(10 92 56 / 12%);
+}
+
 .contactLink {
-  display: grid;
-  grid-template-columns: 4.25rem minmax(0, 1fr) 1.25rem;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 1.75rem;
-  min-height: 5.6rem;
-  padding-inline: 0.25rem 1rem;
-  text-decoration: none;
-  color: var(--brand-900);
-  font-size: 1.8rem;
+  color: inherit;
+  font-size: 1.875rem;
+  line-height: 1.15;
   font-weight: 750;
-  letter-spacing: -0.025em;
-  overflow-wrap: anywhere;
+  letter-spacing: -.035em;
+  text-decoration: none;
 }
 
-.contactLink + .contactLink {
-  border-top: 1px solid #bfd2c5;
-}
-
+/* Extend the link to the card edge without nesting the copy control in it. */
 .contactLink::after {
-  content: "";
-  width: 0.85rem;
-  height: 0.85rem;
-  border-top: 0.16rem solid currentColor;
-  border-right: 0.16rem solid currentColor;
-  transform: rotate(45deg);
-}
-
-.contactLink:hover {
-  background: #f4f8f4;
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 1.3rem;
 }
 
 .contactIcon {
   display: grid;
+  grid-template-rows: 100%;
   place-items: center;
-  height: 3.9rem;
-  border-radius: 1rem;
-  background: #e7f2e5;
+  height: 2.625rem;
+  margin-bottom: .75rem;
+  color: var(--accent);
 }
 
-.contactIcon svg {
-  width: 2.4rem;
-  height: 2.4rem;
+.contactIcon svg,
+.copyButton svg {
+  height: 3rem;
+  width: 3rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .contactIcon .whatsAppMark {
-  width: 2rem;
-  height: 2rem;
+  width: 2.4rem;
+  height: 2.4rem;
   fill: currentColor;
   stroke: none;
 }
 
-.textLink {
-  color: var(--brand-700);
-  margin-left: 0.4rem;
-  font-weight: 750;
-  text-decoration: underline;
-  text-decoration-color: #93b7a2;
-  text-underline-offset: 0.25em;
+.detail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: .375rem;
+  min-height: var(--copy-size);
+  color: var(--detail);
+  font-weight: 580;
+  font-size: 1.375rem;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
 }
 
-.textLink:hover {
-  text-decoration-color: currentColor;
+.copyButton {
+  display: grid;
+  position: relative;
+  place-items: center;
+  flex: none;
+  width: var(--copy-size);
+  height: var(--copy-size);
+  padding: 0;
+  margin-left: .15rem;
+  border: 0;
+  border-radius: .55rem;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
 }
 
-.contactLink:focus-visible,
-.textLink:focus-visible {
-  outline: 3px solid var(--brand-700);
-  outline-offset: 3px;
+.copyButton svg { width: min(66%, 2.4rem); height: auto; stroke-width: 2.25; }
+.copyButton:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* Keep the copy targets easy to tap without rescaling the contact details. */
+@media (pointer: coarse) {
+  .panel { --copy-size: 3rem; }
+  .copyButton::before { content: ''; position: absolute; inset: -1.25rem; }
+}
+
+.contactLink:focus-visible { outline: none; }
+.contactLink:focus-visible::after,
+.copyButton:focus-visible {
+  outline: 3px solid var(--accent);
+}
+.contactLink:focus-visible::after { outline-offset: 3px; }
+.copyButton:focus-visible { outline-offset: -2px; }
+
+.selectable { position: relative; user-select: all; cursor: text; }
+
+.status {
+  position: absolute;
+  inset-inline: 0;
+  bottom: .35rem;
+  color: var(--ink);
+  font-size: .92rem;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card { transition: background-color .16s, box-shadow .16s; }
 }

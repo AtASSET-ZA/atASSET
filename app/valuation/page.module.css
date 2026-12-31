@@ -9929,124 +9929,217 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 }
 
 
-/* === Valuation first page spacing pass === */
+/* Scope the introduction to the public entry step, before the sector picker. */
 .page:has([data-valuation-entry='welcome']) {
   display: flex;
   flex-direction: column;
-  min-height: var(--website-visible-height, 100dvh);
+  min-height: min(var(--website-visible-height, 100dvh), 900px);
   padding-bottom: 0;
 }
 
 .page:has([data-valuation-entry='welcome']) > .container {
-  flex: 1 0 auto;
-  display: grid;
-  align-content: center;
-  padding-block: 1.5rem;
+  margin-block: auto;
+  padding-block: 1rem;
 }
 
-.wizardCard[data-valuation-entry='welcome'] > .stepContent { padding: 0; }
+.wizardCard[data-valuation-entry='welcome'] {
+  --paper: #fff;
+  --ink: #063e2b;
+  --detail: #292e2b;
+  --accent: #00834b;
+  --highlight: #effbf4;
+  --edge: #b6c9bf;
+  border: 1px solid rgb(18 61 43 / 12%);
+  background: var(--paper);
+  box-shadow: 0 6px 18px rgb(16 55 40 / 8%);
+  color: var(--ink);
+}
+
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .wizardCard[data-valuation-entry='welcome'] {
+  --paper: #112822;
+  --ink: #f2fcf6;
+  --detail: #dcece5;
+  --accent: #55dba0;
+  --highlight: #203e33;
+  --edge: #668c80;
+  border-color: #426c5e;
+}
+
+.wizardCard[data-valuation-entry='welcome'] > .stepContent {
+  padding: 0;
+  container-type: inline-size;
+}
 
 .welcomeStep {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: clamp(2rem, 4.5%, 4rem);
-  padding: clamp(2rem, 5%, 4rem);
+  gap: 4%;
+  padding: clamp(1.5rem, calc(var(--website-visible-height, 100dvh) * .055), 2.8rem) 4%;
 }
 
-.welcomeStep .sectorIntro { gap: 0; }
-.welcomeIntro {
-  margin: 0 0 0.85rem;
-  color: var(--app-accent, #27674f);
-  font-weight: 750;
-  font-size: 1rem;
+/* Keep type fixed on the scaled website canvas. Shrink only in narrower containers. */
+.welcomeCopy h1 {
+  margin: 0;
+  font-size: clamp(2.25rem, 5.2cqw, 3.875rem);
+  font-weight: 800;
+  letter-spacing: -.058em;
+  line-height: 1.04;
 }
-.welcomeStep .sectorIntro .stepTitle {
-  font-size: clamp(2.4rem, calc(var(--website-design-vw, 1vw) * 4), 3.75rem);
-  line-height: 1.05;
-}
-.welcomeStep .stepTitle span { display: block; }
-.welcomeStep .sectorIntro .stepText {
-  max-width: 33rem;
-  color: var(--app-text, #244536);
-  font-weight: 600;
-  margin: 1.05rem 0 0;
-  font-size: 1.08rem;
-  line-height: 1.55;
+
+.welcomeCopy h1 span { display: block; }
+
+.welcomeCopy p {
+  margin: 1.5rem 0 0;
+  font-size: clamp(1rem, 1.85cqw, 1.375rem);
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -.02em;
+  color: var(--detail);
   text-wrap: pretty;
 }
-.welcomeStep .welcomeStart {
-  --page-button-tilt: 0deg;
-  --action-hover-shadow: 0 12px 28px rgb(10 49 36 / 14%);
-  --action-hover-outline: transparent;
-  width: 100%;
-  padding: 0;
-  border: 1px solid #438567;
-  box-shadow: var(--action-hover-shadow);
-  transform: none;
-  transition: none;
+
+.welcomeStart {
+  margin-top: 2rem;
+  border: 1px solid transparent;
+  padding: .95rem 2.9rem;
+  border-radius: .9rem;
+  color: white;
+  background: #00834b;
+  font-size: clamp(1.2rem, 2.3cqw, 1.7rem);
+  font-weight: 750;
+  letter-spacing: -.035em;
+  line-height: 1.2;
 }
 
-.welcomeStart:focus-visible {
-  outline: 3px solid var(--app-accent, #27674f);
-  outline-offset: 4px;
+.welcomeStart:hover { background: #006c40; }
+.welcomeStart:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+
+.welcomeExample {
+  --pair-gap: .9rem;
+  margin: 0;
+  text-align: center;
 }
 
-.welcomeStart [data-contour-surface]::after {
+.welcomeCube {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  overflow-clip-margin: 1rem;
+  height: clamp(8rem, calc(var(--website-visible-height, 100dvh) * .31), 13.5rem);
+}
+
+/* The cube uses the same perspective grid and green branches as the homepage. */
+.welcomeCube::before,
+.welcomeCube::after {
   content: '';
   position: absolute;
-  inset: 0 0 0 auto;
-  height: 100%;
-  width: 64%;
-  filter: brightness(1.1) saturate(1.1);
-  background:
-    linear-gradient(to top, rgb(4 33 25 / 74%), transparent 32%),
-    url('/valuation/sector-collage.webp') center / cover;
-  mask-image: linear-gradient(to right, transparent, #000 29%);
+  inset: 0;
 }
 
-.welcomeStart .estimateChoiceIcon {
-  color: #fff;
-  background: rgb(255 255 255 / 12%);
-  border: 1px solid rgb(255 255 255 / 35%);
+.welcomeCube::before {
+  top: 26%;
+  bottom: -25%;
+  background:
+    linear-gradient(to right, currentColor 1px, transparent 1px) 50% 50% / 2rem 100%,
+    linear-gradient(currentColor 1px, transparent 1px) 50% 50% / 100% 2rem,
+    radial-gradient(ellipse, rgb(2 140 76 / 45%), transparent 70%);
+  color: var(--accent);
+  opacity: .2;
+  mask-image: radial-gradient(ellipse, #000 5%, transparent 68%);
+  transform: perspective(17rem) rotateX(62deg);
+  z-index: -1;
 }
-.welcomeCardBody {
+
+.welcomeCube::after {
+  background: url('/valuation/asset-cube.webp') 50% 50% / auto 123% no-repeat;
+  filter: drop-shadow(0 .5rem .35rem rgb(0 48 28 / 18%));
+}
+
+.welcomeCaption {
   position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
-  box-sizing: border-box;
-  min-height: 16rem;
-  gap: 2.75rem;
-  padding: 2.25rem;
-}
-.welcomeCardLabel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-}
-.welcomeArrow {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 1px solid rgb(255 255 255 / 50%);
-  border-radius: 50%;
-  color: #fff;
-  font-size: 1.5rem;
-  line-height: 1;
+  height: 6rem;
+  padding-top: 2.1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  background: linear-gradient(var(--accent), var(--accent)) center top / 2px 2.2rem no-repeat;
 }
-@media (max-width: 700px) {
-  :global(:where(html:not(:has([data-website-canvas])))) .welcomeStep {
-    grid-template-columns: 1fr;
-    gap: 1.75rem;
-    padding: 1.5rem;
-  }
-  :global(:where(html:not(:has([data-website-canvas])))) .welcomeCardBody { min-height: 12rem; padding: 1.5rem; }
+
+.welcomeCaption::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: .85rem;
+  height: .85rem;
+  border-radius: 50%;
+  border: 2px solid var(--paper);
+  background: var(--accent);
+}
+
+.welcomeCaption::after {
+  content: '';
+  position: absolute;
+  inset: 2.1rem calc((100% - var(--pair-gap)) / 4) 0;
+  border: 2px solid var(--accent);
+  border-bottom: 0;
+  border-radius: 1.3rem 1.3rem 0 0;
+}
+
+.welcomeExample dl {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--pair-gap);
+  margin: 0;
+}
+
+.welcomeExample dl div {
+  display: grid;
+  align-content: center;
+  gap: .3rem;
+  padding: .85rem .25rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+  font-weight: 680;
+  font-size: clamp(.88rem, 1.6cqw, 1.16rem);
+}
+
+.welcomeExample dd {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(1.55rem, 2.9cqw, 2.125rem);
+  letter-spacing: -.04em;
+  white-space: nowrap;
+}
+
+.welcomeExample dl div:last-child {
+  border-color: var(--accent);
+  background: var(--highlight);
+}
+.welcomeExample dl div:last-child dd { color: var(--accent); }
+
+@keyframes revealExampleValue {
+  from { opacity: 0; transform: translateY(.35rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcomeExample dd { animation: revealExampleValue .35s ease-out both; }
+  .welcomeExample dl div:last-child dd { animation-delay: .32s; }
+}
+
+@container (max-width: 52rem) {
+  .welcomeStep { grid-template-columns: 1fr; gap: 1.75rem; text-align: center; }
+  .welcomeCopy h1 span { display: inline; }
+  .welcomeCaption { font-size: clamp(.8rem, 4cqw, 1.1rem); }
+  .welcomeExample dd { font-size: clamp(1rem, 6cqw, 1.55rem); }
 }
 
 .sectorWizardShell {
@@ -15868,19 +15961,6 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   composes: appRedAction from global;
 }
 
-/* Value Asset entry cards share the same contour finish as the sector grid. */
-.welcomeStart [data-contour-surface] {
-  --contour-origin: -12% -35%;
-  background: linear-gradient(125deg, #15634a, #07392e 68%);
-  overflow: hidden;
-}
-.welcomeStart [data-contour-surface]::before { mask-image: linear-gradient(105deg, #000, transparent 65%); }
-.welcomeStart .welcomeCardBody { width: 100%; aspect-ratio: 1.72; padding: clamp(1.2rem, 6%, 2rem); }
-.welcomeStart .welcomeCardBody .sectorLabel { font-size: clamp(1.65rem, calc(var(--website-design-vw, 1vw) * 3), 2.5rem); }
-.welcomeStart .welcomeArrow { flex-shrink: 0; }
-.welcomeCardLabel { text-shadow: 0 2px 8px #082c22; }
-.welcomeArrow { background: rgb(4 35 27 / 45%); border-color: #fff; }
-
 .estimateModeGrid .sectorBigCard.estimateModeAdvancedCard {
   border-color: #c9ac64;
   background: #0c3d31;
@@ -15954,7 +16034,6 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   .page[data-value-guidance] [data-number-prompt] [role='radiogroup']:not(:has(:checked)) label:not(:hover, :focus-within) > span,
   .page[data-value-guidance] .basicLevelGrid:not(:has([aria-pressed='true'])) > .basicLevelCard:enabled,
   .page[data-value-guidance] :is(
-    .welcomeStart,
     [data-valuation-entry='sector'] .sectorBigCardLive,
     .estimateModeGrid .sectorBigCardLive:not(.estimateModeAdvancedCard),
     .equipmentDropdownTrigger[data-selected='false'][aria-expanded='false'],
@@ -15994,8 +16073,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   body:has(.page[data-value-guidance]) [data-valuation-family-modal-root] button[aria-pressed],
-  .page[data-value-guidance] button:enabled:not([aria-disabled='true'], [data-modal-close], .detailsModalBackdrop),
-  .page[data-value-guidance] .welcomeArrow {
+  .page[data-value-guidance] button:enabled:not([aria-disabled='true'], [data-modal-close], .detailsModalBackdrop) {
     transition: translate 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
   }
   body:has(.page[data-value-guidance]) [data-valuation-family-modal-root] button[aria-pressed]:enabled:hover,
@@ -16005,7 +16083,6 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
     translate: 0 -2px;
   }
   .page[data-value-guidance] button.sectorBigCardLive:enabled:hover:not(:active) { transform: none; translate: 0 -4px; }
-  .page[data-value-guidance] .welcomeStart:hover .welcomeArrow { translate: 4px 0; }
   .page[data-value-guidance] .estimateModeCardLocked { transition: filter 180ms ease; }
 }
 @media (prefers-reduced-motion: reduce) {

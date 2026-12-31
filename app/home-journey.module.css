@@ -212,9 +212,9 @@
   padding-block: 1.9rem .7rem;
   --role-art-height: 16.6cqi;
 }
-/* The floating rotation control stays at touch size outside the scaled canvas. */
+/* Leave an outer gutter for the compact rotation control even on short phones. */
 :global([data-phone-orientation='landscape']:not([data-magnified])) .explore:not([data-services]) {
-  max-width: calc(100% - 120px / var(--website-scale, 1));
+  max-width: 78%;
 }
 .explore:not([data-services]) h1 { font-size: 4.55cqi; }
 .explore:not([data-services]) > p { font-size: 2.02cqi; margin: .31em 0 .2em; }

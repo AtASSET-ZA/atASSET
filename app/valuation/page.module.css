@@ -16034,6 +16034,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   .page[data-value-guidance] [data-number-prompt] [role='radiogroup']:not(:has(:checked)) label:not(:hover, :focus-within) > span,
   .page[data-value-guidance] .basicLevelGrid:not(:has([aria-pressed='true'])) > .basicLevelCard:enabled,
   .page[data-value-guidance] :is(
+    [data-valuation-entry='welcome'] .welcomeStart,
     [data-valuation-entry='sector'] .sectorBigCardLive,
     .estimateModeGrid .sectorBigCardLive:not(.estimateModeAdvancedCard),
     .equipmentDropdownTrigger[data-selected='false'][aria-expanded='false'],

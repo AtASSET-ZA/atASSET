@@ -74,6 +74,21 @@ test('Value Asset keeps the website header and shows the example only before ent
   assert.match(welcome, /<dt>Estimated value today<\/dt>\s*<dd>R 315 000<\/dd>/);
 });
 
+test('Start valuation uses the wizard pulse only when motion is allowed and the button is idle', async () => {
+  const css = await readFile(new URL('../app/valuation/page.module.css', import.meta.url), 'utf8');
+  const pulses = [];
+  postcss.parse(css).walkDecls('animation', declaration => {
+    if (declaration.parent.selector?.includes('.welcomeStart')) pulses.push(declaration);
+  });
+  assert.equal(pulses.length, 1);
+  const pulse = pulses[0];
+  assert.match(pulse.value, /valueGuide/);
+  assert.match(pulse.parent.selector, /\[data-valuation-entry='welcome'\] \.welcomeStart/);
+  assert.match(pulse.parent.selector, /:not\([^)]*:hover, :focus-within\)/);
+  assert.match(pulse.parent.parent.params, /prefers-reduced-motion: no-preference/);
+  assert.match(pulse.parent.parent.params, /forced-colors: none/);
+});
+
 test('Get Estimate keeps the website viewport stable, uses R5k replacement slider steps and presents family results above the backdrop', async () => {
   const [pageSource, polishSource, polishStyles] = await Promise.all([
     readFile(valuationPagePath, 'utf8'),

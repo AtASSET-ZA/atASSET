@@ -15,44 +15,38 @@ test("publishes About Us with the existing public layout and account guard", () 
   assert.doesNotMatch(pageSource, /<AppPatternBackground>/);
   assert.match(rootLayoutSource, /<AppPatternBackground>{children}<\/AppPatternBackground>/);
   assert.match(pageSource, /<article className=\{styles.panel\}/);
-  assert.equal(pageSource.match(/<section className=\{styles.row\}/g)?.length, 3);
+  assert.match(pageSource, /<main data-about-page>/);
   assert.ok(stylesSource.includes("width: var(--shell-width);"));
-  assert.match(stylesSource, /\.row\s*\{[^}]*border-top: 1px solid/);
+  assert.match(stylesSource, /data-background='dark'/);
 });
 
-test("shares the approved origin story and attributes it to Kuyler Chris Geldenhuys", () => {
-  for (const detail of [/trade-in values/, /second-hand tractors/, /We built atASSET to change that/, /What is my asset worth/, /Founder of atASSET/]) {
-    assert.match(pageSource, detail);
-  }
-  assert.match(pageSource, /South Africa’s agricultural industry/);
-  assert.match(pageSource, /Kuyler Chris Geldenhuys/);
-  assert.match(pageSource, /\/about\/kuyler-geldenhuys-studio\.jpg/);
+const copy = pageSource.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+
+test("pairs the approved introduction with the original founder portrait", () => {
+  assert.ok(copy.includes("Built in South Africa. Built around asset owners."));
+  assert.ok(copy.includes("Every asset has a history, a value and a cost. atASSET brings that information together, helping asset owners and service providers save time, save money and make more informed decisions."));
+  assert.match(pageSource, /alt="Kuyler Chris Geldenhuys, founder of atASSET"/);
+  assert.match(pageSource, /<figcaption>[\s\S]*?<strong>Kuyler Chris Geldenhuys<\/strong>\s*Founder of atASSET/);
+  assert.ok(pageSource.includes("/about/kuyler-geldenhuys-studio.jpg"));
   assert.ok(existsSync(new URL("../public/about/kuyler-geldenhuys-studio.jpg", import.meta.url)));
 });
 
-test("connects records across industries to the right asset", () => {
-  const copy = pageSource.replace(/\s+/g, " ");
-  assert.ok(copy.includes("Every asset has a history, a value and a cost."));
-  assert.ok(copy.includes("identify the exact asset involved"));
-  for (const phrase of ["accounting and finance", "insurance, licensing and maintenance",
-    "Dealers, workshops, parts suppliers, insurers, financiers and accountants",
-    "Together, these contributions build a more complete asset history."]) {
-    assert.ok(copy.includes(phrase), phrase);
+test("explains the valuation story and the challenge of identifying the same asset", () => {
+  for (const detail of ["What is my asset worth?", "fair trade-in values for second-hand tractors",
+    "a workshop invoice and an insurance policy", "hard to tell they referred to the same machine"]) {
+    assert.ok(copy.includes(detail), detail);
   }
 });
 
-test("explains the four owner principles and closes with the mission", () => {
-  const principles = Array.from(pageSource.matchAll(/<li><strong>([^<]+)<\/strong><\/li>/g), match => match[1]);
-  assert.deepEqual(principles, [
-    "What they own.",
-    "What it’s worth.",
-    "What it’s costing them.",
-    "How to manage and share their asset information effectively.",
-  ]);
-  assert.match(pageSource, /With the owner’s permission, information can be shared, used and updated/);
-  assert.ok(pageSource.includes("<strong>take action, contribute information or do both.</strong>"));
-  assert.ok(pageSource.includes("Save time. Save money. Make better decisions."));
-  assert.ok(pageSource.includes("Capture once. Share with permission. Make every contribution count."));
+test("connects all six industries to the same asset and explains owner control", () => {
+  const labels = Array.from(pageSource.matchAll(/label: '([^']+)'/g), match => match[1]);
+  assert.deepEqual(labels, ["Dealers & Suppliers", "Insurance", "Finance", "Accounting", "Licensing", "Maintenance"]);
+  assert.ok(stylesSource.includes("/valuation/asset-cube.webp"));
+  assert.ok(existsSync(new URL("../public/valuation/asset-cube.webp", import.meta.url)));
+  assert.ok(copy.includes("Your workshop can record a service. Your broker can review your cover."));
+  assert.ok(copy.includes("You decide what each person can see and update."));
+  assert.ok(copy.includes("Capture once. Share with permission. Make every contribution count."));
+  assert.doesNotMatch(pageSource, /Our purpose/);
 });
 
 test("uses sentence case labels and preserves the website canvas layout", () => {

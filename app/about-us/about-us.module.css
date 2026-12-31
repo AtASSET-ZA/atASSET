@@ -1,19 +1,37 @@
-.page {
-  color: var(--text-strong);
+.panel {
+  --paper: #fff;
+  --ink: #063e2b;
+  --detail: #242d29;
+  --accent: #00834b;
+  --tint: #f1faf5;
+  --divider: #88bda6;
+  --edge: rgb(18 61 43 / 10%);
+  --inset: 4.35%;
+  width: var(--shell-width);
+  margin: 2rem auto 0;
+  color: var(--detail);
+  font-size: 1.35rem;
+  font-weight: 500;
+  line-height: 1.43;
+  letter-spacing: -.02em;
 }
 
-.panel {
-  box-sizing: border-box;
-  width: var(--shell-width);
-  margin: 2.5rem auto 4rem;
-  padding: 3rem 3rem 2rem;
-  border-radius: 1.4rem;
-  background: #fff;
-  box-shadow: 0 6px 24px rgb(16 42 34 / 7%);
-  color: #1f2925;
-  font-size: 1.2rem;
-  font-weight: 500;
-  line-height: 1.48;
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .panel {
+  --paper: #112822;
+  --ink: #f2fcf6;
+  --detail: #dcece5;
+  --accent: #55dba0;
+  --tint: #18372c;
+  --divider: #558772;
+  --edge: #426c5e;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 1.85rem;
+  box-shadow: 0 6px 20px rgb(16 55 40 / 8%);
+  overflow: clip;
 }
 
 .panel :is(h1, h2, p, figure, ul) {
@@ -21,94 +39,197 @@
 }
 
 .panel :is(h1, h2, strong),
-.headline {
-  color: var(--brand-900);
+.intro .headline,
+.origin div:first-child p {
+  color: var(--ink);
   font-weight: 750;
-  letter-spacing: -0.025em;
   line-height: 1.2;
+  letter-spacing: -.035em;
 }
 
 .panel h1,
-.intro figcaption strong {
-  font-size: 1.4rem;
-}
-
-.panel h2 {
-  font-size: 2.15rem;
-}
-
-.panel p + p {
-  margin-top: 1rem;
+.origin h2 {
+  font-size: 1.85rem;
 }
 
 .intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22rem;
-  gap: 3rem;
+  grid-template-columns: minmax(0, 1fr) 31%;
+  gap: 3.5%;
   align-items: center;
+  padding: 2rem var(--inset);
+  font-size: 1.5rem;
+  line-height: 1.38;
 }
 
 .intro .headline {
-  margin-block: 1.3rem 1.5rem;
-  text-wrap: balance;
-  font-size: 2.9rem;
-  letter-spacing: -0.04em;
+  margin-block: 1.55rem 1.25rem;
+  font-size: 3.55rem;
+  line-height: 1.07;
+  letter-spacing: -.055em;
   font-weight: 800;
+}
+
+.headline span,
+.intro figcaption strong {
+  display: block;
+}
+
+.intro p:last-child {
+  max-width: 28em;
+  text-wrap: pretty;
 }
 
 .frame {
   position: relative;
-  aspect-ratio: 9 / 10;
+  aspect-ratio: 1.08;
   overflow: hidden;
-  border-radius: 1.35rem;
+  border-radius: 1.4rem;
 }
 
 .portrait {
   object-fit: cover;
-  object-position: center 30%;
+  object-position: center 25%;
 }
 
 .intro figcaption {
-  margin: 0.8rem 0.35rem 0;
+  margin-top: .75rem;
+  text-align: center;
+  font-size: 1.2rem;
 }
 
-.intro figcaption strong,
-.closing strong {
-  display: block;
-  margin-bottom: 0.25rem;
+.intro figcaption strong {
+  font-size: 1.55rem;
+  margin-bottom: .25rem;
 }
 
-.row {
+.origin {
   display: grid;
-  grid-template-columns: 19rem minmax(0, 1fr);
-  gap: 3rem;
-  margin-top: 2.4rem;
-  padding-top: 2.2rem;
-  border-top: 1px solid #c4d4c9;
+  grid-template-columns: 33.5% 1fr;
+  gap: 4.5%;
+  padding: 2.35rem var(--inset);
+  background: var(--tint);
 }
 
-.row ul {
-  margin-block: 0.75rem 1rem;
-  padding-left: 1.5rem;
-  list-style: disc;
+.origin div:first-child {
+  display: grid;
+  align-content: center;
+  gap: 1.65rem;
+  padding-right: 1.5rem;
+  border-right: 1px solid var(--divider);
 }
 
-.row li::marker {
-  color: var(--brand-900);
+.origin div:first-child p {
+  font-size: 2.75rem;
+  line-height: 1.08;
+  text-wrap: balance;
 }
 
-.row li + li {
-  margin-top: 0.4rem;
+.origin p + p {
+  margin-top: 1rem;
 }
 
-.closing {
-  margin: 2.5rem -0.9rem 0;
-  padding: 2rem;
-  background: #edf5ec;
-  border-radius: 1rem;
+.industries {
+  margin-top: 2.25rem;
+  padding: 2rem var(--inset) 1.9rem;
   text-align: center;
 }
 
-.closing strong {
-  font-size: 1.65rem;
+.industries h2 {
+  font-size: 2.85rem;
+  letter-spacing: -.045em;
+}
+
+.industries strong {
+  display: block;
+  font-size: 1.55rem;
+  margin-top: .4rem;
+}
+
+.diagram {
+  position: relative;
+  max-width: 70rem;
+  margin: 1.7rem auto .875rem;
+  color: var(--accent);
+  isolation: isolate;
+}
+
+/* The branches share a coordinate system with the three centred rows on each side. */
+.diagram ul {
+  display: grid;
+  grid-template-columns: 1fr 21%;
+  grid-template-rows: repeat(3, 6rem);
+  grid-auto-flow: column;
+  padding: 0;
+  list-style: none;
+}
+
+.diagram li {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  font-size: 1.425rem;
+  font-weight: 750;
+  color: var(--ink);
+  letter-spacing: -.035em;
+  text-align: left;
+}
+
+.diagram li svg {
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.branches {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  z-index: -1;
+}
+
+.branches path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.diagram::before,
+.diagram::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.diagram::before {
+  inset: 46% 22% -19%;
+  background:
+    linear-gradient(to right, currentColor 1px, transparent 1px) center / 2.25rem 100%,
+    linear-gradient(currentColor 1px, transparent 1px) center / 100% 2.25rem,
+    radial-gradient(ellipse, currentColor, transparent 70%);
+  mask-image: radial-gradient(ellipse, #000 10%, transparent 68%);
+  transform: perspective(22rem) rotateX(62deg);
+  opacity: .18;
+  z-index: -2;
+}
+
+.diagram::after {
+  inset: 0 32%;
+  background: url('/valuation/asset-cube.webp') center / auto 114% no-repeat;
+  filter: drop-shadow(0 .55rem .45rem rgb(0 48 28 / 18%));
+  z-index: -1;
+}
+
+.closing {
+  padding: 3.25rem 0;
+  text-align: center;
+  font-size: 2rem;
+  line-height: 1.25;
 }

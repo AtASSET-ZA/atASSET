@@ -1,7 +1,6 @@
+import AppHeader from '../../components/AppHeader';
 import PublicPageSchema from '../../components/PublicPageSchema';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
-import Link from 'next/link';
-import AppHeader from '../../components/AppHeader';
 import FeeGuide from './FeeGuide';
 import styles from './selling-fees.module.css';
 
@@ -14,35 +13,62 @@ export const metadata = publicPageMetadata(
   'Calculate your estimated proceeds from selling machinery or equipment in South Africa. Check flat success fees, included services and payment terms.',
 );
 
+function SaleIntroduction() {
+  return (
+    <div className={styles.introduction}>
+      <h1 id="selling-title">Sell with confidence.</h1>
+      <p>We help you value, market and sell your asset for an agreed flat fee. No percentage commission.</p>
+      <h2 id="included-title">Included in our fee</h2>
+      <div className={styles.branches} aria-hidden="true" />
+      <ul className={styles.services} aria-labelledby="included-title">
+        <li>
+          <svg viewBox="0 0 64 56" aria-hidden="true">
+            <path d="m26 44-4 4a4 4 0 0 1-6 0L4 36a4 4 0 0 1 0-6L28 6a7 7 0 0 1 5-2h13a5 5 0 0 1 5 5v13" />
+            <circle cx="40" cy="15" r="4" />
+            <circle cx="43" cy="37" r="11" />
+            <path d="m51 45 9 9" />
+          </svg>
+          Valuation &amp;<br />pricing
+        </li>
+        <li>
+          <svg viewBox="0 0 64 56" aria-hidden="true">
+            <g transform="rotate(-10 32 28)">
+              <path d="M16 18H9a8 8 0 0 0 0 16h7c9 0 18 5 26 11V7c-8 6-17 11-26 11Zm0 0v16m-7 0 3 14a4 4 0 0 0 8-2l-3-12M42 19a7 7 0 0 1 0 14" />
+              <path d="M54 26h8m-10-9 6-5m-6 23 6 5" />
+            </g>
+          </svg>
+          Marketing &amp;<br />negotiations
+        </li>
+        <li>
+          <svg viewBox="0 0 64 56" aria-hidden="true">
+            <path d="M2 24 16 7l7 5L9 30Zm60 0L48 7l-7 5 14 18Z" />
+            <path d="M22 13h8m12 1-6-1q-4-1-7 2l-8 8q3 5 8 2l4-3 15 12q3 3-1 6l-2 1m-6-6 6 5q3 3-2 6l-3-1m-6-5 6 5q2 5-4 5l-6-5m22-17-5 5M11 28l4 4" />
+            <path d="m15 32 2-2a3.5 3.5 0 0 1 5 5l-2 2a3.5 3.5 0 0 1-5-5Zm5 5 3-3a3.5 3.5 0 0 1 5 5l-3 3a3.5 3.5 0 0 1-5-5Zm5 5 2-2a3.5 3.5 0 0 1 5 5l-2 2a3.5 3.5 0 0 1-5-5Z" />
+          </svg>
+          Sale<br />coordination
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function PaymentTerms() {
+  return (
+    <details className={styles.details}>
+      <summary>Payment &amp; additional costs <span aria-hidden="true">+</span></summary>
+      <div className={styles.detailsContent}>
+        <p><strong>Payment.</strong> The buyer pays you directly. Our fee is due after cleared payment and the agreed completion conditions are met. No additional buyer agency fee.</p>
+        <p><strong>Extra costs.</strong> Travel, inspections, transport and paid advertising need your approval before costs are incurred.</p>
+      </div>
+    </details>
+  );
+}
+
 export default function SellingFeesPage() {
   return (
-    <main className={styles.page}>
+    <main data-selling-fees-page>
       <AppHeader active="none" />
-      <div className={styles.shell}>
-        <section className={styles.panel} aria-labelledby="selling-title">
-          <header className={styles.introduction}>
-            <div>
-              <h1 id="selling-title">Sell with confidence.</h1>
-              <p className={styles.subtitle}>A fair price for your asset. A clear flat fee for our help.</p>
-            </div>
-            <div className={styles.contactAction}>
-              <Link href="/contact-us" className={styles.primary}>Discuss your asset sale</Link>
-              <span>Agree on the fee before marketing begins.</span>
-            </div>
-            <p className={styles.purpose}>We help owners work towards the best possible selling price while giving buyers a fair deal. Our agreed flat fees cover valuation, marketing and sale coordination, without percentage commissions. We believe realistic asset values support fair trade and help avoid unnecessary financial strain.</p>
-          </header>
-
-          <FeeGuide />
-
-          <details className={styles.details}>
-            <summary>Payment &amp; additional costs <span aria-hidden="true">+</span></summary>
-            <div className={styles.detailsContent}>
-              <p><strong>Payment.</strong> The buyer pays you directly. Our fee is due after cleared payment and the agreed completion conditions are met. No additional buyer agency fee.</p>
-              <p><strong>Extra costs.</strong> Travel, inspections, transport and paid advertising need your approval before costs are incurred.</p>
-            </div>
-          </details>
-        </section>
-      </div>
+      <FeeGuide introduction={<SaleIntroduction />} paymentTerms={<PaymentTerms />} />
       <PublicPageSchema path="/selling-fees" />
     </main>
   );

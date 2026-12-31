@@ -83,3 +83,10 @@
   .compare [data-business-option] { min-height: auto; gap: .25em; }
   .hosting [role="group"] { grid-template-columns: 1fr; }
 }
+
+@container (max-width: 560px) {
+  .compare[data-business] { font-size: 1rem; }
+  .compare [data-business-option] > svg:first-child { width: 5.5em; }
+  .compare [data-business-option] > svg:last-child { margin-bottom: 0; }
+  .compare [data-business-option] .details { flex: 1; }
+}

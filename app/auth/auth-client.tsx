@@ -594,7 +594,13 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       window.location.search,
     );
 
-    const requestedOffer=new URLSearchParams(window.location.search).get('offer');
+    const params = new URLSearchParams(window.location.search);
+    const requestedOffer = params.get('offer');
+    const service = params.get('service');
+    // An editable suggestion only. Never infer an industry for owner sign-ups.
+    const suggestedIndustry = requestedAccountType === 'business' && service
+      ? SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business.find(option => option.value === service + '-services')?.value
+      : undefined;
     if (requestedOffer === 'free' && requestedAccountType) setSignupPlan('free');
     if(requestedOffer && /^(owner-band-[123]|business-standard)-(monthly|annual)$/.test(requestedOffer)){
       setPlanKey(requestedOffer);setSignupPlan('paid');
@@ -603,7 +609,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       setSignupForm((current) => ({
         ...current,
         accountType: requestedAccountType,
-        accountSubtype: current.accountType === requestedAccountType ? current.accountSubtype : '',
+        accountSubtype: (current.accountType === requestedAccountType && current.accountSubtype) || suggestedIndustry || '',
       }));
     }
 

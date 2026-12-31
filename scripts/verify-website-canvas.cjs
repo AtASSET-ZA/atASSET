@@ -488,22 +488,31 @@ async function check(browser, url) {
     await page.goto(url+route,{waitUntil:'networkidle2',timeout:120000});
     await page.evaluate(async()=>{await document.fonts.ready;sessionStorage.removeItem('canvas-test-unzoomed-width')});
     await page.waitForSelector('[data-website-canvas]');
-    const pricingPage = new URL(page.url()).pathname === '/pricing';
-    if (pricingPage && !signedIn) {
-      await page.waitForSelector('header a[href="/auth#login"]', {visible:true});
-      assert.equal(await page.$('[data-site-workspace-zoom-controls]'), null, 'Visitors retain Auto without manual controls');
-    } else {
-      await page.waitForSelector('[data-site-workspace-zoom-controls]', {visible:pricingPage});
-    }
-    if (pricingPage) {
-      const headerHeight = await page.$eval('header:has([data-header-nav-viewport])', header => header.offsetHeight);
-      assert.ok(headerHeight >= 76 && headerHeight <= 80, 'Subscriptions keeps its compact header');
-    }
+    await page.waitForSelector('[data-site-workspace-zoom-controls]');
     await page.evaluate(()=>{
       [...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Pause animation')?.click();
       window.scrollTo({left:0,top:0,behavior:'instant'});
     });
     await delay(150);
+  }
+  async function headerDimensions() {
+    const headers = await page.$$eval('header:has([data-header-nav-viewport])', nodes =>
+      nodes.map(header => [header, header.firstElementChild, header.querySelector('img'),
+        header.querySelector('[data-site-workspace-zoom-controls]'), header.querySelector('nav'),
+        header.firstElementChild.lastElementChild].map(el => [el.offsetWidth, el.offsetHeight])));
+    assert.equal(headers.length, 1, 'One website header');
+    assert.ok(headers[0][0][1] >= 92, 'Original homepage header height');
+    return headers[0];
+  }
+  async function compareSubscriptionHeader() {
+    const home = await headerDimensions();
+    await visit('/canvas-validation?page=pricing', 1366, 768);
+    await page.waitForSelector('[data-subscriptions] button[aria-haspopup="dialog"]');
+    assert.deepEqual(await headerDimensions(), home, 'Subscriptions keeps the homepage header and controls');
+    assert.ok((await geometry()).headerFits, 'Subscriptions header controls do not overlap');
+    assert.equal(await page.$$eval('[data-subscriptions] button[aria-haspopup="dialog"]', cards =>
+      cards.filter(card => card.getBoundingClientRect().bottom <= innerHeight + 1).length), 3,
+      'All three subscription choices fit below the standard header');
   }
   async function assertHeroFitsViewport() {
     const result = await page.evaluate(() => {
@@ -533,6 +542,8 @@ async function check(browser, url) {
       return {headerFits,scale,width:origin.width/scale,scroll:document.documentElement.scrollWidth,viewport:innerWidth,items};
     });
   }
+  await visit('/', 1366, 768);
+  await compareSubscriptionHeader();
   // Exercise all public journeys at desktop and phone canvas scales.
   for (const width of [1920, 430]) {
     await visit('/', width, width === 430 ? 760 : 1080);
@@ -789,7 +800,7 @@ async function check(browser, url) {
   signedIn=true;await page.evaluate(()=>sessionStorage.clear());
   await visit('/', 1366, 768);
   assert.ok((await geometry()).headerFits, 'Owner controls fit the homepage header');
-  assert.ok(await page.$eval('header:has([data-header-nav-viewport])', header => header.offsetHeight >= 92), 'Home keeps the standard header');
+  await compareSubscriptionHeader();
   assert.deepEqual(await page.$$eval('[data-header-nav-viewport] a', links => links.map(link => link.pathname)),
     ['/', '/asset-register', '/workspace', '/valuation']);
   await page.click('[aria-label="Open manage menu"]');

@@ -43,6 +43,7 @@ const root=path.resolve(__dirname,'..'),fixture=path.join(root,'app/desktop-vali
  for(const width of [1440,430]){
  await page.setViewport({width,height:1000});await page.goto('http://127.0.0.1:3035/desktop-validation',{waitUntil:'networkidle2',timeout:180000});
  await page.waitForSelector('[data-asset-group-id="umbrella-a"]');
+ assert.equal(await page.$$eval('header:has([data-header-nav-viewport])',headers=>headers.length),1,'One header in a loaded team workspace');
  assert.equal(await page.evaluate(()=>document.body.textContent.includes('Open workspace')),false);
  assert.equal(await page.evaluate(()=>document.body.textContent.includes('987654')),false);
  assert(await page.$('[aria-label="Value restricted"]'));

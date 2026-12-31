@@ -14,5 +14,12 @@ export default async function Page({ searchParams }: { searchParams?: { business
   const managed = session?.user ? null : await getManagedTeamActor();
   if (managed) redirect('/asset-register');
   const email = session?.user?.email;
-  return <>{!managed && <AppHeader active="none"/>}{email ? <TeamWorkspaceClient email={email} managed={Boolean(managed)} managementAccount={managementAccount} initialWorkspace={typeof searchParams?.workspace === "string" ? searchParams.workspace : ""}/> : <TeamLogin business={typeof searchParams?.business === 'string' ? searchParams.business : ''}/>}</>;
+  if (!email) {
+    return <>
+      <AppHeader active="none" />
+      <TeamLogin business={typeof searchParams?.business === 'string' ? searchParams.business : ''} />
+    </>;
+  }
+  return <TeamWorkspaceClient email={email} managementAccount={managementAccount}
+    initialWorkspace={typeof searchParams?.workspace === 'string' ? searchParams.workspace : ''} />;
 }

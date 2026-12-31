@@ -23,7 +23,7 @@ export const ownerSlides = [
     benefits: [
       'Organise assets by business and location.',
       'Group related assets and track their combined value.',
-      'Scan a QR code to open an asset’s record.',
+      'Switch between insurance, finance, accounting and licence views.',
     ],
   },
   {

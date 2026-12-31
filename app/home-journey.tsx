@@ -107,6 +107,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
   const [autoStart, setAutoStart] = useState(true);
   const stage = useRef<HTMLDivElement>(null);
+  const openedOnExample = useRef(false);
   const last = useRef('welcome');
   const audience = businessAudiences.find(name => step.startsWith(name + '-')) ?? 'owner';
   const { label, back } = tours[audience];
@@ -130,6 +131,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   const { home, rail } = useHomeScroll({ steps: path, index: Math.max(0, index), previous, navigate });
 
   useEffect(() => {
+    openedOnExample.current = Boolean(readLocation().example);
     const sync = () => {
       const location = readLocation();
       const saved = window.history.state?.homeAsset;
@@ -207,6 +209,13 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
     } else if (href.startsWith('#') && steps.includes(href.slice(1))) {
       event.preventDefault();
       navigate(href.slice(1));
+    } else if (openedOnExample.current && ownerStep && anchor.origin === window.location.origin &&
+        anchor.pathname !== window.location.pathname && !anchor.hasAttribute('download')) {
+      // After an example reload, entries from before the reload may have a
+      // different router cache key. Use document navigation when leaving the
+      // Owner journey so Back from Contact or signup restores the actual page.
+      event.preventDefault();
+      window.location.assign(anchor.href);
     }
   }
 

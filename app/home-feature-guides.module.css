@@ -103,3 +103,15 @@
 
 .group a:hover { color: var(--heading); }
 .group li p { margin: .4rem 0 0; text-wrap: pretty; }
+
+/* The phone canvas scales the desktop layout down. Let a tap anywhere on
+   the feature description open its example, including in landscape. */
+@media (pointer: coarse) {
+  .group li { position: relative; }
+  .group a::after { content: ''; position: absolute; inset: 0; }
+}
+
+:global([data-phone-orientation='portrait']) .section,
+:global([data-phone-orientation='portrait']) .inner > p { font-size: 1.85rem; }
+:global([data-phone-orientation='portrait']) .group summary { min-height: 9rem; }
+:global([data-phone-orientation='portrait']) .group summary strong { font-size: 1.1em; }

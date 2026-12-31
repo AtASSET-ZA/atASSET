@@ -9978,9 +9978,10 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   padding: clamp(1.5rem, calc(var(--website-visible-height, 100dvh) * .055), 2.8rem) 4%;
 }
 
+/* Keep type fixed on the scaled website canvas. Shrink only in narrower containers. */
 .welcomeCopy h1 {
   margin: 0;
-  font-size: clamp(2.25rem, 4.9cqw, 4rem);
+  font-size: clamp(2.25rem, 5.2cqw, 3.875rem);
   font-weight: 800;
   letter-spacing: -.058em;
   line-height: 1.04;
@@ -9990,7 +9991,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
 
 .welcomeCopy p {
   margin: 1.5rem 0 0;
-  font-size: clamp(1rem, 1.76cqw, 1.4rem);
+  font-size: clamp(1rem, 1.85cqw, 1.375rem);
   font-weight: 550;
   line-height: 1.4;
   letter-spacing: -.02em;
@@ -10005,7 +10006,7 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   border-radius: .9rem;
   color: white;
   background: #00834b;
-  font-size: clamp(1.2rem, 2.15cqw, 1.75rem);
+  font-size: clamp(1.2rem, 2.3cqw, 1.7rem);
   font-weight: 750;
   letter-spacing: -.035em;
   line-height: 1.2;
@@ -10107,13 +10108,13 @@ body:has(.page) [data-value-input-surface]:has(> input:read-write) {
   line-height: 1.15;
   letter-spacing: -.025em;
   font-weight: 680;
-  font-size: clamp(.88rem, 1.48cqw, 1.2rem);
+  font-size: clamp(.88rem, 1.6cqw, 1.16rem);
 }
 
 .welcomeExample dd {
   margin: 0;
   font-weight: 800;
-  font-size: clamp(1.55rem, 2.7cqw, 2.15rem);
+  font-size: clamp(1.55rem, 2.9cqw, 2.125rem);
   letter-spacing: -.04em;
   white-space: nowrap;
 }

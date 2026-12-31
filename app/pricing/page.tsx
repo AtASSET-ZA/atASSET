@@ -13,8 +13,8 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = publicPageMetadata(
   '/pricing',
-  'Asset Management Software Pricing South Africa',
-  'Compare atASSET Owner, Free Business and Paid Business subscriptions, client hosting and optional assistance in South Africa.',
+  'Asset Management Software Pricing in South Africa',
+  'Compare Owner, Free Business and Paid Business plans. Check pricing by asset count, monthly action credits and staff access for your team.',
 );
 
 export default async function PricingPage({ searchParams }: { searchParams?: { audience?: string } }) {

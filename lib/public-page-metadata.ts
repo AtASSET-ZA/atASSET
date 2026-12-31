@@ -10,7 +10,7 @@ export function publicPageMetadata(path: string, title: string, description: str
     title: { absolute: brandedTitle },
     description,
     alternates: { canonical },
-    openGraph: { ...social, type: 'website', siteName: 'atASSET', url: canonical },
+    openGraph: { ...social, type: 'website', locale: 'en_ZA', siteName: 'atASSET', url: canonical },
     twitter: { ...social, card: 'summary_large_image' },
   };
 }

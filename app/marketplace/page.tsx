@@ -62,8 +62,8 @@ export async function generateMetadata(
 
   return publicPageMetadata(
     '/marketplace',
-    'Used Machinery, Vehicles & Equipment South Africa',
-    'Explore the atASSET marketplace for used machinery, vehicles and equipment in South Africa. Browse listings or discover assets shared by owners.',
+    'Machinery & Vehicle Marketplace in South Africa',
+    'Browse used vehicles, machinery and equipment for sale in South Africa, or discover nearby assets that owners have chosen to share.',
   );
 }
 

@@ -10,7 +10,7 @@ import badgeStyles from "./advanced-badge-corner.module.css";
 export const metadata = publicPageMetadata(
   '/valuation',
   'Tractor, Vehicle & Machinery Valuations South Africa',
-  'Estimate what your tractor, truck, vehicle or machinery is worth in South Africa based on age, usage and condition.',
+  'Use age, usage, condition and replacement price to value your tractor, truck or equipment. Compare estimated selling, trade-in and auction prices.',
 );
 
 export const runtime = "nodejs";

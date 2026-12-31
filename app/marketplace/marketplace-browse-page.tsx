@@ -55,7 +55,7 @@ export async function generateMetadata({ searchParams }: MarketplacePageProps): 
     return publicPageMetadata(
       '/marketplace/browse',
       'Used Machinery & Equipment for Sale in South Africa',
-      'Browse agricultural, construction and industrial machinery for sale in South Africa. Filter listings by brand, model or equipment type.',
+      'Find used tractors, trucks and equipment for sale in South Africa. Filter by location and condition, compare asking prices and message sellers on WhatsApp.',
     );
   }
 

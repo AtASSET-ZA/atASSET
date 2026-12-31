@@ -69,17 +69,17 @@
 
 .welcome {
   display: grid;
-  grid-template-columns: 45.5% 51.5%;
+  grid-template-columns: 45% 52%;
   gap: 3%;
-  width: 87%;
+  width: 86%;
   margin: 0 auto;
   align-items: center;
 }
 .welcome > div:last-child {
-  width: 100%;
+  width: 95%;
   max-width: calc((var(--stage-height) - 80px) * 1.33);
   justify-self: center;
-  transform: translateY(-3%);
+  transform: translateY(-1.5%);
 }
 /* On very wide phones the stage can be taller than the visible screen.
    From its centre to the bottom of the rotation control is 42% of the
@@ -89,13 +89,13 @@
   max-width: clamp(28rem, var(--space-below) / .42, (var(--stage-height) - 80px) * 1.33);
 }
 .introduction {
-  font-size: 1.24rem;
+  font-size: 1.15rem;
   letter-spacing: -.022em;
   line-height: 1.44;
 }
 .introduction h1 {
   margin: 0 0 0 -.045em;
-  font-size: 2.83em;
+  font-size: 2.86em;
   font-weight: 830;
   letter-spacing: -.053em;
   line-height: 1.08;

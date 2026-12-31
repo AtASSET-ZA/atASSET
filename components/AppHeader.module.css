@@ -4612,125 +4612,14 @@
   outline-offset: -3px;
 }
 
-/* Only Subscriptions uses its own header palette. */
+/* Background preference changes the page photo, never the header surface. */
 .header.header {
-  background: var(--landing-surface, #f7faf8) !important;
+  background: #f7faf8 !important;
 }
 
 .themeToggle {
   position: relative;
   isolation: isolate;
-}
-
-.landingHeader {
-  --landing-surface: #fff;
-  --landing-ink: #101b22;
-  --landing-icon: #008a4a;
-  --landing-active: #06412a;
-  --landing-tint: #f2fbf6;
-  --landing-line: #d2e9df;
-  border: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-:global(html[data-background='dark']) .landingHeader,
-:global(html[data-app-theme='dark']) .landingHeader {
-  --landing-surface: #112822;
-  --landing-ink: #f2fcf6;
-  --landing-icon: #55dba0;
-  --landing-active: #a1f5c9;
-  --landing-tint: #1d3f34;
-  --landing-line: #426c5e;
-}
-:global(html[data-background='dark']) .landingHeader .headerBrandLogo {
-  content: url('/brand/atasset-wordmark-inverse.png');
-}
-.landingHeader .inner {
-  width: calc(var(--website-design-width) * .929);
-  min-height: 4.875rem;
-  padding: .5rem 0;
-  /* Reserve the zoom column while the session loads and for public visitors. */
-  grid-template-columns: auto 8rem minmax(0, 1fr) minmax(18.25rem, max-content);
-  gap: 1.35rem;
-}
-.landingHeader .innerPublic .nav { margin-inline-start: 5rem; }
-.landingHeader .headerBrandLogo { width: 6.75rem; }
-.landingHeader .zoomHost button {
-  color: var(--landing-active);
-  font-size: 1.12rem;
-}
-.landingHeader .zoomHost button[data-tooltip] { font-size: 1.4rem; }
-.landingHeader .navRail {
-  padding: .25rem;
-  border-radius: 1.15rem;
-  background: var(--landing-surface);
-  border-color: var(--landing-line);
-  box-shadow: 0 4px 10px #006b3b09;
-}
-.landingHeader :is(.navLink, .accountButton, .loginButton, .signupButton) {
-  color: var(--landing-ink);
-  font-size: 1.2rem;
-  font-weight: 735;
-  letter-spacing: -.035em;
-  box-shadow: none;
-}
-.landingHeader .navLink {
-  min-height: 2.3rem;
-  min-width: 7.55rem;
-  padding-inline: 1.43rem;
-  border-radius: .85rem;
-}
-.landingHeader .actionsRail {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  gap: 1rem;
-}
-.landingHeader :is(.accountButton, .signupButton, .loginButton) {
-  min-height: 2.75rem;
-  border-color: var(--landing-line);
-  background: var(--landing-surface);
-  padding-inline: .88rem;
-}
-.landingHeader .actionDivider { display: none; }
-.landingHeader .loginButton { border-color: transparent; }
-.landingHeader .notificationButton {
-  width: 3rem;
-  min-width: 3rem;
-  min-height: 2.75rem;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: var(--landing-icon);
-}
-.landingHeader .notificationIcon { width: 1.85rem; height: 1.85rem; }
-.landingHeader .notificationBadge {
-  top: -.1rem;
-  right: -.1rem;
-  height: 1.25rem;
-  min-width: 1.25rem;
-  font-size: .78rem;
-  background: #9f171c;
-  box-shadow: 0 0 0 1px var(--landing-surface);
-}
-.landingHeader :is(.navLinkActive, .accountButtonActive, .navLink:hover, .accountButton:hover, .signupButton:hover, .loginButton:hover, .notificationButton:hover) {
-  background: var(--landing-tint);
-  border-color: var(--landing-line);
-  color: var(--landing-active);
-}
-.landingHeader :is(.brand, .navLink, .accountButton, .signupButton, .loginButton, .notificationButton, .zoomHost button):focus-visible {
-  outline: 2px solid var(--landing-icon);
-  outline-offset: 2px;
-  background: var(--landing-tint);
-}
-.landingHeader .themeToggle::after,
-.landingHeader .zoomHost button[data-tooltip]::after { top: calc(100% + .35rem); }
-/* The landing page's narrower gutter cannot fit the centred menu overhang. */
-.landingHeader .accountPopover {
-  left: auto;
-  right: 0;
-  transform: none;
 }
 
 /* Discovery enquiry follows the shared Aim4price modal rhythm. */

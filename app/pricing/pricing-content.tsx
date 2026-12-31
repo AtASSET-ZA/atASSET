@@ -57,7 +57,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   const firstBand = ownerPackageOptions(offers ?? [])[0];
   const firstRate = firstBand.monthly ?? firstBand.annual;
   const actionCredits = freeBusinessCredits === 1 ? 'action credit' : 'action credits';
-  return <div className={`${home.home} ${styles.surface}`} data-subscriptions>
+  return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
     <div className={`${home.explore} ${styles.shell}`}>
       <h1>Subscriptions</h1>
       <p>Which account is right for you?</p>

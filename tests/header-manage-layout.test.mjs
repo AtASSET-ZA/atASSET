@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { read, assertNoWebsiteReflow } from './helpers/site-layout-audit.mjs';
 
+test('Subscriptions uses the shared header, zoom controls and height reservation', async () => {
+  const [header, pricing, journey] = await Promise.all([
+    read('components/AppHeader.tsx'), read('app/pricing/page.tsx'), read('app/home-journey.module.css'),
+  ]);
+  assert.match(pricing, /<AppHeader active="none" \/>/);
+  assert.doesNotMatch(header, /isPricingPage|styles\.landingHeader|pathname\s*===\s*['"]\/pricing['"]/);
+  assert.match(header, /data-website-zoom-host=\{headerHydrated \? 'ready' : undefined\}/);
+  assert.doesNotMatch(journey, /\[data-subscriptions\][^{]*\{[^}]*--owner-header\s*:/);
+});
+
 test('desktop Manage sizing belongs to the header and applies at every website scale', async () => {
   const [layout,css]=await Promise.all([read('app/layout.tsx'),read('components/AppHeader.module.css')]);
   assert.doesNotMatch(layout,/header-manage-tuning/);

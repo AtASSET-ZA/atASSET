@@ -14,8 +14,6 @@
   overflow-anchor: none;
 }
 
-.home[data-subscriptions] { --owner-header: 4.875rem; }
-
 :global(html[data-background='dark']) .home,
 :global(html[data-app-theme='dark']) .home {
   --paper: #112822;

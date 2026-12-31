@@ -33,7 +33,7 @@ export default async function OwnerTrialPage({searchParams}:{searchParams?:Recor
     try { await subscribeOwnerTrial(user.id,{reviewedHold:form.get('reviewedHold')==='yes',billingName:user.name,billingEmail:user.email,billingAddress:form.get('address'),billingAccepted:form.get('consent')==='on',planKey:key,billingPlanVersion:Number(version)}); } catch { redirect('/account/owner-trial?review=1'); }
     redirect('/account/owner-trial' + (workspace?.accountQuery ?? ''));
   }
-  return <>{workspace && <AppHeader active="account" />}<main className={styles.page}><section className={styles.panel}><h1>Owner trial</h1>
+  return <><AppHeader active="account" /><main className={styles.page}><section className={styles.panel}><h1>Owner trial</h1>
     <p>Your trial {expired?'ended':'ends'} on {new Date(end).toLocaleDateString('en-ZA',{timeZone:'Africa/Johannesburg'})}.</p>
     {searchParams?.review && <p role="alert">Review the current plan, billing status and address before submitting again.</p>}
     {ordered && !(ordered.quote?.requestedWhileHeld && !held)?<p>{ordered.quote?.requestedWhileHeld || held ? 'Your plan selection is saved. No charge was taken.' : 'Your subscription invoice is scheduled. atASSET will confirm activation after payment.'}</p>:<form action={subscribe}>

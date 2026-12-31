@@ -22,12 +22,18 @@ const CostChoices = dynamic(() => import('../../app/my-invoices/cost-entry-choic
 const AdvertStudio = dynamic(() => import('../../components/AdStudioClient'));
 
 const CostLedger = dynamic(() => import('../../app/my-invoices/my-invoices-client'));
+const PricingContent = dynamic(() => import('../../app/pricing/pricing-content'));
 
 export default function CanvasValidationPage() {
   const page = useSearchParams().get('page');
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(true);
   const [value, setValue] = useState('one');
+  // Exercise the subscriptions layout without requiring the billing database.
+  if (page === 'pricing') return <main>
+    <AppHeader active="none" />
+    <PricingContent freeBusinessCredits={500} />
+  </main>;
   // The restricted audience previews still use the timed story engine.
   if (page === 'story') return <main className={homeStyles.page} data-home-page data-public-photo="home">
     <AppHeader active="home" brandAlignment="working-column" />

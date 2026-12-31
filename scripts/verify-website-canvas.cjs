@@ -613,6 +613,8 @@ async function check(browser, url) {
     return request.continue();
   });
   await page.evaluateOnNewDocument(()=>{
+    // Switching to touch emulation reloads the initial blank tab before the first visit.
+    if (location.href === 'about:blank') return;
     // CDP's setViewport does not change outerWidth. Supply the browser window
     // width explicitly; browser zoom is tested separately with this held fixed.
     Object.defineProperty(window,'outerWidth',{configurable:true,get:()=>Number(sessionStorage.getItem('canvas-test-unzoomed-width'))||innerWidth});

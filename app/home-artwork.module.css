@@ -224,8 +224,10 @@
   --border: #426c5e;
 }
 
-/* Keep controls tappable even when the entire website scales down to fit a phone. */
-:global([data-phone-orientation]) .hero { --tap-size: calc(25px / var(--website-scale, 1)); }
+/* Use the same layout at every zoom. On an upright phone a 112px tap target
+   in the 1440px canvas is still 25px wide at a 320px screen width. */
+:global([data-phone-orientation]) .hero { --tap-size: 0px; }
+:global([data-phone-orientation='portrait']) .hero { --tap-size: 112px; }
 :global([data-phone-orientation]) .hotspot { --target: max(16cqi, var(--tap-size)); }
 /* Extend the lower touch targets upwards without moving their visible icons
    or stealing taps from the thumbnails and pause control below. */

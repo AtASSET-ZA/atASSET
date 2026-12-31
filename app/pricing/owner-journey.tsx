@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './owner-journey.module.css';
 import DealerDetails from './dealer-details';
+import ServiceFees from './service-fees';
 import PricingIcon, { type PricingIconName } from './pricing-icon';
 import { OwnerPeriods, OwnerRanges, trialUrl } from './owner-package-cards';
 import packageStyles from '../home-owner-packages.module.css';
@@ -27,7 +28,7 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, audie
   const packages = ownerPackageOptions(offers ?? []);
   const firstStep = dealer ? 6 : 0;
   const [step, setStep] = useState(firstStep);
-  const [detail, setDetail] = useState<'funding' | 'commission' | 'setup' | 'admin' | 'billing' | null>(null);
+  const [detail, setDetail] = useState<'funding' | 'commission' | 'setup' | 'admin' | 'billing' | 'fees' | 'earnings' | null>(null);
   const [detailReturn, setDetailReturn] = useState(firstStep);
   const [editing, setEditing] = useState(false);
   const [assetBand, setAssetBand] = useState<number | null>(null);
@@ -55,7 +56,7 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, audie
   const packagePrice = hosting === null ? null : hosting + (yearly ? 0 : adminPlan?.price ?? 0);
   const ready = step === 7 ? help !== null : step === 8 ? setup !== null : step === 6 ? customers !== null : step === 5 ? setup === 'visit' || setup === 'inspection' || setup === 'assisted' : step === 1 ? setup !== null : admin !== null;
   const titles = ['How many assets do you manage?', dealer ? 'How will you add your stock?' : 'How will you add your assets?', dealer ? 'Who will manage the records?' : 'Who will manage your register?', dealer ? 'Your Paid Business package' : 'Your Owner package', dealer ? 'Choose monthly admin help' : 'How much admin help do you need?', 'What help do you need?', 'Manage client registers?', 'Choose your support', 'Choose setup help'];
-  const detailTitles = { funding: 'Client hosting rates', commission: 'Partner commission', setup: 'Setup details', admin: 'Monthly admin help', billing: 'What your hosting includes' };
+  const detailTitles = { funding: 'Client hosting rates', commission: 'Partner commission', setup: 'Setup details', admin: 'Monthly admin help', billing: 'What your hosting includes', fees: 'Success fees & services', earnings: 'Partner earnings' };
   useEffect(() => { onTitleChange?.(detail ? detailTitles[detail] : titles[step]); }, [step, detail, onTitleChange, dealer]);
   const move = (next: number) => {
     if (next === 3) setEditing(false);
@@ -100,9 +101,10 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, audie
 
   const restart = () => { setEditing(false); setAssetBand(null); setSetup(dealer ? null : 'self'); setAdmin(dealer ? null : 'self'); setCustomers(null); setHelp(null); setYearly(false); move(firstStep); };
 
+  const showingFees = detail === 'fees' || detail === 'earnings';
   const dealerStage = step === 6 ? 0 : step === 3 ? 2 : 1;
 
-  return <section className={`${styles.journey} ${styles.simpleOwner} ${dealer ? styles.dealerJourney : ''}`} data-dealer-journey={dealer || undefined} data-pricing-view={detail ? 'details' : step === 3 ? 'summary' : 'question'} aria-label={`Build your ${dealer ? 'Business' : 'Owner'} package`}>
+  return <section className={`${styles.journey} ${styles.simpleOwner} ${dealer ? styles.dealerJourney : ''}`} data-dealer-journey={dealer || undefined} data-pricing-view={showingFees ? 'services' : detail ? 'details' : step === 3 ? 'summary' : 'question'} aria-label={`Build your ${dealer ? 'Business' : 'Owner'} package`}>
     <div className={styles.panel}>
       <div className={styles.content} data-pricing-content tabIndex={0} role="region" aria-label="Package options and details" key={detail ?? step}>
       {dealer && !detail && <ol className={styles.dealerProgress} aria-label="Business package steps">
@@ -162,7 +164,7 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, audie
       </>}
 
       {!detail && dealer && step === 6 && <>
-        <div className={styles.dealerBase}><span><PricingIcon name="stock" /><strong>Registers, Parts & Stock</strong></span><span className={styles.baseRates}><strong className={styles.rate}>{money(rate('business-standard-monthly',businessHosting.monthly) / 100)}/month</strong><span className={styles.rate}>or {money(rate('business-standard-annual',businessHosting.annually) / 100)}/year</span></span></div>
+        <div className={styles.dealerBase}><span><PricingIcon name="stock" /><strong>Registers, Parts & Stock · Staff access included</strong></span><span className={styles.baseRates}><strong className={styles.rate}>{money(rate('business-standard-monthly',businessHosting.monthly) / 100)}/month</strong><span className={styles.rate}>or {money(rate('business-standard-annual',businessHosting.annually) / 100)}/year</span></span></div>
         <div className={`${styles.choices} ${styles.dealerChoices}`} role="group" aria-label="Customer registers">
           <Choice icon="stock" selected={customers === 'self'} onClick={() => setCustomers('self')} title="Our stock only"><span className={styles.choiceRate}>No client hosting fee</span><span className={styles.choiceSecondary}>Add client registers whenever you need them.</span></Choice>
           <Choice icon="clients" selected={customers === 'customers'} onClick={() => setCustomers('customers')} title="Stock and client registers"><span className={styles.choiceRate}>From <span className={styles.rate}>{rand(ownerHosting[0].monthly / 4)} per client/month</span></span><span className={styles.choiceSecondary}>25% of normal Owner hosting fees.</span></Choice>
@@ -242,7 +244,13 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, audie
         </div>
       </div>}
 
-      {detail && <div className={styles.detailPage}>
+      {!detail && step === firstStep && <nav className={styles.supportLinks} aria-label="Pricing assistance">
+        <button type="button" onClick={() => openDetail('fees')}>Services &amp; success fees</button>
+        {dealer && <button type="button" onClick={() => openDetail('earnings')}>Partner earnings</button>}
+        <Link href="/contact-us">Talk to atASSET</Link>
+      </nav>}
+      {showingFees && <ServiceFees initialTopic={detail === 'earnings' ? 'commission' : undefined} />}
+      {detail && !showingFees && <div className={styles.detailPage}>
         {detail === 'billing' && <dl className={styles.billingNotes}>
           <div><dt>Your tools</dt><dd>Asset records, documents, costs, fuel, maintenance, sharing and reports. Self-service uploads are free.</dd></div>
           <div><dt>Your asset limit</dt><dd>Only active assets count. Sold and archived assets are excluded.</dd></div>

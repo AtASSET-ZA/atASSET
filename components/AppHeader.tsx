@@ -694,6 +694,7 @@ export default function AppHeader({
   useEffect(() => setHeaderHydrated(true), []);
   const primaryHref = ctaHref ?? signupHref;
   const pathname = usePathname();
+  const isLandingPage = pathname === '/' || pathname === '/pricing';
   const brandAlignmentClass =
     brandAlignment === 'working-column' ? styles.brandWorkingColumn : '';
   const searchParams = useSearchParams();
@@ -2338,7 +2339,7 @@ export default function AppHeader({
   return (
     <>
       {(session || desktopContext) && <MaintenancePhone prompt />}
-      <header className={styles.header}>
+      <header className={`${styles.header} ${isLandingPage ? styles.landingHeader : ''}`}>
         <div
           data-disposed-header={disposedRegister || undefined}
           className={`${styles.inner} ${isDealerAccount ? styles.innerDealer : ''} ${!isLoadingSession && !session ? styles.innerPublic : ''} ${usesCompactHeader ? styles.innerCompact : ''} ${brandAlignmentClass ? styles.innerBrandAligned : ''}`}
@@ -2354,7 +2355,11 @@ export default function AppHeader({
             />
           </Link>
 
-          <div className={styles.zoomHost} data-website-zoom-host={headerHydrated ? 'ready' : undefined} />
+          {/* The canvas fits independently of the portal that hosts its manual controls. */}
+          <div
+            className={styles.zoomHost}
+            data-website-zoom-host={headerHydrated && (!isLandingPage || session) ? 'ready' : undefined}
+          />
 
           <nav
             className={`${styles.nav} ${usesCompactHeader ? styles.navCompact : ''}`}
@@ -2435,10 +2440,15 @@ export default function AppHeader({
                       data-access-restricted={desktopContext ? "true" : undefined}
                     >
                       <svg className={styles.notificationIcon} viewBox="0 0 24 24" aria-hidden="true">
-                        <path
+                        {isLandingPage ? (
+                          <path
+                            d="M12 2v2m-2 16a2.2 2.2 0 0 0 4 0M5 11a7 7 0 1 1 14 0c0 3 1 5 2 6H3c1-1 2-3 2-6Z"
+                            fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+                          />
+                        ) : <path
                           d="M12 22a2.6 2.6 0 0 0 2.42-1.65H9.58A2.6 2.6 0 0 0 12 22Zm7.18-5.32-1.14-1.62a3.9 3.9 0 0 1-.72-2.25V9.7a5.35 5.35 0 0 0-4.05-5.18V3.9a1.27 1.27 0 1 0-2.54 0v.62A5.35 5.35 0 0 0 6.68 9.7v3.11c0 .81-.25 1.59-.72 2.25l-1.14 1.62a1.05 1.05 0 0 0 .86 1.66h12.64a1.05 1.05 0 0 0 .86-1.66Z"
                           fill="currentColor"
-                        />
+                        />}
                       </svg>
                       {activeNotificationCount ? (
                         <span className={styles.notificationBadge}>{notificationBadgeText}</span>

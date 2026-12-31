@@ -81,7 +81,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
  try{
   const page=await browser.newPage();let verificationRequests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);
   page.on('request',request=>{const url=request.url();
-   if (['https://billing.test/home/digital-hilux.webp','https://billing.test/home/dealers.webp'].includes(url)) {
+   if (['https://billing.test/home/digital-hilux.webp','https://billing.test/home/gear-single.webp','https://billing.test/home/gear-pair.webp'].includes(url)) {
      return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public',new URL(url).pathname))});
    }
    if(url.endsWith('/api/billing/plans'))return request.respond({status:503,contentType:'application/json',body:'{}'});if(url.endsWith('/api/auth/sign-up/email')){const payload=JSON.parse(request.postData());assert.equal(payload.accountType,'business');assert.equal(payload.accountSubtype,'contributor');assert.equal(payload.acceptedTerms,true);return request.respond({contentType:'application/json',body:'{"ok":true}'});}if(url.endsWith('/api/auth/send-verification-email'))return request.respond({status:++verificationRequests%2?503:200,contentType:'application/json',body:'{}'});if(url.endsWith('/api/guest-access'))return request.respond({contentType:'application/json',body:'{"ok":true}'});if(url.startsWith('https://billing.test/asset-share/'))return request.respond({contentType:'text/html',body:'<h1>Shared enquiry</h1>'});if(url.endsWith('/api/auth/sign-out')){assert.equal(request.method(),'POST');return request.respond({contentType:'application/json',body:'{}'});}if(url.endsWith('/api/auth/get-session'))return request.respond({contentType:'application/json',body:'null'});if(new URL(url).origin==='https://billing.test'&&new URL(url).pathname==='/auth')return request.respond({contentType:'text/html',body:'<h1>Login</h1>'});if(url.includes('/brand/invoice-drop-hero.webp'))return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public/brand/invoice-drop-hero.webp'))});if(url.includes('/brand/atasset-icon.png'))return request.respond({contentType:'image/png',body:fs.readFileSync(path.join(root,'public/brand/atasset-icon.png'))});if(url.includes('/api/billing/invoices/'))return request.respond({contentType:'text/html',body:html});if(url.includes('/api/billing/invoices?'))return request.respond({contentType:'application/json',body:JSON.stringify({invoices:Array.from({length:8},(_,i)=>({...invoice,id:invoice.id.slice(0,-1)+i,number:'A4P-2026-00000'+(i+1)})),total:8,preparing:false})});if(url.startsWith('data:'))return request.continue();if(url==='https://billing.test/')return request.respond({contentType:'text/html',body:'<html></html>'});return request.abort();});
@@ -98,7 +98,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
     const switchPage='require("app/auth/page").default({}).then(view=>ReactDOM.createRoot(document.getElementById("app")).render(view));';
     if(mode.startsWith('signup-'))await page.evaluate(type=>history.replaceState(null,'','/auth?accountType='+type+'#signup'),mode.slice(7));
     await page.evaluate(anonymous=>{globalThis.fixtureAnonymous=anonymous;},mode==='business-join'||mode==='business-register');
-    await page.addScriptTag({content:runtime+(mode==='tutorials'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/tutorials/tutorial-library").default));':mode==='pricing'?'globalThis.fixturePricingRoot=ReactDOM.createRoot(document.getElementById("app"));fixturePricingRoot.render(React.createElement(require("app/pricing/pricing-content").default,{freeBusinessCredits:500,trialDays:21,offers:'+JSON.stringify(offers)+'}));':mode==='business-join'||mode==='business-register'?'require("app/business/join/page").default('+JSON.stringify({searchParams:{mode:mode==='business-register'?'account':undefined,businessType:width===390?'insurance-services':undefined}})+').then(view=>ReactDOM.createRoot(document.getElementById("app")).render(view));':mode.startsWith('signup-')?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/auth/auth-client").default));':mode==='guest'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("components/GuestEnquiryAccess").default,{returnTo:"/asset-share/'+ 't'*43 +'"}));':mode==='switch'?switchPage:mode==='account'?account:mode==='billing'?billing:suspended)});
+    await page.addScriptTag({content:runtime+(mode==='tutorials'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/tutorials/tutorial-library").default));':mode==='pricing'?'globalThis.fixturePricingRoot=ReactDOM.createRoot(document.getElementById("app"));fixturePricingRoot.render(React.createElement(require("app/pricing/pricing-content").default,{signedIn:false,initialAudience:null,freeBusinessCredits:500,referralCredits:37,trialDays:21,offers:'+JSON.stringify(offers)+'}));':mode==='business-join'||mode==='business-register'?'require("app/business/join/page").default('+JSON.stringify({searchParams:{mode:mode==='business-register'?'account':undefined,businessType:width===390?'insurance-services':undefined}})+').then(view=>ReactDOM.createRoot(document.getElementById("app")).render(view));':mode.startsWith('signup-')?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/auth/auth-client").default));':mode==='guest'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("components/GuestEnquiryAccess").default,{returnTo:"/asset-share/'+ 't'*43 +'"}));':mode==='switch'?switchPage:mode==='account'?account:mode==='billing'?billing:suspended)});
     if(mode==='account'||mode==='suspended')await page.waitForFunction(()=>document.body.textContent.includes('A4P-2026-000001'));else await page.waitForSelector('h1');
     if(mode==='suspended-unlinked'||mode==='suspended-void'){assert.equal(await page.$('button[aria-label="Open invoice"]'),null);assert.equal(await page.$('iframe'),null);assert.match(await page.$eval('h1',e=>e.textContent),/temporarily paused/);}
     if(mode==='pending'){
@@ -229,23 +229,30 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
       });
       assert.ok(offsets.every(offset=>offset<2),'Home branches connect to the centre of each plan');
      }
-     assert.match(await page.$eval(choices,e=>e.textContent),/21-day free trial available/);
-     assert.match(await page.$eval(choices,e=>e.textContent),/500 action credits per month/);
-     const annualRate=await page.$$eval('button[aria-haspopup="dialog"] span',els=>{
-      const rate=els.find(e=>e.textContent==='R24.75 per client/month.');
-      const rect=rate.getBoundingClientRect(),card=rate.closest('button').getBoundingClientRect();
-      return {lines:rate.getClientRects().length,fits:rect.left>=card.left&&rect.right<=card.right};
-     });
-     assert.equal(annualRate.lines,1,'Hosted client rate stays on one line');
-     assert.ok(annualRate.fits,'Unbroken annual price still fits the card');
+     const cards=await page.$$eval(choices+' button',els=>els.map(card=>({
+       text:card.textContent,
+       action:card.lastElementChild.textContent,
+       src:card.querySelector('img').getAttribute('src'),
+       fits:card.scrollWidth<=card.clientWidth+1,
+       rows:[...card.children].map(child=>child.getBoundingClientRect().top),
+     })));
+     assert.deepEqual(cards.map(card=>card.src),['/home/digital-hilux.webp','/home/gear-single.webp','/home/gear-pair.webp']);
+     assert.deepEqual(cards.map(card=>card.action),['Explore Owner','Explore Free Business','Explore Paid Business']);
+     assert.ok(cards.every(card=>card.fits),'Every plan fits its card');
+     assert.match(cards[0].text,/Know what you own, what it’s worth and what it costs\.From R99 \/ monthR999 \/ year · 1–25 active assets/);
+     assert.match(cards[1].text,/Work with the assets your clients share with you\.R0 \/ month500 action credits per month/);
+     assert.match(cards[2].text,/Manage clients and stock with your team, without credit limits\.R199 \/ monthR1 999 \/ year/);
+     if(width===1440)assert.ok(cards.every(card=>card.rows.every((top,i)=>Math.abs(top-cards[0].rows[i])<2)),'All six rows align across the plans');
+     assert.doesNotMatch(await page.$eval('[data-subscriptions]',e=>e.textContent),/✓|free trial|per client|success fees|Partner earnings|No VAT/);
+     assert.equal(await page.$(choices+' [data-choice-arrow]'),null,'Explore actions have no arrows');
      const prices=await page.$$eval('button[aria-haspopup="dialog"]',els=>els.slice(0,3).map(e=>{const amount=[...e.querySelectorAll('strong')].find(n=>/^(R99|R199|R0)$/.test(n.textContent));return {top:amount.getBoundingClientRect().top,size:parseFloat(getComputedStyle(amount).fontSize)};}));
      assert(prices.every(p=>p.size>=40),'Subscription prices are prominent');
      if(width===1440)assert(Math.max(...prices.map(p=>p.top))-Math.min(...prices.map(p=>p.top))<2,'Subscription prices align across cards');
 
-     assert.equal(await page.$('details'),null,'Account features are presented once, inside the cards');
+     assert.equal(await page.$('details'),null,'Detailed terms stay inside the selected journey');
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Already have an account?')),false,'Account management does not repeat beneath pricing');
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Monthly or yearly?')),false);
-     assert.ok(await page.$('a[href="/contact-us"]'));
+     assert.equal(await page.$('[data-subscriptions] a[href="/contact-us"]'),null);
 
      assert.equal(await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Paid Business')).textContent.includes('R199')),true);
      assert.deepEqual(await page.$$eval('section[aria-label="Choose your account"] button',els=>els.map(e=>e.querySelector('strong').textContent)),['Owner','Free Business','Paid Business']);
@@ -257,6 +264,8 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden','Background document scrollbar is removed while pricing is open');
      assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight),false,'Asset choices fit without an internal scrollbar');
      assert.equal(await page.$$eval('[data-owner-range]',els=>els.length),4);
+     assert.ok(await page.$('[aria-label="Pricing assistance"] a[href="/contact-us"]'),'Owner details keep contact assistance');
+     assert.match(await page.$eval('[aria-label="Pricing assistance"]',e=>e.textContent),/Services & success fees/);
      for (const [index,expected] of [/1–25 assets.*R99 \/ month.*R999 \/ year/,/26–100 assets.*R206.25 \/ month.*R2 099 \/ year/,/101–300 assets.*R399 \/ month.*R3 999 \/ year/,/301\+ assets.*Custom quote/].entries()) {
        assert.match(await page.$eval('[data-owner-range="'+index+'"]',e=>e.textContent),expected);
      }
@@ -372,7 +381,12 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Paid Business')).click());
      await page.waitForSelector('[role="dialog"]');
      assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/customers.*asset registers/);
-     assert.match(await page.$eval('[aria-label="Customer registers"]',e=>e.textContent),/R24.75 per client\/month/);
+     const hostingRate=await page.$eval('[aria-label="Customer registers"] button:last-child',card=>{
+       const rate=[...card.querySelectorAll('span')].find(el=>el.textContent==='R24.75 per client/month');
+       const r=rate.getBoundingClientRect(),b=card.getBoundingClientRect();
+       return {lines:rate.getClientRects().length,fits:r.left>=b.left&&r.right<=b.right};
+     });
+     assert.deepEqual(hostingRate,{lines:1,fits:true},'Hosted client rate stays on one line inside the paid journey');
      assert.match(await page.$eval('[data-dealer-journey]',e=>e.textContent),/Registers, Parts & Stock/);
      await page.screenshot({path:path.join(evidence,`dealer-client-options-${width}.png`)});
      await clickText('View client hosting rates');
@@ -420,7 +434,11 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.keyboard.press('Escape');
      await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Free Business')).click());
      await page.waitForSelector('[data-free-business]');
-     assert.match(await page.$eval('[data-free-business]',e=>e.textContent),/500 monthly action credits.*Viewing uses no credits/);
+     const terms=await page.$eval('[data-free-business]',e=>e.textContent);
+     assert.match(terms,/500 monthly action credits.*One action credit covers one completed action/);
+     assert.match(terms,/open Manage.*save an entry.*download a report.*one credit/);
+     assert.match(terms,/Viewing records.*messaging.*sharing links use no credits/);
+     assert.match(terms,/37 extra credits.*verifies their email and adds their first asset/);
      assert.ok(await page.$('[data-free-business] a[href="/auth?accountType=business&offer=free#signup"]'),'Free Business uses the free signup route');
      assert.match(await page.$eval('[data-free-business]',e=>e.textContent),/Paid Business for staff access and unlimited actions/);
      for(const height of [1000,600]){
@@ -438,15 +456,16 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await clickText('Compare Paid Business');
      await page.waitForSelector('[aria-label="Customer registers"]');
      assert.equal(await page.$('[data-free-business]'),null,'Comparing switches to the Paid Business flow');
-     await page.keyboard.press('Escape');
-     await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent==='Partner earnings').click());
-     await page.waitForFunction(()=>document.querySelector('[role="dialog"] h2')?.textContent==='Success fees & services');
+     await choose('[aria-label="Customer registers"] button:last-child');
+     await clickText('Partner earnings');
+     await page.waitForFunction(()=>document.querySelector('[role="dialog"] h2')?.textContent==='Partner earnings');
      assert.equal(await page.$eval('[role="dialog"] details',e=>e.open),true,'Commission terms open directly');
      assert.equal(await page.$eval('[role="dialog"] details summary',e=>e.textContent),'Partner earnings');
      assert.match(await page.$eval('[role="dialog"] details',e=>e.textContent),/R180\/hour.*Travel payments.*No referral commission.*30 days.*R500/);
-     await page.keyboard.press('Escape');
-     await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent==='Services & success fees').click());
-     await page.waitForSelector('[role="dialog"]');
+     await clickText('Back to choices');
+     assert.ok(await page.$('[aria-label="Customer registers"] button:last-child[aria-pressed="true"]'),'Partner terms preserve the chosen package');
+     await clickText('Services & success fees');
+     await page.waitForFunction(()=>document.querySelector('[role="dialog"] h2')?.textContent==='Success fees & services');
      assert.equal(await page.$$eval('[role="dialog"] details[open]',els=>els.length),0,'General service fees still start collapsed');
      await page.setViewport({width,height:1000});
      const feeSpacing=await page.$eval('[data-service-fees]',e=>{
@@ -475,14 +494,18 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForFunction(()=>[...document.querySelectorAll('[data-service-fees] > details')].every(e=>!e.open&&getComputedStyle(e).filter==='none'));
      await page.keyboard.press('Escape');
      await page.setViewport({width,height:1000});
-     await page.evaluate(()=>fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{key:'signed-pricing',signedIn:true,initialAudience:'free-business',freeBusinessCredits:500})));
+     await page.evaluate(offers=>fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{
+       key:'signed-pricing',signedIn:true,initialAudience:'free-business',freeBusinessCredits:123,referralCredits:41,trialDays:30,
+       offers:[...offers,{key:'business-standard-monthly',amountCents:23456},{key:'business-standard-annual',amountCents:245600}]
+     })),offers);
      await page.waitForSelector('[data-free-business]');
      assert.ok(await page.$('[data-free-business] a[href="/account"]'),'Existing users manage their account rather than create a duplicate');
      assert.equal(await page.$('[data-free-business] a[href="/auth?accountType=business&offer=free#signup"]'),null);
      await page.keyboard.press('Escape');
      assert.equal(await page.$('a[href="/account"]'),null,'Account management stays inside the selected plan');
+     assert.match(await page.$eval(choices,e=>e.textContent),/123 action credits per month.*R234.56 \/ monthR2 456 \/ year/,'Billing changes flow through to opening cards');
      await page.evaluate(offers=>fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{
-       key:'signed-owner',signedIn:true,initialAudience:'owner',offers:offers.map((p,i)=>i===0?{...p,enabled:false}:p)
+       key:'signed-owner',signedIn:true,initialAudience:'owner',trialDays:30,freeBusinessCredits:500,referralCredits:37,offers:offers.map((p,i)=>i===0?{...p,enabled:false}:p)
      })),offers);
      await page.waitForSelector('[data-owner-range]');
      assert.equal(await page.$('[data-owner-trial]'),null,'Signed-in members do not start a second trial');

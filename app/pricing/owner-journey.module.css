@@ -231,6 +231,23 @@
 .reviewTotal .price { margin: .4rem 0; }
 .detailLinks { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .detailLinks:empty { display: none; }
+.supportLinks { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.5rem; margin-top: .85rem; }
+.supportLinks :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: .35rem 0;
+  border: 0;
+  background: transparent;
+  color: #24533e;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .22rem;
+  cursor: pointer;
+}
+.journey[data-pricing-view='services'] .content[data-pricing-content] { padding-block: 1.15rem 1.5rem; scroll-padding-block: 1rem; }
 .detailLinks button, .restart { border: 0; background: transparent; color: #24533e; font: inherit; font-size: .8rem; font-weight: 650; padding: .6rem .15rem; min-height: 2.75rem; cursor: pointer; text-decoration: underline; text-underline-offset: .2rem; }
 .finalActions .restart { min-width: auto; }
 .serviceNote { margin: 0; font-size: .78rem; line-height: 1.5; color: #607168; }

@@ -59,8 +59,6 @@
 .dialog:has([data-middleman-access]) .header h2 { font-size: 1.65rem; line-height: 1.25; }
 .body:has([data-middleman-access]) { padding: 1rem 1.75rem 1.25rem; }
 
-/* Give the fee cards breathing room, including below the last section. */
-.body:has([data-service-fees]) { padding: 1.15rem 1.75rem 1.5rem; scroll-padding-block: 1rem; }
 .dialog:has([data-business-access]) { width: min(60rem, calc(var(--website-design-vw, 1vw) * 100 - 2rem)); }
 .dialog:has([data-business-access], [data-service-fees]) .header { align-items: center; padding-block: 1.1rem; }
 .dialog:has([data-business-access], [data-service-fees]) .header h2 { font-size: 1.65rem; line-height: 1.25; }
@@ -68,7 +66,6 @@
 @media (max-width: 640px) {
   :global(html:not(:has([data-website-canvas]))) .owner .body { padding: 0; }
   :global(html:not(:has([data-website-canvas]))) .body:has([data-middleman-access]) { padding: .75rem 1rem 1rem; }
-  :global(html:not(:has([data-website-canvas]))) .body:has([data-service-fees]) { padding: 1rem 1rem 1.25rem; }
 }
 
 .dialog:has([data-free-business]) { width: min(56rem, calc(var(--website-design-vw, 1vw) * 100 - 2rem)); }

@@ -1,130 +1,124 @@
-/* The home role selector supplies the palette, branches, elevation and motion. */
+/* Share Explore's stage, branch drawing and entrance motion. The three
+   columns share six rows, including when a published price changes width. */
 .surface[data-subscriptions] {
-  min-height: calc(var(--website-visible-height, 100dvh) - var(--owner-header));
-  padding-top: clamp(0px, (var(--website-visible-height, 900px) - 1020px) * .18, 120px);
+  --available: calc(var(--website-visible-height, 100dvh) - var(--owner-header));
+  min-height: var(--available);
+  background: radial-gradient(ellipse at 50% 47%, #3ad8940e, transparent 68%), var(--paper);
 }
 .surface .shell {
-  /* Tighten gaps on short laptop screens without reducing type or hit targets. */
-  --compact: clamp(0px, (790px - var(--website-visible-height, 900px)) / 6, 16px);
-  width: min(93%, max(1050px, var(--stage-height) * 1.61));
-  padding-block: max(10px, 1.6cqi - var(--compact)) .5rem;
+  width: min(89.25%, max(984px, var(--available) * 1.76));
+  padding-block: clamp(.85cqi, (var(--available) - 48.3cqi) * .39, 7cqi) 1cqi;
 }
-.shell > svg { height: 5.2cqi; }
-.shell > svg circle { transform-box: fill-box; transform-origin: center; scale: 1 1.51; }
+.shell h1 { font-size: 4.8cqi; font-weight: 815; line-height: 1.08; }
+.surface .shell > p { margin: .08em 0 .32em; font-size: 2.04cqi; font-weight: 455; line-height: 1.2; }
+.shell > svg { height: 4.7cqi; }
+.shell > svg circle { transform-box: fill-box; transform-origin: center; scale: .9 1.51; }
+.shell > svg path { vector-effect: non-scaling-stroke; }
 .shell .accountCard {
-  --role-art-width: calc(66% - var(--compact) * 1.8);
-  --role-art-height: calc(10.6cqi - var(--compact));
+  --role-art-width: 84%;
+  --role-art-height: 12cqi;
+  --action-hover-shadow: 0 10px 22px #00805020;
   --action-hover-outline: transparent;
+  --page-button-tilt: 0deg;
+  display: grid;
+  grid-row: span 6;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  justify-items: center;
   min-width: 0;
-  padding: 1cqi 1.6cqi calc(1.55cqi - var(--compact) * .3);
+  margin-inline: .56cqi;
+  padding: 1.13cqi 1.9cqi 1.9cqi;
+  border-color: color-mix(in srgb, var(--branch) 42%, var(--border));
+  box-shadow: 0 5px 11px #005a3310;
   cursor: pointer;
   text-align: center;
   font: inherit;
-  font-size: max(14px, 1.32cqi);
-  font-weight: 480;
-  line-height: 1.32;
-  letter-spacing: -.025em;
+  font-size: 1.54cqi;
+  font-weight: 495;
+  line-height: 1.23;
+  letter-spacing: -.035em;
 }
+.shell .accountCard:is(:hover, :focus-visible) {
+  border-color: var(--branch);
+  box-shadow: var(--action-hover-shadow);
+}
+.shell .accountCard:focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; }
 .accountTitle {
-  font-size: 1.93em;
-  font-weight: 790;
-  letter-spacing: -.047em;
-  line-height: 1.2;
+  font-size: 2.23em;
+  font-weight: 810;
+  letter-spacing: -.048em;
+  line-height: 1.17;
 }
 .accountDescription {
   color: var(--ink);
-  margin: .32em 0 calc(.86em - var(--compact) * .3);
-  max-width: 18em;
-  min-height: 2.64em;
+  margin: .2em 0 1.14em;
   text-wrap: balance;
 }
+.accountDescription > span { display: inline-block; }
 .priceLine {
   display: flex;
   justify-content: center;
   align-items: baseline;
-  gap: .38em;
-  font-size: 1.22em;
-  font-weight: 680;
-  line-height: 1.1;
+  flex-wrap: wrap;
+  column-gap: .4em;
+  font-size: 1.25em;
+  font-weight: 735;
+  letter-spacing: -.04em;
+  line-height: 1.08;
   white-space: nowrap;
 }
-.priceLine strong { font-size: max(40px, 2.21em); letter-spacing: -.045em; font-weight: 820; }
+.priceLine > span { transform: translateY(-.2em); }
+.priceLine strong {
+  font-size: clamp(1em, 10em / var(--price-length), 2.46em);
+  letter-spacing: -.035em;
+  font-weight: 835;
+}
 .annualCaption { color: var(--ink); margin-top: .33em; }
-.planFeatures {
-  display: grid;
-  gap: .43em;
-  width: 100%;
-  margin: calc(.98em - var(--compact) * .4) 0 0;
-  padding: calc(.91em - var(--compact) * .4) 0 calc(1.35em - var(--compact) * .6);
-  border-top: 1px solid var(--border);
-  text-align: left;
-  color: var(--ink);
-}
-.planFeatures > span { display: flex; align-items: baseline; gap: .72em; }
-.planFeatures > span > span { color: var(--branch); font-weight: 800; }
-.cardNote {
-  margin-top: auto;
-  font-size: .88em;
-  font-weight: 665;
-  text-wrap: balance;
-}
-.rate { display: inline-block; white-space: nowrap; }
 .cardAction {
-  display: inline-flex;
-  align-items: center;
-  gap: .4em;
-  margin-top: calc(.8em - var(--compact) * .35);
-  font-size: 1.13em;
-  font-weight: 730;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin-top: 1.53em;
+  min-height: 2.02em;
+  font-size: 1.27em;
+  font-weight: 770;
+  letter-spacing: -.035em;
+  border-radius: .63em;
+  background: #d0f9d5;
+  color: #073f28;
+  white-space: nowrap;
 }
-.cardAction svg { width: 1.05em; height: 1.05em; }
-.cardAction, .closing a { color: color-mix(in srgb, var(--branch) 65%, var(--heading)); }
-.closing {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .2rem 1rem;
-  margin: max(0px, .85cqi - var(--compact) * .6) .9cqi 0;
-  color: var(--ink);
-  font-size: max(14px, 1.2cqi);
-  letter-spacing: -.02em;
+.accountCard:is(:hover, :focus-visible) .cardAction { background: #a7efbc; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .cardAction {
+  background: #20563e;
+  color: var(--heading);
 }
-.serviceActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.4em; }
-.closing button, .closing a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0;
-  font: inherit;
-  font-weight: 580;
-  background: none;
-  border: 0;
-  text-decoration: none;
-  cursor: pointer;
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .accountCard:is(:hover, :focus-visible) .cardAction {
+  background: #266e4c;
 }
-.closing button { color: var(--heading); }
-.closing a { margin-left: .6em; gap: .5em; font-weight: 730; }
-.closing :is(button, a):hover { text-decoration: underline; text-underline-offset: .22em; }
-.shell :is(button, a):focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .cardAction { transition: background-color 180ms; }
+}
 
 /* The website usually scales its desktop canvas. Stack when the canvas itself is narrow. */
 @container (max-width: 970px) {
-  .surface .shell { --compact: 0px; width: min(92%, 460px); }
-  .shell h1 { font-size: 2.15rem; }
+  .surface .shell { width: min(92%, 460px); padding-block: 1.25rem; }
+  .shell h1 { font-size: min(2.15rem, 11cqi); }
   .surface .shell > p { font-size: 1.05rem; margin-bottom: 1.25rem; }
   .shell > svg { display: none; }
   .shell .pricingChoices { grid-template-columns: 1fr; gap: 1.15rem; }
   .shell .accountCard {
-    --role-art-width: min(68%, 220px);
-    --role-art-height: min(35cqi, 120px);
-    font-size: clamp(14px, 4.3cqi, 17px);
-    padding: .75rem 5cqi 1.35rem;
+    --role-art-width: min(87%, 290px);
+    --role-art-height: min(43cqi, 148px);
+    display: flex;
+    grid-row: auto;
+    font-size: clamp(13px, 4.55cqi, 17px);
+    margin: 0;
+    padding: 1rem 5cqi 1.25rem;
     border-radius: 1.2rem;
   }
-  .accountDescription { min-height: auto; }
-  .closing { margin-top: 1.25rem; justify-content: center; }
-  .serviceActions { order: 1; }
+  .accountDescription { margin-bottom: .85em; }
+  .cardAction { min-height: 44px; margin-top: 1em; }
 }
 
 /* Subscription dialogs */

@@ -205,6 +205,9 @@
   from { stroke-dashoffset: 100; }
   to { stroke-dashoffset: 0; }
 }
+/* Start the first example when the phone guidance clears. */
+:global([data-website-canvas][inert]) .clock,
+:global(body:has([data-pinch-guide])) .clock,
 .clock[data-paused],
 .hero:has(.trigger[aria-expanded='true'], .hotspot :focus, .examples [aria-pressed]:focus) .clock {
   animation-play-state: paused;
@@ -221,79 +224,40 @@
   --border: #426c5e;
 }
 
-/* Preserve the artwork's geometry while giving taps a larger hit area. */
-:global([data-phone-orientation='landscape']) .hotspot { --target: 16cqi; }
+/* Use the same layout at every zoom. On an upright phone a 112px tap target
+   in the 1440px canvas is still 25px wide at a 320px screen width. */
+:global([data-phone-orientation]) .hero { --tap-size: 0px; }
+:global([data-phone-orientation='portrait']) .hero { --tap-size: 112px; }
+:global([data-phone-orientation]) .hotspot { --target: max(16cqi, var(--tap-size)); }
 /* Extend the lower touch targets upwards without moving their visible icons
    or stealing taps from the thumbnails and pause control below. */
-:global([data-phone-orientation='landscape']) .hotspot[data-lower] .trigger {
+:global([data-phone-orientation]) .hotspot[data-lower] .trigger {
   margin-top: -2.6cqi;
   padding-top: 5.2cqi;
 }
 /* Keep the full Explore link above the enlarged tap target, including its upward offset. */
-:global([data-phone-orientation='landscape']) .hotspot[data-lower] .panel {
+:global([data-phone-orientation]) .hotspot[data-lower] .panel {
   transform: translateY(calc(-100% - var(--target) / 2 - 3cqi));
 }
-:global([data-phone-orientation='landscape']) .examples { left: 43.2%; }
-:global([data-phone-orientation='landscape']) .hotspot .panel { width: 54cqi; }
-:global([data-phone-orientation='landscape']) .hotspot[data-side='right']:not([data-lower]) .panel { width: 62cqi; }
-:global([data-phone-orientation='landscape']) .hotspot .card { height: 17.5cqi; font-size: 3.2cqi; }
-:global([data-phone-orientation='landscape']) .examples button::after {
+:global([data-phone-orientation]) .examples { left: 43.2%; }
+:global([data-phone-orientation]) .hotspot .panel { width: 54cqi; }
+:global([data-phone-orientation]) .hotspot[data-side='right']:not([data-lower]) .panel { width: 62cqi; }
+:global([data-phone-orientation]) .hotspot .card { height: 17.5cqi; font-size: 3.2cqi; }
+:global([data-phone-orientation]) .examples button[aria-pressed] { min-width: var(--tap-size); }
+:global([data-phone-orientation]) .examples button::after {
   content: '';
   position: absolute;
   inset: -2.4cqi -.55cqi;
+  min-height: var(--tap-size);
 }
-:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot {
-  --target: 28cqi;
-  --badge: 16cqi;
-}
-:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel {
-  top: calc(100% + 46cqi);
-  right: auto;
-  left: 3.85%;
-  transform: translateX(-50%);
-  width: 180cqi;
-  border-radius: 8cqi;
-}
-:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .card {
-  height: auto;
-  padding: 6cqi 8cqi;
-  grid-template-columns: 1fr auto;
-  column-gap: 2cqi;
-  font-size: 8cqi;
-  transform-origin: center top;
-}
-:global([data-phone-orientation='portrait']:not([data-magnified])) .explore {
-  grid-column: 2;
-  grid-row: 1 / 3;
-}
-
-:global([data-phone-orientation='portrait']:not([data-magnified])) .hotspot .panel::after { display: none; }
-:global([data-phone-orientation='portrait']:not([data-magnified])) .examples {
-  left: 3.85%;
-  top: calc(100% + 22cqi);
-  gap: 4cqi;
-}
-:global([data-phone-orientation='portrait']:not([data-magnified])) .examples button[aria-pressed] {
-  width: 32cqi;
-  height: 29cqi;
-  border-radius: 4cqi;
-}
-:global([data-phone-orientation='portrait']:not([data-magnified])) .examples .rotation {
-  position: relative;
-  right: auto;
-  width: 29cqi;
-  height: 29cqi;
-  padding: 4.5cqi;
-}
-:global([data-phone-orientation='portrait']:not([data-magnified])) .mini { width: 94%; }
-:global([data-phone-orientation='portrait']:not([data-magnified])) .mini[data-example='drill'] { width: 19cqi; }
-:global([data-phone-orientation='landscape']) .examples .rotation {
-  right: -14.85cqi;
-  width: 14cqi;
+:global([data-phone-orientation]) .examples .rotation {
+  --play-width: max(14cqi, var(--tap-size));
+  right: calc(-.85cqi - var(--play-width));
+  width: var(--play-width);
   height: 14cqi;
   padding: 2.7cqi;
 }
-:global([data-phone-orientation='landscape']) .examples .rotation::after { content: none; }
+:global([data-phone-orientation]) .examples .rotation::after { inset: 0; }
 
 .roleImage {
   width: var(--role-art-width, 94%);

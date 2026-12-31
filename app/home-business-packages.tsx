@@ -89,7 +89,7 @@ function ClientHosting({ onClose }: { onClose: () => void }) {
   // These are the published hosting estimates. The enquiry does not add
   // registers, change a subscription or create a billing agreement.
   return <PricingModal open compact title="Client hosting" closeLabel="Close client hosting" onClose={onClose}>
-    <div className={business.hosting} data-home-support data-hosting="cards">
+    <div className={business.hosting} data-hosting="cards">
       <p className={business.intro}>There’s no hosting fee for your own stock or assets clients share with you.</p>
       <p className={business.rule}>We quote <strong>one fee per client</strong>, based on their total active assets across all registers.</p>
       <Branches count={4}/>

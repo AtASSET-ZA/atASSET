@@ -186,17 +186,6 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
             </button>
           )}
           {tourIndex !== -1 && (
-            <label className={styles.jump}>
-              {label.replace(' previews', '')} · {tourIndex + 1} of {tour.length}
-              <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
-                <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2"/>
-              </svg>
-              <select aria-label={label} value={step} onChange={event => navigate(event.target.value)}>
-                {tour.map(({ slug, title }) => <option key={slug} value={slug}>{title}</option>)}
-              </select>
-            </label>
-          )}
-          {tourIndex !== -1 && (
             <nav className={styles.progress} aria-label={label}>
               {tour.map(({ slug, title }) => (
                 <a key={slug} href={'#' + slug} aria-label={title} aria-current={step === slug ? 'step' : undefined}>

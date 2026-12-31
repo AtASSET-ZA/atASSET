@@ -180,43 +180,6 @@
 .imageArea[data-zoomed='true'] > img,
 .imageArea[data-zoomed='true'] .interactivePreview > img { max-width: none; max-height: none; }
 
-/* The portrait stage uses the available screen width in CSS pixels. */
-@container (max-width: 560px) {
-  .frame, .frame:has([data-licensing-tour='shared-assets']) {
-    width: 90%;
-    max-width: 410px;
-  }
-  .tour { grid-template-columns: minmax(0, 1fr); gap: 19px; font-size: 15.5px; }
-  .copy { min-height: 0; align-items: stretch; }
-  .copy h1, .copy h1[data-long] { font-size: 2.11em; margin-bottom: .24em; }
-  .copy h2 { font-size: 1.12em; margin-bottom: .5em; }
-  .copy :is(h2, p, li) { text-wrap: pretty; }
-  .copy ul { margin-block: 1em 1.18em; }
-  .copy li { padding-bottom: .74em; }
-  .next { width: 100%; min-height: 47px; padding-inline: .5em; font-size: min(1.04em, 5cqi); }
-  /* Capture the live viewport before native phone dialogs inherit the fixed
-     desktop reference dimensions. */
-  .tour {
-    --reader-width: calc(var(--website-visible-width) * var(--website-fit-scale));
-    --reader-height: calc(var(--website-visible-height) * var(--website-fit-scale));
-  }
-  .viewer {
-    width: calc(var(--reader-width) * .96);
-    max-height: calc(var(--reader-height) * .96);
-  }
-  .toolbar { padding: .4rem; gap: .4rem; font-size: .86rem; }
-  .toolbar button { min-width: 44px; padding-inline: .65rem; flex: none; }
-  .imageArea { --preview-height: calc(var(--reader-height) * .96 - 5rem); }
-  .imageArea[data-zoomed='true'] > img,
-  .imageArea[data-zoomed='true'] .interactivePreview > img { width: calc(var(--reader-width) * 2.3); }
-  .imageArea .interactivePreview { max-width: 100%; }
-  .imageArea[data-zoomed='true'] .interactivePreview { max-width: none; }
-  .expand { opacity: 1; }
-  .interactivePreview .reviewTarget {
-    top: 88%; bottom: auto; height: max(11%, 44px); transform: translateY(-50%);
-  }
-}
-
 .interactivePreview { position: relative; }
 .imageArea .interactivePreview { width: fit-content; margin: auto; }
 /* The two comparison cards share the same amber row. */

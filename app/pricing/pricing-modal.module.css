@@ -75,28 +75,3 @@
 @media (max-width: 640px) {
   :global(html:not(:has([data-website-canvas]))) .body:has([data-free-business]) { padding-bottom: 1.25rem; }
 }
-
-/* Only optional support opened from the homepage uses the portrait layout. */
-:global([data-phone-orientation='portrait']) .overlay:has([data-home-support]) {
-  zoom: calc(1 / var(--website-fit-scale, 1));
-  padding: .75rem .75rem 4.25rem;
-}
-:global([data-phone-orientation='portrait']) .compact:has([data-home-support]) {
-  width: 100%;
-  max-height: 100%;
-  border-radius: 1.25rem;
-}
-:global([data-phone-orientation='portrait']) .compact:has([data-home-support]) .header {
-  margin-inline: 1rem;
-  padding: 1rem 3rem 1rem 0;
-}
-:global([data-phone-orientation='portrait']) .compact:has([data-home-support]) .header h2 {
-  text-align: left;
-  font-size: 1.24rem;
-}
-:global([data-phone-orientation='portrait']) .compact:has([data-home-support]) .body {
-  padding: 1rem;
-  font-size: .94rem;
-}
-:global([data-phone-orientation='portrait']) .compact [data-home-support] { font-size: inherit; }
-:global([data-phone-orientation='portrait']) .compact [data-home-support] dd { white-space: nowrap; }

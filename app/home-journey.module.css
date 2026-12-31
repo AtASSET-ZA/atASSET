@@ -74,6 +74,13 @@
   justify-self: center;
   transform: translate(1.7%, -.82%);
 }
+/* On very wide phones the stage can be taller than the visible screen.
+   From its centre to the bottom of the rotation control is 42% of the
+   illustration width. Reserve a little clearance for the bottom edge. */
+:global([data-phone-orientation='landscape']:not([data-magnified])) .welcome > div:last-child {
+  --space-below: calc(var(--website-visible-height, 900px) - var(--owner-header) - var(--stage-height) / 2 - 12px);
+  max-width: clamp(28rem, var(--space-below) / .42, (var(--stage-height) - 80px) * 1.33);
+}
 .introduction {
   font-size: 1.1rem;
   letter-spacing: -.022em;

@@ -223,6 +223,13 @@
 
 /* Preserve the artwork's geometry while giving taps a larger hit area. */
 :global([data-phone-orientation='landscape']) .hotspot { --target: 16cqi; }
+/* Extend the lower touch targets upwards without moving their visible icons
+   or stealing taps from the thumbnails and pause control below. */
+:global([data-phone-orientation='landscape']) .hotspot[data-lower] .trigger {
+  margin-top: -2.6cqi;
+  padding-top: 5.2cqi;
+}
+:global([data-phone-orientation='landscape']) .examples { left: 43.2%; }
 :global([data-phone-orientation='landscape']) .hotspot .panel { width: 54cqi; }
 :global([data-phone-orientation='landscape']) .hotspot[data-side='right']:not([data-lower]) .panel { width: 62cqi; }
 :global([data-phone-orientation='landscape']) .hotspot .card { height: 17.5cqi; font-size: 3.2cqi; }

@@ -222,7 +222,7 @@ export default function HomeTour({ audience, slides, index, onNext, onPackages, 
   const finish = exampleName ? 'Full owner tour' : owner ? 'Explore owner packages' : 'Explore business packages';
   const primary = <button type="button" className={styles.next} onClick={onNext}>{next?.title ?? finish}</button>;
   return (
-    <section className={styles.frame} aria-label={audienceNames[audience]}>
+    <section className={styles.frame} aria-label={audienceNames[audience]} data-compact-phone-actions={owner || undefined}>
       <div className={styles.tour} style={{ '--preview-aspect': slide.width / slide.height } as CSSProperties}
         data-owner-tour={audience === 'owner' ? slide.image : undefined}
         data-dealer-tour={audience === 'dealer' ? slide.image : undefined}

@@ -385,6 +385,17 @@ async function checkLandscapeShortcut(page, url) {
   });
   await page.touchscreen.tap(x,y);
   await page.waitForSelector('[data-home-step="owner-paperwork"] [data-owner-tour]', {visible:true});
+  await page.waitForFunction(() => document.querySelector('#owner-progress')?.textContent === 'Asset Owners · Toyota Hilux · 4 of 4');
+  await page.tap('[data-owner-tour] button[aria-haspopup="dialog"]');
+  const viewer = '[data-owner-tour] dialog[open]';
+  await page.waitForSelector(viewer, { visible: true });
+  assert.ok(await page.$eval(viewer, dialog => [...dialog.firstElementChild.querySelectorAll('button')].every(button => {
+    const rect = button.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth;
+  })), 'The landscape preview keeps Zoom and Close on screen');
+  await page.tap(viewer + ' button[data-modal-close]');
+  await page.waitForSelector(viewer, {hidden:true});
+  assert.equal(await page.$eval('[data-home-step]', el => el.dataset.homeStep), 'owner-paperwork');
   await page.setViewport(phone);
   await page.waitForSelector('[data-phone-orientation="portrait"] [data-owner-tour]');
   assert.equal(await page.$eval('[data-home-step]', el => getComputedStyle(el).zoom), '1',

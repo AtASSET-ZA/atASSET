@@ -6,10 +6,15 @@
   container-type: inline-size;
 }
 
-/* The taller dealer and insurance captures need a little more clearance under Back on
+/* The taller business captures need a little more clearance under Back on
    wide, short screens, including the preview's hover enlargement. */
-.frame:has([data-dealer-tour], [data-insurance-tour]) {
+.frame:has([data-dealer-tour], [data-insurance-tour], [data-licensing-tour]) {
   max-width: max(1010px, (var(--tour-height) - 136px) * 2.24);
+}
+
+/* The expanded licensing register includes all nine identity and expiry rows. */
+.frame:has([data-licensing-tour='shared-assets']) {
+  max-width: max(810px, (var(--tour-height) - 136px) * 1.96);
 }
 
 .tour {
@@ -68,6 +73,8 @@
 .tour:is([data-insurance-tour='policies-premiums'], [data-insurance-tour='renewals-reports']) h1 {
   font-size: 2.32em;
 }
+.tour:is([data-licensing-tour='upcoming-renewals'], [data-licensing-tour='documents']) h1 { font-size: 2.23em; }
+.tour[data-licensing-tour='updates'] h1 { font-size: 2.54em; }
 .copy h2 {
   margin: 0 0 .67em;
   font-size: 1.174em;

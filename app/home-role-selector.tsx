@@ -37,7 +37,7 @@ const specialities = [
     name: 'Licensing',
     image: 'service-licensing',
     summary: 'Track licence expiry dates and manage renewals for your clients.',
-    href: servicePricing,
+    href: '#licensing-shared-assets',
   },
   {
     name: 'Finance',

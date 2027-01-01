@@ -737,6 +737,37 @@ async function checkHomeJourney(page, width) {
   await step('owner-packages');
   await page.waitForFunction(() => document.querySelector('[data-owner-trial]')?.textContent.includes('21'));
   assert.equal(await href('[data-owner-trial]'), '/auth?accountType=owner&offer=free#signup');
+  const selectAnnual = async () => {
+    await page.click('[data-owner-help="billing"]');
+    await page.waitForSelector('[data-owner-period="annual"]', {visible:true});
+    await page.click('[data-owner-period="annual"]');
+    const offer = await page.$eval('[data-owner-period="annual"]', el => el.textContent.replace(/\s/g, ''));
+    await page.click('[data-owner-apply]');
+    await page.waitForSelector('[data-owner-options]', {hidden:true});
+    return offer;
+  };
+  const changeGrowthToProfessional = async () => {
+    for (const [topic, label] of [['setup', 'Arrange an on-site visit'], ['admin', 'Up to 5 hours']]) {
+      await page.click(`[data-owner-help="${topic}"]`);
+      await page.waitForSelector(`[data-owner-options="${topic}"]`, {visible:true});
+      await page.click(`[data-owner-options] button[aria-pressed]::-p-text(${label})`);
+      await page.click('[data-owner-apply]');
+      await page.waitForSelector('[data-owner-options]', {hidden:true});
+    }
+    assert.match(await href('[data-owner-signup]'), /estimate=owner-band-2-annual\.visit\.5\.none#signup$/);
+    await clickLabel('Change asset range');
+    await step('owner-packages');
+    await page.click('[data-owner-range="2"]');
+    await step('owner-professional');
+    assert.equal(await href('[data-owner-signup]'),
+      '/auth?accountType=owner&offer=owner-band-3-annual&estimate=owner-band-3-annual.visit.5.none#signup',
+      'Changing the range keeps billing and help choices on the new software offer');
+    assert.deepEqual(await page.$$eval('[data-owner-help]', nodes => nodes.map(el => el.textContent)),
+      ['Yearly', 'On-site visit', 'Up to 5 hours']);
+    assert.match(await page.$eval('[data-owner-help="billing"] + span', el => el.textContent), /R3\s?999 \/ year/);
+    assert.equal(await page.$('[data-owner-total]'), null, 'Monthly admin stays separate from yearly software');
+    await checkPackageContact(page, 'body', /Professional.*101–300.*yearly/i);
+  };
   for (const [i, name] of ['essentials', 'growth', 'professional', 'enterprise'].entries()) {
     await page.waitForSelector(`[data-owner-range="${i}"]`, {visible:true});
     await page.click(`[data-owner-range="${i}"]`);
@@ -762,12 +793,7 @@ async function checkHomeJourney(page, width) {
         return `/auth?accountType=owner&offer=${key}&estimate=${key}.self.self.none#signup`;
       };
       assert.equal(await href('[data-owner-signup]'), signup('monthly'));
-      await page.click('[data-owner-help="billing"]');
-      await page.waitForSelector('[data-owner-period="annual"]',{visible:true});
-      await page.click('[data-owner-period="annual"]');
-      const offer = await page.$eval('[data-owner-period="annual"]', el => el.textContent.replace(/\s/g, ''));
-      await page.click('[data-owner-apply]');
-      await page.waitForSelector('[data-owner-options]',{hidden:true});
+      const offer = await selectAnnual();
       assert.equal(await href('[data-owner-signup]'), signup('annual'));
       if (name === 'growth') {
         assert.match(offer, /R2500.*R500/, 'Configured yearly price and saving');
@@ -782,19 +808,35 @@ async function checkHomeJourney(page, width) {
           await page.waitForSelector(close, {hidden:true});
           assert.equal(await href('[data-owner-signup]'), signup('annual'));
         }
-        // Revisit this package through browser history, then open a fresh one.
+        // Revisit this package through browser history, then change just its range.
         await page.evaluate(() => history.back());
         await step('owner-packages');
         await page.evaluate(() => history.forward());
         await step('owner-growth');
         assert.equal(await href('[data-owner-signup]'), signup('annual'));
         assert.equal(await page.$eval('[data-owner-help="billing"]', el => el.textContent), 'Yearly');
+        await changeGrowthToProfessional();
       }
     }
     if (i % 2) await clickLabel('Change asset range');
     else await page.evaluate(() => history.back());
     await step('owner-packages');
+    if (name === 'growth') {
+      // Start a fresh journey. Professional must now open on monthly self-service.
+      await clickLabel('Back to Artificial Intelligence');
+      await step('owner-artificial-intelligence');
+      await clickLabel('Explore owner packages');
+      await step('owner-packages');
+    }
   }
+  // A direct package link has no preceding range picker in its history.
+  const direct = new URL('/#owner-growth', page.url()).href;
+  await page.goto('about:blank');
+  await page.goto(direct, {waitUntil:'domcontentloaded'});
+  await step('owner-growth');
+  assert.match(await href('[data-owner-signup]'), /estimate=owner-band-2-monthly\.self\.self\.none#signup$/);
+  await selectAnnual();
+  await changeGrowthToProfessional();
 }
 
 async function check(browser, url) {

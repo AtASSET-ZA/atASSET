@@ -11,7 +11,7 @@ import OwnerPackages from './owner-packages';
 import PricingModal from './pricing-modal';
 import ContactButton from '../contact-us/contact-button';
 import { FreeBusiness } from './free-business';
-import { estimateCode, readEstimate, type PackageEstimate } from '../../lib/subscription-estimate';
+import { readEstimate, type PackageEstimate } from '../../lib/subscription-estimate';
 import { businessHosting, ownerPackageOptions, rand } from '../../lib/hosting-pricing';
 import type { BillingPlan } from '../../lib/billing-shared';
 import type { PricingAudience } from '../../lib/subscription-options';
@@ -138,12 +138,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
       </button>
       <OwnerPackages standalone key={ownerPlan ?? 'ranges'} offers={offers ?? []} plan={ownerPlan}
         signedIn={signedIn} trialDays={trialDays} billingHeld={billingHeld} resume={resume} onChange={code => showOwner(code, true)}
-        onSelect={index => {
-          const band = bands[index];
-          const annual = band?.annual && (!band.monthly || resume?.yearly);
-          const key = band ? 'owner-band-' + (index + 1) + (annual ? '-annual' : '-monthly') : 'owner-enterprise';
-          showOwner(estimateCode(key, resume?.setup ?? 'self', resume?.admin ?? 'self', false));
-        }}/>
+        onSelect={(_, code) => showOwner(code)}/>
     </div>
   </div>;
 

@@ -1,4 +1,4 @@
-import { acquisitionReport, type AcquisitionRow } from '../../../lib/discovery-report';
+import type { AcquisitionRow } from '../../../lib/discovery-report';
 import styles from './page.module.css';
 
 const channels: Record<string, string> = {
@@ -28,8 +28,7 @@ function Breakdown({ rows, group }: { rows: AcquisitionRow[]; group: 'landing' |
   </div>;
 }
 
-export default async function Acquisition() {
-  const rows = await acquisitionReport(30).catch(() => null);
+export default function Acquisition({ rows }: { rows: AcquisitionRow[] | null }) {
   return <details className={styles.detailsSection}>
     <summary><strong>Customer acquisition · Last 30 days</strong>
       <span className={styles.disclosureLabel}><span className={styles.show}>Show details</span><span className={styles.hide}>Hide details</span></span>

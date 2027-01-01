@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import ContactButton, { businessContactPlan, ownerContactPlan } from '../contact-us/contact-button';
 import styles from './owner-journey.module.css';
 import DealerDetails from './dealer-details';
@@ -74,6 +74,16 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, onCom
   }
   const standardBusiness = dealer && step === 3 && customers === null;
   const heading = useRef<HTMLHeadingElement>(null);
+  const previousPanel = useRef(detail ?? step);
+  // Settle focus before the new panel accepts input. Delayed heading focus
+  // would dismiss a contact menu opened immediately after selecting a range.
+  useLayoutEffect(() => {
+    const panel = detail ?? step;
+    if (previousPanel.current === panel) return;
+    previousPanel.current = panel;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.closest('[data-pricing-content]')?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [detail, step]);
   const band = assetBand === null ? undefined : packages[assetBand];
   const ownerRate = yearly ? band?.annual : band?.monthly;
   const dealerPlan = {
@@ -119,10 +129,6 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, onCom
     if (next === 3) setEditing(false);
     setDetail(null);
     setStep(next);
-    requestAnimationFrame(() => {
-      heading.current?.focus({ preventScroll: true });
-      heading.current?.closest('[data-pricing-content]')?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    });
   };
   const nextStep = () => {
     if (dealer) {
@@ -153,7 +159,6 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, onCom
   const openDetail = (next: NonNullable<typeof detail>) => {
     setDetailReturn(step);
     setDetail(next);
-    requestAnimationFrame(() => { heading.current?.focus({ preventScroll: true }); heading.current?.closest('[data-pricing-content]')?.scrollTo(0, 0); });
   };
 
   const resetServices = () => {

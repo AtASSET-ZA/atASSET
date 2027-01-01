@@ -648,7 +648,15 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForSelector('[data-owner-range]');
      assert.equal(await page.$('[data-owner-trial]'),null,'Signed-in members do not start a second trial');
      assert.doesNotMatch(await page.$eval('[data-owner-range="0"]',e=>e.textContent),/month/);
-     await choose('[data-owner-range="0"]');
+     // Exercise a fast contact activation in the same frame as the range change.
+     assert.ok(await page.evaluate(async () => {
+       ReactDOM.flushSync(() => document.querySelector('[data-owner-range="0"]').click());
+       const trigger = document.querySelector('[role="dialog"] [data-contact-us] button');
+       ReactDOM.flushSync(() => trigger.click());
+       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+       return trigger.getAttribute('aria-expanded') === 'true' && trigger === document.activeElement;
+     }), 'The selected package must not take focus back from its contact menu');
+     await page.keyboard.press('Escape');
      assert.ok(await page.$('[data-owner-period="annual"][aria-pressed="true"]'),'The only published period is selected');
      assert.equal(await page.$('[data-owner-period="monthly"]'),null);
      await checkContact(/Essentials.*1–25.*yearly/i, 'Discuss my package');

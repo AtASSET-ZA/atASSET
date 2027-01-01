@@ -48,6 +48,7 @@ test('Invoice downloads require a real session and enforce owner access before r
 test('Signup uses the server quote and rejects a changed price before creating the account',async()=>{
  let calls=0,context;const trustedQuote={plan:{amountCents:50000}};
  const route=load('app/api/auth/[...all]/route.ts',{
+    '../../../../lib/legal-version': { LEGAL_VERSION: '2027-01-01' },
     '../../../../lib/account-type-options':load('lib/account-type-options.ts',{
       './business-service-options':load('lib/business-service-options.ts',{}),
       './retired-workspaces':{}, './middleman-account':{},
@@ -59,7 +60,7 @@ test('Signup uses the server quote and rejects a changed price before creating t
   '../../../../lib/auth':{auth:{}},
   '../../../../lib/signup-workspace-context':{withSignupWorkspaceInput:async(input,fn)=>{context=input;return fn();}},
  });
- const req=input=>new Request('https://aim4price.com/api/auth/sign-up/email',{method:'POST',body:JSON.stringify(input)});
+ const req=input=>new Request('https://aim4price.com/api/auth/sign-up/email',{method:'POST',body:JSON.stringify({legalVersion:'2027-01-01',acceptedTerms:true,...input})});
  for (const accountSubtype of [undefined,'','insurance-services']) {
    assert.equal((await route.POST(req({accountType:'owner',accountSubtype,signupPlan:'paid',billingAccepted:true}))).status,400);
  }

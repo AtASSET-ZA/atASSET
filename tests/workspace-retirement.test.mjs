@@ -102,6 +102,7 @@ test('retired roles are rejected but former assistance emails can sign in and re
     '../../../../lib/account-type-options': {},
     '../../../../lib/middleman-account':load('lib/middleman-account.ts',{}),
     '../../../../lib/retired-workspaces': retirement,
+    '../../../../lib/legal-version': { LEGAL_VERSION: '2027-01-01' },
     '../../../../lib/billing': { BillingError: class extends Error {}, validateSignupBilling: async () => { billingCalls++; } },
     '../../../../lib/auth': { auth: {} },
     'better-auth/next-js': { toNextJsHandler: () => ({ POST: async () => { authCalls++; return Response.json({ok:true}); } }) },
@@ -113,7 +114,7 @@ test('retired roles are rejected but former assistance emails can sign in and re
   }
   for (const accountType of ['owner', 'business']) {
     const response = await route.POST(new Request('https://example.com/api/auth/sign-up/email', {
-      method: 'POST', body: JSON.stringify({ accountType, accountSubtype: 'equipment-middleman', businessName: 'Example', acceptedTerms: true }),
+      method: 'POST', body: JSON.stringify({ accountType, accountSubtype: 'equipment-middleman', businessName: 'Example', legalVersion:'2027-01-01', acceptedTerms: true }),
     }));
     assert.equal(response.status, 400);
   }
@@ -121,7 +122,7 @@ test('retired roles are rejected but former assistance emails can sign in and re
   assert.equal(res.status,200); assert.equal(authCalls,1); assert.equal(billingCalls,0);
   for (const email of ['insurance', 'finance', 'Accounting', 'licensing', 'dealers']) {
     for (const accountType of ['owner', 'business']) {
-      const response = await route.POST(new Request('https://example.com/api/auth/sign-up/email', {method:'POST',body:JSON.stringify({email:email+'@aim4price.com',accountType,businessName:'Example',acceptedTerms:true})}));
+      const response = await route.POST(new Request('https://example.com/api/auth/sign-up/email', {method:'POST',body:JSON.stringify({email:email+'@aim4price.com',accountType,businessName:'Example',legalVersion:'2027-01-01', acceptedTerms:true})}));
       assert.equal(response.status,200, `${email}: ${accountType}`);
     }
   }

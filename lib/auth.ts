@@ -4,7 +4,7 @@ import { registerFreeSharingAccount } from './sharing-foundation';
 import { ensureBusinessWorkspace } from './business-workspaces';
 import { getSiteOrigin, publicVerificationUrl } from './email';
 import { buildAccessEmail } from './access-email';
-import { signupTerms,queueSignupInvoice, type SignupBilling } from "./billing";
+import { ensureBillingSchema,signupTerms,queueSignupInvoice, type SignupBilling } from "./billing";
 import { betterAuth } from "better-auth";
 import { accountPasswordReset } from "./account-password-reset";
 import { APIError } from "better-auth/api";
@@ -218,6 +218,20 @@ function createAuth() {
             await ensureCreditSchema();
             const allowances=terms??await signupTerms();
             await getDb().query('update business_workspaces set enforce_credits=true,monthly_allowance=$2,referral_reward=$3 where owner_user_id=$1',[user.id,allowances.monthly_credits,allowances.referral_credits]);
+          }
+          const legalVersion = readSignupWorkspaceField('legalVersion');
+          if (legalVersion) {
+            await ensureBillingSchema();
+            await getDb().query(
+              `insert into aim4price_billing_agreement_events(user_id,actor_id,action,detail)
+               values ($1,$1,'signup_legal_acknowledgement',$2)`,
+              [user.id, {
+                termsAccepted: legalVersion,
+                privacyAcknowledged: legalVersion,
+                accountType: readSignupWorkspaceField('accountType'),
+                accountSubtype: readSignupWorkspaceField('accountSubtype'),
+              }],
+            );
           }
           const invite=readSignupWorkspaceField("ownerInvite");
           if (readSignupWorkspaceField("accountType")==="owner" && typeof invite==="string") {

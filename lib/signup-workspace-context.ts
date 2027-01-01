@@ -5,6 +5,7 @@ const SIGNUP_WORKSPACE_FIELDS = [
   "accountAccess",
   "ownerInvite",
   "signupTerms",
+  "legalVersion",
   "businessName",
   "accountSubtype",
   "introducedByOption",

@@ -7,6 +7,9 @@
 }
 
 :global([data-phone-orientation='landscape']:not([data-magnified])) .frame {
+  /* Share the spare room between the controls above and the bottom edge. */
+  position: relative;
+  bottom: calc(6px / var(--website-phone-scale, 1));
   width: min(80%, 100% - (180px + 2 * env(safe-area-inset-right)) / var(--website-phone-scale, 1), max(1010px, (var(--tour-height) - 112px) * 2.34));
 }
 
@@ -128,11 +131,12 @@
     box-shadow: 0 .7em 1.6em #097e4e30;
   }
   .expand { transition: opacity 180ms ease; }
-  .copy li { --reveal: 65ms; }
-  .copy li:nth-child(2) { --reveal: 215ms; }
-  .copy li:nth-child(3) { --reveal: 365ms; }
-  .copy li::after { animation: revealDot 150ms ease-out var(--reveal) backwards; }
-  .copy li:not(:last-child)::before { animation: traceBranch 160ms ease-out calc(var(--reveal) + 40ms) backwards; }
+  .next { transition: background-color 160ms; }
+  .copy li { --reveal: 40ms; }
+  .copy li:nth-child(2) { --reveal: 140ms; }
+  .copy li:nth-child(3) { --reveal: 240ms; }
+  .copy li::after { animation: revealDot 130ms ease-out var(--reveal) backwards; }
+  .copy li:not(:last-child)::before { animation: traceBranch 125ms ease-out calc(var(--reveal) + 20ms) backwards; }
 }
 @keyframes revealDot {
   from { opacity: 0; transform: translateX(-50%) scale(.4); }
@@ -145,7 +149,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: .25em .85em;
-  max-width: 100%;
+  /* Longer next-step labels can use the empty gutter below the progress dots. */
+  width: max-content;
+  max-width: calc(100% + 2.5em);
+}
+:global([data-phone-orientation='landscape']:not([data-magnified])) .copy ul {
+  margin-block: .6em .75em;
 }
 .actions .next { padding-inline: .94em; font-size: 1em; }
 .packages {

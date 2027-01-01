@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { websiteLayoutHeight } from '../lib/website-canvas';
-import { attachHomeStoryScroll } from '../lib/home-story-scroll';
+import { attachHomeStoryScroll, homeStoryFits } from '../lib/home-story-scroll';
 
 type Direction = -1 | 1;
 type Navigation = {
@@ -12,7 +12,7 @@ type Navigation = {
 
 function isBlocked(home: HTMLElement) {
   return document.querySelector('footer[data-modal-blocked], dialog[open], [data-page-scroll-lock], #header-account-menu, header [aria-expanded="true"]') ||
-    home.closest('[inert], [data-phone-pan], [data-magnified]') || (window.visualViewport?.scale ?? 1) > 1.01;
+    home.closest('[inert], [data-phone-pan]') || (window.visualViewport?.scale ?? 1) > 1.01;
 }
 
 // Only the current branch owns scroll distance. The native scrollbar can move
@@ -46,9 +46,8 @@ export function useHomeScroll(navigation: Navigation) {
       const rect = surface.getBoundingClientRect();
       const scale = rect.width / surface.offsetWidth;
       const height = Math.round(websiteLayoutHeight());
-      // Let the document scroll normally on a magnified or short viewport.
-      const fits = steps.length > 1 && scale > 0 && rect.height <= height + 2 &&
-        !surface.closest('[data-magnified]');
+      const fits = steps.length > 1 && scale > 0 &&
+        homeStoryFits(surface, rect, height, document.documentElement.clientWidth);
       const distance = fits ? height : 0;
       const length = fits ? (steps.length - 1) * height / scale : 0;
       if (resize && distance === stride.current && Math.abs(spacer.offsetHeight - length) < 1) return;
@@ -112,8 +111,10 @@ export function useHomeScroll(navigation: Navigation) {
     };
     const canStep = (direction: Direction) => {
       if (!target(direction) || isBlocked(surface)) return false;
+      // At larger zooms the user needs both axes to read the current panel.
+      if (!stride.current && surface.closest('[data-magnified]')) return false;
       const rect = surface.getBoundingClientRect();
-      return direction < 0 ? rect.top >= -2 : rect.bottom <= websiteLayoutHeight() + 2;
+      return direction < 0 ? rect.top >= -2 : stride.current > 0 || rect.bottom <= websiteLayoutHeight() + 2;
     };
     const advance = (direction: Direction) => {
       const next = target(direction);
@@ -123,15 +124,18 @@ export function useHomeScroll(navigation: Navigation) {
     const detach = attachHomeStoryScroll(surface, canStep, advance, () => true);
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-      // The dialog returns focus to its opener. Keep the same Back destination
-      // for keys there and on the Owner controls as on the focused heading.
-      const target = event.target;
-      if (target !== document.body && target !== document.documentElement &&
-          !(target instanceof Element && surface.contains(target) &&
-            target.matches('h1, [data-home-step], [data-home-step^="owner-"] :is(a,button)'))) return;
       const direction = event.key === 'ArrowDown' || event.key === 'PageDown' ? 1 :
         event.key === 'ArrowUp' || event.key === 'PageUp' ? -1 : 0;
-      if (!direction || !canStep(direction)) return;
+      if (!direction) return;
+      // Preview dialogs return focus to their opener in every audience's tour.
+      const target = event.target;
+      if (target !== document.body && target !== document.documentElement) {
+        if (!(target instanceof Element) || !surface.contains(target)) return;
+        const tourControl = target.matches('a, button') &&
+          target.closest('[data-home-step]:has(> nav), [data-home-step^="owner-"]');
+        if (!tourControl && !target.matches('h1, [data-home-step]')) return;
+      }
+      if (!canStep(direction)) return;
       event.preventDefault();
       if (!event.repeat) advance(direction);
     };

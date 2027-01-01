@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import styles from './home-owner-tour.module.css';
 import type { ShowcaseAsset } from './home-showcase';
 import { assetPreview } from './home-asset-examples';
@@ -157,20 +157,52 @@ export const audienceNames = {
 };
 type Audience = keyof typeof audienceNames;
 
+function screenshotUrl(audience: Audience, slide: Slide) {
+  return `/home/${audience}/${slide.image}.webp`;
+}
+
+function useAdjacentPreviews(audience: Audience, asset: ShowcaseAsset, slides: Slide[], index: number) {
+  const requested = useRef(new Set<string>());
+  useEffect(() => {
+    // The shed, laptop and drill reuse the visible responsive artwork for every step.
+    if (audience === 'owner' && asset !== 'hilux') return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+
+    const seen = requested.current;
+    seen.add(screenshotUrl(audience, slides[index]));
+    // Give the active screenshot a head start and skip steps the visitor scrolls past.
+    const timer = window.setTimeout(() => {
+      for (const slide of [slides[index + 1], slides[index - 1]]) {
+        if (!slide) continue;
+        const src = screenshotUrl(audience, slide);
+        if (seen.has(src)) continue;
+        seen.add(src);
+        const image = new window.Image();
+        image.fetchPriority = 'low';
+        image.onerror = () => { seen.delete(src); };
+        image.src = src;
+      }
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [audience, asset, slides, index]);
+}
+
 function ProductPreview({ slide, audience, asset }: { slide: Slide; audience: Audience; asset: ShowcaseAsset }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [zoomed, setZoomed] = useState(false);
   const [review, setReview] = useState<'card' | 'viewer' | null>(null);
   const finance = slide.slug === 'finance-asset-value-security';
+  const interactive = finance || slide.slug === 'insurance-cover-review';
   const Comparison = finance ? HomeFinanceComparison : HomeCoverReview;
   const example = audience === 'owner' ? assetPreview(asset, slide.slug) : null;
-  const preview = example ?? <img src={`/home/${audience}/${slide.image}.webp`} alt={slide.alt} width={slide.width} height={slide.height} />;
+  const preview = example ?? <img src={screenshotUrl(audience, slide)} alt={slide.alt} width={slide.width} height={slide.height} />;
 
   // The amber row opens a demo from either size of the preview. The other
   // areas retain the standard enlarge and zoom behaviour.
   function withReview(content: ReactNode, source: 'card' | 'viewer') {
-    if (!finance && slide.slug !== 'insurance-cover-review') return content;
-    return <div className={styles.interactivePreview}>
+    if (!interactive) return content;
+    return <div className={styles.interactivePreview} data-tour-panel={source === 'card' || undefined}>
       {content}
       <button type="button" className={styles.reviewTarget} aria-label={finance ? 'Compare' : 'Review cover'} aria-haspopup="dialog"
         onClick={() => {
@@ -181,7 +213,8 @@ function ProductPreview({ slide, audience, asset }: { slide: Slide; audience: Au
   }
 
   return <>
-    {withReview(<button type="button" className={styles.preview} aria-label={`Enlarge ${slide.title} preview`}
+    {withReview(<button type="button" className={styles.preview} data-tour-panel={!interactive || undefined}
+      aria-label={`Enlarge ${slide.title} preview`}
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
       {preview}
       <svg className={styles.expand} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -216,6 +249,7 @@ export default function HomeTour({ audience, slides, index, onNext, onPackages, 
   onNext: () => void;
   onPackages: () => void;
 }) {
+  useAdjacentPreviews(audience, asset, slides, index);
   const slide = slides[index];
   const owner = audience === 'owner';
   const next = slides[index + 1];
@@ -231,7 +265,7 @@ export default function HomeTour({ audience, slides, index, onNext, onPackages, 
         data-finance-tour={audience === 'finance' ? slide.image : undefined}
         data-accounting-tour={audience === 'accounting' ? slide.image : undefined}>
         <ProductPreview asset={asset} key={slide.slug} slide={slide} audience={audience} />
-        <div className={styles.copy}>
+        <div className={styles.copy} data-tour-panel>
           {owner && (
             <span id="owner-progress" className={styles.position}>
               {audienceNames.owner} · {exampleName && `${exampleName} · `}{index + 1} of {slides.length}

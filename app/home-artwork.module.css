@@ -285,14 +285,14 @@
 .truck .scan { mask-image: linear-gradient(to right, transparent 59%, #000 72%); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .picture[aria-hidden='true'] { animation: fadeOut 300ms ease-in-out both; }
-  .picture[aria-hidden='true'] + .picture { animation: fadeIn 300ms ease-in-out both; }
+  .picture[aria-hidden='true'] { animation: fadeOut 330ms cubic-bezier(.32,0,.35,1) both; }
+  .picture[aria-hidden='true'] + .picture { animation: fadeIn 330ms cubic-bezier(.32,0,.35,1) both; }
   .card { animation: expand 210ms cubic-bezier(.2,.75,.25,1) both; }
   .badge { transition: background-color 160ms, color 160ms, box-shadow 160ms; }
   .lead { transition: stroke-width 170ms; }
   .picture .scan { animation: scan 580ms cubic-bezier(.27,.75,.25,1) both; }
-  .lead { stroke-dasharray: 1; animation: draw 340ms ease-out 80ms backwards; }
-  .badge { transform-box: fill-box; transform-origin: center; animation: reveal 250ms ease-out 280ms backwards; }
+  .lead { stroke-dasharray: 1; animation: draw 310ms ease-out 60ms backwards; }
+  .badge { transform-box: fill-box; transform-origin: center; animation: reveal 220ms ease-out 235ms backwards; }
 }
 @keyframes fadeOut { to { opacity: 0; } }
 @keyframes fadeIn { from { opacity: 0; } }
@@ -302,4 +302,4 @@
   to { clip-path: inset(0); }
 }
 @keyframes draw { from { stroke-dashoffset: 1; } }
-@keyframes reveal { from { opacity: 0; transform: translateY(12px) scale(.95); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(8px) scale(.95); } }

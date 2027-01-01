@@ -313,6 +313,7 @@
 }
 
 .progress {
+  --step-height: 36px;
   position: absolute;
   top: 50%;
   right: 2%;
@@ -324,7 +325,7 @@
 :global([data-phone-orientation='landscape']) .progress {
   right: calc((64px + env(safe-area-inset-right)) / var(--website-phone-scale, 1));
 }
-.progress a { display: grid; place-items: center; width: 42px; height: 36px; position: relative; border-radius: 12px; }
+.progress a { display: grid; place-items: center; width: 42px; height: var(--step-height); position: relative; border-radius: 12px; }
 .progress a::before {
   content: '';
   width: 10px;
@@ -332,8 +333,17 @@
   background: var(--border);
   border-radius: 50%;
 }
-.progress [aria-current]::before {
-  background: var(--branch);
+.progress [aria-current]::before { background: var(--branch); }
+.progress::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  top: calc(var(--step-height) / 2);
+  left: 50%;
+  transform: translate(-50%, calc(-50% + var(--active-step) * var(--step-height)));
   box-shadow: 0 0 0 4px var(--paper), 0 0 0 6px var(--branch);
 }
 .progress span {
@@ -356,17 +366,26 @@
 .explore:has(.role:nth-child(3):is(:hover, :focus-visible)) .armRight,
 .explore:has(.role:nth-child(4):is(:hover, :focus-visible)) .armLast { stroke-width: 5; }
 @media (prefers-reduced-motion: no-preference) {
-  .branches path, .roleBranches path { stroke-dasharray: 1; animation: branch 400ms ease-out backwards; transition: stroke-width 200ms; }
-  .roleBranches circle:not(:first-child) { animation: appear 180ms ease-out 240ms backwards; }
-  .role { animation: rise 320ms ease-out 150ms backwards; transition: background-color 200ms, box-shadow 200ms, border-color 200ms; }
-  .role:nth-child(2) { animation-delay: 190ms; }
-  .role:nth-child(3) { animation-delay: 230ms; }
-  .role:nth-child(4) { animation-delay: 270ms; }
+  .branches path, .roleBranches path { stroke-dasharray: 1; animation: branch 330ms cubic-bezier(.32,.65,.35,1) backwards; transition: stroke-width 200ms; }
+  .roleBranches circle:not(:first-child) { animation: appear 150ms ease-out 185ms backwards; }
+  .role {
+    animation: rise 280ms cubic-bezier(.22,.8,.26,1) 85ms backwards;
+    transition: translate 180ms ease-out, background-color 160ms, box-shadow 160ms, border-color 160ms;
+  }
+  .navigation :is(a,button) { transition: background-color 160ms, box-shadow 160ms; }
+  .navigation :is(a,button):is(:hover,:focus-visible) { box-shadow: 0 5px 16px #073b2824; }
+  .progress::after { transition: transform 260ms cubic-bezier(.22,.8,.26,1); }
+  .role:nth-child(2) { animation-delay: 125ms; }
+  .role:nth-child(3) { animation-delay: 165ms; }
+  .role:nth-child(4) { animation-delay: 205ms; }
   .actions a, .progress a::before { transition: transform 180ms, background-color 180ms; }
   .actions a:hover { transform: translateY(-2px); }
 }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .role:is(:hover, :focus-visible) { translate: 0 -3px; }
+}
 @keyframes branch { from { stroke-dashoffset: 1; } }
-@keyframes rise { from { opacity: .15; transform: translateY(14px); } }
+@keyframes rise { from { opacity: .15; transform: translateY(8px); } }
 @keyframes appear { from { opacity: 0; } }
 
 .resources {

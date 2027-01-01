@@ -52,7 +52,6 @@
   letter-spacing: -.035em;
 }
 .shell .accountCard:is(:hover, :focus-visible, :active) {
-  transform: none;
   background: linear-gradient(165deg, #f7fffa, #effdf5 83%, #f4fff9);
   border-color: #00a363;
   box-shadow: var(--action-hover-shadow);

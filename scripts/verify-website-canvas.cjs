@@ -458,6 +458,10 @@ async function checkLandscapeShortcut(page, url) {
   await page.touchscreen.tap(x,y);
   await page.waitForSelector('[data-home-step="owner-paperwork"] [data-owner-tour]', {visible:true});
   await page.waitForFunction(() => document.querySelector('#owner-progress')?.textContent === 'Asset Owners · Toyota Hilux · 4 of 4');
+  await page.waitForFunction(() => {
+    const actions = document.querySelector('[data-owner-tour] [data-tour-panel]:last-child > :last-child');
+    return actions && actions.getBoundingClientRect().bottom <= innerHeight - 14;
+  }, {timeout:5000});
   await page.tap('[data-owner-tour] button[aria-haspopup="dialog"]');
   const viewer = '[data-owner-tour] dialog[open]';
   await page.waitForSelector(viewer, { visible: true });
@@ -525,6 +529,13 @@ async function checkHomeJourney(page, width) {
     assert.equal(new URL(page.url()).hash, key === 'welcome' ? '' : '#' + key);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       `${key} at ${width}px should fit the canvas`);
+    assert.ok(await page.$eval(selector, stage => {
+      const link = [...stage.querySelectorAll('[data-tour-panel] button')].find(b => b.textContent === 'View subscriptions');
+      if (!link) return true;
+      const next = link.previousElementSibling.getBoundingClientRect();
+      const view = link.getBoundingClientRect();
+      return view.left > next.right && view.top < next.bottom && view.bottom > next.top && view.right <= innerWidth;
+    }), `${key} at ${width}px keeps View subscriptions beside the next step`);
   };
   const href = async selector => {
     await page.waitForSelector(selector, {visible:true});
@@ -1068,6 +1079,28 @@ async function check(browser, url) {
       const r = button.getBoundingClientRect();
       return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }), {timeout:5000});
+  // At 106% a few pixels of empty canvas can fall outside the browser.
+  // All controls still fit, so wheel and keyboard navigation should work.
+  await page.setViewport({width:1522,height:696,deviceScaleFactor:1.25});
+  await page.waitForSelector('[data-website-scale="1.06"] [data-scroll-track]');
+  await page.hover('[data-home-step="welcome"] h1');
+  await page.mouse.wheel({deltaY:120});
+  await page.waitForSelector('[data-home-step="choose-role"] h1:focus');
+  await page.keyboard.press('PageUp');
+  await page.waitForSelector('[data-home-step="welcome"] h1:focus');
+  await page.click('a[href="#choose-role"]');
+  await page.waitForSelector('#choose-role a[aria-label="Dealers & Suppliers"]');
+  await page.click('#choose-role a[aria-label="Dealers & Suppliers"]');
+  await page.waitForSelector('[data-scroll-track] [data-dealer-tour="shared-assets"]');
+  await page.hover('[data-dealer-tour] h1');
+  await page.mouse.wheel({deltaY:120});
+  await page.waitForSelector('[data-home-step="dealer-maintenance-workshop"] h1:focus');
+  await page.click('[data-dealer-tour] button[aria-label^="Enlarge"]');
+  await page.waitForSelector('[data-dealer-tour] dialog[open]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-dealer-tour] button[aria-label^="Enlarge"]:focus');
+  await page.keyboard.press('PageUp');
+  await page.waitForSelector('[data-home-step="dealer-shared-assets"] h1:focus');
   // Exercise all public journeys at desktop and phone canvas scales.
   for (const width of [1920, 430]) {
     if (width === 430) await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);

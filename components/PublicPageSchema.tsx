@@ -43,7 +43,8 @@ export function FeatureSchema({ feature }: { feature: PublicFeature }) {
   return <Graph graph={[{
     '@type': 'WebPage', '@id': url + '#webpage', url, name: feature.title,
     description: feature.description, inLanguage: 'en-ZA', isPartOf: website, publisher,
-    about: { ...software, featureList: card?.name, audience: { '@type': 'Audience', audienceType: homeFeatures[0].audience } },
+    primaryImageOfPage: { '@type': 'ImageObject', contentUrl: publicSiteUrl(feature.image), caption: card?.name },
+    about: { ...software, screenshot: publicSiteUrl(feature.image), featureList: card?.name, audience: { '@type': 'Audience', audienceType: homeFeatures[0].audience } },
     ...(feature.step === 'owner-asset-values' && { relatedLink: valuationUrl }),
     breadcrumb: {
       '@type': 'BreadcrumbList',

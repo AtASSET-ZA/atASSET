@@ -1,3 +1,4 @@
+import { recordSignupSource } from './discovery-report';
 import { ensureAccountProfileColumns } from "./account-profile";
 import { registerFreeSharingAccount } from './sharing-foundation';
 import { ensureBusinessWorkspace } from './business-workspaces';
@@ -225,6 +226,8 @@ function createAuth() {
           }
           const billing = readSignupWorkspaceField("billingSignup") as SignupBilling | null;
           if (billing) await queueSignupInvoice(user.id, billing);
+          await recordSignupSource(user.id, readSignupWorkspaceField('discovery'), Boolean(billing))
+            .catch(() => console.warn('Signup source unavailable'));
 
         },
       },

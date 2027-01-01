@@ -1,3 +1,4 @@
+import Acquisition from './acquisition';
 import Link from "next/link";
 import AdminNavigation from "../../../components/AdminNavigation";
 import { requireAdminPageAccess } from "../../../lib/account-access";
@@ -157,6 +158,8 @@ export default async function AdminDashboardPage() {
             </div>
           </section>
         )}
+
+        <Acquisition />
 
         {detailedCards.length > 0 && (
           <details className={styles.detailsSection}>

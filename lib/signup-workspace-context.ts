@@ -14,6 +14,7 @@ const SIGNUP_WORKSPACE_FIELDS = [
   "partnerDirectoryEnabled",
   "phone",
   "billingSignup",
+  "discovery",
 ] as const;
 
 export type SignupWorkspaceField = (typeof SIGNUP_WORKSPACE_FIELDS)[number];

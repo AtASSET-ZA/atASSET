@@ -44,6 +44,7 @@ const collectedInformation = [
   'Support, billing and communication information, including subscription or transaction references and payment details that may appear on uploaded receipts; source files may still contain unmasked information.',
   'Estimate inputs and outputs, replacement-price assumptions, listing views, sale outcomes supplied by users, and account-linked product activity used for administration and product improvement.',
   'Push notification subscriptions, delivery and read status, device permissions and location readings submitted through enabled features.',
+  'For recognised Google and AI referrals we use temporary tab storage to count visits and valuation activity. When you register, we may link the referring service and public entry page to your account to measure registrations and payments. These reports use totals and do not collect your search words.',
   'Technical information, including IP address, browser and device information, session data, security events, pages used and diagnostic logs.',
 ];
 

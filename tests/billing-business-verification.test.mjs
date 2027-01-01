@@ -22,7 +22,13 @@ function changeRoute(auth) {
   return exports.POST;
 }
 
-test('Free Business corrections require the original unverified signup and verify the new inbox before changing the login', async () => {
+const share = '/asset-share/' + 'f'.repeat(43) + '?open=1&asset=11111111-2222-3333-4444-555555555555';
+for (const [plan, invite] of [['Free', share], ['Paid', '/pending-payment?returnTo=' + encodeURIComponent(share)]]) {
+  test(`${plan} Business corrections require the original unverified signup and verify the new inbox before changing the login`,
+    () => verifyCorrection(invite));
+}
+
+async function verifyCorrection(invite) {
   const baseURL = 'http://localhost:3000';
   const db = { user: [], account: [], session: [], verification: [] };
   const messages = [];
@@ -54,7 +60,6 @@ test('Free Business corrections require the original unverified signup and verif
   const session = () => auth.api.getSession({headers: new Headers({cookie})});
   assert.equal((await session()).user.id, user.id);
   assert.equal((await post('sign-up/email', signup)).status, 422);
-  const invite = '/asset-share/' + 'f'.repeat(43) + '?open=1&asset=11111111-2222-3333-4444-555555555555';
   for (let i = 0; i < 2; i++) {
     assert.ok((await post('send-verification-email', {email, callbackURL: invite}, cookie)).ok);
     assert.equal(new URL(messages[i].url).searchParams.get('callbackURL'), invite);
@@ -84,4 +89,4 @@ test('Free Business corrections require the original unverified signup and verif
   // The old link no longer verifies an account after the corrected inbox was confirmed.
   const old = await auth.handler(new Request(messages[0].url));
   assert.match(old.headers.get('location'), /error=USER_NOT_FOUND/);
-});
+}

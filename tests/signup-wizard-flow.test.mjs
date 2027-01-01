@@ -47,8 +47,8 @@ test('Business details precede credentials and only paid packages show invoice f
 });
 
 test('step navigation preserves form state and changing the software offer resets invoice consent', () => {
-  assert.match(business, /if \(step === 1\) \{\s*setStep\(2\);\s*return;\s*\}[\s\S]*?postAuth\('\/sign-up\/email'/);
-  assert.match(business, /destination="your business" onBack=\{[^\n]*setStep\(1\)/);
+  assert.match(business, /if \(step === 1\) \{\s*goToAccount\(\);\s*return;\s*\}[\s\S]*?postAuth\('\/sign-up\/email'/);
+  assert.match(business, /destination="your business" onBack=\{backToBusiness\}/);
   assert.match(business, /title.current\?\.focus\(/);
   assert.match(business, /shell.current\?\.scrollIntoView/);
   assert.match(business, /if \(nextOffer !== offer\) \{\s*setAccepted\(false\)/);

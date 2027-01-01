@@ -99,6 +99,7 @@ test('migration is repeatable, preserves records and disables only retired billi
 test('retired roles are rejected but former assistance emails can sign in and register core accounts', async () => {
   let authCalls = 0, billingCalls = 0;
   const route = load('app/api/auth/[...all]/route.ts', {
+    '../../../../lib/signup-contact': load('lib/signup-contact.ts', {}),
     '../../../../lib/account-type-options': {},
     '../../../../lib/middleman-account':load('lib/middleman-account.ts',{}),
     '../../../../lib/retired-workspaces': retirement,
@@ -122,7 +123,7 @@ test('retired roles are rejected but former assistance emails can sign in and re
   assert.equal(res.status,200); assert.equal(authCalls,1); assert.equal(billingCalls,0);
   for (const email of ['insurance', 'finance', 'Accounting', 'licensing', 'dealers']) {
     for (const accountType of ['owner', 'business']) {
-      const response = await route.POST(new Request('https://example.com/api/auth/sign-up/email', {method:'POST',body:JSON.stringify({email:email+'@aim4price.com',accountType,businessName:'Example',legalVersion:'2027-01-01', acceptedTerms:true})}));
+      const response = await route.POST(new Request('https://example.com/api/auth/sign-up/email', {method:'POST',body:JSON.stringify({email:email+'@aim4price.com',accountType,phone:'0821234567',businessName:'Example',legalVersion:'2027-01-01', acceptedTerms:true})}));
       assert.equal(response.status,200, `${email}: ${accountType}`);
     }
   }

@@ -339,13 +339,49 @@ export async function validateSignupBilling(input: Record<string,unknown>): Prom
     return { subscription:input.signupPlan==='paid', manualInvoice, invoiceEmail, plan, customer };
   } catch(e) { throw new BillingError((e as Error).message); }
 }
+
+// Only an unconfirmed, self-registered Business can correct a signup typo.
+// The invoice recipient already follows the account via getBillingEmailPreference.
+// Keep the corresponding manual draft defaults in sync, never an issued invoice
+// or an independently chosen accounts mailbox.
+export async function confirmBusinessSignupEmail(userId: string) {
+  await transaction(async db => {
+    await db.query('select pg_advisory_xact_lock(hashtext($1))', ['billing-signup:' + userId]);
+    const { rows: [signup] } = await db.query(`
+      select j.quote->'customer' as customer, u.email
+      from aim4price_billing_signup_jobs j join "user" u on u.id=j.user_id
+      join account_profiles p on p.user_id=u.id
+      where u.id=$1 and u."emailVerified" and p.account_type='dealer'
+        and (p.account_status='pending_payment' or exists (
+          select 1 from aim4price_subscription_mail m where m.event_key='business-active:'||u.id
+            and m.sent_at is null and m.created_at=m.next_attempt_at))
+        and j.quote->>'subscription'='true' and j.quote->>'manualInvoice'='true'
+        and j.quote->'plan'->>'key' in ('business-standard-monthly','business-standard-annual')
+        and j.quote->>'invoiceEmail' is null and lower(j.quote->'customer'->>'email')<>lower(u.email)
+      for update of j`, [userId]);
+    if (!signup) return;
+    await db.query(`update aim4price_billing_signup_jobs
+      set quote=jsonb_set(quote,'{customer,email}',to_jsonb($2::text)) where user_id=$1`, [userId, signup.email]);
+    const params = [userId, signup.email, JSON.stringify(signup.customer)];
+    await db.query(`update aim4price_billing_profiles
+      set customer=jsonb_set(customer,'{email}',to_jsonb($2::text)),updated_at=now()
+      where user_id=$1 and customer=$3::jsonb`, params);
+    await db.query(`update aim4price_billing_invoices
+      set customer=jsonb_set(customer,'{email}',to_jsonb($2::text))
+      where user_id=$1 and generation_key='signup:'||$1 and status='draft' and version=1 and customer=$3::jsonb`, params);
+  });
+}
+
 export async function createSignupInvoice(userId: string, signup: SignupBilling): Promise<void> {
-  const {plan,customer}=signup;const start=dateKey(),due=new Date(start+'T00:00:00Z');due.setUTCDate(due.getUTCDate()+plan.dueDays);
+  const {plan}=signup;const start=dateKey(),due=new Date(start+'T00:00:00Z');due.setUTCDate(due.getUTCDate()+plan.dueDays);
   await transaction(async db=>{
     await db.query('select pg_advisory_xact_lock(hashtext($1))',['billing-signup:'+userId]);
     if(await billingHeld(db,userId))return;
-    const skipped=await db.query('select 1 from aim4price_billing_signup_jobs where user_id=$1 and processed_at is not null',[userId]);
-    if(skipped.rowCount)return;
+    // A correction may have been verified after the worker read its batch.
+    const job = (await db.query(`select processed_at,quote->'customer' as customer
+      from aim4price_billing_signup_jobs where user_id=$1`, [userId])).rows[0];
+    if (job?.processed_at) return;
+    const customer = job?.customer ?? signup.customer;
     const key='signup:'+userId;
     await db.query('select pg_advisory_xact_lock(hashtext($1))',['billing-generation:'+key]);
     if((await db.query('select id from aim4price_billing_invoices where generation_key=$1',[key])).rowCount || (await db.query('select 1 from aim4price_billing_deletions where generation_key=$1',[key])).rowCount)return;

@@ -47,11 +47,13 @@ test('Paid Business pending page keeps signup details private and resumes only v
   session = { user: { id: 'mine', email: 'login@example.test', emailVerified: false } };
   const pending = await view(share, 'failed');
   assert.equal(pending.type, 'business-pending');
-  assert.equal(pending.props.destination, '/pending-payment' + query);
+  assert.equal(pending.props.userId, 'mine');
+  assert.equal(pending.props.returnTo, share);
   assert.equal(pending.props.verified, false);
   assert.equal(pending.props.verificationFailed, true);
   assert.equal(pending.props.invoiceEmail, 'billing@example.test');
   assert.deepEqual(lookups, ['mine', 'mine']);
+  const paidSignup = signup;
   signup = null;
   assert.equal((await view()).type, 'pending-access');
   assert.deepEqual(lookups, ['mine', 'mine', 'mine']);
@@ -60,6 +62,16 @@ test('Paid Business pending page keeps signup details private and resumes only v
   assert.equal((await view()).props.isSuspended, true);
   profile.accountStatus = 'active';
   await assert.rejects(view(share), { message: share });
+  lookups.length = 0;
+  signup = paidSignup;
+  const earlyActivation = await view('//outside.test');
+  assert.equal(earlyActivation.type, 'business-pending');
+  assert.equal(earlyActivation.props.returnTo, null);
+  assert.equal(earlyActivation.props.verified, false);
+  assert.deepEqual(lookups, ['mine', 'mine']);
+  lookups.length = 0;
+  session.user.emailVerified = true;
+  await assert.rejects(view(share), { message: share });
   await assert.rejects(view('https://outside.test'), { message: '/leads' });
   profile.accountSubtype = 'equipment-middleman';
   await assert.rejects(view(), { message: '/my-showroom' });
@@ -67,5 +79,5 @@ test('Paid Business pending page keeps signup details private and resumes only v
   await assert.rejects(view(), { message: '/asset-register' });
   profile.accountType = 'business';
   await assert.rejects(view(), { message: '/upgrade-account' });
-  assert.deepEqual(lookups, ['mine', 'mine', 'mine']);
+  assert.deepEqual(lookups, []);
 });

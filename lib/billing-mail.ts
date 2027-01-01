@@ -26,9 +26,17 @@ export async function dispatchSubscriptionMail() {
     where p.account_type='owner' and p.account_status='pending_payment' and to_jsonb(p)->>'owner_trial_requested'='true'
     and t.ends_at>now()+(r.days-1)*interval '1 day' and t.ends_at<=now()+r.days*interval '1 day'
     and not exists(select 1 from aim4price_billing_signup_jobs j where j.user_id=p.user_id) on conflict do nothing`);
-  const result=await getDb().query(`with jobs as(select event_key from aim4price_subscription_mail where sent_at is null and next_attempt_at<=now() and created_at>now()-interval '23 hours' order by created_at limit 10 for update skip locked)
+  // Activation can precede verification. Leave the first delivery unclaimed
+  // until the correct inbox is verified, even if verification takes a day.
+  const result=await getDb().query(`with jobs as(
+    select m.event_key, u.email from aim4price_subscription_mail m join "user" u on u.id=m.user_id
+    where m.sent_at is null and m.next_attempt_at<=now()
+      and (m.event_key not like 'business-active:%' or u."emailVerified")
+      and (m.created_at>now()-interval '23 hours'
+        or (m.event_key like 'business-active:%' and m.created_at=m.next_attempt_at))
+    order by m.created_at limit 10 for update of m skip locked)
     update aim4price_subscription_mail m set next_attempt_at=now()+interval '5 minutes'
-    from jobs,"user" u where m.event_key=jobs.event_key and u.id=m.user_id returning m.*,u.email`);
+    from jobs where m.event_key=jobs.event_key returning m.*,jobs.email`);
   for(const m of result.rows){
     const businessNotice = m.event_key.startsWith('business-active:');
     const activation = businessNotice && Boolean((await getDb().query(

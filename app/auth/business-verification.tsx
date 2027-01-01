@@ -8,11 +8,14 @@ import auth from './page.module.css';
 import panel from './owner-signup.module.css';
 import styles from './business-verification.module.css';
 
-type Props = { email: string; userId: string; sent: boolean; destination: string };
+type Props = { email: string; userId: string; sent: boolean; destination: string | null; paid?: boolean };
 type SessionState = 'checking' | 'unverified' | 'signed-out' | 'changed';
 
-export default function BusinessVerification({ email, userId, sent, destination }: Props) {
-  const target = sharedEnquiryReturnTo(destination) || '/business';
+export default function BusinessVerification({ email, userId, sent, destination, paid }: Props) {
+  // Only the server can decide if a verified Paid account is ready for its workspace.
+  const invitation = sharedEnquiryReturnTo(destination);
+  const target = paid ? '/pending-payment' + (invitation ? '?returnTo=' + encodeURIComponent(invitation) : '')
+    : invitation || '/business';
   const original = email.trim().toLowerCase();
   const [pending, setPending] = useState<{ address: string; confirmation?: string }>({ address: original });
   const { address } = pending;
@@ -45,13 +48,13 @@ export default function BusinessVerification({ email, userId, sent, destination 
         const user = (await response.json())?.user;
         if (abort.signal.aborted) return;
         if (!user) setSession('signed-out');
-        else if (!userId || user.id !== userId || user.email !== (user.emailVerified ? address : original)) {
+        else if (!userId || user.id !== userId || user.email?.toLowerCase() !== (user.emailVerified ? address : original)) {
           setSession('changed');
         } else if (user.emailVerified === true) {
           abort.abort();
           clearCachedHeaderSession();
           window.location.replace(target);
-        } else setSession('unverified');
+        } else setSession(user.emailVerified === false ? 'unverified' : 'changed');
       } catch {
         // Do not discard a correction in progress on a transient network failure.
       } finally {

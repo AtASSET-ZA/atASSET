@@ -281,10 +281,46 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Monthly or yearly?')),false);
      assert.equal(await page.$('[data-subscriptions] a[href="/contact-us"]'),null);
 
+     // Inspect the destinations without opening either external app.
+     const checkContact = async topic => {
+       const panel = topic ? '[role="dialog"] [data-contact-us]' : '[data-contact-us]';
+       const trigger = panel + ' button[aria-expanded]';
+       assert.equal(await page.$eval(trigger, el => el.textContent.trim()), 'Contact us');
+       assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false');
+       // This fixed button is outside the panel's scroll clip. Hit-test the
+       // viewport so we also catch an overlay accidentally covering it.
+       const { x, y } = await page.$eval(trigger, el => {
+         const rect = el.getBoundingClientRect();
+         return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+       });
+       await page.mouse.click(x, y);
+       await page.waitForSelector(panel + ' a[href]', {visible:true});
+       assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'true');
+       const links = await page.$$eval(panel + ' a[href]', els => els.map(el => [el.textContent.trim(), el.href]));
+       assert.deepEqual(links.map(([label]) => label), ['WhatsApp us', 'Email us']);
+       const whatsapp = new URL(links[0][1]), email = new URL(links[1][1]);
+       assert.equal(whatsapp.origin + whatsapp.pathname, 'https://wa.me/27625721650');
+       assert.equal(email.protocol + email.pathname, 'mailto:hello@atasset.co.za');
+       if (topic) {
+         assert.match(whatsapp.searchParams.get('text'), topic);
+         assert.match([...email.searchParams.values()].join(' '), topic);
+       }
+       await page.keyboard.press('Escape');
+       assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false', 'Escape closes only the contact options');
+       assert.equal(await page.$(panel + ' a[href]'), null);
+       if (topic) {
+         await page.mouse.click(x, y);
+         await page.waitForSelector(panel + ' a[href]', {visible:true});
+         await page.mouse.click(3, 3);
+         assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false', 'Tapping outside preserves the selected plan');
+       }
+     };
+     await checkContact();
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Middleman access')),false);
      await page.screenshot({path:path.join(evidence,`subscription-three-options-${width}.png`),fullPage:true});
      await page.focus('section[aria-label="Choose your account"] button');await page.keyboard.press('Enter');
      await page.waitForSelector('[role="dialog"]');
+     await checkContact(/Owner/i);
      assert.match(await page.$eval('[role="dialog"] h2',e=>e.textContent),/How many assets/);
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden','Background document scrollbar is removed while pricing is open');
      assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight),false,'Asset choices fit without an internal scrollbar');
@@ -430,6 +466,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        assert.equal(await page.$eval('[data-business-comparison]',e=>e.parentElement.scrollWidth>e.parentElement.clientWidth+1),false);
      };
      await page.waitForSelector('[data-standard-business]');
+     await checkContact(/Paid Business/i);
      assert.equal(await page.$('[aria-label="Customer registers"]'),null,'Standard subscription needs no hosting decision');
      assert.match(await page.$eval('[data-business-period="monthly"]',e=>e.textContent),/R199 \/ month/);
      await choose('[data-business-period="annual"]');
@@ -498,6 +535,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.keyboard.press('Escape');
      await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Free Business')).click());
      await page.waitForSelector('[data-free-business]');
+     await checkContact(/Free Business/i);
      const terms=await page.$eval('[data-free-business]',e=>e.textContent);
      assert.match(terms,/500 action credits per month.*allowance resets monthly/);
      assert.match(terms,/open Manage.*save an entry.*download a report.*one credit/);

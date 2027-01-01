@@ -12,7 +12,8 @@ test("offers direct calls, WhatsApp chats and email from the three contact cards
   assert.equal(contactPage.match(/className=\{styles\.card\}/g)?.length, 3);
   assert.match(contactPage, /href="tel:\+27625721650"[\s\S]*?Call us\s*<\/a>/);
   assert.match(contactPage, /062 572 1650/);
-  assert.match(contactPage, /href="https:\/\/wa\.me\/27625721650"[\s\S]*?WhatsApp[\s\S]*?Start a chat/);
+  assert.match(read("app/contact-us/contact-channels.tsx"), /WHATSAPP_URL = 'https:\/\/wa\.me\/27625721650'/);
+  assert.match(contactPage, /href=\{WHATSAPP_URL\}[\s\S]*?WhatsApp[\s\S]*?Start a chat/);
   assert.match(contactPage, /href=\{`mailto:\$\{ATASSET_CONTACT_EMAIL\}`\}[\s\S]*?Email us\s*<\/a>/);
   assert.match(read("lib/email-brand.ts"), /ATASSET_CONTACT_EMAIL = 'hello@atasset\.co\.za'/);
 });

@@ -212,8 +212,14 @@
   padding-block: 1.9rem .7rem;
   --role-art-height: 16.6cqi;
 }
-/* Leave an outer gutter for the compact rotation control even on short phones. */
-:global([data-phone-orientation='landscape']:not([data-magnified])) .explore:not([data-services]) {
+/* Keep the final card above the fixed Contact us button on laptops. */
+:global([data-website-canvas]:not([data-phone-orientation])) .stage[data-home-step='choose-role'] .explore {
+  width: min(94%, max(900px, (var(--available-height) - 110px) * 1.98));
+  margin-bottom: clamp(0px, 850px - var(--available-height), 2.5rem);
+}
+/* Keep the four-card layouts clear of the phone controls too. */
+:global([data-phone-orientation='landscape']:not([data-magnified])) .explore,
+:global([data-phone-orientation='landscape']:not([data-magnified])) .stage[data-home-step='owner-packages'] > section {
   max-width: 78%;
 }
 .explore:not([data-services]) h1 { font-size: 4.55cqi; }
@@ -262,6 +268,8 @@
   z-index: 2;
   display: grid;
 }
+/* Leave room for Contact and Rotate below the last tour dot. */
+:global([data-phone-orientation='landscape']) .progress { top: calc(50% - 5rem); }
 .progress a { display: grid; place-items: center; width: 42px; height: 36px; position: relative; border-radius: 12px; }
 .progress a::before {
   content: '';

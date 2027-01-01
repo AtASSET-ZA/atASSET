@@ -151,7 +151,7 @@ type Slide = {
   description: string;
   benefits: ReactNode[];
 };
-const audienceNames = {
+export const audienceNames = {
   owner: 'Asset Owners', dealer: 'Dealers & Suppliers', insurance: 'Insurance',
   licensing: 'Licensing', finance: 'Finance', accounting: 'Accounting',
 };

@@ -1,0 +1,103 @@
+.contact {
+  --contact-paper: #fff;
+  --contact-ink: #063e2b;
+  --contact-border: #007f50;
+  --contact-rule: #cbded5;
+  --contact-hover: #effaf4;
+  --contact-whatsapp: #008537;
+  --action-hover-shadow: 0 4px 14px #073b2826;
+  --action-hover-outline: transparent;
+  --page-button-tilt: 0deg;
+  position: fixed;
+  z-index: 10;
+  right: 1rem;
+  bottom: 1rem;
+  color: var(--contact-ink);
+  font: 720 1rem/1.25 var(--font-body), sans-serif;
+  letter-spacing: -.025em;
+  white-space: nowrap;
+}
+
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .contact {
+  --contact-paper: #16392f;
+  --contact-ink: #f2fcf6;
+  --contact-border: #5ed5a4;
+  --contact-rule: #497966;
+  --contact-hover: #214b3e;
+  --contact-whatsapp: #68e69b;
+}
+
+/* The active pricing dialog owns its contact button and keyboard order. */
+:global(body:has([data-page-scroll-lock], dialog[open], footer[data-modal-blocked])) .contact:not([role='dialog'] *) {
+  display: none;
+}
+
+.trigger, .options {
+  border-radius: .85rem;
+  background: var(--contact-paper);
+  box-shadow: 0 4px 14px #073b281a;
+}
+.trigger, .options a {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  min-height: 2.875em;
+  padding: .5em .8em;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.trigger { border: 1.5px solid var(--contact-border); }
+.contact svg { width: 1.45em; height: 1.45em; color: var(--contact-border); }
+.options {
+  position: absolute;
+  bottom: calc(100% + .625em);
+  right: 0;
+  min-width: 100%;
+  font-size: .94em;
+  border: 1px solid var(--contact-rule);
+  box-shadow: 0 6px 22px #062d211f;
+  padding: .22em;
+}
+.options a { --action-hover-shadow: none; position: relative; border-radius: .65em; padding-inline: .55em; }
+.options a:first-child svg { color: var(--contact-whatsapp); }
+.options a + a::before {
+  position: absolute;
+  content: '';
+  top: 0;
+  inset-inline: .55em;
+  border-top: 1px solid var(--contact-rule);
+}
+.trigger:hover, .options a:is(:hover, :focus-visible) { background: var(--contact-hover); }
+.contact :is(button, a):focus-visible { outline: 3px solid var(--contact-border); outline-offset: 2px; }
+
+/* Like Rotate and Fit, keep this fixed touch control at phone scale. */
+:global([data-phone-orientation]) .contact {
+  zoom: calc(1 / var(--website-phone-scale, 1));
+  right: calc(4rem + env(safe-area-inset-right));
+  bottom: calc(.75rem + env(safe-area-inset-bottom));
+  font-size: .875rem;
+}
+:global([data-phone-orientation]) .contact :is(button, a) { min-height: 44px; }
+:global([data-phone-orientation]) .options { font-size: 1em; }
+
+/* Stack above Rotate in the right gutter, clear of the tour actions. */
+:global([data-phone-orientation='landscape']) .contact {
+  right: calc(.75rem + env(safe-area-inset-right));
+  bottom: calc(4rem + env(safe-area-inset-bottom));
+}
+:global(body:has([data-floating-fit]) [data-phone-orientation='landscape']) .contact {
+  bottom: calc(7.25rem + env(safe-area-inset-bottom));
+}
+:global([data-phone-orientation='landscape']) .trigger { width: 44px; padding: 0; justify-content: center; }
+:global([data-phone-orientation='landscape']) .trigger span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media print { .contact { display: none; } }

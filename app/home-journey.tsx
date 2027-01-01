@@ -8,7 +8,9 @@ import { useRouter } from 'next/navigation';
 import type { PublicFeature } from '../lib/public-features';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import HomeRoleSelector from './home-role-selector';
-import HomeTour, { ownerSlides } from './home-owner-tour';
+import HomeTour, { audienceNames, ownerSlides } from './home-owner-tour';
+import ContactButton from './contact-us/contact-button';
+import { ownerHosting } from '../lib/hosting-pricing';
 import { dealerSlides } from './home-dealer-tour';
 import { insuranceSlides } from './home-insurance-tour';
 import { licensingSlides } from './home-licensing-tour';
@@ -121,6 +123,12 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
   const selectingService = step === 'service-providers';
   const tourIndex = tour.findIndex(slide => slide.slug === step);
   const plan = packages.indexOf(step);
+  const contactTopic = opening.includes(step) ? undefined
+    : selectingService ? 'options for service providers'
+    : tourIndex !== -1 ? tour[tourIndex].title
+    : plan !== -1 ? `the ${ownerHosting[plan]?.name ?? 'Enterprise'} Owner package`
+    : paid ? `Paid Business for ${audienceNames[audience]}`
+    : `packages for ${audienceNames[audience]}`;
 
   // Each audience has its own scroll track. Never scroll through the role
   // selector into a tour, or from one audience into the other.
@@ -290,6 +298,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
         </div>
       </div>
       <div ref={rail} aria-hidden="true" />
+      <ContactButton key={step} topic={contactTopic} audience={tourIndex !== -1 ? audienceNames[audience] : undefined} />
     </>
   );
 }

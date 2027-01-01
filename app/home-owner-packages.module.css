@@ -140,8 +140,7 @@
 .details dd { font-weight: 720; margin: 0; }
 .details > [data-contact-us] { margin-top: 1.25rem; }
 
-/* Draw both sides of each fork simultaneously. Only the artwork moves, so
-   every card is readable and available throughout the entrance. */
+/* Draw both sides of each fork simultaneously in the embedded account picker. */
 @media (prefers-reduced-motion: no-preference) {
   .branches path {
     stroke-dasharray: 1;
@@ -153,20 +152,32 @@
   .nodes circle { animation-delay: 280ms; }
   .nodes circle:not(:first-child, :last-child) { animation-delay: 182ms; }
   .nodes circle:only-child { animation-delay: 72ms; }
-  .layer { animation: settle 250ms 180ms cubic-bezier(.22,.74,.28,1) backwards; }
-  .layer:nth-child(2) { animation-delay: 236ms; }
-  .layer:nth-child(3) { animation-delay: 292ms; }
-  .cubes {
-    transition: transform 180ms ease-out;
-  }
+  .embedded .layer { animation: settle 250ms 180ms cubic-bezier(.22,.74,.28,1) backwards; }
+  .embedded .layer:nth-child(2) { animation-delay: 236ms; }
+  .embedded .layer:nth-child(3) { animation-delay: 292ms; }
+  .embedded .cubes { transition: transform 180ms ease-out; }
+  .embedded .card:focus-visible .cubes { transform: translateY(-.18em); }
   .primary, .secondary, .card { transition: background-color 160ms, border-color 160ms, box-shadow 160ms; }
-  .card:focus-visible .cubes { transform: translateY(-.18em); }
+
+  /* On public screens the whole card moves once, including its artwork. */
+  .rows, .summary, .packages .card { animation: rise 280ms cubic-bezier(.22,.8,.26,1) backwards; }
+  .packages .card {
+    animation-delay: 85ms;
+    transition: translate 180ms ease-out, background-color 160ms, border-color 160ms, box-shadow 160ms;
+  }
+  .packages .card:nth-child(2) { animation-delay: 125ms; }
+  .packages .card:nth-child(3) { animation-delay: 165ms; }
+  .packages .card:nth-child(4) { animation-delay: 205ms; }
+  .packages .card:focus-visible { translate: 0 -3px; }
+  .select, .clear { transition: background-color 160ms, border-color 160ms; }
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  .card:hover .cubes { transform: translateY(-.18em); }
+  .embedded .card:hover .cubes { transform: translateY(-.18em); }
+  .packages .card:hover { translate: 0 -3px; }
 }
 
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes appear { from { opacity: 0; transform: scale(.65); } }
 @keyframes settle { from { opacity: .14; transform: translateY(-8px); } }
@@ -322,7 +333,7 @@
 }
 .select { cursor: pointer; }
 .select svg, .clear svg { width: 1em; flex-shrink: 0; color: var(--heading); }
-.select:hover { border-color: var(--branch); background: var(--selected); }
+.select:is(:hover, :focus-visible) { border-color: var(--branch); background: var(--selected); }
 .select:has(+ .clear) { gap: 2.4em; }
 .clear {
   position: absolute;

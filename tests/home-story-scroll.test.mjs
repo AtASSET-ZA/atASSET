@@ -1,8 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attachHomeStoryScroll } from '../lib/home-story-scroll.ts';
+import { attachHomeStoryScroll, homeStoryFits } from '../lib/home-story-scroll.ts';
 class Target extends EventTarget { clientHeight = 800; closest() { return null; } }
 globalThis.Element = Target;
+test('rounded desktop zoom allows a clipped gutter, never clipped controls or phone panning', () => {
+  const box = (left, right) => ({ getBoundingClientRect: () => ({ left, right }) });
+  const stage = { children: [box(85, 290), box(1451, 1496), box(210, 1316)] };
+  const home = {
+    closest: selector => selector === '[data-magnified]' ? {} : null,
+    querySelector: selector => selector === '[data-home-step]' ? stage : null,
+  };
+  assert.equal(homeStoryFits(home, 696, 696, 1522), true);
+  assert.equal(homeStoryFits(home, 730, 696, 1522), false);
+  assert.equal(homeStoryFits(home, 696, 696, 1440), false);
+  stage.children[0] = box(-20, 185);
+  assert.equal(homeStoryFits(home, 696, 696, 1522), false);
+  stage.children[0] = box(85, 290);
+  home.closest = () => ({});
+  assert.equal(homeStoryFits(home, 696, 696, 1522), false);
+});
+
 test('wheel threshold, momentum, cooldown, reversal and boundary exit', () => {
   const originalNow = Date.now;
   let now = 1000, index = 2;

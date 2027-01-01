@@ -29,7 +29,7 @@ export function FreeBusiness({ credits, signedIn, signupHref, onCompare }: Props
     <h1 id="free-title">Free Business</h1>
     <h2>Work with assets your clients share with you.</h2>
     <p>View their details and update records with permission.</p>
-    <div className={css.card}>
+    <div className={styles.summary + ' ' + css.card}>
       <div className={css.allowance}>
         <PricingIcon name="admin"/>
         <div><strong>{creditAllowance(credits)}</strong><p>Credits reset on the 1st of each month.</p></div>

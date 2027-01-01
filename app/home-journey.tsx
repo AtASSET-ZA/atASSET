@@ -6,7 +6,7 @@ import { useHomeScroll } from './use-home-scroll';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { PublicFeature } from '../lib/public-features';
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import JourneyNavigation from './journey-navigation';
 import HomeRoleSelector from './home-role-selector';
 import HomeTour, { audienceNames, ownerSlides } from './home-owner-tour';
@@ -178,24 +178,28 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
     }
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (step === last.current) return;
     const direction = steps.indexOf(step) > steps.indexOf(last.current) ? 1 : -1;
     last.current = step;
     // Returning from any preview must keep its asset still.
     if (step !== 'welcome') setAutoStart(false);
+    const animations: Animation[] = [];
     if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-      const section = stage.current?.querySelector('section');
-      section?.animate([
-        { opacity: .2, transform: 'translateY(' + direction * 38 + 'px)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ], { duration: 430, easing: 'cubic-bezier(.2,.75,.25,1)' });
+      // Role and package cards have their own entrances. Keep the navigation
+      // stationary and let the preview lead the text by a few frames.
+      const panels = stage.current?.querySelectorAll('[data-tour-panel], [data-home-step="welcome"] > section');
+      panels?.forEach((panel, index) => animations.push(panel.animate([
+        { opacity: .18, translate: '0 ' + direction * 22 + 'px' },
+        { opacity: 1, translate: '0 0' },
+      ], { duration: 330, delay: index * 40, easing: 'cubic-bezier(.22,.8,.26,1)', fill: 'backwards' })));
     }
     const target = stage.current?.querySelector('h1') ?? stage.current;
     if (target) {
       target.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
+    return () => animations.forEach(animation => animation.cancel());
   }, [step]);
 
   // Keep every step bookmarkable. A direct link must also have a safe Back destination.
@@ -281,7 +285,7 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
             {previous && <JourneyNavigation changeRange={plan !== -1} destination={step === 'choose-role' && previous === 'welcome' ? 'Home' : backTitle(previous, asset)}
               onHome={() => navigate('welcome')} onBack={() => navigate(previous, { back: true, businessCode: businessDetail ? businessEstimate : undefined })} />}
             {tourIndex !== -1 && (
-              <nav className={styles.progress} aria-label={label}>
+              <nav className={styles.progress} aria-label={label} style={{ '--active-step': tourIndex } as CSSProperties}>
                 {tour.map(({ slug, title }) => (
                   <a key={slug} href={'#' + slug} aria-label={title} aria-current={step === slug ? 'step' : undefined}>
                     <span>{title}</span>

@@ -59,7 +59,10 @@
   text-align: left;
   cursor: pointer;
 }
-.choice:hover { border-color: var(--mark); }
+.choice:is(:hover, :focus-visible) { border-color: var(--mark); }
+@media (prefers-reduced-motion: no-preference) {
+  .choice { transition: background-color 160ms, border-color 160ms, box-shadow 160ms; }
+}
 .choice[aria-pressed='true'] {
   border-color: var(--mark);
   background: color-mix(in srgb, var(--mark) 7%, var(--surface));

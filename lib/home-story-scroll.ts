@@ -1,3 +1,15 @@
+// A rounded desktop zoom (for example 106%) can put only the canvas margins
+// outside the viewport. Keep stepping if the actual panel and controls fit.
+export function homeStoryFits(home: HTMLElement, height: number, viewportHeight: number, viewportWidth: number) {
+  if (height > viewportHeight + 2 || home.closest('[data-phone-pan]')) return false;
+  if (!home.closest('[data-magnified]')) return true;
+  const stage = home.querySelector('[data-home-step]');
+  return !!stage && Array.from(stage.children).every(child => {
+    const { left, right } = child.getBoundingClientRect();
+    return left >= -2 && right <= viewportWidth + 2;
+  });
+}
+
 /** Consume one deliberate wheel/vertical-touch gesture per story step, including its momentum. */
 export function attachHomeStoryScroll(
   element: HTMLElement,

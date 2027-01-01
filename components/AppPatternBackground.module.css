@@ -328,7 +328,7 @@
   .background .decoration { display: none; }
 }
 
-:global(body:has([data-valuation-entry='welcome'], [data-contact-page], [data-about-page], [data-selling-fees-page])) .decoration { display: none; }
+:global(body:has([data-valuation-entry='welcome'], [data-contact-page], [data-about-page], [data-selling-fees-page], [data-legal-page])) .decoration { display: none; }
 
 /* Keep the tractor underneath three gently crossfading site-wide layers. */
 .homePhoto { display: none; }

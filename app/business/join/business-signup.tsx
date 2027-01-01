@@ -1,4 +1,5 @@
 'use client';
+import { LEGAL_VERSION } from '../../../lib/legal-version';
 import { signupDiscovery } from '../../../lib/discovery-client';
 import { introducedByFields, introducedByOptions, type SignupIntroducedByOption } from '../../../lib/signup-introducer-options';
 import Link from 'next/link';
@@ -29,7 +30,7 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
   if(source==='other' && !manualName){setNotice('Enter the person or source who introduced you.');return;}
   setBusy(true);setNotice('');
   try {
-   const response=await fetch('/api/auth/sign-up/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({discovery:signupDiscovery(),name:String(form.get('name')||'').trim(),businessName:String(form.get('businessName')||(joiningTeam?form.get('name'):'')||'').trim(),email,password:form.get('password'),acceptedTerms:form.get('terms')==='on',accountType:'business',accountSubtype:'contributor',...introducedByFields(source,manualName,sender),accountAccess:'free',callbackURL:destination})});
+   const response=await fetch('/api/auth/sign-up/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({discovery:signupDiscovery(),name:String(form.get('name')||'').trim(),businessName:String(form.get('businessName')||(joiningTeam?form.get('name'):'')||'').trim(),email,password:form.get('password'),legalVersion: LEGAL_VERSION, acceptedTerms:form.get('terms')==='on',accountType:'business',accountSubtype:'contributor',...introducedByFields(source,manualName,sender),accountAccess:'free',callbackURL:destination})});
    const data=await response.json().catch(()=>null);
    if(!response.ok)throw Error(data?.message||'Unable to create your account. If you already have one, sign in instead.');
    setCreatedEmail(email);await verify(email);
@@ -53,7 +54,7 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
      {introducedByOptions(sender).map(option=><label key={option.value}><input type="radio" name="introducedByOption" value={option.value} checked={source===option.value} onChange={()=>setSource(option.value)}/>{option.label}</label>)}
    </fieldset>
    {source==='other' && <label className={auth.field}><span className={auth.label}>Who referred you?</span><input className={auth.input} name="introducedByName" maxLength={120} required /></label>}
-   <label className={auth.checkboxRow}><input className={auth.checkbox} name="terms" type="checkbox" required/><span>I accept the <Link href="/terms-of-service" target="_blank">Terms</Link> and <Link href="/privacy-policy" target="_blank">Privacy Policy</Link>.</span></label>
+   <label className={auth.checkboxRow}><input className={auth.checkbox} name="terms" type="checkbox" required/><span>I agree to the <Link href="/terms-of-service" target="_blank">Terms of Service</Link> and acknowledge the <Link href="/privacy-policy" target="_blank">Privacy Policy</Link>.</span></label>
    <button type="submit" className={auth.primaryButton} disabled={busy}>{busy?'Creating account…':'Create my account'}</button>
    <p className={styles.muted}>Already registered? <Link href={`/auth${returnTo?'?returnTo='+encodeURIComponent(returnTo):''}#login`}>Sign in</Link>.</p>
   </form>}

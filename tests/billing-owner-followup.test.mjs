@@ -6,7 +6,7 @@ import load from './helpers/load-ts.cjs';
 const key = 'owner-band-1-monthly';
 const owner = {
   ownerQuickSignup: true, accountType: 'owner', name: 'Owner', email: 'owner@example.test',
-  signupPlan: 'paid', planKey: key, acceptedTerms: true, billingAccepted: true, billingPlanVersion: 1,
+  signupPlan: 'paid', planKey: key, legalVersion:'2027-01-01', acceptedTerms: true, billingAccepted: true, billingPlanVersion: 1,
 };
 
 function signupHandler(billing, create) {
@@ -32,9 +32,9 @@ test('quick Owner signup checks the plan, terms and service choices before authe
     validateSignupBilling: async () => ({ plan: { key } }),
     signupTerms: async () => ({ version: 3, trial_days: 21 }),
   }, read => created.push([read('accountAccess'), read('accountSubtype'), read('billingSignup'), read('signupTerms')]));
-  const trial = { ownerQuickSignup: true, name: 'Owner', accountType: 'owner', acceptedTerms: true, signupPlan: 'free', termsVersion: 3 };
+  const trial = { ownerQuickSignup: true, name: 'Owner', accountType: 'owner', legalVersion:'2027-01-01', acceptedTerms: true, signupPlan: 'free', termsVersion: 3 };
   for (const invalid of [
-    { ...trial, acceptedTerms: false }, { ...trial, name: ' ' }, { ...trial, termsVersion: 2 },
+    { ...trial, legalVersion:'outdated' }, { ...trial, acceptedTerms: false }, { ...trial, name: ' ' }, { ...trial, termsVersion: 2 },
     { ...trial, ownerEstimate: key + '.assisted.2.none' }, { ...trial, accountType: 'business' },
     { ...owner, accountSubtype: 'equipment-middleman' }, { ...owner, planKey: 'owner' },
     { ...owner, planKey: 'owner-enterprise' }, { ...owner, ownerEstimate: 'owner-band-1-annual.visit.2.none' },

@@ -19,11 +19,11 @@ export default function FeeGuide({ introduction, paymentTerms }: FeeGuideProps) 
         <section className={styles.calculator} aria-labelledby="calculator-title">
           <h2 id="calculator-title">Calculate your proceeds</h2>
           <label className={styles.price}>
-            Selling price
+            Selling price excluding VAT
             <span>
               R
               <input
-                aria-label="Selling price in rand"
+                aria-label="Selling price excluding VAT in rand"
                 inputMode="decimal"
                 value={input}
                 placeholder="Enter a price"
@@ -69,7 +69,7 @@ export default function FeeGuide({ introduction, paymentTerms }: FeeGuideProps) 
         <h2 id="fees-title">Asset sale fees</h2>
         <p>Your flat fee is agreed before marketing begins.</p>
         <table className={styles.table} aria-labelledby="fees-title" aria-describedby="fee-terms">
-          <thead><tr><th scope="col">Selling price</th><th scope="col">Flat success fee</th></tr></thead>
+          <thead><tr><th scope="col">Selling price excluding VAT</th><th scope="col">Flat success fee</th></tr></thead>
           <tbody>
             {bands.map((band, index) => (
               <tr key={band.limit} aria-current={band === result?.band ? 'true' : undefined}>
@@ -79,7 +79,7 @@ export default function FeeGuide({ introduction, paymentTerms }: FeeGuideProps) 
             ))}
           </tbody>
         </table>
-        <p id="fee-terms" className={styles.note}>Guide fees exclude VAT where applicable. Your quote shows the total.</p>
+        <p id="fee-terms" className={styles.note}>Enter the price excluding VAT. atASSET adds no VAT to its fee.</p>
         {paymentTerms}
       </section>
     </div>

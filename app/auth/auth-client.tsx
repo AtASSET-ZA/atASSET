@@ -1,4 +1,5 @@
 "use client";
+import { LEGAL_VERSION } from '../../lib/legal-version';
 import { signupDiscovery } from '../../lib/discovery-client';
 
 import { isAim4priceAdminEmail } from '../../lib/account-constants';
@@ -837,7 +838,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         billingPlanVersion: selectedBillingPlan?.version,
         phone,
         businessName: signupForm.businessName.trim(),
-        acceptedTerms: signupForm.acceptTerms,
+        legalVersion: LEGAL_VERSION, acceptedTerms: signupForm.acceptTerms,
         accountType: signupForm.accountType,
         accountSubtype: signupForm.accountSubtype,
         accountAccess,

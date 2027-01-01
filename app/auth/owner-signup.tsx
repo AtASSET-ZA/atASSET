@@ -1,4 +1,5 @@
 "use client";
+import { LEGAL_VERSION } from '../../lib/legal-version';
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -89,7 +90,7 @@ export default function OwnerSignup({
     try {
       await create({
         name, email, password, accountType: 'owner', accountSubtype: 'other-owner', ownerQuickSignup: true,
-        acceptedTerms: true, termsVersion: terms.version,
+        legalVersion: LEGAL_VERSION, acceptedTerms: true, termsVersion: terms.version,
         ...(plan ? {
           signupPlan: 'paid', accountAccess: 'desktop', planKey: plan.key, billingPlanVersion: plan.version,
           billingName: name, billingEmail, billingAccepted: true, ownerEstimate: packageCode,

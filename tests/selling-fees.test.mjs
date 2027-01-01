@@ -58,5 +58,5 @@ test('keeps the original header and contact destination, accessible results, fee
   assert.match(guide, /aria-describedby="fee-result fee-note"/);
   assert.match(guide, /id="fee-result"[^>]*role="status"[\s\S]*?Estimated proceeds[\s\S]*?href="\/contact-us"[\s\S]*?<table/);
   assert.match(guide, /aria-current=\{band === result\?\.band/);
-  assert.match(guide, /Guide fees exclude VAT where applicable/);
+  assert.match(guide, /Selling price excluding VAT in rand/);
 });

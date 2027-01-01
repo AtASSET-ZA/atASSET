@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '../../../../lib/legal-version';
 import { SIGNUP_ACCOUNT_SUBTYPE_OPTIONS } from "../../../../lib/account-type-options";
 import { isMiddlemanAccountSubtype } from "../../../../lib/middleman-account";
 import { isSupportedSignupAccountType } from "../../../../lib/retired-workspaces";
@@ -62,6 +63,9 @@ export async function POST(request: Request): Promise<Response> {
     const accountAccess = ownerTrial ? 'trial' : accountType === 'business' || (choice == null && signupInput?.accountAccess === 'free') ? 'free' : 'desktop';
     if (accountAccess === 'free' && accountType !== 'business') {
       return Response.json({message:'Free sharing is available for Business accounts only.'},{status:400});
+    }
+    if (signupInput?.acceptedTerms !== true || signupInput.legalVersion !== LEGAL_VERSION) {
+      return Response.json({ message: 'Refresh and review the current Terms of Service and Privacy Policy.' }, { status: 400 });
     }
     const billingSignup = accountAccess !== 'desktop' ? null : await validateSignupBilling({ ...signupInput, accountType });
     if (choice === 'paid' && !billingSignup) throw new BillingError('This paid plan is unavailable. Refresh to review the available plans.');

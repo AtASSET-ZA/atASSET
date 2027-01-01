@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import AppHeader from '../../components/AppHeader';
+import { useDefaultBackground } from '../../components/BackgroundToggle';
 import SignupVerification from '../../components/SignupVerification';
 import type { BillingPlan } from '../../lib/billing-shared';
 import { ownerPackageOptions, rand } from '../../lib/hosting-pricing';
@@ -34,6 +35,7 @@ export default function OwnerSignup({
   plans, terms, held, pricingError, initialOffer, estimate, initialEmail, destination, exitHref,
   onBack, create, verify,
 }: Props) {
+  useDefaultBackground('light');
   const [offer, setOffer] = useState(initialOffer ?? 'free');
   const [showPassword, setShowPassword] = useState(false);
   const [separateEmail, setSeparateEmail] = useState(false);
@@ -42,7 +44,11 @@ export default function OwnerSignup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, [createdEmail]);
+  const name = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const focusName = !createdEmail && initialOffer === 'free' && !window.matchMedia('(pointer: coarse)').matches;
+    (focusName ? name : heading).current?.focus({ preventScroll: true });
+  }, [createdEmail, initialOffer]);
 
   const trial = offer === 'free';
   const options = ownerPackageOptions(plans);
@@ -52,10 +58,10 @@ export default function OwnerSignup({
   const requested = plan && offer === initialOffer && estimate ? readEstimate(estimate, offer) : null;
   const packageCode = plan ? (requested ? estimate : estimateCode(offer, 'self', 'self', false)) : undefined;
   const hasHelp = Boolean(requested?.services.length);
-  const invalidPackage = ready && !trial && (!plan || (Boolean(estimate) && !requested));
+  const trialAvailable = terms.trial_days > 0;
+  const invalidPackage = ready && (trial ? !trialAvailable : !plan || (Boolean(estimate) && !requested));
   const editHref = !invalidPackage && packageCode ? '/pricing?resume=' + encodeURIComponent(packageCode) : '/pricing?audience=owner';
-  const title = createdEmail ? 'Check your email'
-    : trial && ready ? 'Start your ' + terms.trial_days + '-day free trial' : 'Create your account';
+  const title = createdEmail ? 'Check your email' : 'Create your Owner account';
 
   async function sendLink(email: string) {
     setBusy(true);
@@ -142,18 +148,21 @@ export default function OwnerSignup({
                     <dl>
                       <div><dt>Software · {tier.range} active assets</dt><dd>{price(plan)}</dd></div>
                       {requested?.services.map(service => <div key={service.label}><dt>{service.label}</dt><dd>{service.price}</dd></div>)}
-                      {plan.interval === 'monthly' && requested && requested.monthlyAdminCents > 0 && <div className={styles.total}>
-                        <dt>Monthly total if approved</dt><dd>{rand(plan.amountCents + requested.monthlyAdminCents)} / month</dd>
+                      {requested && requested.monthlyAdminCents > 0 && <div className={styles.total}>
+                        <dt>{plan.interval === 'annual' ? 'Recurring costs' : 'Monthly total'} if approved</dt>
+                        <dd>{plan.interval === 'annual'
+                          ? price(plan) + ' + ' + rand(requested.monthlyAdminCents)
+                          : rand(plan.amountCents + requested.monthlyAdminCents)} / month</dd>
                       </div>}
                     </dl>
                     {requested && requested.setup !== 'self' && <p>Once-off costs are separate. You’ll approve an estimate first.</p>}
                   </details>
-                </> : <p>Try the Owner software free. Choose a package later.</p>}
+                </> : <p>{terms.trial_days} {terms.trial_days === 1 ? 'day' : 'days'} free. No payment details required.</p>}
                 {!initialOffer && options.some(item => item.monthly || item.annual) && <details>
                   <summary>{trial ? 'Choose a paid package' : 'Change package'}</summary>
                   <select name="offer" aria-label="Owner package" className={auth.select} value={offer} disabled={busy}
                     onChange={event => { setOffer(event.target.value); setSeparateEmail(false); }}>
-                    <option value="free">{terms.trial_days}-day free trial</option>
+                    {trialAvailable && <option value="free">{terms.trial_days}-day free trial</option>}
                     {options.map(item => [item.monthly, item.annual].map(option => option &&
                       <option key={option.key} value={option.key}>{item.name} · {item.range} assets · {price(option)}</option>))}
                   </select>
@@ -161,7 +170,7 @@ export default function OwnerSignup({
               </div>}
             <label className={auth.field}>
               <span className={auth.label}>Full name</span>
-              <input className={auth.input} name="name" autoComplete="name" maxLength={180} required/>
+              <input ref={name} className={auth.input} name="name" autoComplete="name" maxLength={180} required/>
             </label>
             <label className={auth.field}>
               <span className={auth.label}>Email address</span>
@@ -182,8 +191,15 @@ export default function OwnerSignup({
                 <input id="owner-password" className={[auth.input, auth.passwordInput].join(' ')} name="password"
                   type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={128}
                   placeholder="At least 8 characters" required/>
-                <button type="button" className={auth.passwordToggle} aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() => setShowPassword(show => !show)}>{showPassword ? 'Hide' : 'Show'}</button>
+                <button type="button" className={styles.eye} aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-controls="owner-password" onClick={() => setShowPassword(show => !show)}>
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                    {showPassword && <path d="M3 3l18 18"/>}
+                  </svg>
+                </button>
               </div>
             </div>
             {plan && !invalidPackage && <label key={offer} className={auth.checkboxRow}>
@@ -196,7 +212,7 @@ export default function OwnerSignup({
             </label>
             {error && <p className={auth.fieldError} role="alert">{error}</p>}
             <button type="submit" className={auth.primaryButton} disabled={busy || !ready || invalidPackage}>
-              {busy ? 'Creating your account…' : 'Create my account'}
+              {busy ? 'Creating your account…' : trial && trialAvailable ? 'Start my free trial' : 'Create my account'}
             </button>
           </fieldset>
         </form>}

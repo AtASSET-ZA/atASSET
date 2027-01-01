@@ -747,6 +747,7 @@ async function checkHomeJourney(page, width) {
     return offer;
   };
   const changeGrowthToProfessional = async () => {
+    const recurringCosts = () => page.$eval('[data-owner-total]', el => el.innerText.replace(/\s+/g, ' ').trim());
     for (const [topic, label] of [['setup', 'Arrange an on-site visit'], ['admin', 'Up to 5 hours']]) {
       await page.click(`[data-owner-help="${topic}"]`);
       await page.waitForSelector(`[data-owner-options="${topic}"]`, {visible:true});
@@ -755,6 +756,8 @@ async function checkHomeJourney(page, width) {
       await page.waitForSelector('[data-owner-options]', {hidden:true});
     }
     assert.match(await href('[data-owner-signup]'), /estimate=owner-band-2-annual\.visit\.5\.none#signup$/);
+    assert.equal(await recurringCosts(), 'Recurring costs R2 500 / year + R899 / month',
+      'The configured software price and admin retainer exclude the on-site visit');
     await clickLabel('Change asset range');
     await step('owner-packages');
     await page.click('[data-owner-range="2"]');
@@ -764,8 +767,9 @@ async function checkHomeJourney(page, width) {
       'Changing the range keeps billing and help choices on the new software offer');
     assert.deepEqual(await page.$$eval('[data-owner-help]', nodes => nodes.map(el => el.textContent)),
       ['Yearly', 'On-site visit', 'Up to 5 hours']);
-    assert.match(await page.$eval('[data-owner-help="billing"] + span', el => el.textContent), /R3\s?999 \/ year/);
-    assert.equal(await page.$('[data-owner-total]'), null, 'Monthly admin stays separate from yearly software');
+    assert.match(await page.$eval('[data-home-step="owner-professional"]', el => el.textContent), /R3\s?999 \/ year.*Save R789 a year/);
+    assert.equal(await recurringCosts(), 'Recurring costs R3 999 / year + R899 / month',
+      'Changing the range updates the yearly cost without changing the monthly retainer');
     await checkPackageContact(page, 'body', /Professional.*101–300.*yearly/i);
   };
   for (const [i, name] of ['essentials', 'growth', 'professional', 'enterprise'].entries()) {
@@ -793,6 +797,7 @@ async function checkHomeJourney(page, width) {
         return `/auth?accountType=owner&offer=${key}&estimate=${key}.self.self.none#signup`;
       };
       assert.equal(await href('[data-owner-signup]'), signup('monthly'));
+      assert.equal(await page.$('[data-owner-trial], [data-owner-total]'), null, 'No duplicate trial or total on a self-service package');
       const offer = await selectAnnual();
       assert.equal(await href('[data-owner-signup]'), signup('annual'));
       if (name === 'growth') {
@@ -802,8 +807,7 @@ async function checkHomeJourney(page, width) {
           await page.click(`[data-owner-help="${topic}"]`);
           const close = '[aria-label="Close package options"]';
           await page.waitForSelector(close, {visible:true});
-          if (topic === 'setup') await checkPackageContact(page, '[role="dialog"]', /Growth.*26–100.*yearly/i);
-          else assert.equal(await page.$('[role="dialog"] [data-contact-us]'), null, 'Admin help already offers a guided enquiry');
+          assert.equal(await page.$('[role="dialog"] [data-contact-us]'), null, 'Help choices have no extra contact button');
           await page.click(close);
           await page.waitForSelector(close, {hidden:true});
           assert.equal(await href('[data-owner-signup]'), signup('annual'));

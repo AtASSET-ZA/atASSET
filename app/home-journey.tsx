@@ -261,7 +261,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 12h17M12 4l-8 8 8 8" stroke="currentColor" strokeWidth="2.7" fill="none" />
               </svg>
-              {backTo ? 'Back to ' + backTo : 'Back'}
+              {plan !== -1 ? 'Change asset range' : backTo ? 'Back to ' + backTo : 'Back'}
             </button>
           )}
           {tourIndex !== -1 && (

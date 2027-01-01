@@ -1193,6 +1193,7 @@ export async function upsertAccountProfile(
   user: { id: string; name?: string | null; email?: string | null },
   input: UpsertAccountProfileInput,
   useBusinessEmail?: boolean,
+  invoiceEmail?: string,
 ): Promise<AccountProfile> {
   await ensureAccountProfileColumns();
 
@@ -1393,7 +1394,7 @@ export async function upsertAccountProfile(
 
   const result = useBusinessEmail === undefined
     ? await writeProfile(db)
-    : await (await import("./billing-preferences")).saveProfileWithBilling(user.id, useBusinessEmail, writeProfile);
+    : await (await import("./billing-preferences")).saveProfileWithBilling(user.id, useBusinessEmail, writeProfile, invoiceEmail);
   const savedProfile = mapAccountProfileRow(result.rows[0], user);
 
   if (shouldSyncPrimaryLogo) {

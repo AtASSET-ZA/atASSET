@@ -28,10 +28,16 @@ export function nextBillingDate(start: string, interval: BillingPlan['interval']
   const month = date.getUTCMonth() + (interval === 'monthly' ? 1 : 0);
   return new Date(Date.UTC(year, month, Math.min(date.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate()))).toISOString().slice(0,10);
 }
-export function cleanCustomer(value: unknown): BillingCustomer {
+export function validInvoiceEmail(email: unknown): email is string {
+  return typeof email === 'string' && email.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email);
+}
+
+export function cleanCustomer(value: unknown, allowMissingAddress = false): BillingCustomer {
   const c = value as Partial<BillingCustomer> | null;
   const name = String(c?.name ?? '').trim(), email = String(c?.email ?? '').trim(), address = String(c?.address ?? '').trim();
-  if (!name || name.length > 180 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !address || address.length > 600) throw new Error('Provide a billing name, valid email and address.');
+  if (!name || name.length > 180 || !validInvoiceEmail(email) || (!allowMissingAddress && !address) || address.length > 600) {
+    throw new Error(allowMissingAddress ? 'Provide a billing name and valid email.' : 'Provide a billing name, valid email and address.');
+  }
   const businessName=String(c?.businessName??'').trim(),reference=String(c?.reference??'').trim();
   if(businessName.length>180||reference.length>120)throw new Error('Keep business names below 180 characters and references below 120 characters.');
   return { name, email, address, businessName, reference };

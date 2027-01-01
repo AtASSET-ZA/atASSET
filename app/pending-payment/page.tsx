@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getAccountAccess } from "../../lib/account-access";
 import { getAnyServerSession } from "../../lib/auth-session";
 import { getBillingSuspension } from "../../lib/billing-suspension";
+import { pendingOwnerInvoice } from '../../lib/owner-signup-support';
 import PendingAccessClient from "./PendingAccessClient";
 
 export const runtime = "nodejs";
@@ -27,6 +28,8 @@ export default async function PendingPaymentPage() {
 
   return (
     <PendingAccessClient
+      ownerInvoice={profile.accountType === 'owner' && access.status !== 'suspended'
+        ? await pendingOwnerInvoice(session.user.id) : null}
       suspension={access.status === "suspended" ? await getBillingSuspension(session.user.id) : null}
       email={session.user.email ?? ""}
       statusLabel={access.statusLabel}

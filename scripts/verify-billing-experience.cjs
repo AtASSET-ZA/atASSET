@@ -56,6 +56,7 @@ add('app/account/account-invoices');
 add('app/billing/billing-overview');
 add('app/account/account-modal-scroller');
 add('app/pending-payment/PendingAccessClient');
+add('components/asset-register/TrialRegisterGuide');
 add('components/AppPatternBackground');
 add('components/AppFooter.module.css');
 const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/package.json')),'umd/react.production.min.js'),'utf8');
@@ -83,24 +84,67 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
  const browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await chromium.executablePath(),headless:true,pipe:true,ignoreDefaultArgs:["--hide-scrollbars"],args:["--no-sandbox","--disable-setuid-sandbox","--disable-dev-shm-usage","--disable-gpu"]});
  try{
   const page=await browser.newPage();let verificationRequests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);
+  let ownerFixture = null;
+  const ownerSignupCases = {
+    'signup-owner': 'accountType=owner&offer=free',
+    'signup-owner-paid': 'accountType=owner&offer=owner-band-1-monthly&estimate=owner-band-1-monthly.assisted.2.none',
+    'signup-owner-held': 'accountType=owner&offer=owner-band-2-annual&estimate=owner-band-2-annual.visit.5.none',
+    'signup-owner-invite': 'invite=example',
+    'signup-owner-direct': '',
+    'signup-owner-disabled': 'accountType=owner&offer=owner-band-3-monthly',
+    'signup-owner-invalid': 'accountType=owner&offer=owner-band-1-monthly&estimate=owner-band-1-annual.assisted.2.none',
+  };
   const planImages=['/home/digital-hilux.webp','/home/business-individual.webp','/home/business-team.webp'];
   page.on('request',request=>{const url=request.url();
    if (planImages.some(src=>url==='https://billing.test'+src)) {
      return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public',new URL(url).pathname))});
    }
+   if(ownerFixture){
+     if(url.endsWith('/api/billing/plans')) return request.respond({contentType:'application/json',body:JSON.stringify({
+       billingHeld:ownerFixture.held, plans:offers.map(plan=>plan.key==='owner-band-3-monthly'?{...plan,enabled:false}:plan), terms:{trial_days:21,version:7,monthly_credits:500},
+     })});
+     if(url.endsWith('/api/auth/sign-up/email')){
+       ownerFixture.signups.push(JSON.parse(request.postData()));
+       return request.respond({contentType:'application/json',body:'{"ok":true}'});
+     }
+     if(url.endsWith('/api/auth/send-verification-email')){
+       ownerFixture.verifications.push(JSON.parse(request.postData()));
+       return request.respond({status:ownerFixture.verifications.length===1?503:200,contentType:'application/json',body:'{}'});
+     }
+   }
    if(url.endsWith('/api/billing/plans'))return request.respond({status:503,contentType:'application/json',body:'{}'});if(url.endsWith('/api/auth/sign-up/email')){const payload=JSON.parse(request.postData());assert.equal(payload.accountType,'business');assert.equal(payload.accountSubtype,'contributor');assert.equal(payload.acceptedTerms,true);return request.respond({contentType:'application/json',body:'{"ok":true}'});}if(url.endsWith('/api/auth/send-verification-email'))return request.respond({status:++verificationRequests%2?503:200,contentType:'application/json',body:'{}'});if(url.endsWith('/api/guest-access'))return request.respond({contentType:'application/json',body:'{"ok":true}'});if(url.startsWith('https://billing.test/asset-share/'))return request.respond({contentType:'text/html',body:'<h1>Shared enquiry</h1>'});if(url.endsWith('/api/auth/sign-out')){assert.equal(request.method(),'POST');return request.respond({contentType:'application/json',body:'{}'});}if(url.endsWith('/api/auth/get-session'))return request.respond({contentType:'application/json',body:'null'});if(new URL(url).origin==='https://billing.test'&&new URL(url).pathname==='/auth')return request.respond({contentType:'text/html',body:'<h1>Login</h1>'});if(url.includes('/brand/invoice-drop-hero.webp'))return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public/brand/invoice-drop-hero.webp'))});if(url.includes('/brand/atasset-icon.png'))return request.respond({contentType:'image/png',body:fs.readFileSync(path.join(root,'public/brand/atasset-icon.png'))});if(url.includes('/api/billing/invoices/'))return request.respond({contentType:'text/html',body:html});if(url.includes('/api/billing/invoices?'))return request.respond({contentType:'application/json',body:JSON.stringify({invoices:Array.from({length:8},(_,i)=>({...invoice,id:invoice.id.slice(0,-1)+i,number:'A4P-2026-00000'+(i+1)})),total:8,preparing:false})});if(url.startsWith('data:'))return request.continue();if(url==='https://billing.test/')return request.respond({contentType:'text/html',body:'<html></html>'});return request.abort();});
   const font=fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64');
   for(const width of [390,1440]){
    await page.setViewport({width,height:1000});
-   for(const mode of ['tutorials','guest','pricing','business-join','business-register','signup-owner','signup-business','switch','account','billing','suspended','suspended-unlinked','suspended-void','pending']){
+   for(const mode of ['tutorials','guest','pricing','business-join','business-register',...Object.keys(ownerSignupCases),'trial-register','signup-business','switch','account','billing','suspended','suspended-unlinked','suspended-void','pending']){
     await page.goto('https://billing.test/');
     await page.setContent('<style>@font-face{font-family:Montserrat;src:url(data:font/woff;base64,'+font+')}*{box-sizing:border-box}body{margin:0;font:16px Montserrat,Arial,sans-serif;background:#f2f6f3;--website-design-vw:1vw;--website-design-vh:12px;--shell-narrow-width:min(calc(100% - 32px),1100px);--website-visible-height:100dvh;--text-strong:#173c32;--modal-backdrop-color:rgba(12,32,26,.58);--modal-backdrop-filter:blur(7px)}button,input,textarea{font:inherit}'+sheets.join('\n')+'</style><div id="app"></div>');
     await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
+    if(mode==='trial-register'){
+     await page.addScriptTag({content:runtime+`
+       globalThis.actions=[];
+       ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(
+         require("components/asset-register/TrialRegisterGuide").default,
+         {endsAt:"2031-01-31T12:00:00Z",onAdd:entry=>actions.push(entry)}));
+     `});
+     await page.waitForSelector('#trial-register-title');
+     assert.match(await page.$eval('time',e=>e.textContent),/31 January 2031/);
+     assert.equal(await page.$eval('a',e=>e.pathname),'/contact-us');
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+     for(const label of ['Add an asset','Upload a list','Type or paste a list']){
+      await page.$$eval('button',(buttons,label)=>buttons.find(b=>b.textContent===label).click(),label);
+     }
+     assert.deepEqual(await page.evaluate(()=>globalThis.actions),['one','file','edit']);
+     await page.screenshot({path:path.join(evidence,'trial-register-'+width+'.png')});
+     assert.deepEqual(errors,[]);
+     continue;
+    }
     const account='const styles=require("app/account/page.module.css");const child=React.createElement(require("app/account/account-invoices").default);ReactDOM.createRoot(document.getElementById("app")).render(React.createElement("section",{className:[styles.modalCard,styles.accountActionModalCardNarrow,styles.accountScrollableModalCard,styles.passwordModalCard,styles.billingModal].join(" "),style:{width:"min(760px,calc(100% - 32px))",margin:"32px auto",maxHeight:"850px",background:"white",borderRadius:"12px",overflow:"hidden"}},React.createElement(require("app/account/account-modal-scroller").default,{label:"Invoice list"},React.createElement("div",{className:styles.modalHeader},React.createElement("h2",null,"Your invoices"),React.createElement("p",null,"View your invoices and recorded payments.")),child)));';
     const suspended='const footerStyles=require("components/AppFooter.module.css");ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(React.Fragment,null,React.createElement(require("components/AppPatternBackground").default,null,React.createElement(require("app/pending-payment/PendingAccessClient").default,'+JSON.stringify({email:'customer@example.test',statusLabel:mode==='pending'?'Pending approval':'Suspended',isSuspended:mode!=='pending',suspension:mode==='suspended-unlinked'||mode==='pending'?null:{reason:'Payment remains outstanding. Please settle the linked invoice and contact atASSET so we can review your access.',invoice:mode==='suspended-void'?{...invoice,status:'void'}:invoice}})+')),React.createElement("footer",{className:footerStyles.footer},React.createElement("div",{className:footerStyles.footerDock},"Footer"))));';
     const billing='ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/billing/billing-overview").default,'+JSON.stringify({invoices:[invoice,{...invoice,id:invoice.id.slice(0,-1)+'2',number:'A4P-2026-000002',paidCents:39900}],total:2,page:1,preparing:false})+'));';
     const switchPage='require("app/auth/page").default({}).then(view=>ReactDOM.createRoot(document.getElementById("app")).render(view));';
-    if(mode.startsWith('signup-'))await page.evaluate(type=>history.replaceState(null,'','/auth?accountType='+type+'#signup'),mode.slice(7));
+    ownerFixture = Object.hasOwn(ownerSignupCases,mode) ? {held:mode==='signup-owner-held',signups:[],verifications:[]} : null;
+    if(mode.startsWith('signup-'))await page.evaluate(query=>history.replaceState(null,'','/auth?'+query+'#signup'),ownerSignupCases[mode]??'accountType=business');
     await page.evaluate(anonymous=>{globalThis.fixtureAnonymous=anonymous;},mode==='business-join'||mode==='business-register');
     await page.addScriptTag({content:runtime+(mode==='tutorials'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/tutorials/tutorial-library").default));':mode==='pricing'?'globalThis.fixturePricingRoot=ReactDOM.createRoot(document.getElementById("app"));fixturePricingRoot.render(React.createElement(require("app/pricing/pricing-content").default,{signedIn:false,initialAudience:null,freeBusinessCredits:500,trialDays:21,offers:'+JSON.stringify([...offers,...businessPlans])+'}));':mode==='business-join'||mode==='business-register'?'require("app/business/join/page").default('+JSON.stringify({searchParams:{mode:mode==='business-register'?'account':undefined,businessType:width===390?'insurance-services':undefined}})+').then(view=>ReactDOM.createRoot(document.getElementById("app")).render(view));':mode.startsWith('signup-')?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/auth/auth-client").default));':mode==='guest'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("components/GuestEnquiryAccess").default,{returnTo:"/asset-share/'+ 't'*43 +'"}));':mode==='switch'?switchPage:mode==='account'?account:mode==='billing'?billing:suspended)});
     if(mode==='account'||mode==='suspended')await page.waitForFunction(()=>document.body.textContent.includes('A4P-2026-000001'));else await page.waitForSelector('h1');
@@ -233,7 +277,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
       });
       assert.ok(offsets.every(offset=>offset<2),'Home branches connect to the centre of each plan');
      }
-     const cards=await page.$$eval(choices+' > button[aria-haspopup="dialog"]',els=>els.map(card=>{
+     const cards=await page.$$eval(choices+' > button',els=>els.map(card=>{
        const image=card.querySelector('img');
        const title=document.getElementById(card.getAttribute('aria-labelledby'));
        const [description,price,caption]=card.getAttribute('aria-describedby').split(/\s+/).map(id=>document.getElementById(id));
@@ -263,7 +307,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.deepEqual(cards.map(card=>card.src),planImages);
      assert.ok(cards.every(card=>card.loaded),'All three subscription illustrations are visible');
      assert.deepEqual(cards.map(card=>card.label),['Owner','Free Business','Paid Business']);
-     assert.ok(cards.every(card=>card.fullCard),'Each card opens its own dialog with no additional action row');
+     assert.ok(cards.every(card=>card.fullCard),'Each card opens its own journey with no additional action row');
      assert.ok(cards.every(card=>card.fits),'Every plan fits its card');
      assert.match(cards[0].text,/Manage assets you or your business own\. Track their value, costs and maintenance\.From R99 \/ monthR999 \/ year · 1–25 active assets21-day free trial/);
      assert.match(cards[1].text,/Work with assets your clients share with you, at no monthly cost\.R0 \/ month500 action credits per monthViewing uses no credits/);
@@ -319,142 +363,128 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Middleman access')),false);
      await page.screenshot({path:path.join(evidence,`subscription-three-options-${width}.png`),fullPage:true});
      await page.focus('section[aria-label="Choose your account"] button');await page.keyboard.press('Enter');
-     await page.waitForSelector('[role="dialog"]');
-     await checkContact(/Owner/i);
-     assert.match(await page.$eval('[role="dialog"] h2',e=>e.textContent),/How many assets/);
-     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden','Background document scrollbar is removed while pricing is open');
-     assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight),false,'Asset choices fit without an internal scrollbar');
+     const choose = async selector => { await page.$eval(selector, e => e.click()); };
+     const clickText = async text => { await page.$$eval('[role="dialog"] button', (els, text) => els.find(e => e.textContent.trim() === text).click(), text); };
+     const ownerClick = async text => { await page.$$eval('[data-subscriptions] button', (els,text)=>els.find(e=>e.textContent.trim()===text).click(),text); };
+     const selectOption = async text => { await page.$$eval('[data-owner-options] button[aria-pressed]',(els,text)=>els.find(e=>e.textContent.includes(text)).click(),text); };
+     const openPicker = async key => {
+       await choose('[data-owner-help="'+key+'"]');
+       await page.waitForSelector('[data-owner-options="'+key+'"]');
+     };
+     const apply = async () => { await choose('[data-owner-apply]'); await page.waitForSelector('[role="dialog"]',{hidden:true}); };
+     const signupHref = () => page.$eval('[data-owner-signup]',e=>e.getAttribute('href'));
+     await page.waitForSelector('[data-owner-range]');
+     assert.equal(await page.$('[role="dialog"]'),null,'Owner opens a standalone package page');
+     assert.equal(await page.$eval('#owner-package-title',e=>e.textContent),'Owner Packages');
+     await checkContact();
      assert.equal(await page.$$eval('[data-owner-range]',els=>els.length),4);
-     assert.equal(await page.$('[data-owner-range] > svg:last-child'),null,'No separate forward arrow on a package');
-     assert.ok(await page.$('[aria-label="Pricing assistance"] a[href="/contact-us"]'),'Owner details keep contact assistance');
-     assert.doesNotMatch(await page.$eval('[aria-label="Pricing assistance"]',e=>e.textContent),/success fees/i);
-     for (const [index,expected] of [/1–25 assets.*R99 \/ month.*R999 \/ year/,/26–100 assets.*R206.25 \/ month.*R2 099 \/ year/,/101–300 assets.*R399 \/ month.*R3 999 \/ year/,/301\+ assets.*Custom quote/].entries()) {
+     for (const [index,expected] of [/1–25 assets.*R99 \/ month.*R999 \/ year/,/26–100 assets.*R206.25 \/ month.*R2 099 \/ year/,/101–300 assets.*R399 \/ month.*R3 999 \/ year/,/301\+ assets.*Request a quote/].entries()) {
        assert.match(await page.$eval('[data-owner-range="'+index+'"]',e=>e.textContent),expected);
      }
      assert.ok(await page.$$eval('[data-owner-range]',els=>els.every(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)),'All four package prices fit');
      assert.match(await page.$eval('[data-owner-trial]',e=>e.textContent),/21-day/);
      assert.ok(await page.$('[data-owner-trial][href="/auth?accountType=owner&offer=free#signup"]'));
+     await page.$eval('[data-owner-range]', card => Promise.allSettled(card.parentElement.getAnimations({subtree:true}).map(a=>a.finished)));
      await page.screenshot({path:path.join(evidence,`owner-asset-options-${width}.png`)});
-     const choose = async selector => { await page.$eval(selector, e => e.click()); };
      await choose('[data-owner-range="0"]');
-     await page.waitForFunction(()=>document.querySelector('[role="dialog"] h2')?.textContent==='Your Owner package');
-     const clickText = async text => { await page.$$eval('[role="dialog"] button', (els, text) => els.find(e => e.textContent.trim() === text).click(), text); };
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent), /R99/);
-     assert.equal(await page.$('[aria-label="Optional services"]'),null,'Self-service has no extra charges');
-     assert.ok(await page.$('a[href="/auth?accountType=owner&offer=owner-band-1-monthly#signup"]'));
+     await page.waitForSelector('[data-owner-signup]');
+     assert.equal(await page.$eval('#owner-package-title',e=>e.textContent),'Owner Essentials');
+     assert.match(await signupHref(),/offer=owner-band-1-monthly&estimate=owner-band-1-monthly.self.self.none#signup/);
+     assert.match(await page.$eval('[data-subscriptions]',e=>e.textContent),/We’ll email your R99 software invoice/);
+     await ownerClick('What’s included?');
+     await page.waitForSelector('[data-owner-options="included"]');
+     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Asset register.*Costs and fuel.*Maintenance.*Sharing and reports/);
+     await clickText('Back to package');
+     await openPicker('billing');
+     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden','Pricing modal locks background scrolling');
      await choose('[data-owner-period="annual"]');
-     assert.ok(await page.$('a[href="/auth?accountType=owner&offer=owner-band-1-annual#signup"]'));
      assert.match(await page.$eval('[data-owner-period="annual"]',e=>e.textContent),/Save R189 a year/);
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent), /R999/);
-     await choose('[data-owner-period="monthly"]');
-     await clickText('Need help uploading?');
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent), /R250\/hour.*R450\/hour.*R7.50\/km/);
-     await choose('[aria-label="Visit type"] button:nth-child(3)');
-     await choose('[data-pricing-content] + div button:last-child');
-     assert.match(await page.$eval('[aria-label="Optional services"]',e=>e.textContent), /Asset recording visit.*R450\/hour \+ R7\.50\/km/);
-     await clickText('Remove');
-     await clickText('Need monthly admin help?');
+     await page.keyboard.press('Escape');
+     await page.waitForSelector('[role="dialog"]',{hidden:true});
+     assert.match(await signupHref(),/monthly.self.self/,'Cancel must discard the proposed annual selection');
+     await openPicker('admin');
+     assert.ok(await page.$('[data-owner-apply]:disabled'));
+     await selectOption('Up to 2 hours');
+     await clickText('How it works');
+     await clickText('Not sure? Help me choose');
+     await page.waitForSelector('[data-owner-options="advice"]');
+     await clickText('Preview WhatsApp message');
+     await page.waitForSelector('[data-owner-options="draft"]');
+     assert.match(await page.$eval('[data-owner-options] a',e=>decodeURIComponent(e.href)),/1–25 active assets/);
+     await clickText('Back to admin help');
+     await page.waitForSelector('[data-owner-options="admin"]');
+     assert.match(await page.$eval('[data-owner-options] [aria-pressed="true"]',e=>e.textContent),/2 hours/);
      await page.screenshot({path:path.join(evidence,`owner-admin-options-${width}.png`)});
-     await choose('[aria-label="Admin package"] button');
-     await choose('[data-pricing-content] + div button:last-child');
-     assert.match(await page.$eval('[aria-label="Optional services"]',e=>e.textContent), /R399\/month.*Subscription \+ admin.*R498\/month/);
-     assert.equal(await page.$eval('[data-owner-package-price]',e=>e.textContent),'R498/month');
-     assert.ok(await page.$('a[href*="offer=owner-band-1-monthly&estimate=owner-band-1-monthly.self.2.none#signup"]'));
+     await apply();
+     assert.match(await page.$eval('[data-owner-total]',e=>e.textContent),/R498 \/ month/);
+     await openPicker('setup');
+     await selectOption('Let atASSET');
+     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/R250.*estimate for approval/);
+     await apply();
+     assert.match(await signupHref(),/owner-band-1-monthly.assisted.2.none#signup/);
+     assert.match(await page.$eval('[data-owner-total]',e=>e.textContent),/R498 \/ month/,'Upload help is not a monthly fee');
+     assert.ok(await page.$('[data-owner-trial][href="/auth?accountType=owner&offer=free#signup"]'));
+     await page.screenshot({path:path.join(evidence,`owner-combined-${width}.png`),fullPage:true});
+     await openPicker('billing');
      await choose('[data-owner-period="annual"]');
-     assert.equal(await page.$eval('[data-owner-package-price]',e=>e.textContent),'R999/year');
-     assert.equal(await page.$eval('[data-recurring-admin]',e=>e.textContent),'+ R399/month admin');
-     await clickText('Remove');
-     assert.match(await page.$eval('[data-owner-period][aria-pressed="true"]',e=>e.textContent),/R999 \/ year/);
-     assert.equal(await page.$('[data-recurring-admin]'),null);
-     await choose('[data-owner-period="monthly"]');
-     assert.match(await page.$eval('[data-owner-period][aria-pressed="true"]',e=>e.textContent),/R99 \/ month/);
-     // Review the same setup-only, combined-service and detail layouts customers see.
-     await clickText('Need help uploading?');
-     await choose('[aria-label="Visit type"] button:last-child');
-     await choose('[data-pricing-content] + div button:last-child');
-     await page.screenshot({path:path.join(evidence,`owner-inspection-${width}.png`)});
-     await clickText('Need monthly admin help?');
-     await choose('[aria-label="Admin package"] button');
-     await choose('[data-pricing-content] + div button:last-child');
-     await page.screenshot({path:path.join(evidence,`owner-combined-${width}.png`)});
-     if (width >= 1000) assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight),false,'Combined package fits without internal scrolling on desktop');
-     await clickText('Change setup help');
-     await choose('[aria-label="Visit type"] button:nth-child(2)');
-     await page.screenshot({path:path.join(evidence,`owner-setup-details-${width}.png`)});
-     await clickText('Back to package');
-     await clickText('What’s included?');
-     await page.waitForFunction(()=>document.querySelector('[role="dialog"] h2')?.textContent==='What your hosting includes');
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Sold and archived assets are excluded/);
-     await page.screenshot({path:path.join(evidence,`owner-billing-notes-${width}.png`)});
-     await clickText('Back to package');
-     assert.match(await page.$eval('[aria-label="Optional services"]',e=>e.textContent),/R498\/month/);
-     await choose('[data-owner-period="annual"]');
-     await clickText('Change asset range');
+     await apply();
+     assert.match(await signupHref(),/owner-band-1-annual.assisted.2.none#signup/);
+     assert.equal(await page.$('[data-owner-total]'),null,'Yearly software and monthly retainers stay separate');
+     await ownerClick('Change asset range');
      await choose('[data-owner-range="1"]');
-     assert.ok(await page.$('[data-owner-period="annual"][aria-pressed="true"]'),'Changing asset count keeps yearly billing');
-     assert.ok(await page.$('a[href*="offer=owner-band-2-annual&estimate=owner-band-2-annual.inspection.2.none#signup"]'),'Back discards a draft edit and signup retains the chosen extras');
-     await clickText('Change asset range');
+     assert.match(await signupHref(),/owner-band-2-annual.assisted.2.none/,'Changing the range preserves help and billing preferences');
+     await openPicker('admin');
+     await selectOption('More than 10');
+     await apply();
+     assert.match(await signupHref(),/owner-band-2-annual.assisted.custom.none#signup/,'Custom admin does not block software signup');
+     assert.match(await page.$eval('[data-subscriptions]',e=>e.textContent),/approve the upload estimate and admin quote later/);
+     const resumeUrl=page.url();
+     await ownerClick('Change asset range');
      await choose('[data-owner-range="3"]');
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent), /Enterprise.*custom quote/i);
-     assert.equal(await page.$('a[href*="offer=owner-band"]'),null);
-     assert.equal(await page.$eval('[role="dialog"] a[href="/contact-us"]',el=>el.textContent),'Request a quote');
+     assert.equal(await page.$('[data-owner-signup]'),null);
+     await choose('[data-owner-quote]');
+     assert.equal(await page.$('[role="dialog"]'),null,'Quote requires an exact asset count');
+     await page.type('[aria-label="Exact number of active assets"]','410');
+     await choose('[data-owner-quote]');
+     await page.waitForSelector('[data-owner-options="quote"]');
+     assert.match(await page.$eval('[data-owner-options] a',e=>decodeURIComponent(e.href)),/wa.me.*410 active assets.*remote uploading.*10 hours/s);
+     await clickText('Edit request');
+     await ownerClick('Email');
+     await choose('[data-owner-quote]');
+     await page.waitForSelector('[data-owner-options="quote"]');
+     assert.match(await page.$eval('[data-owner-options] a',e=>decodeURIComponent(e.href)),/^mailto:hello@atasset.co.za.*410 active assets/);
      await page.screenshot({path:path.join(evidence,`owner-enterprise-${width}.png`)});
-     await clickText('Start again');
-     await choose('[data-owner-range="0"]');
-     for (const height of [600, 450]) {
-      await page.setViewport({width,height});
-      const bounds = await page.$eval('[role="dialog"]', e => {
-       const rect=e.getBoundingClientRect(), content=e.querySelector('[data-pricing-content]');
-       const signup=e.querySelector('a[href*="offer=owner-band"]').getBoundingClientRect();
-       return {left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,signupBottom:signup.bottom,overflow:content.scrollHeight>content.clientHeight,track:content.offsetWidth-content.clientWidth};
-      });
-      assert.ok(bounds.top>=0 && bounds.bottom<=height && bounds.left>=0 && bounds.right<=width, 'Pricing dialog fits the visible screen');
-      assert.ok(bounds.signupBottom<=height, 'Sign up stays visible');
-      if (bounds.overflow) {
-      assert.ok(bounds.track>=12, 'Overflowing content retains a usable scrollbar');
-      const content=await page.$('[data-pricing-content]');
-      // Viewport resizing can leave Chromium's compositor hit-test regions one
-      // frame behind layout. Remeasure after painting and retry real wheel input;
-      // never set scrollTop, so broken user scrolling still fails this check.
-      for (let attempt=0; attempt<3; attempt++) {
-       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-       const scrollBox = await content.boundingBox();
-       assert.ok(scrollBox, 'Pricing content is visible');
-       const x=scrollBox.x+scrollBox.width/2,y=scrollBox.y+scrollBox.height/2;
-       assert.ok(await page.evaluate(({x,y})=>document.querySelector('[data-pricing-content]').contains(document.elementFromPoint(x,y)),{x,y}), 'Wheel target is inside pricing content');
-       await page.mouse.move(x,y);
-       await page.mouse.wheel({deltaY:1000});
-       try {
-        await page.waitForFunction(()=>document.querySelector('[data-pricing-content]').scrollTop>0,{timeout:1500});
-        break;
-       } catch (error) {
-        if (error.name!=='TimeoutError' || attempt===2) throw error;
-       }
-      }
-      await content.focus();
-      await page.keyboard.down('Control');
-      // Chromium can report scrollTop=0 a frame before the Home animation
-      // finishes. An End key in that gap is swallowed by the pending scroll.
-      await content.evaluate(el=>{
-       window.packageAtTop=false;
-       el.addEventListener('scrollend',function reachedTop(){
-        if(el.scrollTop>1)return;
-        el.removeEventListener('scrollend',reachedTop);
-        window.packageAtTop=true;
+     await clickText('Edit request');
+     await page.evaluate(({offers,resumeUrl})=>{
+       history.replaceState(null,'','/pricing?resume='+new URL(resumeUrl).searchParams.get('resume'));
+       fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{
+         key:'owner-resume',signedIn:false,billingHeld:true,trialDays:21,freeBusinessCredits:500,offers
+       }));
+     },{offers:[...offers,...businessPlans],resumeUrl});
+     await page.waitForSelector('[data-owner-signup]');
+     assert.match(await signupHref(),/owner-band-2-annual.assisted.custom.none/,'Edit package restores selections');
+     assert.match(await page.$eval('[data-subscriptions]',e=>e.textContent),/Billing is on hold. No invoice will be sent now/);
+     await openPicker('admin');
+     await clickText('Continue without help');
+     assert.match(await signupHref(),/owner-band-2-annual.assisted.self.none/);
+     for (const height of [600,450]) {
+       await page.setViewport({width,height});
+       await openPicker('setup');
+       await selectOption('Arrange an on-site visit');
+       const fits = await page.$eval('[role="dialog"]',e=>{
+         const r=e.getBoundingClientRect(),body=e.querySelector('[data-owner-options]').parentElement;
+         return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth && body.scrollWidth<=body.clientWidth+1;
        });
-      });
-      await page.keyboard.press('Home');
-      await page.waitForFunction(()=>window.packageAtTop);
-      await page.keyboard.press('End');
-      await page.keyboard.up('Control');
-      await page.waitForFunction(()=>{const e=document.querySelector('[data-pricing-content]');return e.scrollTop+e.clientHeight>=e.scrollHeight-2;});
-      }
-      await page.screenshot({path:path.join(evidence,`owner-scroll-${width}-${height}.png`)});
+       assert.ok(fits,'Dialog fits the visible screen and content does not overflow horizontally');
+       await page.$eval('[data-owner-apply]',e=>e.scrollIntoView({block:'nearest'}));
+       await page.click('[data-owner-apply]');
+       await page.waitForSelector('[role="dialog"]',{hidden:true});
+       assert.match(await signupHref(),/owner-band-2-annual.visit.self.none/);
      }
      await page.setViewport({width,height:1000});
-
-     await page.keyboard.press('Escape');
-     await page.waitForFunction(()=>!document.querySelector('[role="dialog"]'));
+     await ownerClick('Change asset range');
+     await ownerClick('Back to Subscriptions');
+     await page.waitForSelector(choices);
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'auto','Document scrolling returns after closing pricing');
      await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Paid Business')).click());
      await page.waitForSelector('[role="dialog"]');
@@ -632,9 +662,11 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.$('[data-owner-trial]'),null,'Signed-in members do not start a second trial');
      assert.doesNotMatch(await page.$eval('[data-owner-range="0"]',e=>e.textContent),/month/);
      await choose('[data-owner-range="0"]');
+     assert.equal(await page.$('[data-owner-signup]'),null);
+     assert.ok(await page.$('[data-subscriptions] a[href="/contact-us"]'));
+     await openPicker('billing');
      assert.ok(await page.$('[data-owner-period="annual"][aria-pressed="true"]'),'The only published period is selected');
      assert.equal(await page.$('[data-owner-period="monthly"]'),null);
-     assert.ok(await page.$('[role="dialog"] a[href="/contact-us"]'));
      await page.keyboard.press('Escape');
 
      await page.evaluate(offers=>fixturePricingRoot.render(React.createElement('form',null,
@@ -691,11 +723,103 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      const clickText=async text=>{assert.ok(await page.evaluate(t=>{const e=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===t);e?.click();return !!e;},text),text);};
      const settledStep=async id=>page.waitForFunction(id=>document.activeElement===document.querySelector('[aria-labelledby="'+id+'"]'),{},id);
      const typeField=async(name,value)=>{const selector='input[name="'+name+'"]';await page.type(selector,value);assert.equal(await page.$eval(selector,e=>e.value),value,'Signup field '+name+' receives every character');};
+     if(ownerFixture){
+       if(mode==='signup-owner-direct'){
+         await page.click('button[aria-label^="What would you like to use atASSET for?"]');
+         await page.waitForSelector('[role="option"]');
+         await page.click('[role="option"]');
+       }
+       await page.waitForSelector('[data-owner-signup-form]');
+       if(mode==='signup-owner-invalid'||mode==='signup-owner-disabled'){
+         await page.waitForSelector('form [role="alert"]');
+         assert.equal(await page.$eval('form [type="submit"]',button=>button.disabled),true);
+         assert.equal(ownerFixture.signups.length,0,'Unmatched package cannot be silently substituted');
+         continue;
+       }
+       await page.waitForSelector('[data-owner-signup-form] button[type="submit"]:enabled');
+       assert.equal(await page.$('input[name="accountSubtype"], input[name="province"], input[name="phone"], input[name="confirmPassword"], [name="billingAddress"]'),null);
+       const annual=mode==='signup-owner-held', paid=annual||mode==='signup-owner-paid';
+       if(paid){
+         assert.match(await page.$eval('form',e=>e.innerText),annual?/Billing is on hold/:/No automatic deductions/);
+         assert.equal(await page.$eval('[data-signup-estimate]',e=>e.open),false);
+         await page.click('[data-signup-estimate] summary');
+         const summary=await page.$eval('[data-signup-estimate]',e=>e.innerText);
+         if(annual){
+           assert.match(summary,/R2 099 \/ year/);
+           assert.match(summary,/R899\/month/);
+           assert.doesNotMatch(summary,/Monthly total/);
+         }else{
+           assert.match(summary,/R498 \/ month/);
+           assert.match(summary,/R250\/hour/);
+         }
+         const edit=new URL(await page.$eval('form a[href*="resume="]',e=>e.href));
+         assert.equal(await page.$eval('main > div a[href*="resume="]',e=>e.href), edit.href, 'Back preserves the full package');
+         assert.equal(edit.searchParams.get('resume'),new URLSearchParams(ownerSignupCases[mode]).get('estimate'));
+         await page.click('[data-signup-estimate] summary');
+         await page.click('[name="separateEmail"]');
+         assert.equal(await page.$eval('[name="billingEmail"]',e=>e.required),true);
+         await typeField('billingEmail','accounts@example.test');
+         if(annual)await page.click('[name="separateEmail"]');
+       }else{
+         assert.equal(await page.$eval('h1',e=>e.textContent),'Start your 21-day free trial');
+         assert.equal(await page.$('[name="separateEmail"], [name="billingAccepted"]'),null);
+         if(mode==='signup-owner-direct'){
+           await page.click('details summary');
+           await page.select('[name="offer"]','owner-band-1-monthly');
+           await page.click('[name="billingAccepted"]');
+           await page.select('[name="offer"]','owner-band-2-annual');
+           assert.equal(await page.$eval('[name="billingAccepted"]',e=>e.checked),false,'Consent resets when the plan changes');
+           await page.select('[name="offer"]','free');
+         }
+       }
+       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Owner signup fits the viewport');
+       await page.screenshot({path:path.join(evidence,mode+'-form-'+width+'.png'),fullPage:true});
+       await typeField('name','Example Owner');
+       await typeField('email','owner@example.test');
+       await typeField('password','Example-123');
+       await page.click('button[aria-label="Show password"]');
+       assert.equal(await page.$eval('[name="password"]',input=>input.type),'text');
+       await page.click('button[aria-label="Hide password"]');
+       await page.click('[name="acceptTerms"]');
+       if(paid){
+         assert.equal(await page.$eval('form',form=>form.checkValidity()),false,'Paid consent is required');
+         await page.click('[name="billingAccepted"]');
+       }
+       await page.click('form button[type="submit"]');
+       await page.waitForFunction(()=>document.body.textContent.includes('verification email could not be sent'));
+       assert.equal(await page.$('form'),null);
+       await clickText('Resend verification email');
+       await page.waitForFunction(()=>document.body.textContent.includes('We sent a verification link'));
+       assert.equal(ownerFixture.signups.length,1,'Email retry does not create a second owner');
+       assert.equal(ownerFixture.verifications.length,2);
+       assert.ok(ownerFixture.verifications.every(item=>item.callbackURL==='/asset-register'&&item.email==='owner@example.test'));
+       const [body]=ownerFixture.signups;
+       assert.equal(body.accountType,'owner');
+       assert.equal(body.ownerQuickSignup,true);
+       assert.equal(body.signupPlan,paid?'paid':'free');
+       assert.equal(body.acceptedTerms,true);
+       assert.equal(body.termsVersion,7);
+       assert.equal(body.ownerInvite,mode==='signup-owner-invite'?'example':null);
+       for(const key of ['amountCents','billingAddress','price','services'])assert.ok(!(key in body));
+       if(paid){
+         assert.equal(body.billingAccepted,true);
+         assert.equal(body.billingEmail,annual?'owner@example.test':'accounts@example.test');
+         assert.equal(body.billingPlanVersion,annual?12:11);
+         assert.equal(body.ownerEstimate,new URLSearchParams(ownerSignupCases[mode]).get('estimate'));
+         assert.equal(body.planKey,new URLSearchParams(ownerSignupCases[mode]).get('offer'));
+         assert.match(await page.$eval('main',e=>e.innerText),/Our team will contact you/);
+       }else{
+         assert.equal(body.accountAccess,'trial');
+         for(const key of ['ownerEstimate','planKey','billingAccepted','billingEmail'])assert.ok(!(key in body));
+       }
+       assert.deepEqual(errors,[]);
+       continue;
+     }
      await page.waitForFunction(type=>document.querySelector('input[name="accountType"]')?.value===type,{},mode.slice(7));
      await page.click('button[aria-label^="What would you like to use atASSET for?"]');
      await page.waitForSelector('[role="option"]');
      assert.deepEqual(await page.$$eval('[role="option"]',els=>els.map(e=>e.querySelector('span').textContent)),['Owner','Business']);
-     assert.equal(await page.$eval('[role="option"][aria-selected="true"] span',e=>e.textContent),mode==='signup-owner'?'Owner':'Business');
+     assert.equal(await page.$eval('[role="option"][aria-selected="true"] span',e=>e.textContent),'Business');
      await page.waitForFunction(()=>getComputedStyle(document.querySelector('h1').parentElement).filter.includes('blur'));
      await page.keyboard.press('Escape');
      await page.waitForFunction(()=>document.activeElement?.id==='accountType-dropdown-button' && getComputedStyle(document.querySelector('h1').parentElement).filter==='none');
@@ -712,8 +836,8 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        return parseFloat(style.getPropertyValue('--action-hover-outline-offset')) <= -2
          && style.getPropertyValue('--action-hover-shadow').trim().startsWith('inset');
      })), 'Dropdown hover stays inside each option at scroll boundaries');
-     assert.equal(options.includes('Other Business'),mode==='signup-business',mode+' shows the applicable business categories');
-     assert.ok(options.includes(mode==='signup-business'?'Finance & Banking':'Fleet & Transport'));
+     assert.ok(options.includes('Other Business'));
+     assert.ok(options.includes('Finance & Banking'));
      assert.equal(await page.$('[role="option"][aria-selected="true"]'),null);
      await page.click('[role="option"]');
      await page.waitForSelector('form[data-guide="plan"]');
@@ -725,14 +849,14 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      const cancelStyle=await secondaryStyle('Cancel');
      assert.ok(cancelStyle[0], 'Cancel fills the footer regardless of the page scrollbar');
      await clickText('Next');await page.waitForSelector('input[name="name"]');await settledStep('signup-step-details');
-     assert.ok(await page.$('#signup-step-details'),'Every account uses the same second step');
+     assert.ok(await page.$('#signup-step-details'),'Business signup advances to the details step');
      await page.screenshot({path:path.join(evidence,mode+'-step2-'+width+'.png'),fullPage:true});
      assert.deepEqual(await secondaryStyle('Back'),cancelStyle);
      assert.equal(await progress(),2);
      await clickText('Next');
      await page.waitForSelector('#signup-error-name');
      assert.ok(await page.$('#signup-error-province'));
-     if(mode==='signup-business')await typeField('businessName','Example Business');
+     await typeField('businessName','Example Business');
      await typeField('name','Example User');await typeField('phone','0820000000');
      assert.equal(await page.$('#signup-error-name'),null);
      assert.ok(await page.$('#signup-error-province'));

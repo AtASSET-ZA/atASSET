@@ -7,10 +7,11 @@ import { OwnerRanges, OwnerPeriods } from '../../pricing/owner-package-cards';
 import cards from '../../home-owner-packages.module.css';
 import styles from './options.module.css';
 
-export default function OwnerSubscriptionOptions({ offers, held, expired }: {
+export default function OwnerSubscriptionOptions({ offers, held, expired, billingEmail }: {
   offers: BillingPlan[];
   held: boolean;
   expired: boolean;
+  billingEmail: string;
 }) {
   const packages = ownerPackageOptions(offers);
   const [index, setIndex] = useState<number | null>(null);
@@ -38,13 +39,12 @@ export default function OwnerSubscriptionOptions({ offers, held, expired }: {
       <input type="hidden" name="offer" value={selected.key + ':' + selected.version}/>
       <input type="hidden" name="reviewedHold" value={held ? 'yes' : 'no'}/>
       <p>{held ? 'Billing is on hold. You can choose your plan now. No invoice or charge will be created.' :
-        `Your first invoice is issued ${expired ? 'after you subscribe' : 'when the trial ends'}.`}</p>
-      <label>Billing address<input name="address" required maxLength={400}/></label>
+        `We’ll email your invoice to ${billingEmail} ${expired ? 'after we review your selection' : 'after your trial ends'}. No automatic payments.`}</p>
       <label key={`${selected.key}:${selected.version}:${held}`} className={styles.consent}>
         <input type="checkbox" required name="consent"/>
-        {held ? 'I confirm this plan selection' : 'I accept this subscription price and invoice'} · {rand(selected.amountCents)} per {interval === 'annual' ? 'year' : 'month'}.
+        {held ? 'I confirm this plan selection' : 'I agree to the subscription price'} · {rand(selected.amountCents)} per {interval === 'annual' ? 'year' : 'month'}.
       </label>
-      <button type="submit">{held ? 'Save plan selection' : 'Subscribe'}</button>
+      <button type="submit">{held ? 'Save plan selection' : 'Request invoice'}</button>
     </div>}
   </div>;
 }

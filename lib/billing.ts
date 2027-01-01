@@ -43,8 +43,17 @@ async function transaction<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
   try { await db.query('begin'); const result = await fn(db); await db.query('commit'); return result; }
   catch(error) { await db.query('rollback'); throw error; } finally { db.release(); }
 }
+// An untouched signup draft keeps its full payment window until the team issues it.
+// Once an admin edits the draft, respect their chosen due date.
+function invoiceDueDate(row: QueryResultRow): string {
+  const due = typeof row.due_date === 'string' ? row.due_date.slice(0,10) : dateKey(row.due_date);
+  if (row.status !== 'draft' || row.version !== 1 || row.generation_key !== 'signup:' + row.user_id) return due;
+  const windowMs = Date.parse(due) - Date.parse(dateKey(new Date(row.created_at)));
+  return new Date(Date.parse(dateKey()) + Math.max(0,windowMs)).toISOString().slice(0,10);
+}
+
 export function mapInvoice(row: QueryResultRow): BillingInvoice {
-  return { id:row.id, userId:row.user_id, number:row.number, status:row.status, customer:row.customer, lines:row.lines, totalCents:Number(row.total_cents), paidCents:Number(row.paid_cents), dueDate:typeof row.due_date === 'string' ? row.due_date.slice(0,10) : dateKey(row.due_date), issuedAt:row.issued_at?.toISOString?.() ?? row.issued_at, createdAt:row.created_at?.toISOString?.() ?? row.created_at, note:row.note, deliveryStatus:row.delivery_status ?? null, version:row.version, voidReason:row.void_reason, accountStatus:row.account_status??undefined, contactPhone:row.contact_phone??undefined, contactEmail:row.contact_email??undefined };
+  return { id:row.id, userId:row.user_id, number:row.number, status:row.status, customer:row.customer, lines:row.lines, totalCents:Number(row.total_cents), paidCents:Number(row.paid_cents), dueDate:invoiceDueDate(row), issuedAt:row.issued_at?.toISOString?.() ?? row.issued_at, createdAt:row.created_at?.toISOString?.() ?? row.created_at, note:row.note, deliveryStatus:row.delivery_status ?? null, version:row.version, voidReason:row.void_reason, accountStatus:row.account_status??undefined, contactPhone:row.contact_phone??undefined, contactEmail:row.contact_email??undefined };
 }
 async function event(db: PoolClient, id: string, actor: string, action: string, detail='') {
   await db.query('insert into aim4price_billing_events(invoice_id,actor_id,action,detail) values($1,$2,$3,$4)',[id,actor,action,detail]);
@@ -81,7 +90,7 @@ export async function listBillingInvoices(userId: string | null, includeDrafts: 
   if (!Number.isInteger(page)||page<1||page>100000) throw new BillingError('Invalid page.');
   const where="($1::text is null or user_id=$1) and ($2::boolean or status<>'draft')";
   const [rows,total]=await Promise.all([
-    getDb().query(`select i.id,i.user_id,i.number,i.status,i.customer,i.lines,i.total_cents,i.paid_cents,i.due_date,i.issued_at,i.created_at,i.note,i.version,i.void_reason, (select ap.account_status from account_profiles ap where ap.user_id=i.user_id) as account_status, (select ap.phone from account_profiles ap where ap.user_id=i.user_id) as contact_phone, (select u.email from "user" u where u.id=i.user_id) as contact_email, (select status from aim4price_billing_mail m where m.invoice_id=i.id order by created_at desc limit 1) as delivery_status from aim4price_billing_invoices i where ${where} order by created_at desc,id desc limit 50 offset $3`,[userId,includeDrafts,(page-1)*50]),
+    getDb().query(`select i.id,i.user_id,i.number,i.status,i.customer,i.lines,i.total_cents,i.paid_cents,i.due_date,i.generation_key,i.issued_at,i.created_at,i.note,i.version,i.void_reason, (select ap.account_status from account_profiles ap where ap.user_id=i.user_id) as account_status, (select ap.phone from account_profiles ap where ap.user_id=i.user_id) as contact_phone, (select u.email from "user" u where u.id=i.user_id) as contact_email, (select status from aim4price_billing_mail m where m.invoice_id=i.id order by created_at desc limit 1) as delivery_status from aim4price_billing_invoices i where ${where} order by created_at desc,id desc limit 50 offset $3`,[userId,includeDrafts,(page-1)*50]),
     getDb().query(`select count(*)::integer as total from aim4price_billing_invoices where ${where}`,[userId,includeDrafts]),
   ]);
   return { invoices:rows.rows.map(mapInvoice), total:total.rows[0].total, page };
@@ -151,7 +160,7 @@ export async function setBillingHold(input: Record<string,unknown>, actor: strin
 
 export async function createBillingDraft(input: Record<string, unknown>, actor: string): Promise<string> {
   let customer,lines,dueDate;
-  try { customer=cleanCustomer(input.customer);lines=cleanLines(input.lines);dueDate=validDate(input.dueDate); } catch(e) { throw new BillingError((e as Error).message); }
+  try { customer=cleanCustomer(input.customer,true);lines=cleanLines(input.lines);dueDate=validDate(input.dueDate); } catch(e) { throw new BillingError((e as Error).message); }
   const userId=String(input.userId ?? ''),id=billingId(input.id),note=String(input.note??'').trim();
   if(note.length>1500)throw new BillingError('Keep the invoice note below 1,500 characters.');
   if(Array.isArray(input.workSessionIds) && input.workSessionIds.length)throw new BillingError('Refresh Billing and enter invoice items manually.');
@@ -161,6 +170,12 @@ export async function createBillingDraft(input: Record<string, unknown>, actor: 
     const existing=await db.query('select id,user_id from aim4price_billing_invoices where id=$1',[id]);
     if(existing.rows[0]) { if(existing.rows[0].user_id!==userId)throw new BillingError('This request reference is already used.'); return id; }
     if(!(await db.query('select id from "user" where id=$1',[userId])).rows[0])throw new BillingError('Account not found.');
+    // Later manual renewals must work with the same details the owner provided.
+    if (!customer.address) {
+      const accepted = await db.query(`select 1 from aim4price_billing_signup_jobs where user_id=$1
+        and quote->>'manualInvoice'='true' and quote->'customer'->>'address'=''`, [userId]);
+      if (!accepted.rowCount) throw new BillingError('Provide a billing address.');
+    }
     const total=lines.reduce((sum,line)=>sum+line.totalCents,0);
     await db.query(`insert into aim4price_billing_invoices(id,user_id,customer,issuer,lines,total_cents,due_date,note) values($1,$2,$3,$4,$5,$6,$7,$8)`,[id,userId,JSON.stringify(customer),JSON.stringify(BILLING_ISSUER),JSON.stringify(lines),total,dueDate,note]);
     await db.query('insert into aim4price_billing_profiles(user_id,customer) values($1,$2) on conflict(user_id) do update set customer=$2,updated_at=now()',[userId,JSON.stringify({...customer,reference:''})]);
@@ -173,9 +188,9 @@ async function issueLocked(db: PoolClient, row: QueryResultRow, actor: string, s
   if(await billingHeld(db,row.user_id))throw new BillingError('Billing is on hold for this account.');
   const seq=await db.query("select nextval('aim4price_invoice_number_seq')::text as number");
   const issuedAt=new Date().toISOString(),number=`A4P-${dateKey().slice(0,4)}-${seq.rows[0].number.padStart(6,'0')}`;
-  const invoice=mapInvoice({...row,status:'issued',number,issued_at:issuedAt});
+  const invoice=mapInvoice({...row,status:'issued',number,issued_at:issuedAt,due_date:invoiceDueDate(row)});
   const html=await buildBillingInvoiceHtml(invoice,row.issuer);
-  await db.query("update aim4price_billing_invoices set status='issued',number=$2,issued_at=$3,report_html=$4,version=version+1 where id=$1",[row.id,number,issuedAt,html]);
+  await db.query("update aim4price_billing_invoices set status='issued',number=$2,issued_at=$3,report_html=$4,due_date=$5,version=version+1 where id=$1",[row.id,number,issuedAt,html,invoice.dueDate]);
   if(sendEmail)await db.query('insert into aim4price_billing_mail(id,invoice_id) values($1,$2)',[randomUUID(),row.id]);
   await event(db,row.id,actor,'issued',number);
 }
@@ -187,7 +202,8 @@ export async function actOnBillingInvoice(id: string, input: Record<string,unkno
     if(action==='update_draft') {
       if(row.status!=='draft'||input.version!==row.version)throw new BillingError('This draft changed or was issued. Refresh before editing.');
       let customer,manual,dueDate;
-      try {customer=cleanCustomer(input.customer);manual=Array.isArray(input.lines)&&input.lines.length===0?[]:cleanLines(input.lines);dueDate=validDate(input.dueDate);}catch(e){throw new BillingError((e as Error).message);}
+      const withoutAddress = !row.customer.address;
+      try {customer=cleanCustomer(input.customer,withoutAddress);manual=Array.isArray(input.lines)&&input.lines.length===0?[]:cleanLines(input.lines);dueDate=validDate(input.dueDate);}catch(e){throw new BillingError((e as Error).message);}
       const lines=[...manual,...(row.lines as BillingLine[]).filter(line=>line.workSessionId)];
       try{cleanLines(lines);}catch(e){throw new BillingError((e as Error).message);}
       const note=String(input.note??'').trim();if(note.length>1500)throw new BillingError('Keep the note below 1,500 characters.');
@@ -225,7 +241,7 @@ export async function actOnBillingInvoice(id: string, input: Record<string,unkno
             const expected=plan.accountType==='business'?'dealer':'owner';
             const profile=await db.query("update account_profiles set account_status='active',owner_trial_requested=false where user_id=$1 and account_type=$2 and account_status in ('active','pending_payment') returning user_id",[row.user_id,expected]);
             const next=nextBillingDate(dateKey(new Date(row.issued_at)),plan.interval);
-            if(profile.rowCount && next && next>=dateKey()){
+            if(profile.rowCount && !job.quote.manualInvoice && next && next>=dateKey()){
               await db.query(`insert into aim4price_billing_agreements(user_id,customer,lines,interval,anchor_date,next_invoice_date,due_days,enabled)
                 values($1,$2,$3,$4,$5,$6,$7,true) on conflict do nothing`,[row.user_id,JSON.stringify(row.customer),JSON.stringify(row.lines),plan.interval,dateKey(new Date(row.issued_at)),next,plan.dueDays]);
             }
@@ -250,7 +266,7 @@ export async function billingHistory(id: string) {
     getDb().query('select status,provider_id,attempts,last_error,created_at,accepted_at from aim4price_billing_mail where invoice_id=$1 order by created_at desc',[id]),
   ]);return {events:events.rows,payments:payments.rows,mail:mail.rows};
 }
-export type SignupBilling = { subscription?: boolean; plan: BillingPlan; customer: ReturnType<typeof cleanCustomer> };
+export type SignupBilling = { subscription?: boolean; manualInvoice?: boolean; ownerEstimate?: string; invoiceEmail?: string; plan: BillingPlan; customer: ReturnType<typeof cleanCustomer> };
 export async function validateSignupBilling(input: Record<string,unknown>): Promise<SignupBilling | null> {
   const requested=String(input.accountType??'owner');
   if(requested==='business' && input.accountAccess!=='desktop') return null;
@@ -260,7 +276,19 @@ export async function validateSignupBilling(input: Record<string,unknown>): Prom
   const plan=(await listBillingPlans(true)).find(p=>p.accountType===accountType && (input.planKey?p.key===input.planKey:!p.key||p.key===(accountType==='business'?'dealer':'owner')));
   if(!plan)return null;
   if(input.billingAccepted!==true||Number(input.billingPlanVersion)!==plan.version)throw new BillingError('Please review and accept the current signup invoice price.');
-  try { return {subscription:input.signupPlan==='paid',plan,customer:cleanCustomer({name:input.billingName,email:input.billingEmail,address:input.billingAddress})}; }catch(e){throw new BillingError((e as Error).message);}
+  const manualInvoice = plan.accountType === 'owner';
+  const quickOwner = manualInvoice && input.ownerQuickSignup === true;
+  try {
+    const customer = cleanCustomer({
+      name: quickOwner ? String(input.billingName ?? '').trim() || input.name : input.billingName,
+      email: quickOwner ? String(input.billingEmail ?? '').trim() || input.email : input.billingEmail,
+      address: input.billingAddress,
+    }, quickOwner);
+    const accountEmail = String(input.email ?? '').trim().toLowerCase();
+    const invoiceEmail = quickOwner && accountEmail && customer.email.toLowerCase() !== accountEmail
+      ? customer.email : undefined;
+    return { subscription:input.signupPlan==='paid', manualInvoice, invoiceEmail, plan, customer };
+  } catch(e) { throw new BillingError((e as Error).message); }
 }
 export async function createSignupInvoice(userId: string, signup: SignupBilling): Promise<void> {
   const {plan,customer}=signup;const start=dateKey(),due=new Date(start+'T00:00:00Z');due.setUTCDate(due.getUTCDate()+plan.dueDays);
@@ -274,8 +302,10 @@ export async function createSignupInvoice(userId: string, signup: SignupBilling)
     if((await db.query('select id from aim4price_billing_invoices where generation_key=$1',[key])).rowCount || (await db.query('select 1 from aim4price_billing_deletions where generation_key=$1',[key])).rowCount)return;
     const id=randomUUID(),lines=[{description:plan.description,quantity:1,unitCents:plan.amountCents,totalCents:plan.amountCents}];
     const row=(await db.query(`insert into aim4price_billing_invoices(id,user_id,customer,issuer,lines,total_cents,due_date,generation_key,note) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`,[id,userId,JSON.stringify(customer),JSON.stringify(BILLING_ISSUER),JSON.stringify(lines),plan.amountCents,due.toISOString().slice(0,10),key,`Signup subscription - ${plan.interval === 'once'?'one-time':plan.interval}. No VAT applicable.`])).rows[0];
-    await db.query(`insert into aim4price_billing_profiles(user_id,customer,next_billing_date,interval,amount_cents) values($1,$2,$3,$4,$5) on conflict(user_id) do nothing`,[userId,JSON.stringify(customer),nextBillingDate(start,plan.interval),plan.interval,plan.amountCents]);
-    await event(db,id,'signup','signup_price_accepted',`Plan version ${plan.version}`);await issueLocked(db,row,'signup');
+    await db.query(`insert into aim4price_billing_profiles(user_id,customer,next_billing_date,interval,amount_cents) values($1,$2,$3,$4,$5) on conflict(user_id) do nothing`,[userId,JSON.stringify(customer),signup.manualInvoice ? null : nextBillingDate(start,plan.interval),plan.interval,plan.amountCents]);
+    await event(db,id,'signup','signup_price_accepted',`Plan version ${plan.version}`);
+    // Keep the accepted software price for review. Optional services are quoted separately.
+    if (!signup.manualInvoice) await issueLocked(db,row,'signup');
   });
 }
 
@@ -307,7 +337,7 @@ export async function restartOwnerTrial(userId:string,actor:string,version:strin
 }
 
 export async function subscribeOwnerTrial(userId:string, input:Record<string,unknown>) {
-  const quote=await validateSignupBilling({...input,accountType:'owner',signupPlan:'paid'});
+  const quote=await validateSignupBilling({...input,accountType:'owner',signupPlan:'paid',ownerQuickSignup:true});
   if(!quote)throw new BillingError('Owner billing is currently unavailable.');
   await transaction(async db=>{
     const held=await billingHeld(db,userId);
@@ -323,9 +353,12 @@ export async function subscribeOwnerTrial(userId:string, input:Record<string,unk
 
 export async function queueSignupInvoice(userId: string, quote: SignupBilling) {
   await ensureBillingSchema();
+  const preferences = quote.invoiceEmail ? await import('./billing-preferences') : null;
+  await preferences?.ensureBillingPreferences();
   await transaction(async db=>{
     const held=await billingHeld(db,userId);
-    await db.query('insert into aim4price_billing_signup_jobs(user_id,quote,processed_at) values($1,$2,case when $3::boolean then now() end) on conflict(user_id) do nothing',[userId,JSON.stringify(quote),held]);
+    const job = await db.query('insert into aim4price_billing_signup_jobs(user_id,quote,processed_at) values($1,$2,case when $3::boolean then now() end) on conflict(user_id) do nothing returning user_id',[userId,JSON.stringify(quote),held]);
+    if (job.rowCount && quote.invoiceEmail) await preferences?.writeInvoiceEmail(db, userId, quote.invoiceEmail);
   });
 }
 export async function processSignupInvoices() {
@@ -335,6 +368,16 @@ export async function processSignupInvoices() {
     try { await createSignupInvoice(job.user_id,job.quote);await getDb().query('update aim4price_billing_signup_jobs set processed_at=now(),last_error=null where user_id=$1',[job.user_id]); }
     catch { await getDb().query("update aim4price_billing_signup_jobs set next_attempt_at=now()+interval '5 minutes',last_error='Invoice preparation failed; will retry. Admin can review this account.' where user_id=$1",[job.user_id]); }
   }
+}
+
+export async function isSignupInvoicePreparing(userId: string) {
+  await ensureBillingSchema();
+  const result = await getDb().query(`select 1 from aim4price_billing_signup_jobs j
+    where j.user_id=$1 and (j.processed_at is null or exists (
+      select 1 from aim4price_billing_invoices i where i.user_id=j.user_id
+        and i.generation_key='signup:'||j.user_id and i.status='draft'
+    ))`, [userId]);
+  return Boolean(result.rowCount);
 }
 
 export async function billingPreparationStatus() {
@@ -352,6 +395,18 @@ export async function getBillingAgreement(userId: string) {
  const result=await getDb().query('select * from aim4price_billing_agreements where user_id=$1',[userId]);
  return result.rows[0]?agreementModel(result.rows[0]):null;
 }
+
+// A manual subscription has an interval without an automated agreement.
+export async function getOwnerBillingSummary(userId: string) {
+  await ensureBillingSchema();
+  const result = await getDb().query<{ agreement: string | null; manual: string | null }>(`
+    select (select interval from aim4price_billing_agreements where user_id=$1) as agreement,
+           (select quote->'plan'->>'interval' from aim4price_billing_signup_jobs
+              where user_id=$1 and quote->>'manualInvoice'='true') as manual`, [userId]);
+  const {agreement, manual} = result.rows[0];
+  return {interval: agreement ?? manual, manualInvoice: !agreement && Boolean(manual)};
+}
+
 export async function saveBillingAgreement(input: Record<string,unknown>, actor: string) {
  const userId=String(input.userId??'');
  let customer,lines,next;

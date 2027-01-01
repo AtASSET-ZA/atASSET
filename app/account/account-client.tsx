@@ -117,7 +117,7 @@ type AccountClientProps = {
   canManageDesktopUsers?: boolean;
   inviteLink?: string;
   subscription?: BusinessSubscription;
-  ownerBilling?: { interval: string | null; held: boolean; publishedRate?: string | null };
+  ownerBilling?: { interval: string | null; held: boolean; manualInvoice?: boolean; publishedRate?: string | null };
   sharedAccount?: boolean;
   canEditSignInSettings?: boolean;
   directoryEmailVerified?: boolean;
@@ -591,6 +591,8 @@ export default function AccountClient({
   const [billingReadOnly, setBillingReadOnly] = useState(false);
   const [billingEmails, setBillingEmails] = useState<boolean | null>(null);
   const [savedBillingEmails, setSavedBillingEmails] = useState<boolean | null>(null);
+  const [invoiceEmail, setInvoiceEmail] = useState("");
+  const [savedInvoiceEmail, setSavedInvoiceEmail] = useState("");
   const [billingEmailNotice, setBillingEmailNotice] = useState<AccountNotice | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
@@ -989,7 +991,8 @@ export default function AccountClient({
 
     try {
       const useBusinessEmail = activeAccountModal === "business" && businessDetailsStep === 4 &&
-        canEditSignInSettings && !billingReadOnly && billingEmails !== null && billingEmails !== savedBillingEmails
+        canEditSignInSettings && !billingReadOnly && billingEmails !== null &&
+        (billingEmails !== savedBillingEmails || invoiceEmail.trim() !== savedInvoiceEmail)
         ? billingEmails : undefined;
       // An unrelated profile save must never restore withdrawn consent.
       const shareArchivedAdverts = activeAccountModal === "marketplace" &&
@@ -1006,6 +1009,7 @@ export default function AccountClient({
         } : {
           ...nextDraft,
           useBusinessEmail,
+          invoiceEmail: useBusinessEmail === false && invoiceEmail.trim() ? invoiceEmail.trim() : undefined,
           shareArchivedAdverts,
           discoveryParticipationEnabled: undefined,
           extraPhotoUrls: [],
@@ -1399,6 +1403,8 @@ export default function AccountClient({
     if (!showBilling || !billingEditorOpen || !profile?.userId) return;
     let mounted = true;
     setBillingEmails(null);
+    setSavedInvoiceEmail("");
+    setInvoiceEmail("");
     setBillingEmailNotice(null);
     fetch("/api/account-profile/billing-preferences", { cache: "no-store" })
       .then(async response => {
@@ -1408,6 +1414,8 @@ export default function AccountClient({
           setBillingReadOnly(data.readOnly || !canEditSignInSettings);
           setBillingEmails(data.useBusinessEmail);
           setSavedBillingEmails(data.useBusinessEmail);
+          setSavedInvoiceEmail(data.invoiceEmail || "");
+          setInvoiceEmail(data.invoiceEmail || "");
         }
       }).catch(error => { if (mounted) setBillingEmailNotice({ tone: "error", message: error.message }); });
     return () => { mounted = false; };
@@ -2004,11 +2012,12 @@ export default function AccountClient({
               <div className={styles.billingScrollBody}>{activeAccountModal === "invoices" ? <AccountInvoices /> : <>
                 <p><strong>{ownerBilling ? "Owner account" : "Paid Business Account"}</strong></p>
                 {ownerBilling?.interval && <p>Billing interval · {ownerBilling.interval}</p>}
+                {ownerBilling?.manualInvoice && !ownerBilling.held && <p>We email your invoices. There are no automatic deductions.</p>}
                 {ownerBilling?.held && <p>Billing is on hold. No charge will be taken.</p>}
                 {subscription?.paidSince && <p>Active since {new Date(subscription.paidSince).toLocaleDateString('en-ZA',{timeZone:'Africa/Johannesburg'})}</p>}
                 {ownerBilling && <>
                   {ownerBilling.publishedRate && <p><strong>Published rates for your asset count</strong><br/>{ownerBilling.publishedRate}</p>}
-                  <p><Link href="/pricing?audience=owner">Compare owner packages</Link>. Your existing billing agreement stays the same.</p>
+                  <p><Link href="/pricing?audience=owner">Compare owner packages</Link>. Your current plan stays the same.</p>
                 </>}
                 <p><Link href="/contact-us">Contact atASSET</Link> to change your plan or billing interval.</p>
                 <button type="button" className={styles.ghostButton} onClick={() => setActiveAccountModal("invoices")}>View invoices</button>
@@ -2336,6 +2345,19 @@ export default function AccountClient({
                       </div>
                       {showBilling ? (
                         <>
+                          {savedInvoiceEmail && !billingEmails && (
+                            <label className={styles.field}>
+                              <span>Invoice email</span>
+                              <span className={styles.settingsInput}>
+                                <SettingsDetailIcon name="email" />
+                                <input type="email" value={invoiceEmail} maxLength={254}
+                                  placeholder={profile?.email ?? ""}
+                                  disabled={billingReadOnly || isSavingProfile}
+                                  onChange={event => setInvoiceEmail(event.target.value)} />
+                              </span>
+                              <small>Clear this field to use your sign-in email.</small>
+                            </label>
+                          )}
                           <button
                             type="button"
                             role="switch"
@@ -2353,7 +2375,7 @@ export default function AccountClient({
                                   ? (billingEmailNotice ? "Billing settings unavailable" : "Loading billing email…")
                                   : billingEmails && !profileDraft.marketplaceEmail.trim()
                                     ? "Add a business email in Contact info to receive invoices there."
-                                    : `Invoices will go to ${billingEmails ? profileDraft.marketplaceEmail.trim() : profile?.email}`}
+                                    : `Invoices will go to ${billingEmails ? profileDraft.marketplaceEmail.trim() : invoiceEmail.trim() || profile?.email}`}
                                 {billingReadOnly && billingEmails !== null ? " · Read-only in admin support" : null}
                               </small>
                             </span>

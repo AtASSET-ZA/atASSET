@@ -9,6 +9,7 @@ import { sharedEnquiryReturnTo } from '../../lib/external-share-permissions';
 import { money, type BillingPlan } from "../../lib/billing-shared";
 import { readEstimate } from "../../lib/subscription-estimate";
 import SignupEstimate from "./signup-estimate";
+import OwnerSignup from "./owner-signup";
 import InstallAtAsset from '../../components/InstallAtAsset';
 import DropdownOverlay from '../../components/DropdownOverlay';
 import Link from "next/link";
@@ -544,7 +545,16 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   const [billing, setBilling] = useState({name:"",email:"",address:"",accepted:false});
   useEffect(() => {
     let active=true;
-    fetch('/api/billing/plans', {cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error);if(active){setBillingHeld(data.billingHeld===true);setBillingPlans(data.plans);if(data.terms)setTerms(data.terms);}}).catch(()=>{if(active)setBillingPricingError('Signup pricing could not be loaded. Refresh before creating an account.');});
+    fetch('/api/billing/plans', {cache:'no-store'}).then(async response => {
+      const data = await response.json();
+      if (!response.ok || !Array.isArray(data.plans) || !data.terms?.version) throw Error(data.error);
+      if (!active) return;
+      setBillingHeld(data.billingHeld === true);
+      setBillingPlans(data.plans);
+      setTerms(data.terms);
+    }).catch(() => {
+      if (active) setBillingPricingError('Signup pricing could not be loaded. Refresh before creating an account.');
+    });
     return()=>{active=false;};
   }, []);
 
@@ -611,7 +621,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       ? SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business.find(option => option.value === service + '-services')?.value
       : undefined;
     if (requestedOffer === 'free' && requestedAccountType) setSignupPlan('free');
-    if(requestedOffer && /^(owner-band-[123]|business-standard)-(monthly|annual)$/.test(requestedOffer)){
+    if(requestedOffer && requestedOffer !== 'free' &&
+        (requestedAccountType === 'owner' || /^(owner-band-[123]|business-standard)-(monthly|annual)$/.test(requestedOffer))){
       setPlanKey(requestedOffer);setSignupPlan('paid');
     }
     if (requestedAccountType) {
@@ -757,7 +768,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   };
 
   const selectedBillingPlan = accountAccess === 'desktop' ? planOffer : undefined;
-  // Optional services are a pricing reference only. Never attach them to the billing request.
+  // Business estimates are a pricing reference only. Owner requests use the separate compact form.
   const currentOffer = signupPlan === 'free' && signupForm.accountType === 'owner' ? 'free'
     : selectedBillingPlan?.enabled && selectedBillingPlan.key === planKey ? planKey : null;
   const estimate = estimateRequest && estimateRequest.offer === currentOffer && !billingPricingError
@@ -1016,6 +1027,32 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   const exitHref = scanTarget ? scanTarget + '?resume=1' : '/';
 
   if (businessSignup && mode === 'signup') return <BusinessSignup sender={sender} returnTo={sharedEnquiryReturnTo(returnTo)||sharedEnquiryReturnTo(getSafeReturnTo())} initialEmail={initialEmail}/>;
+  if (mode === 'signup' && signupForm.accountType === 'owner') {
+    const destination = sharedEnquiryReturnTo(returnTo) || sharedEnquiryReturnTo(getSafeReturnTo()) || '/asset-register';
+    return <OwnerSignup
+      plans={billingPlans} terms={terms} held={billingHeld} pricingError={billingPricingError}
+      initialOffer={signupPlan === 'paid' ? planKey : signupPlan}
+      estimate={estimateRequest?.offer === planKey ? estimateRequest.code : undefined}
+      initialEmail={initialEmail} exitHref={exitHref} destination={destination}
+      onBack={() => {
+        setSignupForm(initialSignupState);
+        setSignupStep(1);
+        setSignupPlan(null);
+        setPlanKey('');
+        setEstimateRequest(null);
+        setAttempted(false);
+        setNotice(null);
+      }}
+      create={fields => postAuth('/sign-up/email', {
+        ...fields,
+        ownerInvite: new URLSearchParams(window.location.search).get('invite'),
+        ...introducedByFields(sender ? 'sender' : 'direct', '', sender),
+        discovery: signupDiscovery(),
+        callbackURL: getCallbackUrl(fields.email, destination),
+      })}
+      verify={email => postAuth('/send-verification-email', {email, callbackURL: destination})}
+    />;
+  }
 
   return (
     <main className={styles.page} data-public-photo="auth">

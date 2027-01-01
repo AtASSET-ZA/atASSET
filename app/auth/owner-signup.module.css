@@ -1,0 +1,85 @@
+.page {
+  --owner-ink: #073f31;
+  --owner-text: #244239;
+  --owner-accent: #006d4d;
+  --owner-border: #bcd2c8;
+  min-height: calc(var(--website-design-vh) * 100);
+  background: #fff;
+  color: var(--owner-text);
+}
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .page {
+  --owner-ink: #e7faf0;
+  --owner-text: #d1e7dd;
+  --owner-accent: #9ae0c3;
+  --owner-border: #427160;
+  background: #0d211a;
+}
+.shell { width: min(90%, 82rem); margin: 0 auto; padding: 1.25rem 0 3rem; }
+.panel { width: min(100%, 40.625rem); margin: 0 auto; }
+.nav { margin-bottom: .9rem; }
+.nav button, .nav a, .form a, .note summary {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--owner-accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .16rem;
+}
+.nav button, .nav a {
+  color: var(--owner-ink);
+  text-decoration: none;
+  font-size: .925rem;
+}
+.title {
+  margin: 0 0 1.15rem;
+  color: var(--owner-ink);
+  font-size: clamp(1.7rem, calc(var(--website-design-vw) * 3.1), 2.85rem);
+  line-height: 1.15;
+  letter-spacing: -.045em;
+  font-weight: 835;
+  text-align: center;
+  text-wrap: balance;
+  outline: none;
+}
+.form {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .85rem;
+}
+.form label { color: var(--owner-text); font-size: .925rem; }
+.form label > span:first-child, .form label[for] { color: var(--owner-ink); font-size: 1rem; font-weight: 735; }
+.form input:not([type=checkbox]) { min-height: 2.8rem; border-color: var(--owner-border); border-radius: .54rem; }
+.form button[type=submit] {
+  justify-self: center;
+  max-width: 23rem;
+  min-height: 3.15rem;
+  font-size: 1.05rem;
+  background: #007e56;
+  box-shadow: 0 5px 16px #12553912;
+  border-radius: .7rem;
+}
+.form button[type=submit]:hover:not(:disabled) { background: #056748; }
+.line, .note dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4rem 1rem;
+}
+.note { color: var(--owner-text); font-size: .98rem; line-height: 1.48; }
+.line { color: var(--owner-ink); margin-bottom: .45rem; }
+.line strong { font-size: 1.12rem; font-weight: 765; letter-spacing: -.025em; }
+.line strong span { white-space: nowrap; }
+.note p, .note dl, .note dd { margin: 0; }
+.note details, .note select { margin-top: .5rem; }
+.note dl > div { margin-top: .5rem; }
+.note dd { font-weight: 700; }
+.note dl + p { margin-top: .6rem; }
+.total { border-top: 1px solid var(--owner-border); padding-top: .6rem; font-weight: 700; }

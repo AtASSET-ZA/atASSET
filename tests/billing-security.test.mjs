@@ -87,8 +87,10 @@ test('Account invoice list requires sign-in, excludes drafts and ignores caller-
  const calls = [];
  const route = load('app/api/billing/invoices/route.ts', {
   '../../../../lib/auth-session': { getAnyServerSession: async () => session },
-  '../../../../lib/billing': { listBillingInvoices: async (...args) => { calls.push(args); return { invoices: [], total: 0 }; } },
-  '../../../../lib/db': { getDb: () => ({ query: async (_sql, params) => { assert.deepEqual(params, ['owner']); return { rowCount: 1 }; } }) },
+  '../../../../lib/billing': {
+    listBillingInvoices: async (...args) => { calls.push(args); return { invoices: [], total: 0 }; },
+    isSignupInvoicePreparing: async userId => { assert.equal(userId, 'owner'); return true; },
+  },
  });
  const request = query => new NextRequest(`https://aim4price.com/api/billing/invoices?${query}`);
  assert.equal((await route.GET(request(''))).status, 401);

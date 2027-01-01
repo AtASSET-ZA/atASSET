@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import type { BillingPlan } from '../../lib/billing-shared';
 import { adminRetainers, rand } from '../../lib/hosting-pricing';
-import type { Setup, Admin } from '../../lib/subscription-estimate';
+import { uploadRates, type Setup, type Admin } from '../../lib/subscription-estimate';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { WHATSAPP_URL } from '../contact-us/contact-channels';
 import { PeriodCards, type OwnerPackage } from './owner-package-cards';
@@ -20,9 +20,7 @@ type OptionsProps = Selection & {
   onClose: () => void; onApply: (choice: Selection) => void;
 };
 
-const remoteRate = 'R250';
-const visitRate = 'R450';
-const travelRate = 'R7.50';
+const { remote: remoteRate, visit: visitRate, travel: travelRate } = uploadRates;
 type Upload = { short: string; rate: string; travel?: string; request: string };
 export const uploadOptions: Record<Setup, Upload> = {
   self: { short: 'I’ll upload my assets', rate: 'Included', request: 'I’ll upload the assets myself.' },

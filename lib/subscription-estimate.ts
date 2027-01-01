@@ -1,5 +1,8 @@
 import { adminRetainers, ownerHosting, rand } from './hosting-pricing';
 
+// Display-only service rates, shared by Home, Subscriptions, signup and staff review.
+export const uploadRates = { remote: 'R250', visit: 'R450', travel: 'R7.50' } as const;
+
 export type Setup = 'custom' | 'assisted' | 'self' | 'visit' | 'inspection';
 export type Admin = 'self' | '2' | '5' | '10' | 'custom';
 
@@ -25,8 +28,8 @@ export function readEstimate(code: string | null | undefined, selectedOffer?: st
   const retainer = adminRetainers.find(plan => String(plan.hours) === admin);
   const services: { label: string; price: string }[] = [];
   const addUpload = () => {
-    if (setup === 'assisted') services.push({ label: 'Remote upload help', price: 'R250/hour' });
-    if (setup === 'visit') services.push({ label: 'Asset recording visit', price: 'R450/hour + R7.50/km' });
+    if (setup === 'assisted') services.push({ label: 'Remote upload help', price: uploadRates.remote + '/hour' });
+    if (setup === 'visit') services.push({ label: 'Asset recording visit', price: uploadRates.visit + '/hour + ' + uploadRates.travel + '/km' });
     if (setup === 'inspection') services.push({ label: 'Inspection or valuation', price: 'Separate quote' });
     if (setup === 'custom') services.push({ label: 'Setup help', price: 'Separate quote' });
   };

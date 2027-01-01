@@ -36,15 +36,9 @@ export default async function FeaturePage(props: Props) {
 
   return (
     <main data-home-page>
-      <div>
-        <HomeJourney initialStep={feature.step} signedIn={Boolean(session?.user?.id)}>
-          <AppHeader active="home" brandAlignment="working-column" />
-        </HomeJourney>
-      </div>
-      {/* Keep the shared directory available without using it for feature snippets. */}
-      <div data-nosnippet="">
-        <HomeFeatureGuides />
-      </div>
+      <HomeJourney guide={<div data-nosnippet=""><HomeFeatureGuides /></div>} initialStep={feature.step} signedIn={Boolean(session?.user?.id)}>
+        <AppHeader active="home" brandAlignment="working-column" />
+      </HomeJourney>
       <FeatureSchema feature={feature} />
     </main>
   );

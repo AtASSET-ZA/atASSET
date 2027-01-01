@@ -16,12 +16,9 @@ export default async function HomePage() {
   return (
     <main data-home-page>
       {/* Keep the sticky tour within its own scroll area, above the feature guide. */}
-      <div>
-        <HomeJourney signedIn={Boolean(session?.user?.id)}>
-          <AppHeader active="home" brandAlignment="working-column" />
-        </HomeJourney>
-      </div>
-      <HomeFeatureGuides />
+      <HomeJourney guide={<HomeFeatureGuides />} signedIn={Boolean(session?.user?.id)}>
+        <AppHeader active="home" brandAlignment="working-column" />
+      </HomeJourney>
       <PublicPageSchema path="/" />
     </main>
   );

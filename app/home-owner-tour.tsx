@@ -241,10 +241,10 @@ export default function HomeTour({ audience, slides, index, onNext, onPackages, 
           <h2>{slide.headline}</h2>
           <p>{slide.description}</p>
           <ul key={slide.image}>{slide.benefits.map((benefit, position) => <li key={position}>{benefit}</li>)}</ul>
-          {owner && (next || exampleName) ? (
+          {next || exampleName ? (
             <div className={styles.actions}>
               {primary}
-              <button type="button" className={styles.packages} onClick={onPackages}>View packages</button>
+              <button type="button" className={styles.packages} onClick={onPackages}>View subscriptions</button>
             </div>
           ) : primary}
         </div>

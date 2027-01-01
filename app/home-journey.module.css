@@ -37,25 +37,49 @@
 
 .stage:focus, .stage h1:focus { outline: none; }
 .stage :is(button, a):focus-visible { outline: 3px solid var(--branch); outline-offset: 4px; }
-.back {
+.navigation {
   position: absolute;
   z-index: 2;
-  top: .85rem;
+  top: 14px;
   left: 4.1%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--heading);
+}
+.navigation > span { height: 18px; width: 2px; background: var(--border); }
+.navigation :is(a,button) {
   display: inline-flex;
   align-items: center;
-  gap: .55rem;
-  padding: .5rem .7rem .5rem 0;
-  min-height: 44px;
-  background: none;
-  border: 0;
-  color: var(--heading);
-  font: 725 1.23rem/1.2 var(--font-body);
+  justify-content: center;
+  gap: .64em;
+  min-height: 46px;
+  padding: 0 1em;
+  border: 1px solid var(--branch);
+  background: var(--paper);
+  box-shadow: 0 4px 14px #073b281a;
+  border-radius: 13px;
+  color: inherit;
+  font: 720 1.12rem/1.2 var(--font-body), sans-serif;
   letter-spacing: -.025em;
+  white-space: nowrap;
   cursor: pointer;
+  touch-action: manipulation;
 }
-.back svg { width: 1.42rem; }
-.back:hover { color: var(--branch); }
+.navigation a { width: 46px; padding: 0; }
+.navigation svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.navigation :is(a,button):is(:hover,:focus-visible) { background: color-mix(in srgb, var(--branch) 9%, var(--paper)); }
+.navigation :focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; }
+:global([data-phone-orientation]) .navigation {
+  zoom: var(--website-control-zoom, 1);
+  gap: 8px;
+  top: 6px;
+  font-size: 14px;
+}
+:global([data-phone-orientation]) .navigation :is(a,button) { min-height: 44px; font-size: inherit; }
+:global([data-phone-orientation]) .navigation a { width: 44px; }
+:global([data-phone-orientation]) .navigation svg { width: 20px; height: 20px; }
+:global([data-phone-orientation]) .stage:has(.navigation) { padding-top: calc(56px / var(--website-phone-scale, 1)); }
 
 /* Centre the opening screens below the header, leaving some space for phone
    controls on tall canvases. Keep the artwork's existing height limit. */
@@ -263,7 +287,7 @@
 
 @container (max-width: 800px) {
   .stage { --owner-back: 50px; }
-  .back { position: relative; top: auto; height: var(--owner-back); }
+
   .welcome { grid-template-columns: 1fr; padding: 1.25rem; }
   .introduction { width: 100%; font-size: clamp(15px, 3cqi, 20px); }
   .introduction h1 { font-size: 6.3cqi; }
@@ -326,3 +350,35 @@
 @keyframes branch { from { stroke-dashoffset: 1; } }
 @keyframes rise { from { opacity: .15; transform: translateY(14px); } }
 @keyframes appear { from { opacity: 0; } }
+
+.resources {
+  position: relative;
+  margin: 1.05rem .65cqi 0;
+  font-size: 1.1rem;
+  letter-spacing: -.02em;
+  background: linear-gradient(var(--border),var(--border)) calc(50% - 1.5rem) 14px / 1px 18px no-repeat;
+}
+.resources::before, .resources::after {
+  content: '';
+  position: absolute;
+  top: 23px;
+  width: max(0px, 50% - 12em);
+  border-top: 1px solid var(--border);
+  pointer-events: none;
+}
+.resources::before { left: 0; }
+.resources::after { right: 0; }
+.resources > a {
+  position: absolute;
+  left: calc(50% - .4rem);
+  top: 0;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  color: var(--heading);
+  font-weight: 700;
+  text-decoration: none;
+}
+.resources > a:hover { text-decoration: underline; text-underline-offset: .2em; }
+:global([data-phone-orientation]) .resources { font-size: 1.55rem; }
+:global([data-phone-orientation='portrait']) .resources { font-size: 2.35rem; }

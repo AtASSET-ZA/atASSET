@@ -143,10 +143,13 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: .4em 1.5em;
+  align-items: center;
+  gap: .25em 1.05em;
   max-width: 100%;
 }
 .packages {
+  font-size: .92em;
+  cursor: pointer;
   border: 0;
   background: none;
   color: var(--heading);

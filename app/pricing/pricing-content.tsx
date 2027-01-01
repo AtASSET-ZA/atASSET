@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useEffect, useId, useState, type CSSProperties } from 'react';
 import { RoleArtwork } from '../home-artwork';
 import { RoleBranches } from '../home-role-selector';
+import JourneyNavigation from '../journey-navigation';
 import home from '../home-journey.module.css';
 import styles from './pricing.module.css';
 import BusinessPackageJourney from './owner-journey';
@@ -62,6 +63,7 @@ type PricingProps = {
 
 export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, offers, trialDays, billingHeld }: PricingProps) {
   const [audience, setAudience] = useState<PricingAudience | 'compare-from-free' | 'compare-from-paid' | null>(initialAudience);
+  const [source, setSource] = useState<string | null>(null);
   const [businessTitle, setBusinessTitle] = useState('Your Paid Business package');
   const [resume, setResume] = useState<PackageEstimate | null>(null);
   const [paidYearly, setPaidYearly] = useState<boolean>();
@@ -71,6 +73,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   useEffect(() => {
     function restore(event?: PopStateEvent) {
       const params = new URLSearchParams(window.location.search);
+      setSource(params.get('from'));
       const saved = readEstimate(params.get('resume'));
       setResume(saved);
       setOwnerPlan(saved?.audience === 'owner' ? saved.band : null);
@@ -132,10 +135,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   const monthlyCredits = freeBusinessCredits === undefined ? 'Monthly action credits' : `${freeBusinessCredits} ${actionCredits} per month`;
   if (audience === 'owner') return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
     <div className={home.stage}>
-      <button type="button" className={home.back} onClick={ownerBack}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h17M12 4l-8 8 8 8" stroke="currentColor" strokeWidth="2.7" fill="none"/></svg>
-        {ownerPlan === null ? 'Back to Subscriptions' : 'Change asset range'}
-      </button>
+      <JourneyNavigation destination="Subscriptions" changeRange={ownerPlan !== null} onBack={ownerBack}/>
       <OwnerPackages standalone key={ownerPlan ?? 'ranges'} offers={offers ?? []} plan={ownerPlan}
         signedIn={signedIn} trialDays={trialDays} billingHeld={billingHeld} resume={resume} onChange={code => showOwner(code, true)}
         onSelect={(_, code) => showOwner(code)}/>
@@ -143,6 +143,8 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   </div>;
 
   return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
+    {!audience && <JourneyNavigation destination={source === 'services' ? 'Service Providers' : source === 'explore' ? 'Explore' : 'Home'}
+      onBack={() => window.location.assign(source === 'services' ? '/#service-providers' : source === 'explore' ? '/#choose-role' : '/')}/>}
     <div className={`${home.explore} ${styles.shell}`}>
       <h1>Subscriptions</h1>
       <p>Which account is right for you?</p>

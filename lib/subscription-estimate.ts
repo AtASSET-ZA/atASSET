@@ -1,5 +1,8 @@
 import { adminRetainers, ownerHosting, rand } from './hosting-pricing';
 
+// Display-only service rates, shared by Home, Subscriptions, signup and staff review.
+export const uploadRates = { remote: 'R250', visit: 'R450', travel: 'R7.50' } as const;
+
 export type Setup = 'custom' | 'assisted' | 'self' | 'visit' | 'inspection';
 export type Admin = 'self' | '2' | '5' | '10' | 'custom';
 
@@ -7,8 +10,8 @@ export function estimateCode(offer: string, setup: Setup, admin: Admin, host: bo
   return [offer, setup, admin, host ? 'host' : 'none'].join('.');
 }
 
-// This is an estimate for display and editing only. No prices or account data
-// travel in the URL, and the signup form still submits only its own plan.
+// Only service choices travel in this code. Paid Owner signups may save it
+// for follow-up. It never sets a price or authorises a charge.
 export function readEstimate(code: string | null | undefined, selectedOffer?: string) {
   if (!code || code.length > 80) return null;
   const [offer, setup, admin, clients, ...extra] = code.split('.');
@@ -24,16 +27,20 @@ export function readEstimate(code: string | null | undefined, selectedOffer?: st
   const yearly = offer.endsWith('-annual');
   const retainer = adminRetainers.find(plan => String(plan.hours) === admin);
   const services: { label: string; price: string }[] = [];
+  const addUpload = () => {
+    if (setup === 'assisted') services.push({ label: 'Remote upload help', price: uploadRates.remote + '/hour' });
+    if (setup === 'visit') services.push({ label: 'Asset recording visit', price: uploadRates.visit + '/hour + ' + uploadRates.travel + '/km' });
+    if (setup === 'inspection') services.push({ label: 'Inspection or valuation', price: 'Separate quote' });
+    if (setup === 'custom') services.push({ label: 'Setup help', price: 'Separate quote' });
+  };
+  if (!business) addUpload();
   if (retainer) services.push({ label: `Admin help · up to ${retainer.hours} hours`, price: rand(retainer.cents) + '/month' });
   if (admin === 'custom') services.push({ label: 'Monthly admin help', price: 'Custom quote' });
   if (clients === 'host') {
     const rate = ownerHosting[0][yearly ? 'annually' : 'monthly'] / 4;
     services.push({ label: 'Client hosting', price: `From ${rand(rate)}/client/${yearly ? 'year' : 'month'}` });
   }
-  if (setup === 'assisted') services.push({ label: 'Remote upload help', price: 'R250/hour' });
-  if (setup === 'visit') services.push({ label: 'Asset recording visit', price: 'R450/hour + R7.50/km' });
-  if (setup === 'inspection') services.push({ label: 'Inspection or valuation', price: 'Separate quote' });
-  if (setup === 'custom') services.push({ label: 'Setup help', price: 'Separate quote' });
+  if (business) addUpload();
 
   return {
     audience: business ? 'business' as const : 'owner' as const,

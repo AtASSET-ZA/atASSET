@@ -111,6 +111,7 @@ import {insuranceSchedule, scheduledAmountExVat} from '../../lib/insurance-sched
 import AssetVatPicker, {type AssetVatBasis} from '../../components/asset-register/AssetVatPicker';
 import AssetChoiceCards, { AssetChoiceDialog } from '../../components/asset-register/AssetChoiceCards';
 import AssetDetailChoiceField from '../../components/AssetDetailChoiceField';
+import TrialRegisterGuide from '../../components/asset-register/TrialRegisterGuide';
 import AssetRegisterGuide from '../../components/asset-register/AssetRegisterGuide';
 import foldedCard from '../../components/asset-register/FoldedCard.module.css';
 import cardLayout from '../../components/asset-register/AssetCardDetails.module.css';
@@ -5557,6 +5558,7 @@ function extractApiError(payload: unknown, fallback: string): string {
 
 export default function AssetRegisterClient({
   supportTarget,
+  trialEndsAt,
   transfersBlocked = false,
   disposedMode = false,
   meterBusinessCredits = false,
@@ -5568,6 +5570,7 @@ export default function AssetRegisterClient({
 }: {
 
   supportTarget?: SupportTarget;
+  trialEndsAt?: string | null;
   transfersBlocked?: boolean;
   disposedMode?: boolean;
   meterBusinessCredits?: boolean;
@@ -7085,6 +7088,8 @@ export default function AssetRegisterClient({
       (register) => register.id === activeRegister?.id || register.assetCount === 0,
     ))
   );
+  const showTrialGuide = trialEndsAt && showRegisterGuide && !isLoading && !registerLoadError
+    && !supportTarget && assetRegisters.length === 1 && new Date(trialEndsAt).getTime() > Date.now();
   const addAssetRegisterOptions = useMemo<RegisterPickerOption[]>(
     () => (activeRegister && !assetRegisters.some((register) => register.id === activeRegister.id)
       ? [...assetRegisters, activeRegister]
@@ -15718,7 +15723,7 @@ export default function AssetRegisterClient({
         ) : null}
 
         <section className={styles.registerPanel}>
-          <div className={styles.registerHeader}>
+          {!showTrialGuide && <div className={styles.registerHeader}>
             <div className={`${styles.registerTitleBlock} ${styles.businessRegisterTitleBlock}`}>
               <div className={styles.businessRegisterTitleCard}>
                 <PageHelpHeading topic="register"><h1>{disposedMode ? [isCombinedRegisterView ? 'Combined Asset Registers' : activeRegister?.businessName || accountProfile?.businessName, 'Disposed assets'].filter(Boolean).join(' - ') : desktopAccess ? (activeRegister?.businessName || desktopAccess.data.name) : registerPageTitle}</h1></PageHelpHeading>
@@ -15784,7 +15789,7 @@ export default function AssetRegisterClient({
                 disabled={!reportRows.length || isLoading || isExporting || Boolean(desktopAccess && !desktopAccess.data.permissions.exportAssets)}
               />
             </div>
-          </div>
+          </div>}
 
           <ActiveAssetFilters
             selected={assetFilters}
@@ -15953,6 +15958,7 @@ export default function AssetRegisterClient({
 
           {isCreatingRegisterFromMove && assetRegisterMoveAsset ? <CreateAssetRegisterModal draft={moveRegisterDraft} onChange={setMoveRegisterDraft} onSubmit={createRegisterFromMove} onClose={() => { if (!isSavingMoveRegister) setIsCreatingRegisterFromMove(false); }} busy={isSavingMoveRegister} error={moveRegisterCreateError} /> : null}
 
+          {!showTrialGuide && <>
           {disposedMode ? <section className={disposedStyles.totals} aria-label="Disposed asset summary">
                 {valueTile}
                 <div className={`${styles.summaryTile} ${styles.metricSummaryTile} ${styles.heroSummaryTile}`}>
@@ -16244,6 +16250,7 @@ export default function AssetRegisterClient({
             </div>
           </div>
 
+          </>}
           {viewPage.failed && <ViewLoadError view={registerView} retry={viewPage.retry}/>}
           {registerLoadError && (
             <div className={`${styles.notice} ${styles.noticeError} ${styles.registerRetryNotice}`} role="alert">
@@ -17449,7 +17456,9 @@ export default function AssetRegisterClient({
             )
           ) : !isLoading && !registerLoadError ? (
             disposedMode ? <div className={styles.emptyState} role="status"><h3>No disposed assets yet</h3><p>Assets you sell, trade in or write off will appear here.</p></div> : showRegisterGuide ? (
-              <AssetRegisterGuide onAdd={openAddAssetChoiceModal} />
+              showTrialGuide && trialEndsAt
+                ? <TrialRegisterGuide endsAt={trialEndsAt} onAdd={openAddAssetChoiceModal} />
+                : <AssetRegisterGuide onAdd={openAddAssetChoiceModal} />
             ) : (
               <div className={styles.emptyState}>
                 <h3>No assets in this register</h3>

@@ -74,12 +74,13 @@ export function Branches({ count }: { count: 1 | 2 | 4 }) {
   </svg>;
 }
 
-export function OwnerRanges({ packages, onSelect }: {
+export function OwnerRanges({ packages, onSelect, publicPage = false }: {
   packages: OwnerPackage[];
+  publicPage?: boolean;
   onSelect: (index: number) => void;
 }) {
   return <>
-    <Branches count={4}/>
+    {!publicPage && <Branches count={4}/>}
     <div className={styles.ranges} role="group" aria-label="Number of active assets">
       {[...packages, null].map((item, index) => {
         const rate = item?.monthly ?? item?.annual;
@@ -90,8 +91,8 @@ export function OwnerRanges({ packages, onSelect }: {
             <span className={styles.price}><b>{rand(rate.amountCents)}</b> / {item?.monthly ? 'month' : 'year'}</span>
             {item?.monthly && item.annual && <span>or <strong>{rand(item.annual.amountCents)}</strong> / year</span>}
           </> : <>
-            <strong className={styles.quote}>{item ? 'Contact us' : 'Custom quote'}</strong>
-            <span>{item ? 'Ask about availability' : 'Tailored to your asset count'}</span>
+            <strong className={styles.quote}>{item ? 'Contact us' : publicPage ? 'Request a quote' : 'Custom quote'}</strong>
+            {(item || !publicPage) && <span>{item ? 'Ask about availability' : 'Tailored to your asset count'}</span>}
           </>}
         </button>;
       })}

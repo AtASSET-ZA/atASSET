@@ -6,11 +6,12 @@ import { RoleArtwork } from '../home-artwork';
 import { RoleBranches } from '../home-role-selector';
 import home from '../home-journey.module.css';
 import styles from './pricing.module.css';
-import PackageJourney from './owner-journey';
+import BusinessPackageJourney from './owner-journey';
+import OwnerPackages from './owner-packages';
 import PricingModal from './pricing-modal';
 import ContactButton from '../contact-us/contact-button';
 import { FreeBusiness } from './free-business';
-import { readEstimate, type PackageEstimate } from '../../lib/subscription-estimate';
+import { estimateCode, readEstimate, type PackageEstimate } from '../../lib/subscription-estimate';
 import { businessHosting, ownerPackageOptions, rand } from '../../lib/hosting-pricing';
 import type { BillingPlan } from '../../lib/billing-shared';
 import type { PricingAudience } from '../../lib/subscription-options';
@@ -29,7 +30,7 @@ function AccountChoice({ title, price, period = 'month', caption, benefit, descr
   const id = useId();
   return (
     <button className={`${home.role} ${styles.accountCard}`} type="button"
-      aria-haspopup="dialog" aria-labelledby={id + '-title'}
+      aria-haspopup={owner ? undefined : 'dialog'} aria-labelledby={id + '-title'}
       aria-describedby={`${id}-description ${id}-price ${id}-caption`} onClick={onClick}>
       {owner ? <RoleArtwork image="asset-owners" /> : (
         <Image className={styles.businessArt} alt="" unoptimized
@@ -55,22 +56,59 @@ type PricingProps = {
   initialAudience?: PricingAudience | null;
   offers?: BillingPlan[];
   trialDays?: number;
+  billingHeld?: boolean;
   freeBusinessCredits?: number;
 };
 
-export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, offers, trialDays }: PricingProps) {
+export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, offers, trialDays, billingHeld }: PricingProps) {
   const [audience, setAudience] = useState<PricingAudience | 'compare-from-free' | 'compare-from-paid' | null>(initialAudience);
-  const [ownerTitle, setOwnerTitle] = useState('How many assets?');
+  const [businessTitle, setBusinessTitle] = useState('Your Paid Business package');
   const [resume, setResume] = useState<PackageEstimate | null>(null);
   const [paidYearly, setPaidYearly] = useState<boolean>();
-  // The same link works after browser Back and via Edit services in signup.
+  const [ownerPlan, setOwnerPlan] = useState<number | null>(null);
+
+  // Keep a separate history entry for each screen, not each edit to a package.
   useEffect(() => {
-    const saved = readEstimate(new URLSearchParams(window.location.search).get('resume'));
-    if (saved) {
+    function restore(event?: PopStateEvent) {
+      const params = new URLSearchParams(window.location.search);
+      const saved = readEstimate(params.get('resume'));
       setResume(saved);
-      setAudience(saved.audience);
+      setOwnerPlan(saved?.audience === 'owner' ? saved.band : null);
+      if (saved) setAudience(saved.audience);
+      else if (params.get('audience') === 'owner') setAudience('owner');
+      else if (event) setAudience(null);
     }
+    restore();
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
   }, []);
+
+  function showOwner(code?: string, edit = false) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('audience', 'owner');
+    if (code) url.searchParams.set('resume', code);
+    else url.searchParams.delete('resume');
+    if (edit) window.history.replaceState(window.history.state, '', url);
+    else window.history.pushState({ ownerFrom: audience === 'owner' ? 'ranges' : 'subscriptions' }, '', url);
+    const saved = readEstimate(code);
+    setResume(saved);
+    setOwnerPlan(saved?.band ?? null);
+    setAudience('owner');
+  }
+  function ownerBack() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('resume');
+    if (ownerPlan !== null) {
+      // Keep the chosen help and billing interval when changing only the asset count.
+      setOwnerPlan(null);
+      url.searchParams.set('audience', 'owner');
+    } else {
+      setResume(null);
+      setAudience(null);
+      url.searchParams.delete('audience');
+    }
+    window.history.replaceState(window.history.state, '', url);
+  }
   function discardEstimate() {
     setResume(null);
     const url = new URL(window.location.href);
@@ -87,10 +125,28 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   const publishedRate = (key: string, fallback: number) => offers?.find(p => p.key === key)?.amountCents ?? fallback;
   const businessMonthly = rand(publishedRate('business-standard-monthly', businessHosting.monthly));
   const businessAnnual = rand(publishedRate('business-standard-annual', businessHosting.annually));
-  const firstBand = ownerPackageOptions(offers ?? [])[0];
+  const bands = ownerPackageOptions(offers ?? []);
+  const firstBand = bands[0];
   const firstRate = firstBand.monthly ?? firstBand.annual;
   const actionCredits = freeBusinessCredits === 1 ? 'action credit' : 'action credits';
   const monthlyCredits = freeBusinessCredits === undefined ? 'Monthly action credits' : `${freeBusinessCredits} ${actionCredits} per month`;
+  if (audience === 'owner') return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
+    <div className={home.stage}>
+      <button type="button" className={home.back} onClick={ownerBack}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h17M12 4l-8 8 8 8" stroke="currentColor" strokeWidth="2.7" fill="none"/></svg>
+        {ownerPlan === null ? 'Back to Subscriptions' : 'Change asset range'}
+      </button>
+      <OwnerPackages standalone key={ownerPlan ?? 'ranges'} offers={offers ?? []} plan={ownerPlan}
+        signedIn={signedIn} trialDays={trialDays} billingHeld={billingHeld} resume={resume} onChange={code => showOwner(code, true)}
+        onSelect={index => {
+          const band = bands[index];
+          const annual = band?.annual && (!band.monthly || resume?.yearly);
+          const key = band ? 'owner-band-' + (index + 1) + (annual ? '-annual' : '-monthly') : 'owner-enterprise';
+          showOwner(estimateCode(key, resume?.setup ?? 'self', resume?.admin ?? 'self', false));
+        }}/>
+    </div>
+  </div>;
+
   return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
     <div className={`${home.explore} ${styles.shell}`}>
       <h1>Subscriptions</h1>
@@ -104,7 +160,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
           caption={`${firstBand.monthly && firstBand.annual ? rand(firstBand.annual.amountCents) + ' / year · ' : ''}${firstBand.range} active assets`}
           benefit={trialDays && trialDays > 0 ? `${trialDays}-day free trial` : undefined}
           description={['Manage assets you or your', 'business own. Track their value,', 'costs and maintenance.']}
-          onClick={() => setAudience('owner')}
+          onClick={() => showOwner()}
         />
         <AccountChoice
           title="Free Business"
@@ -125,12 +181,8 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
       </section>
     </div>
     {!audience && <ContactButton topic="subscription options" />}
-    <PricingModal owner open={audience === 'owner'} title={ownerTitle} onClose={close}>
-      <PackageJourney offers={offers} trialDays={trialDays} signedIn={signedIn} onTitleChange={setOwnerTitle}
-        resume={resume?.audience === 'owner' ? resume : null} onDiscardEstimate={discardEstimate} />
-    </PricingModal>
-    <PricingModal owner open={audience === 'business'} title={ownerTitle} onClose={close}>
-      <PackageJourney offers={offers} audience="business" signedIn={signedIn} onTitleChange={setOwnerTitle}
+    <PricingModal owner open={audience === 'business'} title={businessTitle} onClose={close}>
+      <BusinessPackageJourney offers={offers} signedIn={signedIn} onTitleChange={setBusinessTitle}
         resume={resume?.audience === 'business' ? resume : null} initialYearly={paidYearly} onDiscardEstimate={discardEstimate}
         onCompare={yearly => { setPaidYearly(yearly); setAudience('compare-from-paid'); }} />
     </PricingModal>

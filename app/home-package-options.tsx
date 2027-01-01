@@ -12,16 +12,16 @@ type Help = 'setup' | 'admin';
 
 const helpTitles = { setup: 'Help with setup', admin: 'Monthly admin help' };
 
-export function OptionalSupport({ plan, audience, onHosting }: { plan: string; audience?: string; onHosting?: () => void }) {
+export function OptionalSupport({ plan, audience, onHosting }: { plan: string; audience: string; onHosting: () => void }) {
   const [detail, setDetail] = useState<Help | null>(null);
   return <>
-    <div className={styles.support} data-extras={onHosting ? true : undefined}>
-      <span>{onHosting ? 'Optional extras' : 'Optional support'}</span>
-      {onHosting && <button type="button" data-business-help="hosting" aria-haspopup="dialog" onClick={onHosting}>
+    <div className={styles.support} data-extras>
+      <span>Optional extras</span>
+      <button type="button" data-business-help="hosting" aria-haspopup="dialog" onClick={onHosting}>
         <PricingIcon name="clients"/>Client hosting
-      </button>}
+      </button>
       {(['setup', 'admin'] as const).map(topic => <button key={topic} type="button"
-        data-owner-help={onHosting ? undefined : topic} data-business-help={onHosting ? topic : undefined}
+        data-business-help={topic}
         aria-haspopup="dialog" onClick={() => setDetail(topic)}>
         {topic === 'admin' ? <PricingIcon name="admin"/> :
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -54,7 +54,7 @@ export function OptionalSupport({ plan, audience, onHosting }: { plan: string; a
 
 // Record only this history entry's choice, so Back from signup restores it
 // while a fresh visit defaults to monthly when available.
-export function usePackagePeriod(key: 'ownerAnnual' | 'businessAnnual', offers?: { monthly?: BillingPlan; annual?: BillingPlan }) {
+export function usePackagePeriod(key: 'businessAnnual', offers?: { monthly?: BillingPlan; annual?: BillingPlan }) {
   const [annual, setAnnual] = useState(() => typeof window !== 'undefined' && window.history.state?.[key] === true);
   function onSelect(offer: BillingPlan) {
     const yearly = offer.interval === 'annual';
@@ -67,9 +67,9 @@ export function usePackagePeriod(key: 'ownerAnnual' | 'businessAnnual', offers?:
 
 export function PackageOffers({ audience, children }: {
   audience: 'owner' | 'business';
-  children: (plans: BillingPlan[], allowance: number) => ReactNode;
+  children: (plans: BillingPlan[], allowance: number, billingHeld: boolean) => ReactNode;
 }) {
-  const [pricing, setPricing] = useState<{ plans: BillingPlan[]; allowance: number } | null>(null);
+  const [pricing, setPricing] = useState<{ plans: BillingPlan[]; allowance: number; billingHeld: boolean } | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -83,7 +83,7 @@ export function PackageOffers({ audience, children }: {
         const allowance = audience === 'owner' ? data.terms?.trial_days : data.terms?.monthly_credits;
         if (!Array.isArray(data.plans) || data.plans.some((plan: unknown) => !plan || typeof plan !== 'object') ||
           !Number.isSafeInteger(allowance) || allowance < 1) throw new Error();
-        if (!controller.signal.aborted) setPricing({ plans: data.plans, allowance });
+        if (!controller.signal.aborted) setPricing({ plans: data.plans, allowance, billingHeld: data.billingHeld === true });
       } catch {
         if (!controller.signal.aborted) setError(true);
       }
@@ -92,13 +92,16 @@ export function PackageOffers({ audience, children }: {
     return () => controller.abort();
   }, [attempt, audience]);
 
-  if (error) return <>
+  if (error) return <section className={audience === 'owner' ? styles.load : undefined}>
     <p role="alert">We couldn’t load the latest {audience} prices. Please try again or contact us.</p>
     <div className={styles.actions}>
       <button type="button" className={styles.primary} onClick={() => { setError(false); setAttempt(n => n + 1); }}>Try again</button>
       <ContactButton inline topic={audience === 'owner' ? 'Owner package pricing' : 'Business package pricing'}/>
     </div>
+  </section>;
+  if (!pricing) return <>
+    <p className={audience === 'owner' ? styles.load : undefined} role="status">Loading {audience} packages…</p>
+    <ContactButton topic={`${audience} packages`}/>
   </>;
-  if (!pricing) return <><p role="status">Loading {audience} packages…</p><ContactButton topic={`${audience} packages`}/></>;
-  return children(pricing.plans, pricing.allowance);
+  return children(pricing.plans, pricing.allowance, pricing.billingHeld);
 }

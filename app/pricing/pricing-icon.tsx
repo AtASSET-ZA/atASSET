@@ -1,6 +1,8 @@
-export type PricingIconName = 'stock' | 'clients' | 'setup' | 'admin' | 'support' | 'link' | 'workspace' | 'sale' | 'savings' | 'shield' | 'services';
+export type PricingIconName = 'upload' | 'visit' | 'stock' | 'clients' | 'setup' | 'admin' | 'support' | 'link' | 'workspace' | 'sale' | 'savings' | 'shield' | 'services';
 
 const paths: Record<PricingIconName, string> = {
+  upload: 'M4 15v4q0 2 2 2h12q2 0 2-2v-4M12 16V3m-5 5 5-5 5 5',
+  visit: 'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   stock: 'M3 7 12 3l9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10M7.5 5l9 4',
   clients: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 4a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   setup: 'm14 6 4 4M4 20l4-1L20 7a2.83 2.83 0 0 0-4-4L4 15v5Z',

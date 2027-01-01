@@ -74,7 +74,7 @@ export async function PUT(request: NextRequest) {
   }
 
   const body = (await request.json().catch(() => null)) as
-    | (UpsertAccountProfileInput & { useBusinessEmail?: unknown })
+    | (UpsertAccountProfileInput & { useBusinessEmail?: unknown; invoiceEmail?: unknown })
     | null;
   if (!body) {
     return NextResponse.json(
@@ -108,16 +108,19 @@ export async function PUT(request: NextRequest) {
     const {
       discoveryParticipationEnabled,
       useBusinessEmail,
+      invoiceEmail,
       ...profileInput
     } = body;
-    if (useBusinessEmail !== undefined) {
+    if (useBusinessEmail !== undefined || invoiceEmail !== undefined) {
       const { isTrustedRequestOrigin } = await import("../../../lib/trusted-request-origin");
       if (isOwnerAppSession(session) || isAdminSupportSession(session) ||
           !isTrustedRequestOrigin(request.headers.get("origin"), new URL(request.url).origin)) {
         return NextResponse.json({ ok: false, error: "Only the account holder can change billing." }, { status: 403 });
       }
       const { validBillingChoice } = await import("../../../lib/billing-preferences");
-      if (!validBillingChoice(useBusinessEmail, profileInput.marketplaceEmail)) {
+      const { validInvoiceEmail } = await import("../../../lib/billing-shared");
+      if (!validBillingChoice(useBusinessEmail, profileInput.marketplaceEmail) ||
+          (invoiceEmail !== undefined && (current.accountType !== 'owner' || useBusinessEmail || !validInvoiceEmail(invoiceEmail)))) {
         return NextResponse.json({ ok: false, error: "Choose a valid billing email." }, { status: 400 });
       }
     }
@@ -129,6 +132,7 @@ export async function PUT(request: NextRequest) {
       },
       profileInput,
       useBusinessEmail,
+      invoiceEmail,
     );
 
     if (participationWasProvided) {

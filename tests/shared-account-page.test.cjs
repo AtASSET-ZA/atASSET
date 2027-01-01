@@ -4,7 +4,7 @@ const fs=require('node:fs'),ts=require('typescript');
 const hostingPricing=require('./helpers/load-ts.cjs')('lib/hosting-pricing.ts');
 function load(file,mocks){const exports={};mocks={
   '../../lib/hosting-pricing':hostingPricing,
-  '../../lib/billing':{getBillingAgreement:async()=>null,isAccountBillingHeld:async()=>true,listBillingPlans:async()=>[]},
+  '../../lib/billing':{getOwnerBillingSummary:async()=>({interval:null,manualInvoice:false}),isAccountBillingHeld:async()=>true,listBillingPlans:async()=>[]},
   '../../components/BusinessCredits':{default:'BusinessCredits',getBusinessCredits:async()=>({workspace:{role:'owner',paid_since:null,upgrade_requested_at:null},balance:{limit:500,used:82,held:1}})}, '../../components/AccountDirectoryListing':{default:'DirectoryListing'}, '../business/business-client':{default:'BusinessDetails'}, '../../lib/business-accounts':{readBusinessAccount:async()=>({review:{website:'',evidence:''}})}, '../business/page.module.css':{default:{}}, ...mocks};new Function('require','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText)(id=>id in mocks?mocks[id]:require(id),exports);return exports;}
 const token='a'.repeat(43);
 const lead={share:{senderName:'Private sender',assets:[{title:'Private tractor',serialNumber:'PRIVATE-SERIAL'}]},details:{recipientEmail:'private@example.test',request:'Private request'},reports:[{id:'report',label:'Private report'}]};

@@ -35,7 +35,7 @@ export default function AccountInvoices() {
   if (!data) return <p role="status">Loading invoices…</p>;
 
   return <div className={styles.invoiceList}>
-    {data.preparing ? <div role="status"><p>Your signup invoice is being prepared. It will also be emailed to your billing address.</p><button className={styles.ghostButton} onClick={() => setAttempt(value => value + 1)}>Refresh invoices</button></div> : null}
+    {data.preparing ? <div role="status"><p>We’re preparing your invoice. We’ll email it to your billing address once it’s issued.</p><button className={styles.ghostButton} onClick={() => setAttempt(value => value + 1)}>Refresh invoices</button></div> : null}
     {!data.invoices.length && !data.preparing ? <p>No invoices have been issued to your account.</p> : null}
     {data.invoices.length?<div className={styles.invoiceListToolbar}><span>{data.total} {data.total===1?'invoice':'invoices'}</span><button type="button" onClick={()=>setExpanded(expanded.length===data.invoices.length?[]:data.invoices.map(invoice=>invoice.id))}><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={expanded.length===data.invoices.length?"m6 4 4 4 4-4M6 16l4-4 4 4":"m6 7 4-4 4 4M6 13l4 4 4-4"}/></svg><span>{expanded.length===data.invoices.length?'Collapse all':'Expand all'}</span></button></div>:null}
     {data.invoices.map(invoice => <section key={invoice.id} className={styles.invoiceFold}>

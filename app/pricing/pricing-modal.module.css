@@ -80,3 +80,12 @@
 @media (max-width: 640px) {
   :global(html:not(:has([data-website-canvas]))) .body:has([data-free-business]) { padding-bottom: 1.25rem; }
 }
+
+.dialog:has([data-owner-options]) { width: min(52rem, calc(var(--website-design-vw, 1vw) * 100 - 2rem)); }
+.dialog:has([data-owner-options]) .header { align-items: center; padding-block: 1.15rem; }
+.dialog:has([data-owner-options]) .header h2 { font-size: 1.68rem; line-height: 1.22; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .dialog:has([data-owner-options]) { background: #112822; color: #f2fcf6; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .dialog:has([data-owner-options]) .header { border-color: #426c5e; }
+@media (max-width: 640px) {
+  :global(html:not(:has([data-website-canvas]))) .dialog:has([data-owner-options]) .header h2 { font-size: 1.24rem; }
+}

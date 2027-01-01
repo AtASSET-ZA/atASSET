@@ -19,7 +19,7 @@ export default function HomeFeatureGuides() {
             </summary>
             <ul>
               {features.map(({ slug, name, detail }) => (
-                <li key={slug}>
+                <li key={slug} data-guide-step={slug}>
                   <a href={featureHref(slug)}>{name}</a>
                   <p>{detail}</p>
                 </li>

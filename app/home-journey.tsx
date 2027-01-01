@@ -230,7 +230,15 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const anchor = (event.target as Element).closest('a');
     const href = anchor?.getAttribute('href');
-    if (!anchor || !href || anchor.target || anchor.closest("[data-journey-navigation]")) return;
+    if (!anchor || !href || anchor.target || anchor.closest('[data-journey-navigation]')) return;
+    // Keep the selector as the return destination. Modified clicks and
+    // non-JavaScript visits still follow the guide's public feature URL.
+    const guideStep = anchor.closest<HTMLElement>('[data-guide-step]')?.dataset.guideStep;
+    if (guideStep && steps.includes(guideStep)) {
+      event.preventDefault();
+      navigate(guideStep);
+      return;
+    }
     // Next's same-page Home/brand links can clear the fragment without firing hashchange.
     if (!event.defaultPrevented && href === '/' && step !== 'welcome' && (!window.location.search || example)) {
       event.preventDefault();
@@ -257,7 +265,7 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
         <div ref={home} id={tourIndex !== -1 ? step : undefined} className={styles.home} onClickCapture={followLink}>
           {children}
           <div className={styles.stage} data-home-step={step} ref={stage}>
-            {previous && <JourneyNavigation changeRange={plan !== -1} destination={step === "choose-role" && previous === "welcome" ? "Home" : backTitle(previous, asset)}
+            {previous && <JourneyNavigation changeRange={plan !== -1} destination={step === 'choose-role' && previous === 'welcome' ? 'Home' : backTitle(previous, asset)}
               onHome={() => navigate('welcome')} onBack={() => navigate(previous, { back: true })} />}
             {tourIndex !== -1 && (
               <nav className={styles.progress} aria-label={label}>

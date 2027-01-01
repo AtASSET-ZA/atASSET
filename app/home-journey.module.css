@@ -81,6 +81,16 @@
 :global([data-phone-orientation]) .navigation svg { width: 20px; height: 20px; }
 :global([data-phone-orientation]) .stage:has(.navigation) { padding-top: calc(56px / var(--website-phone-scale, 1)); }
 
+/* The centred selector titles fit between the landscape controls. */
+:global([data-phone-orientation='landscape']:not([data-magnified])) .stage:has(.resources) {
+  padding-top: 0;
+}
+:global([data-phone-orientation='landscape']:not([data-magnified])) .stage .explore:has(.resources) {
+  padding-block: 1rem .4rem;
+  width: min(75%, max(840px, (var(--stage-height) - 94px) * 1.94));
+}
+:global([data-phone-orientation='landscape']) .resources { margin-top: .45rem; }
+
 /* Centre the opening screens below the header, leaving some space for phone
    controls on tall canvases. Keep the artwork's existing height limit. */
 .stage:is([data-home-step='welcome'], [data-home-step='choose-role']) {

@@ -144,11 +144,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25em 1.05em;
+  gap: .25em .85em;
   max-width: 100%;
 }
+.actions .next { padding-inline: .94em; font-size: 1em; }
 .packages {
-  font-size: .92em;
+  font-size: .9em;
   cursor: pointer;
   border: 0;
   background: none;

@@ -150,3 +150,7 @@
 }
 :global([data-role-resources]) .section { font-size: inherit; background: transparent; }
 :global([data-role-resources]) .inner { width: 100%; }
+
+/* Hidden guide entries must not push the floating contact control upwards. */
+.section:not([open]) > .inner,
+.group:not([open]) > ul { display: none; }

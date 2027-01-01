@@ -652,6 +652,20 @@ async function checkHomeJourney(page, width) {
   await clickLabel('Explore atASSET');
   await step('choose-role');
   if (width === 1920) {
+    const guide = '#choose-role [data-quick-guide]';
+    assert.equal(await page.$eval(guide, el => el.open), false);
+    assert.equal(await href('#choose-role [data-role-resources] > a'), '/pricing?from=explore');
+    await page.click(guide + ' > summary');
+    await page.click(guide + ' details > summary');
+    await page.click(guide + ' [data-guide-step="owner-asset-register"] a');
+    await step('owner-asset-register');
+    await clickLabel('Back');
+    await step('choose-role');
+    assert.equal(await page.$eval(guide, el => el.open), false);
+    await page.click('[data-journey-navigation] a[aria-label="Home"]');
+    await step('welcome');
+    await clickLabel('Explore atASSET');
+    await step('choose-role');
     // Exercise the immediate history return before moving to any other preview.
     // A programmatic click can scroll Back into view and conceal an overlap.
     for (const [role, first] of [['Asset Owners', 'owner-asset-register'], ['Dealers & Suppliers', 'dealer-shared-assets']]) {

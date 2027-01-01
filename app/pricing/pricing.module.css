@@ -6,6 +6,9 @@
   min-height: var(--available);
   background: radial-gradient(ellipse at 50% 47%, #3ad8940e, transparent 68%), var(--paper);
 }
+:global([data-phone-orientation='portrait']) .surface[data-subscriptions]:has(> [data-journey-navigation]) {
+  padding-top: calc(56px / var(--website-phone-scale, 1));
+}
 .surface .shell {
   width: min(89.25%, max(984px, var(--available) * 1.76));
   padding-block: clamp(.85cqi, (var(--available) - 48.3cqi) * .39, 7cqi) 1cqi;

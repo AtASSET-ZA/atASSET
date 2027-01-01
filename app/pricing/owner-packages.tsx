@@ -12,7 +12,7 @@ import styles from '../home-owner-packages.module.css';
 type Props = {
   offers: BillingPlan[];
   plan: number | null;
-  onSelect: (index: number) => void;
+  onSelect: (index: number, code: string) => void;
   resume: PackageEstimate | null;
   onChange: (code: string) => void;
   signedIn: boolean;
@@ -59,7 +59,14 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
     <h1 tabIndex={-1} ref={heading} id="owner-package-title">Owner Packages</h1>
     <h2>Select your asset range to explore your package.</h2>
     <p>Count active assets across all registers. Exclude sold and archived assets.</p>
-    <OwnerRanges publicPage packages={packages} onSelect={onSelect}/>
+    <OwnerRanges publicPage packages={packages} onSelect={index => {
+      // Changing range keeps the requested services, but must use the new range's offer.
+      const previous = resume?.audience === 'owner' ? resume : null;
+      const band = packages[index];
+      const annual = band?.annual && (!band.monthly || previous?.yearly);
+      const key = band ? 'owner-band-' + (index + 1) + (annual ? '-annual' : '-monthly') : 'owner-enterprise';
+      onSelect(index, estimateCode(key, previous?.setup ?? 'self', previous?.admin ?? 'self', false));
+    }}/>
     {trial && <>
       <div className={styles.actions}>
         <Link className={styles.primary} href={trialUrl} data-owner-trial>Start your {trialDays}-day free trial</Link>

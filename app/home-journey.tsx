@@ -113,6 +113,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
   const [{ step, example, from }, setLocation] = useState<HomeLocation>({ step: initialStep });
   const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
   const [autoStart, setAutoStart] = useState(true);
+  const [rangeEstimate, setRangeEstimate] = useState<string>();
   const stage = useRef<HTMLDivElement>(null);
   const openedOnExample = useRef(false);
   const last = useRef('welcome');
@@ -197,10 +198,13 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
   }, [step]);
 
   // Keep every step bookmarkable. A direct link must also have a safe Back destination.
-  function navigate(next: string, { back, scrolling, nextExample = example }: {
-    back?: boolean; scrolling?: boolean; nextExample?: ShowcaseAsset | null;
+  function navigate(next: string, { back, scrolling, nextExample = example, ownerEstimate }: {
+    back?: boolean; scrolling?: boolean; nextExample?: ShowcaseAsset | null; ownerEstimate?: string;
   } = {}) {
     if (step === next) return;
+    // Only carry choices through the explicit Change asset range action.
+    // Browser history still restores each visit independently.
+    setRangeEstimate(back && plan !== -1 && next === 'owner-packages' ? window.history.state?.ownerEstimate : undefined);
     if (back && from === next) {
       window.history.back();
       return;
@@ -220,7 +224,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
     url.hash = next === initialStep ? '' : next;
     if (nextExample && next.startsWith('owner-')) url.searchParams.set('tourAsset', nextExample);
     else url.searchParams.delete('tourAsset');
-    const state = { homeStep: next, homeAsset: asset };
+    const state = { homeStep: next, homeAsset: asset, ownerEstimate };
     if (back || (scrolling && !ownerStep)) window.history.replaceState(state, '', url);
     else window.history.pushState({ ...state, homeFrom: step }, '', url);
     setLocation(readLocation(initialStep));
@@ -293,7 +297,8 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
               service={audience === 'dealer' ? undefined : audience} description={packageDescriptions[audience]} />
           )}
           {(step === 'owner-packages' || plan !== -1) && (
-            <HomeOwnerPackages plan={plan === -1 ? null : plan} onSelect={index => navigate(packages[index])} signedIn={signedIn} />
+            <HomeOwnerPackages plan={plan === -1 ? null : plan} rangeEstimate={rangeEstimate}
+              onSelect={(index, ownerEstimate) => navigate(packages[index], { ownerEstimate })} signedIn={signedIn} />
           )}
         </div>
       </div>

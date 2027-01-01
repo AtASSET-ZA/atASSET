@@ -56,6 +56,7 @@ add('app/account/account-invoices');
 add('app/billing/billing-overview');
 add('app/account/account-modal-scroller');
 add('app/pending-payment/PendingAccessClient');
+add('app/pending-payment/BusinessPending');
 add('components/asset-register/TrialRegisterGuide');
 add('components/AppPatternBackground');
 add('components/AppFooter.module.css');
@@ -114,8 +115,12 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
    if(signupFixture){
      if(new URL(url).pathname==='/pending-payment')return request.respond({contentType:'text/html',body:'<h1>Pending</h1>'});
      if(url.endsWith('/api/auth/get-session'))return request.respond({contentType:'application/json',body:JSON.stringify({
-       user:{id:'fixture-user',email:signupFixture.signups[0]?.email,emailVerified:false},
+       user:signupFixture.user ?? {id:'fixture-user',email:signupFixture.signups[0]?.email,emailVerified:false},
      })});
+     if(signupFixture.corrections && url.endsWith('/api/auth/change-email')){
+       signupFixture.corrections.push(JSON.parse(request.postData()));
+       return request.respond({contentType:'application/json',body:'{}'});
+     }
      if(url.endsWith('/api/billing/plans')) return request.respond({contentType:'application/json',body:JSON.stringify({
        billingHeld:signupFixture.held, plans:[...offers,...businessPlans].map(plan=>plan.key==='owner-band-3-monthly'?{...plan,enabled:false}:plan), terms:{trial_days:signupFixture.trialDays,version:7,monthly_credits:500},
      })});
@@ -132,10 +137,61 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
   const font=fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64');
   for(const width of [390,1440]){
    await page.setViewport({width,height:1000});
-   for(const mode of ['tutorials','guest','pricing','business-join','business-register',...Object.keys(ownerSignupCases),...Object.keys(businessSignupCases),'trial-register','signup-business','switch','account','billing','suspended','suspended-unlinked','suspended-void','pending']){
+   for(const mode of ['tutorials','guest','pricing','business-join','business-register',...Object.keys(ownerSignupCases),...Object.keys(businessSignupCases),'trial-register','signup-business','switch','account','billing','suspended','suspended-unlinked','suspended-void','pending','business-verify','business-activation']){
     await page.goto('https://billing.test/');
     await page.setContent('<style>@font-face{font-family:Montserrat;src:url(data:font/woff;base64,'+font+')}*{box-sizing:border-box}body{margin:0;font:16px Montserrat,Arial,sans-serif;background:#f2f6f3;--website-design-vw:1vw;--website-design-vh:12px;--shell-narrow-width:min(calc(100% - 32px),1100px);--website-visible-height:100dvh;--text-strong:#173c32;--modal-backdrop-color:rgba(12,32,26,.58);--modal-backdrop-filter:blur(7px)}button,input,textarea{font:inherit}'+sheets.join('\n')+'</style><div id="app"></div>');
     await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
+    if(mode==='business-verify'||mode==='business-activation'){
+      const verified=mode==='business-activation';
+      const corrected='corrected@example.test';
+      const returnTo='/asset-share/'+'a'.repeat(43)+'?open=1&asset=11111111-2222-3333-4444-555555555555';
+      const destination='/pending-payment?returnTo='+encodeURIComponent(returnTo);
+      const props={userId:'fixture-user',businessName:'Test Workshop',verified,verificationFailed:!verified,
+        email:verified?corrected:'typo@example.test',invoiceEmail:'accounts@example.test',returnTo,
+        plan:businessPlans[0],held:true,hasInvoices:false};
+      const user={id:props.userId,email:props.email,emailVerified:verified};
+      signupFixture={signups:[],verifications:[],corrections:[],user};
+      await page.addScriptTag({content:runtime+`
+        ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(
+          require("app/pending-payment/BusinessPending").default, ${JSON.stringify(props)}));
+      `});
+      await page.waitForSelector('[data-business-pending]');
+      assert.equal(await page.$eval('h1',e=>e.textContent),verified?'Awaiting activation':'Check your email');
+      assert.equal(await page.$eval('dl dd:last-child',e=>e.textContent),props.invoiceEmail);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      await page.screenshot({path:path.join(evidence,mode+'-'+width+'.png'),fullPage:true});
+      const resend='button[aria-label="Resend verification email"]';
+      if(verified){
+        assert.equal(await page.$(resend),null);
+        assert.equal(await page.$eval('dl dd',e=>e.textContent),corrected);
+      }else{
+        await page.waitForFunction(()=>document.body.innerText.includes('Change email'));
+        await page.$$eval('button',buttons=>buttons.find(b=>b.textContent==='Change email').click());
+        await page.waitForSelector('[name=newEmail]');
+        await page.$eval('[name=newEmail]',e=>e.value='');
+        await page.type('[name=newEmail]',corrected);
+        await page.type('[name=confirmation]','CHANGE EMAIL');
+        await page.click('button[type=submit]');
+        await page.waitForSelector(resend+':enabled');
+        await page.click(resend);
+        await page.waitForSelector(resend+':enabled');
+        assert.deepEqual(signupFixture.corrections,Array(2).fill({
+          signupUserId:props.userId,newEmail:corrected,confirmation:'CHANGE EMAIL',
+          callbackURL:destination.replace(/[%&+]/g,encodeURIComponent),
+        }));
+        assert.deepEqual(signupFixture.verifications,[]);
+        assert.deepEqual(signupFixture.signups,[]);
+        assert.equal(await page.$eval('dl dd',e=>e.textContent),props.invoiceEmail);
+        user.email=corrected;
+        user.emailVerified=true;
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        await page.waitForFunction(()=>document.querySelector('h1')?.textContent==='Pending');
+        assert.equal(page.url(),'https://billing.test'+destination);
+      }
+      assert.deepEqual(errors,[]);
+      signupFixture=null;
+      continue;
+    }
     if(mode==='trial-register'){
      await page.addScriptTag({content:runtime+`
        globalThis.actions=[];
@@ -904,6 +960,14 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        }
        await typeField('businessName','Example Business');
        await typeField('name','Example User');
+       if(params.get('service')){
+         await typeField('phone','abc');
+         await clickText('Continue');
+         await page.waitForSelector('input[name=phone][aria-invalid=true]:focus');
+         assert.match(await page.$eval(form+' [role=alert]',e=>e.textContent),/valid contact number/);
+         assert.equal(signupFixture.signups.length,0);
+         await page.$eval('input[name=phone]',e=>e.select());
+       }
        await typeField('phone','0820000000');
        if(!params.get('service')){
          await clickText('Continue');
@@ -973,6 +1037,23 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
            assert.equal(await page.$eval('[name=billingAccepted]',e=>e.checked),true,'Changing only a quote preserves software consent');
            assert.equal(new URL(page.url()).searchParams.get('estimate'),'business-standard-monthly.assisted.5.host-3');
          }
+       }
+       if(mode==='signup-business-free'||changes){
+         await page.goBack();
+         await page.waitForSelector('input[name=businessName]');
+         assert.equal(await page.$eval('input[name=phone]',e=>e.value),'0820000000');
+         assert.equal(await page.$eval('input[name=accountSubtype]',e=>e.value),'insurance-services');
+         if(changes)assert.equal(new URL(page.url()).searchParams.get('estimate'),'business-standard-monthly.assisted.5.host-3');
+         await page.goForward();
+         await page.waitForSelector('input[name=email]');
+         assert.equal(await page.$eval('input[name=email]',e=>e.value),'business@example.test');
+         assert.equal(await page.$eval('input[name=password]',e=>e.type),'password');
+         assert.doesNotMatch(await page.evaluate(()=>location.href+JSON.stringify(history.state)),/business@example|Example-123|Example Business|0820000000/);
+         if(changes){
+           assert.equal(await page.$eval('[name=billingAccepted]',e=>e.checked),true);
+           assert.match(await page.$eval(form,e=>e.innerText),/accounts@example.test/);
+         }
+         assert.equal(signupFixture.signups.length,0);
        }
        await clickText('Create my account');
        await page.waitForSelector(form,{hidden:true});

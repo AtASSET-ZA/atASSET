@@ -8,6 +8,7 @@ const output=path.join(root,'.next/free-business-validation');
 const origin='http://localhost:3034';
 const enquiry='/asset-share/'+'a'.repeat(43);
 const estimate='business-standard-annual.assisted.5.host-2';
+const editedEstimate='business-standard-annual.assisted.5.host-3';
 const portrait={width:390,height:844,isMobile:true,hasTouch:true};
 const landscape={...portrait,width:844,height:390,isLandscape:true};
 const pricing={
@@ -50,6 +51,38 @@ async function checkKeyboard(page,field){
  await page.setViewport(landscape);
  await page.$eval(field,e=>e.blur());
  await page.waitForSelector('html[data-phone-editing]',{hidden:true});
+}
+
+async function checkPhoneHistory(page,paid,industry){
+ if(paid){
+  await page.tap('[data-business-signup-summary] button[aria-haspopup=dialog]');
+  await page.waitForSelector('[data-signup-edit=package]',{visible:true});
+  await page.select('select[aria-label="Client hosting"]','3');
+  await page.tap('[data-signup-edit=package] button[type=submit]');
+  await page.waitForSelector('[data-signup-edit=package]',{hidden:true});
+  assert.equal(new URL(page.url()).searchParams.get('estimate'),editedEstimate);
+ }
+ // A browser gesture must work even when the user never taps the in-page Back button.
+ await page.goBack();
+ await page.waitForSelector('input[name=businessName]',{visible:true});
+ const value=name=>page.$eval('input[name="'+name+'"]',e=>e.value);
+ assert.equal(await value('businessName'),'Example Workshop');
+ assert.equal(await value('name'),'Example User');
+ assert.equal(await value('phone'),'0123456789');
+ assert.equal(await value('accountSubtype'),industry);
+ if(paid)assert.match(await page.$eval('[aria-label="Back to my package"]',e=>e.href),/annual\.assisted\.5\.host-3/);
+ await rotate(page,portrait);
+ await page.goForward();
+ await page.waitForSelector('input[name=email]',{visible:true});
+ assert.equal(await value('email'),'Example@Test.invalid');
+ if(paid){
+  assert.equal(await value('billingAddress'),'1 Example Road');
+  assert.equal(new URL(page.url()).searchParams.get('estimate'),editedEstimate);
+  assert.match(await page.$eval('[data-business-signup-summary]',e=>e.innerText),/101–300 assets/);
+ }
+ assert.equal(await page.$('[data-mobile-landscape-entry]'),null);
+ assert.doesNotMatch(await page.evaluate(()=>location.href+JSON.stringify(history.state)),
+  /Example|0123456789|local-fixture-password/i,'Form data must stay out of URL and browser history state');
 }
 
 async function checkAccess(page,requests){
@@ -157,7 +190,8 @@ async function checkSignup(browser,mobile,paid){
   if(paid)await activate('input[name=billingAccepted]');
   await activate('input[name=terms]');
   if(mobile){
-   await rotate(page,portrait);
+   await checkPhoneHistory(page,paid,industry);
+   assert.ok(!requests.some(r=>r.path==='/api/auth/sign-up/email'),'History must not submit the form');
    await checkLayout(page,label+'-rotated');
    await rotate(page,landscape);
    assert.equal(await page.$eval('input[name=email]',e=>e.value),'Example@Test.invalid');
@@ -195,7 +229,7 @@ async function checkSignup(browser,mobile,paid){
   assert.equal(signup.acceptedTerms,true);
   assert.equal(signup.termsVersion,pricing.terms.version);
   assert.equal(signup.billingAccepted,paid?true:undefined);
-  assert.equal(signup.businessEstimate,paid?estimate:undefined);
+  assert.equal(signup.businessEstimate,paid?(mobile?editedEstimate:estimate):undefined);
   assert.equal(signup.billingAddress,paid?'1 Example Road':undefined);
   assert.deepEqual(posts('send-verification-email'),Array(!paid&&mobile?2:1).fill({email:user.email,callbackURL:destination}));
   assert.deepEqual(errors,[]);
@@ -229,7 +263,7 @@ export default function Fixture(){
   await fs.mkdir(output,{recursive:true});
   for(const mobile of [false,true])for(const paid of [false,true])await checkSignup(browser,mobile,paid);
   await checkAuthEntry(browser);
-  console.log('PASS signup, verification handover, access request, reset links, desktop, turn prompt, rotation and keyboard');
+  console.log('PASS signup, verification handover, access request, reset links, desktop, turn prompt, rotation, keyboard and browser history');
  }finally{if(server&&server.exitCode===null){await new Promise(resolve=>{server.once('exit',resolve);server.kill('SIGTERM');});}await fs.rm(fixture,{recursive:true,force:true});await fs.rm(path.join(root,'.next/types/app/business/phase1-validation'),{recursive:true,force:true});if(browser)await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

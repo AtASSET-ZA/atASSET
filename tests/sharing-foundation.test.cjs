@@ -93,6 +93,7 @@ test('allowances and activation are admin-only and require same-origin explicit 
 test('only Business signup can request free sharing',async()=>{
  let context,authCalls=0,billingCalls=0;
  const route=load('app/api/auth/[...all]/route.ts',{
+    '../../../../lib/signup-contact': load('lib/signup-contact.ts', {}),
     '../../../../lib/account-type-options': {},
  '../../../../lib/middleman-account':load('lib/middleman-account.ts',{}),
  '../../../../lib/retired-workspaces':load('lib/retired-workspaces.ts',{}),
@@ -101,7 +102,7 @@ test('only Business signup can request free sharing',async()=>{
  '../../../../lib/auth':{auth:{}},'better-auth/next-js':{toNextJsHandler:()=>({POST:async()=>{authCalls++;return Response.json({ok:true});}})},
  '../../../../lib/signup-workspace-context':{withSignupWorkspaceInput:async(input,fn)=>{context=input;return fn();}},
  });
- const call=(accountType,accountAccess='free')=>route.POST(new Request('https://aim4price.test/api/auth/sign-up/email',{method:'POST',body:JSON.stringify({accountType,accountAccess,businessName:'Test Business',legalVersion:'2027-01-01', acceptedTerms:true})}));
+ const call=(accountType,accountAccess='free')=>route.POST(new Request('https://aim4price.test/api/auth/sign-up/email',{method:'POST',body:JSON.stringify({accountType,accountAccess,phone:'0821234567',businessName:'Test Business',legalVersion:'2027-01-01', acceptedTerms:true})}));
  assert.equal((await call('dealer')).status,400);assert.equal((await call('business')).status,200);assert.equal(billingCalls,0);assert.equal(context.accountAccess,'free');
  assert.equal((await call('owner')).status,400);assert.equal(authCalls,1);
  assert.equal(context.accountType,'business');

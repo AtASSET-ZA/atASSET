@@ -7,6 +7,7 @@ import { signupDiscovery } from '../../../lib/discovery-client';
 import { sharedEnquiryReturnTo } from '../../../lib/external-share-permissions';
 import { businessOffers, rand } from '../../../lib/hosting-pricing';
 import { LEGAL_VERSION } from '../../../lib/legal-version';
+import { contactNumberError, isSignupContactNumber } from '../../../lib/signup-contact';
 import { introducedByFields } from '../../../lib/signup-introducer-options';
 import { estimateCode, readEstimate } from '../../../lib/subscription-estimate';
 import { isEmailLogin } from '../../../lib/team-access-policy';
@@ -71,6 +72,9 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange,
   const title = useRef<HTMLHeadingElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
+  const phoneInput = useRef<HTMLInputElement>(null);
+  const packageUrl = useRef<string>();
+  const canAdvance = Boolean(details.name.trim() && (team || (industry && details.businessName.trim() && isSignupContactNumber(details.phone))));
   const {offer, code} = selection;
   const paid = offer !== 'free';
   const plan = paid ? [offers.monthly, offers.annual].find(item => item?.key === offer) : undefined;
@@ -89,6 +93,49 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange,
     title.current?.focus({preventScroll:true});
     if ((shell.current?.getBoundingClientRect().top ?? 0) < 0) shell.current?.scrollIntoView({block:'start'});
   }, [step, created]);
+
+  // Both steps belong to one mounted form. History contains only the step number
+  // and Next's existing state. Credentials, contact details and consent stay in React.
+  useEffect(() => {
+    if (created || busy) return;
+    const path = window.location.pathname;
+    function restoreStep(event: PopStateEvent) {
+      const next = event.state?.businessSignupStep;
+      if (window.location.pathname !== path || (next !== 1 && next !== 2)) return;
+      if (next === 2 && !canAdvance) {
+        // The user edited a required field after going back. Forward can't skip validation.
+        window.history.back();
+        return;
+      }
+      if (packageUrl.current && window.location.href !== packageUrl.current) {
+        window.history.replaceState(event.state, '', packageUrl.current);
+      }
+      setDialog(null);
+      setShowPassword(false);
+      setError('');
+      setStep(next);
+    }
+    window.addEventListener('popstate', restoreStep);
+    return () => window.removeEventListener('popstate', restoreStep);
+  }, [created, busy, canAdvance]);
+
+  function goToAccount() {
+    const history = window.history;
+    history.replaceState({ ...history.state, businessSignupStep: 1 }, '');
+    history.pushState({ ...history.state, businessSignupStep: 2 }, '');
+    setStep(2);
+  }
+
+  function backToBusiness() {
+    if (busy) return;
+    if (window.history.state?.businessSignupStep === 2) {
+      window.history.back();
+      return;
+    }
+    setError('');
+    setShowPassword(false);
+    setStep(1);
+  }
 
   function update(key: keyof typeof details, value: string) {
     setDetails(current => ({ ...current, [key]: value }));
@@ -112,6 +159,7 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange,
       url.searchParams.set('offer', nextOffer);
       if (nextCode) url.searchParams.set('estimate', nextCode);
       else url.searchParams.delete('estimate');
+      packageUrl.current = url.href;
       window.history.replaceState(window.history.state, '', url);
     }
   }
@@ -128,8 +176,12 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange,
       if (!team && !industry) document.getElementById('accountSubtype-dropdown-button')?.focus();
       return setError(!team && !industry ? 'Select your industry.' : 'Complete your business details.');
     }
+    if (!team && !isSignupContactNumber(phone)) {
+      phoneInput.current?.focus();
+      return setError(contactNumberError);
+    }
     setError('');
-    if (step === 1) { setStep(2); return; }
+    if (step === 1) { goToAccount(); return; }
     if (!isEmailLogin(email)) return setError('Enter a valid email address.');
     if (details.password.length < 8) return setError('Use at least 8 characters for your password.');
     if (plan && !details.address.trim()) return setError('Enter your billing address.');
@@ -172,7 +224,7 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange,
   }
 
   const navigation = created ? null : step === 2
-    ? <JourneyNavigation destination="your business" onBack={() => { if (!busy) { setError(''); setShowPassword(false); setStep(1); } }}/>
+    ? <JourneyNavigation destination="your business" onBack={backToBusiness}/>
     : exitHref !== '/' || invited ? <JourneyNavigation destination={target ? 'invitation' : 'home'} backHref={target || exitHref}/>
     : !initialOffer && onBack ? <JourneyNavigation destination="account type" onBack={onBack}/>
     : <JourneyNavigation destination="my package" backHref={packageReturnHref(editHref)}/>;
@@ -199,7 +251,8 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange,
               <input className={auth.input} name="name" autoComplete="name" required maxLength={150}
                 value={details.name} onChange={e => update('name', e.target.value)}/></label>
             {!team && <label className={auth.field}><span>Contact number</span>
-              <input className={auth.input} type="tel" name="phone" autoComplete="tel" placeholder="Phone or WhatsApp"
+              <input ref={phoneInput} className={auth.input} type="tel" name="phone" autoComplete="tel" placeholder="Phone or WhatsApp"
+                aria-invalid={error === contactNumberError} aria-describedby={error === contactNumberError ? 'signup-error-phone' : undefined}
                 required maxLength={40} value={details.phone} onChange={e => update('phone',e.target.value)}/></label>}
           </> : <>
             <label className={auth.field}><span>{paid ? 'Account email' : 'Email address'}</span>
@@ -241,7 +294,7 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange,
               <span>I agree to the <Link href="/terms-of-service" target="_blank">Terms of Service</Link> and acknowledge the <Link href="/privacy-policy" target="_blank">Privacy Policy</Link>.</span>
             </label>
           </>}
-          {error && <p role="alert" id="signup-error-accountSubtype" className={auth.fieldError}>{error}</p>}
+          {error && <p role="alert" id={error === contactNumberError ? 'signup-error-phone' : 'signup-error-accountSubtype'} className={auth.fieldError}>{error}</p>}
           <button type="submit" data-local-step-style className={auth.primaryButton} disabled={blocked || busy}>
             {busy ? 'Creating account…' : step === 1 ? 'Continue' : 'Create my account'}
           </button>

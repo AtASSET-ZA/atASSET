@@ -4,7 +4,7 @@ import { registerFreeSharingAccount } from './sharing-foundation';
 import { ensureBusinessWorkspace } from './business-workspaces';
 import { getSiteOrigin, publicVerificationUrl } from './email';
 import { buildAccessEmail } from './access-email';
-import { ensureBillingSchema,signupTerms,queueSignupInvoice, type SignupBilling } from "./billing";
+import { confirmBusinessSignupEmail, ensureBillingSchema, signupTerms, queueSignupInvoice, type SignupBilling } from "./billing";
 import { betterAuth } from "better-auth";
 import { accountPasswordReset } from "./account-password-reset";
 import { APIError } from "better-auth/api";
@@ -156,6 +156,8 @@ function createAuth() {
     sendOnSignUp: false,
     afterEmailVerification: async user => {
       await ensureAccountProfileColumns();
+      const business = await getDb().query("select 1 from account_profiles where user_id=$1 and account_type='dealer'", [user.id]);
+      if (business.rowCount) return confirmBusinessSignupEmail(user.id);
       await getDb().query("update account_profiles set owner_trial_ends_at=now()+owner_trial_days*interval '1 day' where user_id=$1 and account_type='owner' and owner_trial_requested and owner_trial_ends_at is null and account_status='pending_payment'",[user.id]);
     },
     autoSignInAfterVerification: true,

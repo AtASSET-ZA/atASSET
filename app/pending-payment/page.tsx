@@ -31,22 +31,25 @@ export default async function PendingPaymentPage({ searchParams }: {
   if (profile.accountStatus !== 'suspended' && await sharingPlan(session.user.id, profile.accountType) === 'free') redirect('/upgrade-account');
 
   if (profile.trialEndsAt && !access.isActive && access.status!=='suspended') redirect('/account/owner-trial');
+  if (access.isAdmin) redirect('/admin');
+
+  // An admin may activate the business before the user has verified their inbox.
+  if (profile.accountType === 'dealer' && (access.status === 'pending_payment' ||
+      (access.isActive && !session.user.emailVerified && !isMiddlemanAccountSubtype(profile.accountSubtype)))) {
+    const signup = await pendingBusinessSignup(session.user.id);
+    if (signup) {
+      const { accountEmail, billingEmail } = await getBillingEmailPreference(session.user.id);
+      return <BusinessPending {...signup} businessName={profile.businessName} userId={session.user.id}
+        email={accountEmail} invoiceEmail={billingEmail} verified={session.user.emailVerified}
+        verificationFailed={searchParams?.verification === 'failed'} returnTo={returnTo}/>;
+    }
+  }
+
   if (access.isActive) {
-    if (access.isAdmin) redirect('/admin');
     if (profile.accountType === 'dealer') {
       redirect(isMiddlemanAccountSubtype(profile.accountSubtype) ? '/my-showroom' : returnTo || '/leads');
     }
     redirect('/asset-register');
-  }
-
-  if (access.status === 'pending_payment' && profile.accountType === 'dealer') {
-    const signup = await pendingBusinessSignup(session.user.id);
-    if (signup) {
-      const { accountEmail, billingEmail } = await getBillingEmailPreference(session.user.id);
-      return <BusinessPending {...signup} businessName={profile.businessName}
-        email={accountEmail} invoiceEmail={billingEmail} verified={session.user.emailVerified}
-        verificationFailed={searchParams?.verification === 'failed'} destination={'/pending-payment' + query}/>;
-    }
   }
 
   return (

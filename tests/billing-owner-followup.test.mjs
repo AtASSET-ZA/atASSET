@@ -122,7 +122,7 @@ test('verified Business requests preserve hosting scope and cannot add charges o
   const planKey = 'business-standard-monthly';
   const request = {
     signupPlan: 'paid', planKey, legalVersion: owner.legalVersion, acceptedTerms: true,
-    accountType: 'business', accountSubtype: 'machinery-dealer', businessName: 'Test business',
+    accountType: 'business', accountSubtype: 'machinery-dealer', phone: '0821234567', businessName: 'Test business',
     billingAccepted: true, billingPlanVersion: 1, billingName: 'Test business',
     billingAddress: 'George', billingEmail: 'accounts@example.test',
     businessEstimate: planKey + '.assisted.5.host-3',
@@ -176,7 +176,7 @@ test('Paid Business sends invoices to accounts and one activation notice to the 
   const planKey = 'business-standard-annual';
   const request = {
     signupPlan: 'paid', planKey, legalVersion: owner.legalVersion, acceptedTerms: true,
-    accountType: 'business', accountSubtype: 'machinery-dealer', businessName: 'Test Company',
+    accountType: 'business', accountSubtype: 'machinery-dealer', phone: '0821234567', businessName: 'Test Company',
     email: 'owner@example.test', billingAccepted: true, billingPlanVersion: 1, billingName: 'Company',
     billingAddress: 'George', billingEmail: 'accounts@example.test', manualInvoice: false,
     businessEstimate: planKey + '.assisted.5.host-2',
@@ -204,10 +204,18 @@ test('Paid Business sends invoices to accounts and one activation notice to the 
   await billing.actOnBillingInvoice(draft.id, payment, 'admin');
   await admin.setAdminUserAccountStatus('one', 'active');
   await mail.dispatchSubscriptionMail();
+  assert.equal(sent.length, 0, 'Activation cannot go to a mistyped, unverified account email');
+  await query(`update aim4price_subscription_mail set created_at=now()-interval '1 day',
+    next_attempt_at=now()-interval '1 day' where user_id='one'`);
+  await query(`update "user" set email='corrected@example.test', "emailVerified"=true where id='one'`);
+  await billing.confirmBusinessSignupEmail('one');
+  assert.equal((await preferences.getBillingEmailPreference('one')).billingEmail, request.billingEmail);
+  assert.equal((await billing.getBillingWorkspace('one')).customer.email, request.billingEmail);
+  await mail.dispatchSubscriptionMail();
   await mail.dispatchSubscriptionMail();
   assert.equal(await billing.getBillingAgreement('one'), null);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].to, request.email);
+  assert.equal(sent[0].to, 'corrected@example.test');
   assert.match(sent[0].text, /Payment received in full.*auth#login/);
   assert.match(sent[0].subject, /Business account is active/);
   assert.ok(!sent[0].html.includes(request.billingEmail));
@@ -258,7 +266,7 @@ test('Held Paid Business signup supplies manual draft defaults until a billing p
   await billing.setGlobalBillingHold({ held: true, version: 2 }, 'admin');
   const request = {
     signupPlan: 'paid', planKey: 'business-standard-monthly', legalVersion: owner.legalVersion, acceptedTerms: true,
-    accountType: 'business', accountSubtype: 'machinery-dealer', businessName: 'Test Company',
+    accountType: 'business', accountSubtype: 'machinery-dealer', phone: '0821234567', businessName: 'Test Company',
     email: 'owner@example.test', billingAccepted: true, billingPlanVersion: 1, billingName: 'Invoice Company',
     billingAddress: '12 Example Street, George', billingEmail: 'accounts@example.test',
   };
@@ -285,4 +293,44 @@ test('Held Paid Business signup supplies manual draft defaults until a billing p
   assert.equal(saved.customer.address, updated.address);
   assert.equal(saved.interval, 'annual');
   assert.equal(saved.amountCents, 199900);
+});
+
+test('verified Paid Business correction follows the default email on held and untouched signup drafts only', async t => {
+  const { pg, billing, query } = await createSignupFixture(t);
+  await pg.exec(`
+    alter table account_profiles add column account_type text default 'dealer',
+      add column account_status text default 'pending_payment', add column phone text;
+    insert into account_profiles(user_id) values ('one'), ('two');
+    update "user" set "emailVerified"=false;
+  `);
+  const quote = email => billing.validateSignupBilling({
+    accountType: 'business', accountAccess: 'desktop', signupPlan: 'paid', planKey: 'business-standard-monthly',
+    billingAccepted: true, billingPlanVersion: 1, billingName: 'Company', billingAddress: 'George', billingEmail: email, email,
+  });
+  const original = 'owner@example.test';
+  const corrected = 'corrected@example.test';
+  const draftEmail = async () => (await billing.listBillingInvoices('one', true)).invoices[0].customer.email;
+  await billing.queueSignupInvoice('one', await quote(original));
+  await billing.processSignupInvoices();
+  await query('update "user" set email=$1 where id=$2', [corrected, 'one']);
+  await billing.confirmBusinessSignupEmail('one');
+  assert.equal(await draftEmail(), original);
+  await query(`update "user" set "emailVerified"=true where id='one'`);
+  await billing.confirmBusinessSignupEmail('one');
+  assert.equal(await draftEmail(), corrected);
+  assert.equal((await billing.getBillingWorkspace('one')).customer.email, corrected);
+  assert.equal((await query('select * from aim4price_billing_mail')).rowCount, 0);
+
+  await billing.setGlobalBillingHold({ held: true, version: 2 }, 'admin');
+  await billing.queueSignupInvoice('two', await quote('two@example.test'));
+  await query(`update "user" set "emailVerified"=true, email='other@example.test' where id='two'`);
+  await billing.confirmBusinessSignupEmail('two');
+  assert.equal((await billing.getBillingWorkspace('two')).customer.email, 'other@example.test');
+  assert.equal((await billing.listBillingInvoices('two', true)).total, 0);
+
+  // Later profile changes on an active account are not signup corrections.
+  await query("update account_profiles set account_status='active' where user_id='one'");
+  await query(`update "user" set email='later@example.test' where id='one'`);
+  await billing.confirmBusinessSignupEmail('one');
+  assert.equal(await draftEmail(), corrected);
 });

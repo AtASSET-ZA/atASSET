@@ -1,4 +1,5 @@
 import { LEGAL_VERSION } from '../../../../lib/legal-version';
+import { contactNumberError, isSignupContactNumber } from '../../../../lib/signup-contact';
 import { SIGNUP_ACCOUNT_SUBTYPE_OPTIONS } from "../../../../lib/account-type-options";
 import { isMiddlemanAccountSubtype } from "../../../../lib/middleman-account";
 import { isSupportedSignupAccountType } from "../../../../lib/retired-workspaces";
@@ -66,6 +67,13 @@ export async function POST(request: Request): Promise<Response> {
     const accountType = publicType === 'business' && choice === 'paid' ? 'dealer' : publicType;
     if (publicType === 'business' && (typeof signupInput.businessName !== 'string' || !signupInput.businessName.trim() || signupInput.businessName.length > 200 || signupInput.acceptedTerms !== true)) {
       return Response.json({ message: 'Enter your business name and accept the terms.' }, { status: 400 });
+    }
+    // Team invitations have no phone field. Other Business entries, including
+    // “Other Business” (also a contributor), must supply a usable contact.
+    const teamJoin = choice === 'free' && signupInput.accountSubtype === 'contributor' && signupInput.callbackURL === '/team';
+    const noTeamPhone = teamJoin && (signupInput.phone == null || signupInput.phone === '');
+    if (publicType === 'business' && !noTeamPhone && !isSignupContactNumber(signupInput.phone)) {
+      return Response.json({ message: contactNumberError }, { status: 400 });
     }
     const accountAccess = ownerTrial ? 'trial' : accountType === 'business' || (choice == null && signupInput?.accountAccess === 'free') ? 'free' : 'desktop';
     if (accountAccess === 'free' && accountType !== 'business') {

@@ -15,8 +15,6 @@
   gap: .6rem 1.6rem;
   font-size: .94em;
 }
-.verify { font-size: .9em; }
-.verify button:disabled { cursor: wait; }
 .home {
   display: grid;
   place-items: center;

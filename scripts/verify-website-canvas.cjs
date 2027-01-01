@@ -1082,6 +1082,12 @@ async function check(browser, url) {
   // At 106% a few pixels of empty canvas can fall outside the browser.
   // All controls still fit, so wheel and keyboard navigation should work.
   await page.setViewport({width:1522,height:696,deviceScaleFactor:1.25});
+  await page.waitForSelector('[data-website-scale="1.06"] [data-scroll-track]');
+  await page.hover('[data-home-step="welcome"] h1');
+  await page.mouse.wheel({deltaY:120});
+  await page.waitForSelector('[data-home-step="choose-role"] h1:focus');
+  await page.keyboard.press('PageUp');
+  await page.waitForSelector('[data-home-step="welcome"] h1:focus');
   await page.click('a[href="#choose-role"]');
   await page.waitForSelector('#choose-role a[aria-label="Dealers & Suppliers"]');
   await page.click('#choose-role a[aria-label="Dealers & Suppliers"]');

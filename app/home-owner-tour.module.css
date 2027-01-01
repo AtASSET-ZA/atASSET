@@ -154,7 +154,7 @@
   max-width: calc(100% + 2.5em);
 }
 :global([data-phone-orientation='landscape']:not([data-magnified])) .copy ul {
-  margin-block: .7em .85em;
+  margin-block: .6em .75em;
 }
 .actions .next { padding-inline: .94em; font-size: 1em; }
 .packages {

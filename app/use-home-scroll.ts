@@ -47,7 +47,7 @@ export function useHomeScroll(navigation: Navigation) {
       const scale = rect.width / surface.offsetWidth;
       const height = Math.round(websiteLayoutHeight());
       const fits = steps.length > 1 && scale > 0 &&
-        homeStoryFits(surface, rect.height, height, document.documentElement.clientWidth);
+        homeStoryFits(surface, rect, height, document.documentElement.clientWidth);
       const distance = fits ? height : 0;
       const length = fits ? (steps.length - 1) * height / scale : 0;
       if (resize && distance === stride.current && Math.abs(spacer.offsetHeight - length) < 1) return;
@@ -114,7 +114,7 @@ export function useHomeScroll(navigation: Navigation) {
       // At larger zooms the user needs both axes to read the current panel.
       if (!stride.current && surface.closest('[data-magnified]')) return false;
       const rect = surface.getBoundingClientRect();
-      return direction < 0 ? rect.top >= -2 : rect.bottom <= websiteLayoutHeight() + 2;
+      return direction < 0 ? rect.top >= -2 : stride.current > 0 || rect.bottom <= websiteLayoutHeight() + 2;
     };
     const advance = (direction: Direction) => {
       const next = target(direction);

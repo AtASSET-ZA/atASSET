@@ -4,20 +4,24 @@ import { attachHomeStoryScroll, homeStoryFits } from '../lib/home-story-scroll.t
 class Target extends EventTarget { clientHeight = 800; closest() { return null; } }
 globalThis.Element = Target;
 test('rounded desktop zoom allows a clipped gutter, never clipped controls or phone panning', () => {
-  const box = (left, right) => ({ getBoundingClientRect: () => ({ left, right }) });
+  const box = (left, right, bottom = 675) => ({ getBoundingClientRect: () => ({ left, right, bottom }) });
   const stage = { children: [box(85, 290), box(1451, 1496), box(210, 1316)] };
   const home = {
     closest: selector => selector === '[data-magnified]' ? {} : null,
     querySelector: selector => selector === '[data-home-step]' ? stage : null,
   };
-  assert.equal(homeStoryFits(home, 696, 696, 1522), true);
-  assert.equal(homeStoryFits(home, 730, 696, 1522), false);
-  assert.equal(homeStoryFits(home, 696, 696, 1440), false);
+  const bounds = { height: 717, top: 0 };
+  assert.equal(homeStoryFits(home, bounds, 696, 1522), true, 'only the bottom margin is clipped');
+  stage.children[2] = box(210, 1316, 717);
+  assert.equal(homeStoryFits(home, bounds, 696, 1522), false, 'content needs scrolling');
+  stage.children[2] = box(210, 1316);
+  assert.equal(homeStoryFits(home, { ...bounds, top: -70 }, 696, 1522), false, 'scrolling down does not make a tall panel fit');
+  assert.equal(homeStoryFits(home, bounds, 696, 1440), false);
   stage.children[0] = box(-20, 185);
-  assert.equal(homeStoryFits(home, 696, 696, 1522), false);
+  assert.equal(homeStoryFits(home, bounds, 696, 1522), false);
   stage.children[0] = box(85, 290);
   home.closest = () => ({});
-  assert.equal(homeStoryFits(home, 696, 696, 1522), false);
+  assert.equal(homeStoryFits(home, bounds, 696, 1522), false);
 });
 
 test('wheel threshold, momentum, cooldown, reversal and boundary exit', () => {

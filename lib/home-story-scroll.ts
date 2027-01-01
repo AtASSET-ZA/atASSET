@@ -1,12 +1,14 @@
 // A rounded desktop zoom (for example 106%) can put only the canvas margins
 // outside the viewport. Keep stepping if the actual panel and controls fit.
-export function homeStoryFits(home: HTMLElement, height: number, viewportHeight: number, viewportWidth: number) {
-  if (height > viewportHeight + 2 || home.closest('[data-phone-pan]')) return false;
-  if (!home.closest('[data-magnified]')) return true;
+export function homeStoryFits(home: HTMLElement, bounds: Pick<DOMRect, 'height' | 'top'>, viewportHeight: number, viewportWidth: number) {
+  if (home.closest('[data-phone-pan]')) return false;
+  if (!home.closest('[data-magnified]')) return bounds.height <= viewportHeight + 2;
   const stage = home.querySelector('[data-home-step]');
+  // Explore reserves a bottom margin for Contact us. Measure the panels
+  // relative to the start of the page, excluding that empty trailing space.
   return !!stage && Array.from(stage.children).every(child => {
-    const { left, right } = child.getBoundingClientRect();
-    return left >= -2 && right <= viewportWidth + 2;
+    const { left, right, bottom } = child.getBoundingClientRect();
+    return left >= -2 && right <= viewportWidth + 2 && bottom - bounds.top <= viewportHeight + 2;
   });
 }
 

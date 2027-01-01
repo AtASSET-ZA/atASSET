@@ -149,7 +149,12 @@
   font-size: inherit;
 }
 :global([data-role-resources]) .section { font-size: inherit; background: transparent; }
-:global([data-role-resources]) .inner { width: 100%; }
+/* Restore the standalone guide width independently of the role card grid. */
+:global([data-role-resources]) .inner {
+  --guide-width: min(var(--shell-max), var(--website-design-width) * .86);
+  width: var(--guide-width);
+  margin-inline: calc((100% - var(--guide-width)) / 2);
+}
 
 /* Hidden guide entries must not push the floating contact control upwards. */
 .section:not([open]) > .inner,

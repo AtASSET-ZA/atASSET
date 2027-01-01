@@ -676,6 +676,12 @@ async function checkHomeJourney(page, width) {
     assert.equal(await page.$eval(guide, el => el.open), false);
     assert.equal(await href('#choose-role [data-role-resources] > a'), '/pricing?from=explore');
     await page.click(guide + ' > summary');
+    assert.ok(await page.$eval(guide, el => {
+      const canvas = el.closest('[data-website-canvas]').getBoundingClientRect();
+      const title = el.querySelector('h2').getBoundingClientRect();
+      return Math.abs(title.width - .86 * canvas.width) < 2 &&
+        Math.abs(title.left + title.right - canvas.left - canvas.right) < 2;
+    }), 'The expanded Quick guide uses the original centred width');
     await page.click(guide + ' details > summary');
     await page.click(guide + ' [data-guide-step="owner-asset-register"] a');
     await step('owner-asset-register');
@@ -762,6 +768,15 @@ async function checkHomeJourney(page, width) {
     assert.deepEqual(await page.$$eval(previews + '[aria-current="step"]', links => links.map(link => link.hash)),
       ['#owner-' + slug]);
     await page.waitForSelector('[data-owner-tour] img', {visible:true});
+    if (width === 1920 && slug === 'asset-values') {
+      assert.ok(await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const home = rect('[data-journey-navigation] a');
+        const logo = rect('header a[aria-label="Go to atASSET home"] img');
+        const preview = rect('[data-owner-tour] button[aria-haspopup="dialog"]');
+        return Math.abs(home.left - logo.left) < 2 && preview.top - home.bottom >= 24;
+      }), 'Home aligns with the logo and leaves space above the preview');
+    }
     assert.equal(await page.$eval('[data-owner-tour] h1', el => el.textContent.trim()), title);
     assert.equal(await page.$$eval('[data-owner-tour] li', items => items.filter(item => item.textContent.trim()).length), 3,
       title + ' has three benefits');

@@ -1,4 +1,6 @@
 'use client';
+import ClientShareRequest, {type ShareRecipient} from './ClientShareRequest';
+import requestStyles from './client-share-request.module.css';
 import ListPagination from '../../components/ListPagination';
 import FilterFlow, {FilterQuestion} from '../../components/FilterFlow';
 import SharedInboxRow from '../../components/leads/SharedInboxRow';
@@ -24,7 +26,8 @@ const months = Array.from({length:12}, (_, i) => ({
   label: monthNames.format(Date.UTC(2000, i, 1)),
 }));
 
-export default function BusinessSharedAssets({shares:initial,remaining,unreadCounts,notice,base="/business"}: {
+export default function BusinessSharedAssets({shares:initial,remaining,unreadCounts,notice,requestFor,base="/business"}: {
+  requestFor?:ShareRecipient;
   shares:Inbox['shares']; remaining?:Inbox['remaining']; unreadCounts?:Inbox['unreadCounts']; notice:string; base?:"/leads"|"/business";
 }) {
   const [badges,setBadges] = useState<{source:NonNullable<Inbox['unreadCounts']>;counts:Record<string,number> | null}>();
@@ -99,6 +102,10 @@ export default function BusinessSharedAssets({shares:initial,remaining,unreadCou
     if (resultsReady && page > pageCount) setPage(pageCount);
   }, [resultsReady, page, pageCount]);
 
+  // A filtered, partially loaded or inaccessible inbox must never prompt a client request.
+  const showRequest = !notice && !shares.length && resultsReady && !unreadCounts &&
+    !needle && !activeFilter && !draft && requestFor?.email;
+
   function changePage(next: number) {
     setPage(next);
     list.current?.focus({preventScroll:true});
@@ -112,8 +119,10 @@ export default function BusinessSharedAssets({shares:initial,remaining,unreadCou
 
   return <main className={`${asset.page} ${workspaceStyles.page} ${lead.leadsPage} ${lead.dealerOwnerParity} ${lead.dealerDesktopLeads}`}>
     <section className={`${asset.shell} ${workspaceStyles.shell}`}>{base==='/leads' && <PartsInbox/>}<section id="received-enquiries" className={`${asset.registerPanel} ${lead.leadsRegisterPanel}`}>
-      <WorkspaceTitlePanel title="Shared Assets" helpTopic="sharedEnquiries"/>
-      {notice ? <p role="status" className={asset.notice}>{notice}</p> : <>
+      <WorkspaceTitlePanel title="Shared Assets" helpTopic="sharedEnquiries" className={showRequest ? requestStyles.title : undefined}/>
+      {notice ? <p role="status" className={asset.notice}>{notice}</p> : showRequest ? (
+        <ClientShareRequest key={requestFor.email} {...requestFor}/>
+      ) : <>
         <SharedAssetStatus statusFilter={status} chooseLeadStatusFilter={status=>applyFilters({...applied,status})} includesUpdates newCount={statusReady ? newShares.length : null} total={remaining && !extra ? null : matchingShares.length}/>
         <div className={`${asset.toolbar} ${workspaceStyles.controlsRow} ${lead.leadSearchToolbar}`}>
           <div className={`${asset.searchWrap} ${workspaceStyles.searchField} ${card.inboxSearch}`}>

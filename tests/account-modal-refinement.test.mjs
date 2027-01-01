@@ -101,17 +101,20 @@ test("password security presents compact update and reset-email paths", async ()
   assert.match(styles, /\.passwordModalCard/);
 });
 
-test("signup retains town and explicit directory participation", async () => {
-  const [client, auth, profile] = await Promise.all([
-    read("app/auth/auth-client.tsx"),
+test("business signup leaves town and directory opt-in to Account settings", async () => {
+  const [signup, account, auth, profile] = await Promise.all([
+    read("app/business/join/business-signup.tsx"),
+    read("app/account/account-client.tsx"),
     read("lib/auth.ts"),
     read("lib/account-profile.ts"),
   ]);
 
-  assert.match(client, /name="townCity"/);
-  assert.match(client, /directoryParticipation/);
+  assert.doesNotMatch(signup, /name="townCity"|directoryParticipation/);
+  assert.match(signup, /partnerDirectoryEnabled:\s*false/);
+  assert.match(account, /value=\{profileDraft\.townCity\}/);
+  assert.match(account, /saveProfileDraft\(\{ \.\.\.draft, partnerDirectoryEnabled: enabled \}/);
   assert.match(auth, /readSignupField\(context, "townCity"\)/);
-  assert.match(profile, /initialPartnerDirectoryEnabled/);
+  assert.match(profile, /initialPartnerDirectoryEnabled[\s\S]*?input\?\.partnerDirectoryEnabled === true/);
 });
 
 test("QR PIN editor keeps status in the footer and visibility local to each field", async () => {

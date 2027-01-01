@@ -63,5 +63,7 @@ export default async function LeadsPage({ searchParams }: { searchParams?: { sha
     return <><AppHeader active="leads"/><ReceivedRegisterView viewer={session.user} owner={origin.owner_id} ids={ids}/></>;
   }
   const inbox = await registerInbox(session.user);
-  return <><AppHeader active="leads"/><BusinessSharedAssets {...inbox} notice="" base="/leads"/></>;
+  const request = !inbox.shares.length
+    ? {requestFor: {email: session.user.email, businessName: profile.businessName}} : {};
+  return <><AppHeader active="leads"/><BusinessSharedAssets {...inbox} {...request} notice="" base="/leads"/></>;
 }

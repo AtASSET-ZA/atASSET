@@ -327,7 +327,7 @@ test('standard, legacy and addressed links require sign-in before showing any as
 });
 
 test('Business opens its inbox directly and only reads shares for active verified recipients',async()=>{
- let verified=true, paused=false, reads=0;
+ let verified=true, paused=false, reads=0, empty=false;
  const shared={token,sender:'Sender',title:'Vehicles',assets:[{id:'one',title:'Tractor'},{id:'two',title:'Truck'}]};
  const link='/asset-share/'+token+'?open=1';
  const page=load('app/business/page.tsx',{
@@ -337,11 +337,11 @@ test('Business opens its inbox directly and only reads shares for active verifie
   '../../components/AppHeader':{default:'Header'},
   './BusinessSharedAssets':{default:'Inbox'},
   '../asset-register/page.module.css':{default:{}},
-  '../../lib/received-register':{registerInbox:async()=>{reads++;return {shares:[shared]};}},
+  '../../lib/received-register':{registerInbox:async()=>{reads++;return {shares:empty ? [] : [shared]};}},
   '../leads/ReceivedRegisterView':{default:'Register'},
   '../../lib/received-grants':{receivedGrants:async()=>shared.assets.map(a=>({source:token,asset_id:a.id,enabled:true}))},
-  '../../lib/auth-session':{getServerSession:async()=>({user:{id:'business',emailVerified:verified}})},
-  '../../lib/business-accounts':{readBusinessAccount:async()=>({profile:{accountType:'business',accountStatus:'active'}})},
+  '../../lib/auth-session':{getServerSession:async()=>({user:{id:'business',email:'free@example.test',emailVerified:verified}})},
+  '../../lib/business-accounts':{readBusinessAccount:async()=>({profile:{accountType:'business',accountStatus:'active',businessName:'Smith & Co'}})},
   '../../lib/business-workspaces':{businessWorkspaceSummary:async()=>({suspended:paused})},
   '../../lib/external-share-permissions':{sharedEnquiryReturnTo:value=>value===link?link:null},
   'next/navigation':{redirect:path=>{throw Error(path);}}
@@ -349,10 +349,11 @@ test('Business opens its inbox directly and only reads shares for active verifie
  const inbox=async()=> (await page.default({})).props.children[1].props;
  assert.deepEqual(await inbox(),{shares:[shared],notice:''});
  await assert.rejects(page.default({searchParams:{returnTo:link}}),{message:link});
- verified=false;assert.deepEqual((await inbox()).shares,[]);
+ verified=false;assert.deepEqual((await inbox()).shares,[]);assert.equal((await inbox()).requestFor,undefined);
  paused=true;verified=true;assert.match((await inbox()).notice,/paused/);
  assert.equal(reads,1);
- paused=false;
+ paused=false;empty=true;
+ assert.deepEqual((await inbox()).requestFor,{email:'free@example.test',businessName:'Smith & Co'});
  for(const [selection,component] of [[{group:token},'AssetShareView'],[{share:token,asset:'one'},'AssetShareView']]){
    const legacy=await page.default({searchParams:{...selection,welcome:'1'}});
    const direct=await page.default({searchParams:selection});
@@ -482,7 +483,7 @@ test('individual and grouped Shared Assets pages load only their recipient-scope
  const id='bbbbbbbb-bbbb-4bbb-9bbb-bbbbbbbbbbbb';
  let account='business';
  let grants=[{source:id,asset_id:id,owner_id:'sender',lead:true,enabled:true},{source:token,asset_id:id,owner_id:'sender',enabled:true}];
- const viewer={id:'recipient'};
+ const viewer={id:'recipient',email:'paid@example.test'};
  let tracking={assetId:id,ownerUserId:'sender',assetTitle:'Private tractor',photoUrls:['secret-photo']};
  const page=load('app/leads/page.tsx',{
   '../../components/SharedAssetUnavailable':{default:'Unavailable'},
@@ -492,7 +493,7 @@ test('individual and grouped Shared Assets pages load only their recipient-scope
   '../../lib/received-register':{registerInbox:async user=>{assert.deepEqual(user,viewer);return {shares:[]};}},
   '../../lib/received-grants':{receivedGrants:async user=>{assert.deepEqual(user,viewer);return grants;}},
   'next/navigation':{notFound(){throw Error('404')},redirect(path){throw Error(path)}},
-  '../../lib/account-profile':{getAccountProfile:async()=>({accountType:account})},
+  '../../lib/account-profile':{getAccountProfile:async()=>({accountType:account,businessName:'Karoo Equipment',billingEmail:'accounts@example.test'})},
   '../../lib/account-access':{requireActivePageAccess:async()=>({session:{user:viewer}})},
   '../../lib/middleman-account':{isMiddlemanAccountSubtype:()=>false},
  });
@@ -501,6 +502,9 @@ test('individual and grouped Shared Assets pages load only their recipient-scope
    assert.equal(view.type,'Register');assert.deepEqual(view.props,{viewer,owner:'sender',ids:[id]});
  }
  assert.equal((await page.default({})).props.children[1].type,'Inbox');
+ account='dealer';
+ assert.deepEqual((await page.default({})).props.children[1].props.requestFor,{email:'paid@example.test',businessName:'Karoo Equipment'});
+ account='business';
  const view=(await page.default({searchParams:{share:token}})).props.children[1];
  assert.equal(view.type,'AssetShareView');assert.deepEqual(view.props,{inline:true,params:{token},visibleIds:[id]});
  await assert.rejects(page.default({searchParams:{share:token,group:id}}),/404/);

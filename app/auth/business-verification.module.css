@@ -1,0 +1,25 @@
+.verification {
+  display: grid;
+  min-width: 0;
+  align-self: center;
+  gap: calc(var(--space) + .15rem);
+  line-height: 1.5;
+  font-size: clamp(.95rem, 1.38cqw, 1.16rem);
+  overflow-wrap: anywhere;
+}
+.verification > svg { color: var(--owner-accent); }
+.verification :is(h1, p) { margin: 0; }
+.verification button { font-size: .95em; }
+.address, .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .65rem;
+}
+.address { margin-top: .15rem; column-gap: 1.25rem; }
+.address strong { color: var(--owner-ink); font-size: 1.22em; letter-spacing: -.02em; }
+.verification form .actions { justify-content: space-between; align-items: center; }
+.verification form .actions button { width: auto; }
+.error { color: #a42828; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .error { color: #ffbcbc; }
+.verification a { color: var(--owner-accent); font-weight: 700; text-decoration: underline; }

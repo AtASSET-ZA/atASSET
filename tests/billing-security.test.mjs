@@ -68,19 +68,35 @@ test('Signup uses the server quote and rejects a changed price before creating t
  assert.equal((await route.POST(req({billingAccepted:true,billingSignup:{plan:{amountCents:1}}}))).status,200);
  assert.deepEqual(context.billingSignup,trustedQuote);assert.equal(calls,1);
 });
-test('Signup wizard permits early steps and requires invoice consent only at the final step',()=>{
- const source=readFileSync(new URL('../app/auth/auth-client.tsx',import.meta.url),'utf8');
- const start=source.indexOf('  const signupIssues ='),end=source.indexOf('  const selectedBillingPlan =',start);
- const code=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
- const form={accountType:'owner',accountSubtype:'farmer',name:'Example',phone:'0821234567',email:'example@example.test',introducedByName:'',introducedByOption:'direct',province:'Western Cape',townCity:'George',password:'long-password',confirmPassword:'long-password',acceptTerms:true};
- const billing={accepted:false,address:''};
- const issues=Function('accountAccess','billingPricingError','selectedBillingPlan','billing','signupForm',
-   "const signupPlan='paid',planOffer=selectedBillingPlan,isEmailLogin=email=>email.includes('@');"+code+';return signupIssues;')('desktop','',{amountCents:50000},billing,form);
- assert.deepEqual(issues(1),{});assert.deepEqual(issues(2),{});
- assert.deepEqual(Object.keys(issues(3)),['address','accepted']);
- billing.accepted=true;billing.address='George';assert.deepEqual(issues(3),{});
- form.confirmPassword='other-password';assert.equal(issues(3).confirmPassword,'Passwords do not match.');
- form.email='invalid';assert.equal(issues(3).email,'Enter a valid email address.');
+test('Business signup validates credentials and invoice consent only on the final step',async()=>{
+ const source=readFileSync(new URL('../app/business/join/business-signup.tsx',import.meta.url),'utf8');
+ const start=source.indexOf('async function submit('),end=source.indexOf('setBusy(true)',start);
+ assert.ok(start>=0 && end>start,'Missing signup validation');
+ // Exercise the actual submit guard up to the first write, without creating an account.
+ const code=ts.transpileModule(source.slice(start,end)+'return "ready";}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+ const validate=Function('state','const {busy,blocked,created,team,details,industry,step,plan,paid,billingName,accepted,termsAccepted,setStep,setError,isEmailLogin}=state;'+code+';return submit({preventDefault(){}});');
+ const details={businessName:'Example',name:'Example Contact',phone:'0821234567',email:'',password:'',address:''};
+ const state={step:1,industry:'accounting-services',details,plan:{key:'business-standard-monthly'},paid:true,billingName:'Example',
+   setStep:step=>{state.step=step;},setError:message=>message,isEmailLogin:load('lib/team-access-policy.ts',{}).isEmailLogin};
+ assert.equal(await validate(state),undefined);
+ assert.equal(state.step,2);
+ details.email='invalid';
+ assert.equal(await validate(state),'Enter a valid email address.');
+ details.email='example@example.test';
+ details.password='short';
+ assert.equal(await validate(state),'Use at least 8 characters for your password.');
+ details.password='long-password';
+ assert.equal(await validate(state),'Enter your billing address.');
+ details.address='10 Main Road';
+ state.termsAccepted=true;
+ assert.equal(await validate(state),undefined,'Paid signup needs invoice consent');
+ state.accepted=true;
+ assert.equal(await validate(state),'ready');
+ assert.equal(await validate({...state,termsAccepted:false}),undefined);
+ assert.equal(await validate({...state,plan:undefined}),undefined,'Unavailable paid plans cannot be purchased');
+ const free={...state,plan:undefined,paid:false,accepted:false,details:{...details,address:''}};
+ assert.equal(await validate(free),'ready');
+ assert.equal(await validate({...free,termsAccepted:false}),undefined,'Free accounts still require terms');
 });
 
 test('Account invoice list requires sign-in, excludes drafts and ignores caller-supplied account scope', async () => {

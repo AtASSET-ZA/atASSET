@@ -61,6 +61,14 @@ test('phone entry defers short tasks and recognises data workspaces', () => {
     assert.equal(exports.phoneWorkspace('/' + section + '/detail'), section);
   }
   assert.equal(exports.phoneWorkspace('/auth'), null);
+  for (const hash of ['#login', '#forgot']) assert.equal(exports.isQuietPhoneRoute('/auth', hash), true);
+  for (const route of ['/auth', '/business/join', '/pending-payment']) {
+    assert.equal(exports.isQuietPhoneRoute(route, '#signup'), false);
+    assert.equal(exports.isQuietPhoneRoute(route, ''), false);
+  }
+  assert.equal(exports.isQuietPhoneRoute('/reset-password', '#signup'), true);
+  assert.equal(exports.isQuietPhoneRoute('/auth', '', '?switchAccount=1'), true);
+  assert.equal(exports.isQuietPhoneRoute('/auth', '', '?reauth=ai'), true);
 });
 
 const promptSource = typescript.transpileModule(await read('lib/phone-prompts.ts'), {

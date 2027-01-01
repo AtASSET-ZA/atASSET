@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const ts=require('typescript'),postcss=require('postcss'),puppeteer=require('puppeteer-core'),chromium=require('@sparticuz/chromium');
 const root=path.resolve(__dirname,'..'),modules={},sheets=[];
 let cssIndex=0;
-const stubs={'components/DateInput':'module.exports=()=>null;'};
+const stubs={'components/DateInput':'module.exports=()=>null;', 'components/AppHeader':'module.exports=()=>null;'};
 function cssModule(file){
  const prefix='c'+cssIndex+++'_',map={},sheet=postcss.parse(fs.readFileSync(path.join(root,file),'utf8'));
  sheet.walkRules(rule=>{
@@ -315,8 +315,8 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const ownerMap=await page.$eval('[role="dialog"]',n=>{const buttons=[...n.querySelectorAll('button')].filter(b=>!b.getAttribute('aria-label')),r=n.getBoundingClientRect();return {width:r.width,scroll:n.scrollHeight>n.clientHeight+1,tops:buttons.map(b=>b.getBoundingClientRect().top)};});
  assert.equal(Math.round(ownerMap.width),1152);assert.equal(ownerMap.scroll,false);assert(ownerMap.tops.every(top=>Math.abs(top-ownerMap.tops[0])<1),'Owner location choices share one row');
  await page.screenshot({path:'/tmp/owner-location-choices.png'});
- await click('Enter coordinates');await page.waitForSelector('input[placeholder="-33.924869"]');
- await page.type('input[placeholder="-33.924869"]','-34');await page.type('input[placeholder="18.424055"]','22');await click('Save location');await page.waitForFunction(()=>window.ownerLocationSaved?.latitude===-34);
+ await click('Enter coordinates');await page.waitForSelector('input[placeholder$="-33.924869"]');
+ await page.type('input[placeholder$="-33.924869"]','-34');await page.type('input[placeholder$="18.424055"]','22');await click('Save location');await page.waitForFunction(()=>window.ownerLocationSaved?.latitude===-34);
  await page.waitForSelector('a[href="/asset-map?assetId=test"]');
  assert.equal(await page.$eval('a[href="/asset-map?assetId=test"]',n=>n.textContent),'View on asset map');
  await page.evaluate(()=>window.fixtureRoot.render(React.createElement(require('components/asset-register/SharedAssetCards').default,{share:{createdAt:'2026-10-04',assets:[{assetId:'10000000-0000-4000-8000-000000000001',title:'Test tractor',yearModel:2022,usage:'1 300 hours',condition:'Good',serialNumber:'SERIAL-1',photoUrls:[],valueExVat:200000,replacementPriceExVat:400000}]}})));
@@ -334,9 +334,26 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  const signInGate=await page.$eval('dialog[open]',node=>({width:node.getBoundingClientRect().width,scroll:node.scrollHeight>node.clientHeight+1}));
  assert(signInGate.width>=1000,'Sign-in dialog has the wider layout');assert.equal(signInGate.scroll,false);
  await page.screenshot({path:'/tmp/shared-sign-in.png'});
- await page.evaluate(()=>window.fixtureRoot.render(React.createElement(require('app/business/join/business-signup').default,{returnTo:null})));
- await page.waitForFunction(()=>document.querySelector('h1')?.textContent==='Create your Business account');
+ await page.evaluate(()=>{
+   const previousFetch=window.fetch;
+   window.fetch=async(url,options)=>url==='/api/billing/plans'
+     ? {ok:true,json:async()=>({plans:[],terms:{version:7,monthly_credits:500,trial_days:30}})}
+     : previousFetch(url,options);
+   window.fixtureRoot.render(React.createElement(require('app/business/join/business-signup').default,{
+     returnTo:'/asset-share/'+'a'.repeat(43)+'?open=1',initialBusinessType:'insurance-services'
+   }));
+ });
+ await page.waitForSelector('[data-invite-signup] button[type="submit"]:enabled');
+ assert.equal(await page.$eval('#business-heading',node=>node.textContent),'Your business');
+ assert.equal(await page.$eval('[data-business-signup-summary] h2',node=>node.textContent),'Free Business');
+ assert.equal(await page.$('input[name=password]'),null);
+ for(const [name,value] of Object.entries({businessName:'Example Workshop',name:'Example User',phone:'0123456789'})){
+   await page.type('input[name='+name+']',value);
+ }
+ await page.click('[data-invite-signup] button[type="submit"]');
  await page.waitForSelector('input[name=password]');
+ assert.equal(await page.$eval('#business-heading',node=>node.textContent),'Create your account');
+ assert.equal(await page.$('input[name=billingAccepted],input[name=billingAddress]'),null);
  await page.screenshot({path:'/tmp/shared-account-signup.png'});
  await page.evaluate(()=>{
    function Fixture(){const [value,setValue]=React.useState('good');return React.createElement(require('components/leads/LeadActionDialog').default,{title:'Update asset',assetTitle:'2023 Toyota Hilux',onClose:()=>{window.dropdownDialogClosed=true;}},React.createElement(require('components/AssetConditionPicker').default,{value,onChange:setValue}));}
@@ -518,16 +535,25 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   assert.match(await page.$eval('[aria-label="Completed maintenance"]',el=>el.textContent),/Service · 2\s600 machine hours/);
   await page.click('[aria-label="Close maintenance report"]');
   if(width===1440) await page.click('[data-tooltip="Hide photos"]');
-  await click('Asset view');await page.waitForFunction(()=>!document.querySelector('[data-dealer-facts]'));
+  const changeView=async label=>{
+    const selector='[role=group][aria-label^="Views for "] button[aria-pressed=false]';
+    assert.equal(await page.$eval(selector,e=>e.textContent),label);
+    await page.click(selector);
+  };
+  await changeView('Asset view');await page.waitForFunction(()=>!document.querySelector('[data-dealer-facts]'));
   if(width===1440) {
    await page.waitForSelector('[data-tooltip="Show photos"]',{visible:true});
    await page.click('[data-tooltip="Show photos"]');
   }
   assert.match(await page.$eval('article',e=>e.textContent),/Financed/);
-  await click('Dealer view');await page.waitForSelector('[data-dealer-facts]');
+  await changeView('Dealer view');await page.waitForSelector('[data-dealer-facts]');
   await click('Manage');await page.waitForSelector('[data-manage-actions]');
   if(width===768){
-   assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['loggedProblems','addDocuments','reports']);
+   assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['maintenance','loggedProblems','addDocuments','reports']);
+   await page.click('[data-manage-action="maintenance"]');
+   await page.waitForSelector('[data-manage-action="scheduledWork"]');
+   assert.equal(await page.$('[data-manage-action="addMaintenance"],[data-manage-action="maintenanceSchedules"]'),null,
+     'Read-only maintenance reports allow viewing scheduled work without recording or scheduling services');
    continue;
   }
   assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['details','maintenance','loggedProblems','addPhotos','location','addDocuments','addCosts','documents','reports','suggestValue']);

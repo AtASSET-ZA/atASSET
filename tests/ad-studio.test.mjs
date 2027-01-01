@@ -346,8 +346,9 @@ test('middlemen have a focused phone-first workspace and a supported account sub
 });
 
 test('signup keeps Middleman distinct without a redundant access selector', async () => {
-  const [authClient, authPage, profile, accountClient] = await Promise.all([
+  const [authClient, businessSignup, authPage, profile, accountClient] = await Promise.all([
     read('app/auth/auth-client.tsx'),
+    read('app/business/join/business-signup.tsx'),
     read('app/auth/page.tsx'),
     read('lib/account-profile.ts'),
     read('app/account/account-client.tsx'),
@@ -357,10 +358,16 @@ test('signup keeps Middleman distinct without a redundant access selector', asyn
   assert.match(signupOptions, /value: "middleman", label: "Middleman"/);
   assert.match(signupOptions, /value: "equipment-middleman"/);
   assert.match(authClient, /name="accountType"[\s\S]*?options=\{PUBLIC_SIGNUP_OPTIONS\}/);
-  assert.doesNotMatch(authClient, /name="accountAccess"|Free sharing account/);
-  assert.match(authClient, /name="accountSubtype"[\s\S]*?options=\{SIGNUP_ACCOUNT_SUBTYPE_OPTIONS\[signupForm\.accountType\]\}/);
-  assert.doesNotMatch(authClient, /Free workspace for valuation-backed adverts and your public showroom/);
-  assert.doesNotMatch(authClient, /accountTypeGrid|role="radiogroup"/);
+  const { PUBLIC_SIGNUP_OPTIONS, SIGNUP_ACCOUNT_SUBTYPE_OPTIONS } = loadTs('lib/account-type-options.ts');
+  assert.deepEqual(PUBLIC_SIGNUP_OPTIONS.map(option => option.value), ['owner', 'business']);
+  assert.ok(!SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business.some(option => option.value === 'equipment-middleman'));
+  assert.match(businessSignup, /industries = SIGNUP_ACCOUNT_SUBTYPE_OPTIONS\.business/);
+  assert.match(businessSignup, /name="accountSubtype"[\s\S]*?options=\{industries\}/);
+  for (const source of [authClient, businessSignup]) {
+    assert.doesNotMatch(source, /name="accountAccess"|Free sharing account/);
+    assert.doesNotMatch(source, /Free workspace for valuation-backed adverts and your public showroom/);
+    assert.doesNotMatch(source, /accountTypeGrid|role="radiogroup"/);
+  }
   assert.match(authPage, /isMiddlemanAccountSubtype\(profile\.accountSubtype\)[\s\S]*?"\/my-showroom"/);
   assert.match(profile, /isMiddlemanAccountSubtype\(initialAccountSubtype\)[\s\S]*?"active"/);
   assert.match(profile, /!isMiddlemanAccountSubtype\(normalizedAccountSubtype\)/);

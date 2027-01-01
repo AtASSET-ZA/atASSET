@@ -73,8 +73,13 @@ test('invoice lifecycle, signup, ownership, legacy invoice items, payment idempo
   assert.equal(await billing.validateSignupBilling({accountType:'dealer',accountSubtype:'equipment-middleman'}),null);
   await assert.rejects(billing.validateSignupBilling({accountType:'owner',billingAccepted:true,billingPlanVersion:0}),/current/);
   const quote=await billing.validateSignupBilling({accountType:'business',accountAccess:'desktop',signupPlan:'paid',planKey:'business-standard-monthly',billingAccepted:true,billingPlanVersion:1,billingName:customer.name,billingEmail:customer.email,billingAddress:customer.address});
-  assert.equal(quote.manualInvoice,false);
+  assert.equal(quote.manualInvoice,true);
   await billing.queueSignupInvoice('two',quote);await billing.processSignupInvoices();await billing.processSignupInvoices();
+  assert.equal((await billing.listBillingInvoices('two',false)).total,0);
+  const [businessDraft] = (await billing.listBillingInvoices('two',true)).invoices;
+  assert.equal(businessDraft.status,'draft');
+  assert.deepEqual((await billing.billingHistory(businessDraft.id)).mail,[]);
+  await billing.actOnBillingInvoice(businessDraft.id,{action:'issue',version:businessDraft.version},'admin');
   assert.equal((await billing.listBillingInvoices('two',false)).total,1);
   assert.equal((await pg.query("select count(*)::int as n from aim4price_billing_mail where invoice_id=$1",[draft.id])).rows[0].n,1);
   await pg.exec("alter table account_profiles add column marketplace_email text; update account_profiles set marketplace_email='billing-business@example.test' where user_id='one'");

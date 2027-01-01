@@ -21,6 +21,13 @@ export async function POST(request: Request): Promise<Response> {
     if (input?.confirmation !== 'CHANGE EMAIL') {
       return Response.json({ message: 'Type CHANGE EMAIL to confirm.' }, { status: 400 });
     }
+    // A signup left open in another tab must never change a later session's email.
+    if (input.signupUserId !== undefined) {
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (!session?.user || session.user.id !== input.signupUserId || session.user.emailVerified !== false) {
+        return Response.json({ message: 'Sign in again to review your email address.' }, { status: 403 });
+      }
+    }
   }
 
   if (!pathname.endsWith("/sign-up/email")) {

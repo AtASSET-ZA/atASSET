@@ -1,3 +1,4 @@
+import { featureHref } from '../lib/public-features';
 import { homeFeatures } from '../lib/home-features';
 import styles from './home-feature-guides.module.css';
 
@@ -18,7 +19,7 @@ export default function HomeFeatureGuides() {
             <ul>
               {features.map(({ slug, name, detail }) => (
                 <li key={slug}>
-                  <a href={'/#' + slug}>{name}</a>
+                  <a href={featureHref(slug)}>{name}</a>
                   <p>{detail}</p>
                 </li>
               ))}

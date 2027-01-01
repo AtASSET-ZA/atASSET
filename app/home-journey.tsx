@@ -4,6 +4,8 @@ import { AssetShowcase, type ShowcaseAsset } from './home-artwork';
 import { assetNames, examples, previews } from './home-showcase';
 import { useHomeScroll } from './use-home-scroll';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { PublicFeature } from '../lib/public-features';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import HomeRoleSelector from './home-role-selector';
 import HomeTour, { ownerSlides } from './home-owner-tour';
@@ -59,9 +61,9 @@ const assetTitles = { hilux: 'Toyota Hilux', shed: 'Steel Shed', laptop: 'Laptop
 
 type HomeLocation = { step: string; example?: ShowcaseAsset; from?: string };
 
-function readLocation(): HomeLocation {
+function readLocation(initialStep: string): HomeLocation {
   const target = window.location.hash.slice(1);
-  const step = steps.includes(target) ? target : 'welcome';
+  const step = steps.includes(target) ? target : initialStep;
   const requested = new URLSearchParams(window.location.search).get('tourAsset');
   const example = assetNames.find(name => name === requested &&
     (assetTours.get(name)?.path.includes(step) || step === 'owner-packages' || packages.includes(step)));
@@ -102,8 +104,11 @@ function Welcome({ children }: { children: ReactNode }) {
   );
 }
 
-export default function HomeJourney({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
-  const [{ step, example, from }, setLocation] = useState<HomeLocation>({ step: 'welcome' });
+export default function HomeJourney({ signedIn, children, initialStep = 'welcome' }: {
+  signedIn: boolean; children: ReactNode; initialStep?: PublicFeature['step'] | 'welcome';
+}) {
+  const router = useRouter();
+  const [{ step, example, from }, setLocation] = useState<HomeLocation>({ step: initialStep });
   const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
   const [autoStart, setAutoStart] = useState(true);
   const stage = useRef<HTMLDivElement>(null);
@@ -131,9 +136,9 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
   const { home, rail } = useHomeScroll({ steps: path, index: Math.max(0, index), previous, navigate });
 
   useEffect(() => {
-    openedOnExample.current = Boolean(readLocation().example);
+    openedOnExample.current = Boolean(readLocation(initialStep).example);
     const sync = () => {
-      const location = readLocation();
+      const location = readLocation(initialStep);
       const saved = window.history.state?.homeAsset;
       // A restored landing entry can lose its custom state on a router
       // refresh. In that case keep the asset from the preview we just left.
@@ -149,7 +154,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
       window.removeEventListener('popstate', sync);
       window.removeEventListener('hashchange', sync);
     };
-  }, []);
+  }, [initialStep]);
 
   // When the router finishes restoring a page after a reload it can clear the
   // entry's custom state. Preserve the visit for native Forward and Back too.
@@ -192,18 +197,25 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
       window.history.back();
       return;
     }
+    // A feature URL without a fragment always opens its own card. Leave
+    // that document for the homepage when returning to the opening screen.
+    if (next === 'welcome' && initialStep !== 'welcome') {
+      if (back) router.replace('/');
+      else router.push('/');
+      return;
+    }
     // Remember the landing selection without adding a visit.
     if (step === 'welcome') {
       window.history.replaceState({ ...window.history.state, homeStep: step, homeAsset: asset }, '');
     }
     const url = new URL(window.location.href);
-    url.hash = next === 'welcome' ? '' : next;
+    url.hash = next === initialStep ? '' : next;
     if (nextExample && next.startsWith('owner-')) url.searchParams.set('tourAsset', nextExample);
     else url.searchParams.delete('tourAsset');
     const state = { homeStep: next, homeAsset: asset };
     if (back || (scrolling && !ownerStep)) window.history.replaceState(state, '', url);
     else window.history.pushState({ ...state, homeFrom: step }, '', url);
-    setLocation(readLocation());
+    setLocation(readLocation(initialStep));
   }
 
   function followLink(event: MouseEvent<HTMLDivElement>) {

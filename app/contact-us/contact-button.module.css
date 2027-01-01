@@ -10,8 +10,10 @@
   --page-button-tilt: 0deg;
   position: fixed;
   z-index: 10;
-  right: 1rem;
-  bottom: 1rem;
+  right: calc(22px + env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom) + var(--contact-lift, 0px));
+  zoom: var(--website-control-zoom, 1);
+  width: max-content;
   color: var(--contact-ink);
   font: 720 1rem/1.25 var(--font-body), sans-serif;
   letter-spacing: -.025em;
@@ -50,7 +52,7 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.trigger { border: 1.5px solid var(--contact-border); }
+.contact .trigger { min-width: 145px; min-height: 46px; padding-inline: .65em; border: 1.5px solid var(--contact-border); justify-content: center; }
 .contact svg { width: 1.45em; height: 1.45em; color: var(--contact-border); }
 .options {
   position: absolute;
@@ -74,30 +76,105 @@
 .trigger:hover, .options a:is(:hover, :focus-visible) { background: var(--contact-hover); }
 .contact :is(button, a):focus-visible { outline: 3px solid var(--contact-border); outline-offset: 2px; }
 
-/* Like Rotate and Fit, keep this fixed touch control at phone scale. */
+/* The subscription footer owns the contact action. Keep its menu inside the
+   panel's left edge and its keyboard order alongside the other actions. */
+.contact[data-contact-inline] {
+  position: relative;
+  inset: auto;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.contact[data-contact-inline] .trigger { box-shadow: none; }
+
 :global([data-phone-orientation]) .contact {
-  zoom: calc(1 / var(--website-phone-scale, 1));
-  right: calc(4rem + env(safe-area-inset-right));
-  bottom: calc(.75rem + env(safe-area-inset-bottom));
   font-size: .875rem;
 }
-:global([data-phone-orientation]) .contact :is(button, a) { min-height: 44px; }
+:global([data-phone-orientation]) .contact:not([data-contact-inline]) {
+  right: calc(4rem + env(safe-area-inset-right));
+  bottom: calc(.75rem + env(safe-area-inset-bottom) + var(--contact-lift, 0px));
+}
+:global([data-phone-orientation]) .contact :is(.trigger, .options a) { min-height: 44px; }
 :global([data-phone-orientation]) .options { font-size: 1em; }
 
-/* Stack above Rotate in the right gutter, clear of the tour actions. */
-:global([data-phone-orientation='landscape']) .contact {
+/* Stack with Rotate and Fit in the right gutter. Opening the two channels
+   uses this same narrow column, leaving the card text and prices visible. */
+:global([data-phone-orientation='landscape']) .contact:not([data-contact-inline]) {
   right: calc(.75rem + env(safe-area-inset-right));
-  bottom: calc(4rem + env(safe-area-inset-bottom));
+  bottom: calc(4rem + env(safe-area-inset-bottom) + var(--contact-lift, 0px));
 }
-:global(body:has([data-floating-fit]) [data-phone-orientation='landscape']) .contact {
-  bottom: calc(7.25rem + env(safe-area-inset-bottom));
+:global(body:has([data-floating-fit]) [data-phone-orientation='landscape']) .contact:not([data-contact-inline]) {
+  bottom: calc(7.25rem + env(safe-area-inset-bottom) + var(--contact-lift, 0px));
 }
-:global([data-phone-orientation='landscape']) .trigger { width: 44px; padding: 0; justify-content: center; }
-:global([data-phone-orientation='landscape']) .trigger span {
+:global([data-phone-orientation='portrait'] [role='dialog']) .contact[data-contact-inline]:not([data-contact-specific]) .trigger,
+.contact[data-contact-compact] .trigger,
+:global([data-phone-orientation='landscape']) .contact:not([data-contact-inline]) .trigger {
+  min-width: 44px;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+:global([data-phone-orientation='portrait'] [role='dialog']) .contact[data-contact-inline]:not([data-contact-specific]) .trigger span,
+.contact[data-contact-icons] .options span,
+.contact[data-contact-compact] .trigger span,
+:global([data-phone-orientation='landscape']) .contact:not([data-contact-inline]) span,
+.contact:is([data-contact-inline], [data-contact-row]) .options span,
+.contact:is([data-contact-inline], [data-contact-row]):has(.options) .trigger span {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
+.contact[data-contact-icons] .options,
+:global([data-phone-orientation='landscape']) .contact:not([data-contact-inline]) .options {
+  padding: 0;
+  min-width: 46px;
+  bottom: calc(100% + 8px);
+}
+.contact:is([data-contact-icons], [data-contact-row], [data-contact-inline]) .options a,
+:global([data-phone-orientation]) .contact .options a {
+  width: auto;
+  padding-inline: .55em;
+  justify-content: center;
+}
+
+/* A footer popover would hide the selected plan or its help links. Use the same
+   footprint for the close control and the two accessible, 44px links. */
+.contact:is([data-contact-inline], [data-contact-row]) {
+  display: inline-flex;
+  min-width: 145px;
+  gap: 4px;
+}
+.contact:is([data-contact-inline], [data-contact-row]):has(.options) .trigger {
+  min-width: 44px;
+  width: 44px;
+  padding: 0;
+}
+.contact:is([data-contact-inline], [data-contact-row]) .options {
+  position: static;
+  display: flex;
+  padding: 0;
+  min-width: 0;
+  box-shadow: none;
+}
+.contact:is([data-contact-inline], [data-contact-row]) .options a { width: 46px; min-height: 44px; }
+:global([data-phone-orientation='portrait'] [role='dialog']) .contact:is([data-contact-inline], [data-contact-row]) {
+  min-width: 44px;
+}
+.contact:is([data-contact-inline], [data-contact-row]) .options a + a::before {
+  inset: .45rem auto .45rem 0;
+  border: 0;
+  border-left: 1px solid var(--contact-rule);
+}
+/* A full-size pricing footer has room for both channel names. */
+@container contact-footer (min-width: 320px) {
+  .contact[data-contact-inline] .options a { width: auto; }
+  .contact[data-contact-inline] .options a span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+.contact[data-contact-below] .options { top: calc(100% + 8px); bottom: auto; }
 @media print { .contact { display: none; } }

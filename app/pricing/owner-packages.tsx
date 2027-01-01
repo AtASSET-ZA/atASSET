@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import ContactButton, { ownerContactPlan } from '../contact-us/contact-button';
 import type { BillingPlan } from '../../lib/billing-shared';
 import { ownerPackageOptions, rand } from '../../lib/hosting-pricing';
 import { estimateCode, type PackageEstimate } from '../../lib/subscription-estimate';
@@ -45,12 +46,10 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
   const [count, setCount] = useState('');
   // Home maps document scroll distance to the current story step. Resetting
   // that distance would navigate back to the first Owner slide after loading.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      heading.current?.focus({ preventScroll: true });
-      if (standalone) window.scrollTo({ top: 0, behavior: 'instant' });
-    });
-    return () => cancelAnimationFrame(frame);
+  // Move focus before a visitor can open the new package's contact options.
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    if (standalone) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [plan, standalone]);
 
   const packages = ownerPackageOptions(offers);
@@ -60,12 +59,13 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
     <h2>Select your asset range to explore your package.</h2>
     <p>Count active assets across all registers. Exclude sold and archived assets.</p>
     <OwnerRanges publicPage packages={packages} onSelect={onSelect}/>
-    {trial && <>
-      <div className={styles.actions}>
+    <div className={styles.ownerActions}>
+      <ContactButton inline topic="the Owner subscription" />
+      {trial && <>
         <Link className={styles.primary} href={trialUrl} data-owner-trial>Start your {trialDays}-day free trial</Link>
-      </div>
-      <p className={styles.note}>Choose your package later.</p>
-    </>}
+        <p className={styles.note}>Choose your package later.</p>
+      </>}
+    </div>
   </section>;
 
   const item = packages[plan];
@@ -78,6 +78,8 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
   const help = adminOption(admin);
   const title = 'Owner ' + (item?.name ?? 'Enterprise');
   const code = estimateCode(rate?.key ?? 'owner-enterprise', setup, admin, false);
+  const contactPlan = ownerContactPlan(item, rate?.interval);
+  const trialLink = trial && <Link className={styles.textLink} href={trialUrl} data-owner-trial>Try the software free for {trialDays} days</Link>;
 
   return <section className={styles.review} aria-labelledby="owner-package-title">
     <h1 tabIndex={-1} ref={heading} id="owner-package-title">{title}</h1>
@@ -86,7 +88,7 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
       <button type="button" aria-haspopup="dialog" className={styles.textLink} onClick={() => setPanel('included')}>What’s included?</button>
     </div>
     {item && !rate ? <div className={styles.actions}>
-      <Link className={styles.primary} href="/contact-us">Contact us for pricing</Link>
+      <ContactButton inline label="Contact us for pricing" plan={contactPlan} topic="pricing" />
     </div> : <form onSubmit={event => {
       event.preventDefault();
       if (!item) setPanel('quote');
@@ -114,17 +116,21 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
         </div>}
       </div>
       {rate ? <>
-        {signedIn ? <div className={styles.actions}>
+        {signedIn ? <div className={styles.ownerActions}>
+          <ContactButton inline label="Discuss my package" plan={contactPlan} />
           <Link className={styles.secondary} href="/account">Go to my account</Link>
-          <Link className={styles.primary} href="/contact-us">Discuss my package</Link>
         </div> : <>
           <p className={styles.invoice} aria-live="polite">
             {billingHeld ? 'Billing is on hold. No invoice will be sent now.' : 'We’ll email your ' + rand(rate.amountCents) + ' software invoice.'}
             {admin === 'custom' ? <><br/>You can sign up now and approve the {setup !== 'self' && 'upload estimate and '}admin quote later.</> :
               (setup !== 'self' || admin !== 'self') && <><br/>{annual && help.cents > 0 && 'Admin stays monthly. '}You’ll approve any paid help separately.</>}
           </p>
-          <Link className={styles.primary} href={'/auth?accountType=owner&offer=' + rate.key + '&estimate=' + encodeURIComponent(code) + '#signup'}
-            data-owner-signup>Continue to sign up</Link>
+          <div className={styles.ownerActions}>
+            <ContactButton inline plan={contactPlan} />
+            <Link className={styles.primary} href={'/auth?accountType=owner&offer=' + rate.key + '&estimate=' + encodeURIComponent(code) + '#signup'}
+              data-owner-signup>Continue to sign up</Link>
+            {trialLink}
+          </div>
         </>}
       </> : <>
         <Channels label="How would you like to request your quote?" value={channel} onChange={setChannel}/>
@@ -132,7 +138,7 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
         <button type="submit" aria-haspopup="dialog" className={styles.primary} data-owner-quote>Preview {channel} request</button>
       </>}
     </form>}
-    {trial && <Link className={styles.textLink} href={trialUrl} data-owner-trial>Try the software free for {trialDays} days</Link>}
+    {!rate && trialLink}
     {panel && <OwnerOptions panel={panel} billingHeld={billingHeld} item={item} rate={rate} setup={setup} admin={admin} channel={channel} count={Number(count)}
       onClose={() => setPanel(null)} onApply={next => {
         onChange(estimateCode(next.rate?.key ?? 'owner-enterprise', next.setup, next.admin, false));

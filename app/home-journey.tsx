@@ -10,7 +10,6 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import HomeRoleSelector from './home-role-selector';
 import HomeTour, { audienceNames, ownerSlides } from './home-owner-tour';
 import ContactButton from './contact-us/contact-button';
-import { ownerHosting } from '../lib/hosting-pricing';
 import { dealerSlides } from './home-dealer-tour';
 import { insuranceSlides } from './home-insurance-tour';
 import { licensingSlides } from './home-licensing-tour';
@@ -123,12 +122,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
   const selectingService = step === 'service-providers';
   const tourIndex = tour.findIndex(slide => slide.slug === step);
   const plan = packages.indexOf(step);
-  const contactTopic = opening.includes(step) ? undefined
-    : selectingService ? 'options for service providers'
-    : tourIndex !== -1 ? tour[tourIndex].title
-    : plan !== -1 ? `the ${ownerHosting[plan]?.name ?? 'Enterprise'} Owner package`
-    : paid ? `Paid Business for ${audienceNames[audience]}`
-    : `packages for ${audienceNames[audience]}`;
+  const contactTopic = selectingService ? 'options for service providers' : tour[tourIndex]?.title;
 
   // Each audience has its own scroll track. Never scroll through the role
   // selector into a tour, or from one audience into the other.
@@ -290,6 +284,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
           )}
           {audience !== 'owner' && (step === audience + '-packages' || paid) && (
             <HomeBusinessPackages paid={paid} onSelect={() => navigate(audience + '-paid')} signedIn={signedIn}
+              audience={audienceNames[audience]}
               service={audience === 'dealer' ? undefined : audience} description={packageDescriptions[audience]} />
           )}
           {(step === 'owner-packages' || plan !== -1) && (
@@ -298,7 +293,8 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
         </div>
       </div>
       <div ref={rail} aria-hidden="true" />
-      <ContactButton key={step} topic={contactTopic} audience={tourIndex !== -1 ? audienceNames[audience] : undefined} />
+      {(opening.includes(step) || selectingService || tourIndex !== -1) && <ContactButton key={step} topic={contactTopic}
+        audience={tourIndex !== -1 ? audienceNames[audience] : undefined} />}
     </>
   );
 }

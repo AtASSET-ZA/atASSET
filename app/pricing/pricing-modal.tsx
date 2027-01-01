@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from '../../components/WebsitePortal';
-import ContactButton from '../contact-us/contact-button';
 import styles from './pricing-modal.module.css';
 
 type PricingModalProps = {
@@ -11,12 +10,11 @@ type PricingModalProps = {
   compact?: boolean;
   closeLabel?: string;
   title: string;
-  contactTopic?: string;
   onClose: () => void;
   children: ReactNode;
 };
 
-function ModalSurface({ open, title, onClose, children, owner = false, compact = false, closeLabel = "Close pricing", contactTopic = title }: PricingModalProps) {
+function ModalSurface({ open, title, onClose, children, owner = false, compact = false, closeLabel = "Close pricing" }: PricingModalProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -43,7 +41,6 @@ function ModalSurface({ open, title, onClose, children, owner = false, compact =
   }}>
     <header className={styles.header}><h2 id={titleId}>{title}</h2><button type="button" aria-label={closeLabel} onClick={onClose} data-modal-close="true">×</button></header>
     <div className={styles.body}>{children}</div>
-    <ContactButton key={title} topic={contactTopic} />
     </div>
   </div>;
 }

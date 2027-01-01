@@ -28,7 +28,8 @@
   border-top: 1px solid var(--line);
   margin-top: 1.25em;
 }
-.options footer > * { font-size: .98em; }
+.options footer > :not([data-contact-us]) { font-size: .98em; }
+.options footer > [data-contact-us] { margin-right: auto; }
 .channels { margin: 1em auto; width: min(100%, 28em); text-align: center; }
 .channels .grid { margin-top: .6em; }
 .channels .choice { justify-content: center; padding: .58em; font-weight: 650; }
@@ -86,7 +87,8 @@
   .uploads svg { display: none; }
   .cost { grid-column: 2; margin: 0; text-align: left; }
   .options footer { flex-direction: column-reverse; }
-  .options footer > * { width: 100%; text-align: center; }
+  .options footer > :not([data-contact-us]) { width: 100%; text-align: center; }
+  .options footer > [data-contact-us] { margin-inline: auto; }
   .options .grid { gap: .55em; }
   .options .choice { padding: .7em; font-size: .9em; gap: .5em; }
   .info { flex-wrap: wrap; font-size: .92em; }

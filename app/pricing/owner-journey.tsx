@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import ContactButton, { businessContactPlan } from '../contact-us/contact-button';
 import styles from './owner-journey.module.css';
 import DealerDetails from './dealer-details';
 import ServiceFees from './service-fees';
@@ -13,6 +14,12 @@ import { estimateCode, type Admin, type PackageEstimate, type Setup } from '../.
 
 const adminPlans = adminRetainers.map(plan => ({ hours: plan.hours, price: plan.cents / 100 }));
 const money = (amount: number) => rand(Math.round(amount * 100));
+const supportTopics: Partial<Record<number, string>> = {
+  4: 'monthly admin help',
+  6: 'client hosting',
+  7: 'optional support',
+  8: 'help with setup',
+};
 
 function support(setup: Setup | null, admin: Admin | null) {
   if (setup && setup !== 'self') return admin && admin !== 'self' ? 'both' : 'setup';
@@ -59,6 +66,16 @@ export default function BusinessPackageJourney({ offers, onTitleChange, onCompar
   }
   const standardBusiness = step === 3 && customers === null;
   const heading = useRef<HTMLHeadingElement>(null);
+  const previousPanel = useRef(detail ?? step);
+  // Settle focus before the new panel accepts input. Delayed heading focus
+  // would dismiss a contact menu opened immediately after switching steps.
+  useLayoutEffect(() => {
+    const panel = detail ?? step;
+    if (previousPanel.current === panel) return;
+    previousPanel.current = panel;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.closest('[data-pricing-content]')?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [detail, step]);
   const dealerPlan = {
     monthly: (business.monthly?.amountCents ?? businessHosting.monthly) / 100,
     yearly: (business.annual?.amountCents ?? businessHosting.annually) / 100,
@@ -66,7 +83,9 @@ export default function BusinessPackageJourney({ offers, onTitleChange, onCompar
   const dealerSaving = business.saving / 100;
   const clientRate = rand(ownerHosting[0][yearly ? 'annually' : 'monthly'] / 4);
   const offerKey = 'business-standard-' + (yearly ? 'annual' : 'monthly');
-  const signupAvailable = Boolean(yearly ? business.annual : business.monthly);
+  const rate = yearly ? business.annual : business.monthly;
+  const signupAvailable = Boolean(rate);
+  const enquiryOnly = signedIn || !signupAvailable;
   const hasExtras = setup !== 'self' || admin !== 'self';
   const estimate = step === 3 && setup && admin && signupAvailable
     ? estimateCode(offerKey, setup, admin, customers === 'customers') : null;
@@ -97,10 +116,6 @@ export default function BusinessPackageJourney({ offers, onTitleChange, onCompar
     if (next === 3) setEditing(false);
     setDetail(null);
     setStep(next);
-    requestAnimationFrame(() => {
-      heading.current?.focus({ preventScroll: true });
-      heading.current?.closest('[data-pricing-content]')?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    });
   };
   const nextStep = () => {
     if (step === 6) return editing ? 3 : 7;
@@ -125,7 +140,6 @@ export default function BusinessPackageJourney({ offers, onTitleChange, onCompar
   const openDetail = (next: NonNullable<typeof detail>) => {
     setDetailReturn(step);
     setDetail(next);
-    requestAnimationFrame(() => { heading.current?.focus({ preventScroll: true }); heading.current?.closest('[data-pricing-content]')?.scrollTo(0, 0); });
   };
 
   const resetServices = () => {
@@ -283,14 +297,17 @@ export default function BusinessPackageJourney({ offers, onTitleChange, onCompar
       </div>}
       </div>
       <div className={styles.navigation}>
+        <ContactButton inline key={detail ?? step} plan={businessContactPlan(rate?.interval)}
+          topic={detail ? detailTitles[detail] : supportTopics[step]}
+          label={!detail && step === 3 && enquiryOnly ? 'Discuss my package' : undefined} />
         {detail ? <button type="button" className={styles.secondary} onClick={() => move(detailReturn)}>{detailReturn === 3 ? 'Back to package' : 'Back to choices'}</button> : <>
         {!standardBusiness && <button type="button" className={styles.secondary} onClick={goBack}>Back</button>}
         {step !== 3 ? <button type="button" className={styles.primary} disabled={!ready} onClick={() => move(nextStep())}>{nextStep() === 3 ? editing ? 'Update package' : 'See my package' : 'Continue'} </button> :
           <div className={styles.finalActions}>
             {standardBusiness && <button type="button" className={styles.restart} onClick={() => openDetail('fees')}>Services &amp; fees</button>}
-            <Link href={signedIn || !signupAvailable ? "/contact-us" : withEstimate(`/auth?accountType=business&offer=${offerKey}#signup`)} onClick={rememberPackage} className={styles.primary}>
-              {signedIn || !signupAvailable ? 'Discuss my package' : 'Start Paid Business'}
-            </Link>
+            {!enquiryOnly && <Link href={withEstimate(`/auth?accountType=business&offer=${offerKey}#signup`)} onClick={rememberPackage} className={styles.primary}>
+              Start Paid Business
+            </Link>}
           </div>}
         </>}
       </div>

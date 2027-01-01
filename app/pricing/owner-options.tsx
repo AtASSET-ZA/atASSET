@@ -6,6 +6,7 @@ import { adminRetainers, rand } from '../../lib/hosting-pricing';
 import { uploadRates, type Setup, type Admin } from '../../lib/subscription-estimate';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { WHATSAPP_URL } from '../contact-us/contact-channels';
+import ContactButton, { ownerContactPlan } from '../contact-us/contact-button';
 import { PeriodCards, type OwnerPackage } from './owner-package-cards';
 import PricingIcon, { type PricingIconName } from './pricing-icon';
 import PricingModal from './pricing-modal';
@@ -107,12 +108,15 @@ export function OwnerOptions({ panel, billingHeld, item, count, channel, onClose
   const { rate, admin, setup } = choice;
   const range = item?.range ?? '301+';
   const title = 'Owner ' + (item?.name ?? 'Enterprise');
+  const contactPlan = ownerContactPlan(item, rate?.interval);
   const headings = {
     billing: 'How often should we invoice you?', setup: 'How would you like to add your assets?',
     admin: 'Monthly admin help', included: 'What’s included?', quote: 'Review your quote request',
     advice: 'Talk to our team', draft: contact + ' message preview',
   };
   const actions = (label: string, disabled = false) => <footer>
+    {view !== 'admin' && <ContactButton inline plan={contactPlan}
+      topic={view === 'billing' ? 'software billing' : 'help with setup'} />}
     {view === 'admin'
       ? <button type="button" className={styles.textLink} onClick={() => onApply({ ...choice, admin: 'self' })}>Continue without help</button>
       : <button type="button" className={styles.textLink} onClick={onClose}>Back to package</button>}
@@ -127,6 +131,7 @@ export function OwnerOptions({ panel, billingHeld, item, count, channel, onClose
           <PricingIcon name={icon}/><div><strong>{name}</strong>{description}</div>
         </div>)}
         <footer>
+          <ContactButton inline plan={contactPlan} topic="what’s included" />
           <small>Upload assistance and monthly admin cost extra.</small>
           <button type="button" className={styles.primary} onClick={onClose}>Back to package</button>
         </footer>
@@ -177,8 +182,9 @@ export function OwnerOptions({ panel, billingHeld, item, count, channel, onClose
         </footer>
       </>}
       {view === 'draft' && <Draft channel={contact} subject="Help choosing monthly admin hours"
-        message={'Hi atASSET, I manage ' + (!item && count >= 301 && Number.isSafeInteger(count) ? count : range) +
-          ' active assets. Could someone on your team help me work out how much monthly admin help I need?'}
+        message={'Hi atASSET, I’m interested in ' + title + ' for ' + (!item && count >= 301 && Number.isSafeInteger(count) ? count : range) +
+          ' active assets' + (rate ? (rate.interval === 'annual' ? ', billed yearly' : ', billed monthly') : '') +
+          '. Could someone on your team help me work out how much monthly admin help I need?'}
         back="Back to admin help" onBack={() => setView('admin')}/>}
       {view === 'quote' && <>
         <p>Owner Enterprise · {count} active assets · {channel}</p>

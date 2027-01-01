@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import ContactButton from './contact-us/contact-button';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { BillingPlan } from '../lib/billing-shared';
 import { adminRetainers, rand } from '../lib/hosting-pricing';
@@ -12,7 +12,7 @@ type Help = 'setup' | 'admin';
 
 const helpTitles = { setup: 'Help with setup', admin: 'Monthly admin help' };
 
-export function OptionalSupport({ onHosting }: { onHosting: () => void }) {
+export function OptionalSupport({ plan, audience, onHosting }: { plan: string; audience: string; onHosting: () => void }) {
   const [detail, setDetail] = useState<Help | null>(null);
   return <>
     <div className={styles.support} data-extras>
@@ -46,7 +46,7 @@ export function OptionalSupport({ onHosting }: { onHosting: () => void }) {
             <div key={plan.hours}><dt>Up to {plan.hours} hours</dt><dd>{rand(plan.cents)} / month</dd></div>)}</dl>
           <p>Hours reset each month. For more than 10 hours, ask for a custom quote.</p>
         </>}
-        <Link className={styles.primary} href="/contact-us">Contact atASSET</Link>
+        <ContactButton inline topic={helpTitles[detail]} plan={plan} audience={audience}/>
       </div>
     </PricingModal>}
   </>;
@@ -96,9 +96,12 @@ export function PackageOffers({ audience, children }: {
     <p role="alert">We couldn’t load the latest {audience} prices. Please try again or contact us.</p>
     <div className={styles.actions}>
       <button type="button" className={styles.primary} onClick={() => { setError(false); setAttempt(n => n + 1); }}>Try again</button>
-      <Link className={styles.secondary} href="/contact-us">Contact atASSET</Link>
+      <ContactButton inline topic={audience === 'owner' ? 'Owner package pricing' : 'Business package pricing'}/>
     </div>
   </section>;
-  if (!pricing) return <p className={audience === 'owner' ? styles.load : undefined} role="status">Loading {audience} packages…</p>;
+  if (!pricing) return <>
+    <p className={audience === 'owner' ? styles.load : undefined} role="status">Loading {audience} packages…</p>
+    <ContactButton topic={`${audience} packages`}/>
+  </>;
   return children(pricing.plans, pricing.allowance, pricing.billingHeld);
 }

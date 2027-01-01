@@ -54,6 +54,7 @@
 
 .sidebarHeader h1,
 .resultsTitleBlock h2,
+.modalTitleArea h1,
 .modalTitleArea h2,
 .shareHeader h2,
 .emptyState h2 {
@@ -1380,6 +1381,7 @@
   font-size: 0.46em;
 }
 
+.modalTitleArea h1,
 .modalTitleArea h2 {
   margin-top: 0.48rem;
   font-size: 1.44rem;
@@ -2858,6 +2860,7 @@
 .cardBody h3,
 .cardLocation,
 .cardMeta,
+.modalTitleArea h1,
 .modalTitleArea h2,
 .modalSection,
 .detailItem,
@@ -4325,4 +4328,14 @@
   :global(html:not(:has([data-website-canvas]))) .modalTitleArea > .listingVatRow,
   :global(html:not(:has([data-website-canvas]))) .modalTitleArea .contactTitle { padding-right: 0; }
   :global(html:not(:has([data-website-canvas]))) .listingModal .modalDetails { padding-inline: .8rem; }
+}
+
+.accessibleTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

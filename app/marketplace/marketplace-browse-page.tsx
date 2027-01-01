@@ -1,3 +1,6 @@
+import { cache } from 'react';
+import { listPublishedMarketplaceAssetListings } from '../../lib/marketplace-db';
+import { searchableAdvert } from '../../lib/marketplace-search';
 import PublicPageSchema from '../../components/PublicPageSchema';
 import { publicPageMetadata } from '../../lib/public-page-metadata';
 import { isMiddlemanAccountSubtype } from '../../lib/middleman-account';
@@ -12,7 +15,7 @@ import {
   buildMarketplaceListingUrl,
   buildMarketplaceOgImageUrl,
   buildMarketplaceShareDescription,
-  findMarketplaceShareListing,
+  listingMatchesShareReference,
   formatMarketplaceSharePrice,
   getListingImages,
   listingDisplayTitle,
@@ -44,6 +47,16 @@ function pick(value: SearchParamValue): string {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+// Request-local only. Do not reuse a signed-in response or cache withdrawn stock.
+const publicInventory = cache(async () => {
+  try {
+    return await listPublishedMarketplaceAssetListings({ viewerUserId: null, exposeContact: false });
+  } catch (error) {
+    console.error('Public inventory unavailable', error);
+    return undefined;
+  }
+});
+
 export async function generateMetadata({ searchParams }: MarketplacePageProps): Promise<Metadata> {
   const listingReference = pick(searchParams?.listing);
   const origin = configuredPublicSiteOrigin();
@@ -59,7 +72,7 @@ export async function generateMetadata({ searchParams }: MarketplacePageProps): 
     );
   }
 
-  const listing = await findMarketplaceShareListing(listingReference);
+  const listing = (await publicInventory())?.find(item => listingMatchesShareReference(item, listingReference));
 
   if (!listing) {
     return {
@@ -126,6 +139,7 @@ export async function generateMetadata({ searchParams }: MarketplacePageProps): 
   return {
     title,
     description,
+    ...(!searchableAdvert(listing) ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: listingUrl,
     },
@@ -168,9 +182,37 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
     }
   }
 
+  const reference = pick(searchParams?.listing);
+  const inventory = !session?.user?.id || reference ? await publicInventory() : undefined;
+  const selected = reference && inventory?.find(item => listingMatchesShareReference(item, reference));
+  const initialListings = session?.user?.id ? undefined : inventory?.slice(0, 24);
+  if (selected && initialListings && !initialListings.includes(selected)) initialListings.push(selected);
+
+  const origin = configuredPublicSiteOrigin();
+  const product = selected && searchableAdvert(selected) ? {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: listingDisplayTitle(selected),
+    description: buildMarketplaceShareDescription(selected),
+    url: buildMarketplaceListingUrl(origin, selected),
+    ...(getListingImages(selected).length ? { image: buildMarketplaceListingImageUrl(origin, selected) } : {}),
+    offers: {
+      '@type': 'Offer', url: buildMarketplaceListingUrl(origin, selected),
+      price: selected.askingPriceExVat, priceCurrency: 'ZAR',
+      availability: 'https://schema.org/InStock',
+      priceSpecification: { '@type': 'PriceSpecification', price: selected.askingPriceExVat,
+        priceCurrency: 'ZAR', valueAddedTaxIncluded: false },
+    },
+  } : null;
+
   return (
     <>
+      {product && <script type="application/ld+json" dangerouslySetInnerHTML={{
+        __html: JSON.stringify(product).replace(/</g, '\\u003c'),
+      }} />}
       <MarketplaceClient
+        initialListings={initialListings}
+        initialReference={reference}
         isSignedIn={Boolean(session?.user?.id)}
         accountType={accountType}
         middlemanMode={middlemanMode}

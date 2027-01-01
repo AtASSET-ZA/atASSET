@@ -109,7 +109,7 @@ test('discovery accepts only known sources, public destinations and fixed milest
   assert.equal(discoverySource('https://www.perplexity.ai/search?q=private'), 'perplexity');
   assert.equal(discoverySource('', 'chatgpt.com'), 'chatgpt');
   assert.equal(discoverySource('https://chatgpt.com.example.org'), undefined);
-  assert.equal(discoverySource('https://www.google.com'), undefined);
+  assert.equal(discoverySource('https://www.google.com'), 'google');
   const event = { source: 'claude', landing: '/features/fuel-management', metric: 'visit' };
   assert.deepEqual(parseDiscovery({ ...event, email: 'discard' }), event);
   for (const invalid of [{ landing: '/account' }, { landing: '/valuation?id=1' }, { source: 'other' }, { metric: 'paid' }]) {

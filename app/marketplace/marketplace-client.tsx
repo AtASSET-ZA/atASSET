@@ -1,4 +1,5 @@
 'use client';
+import { advertPath, searchableAdvert } from '../../lib/marketplace-search';
 import { browseListings, listingOrders, type ListingOrder } from '../../lib/marketplace-browse';
 import type { TypeAliases } from '../../lib/discovery-query';
 import WholeRowGrid from '../../components/WholeRowGrid';
@@ -71,6 +72,7 @@ type MarketplaceClientProps = {
   accountType?: MarketplaceAccountType | null;
   middlemanMode?: boolean;
   initialListings?: MarketplaceListing[];
+  initialReference?: string;
   embeddedMode?: boolean;
   showroomMode?: boolean;
   exposeSellerContact?: boolean;
@@ -574,18 +576,17 @@ function formatConditionLabel(value: unknown): string {
   return option?.label ?? 'Not set';
 }
 
+// The public cards render on the server and hydrate in browsers with varying ICU data.
+function listingPrice(value: number): string {
+  if (!Number.isFinite(value)) return 'N/A';
+  return 'R\u00a0' + value.toLocaleString('en-US', { maximumFractionDigits: 0 }).replaceAll(',', '\u00a0');
+}
+
 function formatPublishedDate(value: string): string {
   const parsed = new Date(value);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return 'Recently listed';
-  }
-
-  return new Intl.DateTimeFormat('en-ZA', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed);
+  if (Number.isNaN(parsed.getTime())) return 'Recently listed';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+  return [String(parsed.getUTCDate()).padStart(2, '0'), months[parsed.getUTCMonth()], parsed.getUTCFullYear()].join(' ');
 }
 
 function formatLocation(listing: MarketplaceListing, omitCountry = false): string {
@@ -2165,6 +2166,7 @@ export default function MarketplaceClient({
   accountType = 'public',
   middlemanMode = false,
   initialListings,
+  initialReference = '',
   embeddedMode = false,
   showroomMode = false,
   exposeSellerContact = false,
@@ -2199,7 +2201,8 @@ export default function MarketplaceClient({
   const [isLoadingFamilies, setIsLoadingFamilies] = useState(true);
   const [vatIncluded, setVatIncluded] = useState(false);
   const [listingStep, setListingStep] = useState<'asset' | 'description' | 'contact'>('asset');
-  const [activeListing, setActiveListing] = useState<MarketplaceListing | null>(null);
+  const [activeListing, setActiveListing] = useState<MarketplaceListing | null>(() =>
+    initialReference && initialListings?.find(item => listingMatchesReference(item, initialReference)) || null);
   const [manageListingTarget, setManageListingTarget] = useState<MarketplaceListing | null>(null);
   const [editListingTarget, setEditListingTarget] = useState<MarketplaceListing | null>(null);
   const [listingPhotosBusy, setListingPhotosBusy] = useState(false);
@@ -2214,7 +2217,7 @@ export default function MarketplaceClient({
   const [shareFeedback, setShareFeedback] = useState('');
   const [isCreatingJpegAd, setIsCreatingJpegAd] = useState(false);
   const [createListingModalOpen, setCreateListingModalOpen] = useState(false);
-  const [listingQueryId, setListingQueryId] = useState('');
+  const [listingQueryId, setListingQueryId] = useState(initialReference);
   const [openCreatedAdFromUrl, setOpenCreatedAdFromUrl] = useState(false);
   const [openManageFromUrl, setOpenManageFromUrl] = useState(false);
   const [sectorFilter, setSectorFilter] = useState<SectorKey | ''>('');
@@ -2321,7 +2324,7 @@ export default function MarketplaceClient({
       void refresh({ silent: true });
     }
 
-    void refresh();
+    void refresh({ silent: Boolean(initialListings) });
     window.addEventListener('focus', refreshSilently);
 
     return () => {
@@ -3055,6 +3058,9 @@ export default function MarketplaceClient({
       aria-label={showroomMode ? undefined : 'Marketplace'}
       className={`${styles.page} ${showroomMode ? styles.showroomPage : ''} ${compactAppMode ? dealerStyles.dealerMarketplaceSurface : ''}`}
     >
+      {!compactAppMode && !embeddedMode && !showroomMode && !activeListing && (
+        <h1 className={styles.accessibleTitle}>Used machinery and equipment for sale in South Africa</h1>
+      )}
       {!compactAppMode && !embeddedMode ? (
         <div className={styles.topBand}>
           <AppHeader active="marketplace" />
@@ -3415,13 +3421,14 @@ export default function MarketplaceClient({
               {visibleListings.map((listing, index) => {
                 const images = getListingImages(listing);
                 const facts = marketplaceListingFacts(listing);
+                const linked = !compactAppMode && !embeddedMode && !showroomMode && searchableAdvert(listing);
 
                 return (
                   <article
                     key={listing.id}
                     className={styles.listingCard}
-                    role="button"
-                    tabIndex={0}
+                    role={linked ? undefined : 'button'}
+                    tabIndex={linked ? undefined : 0}
                     onClick={() => openListing(listing)}
                     onKeyDown={(event) => handleCardKeyDown(event, listing)}
                   >
@@ -3459,9 +3466,20 @@ export default function MarketplaceClient({
                     </div>
 
                     <div className={styles.cardBody}>
-                      <div className={styles.listingVatRow}><strong className={styles.cardPrice}>{money(listing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
+                      <div className={styles.listingVatRow}><strong className={styles.cardPrice}>{listingPrice(listing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
                         <PricingVatToggle label="Include VAT in prices" included={vatIncluded} onChange={setVatIncluded}/></div>
-                      <h3>{listingDisplayTitle(listing)}</h3>
+                      <h3>{linked ? (
+                        <a href={advertPath(listing.id)} style={{ color: 'inherit', textDecoration: 'none' }}
+                          onClick={event => {
+                            event.stopPropagation();
+                            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                            event.preventDefault();
+                            openListing(listing);
+                          }}
+                          onKeyDown={event => {
+                            if (event.key === ' ') { event.preventDefault(); openListing(listing); }
+                          }}>{listingDisplayTitle(listing)}</a>
+                      ) : listingDisplayTitle(listing)}</h3>
                       {facts.length > 0 && <p className={styles.cardMeta}>{facts.map(fact => (
                         <span key={fact.key} title={fact.label}>
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3738,9 +3756,9 @@ export default function MarketplaceClient({
               ) : (
                 <>
                   <div className={styles.modalTitleArea}>
-                    <div className={styles.listingVatRow}><strong className={styles.modalPrice}>{money(activeListing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
+                    <div className={styles.listingVatRow}><strong className={styles.modalPrice}>{listingPrice(activeListing.askingPriceExVat * (vatIncluded ? 1.15 : 1))}</strong>
                             <PricingVatToggle label="Include VAT in prices" included={vatIncluded} onChange={setVatIncluded}/></div>
-                    <h2 id="marketplace-listing-title">{listingDisplayTitle(activeListing)}</h2>
+                    <h1 id="marketplace-listing-title">{listingDisplayTitle(activeListing)}</h1>
                     <p><IconLocation />{formatLocation(activeListing, true)}</p>
                   </div>
                   <DealRatingBadge listing={activeListing} variant="modal" onExplain={setRatingListing} />

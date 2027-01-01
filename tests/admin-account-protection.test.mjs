@@ -21,7 +21,7 @@ function authOptions(onDelete, getDb = () => ({})) {
     './account-deletion': { deleteUserWorkspaceData: onDelete },
     './db': { getDb },
     './sharing-foundation': {}, './business-workspaces': {}, './email': {}, './access-email': {}, './billing': {}, './account-profile': {},
-    './admin-usage-events': {}, './signup-workspace-context': {},
+    './discovery-report': {}, './admin-usage-events': {}, './signup-workspace-context': {},
   }).auth;
 }
 test('sign-in accepts callbacks on both public website domains', () => {

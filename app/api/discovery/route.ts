@@ -2,22 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isAim4priceAdminEmail } from '../../../lib/account-constants';
 import { getAnyServerSession } from '../../../lib/auth-session';
 import { getDb } from '../../../lib/db';
+import { ensureTotals } from '../../../lib/discovery-report';
 import { parseDiscovery } from '../../../lib/discovery';
 import { isTrustedRequestOrigin } from '../../../lib/trusted-request-origin';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' };
-let ready: Promise<void> | undefined;
-
-function ensureTotals() {
-  return ready ??= getDb().query(`
-    create table if not exists public.discovery_daily_totals (
-      day date not null, source text not null, landing text not null, metric text not null,
-      total bigint not null default 0, primary key (day, source, landing, metric)
-    )
-  `).then(() => undefined).catch(error => { ready = undefined; throw error; });
-}
-
 export async function POST(request: NextRequest) {
   if (!isTrustedRequestOrigin(request.headers.get('origin'), request.nextUrl.origin)
     || request.headers.get('sec-fetch-site') !== 'same-origin') return new Response(null, { status: 403 });
@@ -26,7 +16,7 @@ export async function POST(request: NextRequest) {
     return new Response(null, { status: 400 });
   }
   const event = parseDiscovery(await request.json().catch(() => null));
-  if (!event) return new Response(null, { status: 400 });
+  if (!event || event.metric === 'registration' || event.metric === 'paid_plan_request') return new Response(null, { status: 400 });
   await ensureTotals();
   await getDb().query(`
     insert into public.discovery_daily_totals (day, source, landing, metric, total)

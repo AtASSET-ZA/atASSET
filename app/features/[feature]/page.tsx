@@ -1,3 +1,4 @@
+import { publicSiteUrl } from '../../../lib/public-site-url';
 import { notFound } from 'next/navigation';
 import AppHeader from '../../../components/AppHeader';
 import { FeatureSchema } from '../../../components/PublicPageSchema';
@@ -18,8 +19,15 @@ function getFeature({ params }: Props) {
 }
 
 export function generateMetadata(props: Props) {
-  const { path, title, description } = getFeature(props);
-  return publicPageMetadata(path, title, description);
+  const { path, title, description, image } = getFeature(props);
+  const metadata = publicPageMetadata(path, title, description);
+  const images = [{ url: publicSiteUrl(image), alt: title }];
+  return {
+    ...metadata,
+    openGraph: { ...metadata.openGraph, images },
+    twitter: { ...metadata.twitter, images },
+    robots: { index: true, follow: true, 'max-image-preview': 'large' as const },
+  };
 }
 
 export default async function FeaturePage(props: Props) {

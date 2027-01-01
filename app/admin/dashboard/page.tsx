@@ -1,3 +1,5 @@
+import { acquisitionReport } from '../../../lib/discovery-report';
+import Acquisition from './acquisition';
 import Link from "next/link";
 import AdminNavigation from "../../../components/AdminNavigation";
 import { requireAdminPageAccess } from "../../../lib/account-access";
@@ -66,7 +68,9 @@ function DisclosureLabel() {
 
 export default async function AdminDashboardPage() {
   await requireAdminPageAccess();
-  const [dashboard, attention] = await Promise.all([getAdminDashboardStats(), getAdminAttention()]);
+  const [dashboard, attention, acquisition] = await Promise.all([
+    getAdminDashboardStats(), getAdminAttention(), acquisitionReport(30).catch(() => null),
+  ]);
   const overviewIds = new Set([
     "free-estimates",
     "paid-estimates",
@@ -157,6 +161,8 @@ export default async function AdminDashboardPage() {
             </div>
           </section>
         )}
+
+        <Acquisition rows={acquisition} />
 
         {detailedCards.length > 0 && (
           <details className={styles.detailsSection}>

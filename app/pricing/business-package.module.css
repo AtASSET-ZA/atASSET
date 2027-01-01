@@ -1,0 +1,40 @@
+/* The fourth selector and comparison link share the Owner stage and nav inset. */
+section.paid[data-business] {
+  --gap: clamp(.8em, (var(--stage-height) - 495px) / 6, 1.55em);
+  width: min(89.5%, 72em);
+  font-size: clamp(16px, min(1.4cqi, var(--stage-height) / 36), 23px);
+}
+.paid .config:not(:has([data-business-total])) + div { margin-top: max(1.26em, var(--gap)); }
+.links, .enquiry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5em 1.3em;
+}
+.links { margin-top: .84em; font-size: .94em; }
+.links [data-business-help] { font-weight: 540; }
+@container (min-width: 761px) {
+  .paid .config > div:not([data-business-total]) {
+    min-height: clamp(3.58em, var(--stage-height) / 8.7, 4.25em);
+    padding-block: .44em;
+  }
+  .paid .config:has([data-business-total]) > div:not([data-business-total]) { min-height: 3.64em; }
+}
+
+.hosting[data-business] [role='group'] > [data-band] {
+  min-height: calc(11.8em - 1.8 * var(--compact));
+  justify-content: center;
+  padding-top: 1.5em;
+  gap: .45em;
+}
+.hosting [data-band] > svg { max-width: 90%; }
+.hosting[data-business] p:last-of-type { margin-top: 1.26em; font-size: .94em; }
+.hosting[data-business] [role='group'] ~ div { margin-top: 1.15em; gap: .84em; }
+.hosting [data-business-use-range]:disabled { opacity: .55; cursor: default; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .hosting { --selected: #184333; }
+@container (max-width: 760px) {
+  section.paid[data-business] { width: 92%; }
+  .links { flex-direction: column; gap: .82em; }
+  .hosting[data-business] [role='group'] > [data-band] { min-height: 9.5em; }
+}

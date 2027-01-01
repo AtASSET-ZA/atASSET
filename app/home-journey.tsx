@@ -29,20 +29,14 @@ const insurance = [...insuranceSlides.map(slide => slide.slug), 'insurance-packa
 const licensing = [...licensingSlides.map(slide => slide.slug), 'licensing-packages'];
 const finance = [...financeSlides.map(slide => slide.slug), 'finance-packages'];
 const accounting = [...accountingSlides.map(slide => slide.slug), 'accounting-packages'];
+const businessAudiences = ['dealer', 'insurance', 'licensing', 'finance', 'accounting'] as const;
+const businessSteps = ['packages', 'free', 'paid', 'hosting'] as const;
 const steps = [
-  ...opening, ...owner, ...packages, ...dealer, 'dealer-paid', 'service-providers',
-  ...insurance, 'insurance-paid', ...licensing, 'licensing-paid', ...finance, 'finance-paid',
-  ...accounting, 'accounting-paid',
+  ...opening, ...owner, ...packages, ...dealer, 'service-providers',
+  ...insurance, ...licensing, ...finance, ...accounting,
+  ...businessAudiences.flatMap(name => businessSteps.slice(1).map(step => name + '-' + step)),
 ];
 
-const businessAudiences = ['dealer', 'insurance', 'licensing', 'finance', 'accounting'] as const;
-const packageDescriptions: Record<typeof businessAudiences[number], string> = {
-  dealer: 'Both packages let you manage stock, track maintenance and publish adverts.',
-  insurance: 'Both packages let you review cover, premiums and claims on assets your clients share.',
-  licensing: 'Both packages let you track licence renewals and manage shared vehicle documents.',
-  finance: 'Both packages let you manage finance agreements and track outstanding balances on shared assets.',
-  accounting: 'Both packages let you review purchases, depreciation and book values on shared assets.',
-};
 const tours = {
   owner: { slides: ownerSlides, path: owner, label: 'Owner previews', back: 'choose-role' },
   dealer: { slides: dealerSlides, path: dealer, label: 'Dealer previews', back: 'choose-role' },
@@ -61,7 +55,7 @@ const assetTours = new Map(assetNames.map(asset => {
 }));
 const assetTitles = { hilux: 'Toyota Hilux', shed: 'Steel Shed', laptop: 'Laptop', drill: 'Cordless Drill' };
 
-type HomeLocation = { step: string; example?: ShowcaseAsset; from?: string };
+type HomeLocation = { step: string; example?: ShowcaseAsset; from?: string; businessEstimate?: string };
 
 function readLocation(initialStep: string): HomeLocation {
   const target = window.location.hash.slice(1);
@@ -71,7 +65,8 @@ function readLocation(initialStep: string): HomeLocation {
     (assetTours.get(name)?.path.includes(step) || step === 'owner-packages' || packages.includes(step)));
   const state = window.history.state;
   const from = state?.homeStep === step && steps.includes(state.homeFrom) ? state.homeFrom : undefined;
-  return { step, example, from };
+  const businessEstimate = state?.homeStep === step ? state.businessEstimate : undefined;
+  return { step, example, from, businessEstimate };
 }
 
 function backTitle(previous: string, asset: ShowcaseAsset) {
@@ -79,6 +74,7 @@ function backTitle(previous: string, asset: ShowcaseAsset) {
   if (previous === 'choose-role') return 'Explore';
   if (previous === 'owner-packages') return 'Owner Packages';
   if (previous === 'service-providers') return 'Service Providers';
+  if (previous.endsWith('-paid')) return 'Paid Business';
   if (previous.endsWith('-packages')) return 'Business packages';
   return Object.values(tours).flatMap(t => t.slides).find(slide => slide.slug === previous)?.title ?? 'Explore';
 }
@@ -112,7 +108,7 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
   signedIn: boolean; children: ReactNode; guide: ReactNode; initialStep?: PublicFeature['step'] | 'welcome';
 }) {
   const router = useRouter();
-  const [{ step, example, from }, setLocation] = useState<HomeLocation>({ step: initialStep });
+  const [{ step, example, from, businessEstimate }, setLocation] = useState<HomeLocation>({ step: initialStep });
   const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
   const [autoStart, setAutoStart] = useState(true);
   const [rangeEstimate, setRangeEstimate] = useState<string>();
@@ -122,7 +118,8 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
   const audience = businessAudiences.find(name => step.startsWith(name + '-')) ?? 'owner';
   const { label, back } = tours[audience];
   const { slides: tour, path: tourPath } = (example && assetTours.get(example)) || tours[audience];
-  const paid = step === audience + '-paid';
+  const businessStep = audience === 'owner' ? undefined : businessSteps.find(page => step === audience + '-' + page);
+  const businessDetail = businessStep && businessStep !== 'packages';
   const selectingService = step === 'service-providers';
   const tourIndex = tour.findIndex(slide => slide.slug === step);
   const plan = packages.indexOf(step);
@@ -131,10 +128,10 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
   // Each audience has its own scroll track. Never scroll through the role
   // selector into a tour, or from one audience into the other.
   const choosing = selectingService || step === 'choose-role';
-  const path = plan !== -1 || paid || selectingService || (example && step === 'owner-packages') ? noScrollSteps :
+  const path = plan !== -1 || businessDetail || selectingService || (example && step === 'owner-packages') ? noScrollSteps :
     opening.includes(step) ? opening : tourPath;
   const index = path.indexOf(step);
-  const fallback = plan !== -1 || paid ? audience + '-packages' : selectingService ? 'choose-role' :
+  const fallback = businessStep === 'hosting' ? audience + '-paid' : plan !== -1 || businessDetail ? audience + '-packages' : selectingService ? 'choose-role' :
     example ? (step === 'owner-packages' ? tourPath[tourPath.length - 1] : 'welcome') :
     index === 0 && path === tourPath ? back : path[index - 1];
   const previous = step === 'welcome' ? undefined : from ?? fallback;
@@ -194,10 +191,17 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
   }, [step]);
 
   // Keep every step bookmarkable. A direct link must also have a safe Back destination.
-  function navigate(next: string, { back, nextExample = example, ownerEstimate }: {
+  function navigate(next: string, { back, nextExample = example, ownerEstimate, businessCode, replace }: {
     back?: boolean; scrolling?: boolean; nextExample?: ShowcaseAsset | null; ownerEstimate?: string;
+    businessCode?: string; replace?: boolean;
   } = {}) {
-    if (step === next) return;
+    if (step === next) {
+      if (replace) {
+        window.history.replaceState({ ...window.history.state, homeStep: step, businessEstimate: businessCode }, '');
+        setLocation(readLocation(initialStep));
+      }
+      return;
+    }
     // Only carry choices through the explicit Change asset range action.
     // Browser history still restores each visit independently.
     setRangeEstimate(back && plan !== -1 && next === 'owner-packages' ? window.history.state?.ownerEstimate : undefined);
@@ -220,8 +224,8 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
     url.hash = next === initialStep ? '' : next;
     if (nextExample && next.startsWith('owner-')) url.searchParams.set('tourAsset', nextExample);
     else url.searchParams.delete('tourAsset');
-    const state = { homeStep: next, homeAsset: asset, ownerEstimate };
-    if (back) window.history.replaceState(state, '', url);
+    const state = { homeStep: next, homeAsset: asset, ownerEstimate, businessEstimate: businessCode };
+    if (back || replace) window.history.replaceState(state, '', url);
     else window.history.pushState({ ...state, homeFrom: step }, '', url);
     setLocation(readLocation(initialStep));
   }
@@ -266,7 +270,7 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
           {children}
           <div className={styles.stage} data-home-step={step} ref={stage}>
             {previous && <JourneyNavigation changeRange={plan !== -1} destination={step === 'choose-role' && previous === 'welcome' ? 'Home' : backTitle(previous, asset)}
-              onHome={() => navigate('welcome')} onBack={() => navigate(previous, { back: true })} />}
+              onHome={() => navigate('welcome')} onBack={() => navigate(previous, { back: true, businessCode: businessDetail ? businessEstimate : undefined })} />}
             {tourIndex !== -1 && (
               <nav className={styles.progress} aria-label={label}>
                 {tour.map(({ slug, title }) => (
@@ -290,10 +294,10 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
                   ? navigate(owner[0], { nextExample: null })
                   : navigate(path[index + 1])} />
             )}
-            {audience !== 'owner' && (step === audience + '-packages' || paid) && (
-              <HomeBusinessPackages paid={paid} onSelect={() => navigate(audience + '-paid')} signedIn={signedIn}
-                audience={audienceNames[audience]}
-                service={audience === 'dealer' ? undefined : audience} description={packageDescriptions[audience]} />
+            {audience !== 'owner' && businessStep && (
+              <HomeBusinessPackages step={businessStep} signedIn={signedIn} code={businessEstimate}
+                onSelect={(page, businessCode, replace) => navigate(audience + '-' + page, { businessCode, replace })}
+                audience={audienceNames[audience]} service={audience === 'dealer' ? undefined : audience}/>
             )}
             {(step === 'owner-packages' || plan !== -1) && (
               <HomeOwnerPackages plan={plan === -1 ? null : plan} rangeEstimate={rangeEstimate}

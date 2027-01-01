@@ -196,19 +196,14 @@ async function checkServiceJourneys(page, width, controls) {
       audience, role: `#service-providers a[aria-label="${audience}"]`, tour,
     });
     await step(prefix + '-packages');
-    if (audience === 'Finance') {
-      assert.match(await page.$eval('[data-business="compare"]', el => el.innerText), /finance agreements/);
-    }
-    if (audience === 'Accounting') {
-      assert.match(await page.$eval('[data-business="compare"]', el => el.innerText), /depreciation and book values/);
-    }
-    if (audience === 'Insurance') {
-      assert.match(await page.$eval('[data-business="compare"]', el => el.innerText), /cover, premiums and claims/);
-    }
-    assert.equal(await href('[data-business-option="free"]'), `/auth?accountType=business&offer=free&service=${prefix}#signup`);
+    await page.click('[data-business-option="free"]');
+    await step(prefix + '-free');
+    assert.equal(await href('[data-business-free]'), `/auth?accountType=business&offer=free&service=${prefix}#signup`);
+    await clickLabel('Back');
+    await step(prefix + '-packages');
     await page.click('[data-business-option="paid"]');
     await step(prefix + '-paid');
-    assert.equal(await href('[data-business-signup]'), `/auth?accountType=business&offer=business-standard-monthly&service=${prefix}#signup`);
+    assert.equal(await href('[data-business-signup]'), businessSignup('monthly',prefix));
     await clickLabel('Back');
     await step(prefix + '-packages');
     await clickLabel('Back');
@@ -247,6 +242,12 @@ async function checkPackageContact(page, scope, context) {
   assert.equal(page.url(), location);
 }
 
+function businessSignup(period, service = '', hosting = 'none') {
+  const offer = 'business-standard-' + period;
+  return '/auth?accountType=business&offer=' + offer + (service ? '&service=' + service : '')
+    + '&estimate=' + offer + '.self.self.' + hosting + '#signup';
+}
+
 async function checkDealerJourney(page, width, controls) {
   const { href, step, clickLabel } = controls;
   const previews = await checkBusinessPreviews(page, width, controls, {
@@ -259,49 +260,56 @@ async function checkDealerJourney(page, width, controls) {
   });
   await step('dealer-packages');
   const free = '/auth?accountType=business&offer=free#signup';
-  const signup = '/auth?accountType=business&offer=business-standard-';
   const compactText = selector => page.$eval(selector, el => el.textContent.replace(/\s/g, ''));
-  assert.equal(await href('[data-business-free]'), free);
-  assert.equal(await href('[data-business-option="free"]'), free);
   assert.match(await compactText('[data-business-option="free"]'), /FreeBusiness.*650/, 'Configured credit allowance');
   const paid = '[data-business-option="paid"]';
   assert.match(await compactText(paid), /PaidBusiness.*R220.*R2200/, 'Configured business prices');
-  await page.screenshot({path:path.join(output, `dealer-packages-${width}.png`)});
+  await page.screenshot({path:path.join(output, 'dealer-packages-' + width + '.png')});
+  await page.click('[data-business-option="free"]');
+  await step('dealer-free');
+  assert.equal(await href('[data-business-free]'), free);
+  assert.match(await compactText('[data-free-business]'), /650actioncredits/);
+  await page.click('[data-business-compare]');
+  await step('dealer-packages');
   await page.click(paid);
   await step('dealer-paid');
-  assert.equal(await href('[data-business-free]'), free);
-  assert.equal(await href('[data-business-signup]'), signup + 'monthly#signup');
+  assert.equal(await href('[data-business-signup]'), businessSignup('monthly'));
+  await page.click('[data-business-help="billing"]');
   const annual = '[data-business-period="annual"]';
+  await page.waitForSelector(annual, {visible:true});
   await page.click(annual);
   assert.match(await compactText(annual), /R2200.*R440/, 'Configured annual price and saving');
-  assert.equal(await href('[data-business-signup]'), signup + 'annual#signup');
+  await page.click('[data-business-apply]');
+  await page.waitForSelector('[role="dialog"]', {hidden:true});
+  assert.equal(await href('[data-business-signup]'), businessSignup('annual'));
   await checkPackageContact(page, 'body', /Paid Business.*yearly/i);
-  await page.screenshot({path:path.join(output, `dealer-paid-${width}.png`)});
-  for (const topic of ['hosting', 'setup', 'admin']) {
-    const trigger = `[data-business-help="${topic}"]`;
+  await page.screenshot({path:path.join(output, 'dealer-paid-' + width + '.png')});
+  for (const topic of ['included', 'setup', 'admin', 'fees']) {
+    const trigger = '[data-business-help="' + topic + '"]';
     await page.click(trigger);
-    const close = topic === 'hosting' ? '[aria-label="Close client hosting"]' : '[aria-label="Close optional support"]';
-    await page.waitForSelector(close, {visible:true});
-    if (topic === 'hosting') {
-      const hosting = '[role="dialog"] [data-hosting]';
-      const bands = await page.$$eval(hosting + ' [data-band]', cards => cards.map(card => card.textContent.replace(/\s/g, '')));
-      assert.equal(bands.length, 4);
-      assert.match(bands[0], /R24\.75.*R249\.75/);
-      assert.match(bands[3], /301\+.*quote/i);
-      await checkPackageContact(page, '[role="dialog"]', /Client hosting/i);
-      await page.screenshot({path:path.join(output, `dealer-hosting-${width}.png`)});
-      await page.keyboard.press('Escape');
-    } else await page.click(close);
-    await page.waitForSelector(close, {hidden:true});
+    await page.waitForSelector('[role="dialog"] [data-business-options="' + topic + '"]', {visible:true});
+    await page.keyboard.press('Escape');
     await page.waitForSelector(trigger + ':focus');
-    assert.equal(await href('[data-business-signup]'), signup + 'annual#signup');
+    assert.equal(await href('[data-business-signup]'), businessSignup('annual'));
   }
   // Revisit the paid selection, then return to the audience chooser without crossing into the owner tour.
   await page.evaluate(() => history.back());
   await step('dealer-packages');
   await page.evaluate(() => history.forward());
   await step('dealer-paid');
-  assert.equal(await href('[data-business-signup]'), signup + 'annual#signup');
+  assert.equal(await href('[data-business-signup]'), businessSignup('annual'));
+  await page.click('[data-business-help="hosting"]');
+  await step('dealer-hosting');
+  assert.equal(await page.$('[role="dialog"]'),null,'Hosting has its own page');
+  const bands = await page.$$eval('[data-business="hosting"] [data-band]', cards => cards.map(card => card.textContent));
+  assert.deepEqual(bands,['1–25 assets','26–100 assets','101–300 assets','301+ assets']);
+  assert.ok(await page.$('[data-business-use-range]:disabled'));
+  await page.click('[data-band="3"]');
+  await checkPackageContact(page, 'body', /client hosting/i);
+  await page.screenshot({path:path.join(output, 'dealer-hosting-' + width + '.png')});
+  await page.click('[data-business-use-range]');
+  await step('dealer-paid');
+  assert.equal(await href('[data-business-signup]'), businessSignup('annual','','host-3'));
   await clickLabel('Back');
   await step('dealer-packages');
   await clickLabel('Back');
@@ -972,9 +980,19 @@ async function check(browser, url) {
     await page.waitForSelector('[data-subscriptions] section[aria-label="Choose your account"] > button');
     assert.deepEqual(await headerDimensions(), home, 'Subscriptions keeps the homepage header and controls');
     assert.ok((await geometry()).headerFits, 'Subscriptions header controls do not overlap');
-    assert.equal(await page.$$eval('[data-subscriptions] section[aria-label="Choose your account"] > button', cards =>
-      cards.filter(card => card.getBoundingClientRect().bottom <= innerHeight + 1).length), 3,
-      'All three subscription choices fit below the standard header');
+    const choices = '[data-subscriptions] section[aria-label="Choose your account"] > button';
+    for (const screen of ['Subscriptions', 'Business Packages']) {
+      await page.waitForFunction(title => document.querySelector('[data-subscriptions] h1')?.textContent === title, {}, screen);
+      assert.equal(await page.$$eval(choices, cards =>
+        cards.filter(card => card.getBoundingClientRect().bottom <= innerHeight + 1).length), 2,
+        screen + ' shows both choices below the standard header');
+      assert.ok(await page.$$eval('[data-journey-navigation] :is(a,button)', controls =>
+        controls.length === 2 && controls.every(control => {
+          const rect = control.getBoundingClientRect();
+          return control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        })), screen + ' keeps Home and Back reachable');
+      if (screen === 'Subscriptions') await page.click(choices + ':last-child');
+    }
   }
   async function assertHeroFitsViewport() {
     const result = await page.evaluate(() => {
@@ -1037,7 +1055,7 @@ async function check(browser, url) {
   await visit('/#dealer-paid');
   await page.waitForSelector('[data-business-signup]', {visible:true});
   assert.equal(await page.$eval('[data-business-signup]', link => link.getAttribute('href')),
-    '/auth?accountType=business&offer=business-standard-annual#signup');
+    businessSignup('annual'));
   offers = homeOffers;
   console.log('PASS dealer journey, six previews, business signup offers and optional hosting');
 

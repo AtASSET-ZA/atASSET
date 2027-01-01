@@ -1,56 +1,15 @@
 'use client';
 
-import Image from 'next/image';
-import { useEffect, useId, useState, type CSSProperties } from 'react';
-import { RoleArtwork } from '../home-artwork';
-import { RoleBranches } from '../home-role-selector';
+import { useEffect, useRef, useState } from 'react';
 import JourneyNavigation from '../journey-navigation';
 import home from '../home-journey.module.css';
 import styles from './pricing.module.css';
-import BusinessPackageJourney from './owner-journey';
 import OwnerPackages from './owner-packages';
-import PricingModal from './pricing-modal';
-import ContactButton from '../contact-us/contact-button';
-import { FreeBusiness } from './free-business';
+import SubscriptionChoices from './subscription-choices';
+import BusinessScreens, { type BusinessStep } from './business-screens';
 import { readEstimate, type PackageEstimate } from '../../lib/subscription-estimate';
-import { businessHosting, ownerPackageOptions, rand } from '../../lib/hosting-pricing';
 import type { BillingPlan } from '../../lib/billing-shared';
-import type { PricingAudience } from '../../lib/subscription-options';
-
-function AccountChoice({ title, price, period = 'month', caption, benefit, description, onClick }: {
-  title: 'Owner' | 'Free Business' | 'Paid Business';
-  price: string;
-  period?: 'month' | 'year' | null;
-  caption: string;
-  benefit?: string;
-  description: string[];
-  onClick: () => void;
-}) {
-  const owner = title === 'Owner';
-  const team = title === 'Paid Business';
-  const id = useId();
-  return (
-    <button className={`${home.role} ${styles.accountCard}`} type="button"
-      aria-haspopup={owner ? undefined : 'dialog'} aria-labelledby={id + '-title'}
-      aria-describedby={`${id}-description ${id}-price ${id}-caption`} onClick={onClick}>
-      {owner ? <RoleArtwork image="asset-owners" /> : (
-        <Image className={styles.businessArt} alt="" unoptimized
-          src={team ? '/home/business-team.webp' : '/home/business-individual.webp'}
-          width={team ? 308 : 208} height={172} />
-      )}
-      <strong id={id + '-title'} className={styles.accountTitle}>{title}</strong>
-      <span id={id + '-description'} className={styles.accountDescription}>
-        <span>{description.map((line, i) => <span key={line}>{i > 0 && ' '}{line}</span>)}</span>
-      </span>
-      <span id={id + '-price'} className={styles.priceLine} style={{ '--price-length': price.length } as CSSProperties}>
-        {owner && period && <span>From </span>}
-        <strong>{price}</strong>
-        {period && <span> / {period}</span>}
-      </span>
-      <span id={id + '-caption'} className={styles.annualCaption}>{caption}{benefit && <strong>{benefit}</strong>}</span>
-    </button>
-  );
-}
+import { pricingAudience, type PricingAudience } from '../../lib/subscription-options';
 
 type PricingProps = {
   signedIn?: boolean;
@@ -61,12 +20,17 @@ type PricingProps = {
   freeBusinessCredits?: number;
 };
 
-export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, offers, trialDays, billingHeld }: PricingProps) {
-  const [audience, setAudience] = useState<PricingAudience | 'compare-from-free' | 'compare-from-paid' | null>(initialAudience);
+const businessSteps = {
+  'business-packages': 'packages', 'free-business': 'free', business: 'paid', 'business-hosting': 'hosting',
+} as const;
+
+export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, offers = [], trialDays, billingHeld }: PricingProps) {
+  const surface = useRef<HTMLDivElement>(null);
+  const [audience, setAudience] = useState<PricingAudience | null>(initialAudience);
   const [source, setSource] = useState<string | null>(null);
-  const [businessTitle, setBusinessTitle] = useState('Your Paid Business package');
+  const [service, setService] = useState<string>();
+  const [businessCode, setBusinessCode] = useState<string>();
   const [resume, setResume] = useState<PackageEstimate | null>(null);
-  const [paidYearly, setPaidYearly] = useState<boolean>();
   const [ownerPlan, setOwnerPlan] = useState<number | null>(null);
 
   // Keep a separate history entry for each screen, not each edit to a package.
@@ -74,17 +38,31 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
     function restore(event?: PopStateEvent) {
       const params = new URLSearchParams(window.location.search);
       setSource(params.get('from'));
+      setService(params.get('service') ?? undefined);
+      const screen = pricingAudience(params.get('audience') ?? undefined) ?? (event ? null : initialAudience);
       const saved = readEstimate(params.get('resume'));
-      setResume(saved);
+      const browsing = screen === 'business-packages' || screen === 'free-business';
+      const code = browsing && !saved ? window.history.state?.businessEstimate : params.get('resume');
+      setBusinessCode(typeof code === 'string' && readEstimate(code)?.audience === 'business' ? code : undefined);
+      setResume(saved?.audience === 'owner' ? saved : null);
       setOwnerPlan(saved?.audience === 'owner' ? saved.band : null);
-      if (saved) setAudience(saved.audience);
-      else if (params.get('audience') === 'owner') setAudience('owner');
-      else if (event) setAudience(null);
+      setAudience(saved?.audience === 'business' && screen === 'business-hosting' ? screen : saved?.audience ?? screen);
     }
     restore();
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
-  }, []);
+  }, [initialAudience]);
+
+  // The homepage owns its scroll track. Only reset the standalone journey.
+  useEffect(() => {
+    if (audience === 'owner') return;
+    const heading = surface.current?.querySelector('h1');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [audience]);
 
   function showOwner(code?: string, edit = false) {
     const url = new URL(window.location.href);
@@ -112,98 +90,47 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
     }
     window.history.replaceState(window.history.state, '', url);
   }
-  function discardEstimate() {
-    setResume(null);
+
+  function showBusiness(step: BusinessStep | null, code?: string, replace = false) {
+    const next = step === 'paid' ? 'business' : step === 'free' ? 'free-business'
+      : step === 'hosting' ? 'business-hosting' : step === 'packages' ? 'business-packages' : null;
     const url = new URL(window.location.href);
-    if (url.searchParams.has('resume')) {
-      url.searchParams.delete('resume');
-      window.history.replaceState(window.history.state, '', url);
-    }
+    if (next) url.searchParams.set('audience', next);
+    else url.searchParams.delete('audience');
+    if (code && (step === 'paid' || step === 'hosting')) url.searchParams.set('resume', code);
+    else url.searchParams.delete('resume');
+    const state = { businessEstimate: code };
+    if (replace) window.history.replaceState({ ...window.history.state, ...state }, '', url);
+    else window.history.pushState(state, '', url);
+    setBusinessCode(code);
+    setAudience(next);
   }
-  function close() {
-    discardEstimate();
-    setPaidYearly(undefined);
-    setAudience(null);
+
+  const step = audience && audience !== 'owner' ? businessSteps[audience] : null;
+  const backTo = step === 'hosting' ? 'Paid Business' : step === 'packages' ? 'Subscriptions' : 'Business Packages';
+  function businessBack() {
+    if (step === 'packages') showBusiness(null, undefined, true);
+    else showBusiness(step === 'hosting' ? 'paid' : 'packages', businessCode, true);
   }
-  const publishedRate = (key: string, fallback: number) => offers?.find(p => p.key === key)?.amountCents ?? fallback;
-  const businessMonthly = rand(publishedRate('business-standard-monthly', businessHosting.monthly));
-  const businessAnnual = rand(publishedRate('business-standard-annual', businessHosting.annually));
-  const bands = ownerPackageOptions(offers ?? []);
-  const firstBand = bands[0];
-  const firstRate = firstBand.monthly ?? firstBand.annual;
-  const actionCredits = freeBusinessCredits === 1 ? 'action credit' : 'action credits';
-  const monthlyCredits = freeBusinessCredits === undefined ? 'Monthly action credits' : `${freeBusinessCredits} ${actionCredits} per month`;
-  if (audience === 'owner') return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
-    <div className={home.stage}>
+
+  const origin = source === 'services' || source === 'explore' ? source : undefined;
+  const navigation = step ? <JourneyNavigation destination={backTo} onBack={businessBack}/> : null;
+  const business = step && <BusinessScreens step={step} offers={offers} credits={freeBusinessCredits}
+    signedIn={signedIn} origin={origin} service={service} code={businessCode} onSelect={showBusiness}/>;
+
+  return <div ref={surface} className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
+    {audience === 'owner' ? <div className={home.stage}>
       <JourneyNavigation destination="Subscriptions" changeRange={ownerPlan !== null} onBack={ownerBack}/>
-      <OwnerPackages standalone key={ownerPlan ?? 'ranges'} offers={offers ?? []} plan={ownerPlan}
+      <OwnerPackages standalone origin={origin} key={ownerPlan ?? 'ranges'} offers={offers} plan={ownerPlan}
         signedIn={signedIn} trialDays={trialDays} billingHeld={billingHeld} resume={resume} onChange={code => showOwner(code, true)}
         onSelect={(_, code) => showOwner(code)}/>
-    </div>
-  </div>;
-
-  return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
-    {!audience && <JourneyNavigation destination={source === 'services' ? 'Service Providers' : source === 'explore' ? 'Explore' : 'Home'}
-      onBack={() => window.location.assign(source === 'services' ? '/#service-providers' : source === 'explore' ? '/#choose-role' : '/')}/>}
-    <div className={`${home.explore} ${styles.shell}`}>
-      <h1>Subscriptions</h1>
-      <p>Which account is right for you?</p>
-      <RoleBranches />
-      <section className={`${home.roleGrid} ${styles.pricingChoices}`} aria-label="Choose your account">
-        <AccountChoice
-          title="Owner"
-          price={firstRate ? rand(firstRate.amountCents) : 'Enquire'}
-          period={firstRate ? firstBand.monthly ? 'month' : 'year' : null}
-          caption={`${firstBand.monthly && firstBand.annual ? rand(firstBand.annual.amountCents) + ' / year · ' : ''}${firstBand.range} active assets`}
-          benefit={trialDays && trialDays > 0 ? `${trialDays}-day free trial` : undefined}
-          description={['Manage assets you or your', 'business own. Track their value,', 'costs and maintenance.']}
-          onClick={() => showOwner()}
-        />
-        <AccountChoice
-          title="Free Business"
-          price={rand(0)}
-          caption={monthlyCredits}
-          benefit="Viewing uses no credits"
-          description={['Work with assets', 'your clients share with you,', 'at no monthly cost.']}
-          onClick={() => setAudience('free-business')}
-        />
-        <AccountChoice
-          title="Paid Business"
-          price={businessMonthly}
-          caption={`${businessAnnual} / year`}
-          benefit="Staff access included"
-          description={['Manage clients and stock', 'with your team,', 'without action limits.']}
-          onClick={() => setAudience('business')}
-        />
-      </section>
-    </div>
-    {!audience && <ContactButton topic="subscription options" />}
-    <PricingModal owner open={audience === 'business'} title={businessTitle} onClose={close}>
-      <BusinessPackageJourney offers={offers} signedIn={signedIn} onTitleChange={setBusinessTitle}
-        resume={resume?.audience === 'business' ? resume : null} initialYearly={paidYearly} onDiscardEstimate={discardEstimate}
-        onCompare={yearly => { setPaidYearly(yearly); setAudience('compare-from-paid'); }} />
-    </PricingModal>
-    <PricingModal open={audience === 'compare-from-paid' || audience === 'compare-from-free'} title="Compare Business plans" onClose={close}>
-      <section className={styles.freeBusiness} data-business-access data-business-comparison>
-        <p className={styles.comparisonIntro}>Both plans let you work with assets shared by clients, manage stocklists and publish adverts.</p>
-        <table className={styles.comparison} aria-label="Free Business and Paid Business">
-          <thead><tr><th scope="col">Plan</th><th scope="col">Free Business</th><th scope="col">Paid Business</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Price</th><td>{rand(0)} / month</td><td>{businessMonthly} / month <span>or {businessAnnual} / year</span></td></tr>
-            <tr><th scope="row">Actions</th><td>{monthlyCredits}</td><td>Unlimited actions</td></tr>
-            <tr><th scope="row">Staff access</th><td>Not included</td><td>Included</td></tr>
-          </tbody>
-        </table>
-        <p className={styles.comparisonIntro}>Viewing records, messaging and sharing links use no credits. Optional client hosting and admin help cost extra.</p>
-        <div className={styles.freeActions}>
-          <ContactButton inline topic="the differences between Free Business and Paid Business" />
-          <button type="button" className={styles.compareAction} onClick={() => setAudience('free-business')}>{audience === 'compare-from-free' ? 'Back' : 'View Free Business'}</button>
-          <button type="button" className={styles.button} onClick={() => setAudience('business')}>View Paid Business</button>
-        </div>
-      </section>
-    </PricingModal>
-    <PricingModal open={audience === 'free-business'} title="Free Business" onClose={close}>
-      <FreeBusiness freeBusinessCredits={freeBusinessCredits} signedIn={signedIn} onCompare={() => setAudience('compare-from-free')} />
-    </PricingModal>
+    </div> : step ? (
+      step === 'packages' ? <>{navigation}{business}</> : <div className={home.stage}>{navigation}{business}</div>
+    ) : <>
+      <JourneyNavigation destination={source === 'services' ? 'Service Providers' : source === 'explore' ? 'Explore' : 'Home'}
+        onBack={() => window.location.assign(source === 'services' ? '/#service-providers' : source === 'explore' ? '/#choose-role' : '/')}/>
+      <SubscriptionChoices business={false} offers={offers} credits={freeBusinessCredits} trialDays={trialDays}
+        onSelect={next => next === 'owner' ? showOwner() : showBusiness('packages')}/>
+    </>}
   </div>;
 }

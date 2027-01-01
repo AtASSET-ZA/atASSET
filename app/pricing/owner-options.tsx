@@ -56,7 +56,7 @@ export function adminOption(value: Admin) {
     : { title: 'I’ll manage it myself', cents: 0, price: 'No extra cost' };
 }
 
-function Choice({ active, children, onClick }: { active: boolean; children: ReactNode; onClick: () => void }) {
+export function Choice({ active, children, onClick }: { active: boolean; children: ReactNode; onClick: () => void }) {
   return <button type="button" className={css.choice} aria-pressed={active} onClick={onClick}>
     <span className={css.check} aria-hidden="true">
       {active && <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -65,6 +65,18 @@ function Choice({ active, children, onClick }: { active: boolean; children: Reac
     </span>
     {children}
   </button>;
+}
+
+export function AdminChoices({ selected, onSelect }: { selected: Admin; onSelect: (id: Admin) => void }) {
+  return <div className={css.admin} role="group" aria-label="Monthly admin options">
+    {adminOptions.map(id => {
+      const option = adminOption(id);
+      return <Choice key={id} active={id === selected} onClick={() => onSelect(id)}>
+        <strong>{option.title}</strong>
+        <span className={css.cost}>{option.cents ? <><b>{rand(option.cents)}</b> / month</> : option.price}</span>
+      </Choice>;
+    })}
+  </div>;
 }
 
 export function Channels({ label, value, onChange }: { label: string; value: Channel; onChange: (channel: Channel) => void }) {
@@ -150,15 +162,7 @@ export function OwnerOptions({ panel, billingHeld, item, count, channel, onClose
       </>}
       {panel === 'admin' && <>
         <p>Send us your invoices and photos. We’ll keep your asset register up to date.</p>
-        <div className={css.admin} role="group" aria-label="Monthly admin options">
-          {adminOptions.map(id => {
-            const option = adminOption(id);
-            return <Choice key={id} active={id === admin} onClick={() => setChoice({ ...choice, admin: id })}>
-              <strong>{option.title}</strong>
-              <span className={css.cost}>{option.cents ? <><b>{rand(option.cents)}</b> / month</> : option.price}</span>
-            </Choice>;
-          })}
-        </div>
+        <AdminChoices selected={admin} onSelect={admin => setChoice({ ...choice, admin })}/>
         {actions('Use this option', admin === 'self')}
       </>}
       {panel === 'quote' && <>

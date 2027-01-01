@@ -50,14 +50,14 @@ const specialities = [
   },
 ];
 
-export function RoleBranches() {
+export function RoleBranches({ count = 3 }: { count?: 2 | 3 }) {
   return (
     <svg className={styles.roleBranches} viewBox="0 0 1320 104" preserveAspectRatio="none" aria-hidden="true">
       <circle cx="660" cy="10" r="8" />
-      <path className={styles.armMiddle} pathLength="1" d="M660 10V104"/>
-      <path className={styles.armLeft} pathLength="1" d="M660 52H246Q220 52 220 78V104"/>
-      <path className={styles.armRight} pathLength="1" d="M660 52H1074Q1100 52 1100 78V104"/>
-      {[220, 660, 1100].map(x => <circle key={x} cx={x} cy="104" r="8" />)}
+      <path className={count === 3 ? styles.armMiddle : undefined} pathLength="1" d={count === 2 ? "M660 10V52" : "M660 10V104"}/>
+      <path className={styles.armLeft} pathLength="1" d={count === 2 ? "M660 52H356Q330 52 330 78V104" : "M660 52H246Q220 52 220 78V104"}/>
+      <path className={count === 2 ? styles.armMiddle : styles.armRight} pathLength="1" d={count === 2 ? "M660 52H964Q990 52 990 78V104" : "M660 52H1074Q1100 52 1100 78V104"}/>
+      {(count === 2 ? [330, 990] : [220, 660, 1100]).map(x => <circle key={x} cx={x} cy="104" r="8" />)}
     </svg>
   );
 }

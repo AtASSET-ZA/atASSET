@@ -266,7 +266,7 @@ export async function billingHistory(id: string) {
     getDb().query('select status,provider_id,attempts,last_error,created_at,accepted_at from aim4price_billing_mail where invoice_id=$1 order by created_at desc',[id]),
   ]);return {events:events.rows,payments:payments.rows,mail:mail.rows};
 }
-export type SignupBilling = { subscription?: boolean; manualInvoice?: boolean; ownerEstimate?: string; invoiceEmail?: string; plan: BillingPlan; customer: ReturnType<typeof cleanCustomer> };
+export type SignupBilling = { subscription?: boolean; manualInvoice?: boolean; ownerEstimate?: string; businessEstimate?: string; invoiceEmail?: string; plan: BillingPlan; customer: ReturnType<typeof cleanCustomer> };
 export async function validateSignupBilling(input: Record<string,unknown>): Promise<SignupBilling | null> {
   const requested=String(input.accountType??'owner');
   if(requested==='business' && input.accountAccess!=='desktop') return null;

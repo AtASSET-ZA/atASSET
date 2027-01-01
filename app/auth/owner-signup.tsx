@@ -3,8 +3,8 @@ import { LEGAL_VERSION } from '../../lib/legal-version';
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import AppHeader from '../../components/AppHeader';
-import { useDefaultBackground } from '../../components/BackgroundToggle';
+import JourneyNavigation from '../journey-navigation';
+import PackageSignup, { packageReturnHref } from './package-signup';
 import SignupVerification from '../../components/SignupVerification';
 import type { BillingPlan } from '../../lib/billing-shared';
 import { ownerPackageOptions, rand } from '../../lib/hosting-pricing';
@@ -96,7 +96,6 @@ export default function OwnerSignup({
   plans, terms, held, pricingError, initialOffer, estimate, initialEmail, destination, exitHref,
   onBack, create, verify,
 }: Props) {
-  useDefaultBackground('light');
   const [offer, setOffer] = useState(initialOffer ?? 'free');
   const [showPassword, setShowPassword] = useState(false);
   const [separateEmail, setSeparateEmail] = useState(false);
@@ -174,15 +173,13 @@ export default function OwnerSignup({
     await sendLink(email);
   }
 
-  return <main className={styles.page}>
-    <AppHeader active="none" signupHref="#signup" loginHref="#login"/>
-    <div className={styles.shell}>
-      <div className={styles.nav}>
-        {createdEmail || exitHref !== '/' ? <Link href={exitHref}>← {exitHref === '/' ? 'Back to home' : 'Back to access'}</Link>
-          : initialOffer ? <Link href={editHref}>← {plan && !invalidPackage ? 'Back to my package' : 'Owner packages'}</Link>
-          : <button type="button" disabled={busy} onClick={onBack}>← Back to account type</button>}
-      </div>
-      <section className={styles.panel} aria-labelledby="owner-signup-title">
+  const navigation = createdEmail || exitHref !== '/'
+    ? <JourneyNavigation backHref={exitHref} destination={exitHref === '/' ? 'home' : 'access'}/>
+    : initialOffer
+      ? <JourneyNavigation backHref={packageReturnHref(editHref)} destination={plan && !invalidPackage ? 'my package' : 'Owner packages'}/>
+      : <JourneyNavigation onBack={() => { if (!busy) onBack(); }} destination="account type"/>;
+
+  return <PackageSignup titleId="owner-signup-title" navigation={navigation}>
         <div className={styles.account}>
           <h1 className={styles.title} id="owner-signup-title" tabIndex={-1} ref={heading}>{title}</h1>
           {createdEmail ? <>
@@ -270,13 +267,11 @@ export default function OwnerSignup({
           {ready && !invalidPackage && <>
             {plan && <div className={styles.block}>
               <div className={styles.line}>Software<strong>{price(plan)}</strong></div>
-              <p>{held ? 'No payment today. We’ll email your invoices.' : 'We’ll email your software invoice. No automatic deductions.'}</p>
+              <p>{held ? 'We’ll email your invoices.' : 'We’ll email your software invoice. No automatic deductions.'}</p>
               {createdEmail && !held && <p>Access may require payment or approval after verification.</p>}
             </div>}
             {plan && requested && hasHelp ? <OptionalHelp requested={requested} plan={plan}/> : <IncludedFeatures/>}
           </>}
         </aside>
-      </section>
-    </div>
-  </main>;
+  </PackageSignup>;
 }

@@ -14,31 +14,34 @@ type RequestRow = {
   description: string;
 };
 
-export async function listOwnerHelpRequests() {
+type Audience = 'owner' | 'business';
+
+export async function listSignupHelpRequests(audience: Audience) {
   await ensureBillingSchema();
   const { rows } = await getDb().query<RequestRow>(`
     SELECT u.id, u.name, u.email, j.created_at,
-           j.quote->>'ownerEstimate' AS code, j.quote->'plan'->>'key' AS plan_key,
+           j.quote->>$1::text AS code, j.quote->'plan'->>'key' AS plan_key,
            j.quote->'plan'->>'description' AS description
     FROM aim4price_billing_signup_jobs j JOIN "user" u ON u.id = j.user_id
-    WHERE u."emailVerified" AND j.quote ? 'ownerEstimate' AND NOT (j.quote ? 'ownerContactedAt')
-    ORDER BY j.created_at, j.user_id`);
+    WHERE u."emailVerified" AND j.quote ? $1::text AND NOT (j.quote ? $2::text)
+    ORDER BY j.created_at, j.user_id`, [audience + 'Estimate', audience + 'ContactedAt']);
   return rows.flatMap(row => {
     const estimate = readEstimate(row.code);
-    if (estimate?.audience !== 'owner' || estimate.offer !== row.plan_key || !estimate.services.length) return [];
+    if (estimate?.audience !== audience || estimate.offer !== row.plan_key || !estimate.services.length) return [];
     return [{ ...row, services: estimate.services }];
   });
 }
 
 // Record the follow-up without changing invoice status, a billing hold or the
 // service choices. Repeated clicks cannot overwrite the original contact.
-export async function markOwnerContacted(userId: string, adminId: string) {
+export async function markSignupContacted(audience: Audience, userId: string, adminId: string) {
   await ensureBillingSchema();
   await getDb().query(`
     UPDATE aim4price_billing_signup_jobs j
-    SET quote = j.quote || jsonb_build_object('ownerContactedAt', now(), 'ownerContactedBy', $2::text)
+    SET quote = j.quote || jsonb_build_object($4::text, now(), $5::text, $2::text)
     FROM "user" u WHERE j.user_id = $1 AND u.id = j.user_id AND u."emailVerified"
-      AND j.quote ? 'ownerEstimate' AND NOT (j.quote ? 'ownerContactedAt')`, [userId, adminId]);
+      AND j.quote ? $3::text AND NOT (j.quote ? $4::text)`,
+    [userId, adminId, audience + 'Estimate', audience + 'ContactedAt', audience + 'ContactedBy']);
 }
 
 export async function pendingOwnerInvoice(userId: string) {

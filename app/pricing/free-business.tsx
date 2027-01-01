@@ -1,58 +1,52 @@
 import Link from 'next/link';
 import ContactButton from '../contact-us/contact-button';
-import { rand } from '../../lib/hosting-pricing';
 import PricingIcon from './pricing-icon';
-import styles from './pricing.module.css';
+import { creditAllowance } from './subscription-choices';
+import styles from '../home-owner-packages.module.css';
+import css from './free-business.module.css';
 
-type FreeBusinessProps = {
-  freeBusinessCredits?: number;
+type Props = {
+  credits?: number;
   signedIn: boolean;
+  signupHref: string;
   onCompare: () => void;
 };
 
-export function FreeBusiness({ freeBusinessCredits, signedIn, onCompare }: FreeBusinessProps) {
-  const credits = freeBusinessCredits === undefined
-    ? 'Monthly action credits'
-    : `${freeBusinessCredits} action ${freeBusinessCredits === 1 ? 'credit' : 'credits'} per month`;
+function Actions({ heading, items }: { heading: string; items: string[] }) {
+  return <div>
+    <h2>{heading}</h2>
+    <ul>{items.map(text => <li key={text}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m5 12 4 4 10-10"/>
+      </svg>
+      {text}
+    </li>)}</ul>
+  </div>;
+}
 
-  return (
-    <section className={styles.freeBusiness} data-free-business aria-label="Free Business access">
-      <div className={styles.freeSummary}>
-        <span className={styles.accessIcon}><PricingIcon name="admin" /></span>
-        <div>
-          <strong>{credits}</strong>
-          <p>Your allowance resets monthly on the 1st. Check your balance in Account.</p>
-        </div>
-        <strong className={styles.freePrice}>{rand(0)} <span>/ month</span></strong>
+export function FreeBusiness({ credits, signedIn, signupHref, onCompare }: Props) {
+  return <section className={styles.packages + ' ' + css.free} data-free-business aria-labelledby="free-title">
+    <h1 id="free-title">Free Business</h1>
+    <h2>Work with assets your clients share with you.</h2>
+    <p>View their details and update records with permission.</p>
+    <div className={css.card}>
+      <div className={css.allowance}>
+        <PricingIcon name="admin"/>
+        <div><strong>{creditAllowance(credits)}</strong><p>Credits reset on the 1st of each month.</p></div>
+        <span><b>R0</b> / month</span>
       </div>
-      <dl className={styles.freeBenefits}>
-        <div>
-          <dt>Your workspace</dt>
-          <dd>Manage registers, stocklists and adverts. Update shared assets with permission.</dd>
-        </div>
-        <div>
-          <dt>Always free</dt>
-          <dd>Viewing records, messaging and sharing links use no credits.</dd>
-        </div>
-        <div>
-          <dt>How credits work</dt>
-          <dd>If you open Manage, save an entry and download a report, you use <strong>3 credits</strong> in total. Each action uses one credit.</dd>
-        </div>
-        <div>
-          <dt>At zero credits</dt>
-          <dd>You can still view shared assets. Wait for the monthly reset or upgrade.</dd>
-        </div>
-      </dl>
-      <div className={styles.freeActions}>
-        <ContactButton inline topic="Free Business" />
-        <div>
-          <p className={styles.freeUpgrade}>Choose Paid Business for staff access and unlimited actions.</p>
-          <button type="button" className={styles.compareAction} onClick={onCompare}>Compare Paid Business</button>
-        </div>
-        <Link className={styles.button} href={signedIn ? '/account' : '/auth?accountType=business&offer=free#signup'}>
-          {signedIn ? 'Go to my account' : 'Create free account'}
-        </Link>
+      <div className={css.actions}>
+        <Actions heading="Always free" items={['View shared assets', 'Send messages', 'Share links']}/>
+        <Actions heading="1 credit per action" items={['Open Manage', 'Save an entry', 'Download a report']}/>
       </div>
-    </section>
-  );
+    </div>
+    <p className={styles.note}>You can still view shared assets when you run out of credits.</p>
+    <div className={styles.ownerActions}>
+      <Link href={signedIn ? '/account' : signupHref} className={styles.primary} data-business-free>
+        {signedIn ? 'Go to my account' : 'Create free account'}
+      </Link>
+      <button type="button" className={styles.textLink} data-business-compare onClick={onCompare}>Compare with Paid Business</button>
+    </div>
+    <ContactButton topic="Free Business"/>
+  </section>;
 }

@@ -77,7 +77,7 @@ const offers = [[9900,99900],[20625,209900],[39900,399900]].flatMap((rates, i) =
    key:'owner-band-'+(i+1)+'-'+interval, accountType:'owner', enabled:true, amountCents:rates[j], version:11+j, interval,
  })));
 const businessPlans = ['monthly','annual'].map(interval => ({
- key:'business-standard-'+interval,accountType:'business',enabled:true,amountCents:interval==='monthly'?19900:199900,interval,
+ key:'business-standard-'+interval,accountType:'business',enabled:true,version:15,dueDays:7,amountCents:interval==='monthly'?19900:199900,interval,
 }));
 const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSync(evidence,{recursive:true});
 (async()=>{
@@ -85,7 +85,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
  const browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await chromium.executablePath(),headless:true,pipe:true,ignoreDefaultArgs:["--hide-scrollbars"],args:["--no-sandbox","--disable-setuid-sandbox","--disable-dev-shm-usage","--disable-gpu"]});
  try{
   const page=await browser.newPage();let verificationRequests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);
-  let ownerFixture = null;
+  let signupFixture = null;
   const ownerSignupCases = {
     'signup-owner': 'accountType=owner&offer=free',
     'signup-owner-software': 'accountType=owner&offer=owner-band-2-monthly&estimate=owner-band-2-monthly.self.self.none',
@@ -100,29 +100,35 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
     'signup-owner-disabled': 'accountType=owner&offer=owner-band-3-monthly',
     'signup-owner-invalid': 'accountType=owner&offer=owner-band-1-monthly&estimate=owner-band-1-annual.assisted.2.none',
   };
+  const businessSignupCases = {
+    'signup-business-free':'accountType=business&offer=free&service=insurance',
+    'signup-business-software':'accountType=business&offer=business-standard-monthly',
+    'signup-business-package':'accountType=business&offer=business-standard-annual&estimate=business-standard-annual.assisted.2.host-3&service=insurance',
+    'signup-business-invalid':'accountType=business&offer=business-standard-monthly&estimate=business-standard-annual.assisted.2.host-3',
+  };
   const planImages=['/home/digital-hilux.webp','/home/business-individual.webp','/home/business-team.webp'];
   page.on('request',request=>{const url=request.url();
    if (planImages.some(src=>url==='https://billing.test'+src)) {
      return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public',new URL(url).pathname))});
    }
-   if(ownerFixture){
+   if(signupFixture){
      if(url.endsWith('/api/billing/plans')) return request.respond({contentType:'application/json',body:JSON.stringify({
-       billingHeld:ownerFixture.held, plans:offers.map(plan=>plan.key==='owner-band-3-monthly'?{...plan,enabled:false}:plan), terms:{trial_days:ownerFixture.trialDays,version:7,monthly_credits:500},
+       billingHeld:signupFixture.held, plans:[...offers,...businessPlans].map(plan=>plan.key==='owner-band-3-monthly'?{...plan,enabled:false}:plan), terms:{trial_days:signupFixture.trialDays,version:7,monthly_credits:500},
      })});
      if(url.endsWith('/api/auth/sign-up/email')){
-       ownerFixture.signups.push(JSON.parse(request.postData()));
+       signupFixture.signups.push(JSON.parse(request.postData()));
        return request.respond({contentType:'application/json',body:'{"ok":true}'});
      }
      if(url.endsWith('/api/auth/send-verification-email')){
-       ownerFixture.verifications.push(JSON.parse(request.postData()));
-       return request.respond({status:ownerFixture.verifications.length===1?503:200,contentType:'application/json',body:'{}'});
+       signupFixture.verifications.push(JSON.parse(request.postData()));
+       return request.respond({status:signupFixture.verifications.length===1?503:200,contentType:'application/json',body:'{}'});
      }
    }
    if(url.endsWith('/api/billing/plans'))return request.respond({status:503,contentType:'application/json',body:'{}'});if(url.endsWith('/api/auth/sign-up/email')){const payload=JSON.parse(request.postData());assert.equal(payload.accountType,'business');assert.equal(payload.accountSubtype,'contributor');assert.equal(payload.acceptedTerms,true);return request.respond({contentType:'application/json',body:'{"ok":true}'});}if(url.endsWith('/api/auth/send-verification-email'))return request.respond({status:++verificationRequests%2?503:200,contentType:'application/json',body:'{}'});if(url.endsWith('/api/guest-access'))return request.respond({contentType:'application/json',body:'{"ok":true}'});if(url.startsWith('https://billing.test/asset-share/'))return request.respond({contentType:'text/html',body:'<h1>Shared enquiry</h1>'});if(url.endsWith('/api/auth/sign-out')){assert.equal(request.method(),'POST');return request.respond({contentType:'application/json',body:'{}'});}if(url.endsWith('/api/auth/get-session'))return request.respond({contentType:'application/json',body:'null'});if(new URL(url).origin==='https://billing.test'&&new URL(url).pathname==='/auth')return request.respond({contentType:'text/html',body:'<h1>Login</h1>'});if(url.includes('/brand/invoice-drop-hero.webp'))return request.respond({contentType:'image/webp',body:fs.readFileSync(path.join(root,'public/brand/invoice-drop-hero.webp'))});if(url.includes('/brand/atasset-icon.png'))return request.respond({contentType:'image/png',body:fs.readFileSync(path.join(root,'public/brand/atasset-icon.png'))});if(url.includes('/api/billing/invoices/'))return request.respond({contentType:'text/html',body:html});if(url.includes('/api/billing/invoices?'))return request.respond({contentType:'application/json',body:JSON.stringify({invoices:Array.from({length:8},(_,i)=>({...invoice,id:invoice.id.slice(0,-1)+i,number:'A4P-2026-00000'+(i+1)})),total:8,preparing:false})});if(url.startsWith('data:'))return request.continue();if(url==='https://billing.test/')return request.respond({contentType:'text/html',body:'<html></html>'});return request.abort();});
   const font=fs.readFileSync(path.join(root,'public/fonts/montserrat-latin.woff')).toString('base64');
   for(const width of [390,1440]){
    await page.setViewport({width,height:1000});
-   for(const mode of ['tutorials','guest','pricing','business-join','business-register',...Object.keys(ownerSignupCases),'trial-register','signup-business','switch','account','billing','suspended','suspended-unlinked','suspended-void','pending']){
+   for(const mode of ['tutorials','guest','pricing','business-join','business-register',...Object.keys(ownerSignupCases),...Object.keys(businessSignupCases),'trial-register','signup-business','switch','account','billing','suspended','suspended-unlinked','suspended-void','pending']){
     await page.goto('https://billing.test/');
     await page.setContent('<style>@font-face{font-family:Montserrat;src:url(data:font/woff;base64,'+font+')}*{box-sizing:border-box}body{margin:0;font:16px Montserrat,Arial,sans-serif;background:#f2f6f3;--website-design-vw:1vw;--website-design-vh:12px;--shell-narrow-width:min(calc(100% - 32px),1100px);--website-visible-height:100dvh;--text-strong:#173c32;--modal-backdrop-color:rgba(12,32,26,.58);--modal-backdrop-filter:blur(7px)}button,input,textarea{font:inherit}'+sheets.join('\n')+'</style><div id="app"></div>');
     await page.addScriptTag({content:react});await page.addScriptTag({content:reactDOM});
@@ -149,14 +155,14 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
     const suspended='const footerStyles=require("components/AppFooter.module.css");ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(React.Fragment,null,React.createElement(require("components/AppPatternBackground").default,null,React.createElement(require("app/pending-payment/PendingAccessClient").default,'+JSON.stringify({email:'customer@example.test',statusLabel:mode==='pending'?'Pending approval':'Suspended',isSuspended:mode!=='pending',suspension:mode==='suspended-unlinked'||mode==='pending'?null:{reason:'Payment remains outstanding. Please settle the linked invoice and contact atASSET so we can review your access.',invoice:mode==='suspended-void'?{...invoice,status:'void'}:invoice}})+')),React.createElement("footer",{className:footerStyles.footer},React.createElement("div",{className:footerStyles.footerDock},"Footer"))));';
     const billing='ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/billing/billing-overview").default,'+JSON.stringify({invoices:[invoice,{...invoice,id:invoice.id.slice(0,-1)+'2',number:'A4P-2026-000002',paidCents:39900}],total:2,page:1,preparing:false})+'));';
     const switchPage='require("app/auth/page").default({}).then(view=>ReactDOM.createRoot(document.getElementById("app")).render(view));';
-    ownerFixture = Object.hasOwn(ownerSignupCases,mode) ? {
+    signupFixture = Object.hasOwn(ownerSignupCases,mode) || Object.hasOwn(businessSignupCases,mode) ? {
       held:mode==='signup-owner-held',trialDays:mode==='signup-owner-no-trial'?0:21,signups:[],verifications:[]
     } : null;
     if(mode==='signup-owner' || mode==='signup-owner-paid')await page.evaluate(isDefault=>{
       document.documentElement.dataset.background='dark';
       if(isDefault)document.documentElement.dataset.backgroundDefault='true';
     },mode==='signup-owner');
-    if(mode.startsWith('signup-'))await page.evaluate(query=>history.replaceState(null,'','/auth?'+query+'#signup'),ownerSignupCases[mode]??'accountType=business');
+    if(mode.startsWith('signup-'))await page.evaluate(query=>history.replaceState(null,'','/auth?'+query+'#signup'),ownerSignupCases[mode]??businessSignupCases[mode]??'accountType=business');
     await page.evaluate(anonymous=>{globalThis.fixtureAnonymous=anonymous;},mode==='business-join'||mode==='business-register');
     await page.addScriptTag({content:runtime+(mode==='tutorials'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/tutorials/tutorial-library").default));':mode==='pricing'?'globalThis.fixturePricingRoot=ReactDOM.createRoot(document.getElementById("app"));fixturePricingRoot.render(React.createElement(require("app/pricing/pricing-content").default,{signedIn:false,initialAudience:null,freeBusinessCredits:500,trialDays:21,offers:'+JSON.stringify([...offers,...businessPlans])+'}));':mode==='business-join'||mode==='business-register'?'require("app/business/join/page").default('+JSON.stringify({searchParams:{mode:mode==='business-register'?'account':undefined,businessType:width===390?'insurance-services':undefined}})+').then(view=>ReactDOM.createRoot(document.getElementById("app")).render(view));':mode.startsWith('signup-')?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("app/auth/auth-client").default));':mode==='guest'?'ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(require("components/GuestEnquiryAccess").default,{returnTo:"/asset-share/'+ 't'*43 +'"}));':mode==='switch'?switchPage:mode==='account'?account:mode==='billing'?billing:suspended)});
     if(mode==='account'||mode==='suspended')await page.waitForFunction(()=>document.body.textContent.includes('A4P-2026-000001'));else await page.waitForSelector('h1');
@@ -276,64 +282,72 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.addStyleTag({content:'html{overflow:auto;scrollbar-gutter:stable}'+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')});
      await page.mouse.move(0,0);
      const choices='section[aria-label="Choose your account"]';
-     await page.$eval('[data-subscriptions]',async surface=>{
-      await document.fonts.ready;
-      await Promise.all([...surface.querySelectorAll('img')].map(img=>img.decode()));
-      await Promise.all(surface.getAnimations({subtree:true}).map(a=>a.finished));
-     });
-     assert.equal(await page.$$eval(choices+' button img',images=>images.length),3);
-     if(width===1440){
-      const offsets=await page.$eval(choices,section=>{
-       const dots=section.previousElementSibling.querySelectorAll('circle:not(:first-child)');
-       return [...section.querySelectorAll('button')].map((card,i)=>{
-        const dot=dots[i].getBoundingClientRect(),rect=card.getBoundingClientRect();
-        return Math.hypot(dot.x+dot.width/2-rect.x-rect.width/2,dot.y+dot.height/2-rect.y);
+     const checkChoices=async business=>{
+       await page.$eval(choices,async surface=>{
+        await document.fonts.ready;
+        await Promise.all([...surface.querySelectorAll('img')].map(img=>img.decode()));
+        await Promise.all(surface.parentElement.getAnimations({subtree:true}).map(a=>a.finished));
        });
-      });
-      assert.ok(offsets.every(offset=>offset<2),'Home branches connect to the centre of each plan');
-     }
-     const cards=await page.$$eval(choices+' > button',els=>els.map(card=>{
-       const image=card.querySelector('img');
-       const title=document.getElementById(card.getAttribute('aria-labelledby'));
-       const [description,price,caption]=card.getAttribute('aria-describedby').split(/\s+/).map(id=>document.getElementById(id));
-       const amount=price.querySelector('strong'),benefit=caption.querySelector('strong');
-       const fields=[title,description,price,caption];
-       const rows=[title,description,amount,caption,benefit];
-       // Count rendered lines, including soft wraps within a line of copy.
-       const lines=new Set(),range=document.createRange();
-       const words=document.createTreeWalker(description,NodeFilter.SHOW_TEXT);
-       while(words.nextNode()){
-         range.selectNodeContents(words.currentNode);
-         for(const rect of range.getClientRects())if(rect.width>0)lines.add(Math.round(rect.top));
+       assert.equal(await page.$$eval(choices+' button img',images=>images.length),2);
+       if(width===1440){
+        const offsets=await page.$eval(choices,section=>{
+         const dots=section.previousElementSibling.querySelectorAll('circle:not(:first-child)');
+         return [...section.querySelectorAll('button')].map((card,i)=>{
+          const dot=dots[i].getBoundingClientRect(),rect=card.getBoundingClientRect();
+          return Math.hypot(dot.x+dot.width/2-rect.x-rect.width/2,dot.y+dot.height/2-rect.y);
+         });
+        });
+        assert.ok(offsets.every(offset=>offset<2),'Home branches connect to the centre of each plan');
        }
-       return {
-         text:card.textContent,
-         label:title.textContent,
-         fullCard:fields.every(field=>card.contains(field)) && card.lastElementChild===caption &&
-           fields.map(field=>field.textContent).join('')===card.textContent,
-         src:image.getAttribute('src'),
-         loaded:image.complete && image.naturalWidth>0 && image.getBoundingClientRect().height>0,
-         fits:card.scrollWidth<=card.clientWidth+1 && card.scrollHeight<=card.clientHeight+1,
-         lines:lines.size,
-         amountSize:parseFloat(getComputedStyle(amount).fontSize),
-         rows:rows.map(el=>el.getBoundingClientRect().top),
-       };
-     }));
-     assert.deepEqual(cards.map(card=>card.src),planImages);
-     assert.ok(cards.every(card=>card.loaded),'All three subscription illustrations are visible');
-     assert.deepEqual(cards.map(card=>card.label),['Owner','Free Business','Paid Business']);
-     assert.ok(cards.every(card=>card.fullCard),'Each card opens its own journey with no additional action row');
-     assert.ok(cards.every(card=>card.fits),'Every plan fits its card');
-     assert.match(cards[0].text,/Manage assets you or your business own\. Track their value, costs and maintenance\.From R99 \/ monthR999 \/ year · 1–25 active assets21-day free trial/);
-     assert.match(cards[1].text,/Work with assets your clients share with you, at no monthly cost\.R0 \/ month500 action credits per monthViewing uses no credits/);
-     assert.match(cards[2].text,/Manage clients and stock with your team, without action limits\.R199 \/ monthR1 999 \/ yearStaff access included/);
-     if(width===1440){
-      assert.deepEqual(cards.map(card=>card.lines),[3,3,3],'Each desktop description has three lines');
-      assert.ok(cards.every(card=>card.rows.every((top,i)=>Math.abs(top-cards[0].rows[i])<2)),'Titles, descriptions, prices, captions and benefits align across plans');
-     }
-     assert.doesNotMatch(await page.$eval('[data-subscriptions]',e=>e.textContent),/✓|per client|success fees|Partner earnings|No VAT|View Owner packages|See what[’']s included|View Business plans/);
-     assert.equal(await page.$(choices+' [data-choice-arrow]'),null,'Subscription cards have no forward arrows');
-     assert.ok(cards.every(card=>card.amountSize>=40),'Subscription prices are prominent');
+       const cards=await page.$$eval(choices+' > button',els=>els.map(card=>{
+         const image=card.querySelector('img');
+         const title=document.getElementById(card.getAttribute('aria-labelledby'));
+         const [description,price,caption]=card.getAttribute('aria-describedby').split(/\s+/).map(id=>document.getElementById(id));
+         const amount=price.querySelector('strong'),benefit=caption.querySelector('strong');
+         const fields=[title,description,price,caption];
+         const rows=[title,description,price,caption,benefit];
+         // Count rendered lines, including soft wraps within a line of copy.
+         const lines=new Set(),range=document.createRange();
+         const words=document.createTreeWalker(description,NodeFilter.SHOW_TEXT);
+         while(words.nextNode()){
+           range.selectNodeContents(words.currentNode);
+           for(const rect of range.getClientRects())if(rect.width>0)lines.add(Math.round(rect.top));
+         }
+         return {
+           text:card.textContent,
+           label:title.textContent,
+           fullCard:fields.every(field=>card.contains(field)) && card.lastElementChild===caption &&
+             fields.map(field=>field.textContent).join('')===card.textContent,
+           src:image.getAttribute('src'),
+           loaded:image.complete && image.naturalWidth>0 && image.getBoundingClientRect().height>0,
+           fits:card.scrollWidth<=card.clientWidth+1 && card.scrollHeight<=card.clientHeight+1,
+           lines:lines.size,
+           amountSize:parseFloat(getComputedStyle(amount).fontSize),
+           rows:rows.map(el=>{const r=el.getBoundingClientRect();return r.top+r.height/2;}),
+         };
+       }));
+       assert.deepEqual(cards.map(card=>card.src),business ? planImages.slice(1) : [planImages[0],planImages[2]]);
+       assert.ok(cards.every(card=>card.loaded),'Both subscription illustrations are visible');
+       assert.deepEqual(cards.map(card=>card.label),business ? ['Free Business','Paid Business'] : ['Owner','Business']);
+       assert.ok(cards.every(card=>card.fullCard),'Each card opens its own journey with no additional action row');
+       assert.ok(cards.every(card=>card.fits),'Every plan fits its card');
+       if (business) {
+         assert.match(cards[0].text,/Single-user access 500 action credits per monthR0 \/ monthViewing uses no credits/);
+         assert.match(cards[1].text,/Staff access included Unlimited actionsR199 \/ monthor R1 999 \/ year/);
+       } else {
+         assert.match(cards[0].text,/Manage assets you or your business own\.From R99 \/ month21-day free trial/);
+         assert.match(cards[1].text,/clients’ assets.*Free plan available500 free action credits per month/i);
+       }
+       if(width===1440){
+        assert.deepEqual(cards.map(card=>card.lines),[2,2],'Each desktop description has two lines');
+        assert.ok(cards.every(card=>card.rows.every((centre,i)=>Math.abs(centre-cards[0].rows[i])<2)),'Titles, descriptions, prices, captions and benefits align across plans');
+       }
+       assert.doesNotMatch(await page.$eval('[data-subscriptions]',e=>e.textContent),/✓|per client|success fees|Partner earnings|No VAT|View Owner packages|See what[’']s included|View Business plans/);
+       assert.equal(await page.$(choices+' :is([data-choice-arrow],[aria-haspopup])'),null,'Both cards open full pages');
+       assert.ok(cards.every(card=>card.amountSize>=(card.label==='Business'?20:40)),'Subscription prices are prominent');
+
+     };
+     await checkChoices(false);
 
      assert.equal(await page.$('details'),null,'Detailed terms stay inside the selected journey');
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Already have an account?')),false,'Account management does not repeat beneath pricing');
@@ -422,7 +436,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await checkContactHint(choices + ' > button:last-child');
      await checkContact();
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Middleman access')),false);
-     await page.screenshot({path:path.join(evidence,`subscription-three-options-${width}.png`),fullPage:true});
+     await page.screenshot({path:path.join(evidence,`subscription-account-types-${width}.png`),fullPage:true});
      await page.focus('section[aria-label="Choose your account"] button');await page.keyboard.press('Enter');
      const choose = async selector => { await page.$eval(selector, e => e.click()); };
      const clickText = async text => { await page.$$eval('[role="dialog"] button', (els, text) => els.find(e => e.textContent.trim() === text).click(), text); };
@@ -590,126 +604,119 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await ownerClick('Back');
      await page.waitForSelector(choices);
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'auto','Document scrolling returns after closing pricing');
-     await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Paid Business')).click());
-     await page.waitForSelector('[role="dialog"]');
-     const checkComparison=async()=>{
-       await page.waitForSelector('[data-business-comparison]');
-       const table=await page.$eval('[data-business-comparison] table',el=>el.textContent);
-       assert.match(table,/Free Business.*Paid Business.*R0 \/ month.*R199 \/ month.*R1 999 \/ year/);
-       assert.match(table,/500 action credits per month.*Unlimited actions.*Staff access.*Not included.*Included/);
-       assert.equal(await page.$eval('[data-business-comparison]',e=>e.parentElement.scrollWidth>e.parentElement.clientWidth+1),false);
+     const businessPage=async (selector,audience)=>{
+       await page.waitForSelector(selector,{visible:true});
+       assert.equal(await page.$('[role="dialog"]'),null,'Business steps use full pages');
+       assert.ok(await page.$('[data-journey-navigation] a[aria-label="Home"][href="/"]'));
+       assert.ok(await page.$('[data-journey-navigation] button[aria-label^="Back"]'));
+       if(audience)assert.equal(new URL(page.url()).searchParams.get('audience'),audience);
+       assert.equal(await page.$eval(selector,e=>e.scrollWidth<=e.clientWidth+1),true,'Business content fits its page');
      };
-     await page.waitForSelector('[data-standard-business]');
-     await checkContact(/Paid Business.*monthly/i);
-     assert.equal(await page.$('[aria-label="Customer registers"]'),null,'Standard subscription needs no hosting decision');
-     assert.match(await page.$eval('[data-business-period="monthly"]',e=>e.textContent),/R199 \/ month/);
-     await choose('[data-business-period="annual"]');
-     await clickText('Compare with Free');
-     await checkComparison();
-     await checkContact(/Free Business.*Paid Business/i);
-     await page.screenshot({path:path.join(evidence,`business-comparison-${width}.png`)});
-     await clickText('View Paid Business');
-     await checkContact(/Paid Business.*yearly/i);
-     assert.ok(await page.$('[data-business-period="annual"][aria-pressed="true"]'));
-     await choose('[data-business-period="monthly"]');
-     await clickText('Add optional services');
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Will you host asset registers for clients/);
-     const hostingRate=await page.$eval('[aria-label="Customer registers"] button:last-child',card=>{
-       const rate=[...card.querySelectorAll('span')].find(el=>el.textContent==='R24.75 per client/month');
-       const r=rate.getBoundingClientRect(),b=card.getBoundingClientRect();
-       return {lines:rate.getClientRects().length,fits:r.left>=b.left&&r.right<=b.right};
-     });
-     assert.deepEqual(hostingRate,{lines:1,fits:true},'Hosted client rate stays on one line inside the paid journey');
-     assert.match(await page.$eval('[data-dealer-journey]',e=>e.textContent),/Staff access and unlimited actions/);
-     await page.screenshot({path:path.join(evidence,`dealer-client-options-${width}.png`)});
-     await clickText('View client hosting rates');
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/R24.75\/month.*R249.75\/year/);
-     await clickText('Back to choices');
-     assert.ok(await page.$('[aria-label="Customer registers"]'),'Rate details return to the current question');
-     await choose('[aria-label="Customer registers"] button:last-child');
-     await clickText('Continue');
-     await page.screenshot({path:path.join(evidence,`dealer-support-options-${width}.png`)});
-     await page.$$eval('[aria-label="atASSET assistance"] button',els=>els.find(e=>e.textContent.startsWith('Monthly admin help')).click());
-     await clickText('Continue');
-     await choose('[aria-label="Admin package"] button');
-     await clickText('See my package');
-     assert.equal(await page.$eval('[data-dealer-package-price]',e=>e.textContent),'R598/month');
-     assert.ok(await page.$('a[href*="offer=business-standard-monthly&estimate=business-standard-monthly.self.2.host#signup"]'));
-     assert.doesNotMatch(await page.$eval('[role="dialog"]',e=>e.textContent),/month total|Partner earnings/);
-     assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Client hosting is additional/);
-     await clickText('Yearly');
-     assert.equal(await page.$eval('[data-dealer-package-price]',e=>e.textContent),'R1 999/year');
-     assert.equal(await page.$eval('[data-recurring-admin]',e=>e.textContent),'+ R399/month admin');
-     await page.screenshot({path:path.join(evidence,`dealer-yearly-summary-${width}.png`)});
-     await page.click('[aria-label="Change setup"]');
-     await page.$$eval('[aria-label="atASSET assistance"] button',els=>els.find(e=>e.textContent.startsWith('Help getting set up')).click());
-     await clickText('Continue');
-     await choose('[aria-label="Setup assistance"] button:first-child');
-     assert.equal(await page.$$eval('[aria-label="Setup assistance"] button[aria-pressed="true"]',els=>els.length),1);
-     await page.screenshot({path:path.join(evidence,`dealer-setup-options-${width}.png`)});
-     await clickText('Update package');
-     await clickText('Monthly');
-     assert.equal(await page.$eval('[data-dealer-package-price]',e=>e.textContent),'R199/month','Editing assistance clears unselected monthly admin');
-     assert.match(await page.$eval('[data-dealer-journey]',e=>e.textContent),/R250\/hour · once-off/);
-     assert.equal(await page.$('[data-recurring-admin]'),null);
-     await clickText('Start again');
-     await page.waitForSelector('[data-standard-business]');
-     await clickText('Add optional services');
-     assert.equal(await page.$$eval('[aria-label="Customer registers"] button[aria-pressed="true"]',els=>els.length),0,'Restart clears customer selection');
-     await choose('[aria-label="Customer registers"] button:first-child');
-     await clickText('Continue');
-     await choose('[aria-label="atASSET assistance"] button:first-child');
-     await clickText('See my package');
-     assert.equal(await page.$eval('[data-dealer-package-price]',e=>e.textContent),'R199/month');
-     assert.match(await page.$eval('[data-dealer-journey]',e=>e.textContent),/No setup fee.*No client hosting fee.*No admin fee/);
-     if(width===1440){
-      await page.setViewport({width,height:700});
-      assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight+1),false,'Compact Dealer package fits without an inner scrollbar');
-     }
-     await page.screenshot({path:path.join(evidence,`dealer-compact-summary-${width}.png`)});
-     await page.setViewport({width,height:1000});
-     await page.keyboard.press('Escape');
-     await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Free Business')).click());
-     await page.waitForSelector('[data-free-business]');
+     const openBusinessPicker=async key=>{
+       await choose('[data-business-help="'+key+'"]');
+       await page.waitForSelector('[role="dialog"] [data-business-options="'+key+'"]');
+       assert.equal(await visibleContacts(),0,'No floating contact action over a selection');
+       assert.ok(await page.$eval('[role="dialog"]',el=>{
+         const r=el.getBoundingClientRect();
+         return r.top>=0 && r.left>=0 && r.bottom<=innerHeight && r.right<=innerWidth && el.scrollWidth<=el.clientWidth+1;
+       }),'Business dialog fits the viewport');
+     };
+     const businessChoice=async text=>{
+       await page.$$eval('[data-business-options] button[aria-pressed]',(els,text)=>els.find(e=>e.textContent.includes(text)).click(),text);
+       await choose('[data-business-apply]:enabled');
+       await page.waitForSelector('[role="dialog"]',{hidden:true});
+     };
+     const businessSignup=()=>page.$eval('[data-business-signup]',e=>new URL(e.href).searchParams.get('estimate'));
+     const businessTotal=()=>page.$eval('[data-business-total]',e=>e.innerText.replace(/\s+/g,' ').trim());
+     const openPaid=async()=>{
+       await choose('[data-business-option="paid"]');
+       await businessPage('[data-business="paid"]','business');
+     };
+     await page.focus(choices+' > button:last-child');
+     await page.keyboard.press('Enter');
+     await businessPage('[data-business="compare"]','business-packages');
+     await checkChoices(true);
+     await checkContact(/Business/i);
+     await page.screenshot({path:path.join(evidence,'business-comparison-'+width+'.png'),fullPage:true});
+     await choose('[data-business-option="free"]');
+     await businessPage('[data-free-business]','free-business');
      await checkContact(/Free Business/i);
-     const terms=await page.$eval('[data-free-business]',e=>e.textContent);
-     assert.match(terms,/500 action credits per month.*allowance resets monthly/);
-     assert.match(terms,/open Manage.*save an entry.*download a report.*one credit/);
-     assert.match(terms,/Viewing records.*messaging.*sharing links use no credits/);
+     const terms=await page.$eval('[data-free-business]',e=>e.innerText.replace(/\s+/g,' '));
+     assert.match(terms,/500 action credits per month.*1st/i);
+     assert.match(terms,/open Manage.*save an entry.*download a report/i);
+     assert.match(terms,/Always free.*View shared assets.*Send messages.*Share links/i);
+     assert.match(terms,/1 credit per action.*view shared assets when you run out/i);
      assert.doesNotMatch(terms,/Invite an owner/);
-     assert.match(terms,/3 credits.*At zero credits.*view shared assets/);
-     assert.ok(await page.$('[data-free-business] a[href="/auth?accountType=business&offer=free#signup"]'),'Free Business uses the free signup route');
-     assert.match(await page.$eval('[data-free-business]',e=>e.textContent),/Paid Business for staff access and unlimited actions/);
-     for(const height of [1000,600]){
-      await page.setViewport({width,height});
-      const fit=await page.$eval('[data-free-business]',e=>{
-       const body=e.parentElement,rect=e.closest('[role="dialog"]').getBoundingClientRect();
-       return {scrolls:body.scrollHeight>body.clientHeight+1,horizontal:body.scrollWidth>body.clientWidth+1,top:rect.top,bottom:rect.bottom};
-      });
-      if(width===1440)assert.equal(fit.scrolls,false,'Free Business overview fits without a desktop scrollbar');
-      assert.equal(fit.horizontal,false,'Free Business has no horizontal overflow');
-      assert.ok(fit.top>=0&&fit.bottom<=height,'Free Business stays inside the viewport');
-      await page.screenshot({path:path.join(evidence,`free-business-${width}-${height}.png`)});
+     assert.ok(await page.$('[data-business-free][href="/auth?accountType=business&offer=free#signup"]'));
+     await page.screenshot({path:path.join(evidence,'free-business-'+width+'.png'),fullPage:true});
+     await choose('[data-business-compare]');
+     await businessPage('[data-business="compare"]','business-packages');
+     await openPaid();
+     await checkContact(/Paid Business.*monthly/i);
+     assert.ok(await page.$('[data-business-signup][href*="offer=business-standard-monthly"]'));
+     assert.equal(await page.$('[data-business-total], [data-business-remove-admin]'),null);
+     await openBusinessPicker('included');
+     const included=await page.$eval('[data-business-options]',e=>e.innerText);
+     assert.match(included,/staff/i);
+     assert.match(included,/unlimited actions/i);
+     await clickText('Back to package');
+     await openBusinessPicker('billing');
+     assert.match(await page.$eval('[data-business-period="monthly"]',e=>e.textContent),/R199 \/ month/);
+     assert.match(await page.$eval('[data-business-period="annual"]',e=>e.textContent),/R1 999 \/ year.*Save R389 a year/);
+     await choose('[data-business-period="annual"]');
+     await page.keyboard.press('Escape');
+     await page.waitForSelector('[role="dialog"]',{hidden:true});
+     assert.ok(await page.$('[data-business-signup][href*="offer=business-standard-monthly"]'),'Cancel keeps monthly billing');
+     await openBusinessPicker('admin');
+     assert.ok(await page.$('[data-business-apply]:disabled'));
+     await businessChoice('Up to 2 hours');
+     await openBusinessPicker('setup');
+     await page.screenshot({path:path.join(evidence,'dealer-setup-options-'+width+'.png')});
+     await businessChoice('WhatsApp');
+     assert.equal(await businessSignup(),'business-standard-monthly.assisted.2.none');
+     assert.equal(await businessTotal(),'Monthly total R598 / month','One-off setup stays out of the monthly total');
+     await choose('[data-business-help="hosting"]');
+     await businessPage('[data-business="hosting"]');
+     const bands=await page.$$eval('[data-business="hosting"] [data-band]',els=>els.map(e=>e.textContent));
+     assert.equal(bands.length,4);
+     for(const [index,band] of ['1–25','26–100','101–300','301+'].entries()){
+       assert.ok(bands[index].includes(band),'All four asset ranges are available');
+       assert.doesNotMatch(bands[index],/R\d/,'A combined hosting range has no fixed price');
      }
-     await page.setViewport({width,height:1000});
-     await clickText('Compare Paid Business');
-     await checkComparison();
-     await clickText('Back');
-     await page.waitForSelector('[data-free-business]');
-     await clickText('Compare Paid Business');
-     await clickText('View Paid Business');
-     await clickText('Add optional services');
-     await page.waitForSelector('[aria-label="Customer registers"]');
-     assert.equal(await page.$('[data-free-business]'),null,'Comparing switches to the Paid Business flow');
-     await choose('[aria-label="Customer registers"] button:last-child');
-     assert.doesNotMatch(await page.$eval('[role="dialog"]',e=>e.textContent),/Partner earnings/);
-     await clickText('Back');
-     await clickText('Services & fees');
-     await page.waitForFunction(()=>document.querySelector('[role="dialog"] h2')?.textContent==='Success fees & services');
+     await choose('[data-band="2"]');
+     await page.screenshot({path:path.join(evidence,'dealer-hosting-'+width+'.png'),fullPage:true});
+     await choose('[data-business-use-range]');
+     await businessPage('[data-business="paid"]','business');
+     assert.equal(await businessSignup(),'business-standard-monthly.assisted.2.host-2');
+     assert.equal(await businessTotal(),'Monthly total R598 / month','Quoted hosting does not add a fixed fee');
+     await openBusinessPicker('billing');
+     await businessChoice('Yearly');
+     assert.equal(await businessSignup(),'business-standard-annual.assisted.2.host-2');
+     assert.equal(await businessTotal(),'Recurring costs R1 999 / year + R399 / month');
+     await checkContact(/Paid Business.*yearly/i);
+     await page.screenshot({path:path.join(evidence,'dealer-yearly-summary-'+width+'.png'),fullPage:true});
+     await openBusinessPicker('included');
+     assert.equal(await page.$eval('[data-business-options]',e=>e.innerText),included,'Monthly and yearly include identical services');
+     await clickText('Back to package');
+     await choose('[data-business-compare]');
+     await businessPage('[data-business="compare"]','business-packages');
+     await openPaid();
+     assert.equal(await businessSignup(),'business-standard-annual.assisted.2.host-2','Comparing plans preserves optional help and hosting');
+     await choose('[data-business-help="hosting"]');
+     await choose('[data-business-no-hosting]');
+     assert.equal(await businessSignup(),'business-standard-annual.assisted.2.none');
+     await openBusinessPicker('admin');
+     await businessChoice('More than 10');
+     assert.equal(await businessSignup(),'business-standard-annual.assisted.custom.none');
+     assert.equal(await page.$('[data-business-total]'),null,'No fixed total for quoted admin');
+     await choose('[data-business-remove-admin]');
+     assert.equal(await businessSignup(),'business-standard-annual.assisted.self.none');
+     await choose('[data-business-help="fees"]');
+     await page.waitForSelector('[role="dialog"] [data-service-fees]');
      assert.equal(await page.$$eval('[role="dialog"] details[open]',els=>els.length),0,'General service fees still start collapsed');
      await page.setViewport({width,height:1000});
      const feeSpacing=await page.$eval('[data-service-fees]',e=>{
-      const cards=[...e.children].map(n=>n.getBoundingClientRect()),body=e.parentElement;
+      const cards=[...e.children].map(n=>n.getBoundingClientRect()),body=e.closest('[data-business-options]');
       return {gaps:cards.slice(1).map((r,i)=>r.top-cards[i].bottom),bottomPadding:parseFloat(getComputedStyle(body).paddingBottom),horizontal:body.scrollWidth>body.clientWidth+1};
      });
      assert.ok(feeSpacing.gaps.every(gap=>gap>=8),'Fee sections have separate card spacing');
@@ -736,31 +743,34 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForFunction(()=>[...document.querySelectorAll('[data-service-fees] > details')].every(e=>!e.open&&getComputedStyle(e).filter==='none'));
      await page.keyboard.press('Escape');
      await page.setViewport({width,height:1000});
+     for(const host of ['host','host-4']){
+       const code='business-standard-annual.assisted.2.'+host;
+       await page.evaluate(({offers,code})=>{
+         history.replaceState(null,'','/pricing?resume='+code);
+         fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{
+           key:code,signedIn:false,freeBusinessCredits:500,offers
+         }));
+       },{offers:businessPlans,code});
+       await page.waitForFunction(expected=>document.querySelector('[data-business-signup]')?.href.includes('estimate='+expected+'#signup'),{},code);
+       assert.equal(await businessTotal(),'Recurring costs R1 999 / year + R399 / month','Both saved and legacy package links restore billing and assistance');
+     }
      await page.evaluate(offers=>{
-       history.replaceState(null,'','/pricing?resume=business-standard-annual.assisted.2.host');
+       history.replaceState(null,'','/pricing?audience=free-business');
        fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{
-         key:'resume-pricing',signedIn:false,freeBusinessCredits:500,offers
+         key:'signed-pricing',signedIn:true,initialAudience:'free-business',freeBusinessCredits:123,trialDays:30,
+         offers:offers.map(plan=>({...plan,amountCents:plan.interval==='monthly'?23456:245600}))
        }));
      },businessPlans);
-     await page.waitForSelector('[data-recurring-admin]');
-     await clickText('Start again');
-     assert.equal(await page.evaluate(()=>new URL(location.href).searchParams.get('resume')),null);
-     await clickText('Compare with Free');
-     await clickText('View Paid Business');
-     assert.ok(await page.$('[data-business-period="annual"][aria-pressed="true"]'),'Restart keeps the chosen period');
-     assert.ok(await page.$('a[href="/auth?accountType=business&offer=business-standard-annual#signup"]'),'Comparison cannot restore discarded extras');
-     assert.equal(await page.$('[data-recurring-admin]'),null);
-     await page.keyboard.press('Escape');
-     await page.evaluate(offers=>fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{
-       key:'signed-pricing',signedIn:true,initialAudience:'free-business',freeBusinessCredits:123,trialDays:30,
-       offers:[...offers,{key:'business-standard-monthly',amountCents:23456},{key:'business-standard-annual',amountCents:245600}]
-     })),offers);
      await page.waitForSelector('[data-free-business]');
      assert.ok(await page.$('[data-free-business] a[href="/account"]'),'Existing users manage their account rather than create a duplicate');
      assert.equal(await page.$('[data-free-business] a[href="/auth?accountType=business&offer=free#signup"]'),null);
-     await page.keyboard.press('Escape');
+     await choose('[data-business-compare]');
+     await page.waitForSelector('[data-business="compare"]');
      assert.equal(await page.$('a[href="/account"]'),null,'Account management stays inside the selected plan');
-     assert.match(await page.$eval(choices,e=>e.textContent),/123 action credits per month.*R234.56 \/ monthR2 456 \/ year/,'Billing changes flow through to opening cards');
+     assert.match(await page.$eval(choices,e=>e.textContent),/123 action credits per month.*R234\.56 \/ monthor R2 456 \/ year/,'Configured terms flow through to the Business choices');
+     await openPaid();
+     assert.equal(await page.$('[data-business-signup][href*="/auth"]'),null);
+     await page.evaluate(()=>history.replaceState(null,'','/pricing?audience=owner'));
      await page.evaluate(offers=>fixturePricingRoot.render(React.createElement(require('app/pricing/pricing-content').default,{
        key:'signed-owner',signedIn:true,initialAudience:'owner',trialDays:30,freeBusinessCredits:500,referralCredits:37,offers:offers.map((p,i)=>i===0?{...p,enabled:false}:p)
      })),offers);
@@ -837,7 +847,103 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      const clickText=async text=>{assert.ok(await page.evaluate(t=>{const e=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===t);e?.click();return !!e;},text),text);};
      const settledStep=async id=>page.waitForFunction(id=>document.activeElement===document.querySelector('[aria-labelledby="'+id+'"]'),{},id);
      const typeField=async(name,value)=>{const selector='input[name="'+name+'"]';await page.type(selector,value);assert.equal(await page.$eval(selector,e=>e.value),value,'Signup field '+name+' receives every character');};
-     if(ownerFixture){
+     if(Object.hasOwn(businessSignupCases,mode)){
+       const params=new URLSearchParams(businessSignupCases[mode]);
+       const form='[data-business-signup-form]',summary='[data-business-signup-summary]';
+       const back='[data-journey-navigation] a[aria-label="Back to my package"]';
+       await page.waitForSelector(form);
+       assert.ok(await page.$('[data-journey-navigation] a[aria-label="Home"][href="/"]'));
+       if(mode==='signup-business-invalid'){
+         await page.waitForSelector(summary+' [role="alert"]');
+         assert.ok(await page.$(form+' [type="submit"]:disabled'),'Mismatched offer and estimate cannot create an account');
+         assert.deepEqual(errors,[]);
+         continue;
+       }
+       await page.waitForSelector(summary+' h2');
+       assert.equal(await page.$(form+' [name="signupPlan"]'),null,'The package is already selected');
+       assert.ok(await page.evaluate((form,summary)=>{
+         const a=document.querySelector(form).getBoundingClientRect(),b=document.querySelector(summary).getBoundingClientRect();
+         return document.documentElement.scrollWidth<=innerWidth && b.width>0 &&
+           (innerWidth>=1000 ? a.right<=b.left && a.top<b.bottom && b.top<a.bottom : a.bottom<=b.top || b.bottom<=a.top);
+       },form,summary),'Business signup uses the same two-column and stacked layouts as Owner');
+       const details=await page.$eval(summary,e=>e.innerText.replace(/\s+/g,' '));
+       const edit=new URL(await page.$eval(back,e=>e.href));
+       const free=params.get('offer')==='free';
+       assert.equal(edit.searchParams.get('service'),params.get('service'));
+       if(free){
+         assert.equal(edit.searchParams.get('audience'),'free-business');
+         assert.match(details,/Free Business.*500 action credits per month.*R0 \/ month/);
+         assert.doesNotMatch(details,/invoice|Optional help/);
+       }else{
+         assert.match(details,/Paid Business.*Unlimited actions.*staff access.*We’ll email your invoices/);
+         assert.equal(edit.searchParams.get('resume'),params.get('estimate'));
+         if(!params.has('estimate')){
+           assert.match(details,/R199 \/ month/);
+           assert.doesNotMatch(details,/Optional help|Separate quote/);
+           assert.deepEqual(errors,[]);
+           continue;
+         }
+         assert.match(details,/Optional help.*101–300 assets.*Separate quote/);
+         assert.match(details,/Software \+ admin.*R1 999 \/ year \+ R399 \/ month/);
+       }
+       assert.equal(await page.$eval('[name="accountSubtype"]',e=>e.value),'insurance-services');
+       await clickText('Next');
+       await page.waitForSelector('[name="businessName"]');
+       await page.click('[data-journey-navigation] button');
+       await page.waitForSelector(back);
+       await clickText('Next');
+       await page.waitForSelector('[name="businessName"]');
+       await page.waitForSelector(form+' [aria-labelledby="auth-heading"]:focus');
+       await typeField('businessName','Example Business');
+       await typeField('name','Example User');
+       await typeField('phone','0820000000');
+       for(const name of ['introducedByOption','province']){
+         await page.click('#'+name+'-dropdown-button');
+         await page.waitForSelector('[role="option"]');
+         await page.click('[role="option"]');
+         await page.waitForSelector('[role="listbox"]',{hidden:true});
+       }
+       await typeField('townCity','George');
+       await clickText('Next');
+       await page.waitForSelector('[name="email"]');
+       await page.waitForSelector(form+' [aria-labelledby="auth-heading"]:focus');
+       if(free)assert.equal(await page.$('form textarea'),null,'Free accounts need no invoice details');
+       else{
+         await page.type('form textarea','1 Example Road, George');
+         const consent=await page.$eval('form input[type="checkbox"]',e=>e.labels[0].innerText);
+         assert.match(consent,/R1 999 per year for the software by invoice/);
+         assert.doesNotMatch(consent,/R399|hosting|setup/i);
+       }
+       await typeField('email','business@example.test');
+       await typeField('password','Example-123');
+       await typeField('confirmPassword','Example-123');
+       await page.$$eval('form input[type="checkbox"]:required',inputs=>inputs.forEach(input=>input.click()));
+       await clickText('Create my account');
+       await page.waitForSelector(form,{hidden:true});
+       assert.equal(signupFixture.signups.length,1);
+       const [body]=signupFixture.signups;
+       assert.equal(body.accountType,'business');
+       assert.equal(body.accountSubtype,'insurance-services');
+       assert.equal(body.signupPlan,free?'free':'paid');
+       for(const key of ['estimate','ownerEstimate','admin','hosting'])assert.ok(!(key in body),'Optional quotes are separate from signup');
+       if(free){
+         for(const key of ['planKey','billingAccepted','billingEmail','businessEstimate'])assert.ok(!(key in body));
+         await page.waitForFunction(()=>document.body.innerText.includes('Please resend the verification email'));
+         await clickText('Resend verification email');
+         await page.waitForFunction(()=>document.body.innerText.includes('A new verification link has been sent.'));
+         assert.equal(signupFixture.verifications.length,2);
+         assert.equal(signupFixture.signups.length,1);
+       }else{
+         assert.equal(body.planKey,params.get('offer'));
+         assert.equal(body.businessEstimate,params.get('estimate'));
+         assert.equal(body.billingPlanVersion,15);
+         assert.equal(body.billingAccepted,true);
+         assert.equal(body.billingEmail,'business@example.test');
+       }
+       assert.deepEqual(errors,[]);
+       continue;
+     }
+     if(signupFixture){
        if(mode==='signup-owner-direct'||mode==='signup-owner-no-trial'){
          await page.click('button[aria-label^="What would you like to use atASSET for?"]');
          await page.waitForSelector('[role="option"]');
@@ -847,7 +953,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        if(mode==='signup-owner-invalid'||mode==='signup-owner-disabled'){
          await page.waitForSelector('form [role="alert"]');
          assert.equal(await page.$eval('form [type="submit"]',button=>button.disabled),true);
-         assert.equal(ownerFixture.signups.length,0,'Unmatched package cannot be silently substituted');
+         assert.equal(signupFixture.signups.length,0,'Unmatched package cannot be silently substituted');
          continue;
        }
        const summaryText=()=>page.$eval('aside[data-owner-signup-summary]',e=>e.innerText.replace(/\s+/g,' ').trim());
@@ -891,10 +997,11 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        }
        if(paid){
          assert.ok(await page.$('aside[data-signup-estimate]'));
-         assert.match(summary,ownerFixture.held?/No payment today\. We’ll email your invoices\./:/We’ll email your software invoice\. No automatic deductions\./);
+         assert.doesNotMatch(summary,/No payment today/);
+         assert.match(summary,signupFixture.held?/We’ll email your invoices\./:/We’ll email your software invoice\. No automatic deductions\./);
          const consent=await page.$eval('[name="billingAccepted"]',input=>input.labels[0].innerText.replace(/\s+/g,' '));
          assert.match(consent,annual?/per year by invoice/:/per month by invoice/);
-         assert.equal(consent.includes('when billing starts'),ownerFixture.held);
+         assert.equal(consent.includes('when billing starts'),signupFixture.held);
          if(mode==='signup-owner-held'){
            assert.match(summary,/Owner Growth.*R2 099 \/ year.*R899 \/ month/);
            assert.match(summary,/Recurring costs.*R2 099 \/ year \+ R899 \/ month/);
@@ -962,10 +1069,10 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        assert.equal(await page.$('form'),null);
        await clickText('Resend verification email');
        await page.waitForFunction(()=>document.body.textContent.includes('We sent a verification link'));
-       assert.equal(ownerFixture.signups.length,1,'Email retry does not create a second owner');
-       assert.equal(ownerFixture.verifications.length,2);
-       assert.ok(ownerFixture.verifications.every(item=>item.callbackURL==='/asset-register'&&item.email==='owner@example.test'));
-       const [body]=ownerFixture.signups;
+       assert.equal(signupFixture.signups.length,1,'Email retry does not create a second owner');
+       assert.equal(signupFixture.verifications.length,2);
+       assert.ok(signupFixture.verifications.every(item=>item.callbackURL==='/asset-register'&&item.email==='owner@example.test'));
+       const [body]=signupFixture.signups;
        assert.equal(body.accountType,'owner');
        assert.equal(body.ownerQuickSignup,true);
        assert.equal(body.signupPlan,paid?'paid':'free');
@@ -1088,6 +1195,6 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
    assert.equal(await page.$eval('.email-button a',e=>e.href),'https://billing.test/reset-password?token=synthetic-test-token-only');
    await page.screenshot({path:path.join(evidence,'reset-email-'+width+'.png'),fullPage:true});
   }
-  console.log('PASS customer invoice cards, suspension reason and on-demand invoice preview, and responsive email design');
+  console.log('PASS Owner and Business package choices, signup, invoice cards, suspension, invoice preview and responsive email design');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -532,6 +532,8 @@ export default function SiteWorkspaceZoom({ children, footer }: {
     width: WEBSITE_DESIGN_WIDTH,
     zoom: scale,
     '--website-scale': scale,
+    // Fixed touch targets such as Contact and Rotate keep their screen size.
+    '--website-control-zoom': 1 / scale,
     '--website-design-width': `${WEBSITE_DESIGN_WIDTH}px`,
     '--website-dialog-reference-width': `${WEBSITE_DESIGN_WIDTH}px`,
     '--website-design-height': `${WEBSITE_DESIGN_HEIGHT}px`,

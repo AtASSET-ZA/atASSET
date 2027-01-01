@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import ContactButton, { businessContactPlan, ownerContactPlan } from '../contact-us/contact-button';
 import styles from './owner-journey.module.css';
 import DealerDetails from './dealer-details';
 import ServiceFees from './service-fees';
@@ -13,6 +14,13 @@ import { estimateCode, type Admin, type PackageEstimate, type Setup } from '../.
 
 const adminPlans = adminRetainers.map(plan => ({ hours: plan.hours, price: plan.cents / 100 }));
 const money = (amount: number) => rand(Math.round(amount * 100));
+const supportTopics: Partial<Record<number, string>> = {
+  4: 'monthly admin help',
+  5: 'help with setup',
+  6: 'client hosting',
+  7: 'optional support',
+  8: 'help with setup',
+};
 
 function support(setup: Setup | null, admin: Admin | null) {
   if (setup && setup !== 'self') return admin && admin !== 'self' ? 'both' : 'setup';
@@ -77,6 +85,10 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, onCom
   const offerKey = dealer ? 'business-standard-' + (yearly ? 'annual' : 'monthly') : ownerRate?.key;
   const signupAvailable = dealer ? Boolean(yearly ? business.annual : business.monthly) : Boolean(offerKey);
   const customQuote = !dealer && !signupAvailable;
+  const contactPlan = dealer
+    ? businessContactPlan((yearly ? business.annual : business.monthly)?.interval)
+    : ownerContactPlan(band, ownerRate?.interval);
+  const enquiryOnly = signedIn || !signupAvailable;
   const hasExtras = setup !== 'self' || admin !== 'self';
   const estimate = step === 3 && setup && admin && (signupAvailable || assetBand === packages.length)
     ? estimateCode(offerKey ?? 'owner-enterprise', setup, admin, customers === 'customers') : null;
@@ -375,9 +387,12 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, onCom
       </div>}
       </div>
       {step === 0 && !detail ? <nav className={styles.navigation} aria-label="Pricing assistance">
-        <Link className={styles.restart} href="/contact-us">Talk to atASSET</Link>
+        <ContactButton inline topic="the Owner subscription" />
         {trial && <div className={styles.trial}>{trial}</div>}
       </nav> : <div className={styles.navigation}>
+        <ContactButton inline key={detail ?? step} plan={contactPlan}
+          topic={detail ? detailTitles[detail] : supportTopics[step]}
+          label={!detail && step === 3 && enquiryOnly ? (customQuote ? 'Request a quote' : 'Discuss my package') : undefined} />
         {detail ? <button type="button" className={styles.secondary} onClick={() => showingFees && !dealer ? openDetail('billing') : move(detailReturn)}>{showingFees && !dealer ? 'Back' : detailReturn === 3 ? 'Back to package' : 'Back to choices'}</button> : <>
         {showBack ? <button type="button" className={styles.secondary} onClick={goBack}>{editing && !dealer ? 'Back to package' : 'Back'}</button> :
           step !== 3 && <span className={styles.note}>{editing ? 'Adjust your choice, then update.' : ready ? 'Your base plan is selected.' : 'Choose your asset range.'}</span>}
@@ -386,9 +401,9 @@ export default function PackageJourney({ offers, trialDays, onTitleChange, onCom
             {standardBusiness && <button type="button" className={styles.restart} onClick={() => openDetail('fees')}>Services &amp; fees</button>}
             {!dealer && hasExtras && <button type="button" className={styles.restart} onClick={restart}>Start again</button>}
             {trial}
-            <Link href={signedIn || !signupAvailable ? "/contact-us" : withEstimate(`/auth?accountType=${audience}&offer=${offerKey}#signup`)} onClick={rememberPackage} className={styles.primary}>
-              {customQuote ? 'Request a quote' : signedIn || !signupAvailable ? 'Discuss my package' : dealer ? 'Start Paid Business' : 'Start paid plan'}
-            </Link>
+            {!enquiryOnly && <Link href={withEstimate(`/auth?accountType=${audience}&offer=${offerKey}#signup`)} onClick={rememberPackage} className={styles.primary}>
+              {dealer ? 'Start Paid Business' : 'Start paid plan'}
+            </Link>}
           </div>}
         </>}
       </div>}

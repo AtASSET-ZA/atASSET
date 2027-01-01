@@ -282,15 +282,24 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.$('[data-subscriptions] a[href="/contact-us"]'),null);
 
      // Inspect the destinations without opening either external app.
-     const checkContact = async topic => {
+     const checkContact = async (topic, label = 'Contact us') => {
        const panel = topic ? '[role="dialog"] [data-contact-us]' : '[data-contact-us]';
        const trigger = panel + ' button[aria-expanded]';
-       assert.equal(await page.$eval(trigger, el => el.textContent.trim()), 'Contact us');
+       assert.equal(await page.$$eval('[data-contact-us] button[aria-expanded]', els => els.length), 1, 'One contact action for the current view');
+       assert.equal(await page.$('[role="dialog"] a[href="/contact-us"]'), null, 'No competing link that leaves the current plan');
+       assert.equal(await page.$eval(trigger, el => el.textContent.trim()), label);
        assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false');
-       // This fixed button is outside the panel's scroll clip. Hit-test the
-       // viewport so we also catch an overlay accidentally covering it.
+       // A descendant of the dialog can still float over the backdrop.
+       // Check its rendered position and click the actual screen coordinates.
        const { x, y } = await page.$eval(trigger, el => {
+         const dialog = el.closest('[role="dialog"]');
+         if (dialog) el.scrollIntoView({block:'nearest'});
          const rect = el.getBoundingClientRect();
+         if (dialog) {
+           const box = dialog.getBoundingClientRect();
+           if (rect.left < box.left || rect.right > box.right || rect.top < box.top || rect.bottom > box.bottom)
+             throw Error('Contact us is outside the active dialog');
+         }
          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
        });
        await page.mouse.click(x, y);
@@ -301,10 +310,10 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        const whatsapp = new URL(links[0][1]), email = new URL(links[1][1]);
        assert.equal(whatsapp.origin + whatsapp.pathname, 'https://wa.me/27625721650');
        assert.equal(email.protocol + email.pathname, 'mailto:hello@atasset.co.za');
-       if (topic) {
-         assert.match(whatsapp.searchParams.get('text'), topic);
-         assert.match([...email.searchParams.values()].join(' '), topic);
-       }
+       const message = whatsapp.searchParams.get('text');
+       assert.equal(email.searchParams.get('body'), message, 'Both channels use the same enquiry');
+       if (topic) assert.match(message, topic);
+       assert.doesNotMatch(links.map(([, link]) => decodeURIComponent(link)).join(' '), /estimate=|resume=|owner-band-|business-standard-/);
        await page.keyboard.press('Escape');
        assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false', 'Escape closes only the contact options');
        assert.equal(await page.$(panel + ' a[href]'), null);
@@ -326,7 +335,12 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight),false,'Asset choices fit without an internal scrollbar');
      assert.equal(await page.$$eval('[data-owner-range]',els=>els.length),4);
      assert.equal(await page.$('[data-owner-range] > svg:last-child'),null,'No separate forward arrow on a package');
-     assert.ok(await page.$('[aria-label="Pricing assistance"] a[href="/contact-us"]'),'Owner details keep contact assistance');
+     assert.ok(await page.$('[aria-label="Pricing assistance"] [data-contact-us]'),'Owner details keep contact assistance in the footer');
+     if (width === 1440) assert.ok(await page.$eval('[aria-label="Pricing assistance"]', footer => {
+       const contact = footer.querySelector('[data-contact-us] button').getBoundingClientRect();
+       const trial = footer.querySelector('[data-owner-trial]').getBoundingClientRect();
+       return contact.right < trial.left && Math.abs(contact.top + contact.height / 2 - trial.top - trial.height / 2) < 2;
+     }), 'Contact us lines up to the left of the free trial');
      assert.doesNotMatch(await page.$eval('[aria-label="Pricing assistance"]',e=>e.textContent),/success fees/i);
      for (const [index,expected] of [/1–25 assets.*R99 \/ month.*R999 \/ year/,/26–100 assets.*R206.25 \/ month.*R2 099 \/ year/,/101–300 assets.*R399 \/ month.*R3 999 \/ year/,/301\+ assets.*Custom quote/].entries()) {
        assert.match(await page.$eval('[data-owner-range="'+index+'"]',e=>e.textContent),expected);
@@ -350,13 +364,13 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await clickText('Need help uploading?');
      assert.match(await page.$eval('[role="dialog"]',e=>e.textContent), /R250\/hour.*R450\/hour.*R7.50\/km/);
      await choose('[aria-label="Visit type"] button:nth-child(3)');
-     await choose('[data-pricing-content] + div button:last-child');
+     await choose('[data-pricing-content] + div > button:last-child');
      assert.match(await page.$eval('[aria-label="Optional services"]',e=>e.textContent), /Asset recording visit.*R450\/hour \+ R7\.50\/km/);
      await clickText('Remove');
      await clickText('Need monthly admin help?');
      await page.screenshot({path:path.join(evidence,`owner-admin-options-${width}.png`)});
      await choose('[aria-label="Admin package"] button');
-     await choose('[data-pricing-content] + div button:last-child');
+     await choose('[data-pricing-content] + div > button:last-child');
      assert.match(await page.$eval('[aria-label="Optional services"]',e=>e.textContent), /R399\/month.*Subscription \+ admin.*R498\/month/);
      assert.equal(await page.$eval('[data-owner-package-price]',e=>e.textContent),'R498/month');
      assert.ok(await page.$('a[href*="offer=owner-band-1-monthly&estimate=owner-band-1-monthly.self.2.none#signup"]'));
@@ -371,11 +385,11 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      // Review the same setup-only, combined-service and detail layouts customers see.
      await clickText('Need help uploading?');
      await choose('[aria-label="Visit type"] button:last-child');
-     await choose('[data-pricing-content] + div button:last-child');
+     await choose('[data-pricing-content] + div > button:last-child');
      await page.screenshot({path:path.join(evidence,`owner-inspection-${width}.png`)});
      await clickText('Need monthly admin help?');
      await choose('[aria-label="Admin package"] button');
-     await choose('[data-pricing-content] + div button:last-child');
+     await choose('[data-pricing-content] + div > button:last-child');
      await page.screenshot({path:path.join(evidence,`owner-combined-${width}.png`)});
      if (width >= 1000) assert.equal(await page.$eval('[data-pricing-content]',e=>e.scrollHeight>e.clientHeight),false,'Combined package fits without internal scrolling on desktop');
      await clickText('Change setup help');
@@ -391,13 +405,14 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await choose('[data-owner-period="annual"]');
      await clickText('Change asset range');
      await choose('[data-owner-range="1"]');
+     await checkContact(/Growth.*26–100.*yearly/i);
      assert.ok(await page.$('[data-owner-period="annual"][aria-pressed="true"]'),'Changing asset count keeps yearly billing');
      assert.ok(await page.$('a[href*="offer=owner-band-2-annual&estimate=owner-band-2-annual.inspection.2.none#signup"]'),'Back discards a draft edit and signup retains the chosen extras');
      await clickText('Change asset range');
      await choose('[data-owner-range="3"]');
      assert.match(await page.$eval('[role="dialog"]',e=>e.textContent), /Enterprise.*custom quote/i);
      assert.equal(await page.$('a[href*="offer=owner-band"]'),null);
-     assert.equal(await page.$eval('[role="dialog"] a[href="/contact-us"]',el=>el.textContent),'Request a quote');
+     await checkContact(/Enterprise.*301\+/i, 'Request a quote');
      await page.screenshot({path:path.join(evidence,`owner-enterprise-${width}.png`)});
      await clickText('Start again');
      await choose('[data-owner-range="0"]');
@@ -466,14 +481,16 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        assert.equal(await page.$eval('[data-business-comparison]',e=>e.parentElement.scrollWidth>e.parentElement.clientWidth+1),false);
      };
      await page.waitForSelector('[data-standard-business]');
-     await checkContact(/Paid Business/i);
+     await checkContact(/Paid Business.*monthly/i);
      assert.equal(await page.$('[aria-label="Customer registers"]'),null,'Standard subscription needs no hosting decision');
      assert.match(await page.$eval('[data-business-period="monthly"]',e=>e.textContent),/R199 \/ month/);
      await choose('[data-business-period="annual"]');
      await clickText('Compare with Free');
      await checkComparison();
+     await checkContact(/Free Business.*Paid Business/i);
      await page.screenshot({path:path.join(evidence,`business-comparison-${width}.png`)});
      await clickText('View Paid Business');
+     await checkContact(/Paid Business.*yearly/i);
      assert.ok(await page.$('[data-business-period="annual"][aria-pressed="true"]'));
      await choose('[data-business-period="monthly"]');
      await clickText('Add optional services');
@@ -634,7 +651,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await choose('[data-owner-range="0"]');
      assert.ok(await page.$('[data-owner-period="annual"][aria-pressed="true"]'),'The only published period is selected');
      assert.equal(await page.$('[data-owner-period="monthly"]'),null);
-     assert.ok(await page.$('[role="dialog"] a[href="/contact-us"]'));
+     await checkContact(/Essentials.*1–25.*yearly/i, 'Discuss my package');
      await page.keyboard.press('Escape');
 
      await page.evaluate(offers=>fixturePricingRoot.render(React.createElement('form',null,

@@ -66,8 +66,7 @@
 .hosting [data-band] > strong:nth-of-type(2) { font-size: 1.28em; padding-top: .39em; }
 .hosting [data-band] b { font-size: 1.78em; }
 .hosting .more { margin: calc(1.65em - var(--hosting-compact)) auto 0; }
-.hosting a { font-size: 1.09em; width: fit-content; margin: calc(1.35rem - .8 * var(--hosting-compact)) auto 0; }
-.hosting a:focus-visible { outline: 3px solid var(--branch); outline-offset: 4px; }
+.hosting > [data-contact-us] { display: flex; margin-top: calc(1.35rem - .8 * var(--hosting-compact)); }
 .hosting .confirm { font-size: .9em; margin: calc(.76rem - .35 * var(--hosting-compact)) 0 .14rem; }
 
 @container (max-width: 1024px) {

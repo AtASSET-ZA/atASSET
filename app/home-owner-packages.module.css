@@ -138,7 +138,7 @@
 .details dl { border-top: 1px solid #cee3d5; }
 .details dl > div { display: flex; justify-content: space-between; gap: .75em; padding: .72em 0; border-bottom: 1px solid #cee3d5; }
 .details dd { font-weight: 720; margin: 0; }
-.details .primary { width: fit-content; margin: 1.25em auto 0; font-size: 1em; }
+.details > [data-contact-us] { margin-top: 1.25rem; }
 
 /* Draw both sides of each fork simultaneously. Only the artwork moves, so
    every card is readable and available throughout the entrance. */

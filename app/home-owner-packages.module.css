@@ -364,8 +364,8 @@
 .packages .ownerActions .primary { min-width: min(100%, 17em); }
 .packages .note { margin-top: .55em; font-size: .98em; }
 :global([data-website-canvas]:not([data-phone-orientation])) :is(.packages, .review) > [data-contact-us] {
-  --contact-size: clamp(48px, 3.7vw, 68px);
-  font-size: clamp(16px, 1.23vw, 22px);
+  --contact-size: clamp(48px, 54px * var(--website-scale, 1), 68px);
+  font-size: clamp(16px, 18px * var(--website-scale, 1), 22px);
 }
 .packages > [data-contact-us] > button, .review > [data-contact-us] > button { border-radius: 50%; }
 @container (max-width: 1100px) {

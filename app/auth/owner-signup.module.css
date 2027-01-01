@@ -163,6 +163,8 @@
 
 /* Keep the invoice consent and submit action together on short desktop screens. */
 .shell:has([data-signup-estimate]) {
+  position: relative;
+  container: paid-signup / inline-size;
   gap: .65rem;
   padding-block: 1rem;
 }
@@ -173,9 +175,16 @@
 .form:has([data-signup-estimate]) { gap: .52rem; }
 .form:has([data-signup-estimate]) .note { margin: 0; font-size: .95rem; }
 .form:has([data-signup-estimate]) button[type=submit] { margin-top: .15rem; }
+/* Use the spare space beside the wider paid form for the return link. */
+@container paid-signup (min-width: 76rem) {
+  .nav { position: absolute; top: 1.6rem; left: 5%; }
+}
+:global([data-phone-orientation='landscape']) .shell:has([data-signup-estimate]) { padding-block: .6rem; }
+:global([data-phone-orientation='landscape']) .panel:has([data-signup-estimate]) { padding-block: .88rem; }
+:global([data-phone-orientation='landscape']) .form:has([data-signup-estimate]) { gap: .4rem; }
 @media (max-width: 680px) {
-  .shell { padding: 1.25rem 4% 2rem; }
-  .panel { padding: 1.4rem 5%; border-radius: 1rem; }
-  .nav button, .nav a { font-size: 1rem; }
-  .form input:not([type=checkbox]), .form select { min-height: 2.85rem; }
+  :global(html:not(:has([data-website-canvas]))) .shell { padding: 1.25rem 4% 2rem; }
+  :global(html:not(:has([data-website-canvas]))) .panel { padding: 1.4rem 5%; border-radius: 1rem; }
+  :global(html:not(:has([data-website-canvas]))) .nav :is(button, a) { font-size: 1rem; }
+  :global(html:not(:has([data-website-canvas]))) .form :is(input:not([type=checkbox]), select) { min-height: 2.85rem; }
 }

@@ -2,9 +2,21 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from '../../components/WebsitePortal';
+import ContactButton from '../contact-us/contact-button';
 import styles from './pricing-modal.module.css';
 
-function ModalSurface({ open, title, onClose, children, owner = false, compact = false, closeLabel = "Close pricing" }: { open: boolean; owner?: boolean; compact?: boolean; closeLabel?: string; title: string; onClose: () => void; children: ReactNode }) {
+type PricingModalProps = {
+  open: boolean;
+  owner?: boolean;
+  compact?: boolean;
+  closeLabel?: string;
+  title: string;
+  contactTopic?: string;
+  onClose: () => void;
+  children: ReactNode;
+};
+
+function ModalSurface({ open, title, onClose, children, owner = false, compact = false, closeLabel = "Close pricing", contactTopic = title }: PricingModalProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -31,11 +43,12 @@ function ModalSurface({ open, title, onClose, children, owner = false, compact =
   }}>
     <header className={styles.header}><h2 id={titleId}>{title}</h2><button type="button" aria-label={closeLabel} onClick={onClose} data-modal-close="true">×</button></header>
     <div className={styles.body}>{children}</div>
+    <ContactButton key={title} topic={contactTopic} />
     </div>
   </div>;
 }
 
-export default function PricingModal(props: { open: boolean; owner?: boolean; compact?: boolean; closeLabel?: string; title: string; onClose: () => void; children: ReactNode }) {
+export default function PricingModal(props: PricingModalProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;

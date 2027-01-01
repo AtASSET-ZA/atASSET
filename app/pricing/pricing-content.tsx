@@ -8,6 +8,7 @@ import home from '../home-journey.module.css';
 import styles from './pricing.module.css';
 import PackageJourney from './owner-journey';
 import PricingModal from './pricing-modal';
+import ContactButton from '../contact-us/contact-button';
 import { FreeBusiness } from './free-business';
 import { readEstimate, type PackageEstimate } from '../../lib/subscription-estimate';
 import { businessHosting, ownerPackageOptions, rand } from '../../lib/hosting-pricing';
@@ -123,16 +124,17 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
         />
       </section>
     </div>
-    <PricingModal owner open={audience === 'owner'} title={ownerTitle} onClose={close}>
+    {!audience && <ContactButton topic="subscription options" />}
+    <PricingModal owner open={audience === 'owner'} title={ownerTitle} contactTopic="the Owner subscription" onClose={close}>
       <PackageJourney offers={offers} trialDays={trialDays} signedIn={signedIn} onTitleChange={setOwnerTitle}
         resume={resume?.audience === 'owner' ? resume : null} onDiscardEstimate={discardEstimate} />
     </PricingModal>
-    <PricingModal owner open={audience === 'business'} title={ownerTitle} onClose={close}>
+    <PricingModal owner open={audience === 'business'} title={ownerTitle} contactTopic="the Paid Business subscription" onClose={close}>
       <PackageJourney offers={offers} audience="business" signedIn={signedIn} onTitleChange={setOwnerTitle}
         resume={resume?.audience === 'business' ? resume : null} initialYearly={paidYearly} onDiscardEstimate={discardEstimate}
         onCompare={yearly => { setPaidYearly(yearly); setAudience('compare-from-paid'); }} />
     </PricingModal>
-    <PricingModal open={audience === 'compare-from-paid' || audience === 'compare-from-free'} title="Compare Business plans" onClose={close}>
+    <PricingModal open={audience === 'compare-from-paid' || audience === 'compare-from-free'} title="Compare Business plans" contactTopic="the differences between Free Business and Paid Business" onClose={close}>
       <section className={styles.freeBusiness} data-business-access data-business-comparison>
         <p className={styles.comparisonIntro}>Both plans let you work with assets shared by clients, manage stocklists and publish adverts.</p>
         <table className={styles.comparison} aria-label="Free Business and Paid Business">

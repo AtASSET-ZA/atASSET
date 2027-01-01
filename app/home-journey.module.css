@@ -82,7 +82,7 @@
 :global([data-phone-orientation]) .stage:has(.navigation) { padding-top: calc(56px / var(--website-phone-scale, 1)); }
 
 /* The centred selector titles fit between the landscape controls. */
-:global([data-phone-orientation='landscape']:not([data-magnified])) .stage:has(.resources) {
+:global([data-phone-orientation='landscape']:not([data-magnified])) .stage:has(.resources, [data-business='compare']) {
   padding-top: 0;
 }
 :global([data-phone-orientation='landscape']:not([data-magnified])) .stage .explore:has(.resources) {

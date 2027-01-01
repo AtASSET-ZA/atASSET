@@ -53,7 +53,10 @@ export function useHomeScroll(navigation: Navigation) {
       const length = fits ? (steps.length - 1) * height / scale : 0;
       if (resize && distance === stride.current && Math.abs(spacer.offsetHeight - length) < 1) return;
       if (frame !== undefined) cancelAnimationFrame(frame);
-      const pastEnd = resize && stride.current && index === steps.length - 1
+      // Loading prices can expand a short package screen beyond the viewport.
+      // The browser's scroll anchoring shift is not a visit below the tour.
+      const loadingPackages = !fits && steps[index]?.endsWith('-packages');
+      const pastEnd = resize && stride.current && !loadingPackages && index === steps.length - 1
         ? Math.max(0, window.scrollY - stride.current * index) : 0;
       stride.current = distance;
       surface.toggleAttribute('data-scroll-track', fits);

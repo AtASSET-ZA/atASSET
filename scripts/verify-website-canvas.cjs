@@ -510,6 +510,13 @@ async function checkHomeJourney(page, width) {
   const step = async key => {
     const selector = `[data-home-step="${key}"]`;
     await page.waitForSelector(selector, {visible:true});
+    // The Home transition can finish before PackageOffers has fetched the plans,
+    // especially with reduced motion. Wait for both choices on this exact slide.
+    if (key.endsWith('-packages') && key !== 'owner-packages') {
+      for (const option of ['free', 'paid']) {
+        await page.waitForSelector(`${selector} [data-business-option="${option}"]`, {visible:true});
+      }
+    }
     await page.$eval(selector, async stage => {
       await Promise.allSettled(stage.getAnimations({subtree:true})
         .filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity

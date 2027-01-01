@@ -18,6 +18,7 @@ type Props = {
   signedIn: boolean;
   trialDays?: number;
   billingHeld?: boolean;
+  standalone?: boolean;
 };
 
 function Selector({ label, value, panel, onOpen, children }: {
@@ -37,19 +38,20 @@ function Price({ cents, annual = false }: { cents: number; annual?: boolean }) {
   return <><b>{rand(cents)}</b> / {annual ? 'year' : 'month'}</>;
 }
 
-export default function OwnerPackages({ offers, plan, onSelect, resume, onChange, signedIn, trialDays, billingHeld }: Props) {
+export default function OwnerPackages({ offers, plan, onSelect, resume, onChange, signedIn, trialDays, billingHeld, standalone = false }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [channel, setChannel] = useState<Channel>('WhatsApp');
   const [count, setCount] = useState('');
-  // After loading prices (including on Back from signup), align the whole package.
+  // Home maps document scroll distance to the current story step. Resetting
+  // that distance would navigate back to the first Owner slide after loading.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true });
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (standalone) window.scrollTo({ top: 0, behavior: 'instant' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [plan]);
+  }, [plan, standalone]);
 
   const packages = ownerPackageOptions(offers);
   const trial = !signedIn && trialDays !== undefined && trialDays > 0;

@@ -136,7 +136,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h17M12 4l-8 8 8 8" stroke="currentColor" strokeWidth="2.7" fill="none"/></svg>
         {ownerPlan === null ? 'Back to Subscriptions' : 'Change asset range'}
       </button>
-      <OwnerPackages key={ownerPlan ?? 'ranges'} offers={offers ?? []} plan={ownerPlan}
+      <OwnerPackages standalone key={ownerPlan ?? 'ranges'} offers={offers ?? []} plan={ownerPlan}
         signedIn={signedIn} trialDays={trialDays} billingHeld={billingHeld} resume={resume} onChange={code => showOwner(code, true)}
         onSelect={index => {
           const band = bands[index];

@@ -233,7 +233,7 @@ export default function HomeJourney({ signedIn, children }: { signedIn: boolean;
 
   return (
     <>
-      <div ref={home} className={styles.home} onClickCapture={followLink}>
+      <div ref={home} id={tourIndex !== -1 ? step : undefined} className={styles.home} onClickCapture={followLink}>
         {children}
         <div className={styles.stage} data-home-step={step} ref={stage}>
           {previous && (

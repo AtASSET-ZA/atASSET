@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata = publicPageMetadata(
   '/about-us',
-  'About atASSET – South African Asset Management Platform',
-  'Learn how atASSET grew from tractor valuations in South Africa to helping owners manage costs and share asset information with trusted businesses.',
+  'About atASSET | South African Asset Management Software',
+  'See how a South African tractor valuation tool grew into a shared asset register where owners, dealers and service providers work together with permission.',
 );
 
 const industries = [

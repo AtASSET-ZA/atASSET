@@ -1,4 +1,5 @@
 import { ATASSET_CONTACT_EMAIL } from '../lib/email-brand';
+import { homeDescription, homeFeatures } from '../lib/home-features';
 import { publicSiteUrl } from '../lib/public-site-url';
 
 const home = publicSiteUrl('/');
@@ -39,12 +40,19 @@ export default function PublicPageSchema({ path }: { path: keyof typeof labels }
     });
   }
   if (path === '/') {
+    const application = { '@id': home + '#software' };
     graph.push(
-      { '@type': 'WebSite', ...website, name: 'atASSET', url: home, publisher },
+      { '@type': 'WebSite', ...website, name: 'atASSET', url: home, publisher, inLanguage: 'en-ZA' },
       {
-        '@type': 'SoftwareApplication', name: 'atASSET', url: home, publisher,
+        '@type': 'WebPage', '@id': home + '#webpage', name: 'atASSET', url: home,
+        isPartOf: website, publisher, mainEntity: application, inLanguage: 'en-ZA', description: homeDescription,
+      },
+      {
+        '@type': 'SoftwareApplication', ...application, name: 'atASSET', url: home, publisher,
+        description: homeDescription, inLanguage: 'en-ZA',
         applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser',
-        featureList: ['Asset register', 'Valuation', 'Maintenance tracking', 'Cost tracking', 'Asset information sharing'],
+        audience: homeFeatures.map(({ audience }) => ({ '@type': 'Audience', audienceType: audience })),
+        featureList: homeFeatures.flatMap(({ features }) => features.map(({ name }) => name)),
       },
     );
   } else {

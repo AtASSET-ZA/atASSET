@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = publicPageMetadata(
   '/selling-fees',
-  'Machinery & Equipment Selling Fees South Africa',
-  'Calculate your estimated proceeds from selling machinery or equipment in South Africa. Check flat success fees, included services and payment terms.',
+  'Asset Sale Fees & Proceeds Calculator in South Africa',
+  'Calculate your estimated proceeds after a flat success fee. See what atASSET includes when helping you value, market and sell machinery or equipment.',
 );
 
 function SaleIntroduction() {

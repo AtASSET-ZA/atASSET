@@ -343,6 +343,10 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        await button.hover();
        await page.waitForSelector(hint, {visible:true});
        assert.equal(await page.$eval(hint, el => el.textContent), 'Contact us');
+       if (!await button.evaluate(el => el.closest('[data-contact-inline]') !== null)) {
+         const right = await page.$eval(hint, el => el.getBoundingClientRect().right);
+         assert.ok(Math.abs(right - box.x - box.width) < 1, 'Floating label stays flush with the icon, clear of the scrollbar');
+       }
        assert.deepEqual(await button.boundingBox(), box, 'The label does not move or resize the button');
        assert.equal(await button.evaluate(el => el.getAttribute('aria-expanded')), 'false', 'Hover does not open the channels');
        await page.mouse.move(0, 0);

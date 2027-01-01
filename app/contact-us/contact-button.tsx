@@ -84,6 +84,7 @@ export default function ContactButton({ topic, audience, inline = false, plan, l
       }}>
       <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open}
         aria-label={iconOnly ? label : undefined} data-tooltip={iconOnly && !open ? label : undefined}
+        data-tooltip-align={iconOnly && !inline ? 'right' : undefined}
         aria-controls={open ? id : undefined} onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           setOpen(!open);

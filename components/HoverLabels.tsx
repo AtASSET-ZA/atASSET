@@ -89,7 +89,10 @@ export default function HoverLabels() {
       label.style.maxWidth = `min(${getComputedStyle(label).maxWidth}, ${Math.max(1, rightEdge - leftEdge)}px)`;
     }
     const box = label.getBoundingClientRect();
-    const left = Math.max(leftEdge, Math.min(anchor.left + anchor.width / 2 - box.width / 2, rightEdge - box.width));
+    const preferredLeft = target.dataset.tooltipAlign === 'right'
+      ? anchor.right - box.width
+      : anchor.left + anchor.width / 2 - box.width / 2;
+    const left = Math.max(leftEdge, Math.min(preferredLeft, rightEdge - box.width));
     const above = anchor.top - box.height - 10;
     const top = Math.max(topEdge, Math.min(above >= topEdge ? above : anchor.bottom + 10, bottomEdge - box.height));
     setPosition({ left, top, ready: true });

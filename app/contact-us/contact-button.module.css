@@ -1,4 +1,5 @@
 .contact {
+  --contact-size: 46px;
   --contact-paper: #fff;
   --contact-ink: #063e2b;
   --contact-border: #007f50;
@@ -52,7 +53,19 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.contact .trigger { min-width: 145px; min-height: 46px; padding-inline: .65em; border: 1.5px solid var(--contact-border); justify-content: center; }
+.contact .trigger {
+  width: var(--contact-size);
+  min-width: var(--contact-size);
+  min-height: var(--contact-size);
+  padding: 0;
+  border: 1.5px solid var(--contact-border);
+  justify-content: center;
+}
+.contact[data-contact-specific] .trigger[aria-expanded='false'] {
+  width: auto;
+  min-width: 145px;
+  padding: .5em .65em;
+}
 .contact svg { width: 1.45em; height: 1.45em; color: var(--contact-border); }
 .options {
   position: absolute;
@@ -87,13 +100,14 @@
 .contact[data-contact-inline] .trigger { box-shadow: none; }
 
 :global([data-phone-orientation]) .contact {
+  --contact-size: 44px;
   font-size: .875rem;
 }
 :global([data-phone-orientation]) .contact:not([data-contact-inline]) {
   right: calc(4rem + env(safe-area-inset-right));
   bottom: calc(.75rem + env(safe-area-inset-bottom) + var(--contact-lift, 0px));
 }
-:global([data-phone-orientation]) .contact :is(.trigger, .options a) { min-height: 44px; }
+:global([data-phone-orientation]) .contact .options a { min-height: 44px; }
 :global([data-phone-orientation]) .options { font-size: 1em; }
 
 /* Stack with Rotate and Fit in the right gutter. Opening the two channels
@@ -105,20 +119,10 @@
 :global(body:has([data-floating-fit]) [data-phone-orientation='landscape']) .contact:not([data-contact-inline]) {
   bottom: calc(7.25rem + env(safe-area-inset-bottom) + var(--contact-lift, 0px));
 }
-:global([data-phone-orientation='portrait'] [role='dialog']) .contact[data-contact-inline]:not([data-contact-specific]) .trigger,
-.contact[data-contact-compact] .trigger,
-:global([data-phone-orientation='landscape']) .contact:not([data-contact-inline]) .trigger {
-  min-width: 44px;
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-}
-:global([data-phone-orientation='portrait'] [role='dialog']) .contact[data-contact-inline]:not([data-contact-specific]) .trigger span,
 .contact[data-contact-icons] .options span,
-.contact[data-contact-compact] .trigger span,
-:global([data-phone-orientation='landscape']) .contact:not([data-contact-inline]) span,
+:global([data-phone-orientation='landscape']) .contact:not([data-contact-inline]) .options span,
 .contact:is([data-contact-inline], [data-contact-row]) .options span,
-.contact:is([data-contact-inline], [data-contact-row]):has(.options) .trigger span {
+.contact[data-contact-inline] .trigger[aria-expanded='true'] span {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -142,14 +146,11 @@
    footprint for the close control and the two accessible, 44px links. */
 .contact:is([data-contact-inline], [data-contact-row]) {
   display: inline-flex;
-  min-width: 145px;
   gap: 4px;
 }
-.contact:is([data-contact-inline], [data-contact-row]):has(.options) .trigger {
-  min-width: 44px;
-  width: 44px;
-  padding: 0;
-}
+.contact[data-contact-inline] { min-width: 145px; }
+/* The floating icon stays at the right edge when channels open beside it. */
+.contact[data-contact-row] { flex-direction: row-reverse; }
 .contact:is([data-contact-inline], [data-contact-row]) .options {
   position: static;
   display: flex;
@@ -158,7 +159,7 @@
   box-shadow: none;
 }
 .contact:is([data-contact-inline], [data-contact-row]) .options a { width: 46px; min-height: 44px; }
-:global([data-phone-orientation='portrait'] [role='dialog']) .contact:is([data-contact-inline], [data-contact-row]) {
+:global([data-phone-orientation='portrait'] [role='dialog']) .contact[data-contact-inline] {
   min-width: 44px;
 }
 .contact:is([data-contact-inline], [data-contact-row]) .options a + a::before {

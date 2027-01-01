@@ -59,6 +59,7 @@ add('app/pending-payment/PendingAccessClient');
 add('components/asset-register/TrialRegisterGuide');
 add('components/AppPatternBackground');
 add('components/AppFooter.module.css');
+add('components/HoverLabels');
 const react=fs.readFileSync(path.join(path.dirname(require.resolve('react/package.json')),'umd/react.production.min.js'),'utf8');
 const reactDOM=fs.readFileSync(path.join(path.dirname(require.resolve('react-dom/package.json')),'umd/react-dom.production.min.js'),'utf8');
 const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
@@ -256,6 +257,9 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
 
     }
     if(mode==='pricing'){
+     await page.evaluate(() => ReactDOM.createRoot(document.body.appendChild(document.createElement('div')))
+       .render(React.createElement(require('components/HoverLabels').default)));
+     await page.waitForSelector('html[data-hover-labels]');
      // Include the production document lock: body-only locking leaves the
      // website's root scrollbar visible behind an open pricing dialog.
      await page.addStyleTag({content:'html{overflow:auto;scrollbar-gutter:stable}'+fs.readFileSync(path.join(root,'app/modal-scrollbars.css'),'utf8')});
@@ -328,14 +332,42 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      // Inspect the destinations without opening either external app.
      const visibleContacts = () => page.$$eval('[data-contact-us] button[aria-expanded]', buttons =>
        buttons.filter(button => button.getBoundingClientRect().width > 0).length);
+     const checkContactHint = async previous => {
+       if (width !== 1440) return;
+       await page.mouse.move(0, 0);
+       await page.focus(previous);
+       const button = await page.$('[data-contact-us] button[aria-expanded="false"]');
+       const hint = '[role="tooltip"]';
+       assert.equal(await page.$(hint), null, 'No contact label at rest');
+       const box = await button.boundingBox();
+       await button.hover();
+       await page.waitForSelector(hint, {visible:true});
+       assert.equal(await page.$eval(hint, el => el.textContent), 'Contact us');
+       assert.deepEqual(await button.boundingBox(), box, 'The label does not move or resize the button');
+       assert.equal(await button.evaluate(el => el.getAttribute('aria-expanded')), 'false', 'Hover does not open the channels');
+       await page.mouse.move(0, 0);
+       await page.waitForSelector(hint, {hidden:true});
+       await page.keyboard.press('Tab');
+       await page.waitForSelector(hint, {visible:true});
+       assert.ok(await button.evaluate(el => el.matches(':focus-visible')));
+       assert.equal(await page.$eval(hint, el => el.textContent), 'Contact us', 'Tab reveals the same label');
+     };
      const checkContact = async (topic, label = 'Contact us') => {
        const inDialog = await page.$('[role="dialog"]') !== null;
        const panel = inDialog ? '[role="dialog"] [data-contact-us]' : '[data-contact-us]';
        const trigger = panel + ' button[aria-expanded]';
        assert.equal(await visibleContacts(), 1, 'One contact action for the current view');
        assert.equal(await page.$('[data-subscriptions] a[href="/contact-us"], [role="dialog"] a[href="/contact-us"]'), null, 'No competing link that leaves the current plan');
-       assert.equal(await page.$eval(trigger, el => el.textContent.trim()), label);
        assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false');
+       if (label === 'Contact us') {
+         assert.deepEqual(await page.$eval(trigger, el => [el.getAttribute('aria-label'), el.dataset.tooltip, el.innerText.trim()]), [label, label, '']);
+         assert.ok(await page.$eval(trigger, el => {
+           const {width, height} = el.getBoundingClientRect();
+           return width >= 44 && height >= 44 && Math.abs(width - height) < 1;
+         }), 'The contact icon has a square target at least 44px wide');
+       } else {
+         assert.equal(await page.$eval(trigger, el => el.innerText.trim()), label, 'Package-specific actions remain labelled');
+       }
        // A descendant of the dialog can still float over the backdrop.
        // Check its rendered position and click the actual screen coordinates.
        const { x, y } = await page.$eval(trigger, async el => {
@@ -352,6 +384,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        await page.mouse.click(x, y);
        await page.waitForSelector(panel + ' a[href]', {visible:true});
        assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'true');
+       assert.equal(await page.$eval(trigger, el => el.hasAttribute('data-tooltip')), false, 'The open menu needs no hint');
        const links = await page.$$eval(panel + ' a[href]', els => els.map(el => [el.textContent.trim(), el.href]));
        assert.deepEqual(links.map(([label]) => label), ['WhatsApp us', 'Email us']);
        const whatsapp = new URL(links[0][1]), email = new URL(links[1][1]);
@@ -371,6 +404,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
          assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false', 'Tapping outside preserves the selected plan');
        }
      };
+     await checkContactHint(choices + ' > button:last-child');
      await checkContact();
      assert.equal(await page.evaluate(()=>document.body.textContent.includes('Middleman access')),false);
      await page.screenshot({path:path.join(evidence,`subscription-three-options-${width}.png`),fullPage:true});
@@ -388,6 +422,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForSelector('[data-owner-range]');
      assert.equal(await page.$('[role="dialog"]'),null,'Owner opens a standalone package page');
      assert.equal(await page.$eval('#owner-package-title',e=>e.textContent),'Owner Packages');
+     await checkContactHint('[data-owner-range="3"]');
      await checkContact(/Owner/i);
      assert.equal(await page.$$eval('[data-owner-range]',els=>els.length),4);
      for (const [index,expected] of [/1–25 assets.*R99 \/ month.*R999 \/ year/,/26–100 assets.*R206.25 \/ month.*R2 099 \/ year/,/101–300 assets.*R399 \/ month.*R3 999 \/ year/,/301\+ assets.*Request a quote/].entries()) {

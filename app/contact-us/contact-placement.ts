@@ -1,6 +1,5 @@
 // The website canvas can be magnified and panned independently of the browser.
-// Test the actual controls at the current scale, including the carousel's Play
-// button. Keep the full label when there's room, then try a compact target.
+// Keep the icon and its open channels clear of controls such as carousel Play.
 export function keepContactClear(contact: HTMLElement) {
   const canvas = contact.closest('[data-website-canvas]');
   const stage = document.querySelector('[data-home-step], [data-subscriptions]');
@@ -18,29 +17,25 @@ export function keepContactClear(contact: HTMLElement) {
       .filter(el => !contact.contains(el))
       .map(el => el.getBoundingClientRect())
       .filter(r => r.width && r.height && r.left < rect.right + gap && r.right > rect.right - 160 - gap);
-    const compact = canvas.getAttribute('data-phone-orientation') === 'landscape' ||
-      targets.some(r => r.right > rect.right - 145 - gap && r.top < bottom + gap && r.bottom > bottom - 46 - gap);
     // Work upwards through controls sharing the right gutter. The offset is
     // always relative to the original bottom inset, so zooming out restores it.
     let edge = bottom;
-    if (compact) {
-      for (const r of targets.sort((a, b) => b.bottom - a.bottom)) {
-        if (r.right > rect.right - 44 - 4 && r.top < edge + gap && r.bottom > edge - 44 - gap) {
-          edge = r.top - gap;
-        }
+    for (const r of targets.sort((a, b) => b.bottom - a.bottom)) {
+      if (r.right > rect.right - rect.height - 4 && r.top < edge + gap && r.bottom > edge - rect.height - gap) {
+        edge = r.top - gap;
       }
     }
-    lift = edge >= 52 ? Math.round(bottom - edge) : 0;
+    lift = edge >= rect.height + gap ? Math.round(bottom - edge) : 0;
     // The labelled channel list is wider than the trigger. Reserve it only
     // when it clears the controls above, otherwise use the narrow icon list.
     const icons = targets.some(r => r.bottom > bottom - lift - 160 && r.top < bottom - lift - 46);
-    const row = !compact && targets.some(r => r.right > rect.right - 50 &&
-      r.bottom > bottom - 160 && r.top < bottom - 46);
+    const row = !lift && canvas.getAttribute('data-phone-orientation') !== 'landscape' &&
+      !targets.some(r => r.right > rect.right - 145 - gap && r.top < bottom + gap && r.bottom > bottom - rect.height - gap) &&
+      targets.some(r => r.right > rect.right - 50 && r.bottom > bottom - 160 && r.top < bottom - rect.height);
     // A lifted button can be near the top of a short, magnified screen.
     contact.toggleAttribute('data-contact-below', !row && bottom - lift < 154);
     contact.toggleAttribute('data-contact-row', row);
     contact.toggleAttribute('data-contact-icons', icons && !row);
-    contact.toggleAttribute('data-contact-compact', compact);
     contact.style.setProperty('--contact-lift', lift + 'px');
   };
   function schedule() {

@@ -46,6 +46,17 @@ export default function LegalDocument({privacy = false, children}: {privacy?: bo
       closed = undefined;
     }
     jump();
+    // The shared canvas and web font can move a deep link during initial layout.
+    const initial = location.hash;
+    if (initial) {
+      void document.fonts.ready.then(() => {
+        if (!root.isConnected || location.hash !== initial) return;
+        const row = rows.find(item => item.id === initial.slice(1));
+        if (row?.open && document.activeElement === row.querySelector('summary')) {
+          row.scrollIntoView();
+        }
+      });
+    }
     update();
     root.addEventListener('toggle', update, true);
     window.addEventListener('hashchange', jump);

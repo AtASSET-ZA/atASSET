@@ -10,7 +10,7 @@ export function marketplaceListingFacts(listing: Listing) {
   const value = unit === 'percent' ? listing.lifeWorkedPercent : listing.hours;
   let usage = '';
   if (typeof value === 'number' && Number.isFinite(value) && (value > 0 || (unit === 'percent' && value === 0)) && unit !== 'none') {
-    const reading = value.toLocaleString('en-ZA');
+    const reading = value.toLocaleString('en-US').replaceAll(',', '\u00a0');
     usage = unit === 'percent' ? reading + '% worked' : reading + ' ' + unit;
   }
   return assetDisplayFacts({ yearModel: listing.yearModel, usage, condition: listing.conditionLabel });

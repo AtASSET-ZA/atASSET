@@ -39,7 +39,7 @@ export function recordDiscovery(metric: Milestone) {
     if (done.includes(metric)) return;
     sessionStorage.setItem(key, JSON.stringify({ source, landing, done: [...done, metric], expires: Date.now() + windowMs }));
     void fetch('/api/discovery', {
-      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+      method: 'POST', credentials: 'omit', referrerPolicy: 'origin', keepalive: true,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),
     }).catch(() => {});
   } catch { /* Analytics must never block a product action. */ }

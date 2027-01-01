@@ -76,7 +76,7 @@ function ServiceBranches() {
   );
 }
 
-export default function HomeRoleSelector({ services = false }: { services?: boolean }) {
+export default function HomeRoleSelector({ services = false, children }: { services?: boolean; children: React.ReactNode }) {
   const id = services ? 'service-providers' : 'choose-role';
   const choices = services ? specialities : roles;
   return (
@@ -93,6 +93,10 @@ export default function HomeRoleSelector({ services = false }: { services?: bool
             <p>{summary}</p>
           </a>
         ))}
+      </div>
+      <div className={styles.resources} data-role-resources>
+        {children}
+        <a href={services ? '/pricing?from=services' : '/pricing?from=explore'}>View subscriptions</a>
       </div>
     </section>
   );

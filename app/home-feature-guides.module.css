@@ -7,7 +7,8 @@
   --tint: #f1faf5;
   color: var(--ink);
   background: var(--paper);
-  padding: 3rem 0 4rem;
+  padding: 0;
+  text-align: left;
   font-size: 1.17rem;
   line-height: 1.45;
   letter-spacing: -.015em;
@@ -26,11 +27,12 @@
 .inner {
   width: min(var(--shell-width), 86%);
   margin: auto;
+  padding-block: 1.5rem 3rem;
 }
 
 .inner h2 {
   margin: 0;
-  font-size: 2.55rem;
+  font-size: 1.65rem;
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -.045em;
@@ -115,3 +117,40 @@
 :global([data-phone-orientation='portrait']) .inner > p { font-size: 1.85rem; }
 :global([data-phone-orientation='portrait']) .group summary { min-height: 9rem; }
 :global([data-phone-orientation='portrait']) .group summary strong { font-size: 1.1em; }
+
+.section > summary {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  justify-content: center;
+  gap: .7em;
+  margin-inline: auto;
+  color: var(--heading);
+  font-size: 1.1rem;
+  font-weight: 700;
+  min-height: 46px;
+  cursor: pointer;
+  list-style: none;
+}
+.section > summary::-webkit-details-marker { display: none; }
+.section > summary::after {
+  content: '';
+  width: .58em;
+  height: .58em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-.14em) rotate(45deg);
+}
+.section[open] > summary::after { transform: translateY(.14em) rotate(225deg); }
+.section > summary:hover { color: var(--accent); }
+.section > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+:global([data-role-resources]) .section > summary {
+  margin-right: calc(50% + 2.6rem);
+  font-size: inherit;
+}
+:global([data-role-resources]) .section { font-size: inherit; background: transparent; }
+:global([data-role-resources]) .inner { width: 100%; }
+
+/* Hidden guide entries must not push the floating contact control upwards. */
+.section:not([open]) > .inner,
+.group:not([open]) > ul { display: none; }

@@ -6,7 +6,8 @@ import styles from './home-feature-guides.module.css';
 // examples, while the native disclosures also work without JavaScript.
 export default function HomeFeatureGuides() {
   return (
-    <section className={styles.section} aria-labelledby="home-features-title">
+    <details className={styles.section} data-quick-guide>
+      <summary>Quick guide</summary>
       <div className={styles.inner}>
         <h2 id="home-features-title">Asset management features by role</h2>
         <p>Owners decide which records to share and who can update them.</p>
@@ -18,7 +19,7 @@ export default function HomeFeatureGuides() {
             </summary>
             <ul>
               {features.map(({ slug, name, detail }) => (
-                <li key={slug}>
+                <li key={slug} data-guide-step={slug}>
                   <a href={featureHref(slug)}>{name}</a>
                   <p>{detail}</p>
                 </li>
@@ -27,6 +28,6 @@ export default function HomeFeatureGuides() {
           </details>
         ))}
       </div>
-    </section>
+    </details>
   );
 }

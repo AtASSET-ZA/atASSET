@@ -580,7 +580,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      }
      await page.setViewport({width,height:1000});
      await ownerClick('Change asset range');
-     await ownerClick('Back to Subscriptions');
+     await ownerClick('Back');
      await page.waitForSelector(choices);
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'auto','Document scrolling returns after closing pricing');
      await page.$$eval('button[aria-haspopup="dialog"]',els=>els.find(e=>e.textContent.startsWith('Paid Business')).click());

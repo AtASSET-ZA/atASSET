@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { PublicFeature } from '../lib/public-features';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import JourneyNavigation from './journey-navigation';
 import HomeRoleSelector from './home-role-selector';
 import HomeTour, { audienceNames, ownerSlides } from './home-owner-tour';
 import ContactButton from './contact-us/contact-button';
@@ -77,7 +78,9 @@ function backTitle(previous: string, asset: ShowcaseAsset) {
   if (previous === 'welcome') return assetTitles[asset];
   if (previous === 'choose-role') return 'Explore';
   if (previous === 'owner-packages') return 'Owner Packages';
-  return ownerSlides.find(slide => slide.slug === previous)?.title;
+  if (previous === 'service-providers') return 'Service Providers';
+  if (previous.endsWith('-packages')) return 'Business packages';
+  return Object.values(tours).flatMap(t => t.slides).find(slide => slide.slug === previous)?.title ?? 'Explore';
 }
 
 function Welcome({ children }: { children: ReactNode }) {
@@ -105,8 +108,8 @@ function Welcome({ children }: { children: ReactNode }) {
   );
 }
 
-export default function HomeJourney({ signedIn, children, initialStep = 'welcome' }: {
-  signedIn: boolean; children: ReactNode; initialStep?: PublicFeature['step'] | 'welcome';
+export default function HomeJourney({ signedIn, children, guide, initialStep = 'welcome' }: {
+  signedIn: boolean; children: ReactNode; guide: ReactNode; initialStep?: PublicFeature['step'] | 'welcome';
 }) {
   const router = useRouter();
   const [{ step, example, from }, setLocation] = useState<HomeLocation>({ step: initialStep });
@@ -127,15 +130,14 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
 
   // Each audience has its own scroll track. Never scroll through the role
   // selector into a tour, or from one audience into the other.
-  const ownerStep = step.startsWith('owner-');
+  const choosing = selectingService || step === 'choose-role';
   const path = plan !== -1 || paid || selectingService || (example && step === 'owner-packages') ? noScrollSteps :
     opening.includes(step) ? opening : tourPath;
   const index = path.indexOf(step);
   const fallback = plan !== -1 || paid ? audience + '-packages' : selectingService ? 'choose-role' :
     example ? (step === 'owner-packages' ? tourPath[tourPath.length - 1] : 'welcome') :
     index === 0 && path === tourPath ? back : path[index - 1];
-  const previous = ownerStep && from ? from : fallback;
-  const backTo = ownerStep && previous ? backTitle(previous, asset) : undefined;
+  const previous = step === 'welcome' ? undefined : from ?? fallback;
   const { home, rail } = useHomeScroll({ steps: path, index: Math.max(0, index), previous, navigate });
 
   useEffect(() => {
@@ -163,8 +165,8 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
   // entry's custom state. Preserve the visit for native Forward and Back too.
   useEffect(() => {
     const restoredLanding = step === 'welcome' && !autoStart && !window.location.hash;
-    const restoredOwner = ownerStep && from && window.location.hash === '#' + step;
-    if (!restoredLanding && !restoredOwner) return;
+    const restoredStep = from && window.location.hash === '#' + step;
+    if (!restoredLanding && !restoredStep) return;
     const current = window.history.state;
     if (!current?.homeStep) {
       window.history.replaceState({ ...current, homeStep: step, homeFrom: from, homeAsset: asset }, '');
@@ -192,7 +194,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
   }, [step]);
 
   // Keep every step bookmarkable. A direct link must also have a safe Back destination.
-  function navigate(next: string, { back, scrolling, nextExample = example, ownerEstimate }: {
+  function navigate(next: string, { back, nextExample = example, ownerEstimate }: {
     back?: boolean; scrolling?: boolean; nextExample?: ShowcaseAsset | null; ownerEstimate?: string;
   } = {}) {
     if (step === next) return;
@@ -219,7 +221,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
     if (nextExample && next.startsWith('owner-')) url.searchParams.set('tourAsset', nextExample);
     else url.searchParams.delete('tourAsset');
     const state = { homeStep: next, homeAsset: asset, ownerEstimate };
-    if (back || (scrolling && !ownerStep)) window.history.replaceState(state, '', url);
+    if (back) window.history.replaceState(state, '', url);
     else window.history.pushState({ ...state, homeFrom: step }, '', url);
     setLocation(readLocation(initialStep));
   }
@@ -228,9 +230,17 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const anchor = (event.target as Element).closest('a');
     const href = anchor?.getAttribute('href');
-    if (!anchor || !href || anchor.target) return;
+    if (!anchor || !href || anchor.target || anchor.closest('[data-journey-navigation]')) return;
+    // Keep the selector as the return destination. Modified clicks and
+    // non-JavaScript visits still follow the guide's public feature URL.
+    const guideStep = anchor.closest<HTMLElement>('[data-guide-step]')?.dataset.guideStep;
+    if (guideStep && steps.includes(guideStep)) {
+      event.preventDefault();
+      navigate(guideStep);
+      return;
+    }
     // Next's same-page Home/brand links can clear the fragment without firing hashchange.
-    if (href === '/' && step !== 'welcome' && (!window.location.search || example)) {
+    if (!event.defaultPrevented && href === '/' && step !== 'welcome' && (!window.location.search || example)) {
       event.preventDefault();
       navigate('welcome');
     } else if (href.startsWith('?tourAsset=') && step === 'welcome') {
@@ -239,7 +249,7 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
     } else if (href.startsWith('#') && steps.includes(href.slice(1))) {
       event.preventDefault();
       navigate(href.slice(1));
-    } else if (openedOnExample.current && ownerStep && anchor.origin === window.location.origin &&
+    } else if (openedOnExample.current && step.startsWith('owner-') && anchor.origin === window.location.origin &&
         anchor.pathname !== window.location.pathname && !anchor.hasAttribute('download')) {
       // After an example reload, entries from before the reload may have a
       // different router cache key. Use document navigation when leaving the
@@ -251,53 +261,49 @@ export default function HomeJourney({ signedIn, children, initialStep = 'welcome
 
   return (
     <>
-      <div ref={home} id={tourIndex !== -1 ? step : undefined} className={styles.home} onClickCapture={followLink}>
-        {children}
-        <div className={styles.stage} data-home-step={step} ref={stage}>
-          {previous && (
-            <button className={styles.back} type="button" data-local-step-style onClick={() => navigate(previous, { back: true })}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 12h17M12 4l-8 8 8 8" stroke="currentColor" strokeWidth="2.7" fill="none" />
-              </svg>
-              {plan !== -1 ? 'Change asset range' : backTo ? 'Back to ' + backTo : 'Back'}
-            </button>
-          )}
-          {tourIndex !== -1 && (
-            <nav className={styles.progress} aria-label={label}>
-              {tour.map(({ slug, title }) => (
-                <a key={slug} href={'#' + slug} aria-label={title} aria-current={step === slug ? 'step' : undefined}>
-                  <span>{title}</span>
-                </a>
-              ))}
-            </nav>
-          )}
-          {step === 'welcome' && (
-            <Welcome>
-              <AssetShowcase asset={asset} onSelect={setAsset} autoStart={autoStart} />
-            </Welcome>
-          )}
-          {step === 'choose-role' && <HomeRoleSelector />}
-          {selectingService && <HomeRoleSelector services />}
-          {tourIndex !== -1 && (
-            <HomeTour asset={example ?? 'hilux'} exampleName={example && assetTitles[example]}
-              audience={audience} slides={tour} index={tourIndex}
-              onPackages={() => navigate('owner-packages')}
-              onNext={() => example && !tour[tourIndex + 1]
-                ? navigate(owner[0], { nextExample: null })
-                : navigate(path[index + 1])} />
-          )}
-          {audience !== 'owner' && (step === audience + '-packages' || paid) && (
-            <HomeBusinessPackages paid={paid} onSelect={() => navigate(audience + '-paid')} signedIn={signedIn}
-              audience={audienceNames[audience]}
-              service={audience === 'dealer' ? undefined : audience} description={packageDescriptions[audience]} />
-          )}
-          {(step === 'owner-packages' || plan !== -1) && (
-            <HomeOwnerPackages plan={plan === -1 ? null : plan} rangeEstimate={rangeEstimate}
-              onSelect={(index, ownerEstimate) => navigate(packages[index], { ownerEstimate })} signedIn={signedIn} />
-          )}
+      <div>
+        <div ref={home} id={tourIndex !== -1 ? step : undefined} className={styles.home} onClickCapture={followLink}>
+          {children}
+          <div className={styles.stage} data-home-step={step} ref={stage}>
+            {previous && <JourneyNavigation changeRange={plan !== -1} destination={step === 'choose-role' && previous === 'welcome' ? 'Home' : backTitle(previous, asset)}
+              onHome={() => navigate('welcome')} onBack={() => navigate(previous, { back: true })} />}
+            {tourIndex !== -1 && (
+              <nav className={styles.progress} aria-label={label}>
+                {tour.map(({ slug, title }) => (
+                  <a key={slug} href={'#' + slug} aria-label={title} aria-current={step === slug ? 'step' : undefined}>
+                    <span>{title}</span>
+                  </a>
+                ))}
+              </nav>
+            )}
+            {step === 'welcome' && (
+              <Welcome>
+                <AssetShowcase asset={asset} onSelect={setAsset} autoStart={autoStart} />
+              </Welcome>
+            )}
+            {choosing && <HomeRoleSelector key={step} services={selectingService}>{guide}</HomeRoleSelector>}
+            {tourIndex !== -1 && (
+              <HomeTour asset={example ?? 'hilux'} exampleName={example && assetTitles[example]}
+                audience={audience} slides={tour} index={tourIndex}
+                onPackages={() => navigate(audience + '-packages')}
+                onNext={() => example && !tour[tourIndex + 1]
+                  ? navigate(owner[0], { nextExample: null })
+                  : navigate(path[index + 1])} />
+            )}
+            {audience !== 'owner' && (step === audience + '-packages' || paid) && (
+              <HomeBusinessPackages paid={paid} onSelect={() => navigate(audience + '-paid')} signedIn={signedIn}
+                audience={audienceNames[audience]}
+                service={audience === 'dealer' ? undefined : audience} description={packageDescriptions[audience]} />
+            )}
+            {(step === 'owner-packages' || plan !== -1) && (
+              <HomeOwnerPackages plan={plan === -1 ? null : plan} rangeEstimate={rangeEstimate}
+                onSelect={(index, ownerEstimate) => navigate(packages[index], { ownerEstimate })} signedIn={signedIn} />
+            )}
+          </div>
         </div>
+        <div ref={rail} aria-hidden="true" />
       </div>
-      <div ref={rail} aria-hidden="true" />
+      {!choosing && guide}
       {(opening.includes(step) || selectingService || tourIndex !== -1) && <ContactButton key={step} topic={contactTopic}
         audience={tourIndex !== -1 ? audienceNames[audience] : undefined} />}
     </>

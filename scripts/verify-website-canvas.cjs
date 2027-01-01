@@ -85,7 +85,11 @@ async function checkBusinessPreviews(page, width, { clickLabel, step, href, whee
   assert.deepEqual(await page.$$eval(previews, links => links.map(link => [link.hash, link.getAttribute('aria-label')])),
     tour.map(([slug, title]) => ['#' + slug, title]));
   await keyStep('ArrowDown', tour[1][0]);
-  await page.click(previews + `[href="#${first}"]`);
+  await clickLabel('Back');
+  await step(first);
+  await clickLabel('View subscriptions');
+  await step(first.split('-')[0] + '-packages');
+  await clickLabel('Back');
   await page.mouse.move(0, 0);
   const images = new Set();
   for (const [index, [slug, title]] of tour.entries()) {
@@ -155,7 +159,7 @@ async function checkServiceJourneys(page, width, controls) {
   await page.click(providers);
   await page.mouse.move(0, 0);
   await step('service-providers');
-  const choices = await page.$$eval('#service-providers h2', headings => headings.map(el => el.textContent.trim()));
+  const choices = await page.$$eval('#service-providers a[aria-label] h2', headings => headings.map(el => el.textContent.trim()));
   assert.deepEqual(choices, ['Accounting', 'Licensing', 'Finance', 'Insurance']);
   const artwork = await page.$$eval('#service-providers img', async images => {
     await Promise.all(images.map(img => img.decode()));
@@ -211,6 +215,10 @@ async function checkServiceJourneys(page, width, controls) {
     await step(tour.at(-1)[0]);
     await page.click(previews + `[href="#${tour[0][0]}"]`);
     await step(tour[0][0]);
+    for (const [visited] of [...tour].reverse()) {
+      await clickLabel('Back');
+      await step(visited);
+    }
     await clickLabel('Back');
     await step('service-providers');
   }
@@ -300,6 +308,11 @@ async function checkDealerJourney(page, width, controls) {
   await step('dealer-adverts-showroom');
   await page.click(previews + '[href="#dealer-shared-assets"]');
   await step('dealer-shared-assets');
+  const visited = await page.$$eval(previews, links => links.map(link => link.hash.slice(1)));
+  for (const slug of visited.reverse()) {
+    await clickLabel('Back');
+    await step(slug);
+  }
   await clickLabel('Back');
   await step('choose-role');
 }
@@ -433,6 +446,11 @@ async function checkLandscapeShortcut(page, url) {
   assert.equal(await page.$eval('[data-home-step]', el => getComputedStyle(el).zoom), '1',
     'The preview uses the same scale as the rest of the website');
   await page.waitForSelector('[data-home-step] nav[aria-label="Owner previews"]', {visible:true});
+  // Back from the subscription selector loads this fragment in a fresh document.
+  await page.goto(url + '/#choose-role', {waitUntil:'networkidle2',timeout:120000});
+  await page.waitForSelector('[data-phone-orientation="portrait"] [data-home-step="choose-role"]');
+  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  assert.equal(await page.$eval('[data-home-step]', el => el.dataset.homeStep), 'choose-role');
   await page.emulateMediaFeatures([]);
   console.log('PASS phone prompt, landscape Paperwork link and shared preview layout');
 }
@@ -443,7 +461,7 @@ async function checkHomeJourney(page, width) {
   const clickLabel = async label => {
     const target = await page.waitForFunction(text =>
       [...document.querySelectorAll('[data-home-step] :is(a,button)')]
-        .find(el => el.offsetWidth && !el.closest('nav') && el.textContent.trim().startsWith(text)), {}, label);
+        .find(el => el.offsetWidth && !el.closest('nav') && (el.textContent.trim().startsWith(text) || el.dataset.tooltip === text)), {}, label);
     await target.asElement().click();
     await target.dispose();
   };
@@ -558,7 +576,7 @@ async function checkHomeJourney(page, width) {
         await step('owner-asset-values');
         await clickLabel('Costs & Budgets');
         await step(slug);
-        await clickLabel('View packages');
+        await clickLabel('View subscriptions');
         await step('owner-packages');
         await page.reload({waitUntil:'domcontentloaded'});
         await step('owner-packages');
@@ -639,6 +657,20 @@ async function checkHomeJourney(page, width) {
   await clickLabel('Explore atASSET');
   await step('choose-role');
   if (width === 1920) {
+    const guide = '#choose-role [data-quick-guide]';
+    assert.equal(await page.$eval(guide, el => el.open), false);
+    assert.equal(await href('#choose-role [data-role-resources] > a'), '/pricing?from=explore');
+    await page.click(guide + ' > summary');
+    await page.click(guide + ' details > summary');
+    await page.click(guide + ' [data-guide-step="owner-asset-register"] a');
+    await step('owner-asset-register');
+    await clickLabel('Back');
+    await step('choose-role');
+    assert.equal(await page.$eval(guide, el => el.open), false);
+    await page.click('[data-journey-navigation] a[aria-label="Home"]');
+    await step('welcome');
+    await clickLabel('Explore atASSET');
+    await step('choose-role');
     // Exercise the immediate history return before moving to any other preview.
     // A programmatic click can scroll Back into view and conceal an overlap.
     for (const [role, first] of [['Asset Owners', 'owner-asset-register'], ['Dealers & Suppliers', 'dealer-shared-assets']]) {
@@ -648,7 +680,7 @@ async function checkHomeJourney(page, width) {
       await step('choose-role');
       const reachable = await page.evaluate(() => {
         const header = document.querySelector('header').getBoundingClientRect();
-        const back = document.querySelector('[data-home-step] > button');
+        const back = document.querySelector('[data-home-step] [data-journey-navigation] button');
         const rect = back.getBoundingClientRect();
         const title = document.querySelector('#choose-role h1').getBoundingClientRect();
         const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
@@ -665,7 +697,7 @@ async function checkHomeJourney(page, width) {
   await wheel('#choose-role h1');
   await step('choose-role');
   assert.equal(await page.$eval('[data-home-step] h1', el => el.textContent.trim()), 'Explore atASSET');
-  const cards = await page.$$eval('#choose-role a', links => links.map(link => {
+  const cards = await page.$$eval('#choose-role a[aria-label]', links => links.map(link => {
     const {width, height} = link.getBoundingClientRect();
     const title = link.querySelector('h2').getBoundingClientRect().top;
     const description = link.querySelector('p').getBoundingClientRect().top;
@@ -711,7 +743,7 @@ async function checkHomeJourney(page, width) {
     await step('owner-' + slug);
     assert.equal(await progress(), `Asset Owners · ${index + 1} of ${tour.length}`);
     assert.equal(await page.$$eval('[data-owner-tour] button', buttons =>
-      buttons.filter(button => button.textContent.trim() === 'View packages').length), index === tour.length - 1 ? 0 : 1);
+      buttons.filter(button => button.textContent.trim() === 'View subscriptions').length), index === tour.length - 1 ? 0 : 1);
     assert.deepEqual(await page.$$eval(previews + '[aria-current="step"]', links => links.map(link => link.hash)),
       ['#owner-' + slug]);
     await page.waitForSelector('[data-owner-tour] img', {visible:true});
@@ -788,7 +820,7 @@ async function checkHomeJourney(page, width) {
       await step('owner-enterprise');
       assert.ok(await page.evaluate(() => {
         const header = document.querySelector('header').getBoundingClientRect();
-        const back = document.querySelector('[data-home-step] > button').getBoundingClientRect();
+        const back = document.querySelector('[data-home-step] [data-journey-navigation] button').getBoundingClientRect();
         return back.top >= header.bottom - 1 && back.bottom <= innerHeight;
       }), 'Back from a quote keeps the package navigation visible');
     } else {

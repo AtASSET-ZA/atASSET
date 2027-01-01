@@ -28,7 +28,8 @@ const application = graph.find(entry => entry['@type'] === 'SoftwareApplication'
 
 test('the public HTML includes a readable summary and one link per real tour slide', () => {
   assert.match(readFileSync('app/page.tsx', 'utf8'), /<HomeFeatureGuides\s*\/>/);
-  const groups = [...guide.matchAll(/<details\b[^>]*>(.*?)<\/details>/gs)];
+  assert.match(guide, /<details data-quick-guide="true">\s*<summary>Quick guide<\/summary>/);
+  const groups = [...guide.matchAll(/<details(?![^>]*data-quick-guide)\b[^>]*>(.*?)<\/details>/gs)];
   const roles = ['owner', 'dealer', 'insurance', 'licensing', 'finance', 'accounting'];
   assert.equal(groups.length, roles.length);
   for (const role of roles) {

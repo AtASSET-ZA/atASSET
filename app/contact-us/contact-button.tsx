@@ -34,6 +34,7 @@ export default function ContactButton({ topic, audience, inline = false, plan, l
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const iconOnly = label === 'Contact us';
   const product = (plan ? 'the atASSET ' + plan : 'atASSET') + (audience ? ' for ' + audience : '');
   const subject = encodeURIComponent(['atASSET enquiry', audience, plan, topic].filter(Boolean).join(' – '));
   const question = topic ? `Could you tell me more about ${topic}?`
@@ -74,7 +75,7 @@ export default function ContactButton({ topic, audience, inline = false, plan, l
 
   return (
     <div ref={root} className={styles.contact} data-contact-us data-compact-phone-actions
-      data-contact-inline={inline || undefined} data-contact-specific={label !== 'Contact us' || undefined}
+      data-contact-inline={inline || undefined} data-contact-specific={!iconOnly || undefined}
       onKeyDown={event => {
         if (!open || event.key !== 'Escape') return;
         event.preventDefault();
@@ -82,6 +83,8 @@ export default function ContactButton({ topic, audience, inline = false, plan, l
         close();
       }}>
       <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open}
+        aria-label={iconOnly ? label : undefined} data-tooltip={iconOnly && !open ? label : undefined}
+        data-tooltip-align={iconOnly && !inline ? 'right' : undefined}
         aria-controls={open ? id : undefined} onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           setOpen(!open);
@@ -92,7 +95,7 @@ export default function ContactButton({ topic, audience, inline = false, plan, l
             <path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" strokeWidth="2.4" strokeLinecap="round" />
           </>}
         </svg>
-        <span>{label}</span>
+        {!iconOnly && <span>{label}</span>}
       </button>
       {open && (
         <div id={id} className={styles.options} role="group" aria-label="Contact atASSET">

@@ -90,3 +90,29 @@ test('only the selected owner cards receive permanent URLs, sitemap entries and 
     assert.deepEqual(page.breadcrumb.itemListElement.map(item => item.item), [base + '/', url]);
   }
 });
+
+test('the homepage identifies the same eight cards and links the valuation guide to the calculator', () => {
+  const page = graph.find(entry => entry['@type'] === 'WebPage');
+  assert.deepEqual(page.hasPart.map(item => new URL(item.url).pathname), publicFeatures.map(item => item.path));
+  for (const feature of publicFeatures) {
+    const html = render('components/PublicPageSchema.tsx', { feature }, 'FeatureSchema');
+    const [card, publisher, site] = JSON.parse(html.match(/<script[^>]*>(.*)<\/script>/s)[1])['@graph'];
+    assert.equal(card.publisher['@id'], publisher['@id']);
+    assert.equal(card.isPartOf['@id'], site['@id']);
+    assert.ok(application.featureList.includes(card.about.featureList));
+    if (feature.step === 'owner-asset-values') assert.equal(card.relatedLink, 'https://www.atasset.co.za/valuation');
+  }
+});
+
+test('discovery accepts only known sources, public destinations and fixed milestones', () => {
+  const { discoverySource, parseDiscovery } = load('lib/discovery.ts');
+  assert.equal(discoverySource('https://www.perplexity.ai/search?q=private'), 'perplexity');
+  assert.equal(discoverySource('', 'chatgpt.com'), 'chatgpt');
+  assert.equal(discoverySource('https://chatgpt.com.example.org'), undefined);
+  assert.equal(discoverySource('https://www.google.com'), undefined);
+  const event = { source: 'claude', landing: '/features/fuel-management', metric: 'visit' };
+  assert.deepEqual(parseDiscovery({ ...event, email: 'discard' }), event);
+  for (const invalid of [{ landing: '/account' }, { landing: '/valuation?id=1' }, { source: 'other' }, { metric: 'paid' }]) {
+    assert.equal(parseDiscovery({ ...event, ...invalid }), null);
+  }
+});

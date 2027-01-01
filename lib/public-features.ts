@@ -10,20 +10,20 @@ export const publicFeatures = [
   {
     path: '/features/asset-values',
     step: 'owner-asset-values',
-    title: 'Asset Values and Replacement Cost Projections',
+    title: 'Asset Valuation Software and Replacement Costs',
     description: 'See how usage and condition affect projected asset values. Compare estimated selling, trade-in and auction prices with the cost of a replacement.',
   },
   {
     path: '/features/cost-management',
     step: 'owner-costs-budgets',
-    title: 'Asset Cost Tracking and Budget Management',
+    title: 'Equipment Running Costs and Asset Budgets',
     description: 'Connect your accounting system, track expenses across 16 categories and compare spending with each asset’s budget to decide when to repair or replace it.',
   },
   {
     path: '/features/fuel-management',
     step: 'owner-fuel',
-    title: 'Fuel Management and Consumption Tracking',
-    description: 'Record fuel fills against vehicles and machinery, check tank levels and compare fuel costs per kilometre or operating hour across your assets.',
+    title: 'Fuel Management Software for Vehicles and Machinery',
+    description: 'Track diesel and petrol fills, monitor tank levels and compare fuel consumption and costs per kilometre or operating hour for vehicles and machinery.',
   },
   {
     path: '/features/maintenance',

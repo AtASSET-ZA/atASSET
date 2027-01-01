@@ -1,4 +1,5 @@
 "use client";
+import { recordDiscovery } from '../../lib/discovery-client';
 
 import { isAim4priceAdminEmail } from '../../lib/account-constants';
 import { isEmailLogin } from '../../lib/team-access-policy';
@@ -838,6 +839,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         callbackURL: getCallbackUrl(email),
       });
 
+      recordDiscovery('registration');
+      if (signupPlan === 'paid') recordDiscovery('paid_plan_request');
       if(accountAccess !== 'desktop' || (signupForm.accountType==='owner' && new URLSearchParams(window.location.search).has('invite'))){
         setCreatedBusinessEmail(email);
         scrollSignupFlowIntoView();

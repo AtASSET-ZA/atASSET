@@ -56,3 +56,13 @@ test('signups are idempotent, requests are distinct from payments and deletion u
   assert.equal((await acquisitionReport(30))[0].paying,0);
   assert.equal((await acquisitionReport(30))[0].registrations,2);
 });
+
+test('search titles omit placeholders and standalone usage like the public advert heading', () => {
+  const { listingDisplayTitle } = load('lib/marketplace-share.ts', {
+    './marketplace-db': {}, './marketplace': { seedMarketplaceListings: [] }, './tractor-logic': {},
+  });
+  for (const title of ['Scoop · Year not set · 60%', 'Year Unknown Scoop', 'Scoop · Usage not set']) {
+    assert.equal(listingDisplayTitle({title}), 'Scoop');
+  }
+  assert.equal(listingDisplayTitle({title: '2015 Tractor · 4WD · Good'}), '2015 Tractor · 4WD');
+});

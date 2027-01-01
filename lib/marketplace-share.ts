@@ -37,11 +37,11 @@ function isListingTitleMetaPart(value: string): boolean {
     return true;
   }
 
-  if (/^\d+(?:\.\d+)?%\s*worked$/.test(part)) {
+  if (/^\d+(?:\.\d+)?%\s*(?:worked)?$/.test(part)) {
     return true;
   }
 
-  return ['excellent', 'good', 'fair', 'used', 'serious wear', 'requires attention'].includes(part);
+  return ['excellent', 'good', 'fair', 'used', 'serious wear', 'requires attention', 'year unknown', 'year not set', 'usage not set', 'condition not set'].includes(part);
 }
 
 function cleanListingTitleMeta(value: string): string {
@@ -154,7 +154,7 @@ export function listingDisplayTitle(listing: MarketplaceListing): string {
     `${String(listing.brandName ?? '').trim()} ${String(listing.modelName ?? '').trim()}`.trim() ||
     'Marketplace listing';
 
-  return cleanListingTitleMeta(rawTitle) || 'Marketplace listing';
+  return cleanListingTitleMeta(rawTitle.replace(/^year (?:unknown|not set)\s+/i, '')) || 'Marketplace listing';
 }
 
 export function formatMarketplaceSharePrice(listing: MarketplaceListing): string {

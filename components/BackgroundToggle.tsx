@@ -1,9 +1,26 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { BACKGROUND_PREFERENCE_KEY } from '../lib/background-preference';
 
 const CHANGE_EVENT = 'aim4price-background-change';
+
+/** Temporarily override a route's default without persisting a visitor preference. */
+export function useDefaultBackground(background: 'light' | 'dark') {
+  useLayoutEffect(() => {
+    const { dataset } = document.documentElement;
+    const previous = dataset.background;
+    if (!dataset.backgroundDefault || !previous || previous === background) return;
+    dataset.background = background;
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+    return () => {
+      if (!dataset.backgroundDefault || dataset.background !== background) return;
+      dataset.background = previous;
+      window.dispatchEvent(new Event(CHANGE_EVENT));
+    };
+  }, [background]);
+}
+
 function isDark() { return document.documentElement.dataset.background === 'dark'; }
 function subscribe(onChange: () => void) {
   function storage(event: StorageEvent) {

@@ -2,21 +2,53 @@
   --owner-ink: #073f31;
   --owner-text: #244239;
   --owner-accent: #006d4d;
-  --owner-border: #bcd2c8;
-  min-height: calc(var(--website-design-vh) * 100);
-  background: #fff;
+  --owner-border: #adc7be;
+  --owner-canvas: #f3faf8;
+  --owner-panel: #fff;
+  --owner-focus: #07895d;
+  display: flex;
+  flex-direction: column;
+  min-height: var(--website-visible-height, 100dvh);
   color: var(--owner-text);
+  isolation: isolate;
+}
+/* Cover both gutters when the website canvas is narrower than the window. */
+.page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--owner-canvas);
 }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .page {
   --owner-ink: #e7faf0;
   --owner-text: #d1e7dd;
   --owner-accent: #9ae0c3;
   --owner-border: #427160;
-  background: #0d211a;
+  --owner-canvas: #0d211a;
+  --owner-panel: #162f27;
+  --owner-focus: #72dbaf;
 }
-.shell { width: min(90%, 82rem); margin: 0 auto; padding: 1.25rem 0 3rem; }
-.panel { width: min(100%, 40.625rem); margin: 0 auto; }
-.nav { margin-bottom: .9rem; }
+.shell {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 1.25rem;
+  padding: 1.7rem 5% 3rem;
+  background: var(--owner-canvas);
+}
+.panel {
+  width: min(100%, 38rem);
+  margin: auto;
+  padding: 1.5rem 2.25rem 2rem;
+  border: 1px solid color-mix(in srgb, var(--owner-border) 70%, transparent);
+  border-radius: 1.35rem;
+  background: var(--owner-panel);
+  box-shadow: 0 5px 18px #123a2d0d;
+  overflow-wrap: anywhere;
+}
 .nav button, .nav a, .form a, .note summary {
   background: none;
   border: 0;
@@ -31,19 +63,21 @@
 .nav button, .nav a {
   color: var(--owner-ink);
   text-decoration: none;
-  font-size: .925rem;
+  font-size: 1.16rem;
+  font-weight: 780;
 }
 .title {
-  margin: 0 0 1.15rem;
+  margin: 0 0 .48rem;
   color: var(--owner-ink);
-  font-size: clamp(1.7rem, calc(var(--website-design-vw) * 3.1), 2.85rem);
+  font-size: clamp(1.6rem, calc(var(--website-design-vw, 1vw) * 4.5), 2rem);
   line-height: 1.15;
   letter-spacing: -.045em;
   font-weight: 835;
-  text-align: center;
+  text-align: left;
   text-wrap: balance;
   outline: none;
 }
+.panel form { margin: 0; }
 .form {
   min-width: 0;
   padding: 0;
@@ -51,19 +85,55 @@
   border: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: .85rem;
+  gap: .75rem;
+  --typing-input-fill: var(--owner-panel);
+  --typing-field-text: var(--owner-text);
 }
-.form label { color: var(--owner-text); font-size: .925rem; }
+.form label { color: var(--owner-text); font-size: .84rem; line-height: 1.5; }
 .form label > span:first-child, .form label[for] { color: var(--owner-ink); font-size: 1rem; font-weight: 735; }
-.form input:not([type=checkbox]) { min-height: 2.8rem; border-color: var(--owner-border); border-radius: .54rem; }
+.form input[type=checkbox] { margin: .08rem 0 0; accent-color: #007e56; }
+.form input:not([type=checkbox]), .form select {
+  min-height: 2.6rem;
+  border-color: var(--owner-border);
+  border-radius: .54rem;
+  background-color: var(--owner-panel);
+  color: var(--owner-text);
+  font-size: 1rem;
+}
+.form input::placeholder { color: color-mix(in srgb, var(--owner-text) 75%, var(--owner-panel)); opacity: 1; }
+.form select { appearance: auto; background-image: none; padding-inline: .75rem; }
+.form input[name=password] { padding-right: 3.25rem; }
+.form input:not([type=checkbox]):focus, .form select:focus {
+  outline: none;
+  border-color: var(--owner-focus);
+  box-shadow: 0 0 0 3px #0baf6b24;
+}
+.eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 3rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: .5rem;
+  color: var(--owner-text);
+  cursor: pointer;
+}
+.eye:hover { color: var(--owner-accent); }
+.page :is(button, a, summary, input[type=checkbox]):focus-visible {
+  outline: 2px solid var(--owner-focus);
+  outline-offset: 2px;
+}
 .form button[type=submit] {
-  justify-self: center;
-  max-width: 23rem;
-  min-height: 3.15rem;
-  font-size: 1.05rem;
+  margin-top: .4rem;
+  min-height: 2.9rem;
+  font-size: 1.12rem;
+  font-weight: 800;
   background: #007e56;
   box-shadow: 0 5px 16px #12553912;
-  border-radius: .7rem;
+  border-radius: .55rem;
 }
 .form button[type=submit]:hover:not(:disabled) { background: #056748; }
 .line, .note dl > div {
@@ -73,13 +143,39 @@
   justify-content: space-between;
   gap: .4rem 1rem;
 }
-.note { color: var(--owner-text); font-size: .98rem; line-height: 1.48; }
+.note { color: var(--owner-text); font-size: 1rem; line-height: 1.48; margin: 0 0 .4rem; }
 .line { color: var(--owner-ink); margin-bottom: .45rem; }
 .line strong { font-size: 1.12rem; font-weight: 765; letter-spacing: -.025em; }
 .line strong span { white-space: nowrap; }
 .note p, .note dl, .note dd { margin: 0; }
+.note > p:only-child { text-wrap: balance; }
 .note details, .note select { margin-top: .5rem; }
 .note dl > div { margin-top: .5rem; }
 .note dd { font-weight: 700; }
 .note dl + p { margin-top: .6rem; }
 .total { border-top: 1px solid var(--owner-border); padding-top: .6rem; font-weight: 700; }
+
+.panel > section { margin-block: 1rem; color: var(--owner-accent); }
+.panel > section p { color: var(--owner-text); }
+.panel > section strong, .panel > section a:not([target]) { color: var(--owner-ink); }
+.panel [role=alert] { color: #a32626; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .panel [role=alert] { color: #ffb5b5; }
+
+/* Keep the invoice consent and submit action together on short desktop screens. */
+.shell:has([data-signup-estimate]) {
+  gap: .65rem;
+  padding-block: 1rem;
+}
+.panel:has([data-signup-estimate]) {
+  padding-block: 1.2rem;
+  width: min(100%, 42rem);
+}
+.form:has([data-signup-estimate]) { gap: .52rem; }
+.form:has([data-signup-estimate]) .note { margin: 0; font-size: .95rem; }
+.form:has([data-signup-estimate]) button[type=submit] { margin-top: .15rem; }
+@media (max-width: 680px) {
+  .shell { padding: 1.25rem 4% 2rem; }
+  .panel { padding: 1.4rem 5%; border-radius: 1rem; }
+  .nav button, .nav a { font-size: 1rem; }
+  .form input:not([type=checkbox]), .form select { min-height: 2.85rem; }
+}

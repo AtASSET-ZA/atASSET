@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import ContactButton, { ownerContactPlan } from '../contact-us/contact-button';
 import type { BillingPlan } from '../../lib/billing-shared';
 import { ownerPackageOptions, rand } from '../../lib/hosting-pricing';
-import { estimateCode, type PackageEstimate } from '../../lib/subscription-estimate';
+import { estimateCode, uploadRates, type PackageEstimate } from '../../lib/subscription-estimate';
 import { OwnerRanges, trialUrl } from './owner-package-cards';
 import { OwnerOptions, Channels, adminOption, uploadOptions, type Channel, type Panel } from './owner-options';
 import styles from '../home-owner-packages.module.css';
@@ -22,15 +22,23 @@ type Props = {
   standalone?: boolean;
 };
 
-function Selector({ label, value, panel, onOpen, children }: {
-  label: string; value: string; panel: Panel; onOpen: (panel: Panel) => void; children: ReactNode;
+function Selector({ label, value, panel, onOpen, onClear, children }: {
+  label: string; value: string; panel: Panel; onOpen: (panel: Panel) => void; onClear?: () => void; children: ReactNode;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   return <div className={styles.row}>
     <strong>{label}</strong>
-    <button type="button" className={styles.select} data-owner-help={panel} aria-label={label + ', ' + value}
-      aria-haspopup="dialog" onClick={() => onOpen(panel)}>
-      {value}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 7 7 7 7-7" stroke="currentColor" fill="none" strokeWidth="2"/></svg>
-    </button>
+    <div className={styles.field}>
+      <button ref={trigger} type="button" className={styles.select} data-owner-help={panel} aria-label={label + ', ' + value}
+        aria-haspopup="dialog" onClick={() => onOpen(panel)}>
+        {value}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 7 7 7 7-7" stroke="currentColor" fill="none" strokeWidth="2"/></svg>
+      </button>
+      {onClear && <button type="button" className={styles.clear} data-owner-remove-admin
+        aria-label="Remove monthly admin help" title="Remove monthly admin help"
+        onClick={() => { onClear(); trigger.current?.focus({ preventScroll: true }); }}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+      </button>}
+    </div>
     <span>{children}</span>
   </div>;
 }
@@ -66,13 +74,11 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
       const key = band ? 'owner-band-' + (index + 1) + (annual ? '-annual' : '-monthly') : 'owner-enterprise';
       onSelect(index, estimateCode(key, previous?.setup ?? 'self', previous?.admin ?? 'self', false));
     }}/>
-    <div className={styles.ownerActions}>
-      <ContactButton inline topic="the Owner subscription" />
-      {trial && <>
-        <Link className={styles.primary} href={trialUrl} data-owner-trial>Start your {trialDays}-day free trial</Link>
-        <p className={styles.note}>Choose your package later.</p>
-      </>}
-    </div>
+    {trial && <div className={styles.ownerActions}>
+      <Link className={styles.primary} href={trialUrl} data-owner-trial>Start your {trialDays}-day free trial</Link>
+      <p className={styles.note}>Choose your package later.</p>
+    </div>}
+    <ContactButton topic="the Owner subscription" />
   </section>;
 
   const item = packages[plan];
@@ -86,7 +92,6 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
   const title = 'Owner ' + (item?.name ?? 'Enterprise');
   const code = estimateCode(rate?.key ?? 'owner-enterprise', setup, admin, false);
   const contactPlan = ownerContactPlan(item, rate?.interval);
-  const trialLink = trial && <Link className={styles.textLink} href={trialUrl} data-owner-trial>Try the software free for {trialDays} days</Link>;
 
   return <section className={styles.review} aria-labelledby="owner-package-title">
     <h1 tabIndex={-1} ref={heading} id="owner-package-title">{title}</h1>
@@ -103,6 +108,7 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
       <div className={styles.rows}>
         {rate ? <Selector panel="billing" label="Software" value={annual ? 'Yearly' : 'Monthly'} onOpen={setPanel}>
           <Price cents={rate.amountCents} annual={annual}/>
+          {annual && item.saving > 0 && <small className={styles.saving}>Save {rand(item.saving)} a year</small>}
         </Selector> : <label className={styles.row}>
           <strong>Active assets</strong>
           <input type="number" aria-label="Exact number of active assets" inputMode="numeric" autoComplete="off"
@@ -110,42 +116,38 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
             value={count} onChange={event => setCount(event.target.value)}/>
           <span>Custom quote</span>
         </label>}
-        <h2>Need help managing your assets?</h2>
-        <Selector panel="setup" label="Asset uploading" value={upload.short} onOpen={setPanel}>
-          {setup === 'self' ? 'No extra cost' : upload.rate}{upload.travel && <small>{upload.travel}</small>}
+        <Selector panel="setup" label="Need help uploading?" value={upload.short} onOpen={setPanel}>
+          {setup === 'self' ? 'No extra cost' : setup === 'assisted' || setup === 'visit' ? <>
+            <b>{setup === 'visit' ? uploadRates.visit : uploadRates.remote}</b> / hour
+            <small>{upload.travel ?? 'One-off setup'}</small>
+          </> : upload.rate}
         </Selector>
-        <Selector panel="admin" label="Monthly admin" value={help.title} onOpen={setPanel}>
+        <Selector panel="admin" label="Monthly admin" value={help.title} onOpen={setPanel}
+          onClear={admin === 'self' ? undefined : () => onChange(estimateCode(rate?.key ?? 'owner-enterprise', setup, 'self', false))}>
           {help.cents ? <Price cents={help.cents}/> : help.price}
         </Selector>
-        {rate && !annual && help.cents > 0 && <div className={styles.total} data-owner-total aria-live="polite">
-          <strong>Monthly total once approved</strong>
-          <span><Price cents={rate.amountCents + help.cents}/></span>
+        {rate && help.cents > 0 && <div className={styles.total} data-owner-total aria-live="polite">
+          <strong>{annual ? 'Recurring costs' : 'Monthly total'}</strong>
+          <span>{annual ? <>
+            <Price cents={rate.amountCents} annual/> + <Price cents={help.cents}/>
+          </> : <Price cents={rate.amountCents + help.cents}/>}</span>
         </div>}
       </div>
       {rate ? <>
-        {signedIn ? <div className={styles.ownerActions}>
+        {signedIn ? <div className={styles.actions}>
           <ContactButton inline label="Discuss my package" plan={contactPlan} />
           <Link className={styles.secondary} href="/account">Go to my account</Link>
-        </div> : <>
-          <p className={styles.invoice} aria-live="polite">
-            {billingHeld ? 'Billing is on hold. No invoice will be sent now.' : 'We’ll email your ' + rand(rate.amountCents) + ' software invoice.'}
-            {admin === 'custom' ? <><br/>You can sign up now and approve the {setup !== 'self' && 'upload estimate and '}admin quote later.</> :
-              (setup !== 'self' || admin !== 'self') && <><br/>{annual && help.cents > 0 && 'Admin stays monthly. '}You’ll approve any paid help separately.</>}
-          </p>
-          <div className={styles.ownerActions}>
-            <ContactButton inline plan={contactPlan} />
-            <Link className={styles.primary} href={'/auth?accountType=owner&offer=' + rate.key + '&estimate=' + encodeURIComponent(code) + '#signup'}
-              data-owner-signup>Continue to sign up</Link>
-            {trialLink}
-          </div>
-        </>}
+        </div> : <div className={styles.ownerActions}>
+          <Link className={styles.primary} href={'/auth?accountType=owner&offer=' + rate.key + '&estimate=' + encodeURIComponent(code) + '#signup'}
+            data-owner-signup>Continue to sign up</Link>
+        </div>}
       </> : <>
         <Channels label="How would you like to request your quote?" value={channel} onChange={setChannel}/>
         <p className={styles.invoice}>Review your message before sending.</p>
         <button type="submit" aria-haspopup="dialog" className={styles.primary} data-owner-quote>Preview {channel} request</button>
       </>}
     </form>}
-    {!rate && trialLink}
+    {rate && !signedIn && <ContactButton plan={contactPlan} />}
     {panel && <OwnerOptions panel={panel} billingHeld={billingHeld} item={item} rate={rate} setup={setup} admin={admin} channel={channel} count={Number(count)}
       onClose={() => setPanel(null)} onApply={next => {
         onChange(estimateCode(next.rate?.key ?? 'owner-enterprise', next.setup, next.admin, false));

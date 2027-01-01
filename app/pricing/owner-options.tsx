@@ -6,7 +6,6 @@ import { adminRetainers, rand } from '../../lib/hosting-pricing';
 import { uploadRates, type Setup, type Admin } from '../../lib/subscription-estimate';
 import { ATASSET_CONTACT_EMAIL } from '../../lib/email-brand';
 import { WHATSAPP_URL } from '../contact-us/contact-channels';
-import ContactButton, { ownerContactPlan } from '../contact-us/contact-button';
 import { PeriodCards, type OwnerPackage } from './owner-package-cards';
 import PricingIcon, { type PricingIconName } from './pricing-icon';
 import PricingModal from './pricing-modal';
@@ -26,7 +25,7 @@ type Upload = { short: string; rate: string; travel?: string; request: string };
 export const uploadOptions: Record<Setup, Upload> = {
   self: { short: 'I’ll upload my assets', rate: 'Included', request: 'I’ll upload the assets myself.' },
   assisted: {
-    short: 'Remote upload', rate: remoteRate + ' / hour',
+    short: 'I’ll send my list via WhatsApp', rate: remoteRate + ' / hour',
     request: 'Please include a once-off estimate for remote uploading at ' + remoteRate + ' per hour.',
   },
   visit: {
@@ -38,9 +37,9 @@ export const uploadOptions: Record<Setup, Upload> = {
   custom: { short: 'Custom upload', rate: 'Separate quote', request: 'Please quote for setup.' },
 };
 const uploads = [
-  ['self', 'workspace', 'I’ll upload my assets', 'Add assets individually or upload your list.', 'Continue with self-service'],
-  ['assisted', 'upload', 'Let atASSET upload my assets', 'Send us your list and photos via WhatsApp.', 'Select remote setup'],
-  ['visit', 'visit', 'Arrange an on-site visit', 'We’ll photograph each asset and record its details.', 'Select on-site setup'],
+  ['self', 'workspace', uploadOptions.self.short, 'Add assets one at a time or upload a list.'],
+  ['assisted', 'upload', uploadOptions.assisted.short, 'We’ll add your assets and attach your photos.'],
+  ['visit', 'visit', 'Arrange an on-site visit', 'We’ll photograph each asset and record its details.'],
 ] as const;
 const features: [PricingIconName, string, string][] = [
   ['stock', 'Asset register', 'Upload your list and keep photos and documents with each asset.'],
@@ -59,7 +58,12 @@ export function adminOption(value: Admin) {
 
 function Choice({ active, children, onClick }: { active: boolean; children: ReactNode; onClick: () => void }) {
   return <button type="button" className={css.choice} aria-pressed={active} onClick={onClick}>
-    <span className={css.check} aria-hidden="true">{active && '✓'}</span>{children}
+    <span className={css.check} aria-hidden="true">
+      {active && <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m3 8 3 3 7-7"/>
+      </svg>}
+    </span>
+    {children}
   </button>;
 }
 
@@ -102,91 +106,62 @@ function quoteMessage(count: number, setup: Setup, admin: Admin) {
 // Pending selections live only inside the open dialog. Closing it cancels the edit.
 export function OwnerOptions({ panel, billingHeld, item, count, channel, onClose, onApply, ...selected }: OptionsProps) {
   const [choice, setChoice] = useState(selected);
-  const [view, setView] = useState<Panel | 'advice' | 'draft'>(panel);
-  const [contact, setContact] = useState<Channel>('WhatsApp');
-  const [more, setMore] = useState(false);
   const { rate, admin, setup } = choice;
   const range = item?.range ?? '301+';
   const title = 'Owner ' + (item?.name ?? 'Enterprise');
-  const contactPlan = ownerContactPlan(item, rate?.interval);
   const headings = {
     billing: 'How often should we invoice you?', setup: 'How would you like to add your assets?',
-    admin: 'Monthly admin help', included: 'What’s included?', quote: 'Review your quote request',
-    advice: 'Talk to our team', draft: contact + ' message preview',
+    admin: 'How much admin help do you need each month?', included: 'What’s included?', quote: 'Review your quote request',
   };
   const actions = (label: string, disabled = false) => <footer>
-    {view !== 'admin' && <ContactButton inline plan={contactPlan}
-      topic={view === 'billing' ? 'software billing' : 'help with setup'} />}
-    {view === 'admin'
-      ? <button type="button" className={styles.textLink} onClick={() => onApply({ ...choice, admin: 'self' })}>Continue without help</button>
-      : <button type="button" className={styles.textLink} onClick={onClose}>Back to package</button>}
+    <button type="button" className={styles.textLink} onClick={onClose}>Back to package</button>
     <button type="button" data-owner-apply className={styles.primary} disabled={disabled} onClick={() => onApply(choice)}>{label}</button>
   </footer>;
 
-  return <PricingModal key={view} open title={headings[view]} closeLabel="Close package options" onClose={onClose}>
-    <div data-owner-options={view} className={css.options}>
-      {view === 'included' && <>
+  return <PricingModal open title={headings[panel]} closeLabel="Close package options" onClose={onClose}>
+    <div data-owner-options={panel} className={css.options}>
+      {panel === 'included' && <>
         <p>{title} covers {range} active assets across unlimited registers.</p>
         {features.map(([icon, name, description]) => <div key={name} className={css.feature}>
           <PricingIcon name={icon}/><div><strong>{name}</strong>{description}</div>
         </div>)}
         <footer>
-          <ContactButton inline plan={contactPlan} topic="what’s included" />
-          <small>Upload assistance and monthly admin cost extra.</small>
           <button type="button" className={styles.primary} onClick={onClose}>Back to package</button>
         </footer>
       </>}
-      {view === 'billing' && item && rate && <>
+      {panel === 'billing' && item && rate && <>
         <p>{title} · {range} active assets</p>
         <div className={styles.embedded}>
           <PeriodCards audience="owner" item={item} selected={rate} onSelect={rate => setChoice({ ...choice, rate })}/>
         </div>
-        <p className={css.note}>{billingHeld ? 'Billing is on hold. No invoice will be sent now.' : 'We’ll email your software invoice.'} Any admin help is invoiced monthly.</p>
+        <p className={css.note}>{!billingHeld && 'We’ll email your software invoice. '}Any admin help is invoiced monthly.</p>
         {actions(rate.interval === 'annual' ? 'Use yearly billing' : 'Use monthly billing')}
       </>}
-      {view === 'setup' && <>
-        <p>Start with what you have. You can add missing details later.</p>
-        <div className={css.uploads}>
+      {panel === 'setup' && <>
+        <p>Start with what you have. Add missing details later.</p>
+        <div className={css.uploads} role="group" aria-label="Asset upload options">
           {uploads.map(([id, icon, label, description]) => <Choice key={id} active={setup === id} onClick={() => setChoice({ ...choice, setup: id })}>
             <PricingIcon name={icon}/>
             <span><strong>{label}</strong>{description}</span>
             <span className={css.cost}><strong>{uploadOptions[id].rate}</strong>{uploadOptions[id].travel}</span>
           </Choice>)}
         </div>
-        {setup !== 'self' && <p className={css.note}>{setup === 'visit'
-          ? 'You’ll approve the visit and travel estimate before work starts.'
-          : 'We’ll send you an estimate for approval before any work starts.'}</p>}
-        {actions(uploads.find(([id]) => id === setup)?.[4] ?? 'Keep current request')}
+        {actions('Use this option', !uploads.some(([id]) => id === setup))}
       </>}
-      {view === 'admin' && <>
+      {panel === 'admin' && <>
         <p>Send us your invoices and photos. We’ll keep your asset register up to date.</p>
-        <div className={css.grid}>
-          {adminOptions.map(id => <Choice key={id} active={id === admin} onClick={() => setChoice({ ...choice, admin: id })}>
-            <span><strong>{adminOption(id).title}</strong>{adminOption(id).price}</span>
-          </Choice>)}
+        <div className={css.admin} role="group" aria-label="Monthly admin options">
+          {adminOptions.map(id => {
+            const option = adminOption(id);
+            return <Choice key={id} active={id === admin} onClick={() => setChoice({ ...choice, admin: id })}>
+              <strong>{option.title}</strong>
+              <span className={css.cost}>{option.cents ? <><b>{rand(option.cents)}</b> / month</> : option.price}</span>
+            </Choice>;
+          })}
         </div>
-        <div className={css.info}>
-          <button type="button" className={styles.textLink} onClick={() => setView('advice')}>Not sure? Help me choose</button>
-          <button type="button" aria-expanded={more} className={styles.textLink} onClick={() => setMore(!more)}>How it works</button>
-        </div>
-        {more && <p>Send us invoices, photos and service records. We’ll attach them to the right assets, update the records and flag missing details. You approve the monthly fee before we start.</p>}
-        <p className={css.note}>Unused hours expire each month. Extra hours need your approval.</p>
-        {actions(admin === 'self' ? 'Choose hours' : admin === 'custom' ? 'Request an admin quote' : 'Select ' + admin + ' hours', admin === 'self')}
+        {actions('Use this option', admin === 'self')}
       </>}
-      {view === 'advice' && <>
-        <p>Tell us who handles your updates and what you’d like us to take over. We’ll help you choose the right monthly plan.</p>
-        <Channels label="How would you like to contact us?" value={contact} onChange={setContact}/>
-        <footer>
-          <button type="button" className={styles.textLink} onClick={() => setView('admin')}>Back to admin help</button>
-          <button type="button" className={styles.primary} onClick={() => setView('draft')}>Preview {contact} message</button>
-        </footer>
-      </>}
-      {view === 'draft' && <Draft channel={contact} subject="Help choosing monthly admin hours"
-        message={'Hi atASSET, I’m interested in ' + title + ' for ' + (!item && count >= 301 && Number.isSafeInteger(count) ? count : range) +
-          ' active assets' + (rate ? (rate.interval === 'annual' ? ', billed yearly' : ', billed monthly') : '') +
-          '. Could someone on your team help me work out how much monthly admin help I need?'}
-        back="Back to admin help" onBack={() => setView('admin')}/>}
-      {view === 'quote' && <>
+      {panel === 'quote' && <>
         <p>Owner Enterprise · {count} active assets · {channel}</p>
         <Draft channel={channel} subject={'Owner Enterprise quote for ' + count + ' active assets'}
           message={quoteMessage(count, setup, admin)} back="Edit request" onBack={onClose}/>

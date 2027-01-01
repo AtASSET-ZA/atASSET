@@ -84,6 +84,18 @@
 .dialog:has([data-owner-options]) { width: min(52rem, calc(var(--website-design-vw, 1vw) * 100 - 2rem)); }
 .dialog:has([data-owner-options]) .header { align-items: center; padding-block: 1.15rem; }
 .dialog:has([data-owner-options]) .header h2 { font-size: 1.68rem; line-height: 1.22; }
+/* The two assistance pickers share a wide, uninterrupted heading and price column. */
+.dialog:has([data-owner-options='setup'], [data-owner-options='admin']) {
+  width: min(73rem, calc(var(--website-design-vw, 1vw) * 100 - 2rem));
+}
+.dialog:has([data-owner-options='setup'], [data-owner-options='admin']) .header {
+  padding-block: 1.35rem 0;
+  border-bottom: none;
+}
+.dialog:has([data-owner-options='setup'], [data-owner-options='admin']) .header h2 {
+  font-size: clamp(1.24rem, calc(var(--website-design-vw, 1vw) * 2.5), 2.26rem);
+}
+.body:has([data-owner-options='setup'], [data-owner-options='admin']) { padding-top: .3rem; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .dialog:has([data-owner-options]) { background: #112822; color: #f2fcf6; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .dialog:has([data-owner-options]) .header { border-color: #426c5e; }
 @media (max-width: 640px) {

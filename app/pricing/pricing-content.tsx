@@ -26,6 +26,7 @@ const businessSteps = {
 
 export default function PricingContent({ signedIn = false, initialAudience = null, freeBusinessCredits, offers = [], trialDays, billingHeld }: PricingProps) {
   const surface = useRef<HTMLDivElement>(null);
+  const returningBusiness = useRef<{ to: PricingAudience | null; code?: string } | null>(null);
   const [audience, setAudience] = useState<PricingAudience | null>(initialAudience);
   const [source, setSource] = useState<string | null>(null);
   const [service, setService] = useState<string>();
@@ -39,14 +40,27 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
       const params = new URLSearchParams(window.location.search);
       setSource(params.get('from'));
       setService(params.get('service') ?? undefined);
-      const screen = pricingAudience(params.get('audience') ?? undefined) ?? (event ? null : initialAudience);
-      const saved = readEstimate(params.get('resume'));
+      const target = pricingAudience(params.get('audience') ?? undefined) ?? (event ? null : initialAudience);
+      let saved = readEstimate(params.get('resume'));
+      // Signup can return to a plan using just ?resume= without an explicit audience.
+      const screen = target === 'business-hosting' && saved?.audience !== 'owner' ? target : saved?.audience ?? target;
+      const pending = returningBusiness.current;
+      returningBusiness.current = null;
+      if (pending && pending.to === screen) {
+        if (screen === 'business' && pending.code) {
+          params.set('resume', pending.code);
+          saved = readEstimate(pending.code);
+        }
+        const url = new URL(window.location.href);
+        url.search = params.toString();
+        window.history.replaceState({ ...window.history.state, businessEstimate: pending.code }, '', url);
+      }
       const browsing = screen === 'business-packages' || screen === 'free-business';
       const code = browsing && !saved ? window.history.state?.businessEstimate : params.get('resume');
       setBusinessCode(typeof code === 'string' && readEstimate(code)?.audience === 'business' ? code : undefined);
       setResume(saved?.audience === 'owner' ? saved : null);
       setOwnerPlan(saved?.audience === 'owner' ? saved.band : null);
-      setAudience(saved?.audience === 'business' && screen === 'business-hosting' ? screen : saved?.audience ?? screen);
+      setAudience(screen);
     }
     restore();
     window.addEventListener('popstate', restore);
@@ -94,6 +108,12 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
   function showBusiness(step: BusinessStep | null, code?: string, replace = false) {
     const next = step === 'paid' ? 'business' : step === 'free' ? 'free-business'
       : step === 'hosting' ? 'business-hosting' : step === 'packages' ? 'business-packages' : null;
+    if (replace && next !== audience && window.history.state?.businessFrom === next) {
+      // Return to the actual parent page, keeping its own Back destination.
+      returningBusiness.current = { to: next, code };
+      window.history.back();
+      return;
+    }
     const url = new URL(window.location.href);
     if (next) url.searchParams.set('audience', next);
     else url.searchParams.delete('audience');
@@ -101,7 +121,7 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
     else url.searchParams.delete('resume');
     const state = { businessEstimate: code };
     if (replace) window.history.replaceState({ ...window.history.state, ...state }, '', url);
-    else window.history.pushState(state, '', url);
+    else window.history.pushState({ ...state, businessFrom: audience }, '', url);
     setBusinessCode(code);
     setAudience(next);
   }

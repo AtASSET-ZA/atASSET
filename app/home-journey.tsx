@@ -112,6 +112,7 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
   const [asset, setAsset] = useState<ShowcaseAsset>('hilux');
   const [autoStart, setAutoStart] = useState(true);
   const [rangeEstimate, setRangeEstimate] = useState<string>();
+  const returningBusiness = useRef<{ step: string; code?: string } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const openedOnExample = useRef(false);
   const last = useRef('welcome');
@@ -141,6 +142,13 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
     openedOnExample.current = Boolean(readLocation(initialStep).example);
     const sync = () => {
       const location = readLocation(initialStep);
+      const pending = returningBusiness.current;
+      returningBusiness.current = null;
+      if (pending?.step === location.step) {
+        // Update the original entry without replacing the tour slide it came from.
+        location.businessEstimate = pending.code;
+        window.history.replaceState({ ...window.history.state, businessEstimate: pending.code }, '');
+      }
       const saved = window.history.state?.homeAsset;
       // A restored landing entry can lose its custom state on a router
       // refresh. In that case keep the asset from the preview we just left.
@@ -166,7 +174,7 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
     if (!restoredLanding && !restoredStep) return;
     const current = window.history.state;
     if (!current?.homeStep) {
-      window.history.replaceState({ ...current, homeStep: step, homeFrom: from, homeAsset: asset }, '');
+      window.history.replaceState({ ...current, homeStep: step, homeFrom: from, homeAsset: asset, businessEstimate }, '');
     }
   });
 
@@ -205,7 +213,8 @@ export default function HomeJourney({ signedIn, children, guide, initialStep = '
     // Only carry choices through the explicit Change asset range action.
     // Browser history still restores each visit independently.
     setRangeEstimate(back && plan !== -1 && next === 'owner-packages' ? window.history.state?.ownerEstimate : undefined);
-    if (back && from === next) {
+    if ((back || replace) && from === next) {
+      if (businessDetail) returningBusiness.current = { step: next, code: businessCode };
       window.history.back();
       return;
     }

@@ -89,6 +89,25 @@ async function checkBusinessPreviews(page, width, { clickLabel, step, href, whee
   await step(first);
   await clickLabel('View subscriptions');
   await step(first.split('-')[0] + '-packages');
+  if (audience === 'Dealer') {
+    // After a shortcut from the first preview, nested choices must return
+    // to that preview, not the last slide or a duplicate package screen.
+    await page.waitForSelector('[data-business-option="paid"]', {visible:true});
+    await page.click('[data-business-option="paid"]');
+    await step('dealer-paid');
+    await page.click('[data-business-help="hosting"]');
+    await step('dealer-hosting');
+    await page.click('[data-band="2"]');
+    await page.click('[data-business-use-range]');
+    await step('dealer-paid');
+    await page.click('[data-business-compare]');
+    await step('dealer-packages');
+    await page.click('[data-business-option="paid"]');
+    await step('dealer-paid');
+    assert.equal(await href('[data-business-signup]'), businessSignup('monthly','','host-2'));
+    await clickLabel('Back');
+    await step('dealer-packages');
+  }
   await clickLabel('Back');
   await page.mouse.move(0, 0);
   const images = new Set();

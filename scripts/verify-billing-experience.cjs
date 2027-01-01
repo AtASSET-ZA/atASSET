@@ -102,7 +102,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
   };
   const businessSignupCases = {
     'signup-business-free':'accountType=business&offer=free&service=insurance',
-    'signup-business-software':'accountType=business&offer=business-standard-monthly',
+    'signup-business-software':'accountType=business&offer=business-standard-monthly&estimate=business-standard-monthly.self.self.none',
     'signup-business-package':'accountType=business&offer=business-standard-annual&estimate=business-standard-annual.assisted.2.host-3&service=insurance',
     'signup-business-invalid':'accountType=business&offer=business-standard-monthly&estimate=business-standard-annual.assisted.2.host-3',
   };
@@ -704,6 +704,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await businessSignup(),'business-standard-annual.assisted.2.host-2','Comparing plans preserves optional help and hosting');
      await choose('[data-business-help="hosting"]');
      await choose('[data-business-no-hosting]');
+     await businessPage('[data-business="paid"]','business');
      assert.equal(await businessSignup(),'business-standard-annual.assisted.2.none');
      await openBusinessPicker('admin');
      await businessChoice('More than 10');
@@ -877,14 +878,17 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        }else{
          assert.match(details,/Paid Business.*Unlimited actions.*staff access.*We’ll email your invoices/);
          assert.equal(edit.searchParams.get('resume'),params.get('estimate'));
-         if(!params.has('estimate')){
+         if(mode==='signup-business-software'){
            assert.match(details,/R199 \/ month/);
            assert.doesNotMatch(details,/Optional help|Separate quote/);
-           assert.deepEqual(errors,[]);
-           continue;
+           await page.click('#accountSubtype-dropdown-button');
+           await page.waitForSelector('[role="option"]');
+           await page.$$eval('[role="option"]',els=>els.find(e=>e.textContent.includes('Insurance')).click());
+           await page.waitForSelector('[role="listbox"]',{hidden:true});
+         }else{
+           assert.match(details,/Optional help.*101–300 assets.*Separate quote/);
+           assert.match(details,/Software \+ admin.*R1 999 \/ year \+ R399 \/ month/);
          }
-         assert.match(details,/Optional help.*101–300 assets.*Separate quote/);
-         assert.match(details,/Software \+ admin.*R1 999 \/ year \+ R399 \/ month/);
        }
        assert.equal(await page.$eval('[name="accountSubtype"]',e=>e.value),'insurance-services');
        await clickText('Next');
@@ -911,7 +915,8 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        else{
          await page.type('form textarea','1 Example Road, George');
          const consent=await page.$eval('form input[type="checkbox"]',e=>e.labels[0].innerText);
-         assert.match(consent,/R1 999 per year for the software by invoice/);
+         assert.match(consent,mode==='signup-business-software'
+           ? /R199 per month for the software by invoice/ : /R1 999 per year for the software by invoice/);
          assert.doesNotMatch(consent,/R399|hosting|setup/i);
        }
        await typeField('email','business@example.test');
@@ -935,7 +940,8 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
          assert.equal(signupFixture.signups.length,1);
        }else{
          assert.equal(body.planKey,params.get('offer'));
-         assert.equal(body.businessEstimate,params.get('estimate'));
+         if(mode==='signup-business-software')assert.ok(!('businessEstimate' in body));
+         else assert.equal(body.businessEstimate,params.get('estimate'));
          assert.equal(body.billingPlanVersion,15);
          assert.equal(body.billingAccepted,true);
          assert.equal(body.billingEmail,'business@example.test');

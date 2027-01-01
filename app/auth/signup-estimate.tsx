@@ -1,38 +1,69 @@
-import Link from 'next/link';
 import type { BillingPlan } from '../../lib/billing-shared';
 import { rand } from '../../lib/hosting-pricing';
 import type { PackageEstimate } from '../../lib/subscription-estimate';
-import styles from './signup-estimate.module.css';
+import PricingIcon from '../pricing/pricing-icon';
+import styles from './owner-signup.module.css';
 
 type Props = {
-  estimate: PackageEstimate;
   plan?: BillingPlan;
-  trialDays: number;
-  expanded: boolean;
-  onToggle: () => void;
+  estimate: PackageEstimate | null;
+  credits: number;
+  loading: boolean;
+  error: string;
+  held: boolean;
 };
 
-export default function SignupEstimate({ estimate, plan, trialDays, expanded, onToggle }: Props) {
-  return <section className={styles.estimate} aria-label="Your package" data-signup-estimate>
-    <div className={styles.header}>
-      <strong>Your package</strong>
-      <Link href={estimate.editHref}>Edit package</Link>
-    </div>
-    <dl>
-      <div>
-        <dt>{plan ? plan.description : `Owner · ${trialDays}-day free trial`}</dt>
-        <dd>{plan ? `${rand(plan.amountCents)}/${plan.interval === 'annual' ? 'year' : 'month'}` : rand(0)}</dd>
+// An estimate is a price reference. Only the published software plan is accepted at signup.
+export default function BusinessSummary({ plan, estimate, credits, loading, error, held }: Props) {
+  const annual = plan?.interval === 'annual';
+  const price = plan ? rand(plan.amountCents) + (annual ? ' / year' : ' / month') : 'R0 / month';
+  const help = plan && estimate?.audience === 'business' && estimate.offer === plan.key && estimate.services.length
+    ? estimate : null;
+  const features = plan
+    ? ['Manage clients, stocklists and adverts', 'Update shared assets with permission', 'Give your team access']
+    : ['Work with assets your clients share', 'Update records with permission', 'View records without using credits'];
+
+  return <aside className={styles.summary} data-business-signup-summary data-signup-estimate={help ? '' : undefined}
+    aria-label="Package summary" aria-live="polite">
+    {error ? <p role="alert">{error}</p> : loading ? <p role="status">Loading your package…</p> : <>
+      <div className={styles.plan}>
+        <PricingIcon name="clients"/>
+        <div>
+          <h2>{plan ? 'Paid Business' : 'Free Business'}</h2>
+          <p>{plan ? 'Unlimited actions and staff access'
+            : credits + (credits === 1 ? ' action credit' : ' action credits') + ' per month'}</p>
+        </div>
       </div>
-      {estimate.services.map(service => <div key={service.label}>
-        <dt>{service.label}</dt><dd>{service.price}</dd>
-      </div>)}
-      {plan?.interval === 'monthly' && estimate.monthlyAdminCents > 0 && <div className={styles.subtotal}>
-        <dt>Subscription + admin</dt><dd>{rand(plan.amountCents + estimate.monthlyAdminCents)}/month</dd>
+      <div className={styles.block}>
+        <div className={styles.line}>Software<strong>{price}</strong></div>
+        {plan && <p>We’ll email your invoices.{!held && Number.isInteger(plan.dueDays) && (plan.dueDays === 0 ? ' Payment is due on issue.'
+          : ' Payment is due within ' + plan.dueDays + (plan.dueDays === 1 ? ' day.' : ' days.'))}</p>}
+      </div>
+      {plan && help ? <div className={styles.block}>
+        <h3>Optional help</h3>
+        <p>You’ll approve these services separately.</p>
+        {help.services.map(service => <div key={service.label} className={styles.service}>
+          <div className={styles.line}>{service.label}<strong>{service.price}</strong></div>
+        </div>)}
+        {help.monthlyAdminCents > 0 && <div className={styles.service}>
+          <div className={styles.line}>
+            <strong>{help.host ? 'Software + admin' : annual ? 'Recurring costs' : 'Monthly total with admin'}</strong>
+            <strong>{annual ? <>
+              <span>{price}</span> + <span>{rand(help.monthlyAdminCents)} / month</span>
+            </> : rand(plan.amountCents + help.monthlyAdminCents) + ' / month'}</strong>
+          </div>
+        </div>}
+      </div> : <div className={styles.block}>
+        <h3>What’s included</h3>
+        <ul className={styles.features}>
+          {features.map(feature => <li key={feature}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+              <path d="m3 12 6 6L21 5"/>
+            </svg>
+            {feature}
+          </li>)}
+        </ul>
       </div>}
-    </dl>
-    <p>Signup covers only your {plan ? 'subscription' : 'free trial'}. Arrange optional services separately with atASSET.</p>
-    <button type="button" aria-expanded={expanded} aria-controls="signup-plan-controls" onClick={onToggle}>
-      {expanded ? 'Hide plan options' : 'Change starting plan'}
-    </button>
-  </section>;
+    </>}
+  </aside>;
 }

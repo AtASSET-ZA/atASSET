@@ -69,16 +69,18 @@ export async function POST(request: Request): Promise<Response> {
     }
     const billingSignup = accountAccess !== 'desktop' ? null : await validateSignupBilling({ ...signupInput, accountType });
     if (choice === 'paid' && !billingSignup) throw new BillingError('This paid plan is unavailable. Refresh to review the available plans.');
-    if (signupInput?.ownerEstimate != null) {
+    for (const audience of ['owner', 'business'] as const) {
+      const field = `${audience}Estimate` as const;
+      const code = signupInput?.[field];
+      if (code == null) continue;
       const { readEstimate } = await import('../../../../lib/subscription-estimate');
-      const code = signupInput.ownerEstimate;
       const estimate = typeof code === 'string' ? readEstimate(code) : null;
-      if (choice !== 'paid' || publicType !== 'owner' || !billingSignup || estimate?.audience !== 'owner'
+      if (choice !== 'paid' || publicType !== audience || !billingSignup || estimate?.audience !== audience
           || estimate.offer !== billingSignup.plan.key || estimate.offer === 'owner-enterprise') {
-        throw new BillingError('Review the help requested for your Owner package.');
+        throw new BillingError('Review the help requested for your ' + (audience === 'owner' ? 'Owner' : 'Business') + ' package.');
       }
       // Keep the request with the signup job. Only the server-priced plan is invoiced.
-      if (estimate.services.length) billingSignup.ownerEstimate = code;
+      if (estimate.services.length) billingSignup[field] = code;
     }
     const terms=choice==='free'?await signupTerms():null;
     if(terms && Number(signupInput.termsVersion)!==terms.version)throw new BillingError('Free signup terms have changed. Refresh to review them.');

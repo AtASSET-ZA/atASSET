@@ -9,7 +9,11 @@ import { sharedEnquiryReturnTo } from '../../lib/external-share-permissions';
 
 import { money, type BillingPlan } from "../../lib/billing-shared";
 import { readEstimate } from "../../lib/subscription-estimate";
-import SignupEstimate from "./signup-estimate";
+import { businessOffers, rand } from "../../lib/hosting-pricing";
+import JourneyNavigation from "../journey-navigation";
+import BusinessSummary from "./signup-estimate";
+import PackageSignup, { packageReturnHref } from "./package-signup";
+import panel from "./owner-signup.module.css";
 import OwnerSignup from "./owner-signup";
 import InstallAtAsset from '../../components/InstallAtAsset';
 import DropdownOverlay from '../../components/DropdownOverlay';
@@ -580,9 +584,14 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   const [signupPlan,setSignupPlan] = useState<"free" | "paid" | null>(null);
   const [planKey,setPlanKey]=useState('');
   const [estimateRequest, setEstimateRequest] = useState<{code: string; offer: string} | null>(null);
-  const [showPlanControls, setShowPlanControls] = useState(false);
+  const [businessOffer, setBusinessOffer] = useState<string | null>(null);
+  const businessPackage = Boolean(businessOffer && signupForm.accountType === 'business' && mode === 'signup' && !businessSignup);
   const offers=billingPlans.filter(plan=>plan.accountType===signupForm.accountType);
-  const planOffer=offers.find(plan=>(plan.key??plan.accountType)===planKey)??offers.find(plan=>plan.interval==='monthly')??offers[0];
+  const published = businessOffers(offers);
+  // Package links must never silently fall back to a different billing interval.
+  const planOffer = businessPackage
+    ? [published.monthly, published.annual].find(plan => plan?.key === businessOffer)
+    : offers.find(plan => (plan.key ?? plan.accountType) === planKey) ?? offers.find(plan => plan.interval === 'monthly') ?? offers[0];
   const periodOffers=offers.filter(plan=>plan.interval===planOffer?.interval);
   const periods=(['monthly','annual','once'] as const).filter(period=>offers.some(plan=>plan.interval===period));
 
@@ -613,6 +622,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     const params = new URLSearchParams(window.location.search);
     const requestedOffer = params.get('offer');
     const estimateCode = params.get('estimate');
+    if (requestedAccountType === 'business' && !businessSignup) setBusinessOffer(requestedOffer);
     if (estimateCode && requestedOffer && requestedAccountType && !businessSignup) {
       setEstimateRequest({ code: estimateCode, offer: requestedOffer });
     }
@@ -769,12 +779,14 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   };
 
   const selectedBillingPlan = accountAccess === 'desktop' ? planOffer : undefined;
-  // Business estimates are a pricing reference only. Owner requests use the separate compact form.
-  const currentOffer = signupPlan === 'free' && signupForm.accountType === 'owner' ? 'free'
-    : selectedBillingPlan?.enabled && selectedBillingPlan.key === planKey ? planKey : null;
-  const estimate = estimateRequest && estimateRequest.offer === currentOffer && !billingPricingError
-    ? readEstimate(estimateRequest.code, currentOffer) : null;
-  const showEstimate = estimate?.audience === signupForm.accountType && estimate.services.length > 0;
+  // Business services are estimates only. Never include them in the invoice agreement.
+  const estimate = selectedBillingPlan && estimateRequest && estimateRequest.offer === selectedBillingPlan.key
+    ? readEstimate(estimateRequest.code, selectedBillingPlan.key) : null;
+  const loadingPackage = terms.version === 0 && !billingPricingError;
+  const invalidPackage = businessOffer !== 'free' && (!selectedBillingPlan || (estimateRequest && !estimate));
+  const packageError = billingPricingError || (!loadingPackage && invalidPackage
+    ? 'This package is unavailable. Go back to choose a Business package.' : '');
+  const packageBlocked = businessPackage && (loadingPackage || Boolean(packageError));
   useEffect(()=>{setBilling(current=>({...current,accepted:false}));},[selectedBillingPlan?.key,selectedBillingPlan?.accountType,selectedBillingPlan?.version]);
 
   const industryLabel = signupForm.accountType === 'business'
@@ -798,6 +810,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
   const handleSignupSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting || createdBusinessEmail || packageBlocked) return;
     setNotice(null);
 
     if (signupStep < 3) {
@@ -827,15 +840,19 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
         name,
         email,
         password: signupForm.password,
-        billingName: billing.name.trim() || name,
-        billingEmail: billing.email.trim() || email,
-        billingAddress: billing.address,
-        billingAccepted: billing.accepted,
+        ...(selectedBillingPlan ? {
+          billingName: billing.name.trim() || name,
+          billingEmail: billing.email.trim() || email,
+          billingAddress: billing.address,
+          billingAccepted: billing.accepted,
+          planKey: selectedBillingPlan.key,
+          billingPlanVersion: selectedBillingPlan.version,
+          ...(estimate?.audience === 'business' && estimate.services.length && estimateRequest
+            ? { businessEstimate: estimateRequest.code } : {}),
+        } : {}),
         ownerInvite: signupForm.accountType === "owner" ? new URLSearchParams(window.location.search).get("invite") : null,
         termsVersion:terms.version,
         signupPlan,
-        planKey:selectedBillingPlan?.key,
-        billingPlanVersion: selectedBillingPlan?.version,
         phone,
         businessName: signupForm.businessName.trim(),
         legalVersion: LEGAL_VERSION, acceptedTerms: signupForm.acceptTerms,
@@ -866,6 +883,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
       setSignupPlan(null);
       setPlanKey('');
       setAttempted(false);
+      setBusinessOffer(null);
       setSignupForm(initialSignupState);
       setSignupStep(1);
       setNotice({
@@ -1055,22 +1073,9 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     />;
   }
 
-  return (
-    <main className={styles.page} data-public-photo="auth">
-      <div className={styles.shell} ref={signupFlowRef}>
-        <div className={styles.topBar}>
-          <Link href={exitHref} className={styles.homeLink}>
-            {assetScan ? "Back to asset access" : tankScan ? "Back to tank access" : "Back to home"}
-          </Link>
-        </div>
-
-        <section className={styles.frame}>
-          <section
-            className={styles.authCard}
-            aria-labelledby="auth-heading"
-            aria-busy={isSubmitting}
-          >
-            <div className={styles.modeRail} aria-label="Authentication mode">
+  const content = (
+    <>
+            {!businessPackage && <div className={styles.modeRail} aria-label="Authentication mode">
               <button
                 type="button"
                 onClick={() => updateHashAndMode("signup")}
@@ -1088,7 +1093,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               >
                 Login
               </button>
-            </div>
+            </div>}
 
             {mode === 'signup' && !createdBusinessEmail && (
               <div className={styles.stepLines} role="progressbar" aria-label="Signup progress"
@@ -1097,10 +1102,10 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               </div>
             )}
             <div className={styles.authHeader}>
-              <h1 id="auth-heading" className={styles.authTitle}>
-                {copy.title}
+              <h1 id="auth-heading" className={businessPackage ? panel.title : styles.authTitle}>
+                {businessPackage && signupStep === 1 && !createdBusinessEmail ? 'Create your Business account' : copy.title}
               </h1>
-              {copy.text && <p id={mode === "signup" ? currentStep.id : undefined} className={styles.authText}>{copy.text}</p>}
+              {copy.text && !businessPackage && <p id={mode === "signup" ? currentStep.id : undefined} className={styles.authText}>{copy.text}</p>}
             </div>
 
             {notice && mode !== "signup" ? (
@@ -1137,7 +1142,8 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               />
             ) : mode === "signup" ? (
               <form
-                className={`${styles.form} ${styles.signupForm}`}
+                className={`${styles.form} ${styles.signupForm} ${businessPackage ? panel.form : ''}`}
+                data-business-signup-form={businessPackage || undefined}
                 onSubmit={handleSignupSubmit}
                 onInput={() => { if (notice) setNotice(null); }}
                 data-errors={showErrors || undefined}
@@ -1169,10 +1175,10 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         ref={signupPanelRef}
                         tabIndex={-1}
                         className={`${styles.signupStepCard} ${styles.signupWizardPanel}`}
-                        aria-labelledby="signup-step-workspace"
+                        aria-labelledby={businessPackage ? 'auth-heading' : "signup-step-workspace"}
                       >
                         <div className={`${styles.signupFieldGrid} ${styles.workspaceGrid}`}>
-                          <div className={styles.field}>
+                          {!businessPackage && <div className={styles.field}>
                             <span className={styles.label}>Account type</span>
                             <CustomSelect<PublicSignupAccountType>
                               name="accountType"
@@ -1199,7 +1205,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                             {fieldError("accountType")}
                             {signupForm.accountType && <small>{signupForm.accountType === 'owner'
                               ? 'I own or manage assets.' : 'I provide products or services to asset owners.'}</small>}
-                          </div>
+                          </div>}
 
                           {signupForm.accountType && <>
                           <div className={styles.field}>
@@ -1222,14 +1228,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                           </div>
 
                           {signupForm.accountSubtype && <>
-                          {showEstimate && <SignupEstimate
-                            estimate={estimate}
-                            plan={selectedBillingPlan}
-                            trialDays={terms.trial_days}
-                            expanded={showPlanControls}
-                            onToggle={() => setShowPlanControls(open => !open)}
-                          />}
-                          <fieldset id="signup-plan-controls" className={styles.planChoice} hidden={showEstimate && !showPlanControls}>
+                          {!businessPackage && <fieldset id="signup-plan-controls" className={styles.planChoice}>
                             <legend className={styles.label}>Choose your starting plan</legend>
                             <div className={styles.planChoices}>
                               {(['free','paid'] as const).map(choice => <label key={choice} className={styles.checkboxRow}>
@@ -1266,7 +1265,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 </div>
                               </div>
                             )}
-                          </fieldset>
+                          </fieldset>}
                           {signupForm.accountType === "business" ? (
                             <label className={`${styles.checkboxRow} ${styles.signupFieldWide} ${styles.directoryChoice}`}>
                               <input
@@ -1294,7 +1293,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         ref={signupPanelRef}
                         tabIndex={-1}
                         className={`${styles.signupStepCard} ${styles.signupWizardPanel}`}
-                        aria-labelledby="signup-step-details"
+                        aria-labelledby={businessPackage ? 'auth-heading' : "signup-step-details"}
                       >
                         <div className={styles.signupFieldGrid}>
                           {signupForm.accountType==='business'&&<label className={`${styles.field} ${styles.signupFieldWide}`}><span className={styles.label}>Business name</span><input name="businessName" required {...errorProps("businessName")} autoComplete="organization" maxLength={200} className={styles.input} value={signupForm.businessName} onChange={e=>setSignupForm(current=>({...current,businessName:e.target.value}))}/>{fieldError("businessName")}</label>}
@@ -1324,7 +1323,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                               name="phone" {...errorProps("phone")} required
                               autoComplete="tel"
                               inputMode="tel"
-                              placeholder="Phone or WhatsApp number"
+                              placeholder={businessPackage ? "Phone or WhatsApp" : "Phone or WhatsApp number"}
                               className={styles.input}
                               value={signupForm.phone}
                               onChange={(event) =>
@@ -1339,7 +1338,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
 
                           <div className={styles.field}>
                             <span className={styles.label}>
-                              How did you hear about atASSET?
+                              {businessPackage ? 'How did you find us?' : 'How did you hear about atASSET?'}
                             </span>
                             <CustomSelect
                               name="introducedByOption"
@@ -1432,18 +1431,23 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         ref={signupPanelRef}
                         tabIndex={-1}
                         className={`${styles.signupStepCard} ${styles.signupWizardPanel}`}
-                        aria-labelledby="signup-step-account"
+                        aria-labelledby={businessPackage ? 'auth-heading' : "signup-step-account"}
                       >
                         {issues.price && <p role="alert">{issues.price}</p>}
                         {selectedBillingPlan ? <div className={styles.billingSignup}>
+                          {!businessPackage && <>
                           <strong>{billingHeld ? 'Selected plan' : 'Your signup invoice'} · {money(selectedBillingPlan.amountCents)}</strong>
                           <p>{selectedBillingPlan.description} · {selectedBillingPlan.interval === 'once' ? 'One-time charge' : selectedBillingPlan.interval === 'monthly' ? 'Monthly' : 'Annual'} · No VAT applicable.</p>
-                          {showEstimate && <p>Only your subscription is included. Arrange optional services separately with atASSET.</p>}
                           {billingHeld ? <p>Billing is on hold. You won’t receive a signup invoice.</p> : <p>Payment due {selectedBillingPlan.dueDays === 0 ? 'on issue' : `within ${selectedBillingPlan.dueDays} days`}. Your invoice will be available in your account and emailed after signup.</p>}
-                          <label>Billing name<input value={billing.name} placeholder={signupForm.name || 'Name or business name'} onChange={e=>setBilling({...billing,name:e.target.value})}/></label>
-                          <label>Billing email<input type="email" {...errorProps("billingEmail")} value={billing.email} placeholder={signupForm.email || 'Uses your account email if left blank'} onChange={e=>setBilling({...billing,email:e.target.value})}/>{fieldError("billingEmail")}</label>
-                          <label>Billing address<textarea required {...errorProps("address")} value={billing.address} maxLength={600} onChange={e=>setBilling({...billing,address:e.target.value})}/>{fieldError("address")}</label>
-                          <label><input type="checkbox" required {...errorProps("accepted")} checked={billing.accepted} onChange={e=>setBilling({...billing,accepted:e.target.checked})}/> I agree to this price and billing interval. Recurring invoices start after my first payment.</label>
+                          </>}
+                          <label>Billing name<input name="billingName" value={billing.name} placeholder={signupForm.name || 'Name or business name'} onChange={e=>setBilling({...billing,name:e.target.value})}/></label>
+                          <label>Billing email<input name="billingEmail" type="email" {...errorProps("billingEmail")} value={billing.email} placeholder={signupForm.email || 'Same as account email'} onChange={e=>setBilling({...billing,email:e.target.value})}/>{fieldError("billingEmail")}</label>
+                          <label>Billing address<textarea name="billingAddress" required {...errorProps("address")} value={billing.address} maxLength={600} onChange={e=>setBilling({...billing,address:e.target.value})}/>{fieldError("address")}</label>
+                          <label><input name="billingAccepted" type="checkbox" required {...errorProps("accepted")} checked={billing.accepted} onChange={e=>setBilling({...billing,accepted:e.target.checked})}/>
+                            {businessPackage
+                              ? <span>I agree to pay {rand(selectedBillingPlan.amountCents)} per {selectedBillingPlan.interval === 'annual' ? 'year' : 'month'} for the software by invoice{billingHeld ? ' when billing starts' : ''}.</span>
+                              : 'I agree to this price and billing interval. Recurring invoices start after my first payment.'}
+                          </label>
                           {fieldError("accepted")}
                         </div> : null}
                         <div className={styles.signupFieldGrid}>
@@ -1470,9 +1474,9 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                           <label className={styles.field}>
                             <div className={styles.labelRow}>
                               <span className={styles.label}>Password</span>
-                              <span className={styles.helperText}>
+                              {!businessPackage && <span className={styles.helperText}>
                                 Minimum 8 characters
-                              </span>
+                              </span>}
                             </div>
 
                             <div className={styles.passwordWrap}>
@@ -1483,7 +1487,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 aria-invalid={showErrors && Boolean(issues.password || (signupForm.confirmPassword && issues.confirmPassword))}
                                 autoComplete="new-password"
                                 minLength={8}
-                                placeholder="Create a secure password"
+                                placeholder={businessPackage ? "At least 8 characters" : "Create a secure password"}
                                 className={`${styles.input} ${styles.passwordInput}`}
                                 value={signupForm.password}
                                 onChange={(event) =>
@@ -1518,7 +1522,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                                 name="confirmPassword" {...errorProps("confirmPassword")} required
                                 autoComplete="new-password"
                                 minLength={8}
-                                placeholder="Repeat your password"
+                                placeholder={businessPackage ? "Repeat password" : "Repeat your password"}
                                 className={styles.input}
                                 value={signupForm.confirmPassword}
                                 onChange={(event) =>
@@ -1562,7 +1566,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                   <button
                     type="submit"
                     className={styles.primaryButton}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || packageBlocked}
                   >
                     {isSubmitting
                       ? "Creating account..."
@@ -1570,7 +1574,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                         ? "Next"
                         : "Create my account"}
                   </button>
-                  {signupStep === 1 ? (
+                  {!businessPackage && (signupStep === 1 ? (
                     <Link href="/" className={styles.secondaryButton}>
                       Cancel
                     </Link>
@@ -1584,7 +1588,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
                     >
                       Back
                     </button>
-                  )}
+                  ))}
                 </div>
               </form>
             ) : null}
@@ -1734,6 +1738,41 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
               </form>
             ) : null}
 
+    </>
+  );
+
+  if (businessPackage) {
+    const editHref = businessOffer === 'free' ? '/pricing?audience=free-business'
+      : estimate?.editHref ?? '/pricing?audience=business';
+    const navigation = createdBusinessEmail || exitHref !== '/'
+      ? <JourneyNavigation backHref={exitHref} destination={exitHref === '/' ? 'home' : 'access'}/>
+      : signupStep === 1
+        ? <JourneyNavigation backHref={packageReturnHref(editHref)} destination="my package"/>
+        : <JourneyNavigation destination={SIGNUP_STEPS[signupStep - 2].title}
+            onBack={() => { if (!isSubmitting) moveToSignupStep((signupStep - 1) as SignupStep); }}/>;
+    return <PackageSignup titleId="auth-heading" navigation={navigation} flowRef={signupFlowRef}>
+      <div className={`${panel.account} ${styles.businessAccount}`} aria-busy={isSubmitting}>{content}</div>
+      <BusinessSummary plan={selectedBillingPlan} estimate={estimate} credits={terms.monthly_credits}
+        held={billingHeld} loading={loadingPackage} error={packageError}/>
+    </PackageSignup>;
+  }
+
+  return (
+    <main className={styles.page} data-public-photo="auth">
+      <div className={styles.shell} ref={signupFlowRef}>
+        <div className={styles.topBar}>
+          <Link href={exitHref} className={styles.homeLink}>
+            {assetScan ? "Back to asset access" : tankScan ? "Back to tank access" : "Back to home"}
+          </Link>
+        </div>
+
+        <section className={styles.frame}>
+          <section
+            className={styles.authCard}
+            aria-labelledby="auth-heading"
+            aria-busy={isSubmitting}
+          >
+            {content}
           </section>
         </section>
       </div>

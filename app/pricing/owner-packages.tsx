@@ -20,20 +20,22 @@ type Props = {
   trialDays?: number;
   billingHeld?: boolean;
   standalone?: boolean;
+  origin?: 'services' | 'explore';
 };
 
-function Selector({ label, value, panel, onOpen, onClear, children }: {
-  label: string; value: string; panel: Panel; onOpen: (panel: Panel) => void; onClear?: () => void; children: ReactNode;
+export function Selector<T extends Panel | 'hosting'>({ label, value, panel, onOpen, onClear, children, business = false }: {
+  label: string; value: string; panel: T; onOpen: (panel: T) => void; onClear?: () => void; children: ReactNode; business?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   return <div className={styles.row}>
     <strong>{label}</strong>
     <div className={styles.field}>
-      <button ref={trigger} type="button" className={styles.select} data-owner-help={panel} aria-label={label + ', ' + value}
-        aria-haspopup="dialog" onClick={() => onOpen(panel)}>
+      <button ref={trigger} type="button" className={styles.select} aria-label={label + ', ' + value}
+        data-owner-help={business ? undefined : panel} data-business-help={business ? panel : undefined}
+        aria-haspopup={panel === 'hosting' ? undefined : 'dialog'} onClick={() => onOpen(panel)}>
         {value}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 7 7 7 7-7" stroke="currentColor" fill="none" strokeWidth="2"/></svg>
       </button>
-      {onClear && <button type="button" className={styles.clear} data-owner-remove-admin
+      {onClear && <button type="button" className={styles.clear} data-owner-remove-admin={!business || undefined} data-business-remove-admin={business || undefined}
         aria-label="Remove monthly admin help" title="Remove monthly admin help"
         onClick={() => { onClear(); trigger.current?.focus({ preventScroll: true }); }}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
@@ -43,11 +45,24 @@ function Selector({ label, value, panel, onOpen, onClear, children }: {
   </div>;
 }
 
-function Price({ cents, annual = false }: { cents: number; annual?: boolean }) {
+export function Price({ cents, annual = false }: { cents: number; annual?: boolean }) {
   return <><b>{rand(cents)}</b> / {annual ? 'year' : 'month'}</>;
 }
 
-export default function OwnerPackages({ offers, plan, onSelect, resume, onChange, signedIn, trialDays, billingHeld, standalone = false }: Props) {
+export function RecurringTotal({ rate, adminCents, business = false }: {
+  rate: BillingPlan; adminCents: number; business?: boolean;
+}) {
+  if (!adminCents) return null;
+  const annual = rate.interval === 'annual';
+  return <div className={styles.total} data-owner-total={!business || undefined} data-business-total={business || undefined} aria-live="polite">
+    <strong>{annual ? 'Recurring costs' : 'Monthly total'}</strong>
+    <span>{annual ? <>
+      <Price cents={rate.amountCents} annual/> + <Price cents={adminCents}/>
+    </> : <Price cents={rate.amountCents + adminCents}/>}</span>
+  </div>;
+}
+
+export default function OwnerPackages({ offers, plan, onSelect, resume, onChange, signedIn, trialDays, billingHeld, origin, standalone = false }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [channel, setChannel] = useState<Channel>('WhatsApp');
@@ -61,6 +76,7 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
   }, [plan, standalone]);
 
   const packages = ownerPackageOptions(offers);
+  const context = origin ? '&from=' + origin : '';
   const trial = !signedIn && trialDays !== undefined && trialDays > 0;
   if (plan === null) return <section className={styles.packages} aria-labelledby="owner-package-title">
     <h1 tabIndex={-1} ref={heading} id="owner-package-title">Owner Packages</h1>
@@ -75,7 +91,7 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
       onSelect(index, estimateCode(key, previous?.setup ?? 'self', previous?.admin ?? 'self', false));
     }}/>
     {trial && <div className={styles.ownerActions}>
-      <Link className={styles.primary} href={trialUrl} data-owner-trial>Start your {trialDays}-day free trial</Link>
+      <Link className={styles.primary} href={trialUrl.replace('#signup', context + '#signup')} data-owner-trial>Start your {trialDays}-day free trial</Link>
       <p className={styles.note}>Choose your package later.</p>
     </div>}
     <ContactButton topic="the Owner subscription" />
@@ -126,19 +142,14 @@ export default function OwnerPackages({ offers, plan, onSelect, resume, onChange
           onClear={admin === 'self' ? undefined : () => onChange(estimateCode(rate?.key ?? 'owner-enterprise', setup, 'self', false))}>
           {help.cents ? <Price cents={help.cents}/> : help.price}
         </Selector>
-        {rate && help.cents > 0 && <div className={styles.total} data-owner-total aria-live="polite">
-          <strong>{annual ? 'Recurring costs' : 'Monthly total'}</strong>
-          <span>{annual ? <>
-            <Price cents={rate.amountCents} annual/> + <Price cents={help.cents}/>
-          </> : <Price cents={rate.amountCents + help.cents}/>}</span>
-        </div>}
+        {rate && <RecurringTotal rate={rate} adminCents={help.cents}/>}
       </div>
       {rate ? <>
         {signedIn ? <div className={styles.actions}>
           <ContactButton inline label="Discuss my package" plan={contactPlan} />
           <Link className={styles.secondary} href="/account">Go to my account</Link>
         </div> : <div className={styles.ownerActions}>
-          <Link className={styles.primary} href={'/auth?accountType=owner&offer=' + rate.key + '&estimate=' + encodeURIComponent(code) + '#signup'}
+          <Link className={styles.primary} href={'/auth?accountType=owner&offer=' + rate.key + context + '&estimate=' + encodeURIComponent(code) + '#signup'}
             data-owner-signup>Continue to sign up</Link>
         </div>}
       </> : <>

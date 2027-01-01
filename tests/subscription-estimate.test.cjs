@@ -22,9 +22,27 @@ test('Paid Business keeps hosting rates separate from the subscription and month
   const code = estimateCode(key, 'assisted', '5', true);
   const estimate = readEstimate(code, key);
   assert.equal(estimate.monthlyAdminCents, 89900);
-  assert.deepEqual(estimate.services.map(item => item.price), ['R899/month', 'From R249.75/client/year', 'R250/hour']);
+  assert.deepEqual(estimate.services.map(item => item.price), ['R899/month', 'Separate quote', 'R250/hour']);
   assert.equal(readEstimate(code, 'free'), null);
   assert.deepEqual(readEstimate('business-standard-monthly.self.self.none').services, []);
+});
+
+test('Combined hosting ranges round-trip without setting a fee or changing a retainer', () => {
+  const key = 'business-standard-monthly';
+  for (const [index, range] of ['1–25', '26–100', '101–300', '301+'].entries()) {
+    const code = estimateCode(key, 'custom', '2', true, index + 1);
+    const estimate = readEstimate(code, key);
+    assert.equal(estimate.host, true);
+    assert.equal(estimate.hostRange, index + 1);
+    assert.equal(estimate.monthlyAdminCents, 39900);
+    assert.deepEqual(estimate.services[1], { label: 'Client hosting · ' + range + ' assets', price: 'Separate quote' });
+    assert.equal(estimate.editHref, '/pricing?resume=' + code);
+    assert.equal(readEstimate(code.replace(key, 'owner-band-1-monthly').replace('custom', 'self')), null);
+  }
+  assert.equal(estimateCode(key, 'self', 'self', false, 1), key + '.self.self.none');
+  for (const suffix of ['host-0', 'host-5', 'host-01', 'host--1', 'host-1.0', 'none-1']) {
+    assert.equal(readEstimate(key + '.self.self.' + suffix), null);
+  }
 });
 
 test('Malformed estimates, cross-account extras and injected prices cannot create offers', () => {

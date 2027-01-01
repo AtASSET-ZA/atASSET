@@ -957,3 +957,55 @@
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }
 }
+
+/* Package signups share the Owner panel. The standalone signup and login keep their own frame. */
+.businessAccount { min-width: 0; }
+.businessAccount .stepLines { margin-bottom: var(--space); }
+.businessAccount .authHeader h1 { font-size: clamp(1.5rem, 2.65cqw, 2.2rem); }
+.businessAccount .signupFieldGrid:not(.workspaceGrid) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: .85rem 1rem;
+}
+.businessAccount .workspaceGrid > .field small,
+.businessAccount .label,
+.businessAccount .checkboxRow,
+.businessAccount .customSelectButtonCopy,
+.businessAccount .billingSignup { color: var(--owner-text); }
+.businessAccount .label,
+.businessAccount .billingSignup label:not(:has(input[type=checkbox])) {
+  color: var(--owner-ink);
+  font-size: 1rem;
+  font-weight: 755;
+}
+.businessAccount .signupForm .input:not([type=checkbox]),
+.businessAccount .signupForm .customSelectButton,
+.businessAccount .signupForm .billingSignup :is(input:not([type=checkbox]),textarea) {
+  min-width: 0;
+  min-height: 2.6rem;
+  padding-block: .5rem;
+  border-color: var(--owner-border);
+  border-radius: .54rem;
+  background: var(--owner-panel);
+  color: var(--owner-text);
+  font-size: 1rem;
+  font-weight: 500;
+  box-shadow: none;
+}
+.businessAccount .signupForm .customSelectChevron { border-color: currentColor; }
+.businessAccount .signupForm :is(input,textarea)::placeholder { color: var(--typing-field-placeholder); }
+.businessAccount .signupForm :is(input:not([type=checkbox]),textarea,.customSelectButton):focus {
+  border-color: var(--owner-focus);
+  box-shadow: 0 0 0 3px #0baf6b24;
+}
+.businessAccount .signupForm .passwordInput { padding-right: 4.25rem; }
+.businessAccount .billingSignup {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .85rem 1rem;
+  margin-bottom: .85rem;
+}
+.businessAccount .billingSignup label { min-width: 0; margin: 0; }
+.businessAccount .billingSignup :is(label:has(textarea), label:has(input[type=checkbox]), .fieldError) {
+  grid-column: 1 / -1;
+}
+.businessAccount .billingSignup input[type=checkbox] { width: 1.08rem; height: 1.08rem; }

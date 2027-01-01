@@ -80,9 +80,10 @@ test('each retainer is charged monthly at the agreed fee', () => {
 });
 
 
-test('pricing links resolve to the three current choices, including legacy URLs', async () => {
+test('pricing links include the Business comparison, hosting page and legacy plan URLs', async () => {
   const { pricingAudience } = await import('../lib/subscription-options.ts');
   for (const [input, expected] of [
+    ['business-packages', 'business-packages'], ['business-hosting', 'business-hosting'],
     ['owner', 'owner'], ['business', 'business'], ['paid-business', 'business'],
     ['free-business', 'free-business'], ['dealer', 'business'], ['middleman', 'free-business'],
     [undefined, null], ['unknown', null],

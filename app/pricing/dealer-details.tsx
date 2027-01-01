@@ -1,11 +1,11 @@
 import { ownerHosting, rand } from '../../lib/hosting-pricing';
-import styles from './owner-journey.module.css';
+import styles from './pricing.module.css';
 
 export default function DealerDetails({ topic }: { topic: 'funding' | 'commission' }) {
   return <div className={styles.benefits}>
     {topic === 'funding' && <div>
       <p><strong>You manage your clients.</strong> atASSET works through your business.</p>
-      <p>Client hosting costs 25% of normal Owner hosting fees per client, based on active assets across that client’s registers. Your Paid Business subscription is separate.</p>
+      <p>Select a combined range for your quote. Client hosting costs 25% of normal Owner hosting fees per client, based on active assets across that client’s registers. Your Paid Business subscription is separate.</p>
       <dl className={styles.dealerRates}>
         {ownerHosting.map(plan => <div key={plan.range}><dt>{plan.range} assets per client</dt><dd><span className={styles.rate}>{rand(plan.monthly / 4)}/month</span> · <span className={styles.rate}>{rand(plan.annually / 4)}/year</span></dd></div>)}
         <div><dt>301+ assets per client</dt><dd>Custom quote</dd></div>

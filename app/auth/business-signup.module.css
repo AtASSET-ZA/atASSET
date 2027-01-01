@@ -6,10 +6,11 @@
 }
 .account form { display: flex; flex-direction: column; min-width: 0; }
 .account form[data-business-signup-form] { min-height: 100%; }
-.account fieldset { align-content: space-between; flex: 1; }
-.account h1 { margin-bottom: var(--space); }
+.account fieldset { align-content: space-between; flex: 1; row-gap: clamp(.5rem, calc(var(--space) - .4rem), .92rem); }
+.account [data-business-signup-form] label { row-gap: clamp(.25rem, calc(var(--space) - .68rem), .4rem); }
+.account h1 { margin-bottom: max(.5rem, calc(var(--space) - .4rem)); }
 .step, .changed { color: var(--owner-accent); font-size: .93rem; font-weight: 710; }
-.step { margin-bottom: .44rem; }
+.step { margin-bottom: clamp(.22rem, calc(var(--space) - .65rem), .44rem); }
 .account button[aria-haspopup=listbox] {
   padding-block: .5rem;
   min-height: 2.6rem;
@@ -95,12 +96,4 @@
 @container edit (max-width: 39rem) {
   .editor label { grid-template-columns: 1fr auto; gap: .6rem; font-size: 1rem; }
   .editor select { grid-row: 2; grid-column: 1 / -1; }
-}
-
-/* Keep both actions and the last line of the summary in view on short laptop displays. */
-@media (max-height: 755px) {
-  .account fieldset { row-gap: .52rem; }
-  .account .step { margin-bottom: .24rem; }
-  .account h1 { margin-bottom: .5rem; }
-  .account [data-business-signup-form] label { row-gap: .25rem; }
 }

@@ -29,6 +29,7 @@ type Props = {
   initialBusinessType?: string;
   initialOffer?: string | null;
   initialEstimate?: string;
+  onPackageChange?: (offer: string, code?: string) => void;
   service?: string | null;
   exitHref?: string;
   onBack?: () => void;
@@ -47,7 +48,7 @@ function Join(props: Props) {
 
 const industries = SIGNUP_ACCOUNT_SUBTYPE_OPTIONS.business;
 
-function BusinessForm({ pricing, initialOffer, initialEstimate, service, initialBusinessType, initialEmail = '',
+function BusinessForm({ pricing, initialOffer, initialEstimate, onPackageChange, service, initialBusinessType, initialEmail = '',
   returnTo, sender, exitHref = '/', onBack, invited }: Props & {pricing: ReturnType<typeof useSignupPricing>}) {
   const target = sharedEnquiryReturnTo(returnTo);
   const team = target === '/team';
@@ -94,6 +95,9 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, service, initial
     setError('');
   }
   function changePackage(nextOffer: string, nextCode?: string) {
+    if (!nextCode && nextOffer !== 'free' && estimate) {
+      nextCode = estimateCode(nextOffer, estimate.setup, estimate.admin, estimate.host, estimate.hostRange);
+    }
     if (nextOffer !== offer) {
       setAccepted(false);
       setChanged(paid && nextOffer !== 'free' && step === 2);
@@ -103,6 +107,7 @@ function BusinessForm({ pricing, initialOffer, initialEstimate, service, initial
     setDialog(null);
     if (initialOffer) {
       // Keep reload and back navigation in sync. Never put personal form fields in history.
+      onPackageChange?.(nextOffer, nextCode);
       const url = new URL(window.location.href);
       url.searchParams.set('offer', nextOffer);
       if (nextCode) url.searchParams.set('estimate', nextCode);

@@ -108,10 +108,23 @@ export async function getBillingWorkspace(userId: string) {
   const p=profile.rows[0];
   const accountCustomer=billingAccountCustomer(p,p.account_profile??{});
   const control=(await getDb().query('select held,version from aim4price_billing_controls where user_id=$1',[userId])).rows[0];
-  const selected=(await getDb().query("select quote->'plan' as plan from aim4price_billing_signup_jobs where user_id=$1",[userId])).rows[0]?.plan;
+  const signup = (await getDb().query<Pick<SignupBilling, 'customer' | 'plan' | 'manualInvoice'>>(`
+    select quote->'plan' as plan, quote->'customer' as customer,
+           quote->>'manualInvoice'='true' as "manualInvoice"
+    from aim4price_billing_signup_jobs where user_id=$1`, [userId])).rows[0];
+  const selected = signup?.plan;
+  // A hold skips the signup draft and billing profile. Keep the accepted invoice details
+  // available for a later manual draft without scheduling or issuing anything.
+  const fallback = signup?.manualInvoice && selected?.accountType === 'business' ? signup : undefined;
+  const customer = p.customer ?? fallback?.customer;
   const ap=p.account_profile;
   const planLabel=selected ? selected.description+' · '+selected.interval : ap?.account_type==='owner'&&ap.owner_trial_requested ? 'Owner trial' : ap?.account_type==='business'?'Free Business':ap?.account_type==='dealer'?(ap.account_subtype==='equipment-middleman'?'Free Middleman':'Paid Business'):'Owner';
-  return { planLabel,accessStatus:ap?.account_status,control:control??{held:false,version:0}, signupType:p.account_profile?.account_type, trialEnd:p.account_profile?.owner_trial_ends_at??null, supportsHostedRegisters:p.account_profile?.account_type === 'dealer' && p.account_profile?.account_subtype !== 'equipment-middleman', agreement:await getBillingAgreement(userId), agreementHistory:(await getDb().query('select action,detail,created_at from aim4price_billing_agreement_events where user_id=$1 order by id desc limit 20',[userId])).rows, accountCustomer, customer:{...accountCustomer,...p.customer,businessName:p.customer?.businessName||accountCustomer.businessName,address:p.customer?.address||accountCustomer.address,reference:''}, nextBillingDate:p.next_billing_date, interval:p.interval ?? 'once', amountCents:Number(p.amount_cents ?? 0) };
+  return { planLabel,accessStatus:ap?.account_status,control:control??{held:false,version:0}, signupType:p.account_profile?.account_type, trialEnd:p.account_profile?.owner_trial_ends_at??null, supportsHostedRegisters:p.account_profile?.account_type === 'dealer' && p.account_profile?.account_subtype !== 'equipment-middleman', agreement:await getBillingAgreement(userId), agreementHistory:(await getDb().query('select action,detail,created_at from aim4price_billing_agreement_events where user_id=$1 order by id desc limit 20',[userId])).rows, accountCustomer,
+    customer: { ...accountCustomer, ...customer, businessName: customer?.businessName || accountCustomer.businessName,
+      address: customer?.address || accountCustomer.address, reference: '' },
+    nextBillingDate: p.next_billing_date, interval: p.interval ?? fallback?.plan.interval ?? 'once',
+    amountCents: Number(p.amount_cents ?? fallback?.plan.amountCents ?? 0),
+  };
 }
 export async function globalBillingControl() {
   await ensureBillingSchema();
@@ -195,7 +208,7 @@ async function issueLocked(db: PoolClient, row: QueryResultRow, actor: string, s
   await event(db,row.id,actor,'issued',number);
 }
 // Only the first activation of a self-registered Paid Business needs a notice.
-// The account email is resolved by the existing outbox, independently of the invoice recipient.
+// Store only the optional receipt. The sender adds the activation text after checking current access.
 async function queueBusinessActivation(db: PoolClient, userId: string, receipt = '') {
   const result = await db.query(`
     insert into aim4price_subscription_mail(event_key, user_id, subject, body)
@@ -203,10 +216,7 @@ async function queueBusinessActivation(db: PoolClient, userId: string, receipt =
     from aim4price_billing_signup_jobs
     where user_id = $1 and quote->>'subscription' = 'true' and quote->>'manualInvoice' = 'true'
       and quote->'plan'->>'key' in ('business-standard-monthly', 'business-standard-annual')
-    on conflict do nothing returning event_key`, [
-    userId, 'Your atASSET Paid Business account is active',
-    [receipt, 'You can now sign in to atASSET and open Shared Assets.'].filter(Boolean).join(' '),
-  ]);
+    on conflict do nothing returning event_key`, [userId, 'Your atASSET Paid Business account is active', receipt]);
   return Boolean(result.rowCount);
 }
 

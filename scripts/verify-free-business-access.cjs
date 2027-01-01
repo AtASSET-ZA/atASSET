@@ -1,6 +1,7 @@
 /* Local UI fixtures and intercepted APIs. No real email, signup or production data. */
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
+const {randomBytes}=require('node:crypto');
 const puppeteer=require('puppeteer-core');
 const root=path.resolve(__dirname,'..'),fixture=path.join(root,'app/business/phase1-validation');
 const output=path.join(root,'.next/free-business-validation');
@@ -65,13 +66,9 @@ async function checkAccess(page,requests){
  assert.ok(resetLinks.includes('/auth?returnTo='+encodeURIComponent(enquiry)+'#forgot'));
 }
 
-async function checkSignup(browser,mobile,paid){
- const page=await browser.newPage(),requests=[],errors=[];
- const label=(paid?'paid':'free')+(mobile?'-mobile':'-desktop');
- const activate=selector=>mobile?page.tap(selector):page.click(selector);
+async function mockAPIs(page,requests=[]){
  const user={id:'fixture-user',email:'example@test.invalid',emailVerified:false};
  let created=false;
- page.on('pageerror',e=>errors.push(e.message));
  await page.setRequestInterception(true);
  page.on('request',r=>{
   const url=new URL(r.url()),route=url.pathname;
@@ -85,10 +82,37 @@ async function checkSignup(browser,mobile,paid){
   if(route==='/api/auth/get-session')data=created?{user}:null;
   return r.respond({status:200,contentType:'application/json',body:JSON.stringify(data)});
  });
+ return user;
+}
+
+async function checkAuthEntry(browser){
+ for(const route of ['/business/join','/auth?accountType=business&offer=free','/auth?accountType=business&offer=free#login']){
+  const page=await browser.newPage();
+  await mockAPIs(page);
+  await page.setViewport(portrait);
+  await page.goto(origin+route,{waitUntil:'networkidle2',timeout:120000});
+  if(route.endsWith('#login')){
+   await page.waitForSelector('input[autocomplete=current-password]');
+   assert.equal(await page.$('[data-mobile-landscape-entry]'),null,'Login stays quiet');
+   await page.tap('[aria-label="Authentication mode"] button[aria-pressed=false]');
+  }
+  await page.waitForSelector('[data-mobile-landscape-entry]');
+  await page.waitForSelector('[data-business-signup-form]');
+  assert.ok(await page.$('[data-website-canvas][inert]'));
+  await page.close();
+ }
+}
+
+async function checkSignup(browser,mobile,paid){
+ const page=await browser.newPage(),requests=[],errors=[];
+ const label=(paid?'paid':'free')+(mobile?'-mobile':'-desktop');
+ const activate=selector=>mobile?page.tap(selector):page.click(selector);
+ page.on('pageerror',e=>errors.push(e.message));
+ const user=await mockAPIs(page,requests);
  try{
   await page.setViewport(mobile?portrait:{width:1440,height:1000});
   const search=paid?'accountType=business&offer=business-standard-annual&estimate='+estimate+'#signup':'returnTo='+encodeURIComponent(enquiry);
-  await page.goto(origin+'/business/phase1-validation?'+search,{waitUntil:'networkidle2',timeout:120000});
+  await page.goto(origin+(paid?'/auth?':'/business/phase1-validation?')+search,{waitUntil:'networkidle2',timeout:120000});
   await page.waitForSelector('[data-business-signup-form] button[type=submit]:enabled');
   await page.waitForSelector('[data-business-signup-summary] h2');
   if(mobile){
@@ -188,24 +212,23 @@ async function main(){
  await fs.mkdir(fixture);
  try{
   await fs.writeFile(path.join(fixture,'page.tsx'),`'use client';
-import {useState,useEffect} from 'react';
+import {useState} from 'react';
 import Signup from '../join/business-signup';
 import Gate from '../../../components/SharedEnquiryAccess';
-import AuthClient from '../../auth/auth-client';
 import Reset from '../../reset-password/reset-password-client';
 export default function Fixture(){
- const [mode,setMode]=useState('');
- useEffect(()=>setMode(new URLSearchParams(location.search).has('offer')?'paid':'signup'),[]);
+ const [mode,setMode]=useState('signup');
  return <><nav hidden data-ready={!!mode}>{['request-access','reset'].map(x=><button key={x} value={x} onClick={()=>setMode(x)}>{x}</button>)}</nav>
- {mode==='signup'?<Signup returnTo="${enquiry}"/>:mode==='paid'?<AuthClient/>:mode==='reset'?<Reset token="fixture" error="" returnTo="${enquiry}"/>:mode==='request-access'?<Gate returnTo="${enquiry}" access="request-access"/>:null}</>
+ {mode==='signup'?<Signup returnTo="${enquiry}"/>:mode==='reset'?<Reset token="fixture" error="" returnTo="${enquiry}"/>:mode==='request-access'?<Gate returnTo="${enquiry}" access="request-access"/>:null}</>
 }
 `);
-  server=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','-H','127.0.0.1','-p','3034'],{cwd:root,detached:true,env:{...process.env,NEXT_TELEMETRY_DISABLED:'1',PGHOST:'127.0.0.1',PGPORT:'5432',PGUSER:'validation',PGPASSWORD:'local-only',PGDATABASE:'validation',BETTER_AUTH_SECRET:'local-validation-only'},stdio:['ignore','pipe','pipe']});
+  server=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','-H','127.0.0.1','-p','3034'],{cwd:root,detached:true,env:{...process.env,NEXT_TELEMETRY_DISABLED:'1',PGHOST:'127.0.0.1',PGPORT:'5432',PGUSER:'validation',PGPASSWORD:'local-only',PGDATABASE:'validation',BETTER_AUTH_SECRET:randomBytes(32).toString('hex')},stdio:['ignore','pipe','pipe']});
   server.stderr.pipe(process.stderr);
   await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Next startup timeout')),60000);server.stdout.on('data',d=>{if(d.toString().includes('Ready')){clearTimeout(timeout);resolve();}});server.on('exit',code=>{clearTimeout(timeout);reject(Error('Next exited '+code));});});
   browser=await puppeteer.launch({executablePath:process.env.CANVAS_BROWSER_PATH||await require('@sparticuz/chromium').executablePath(),args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-gpu'],headless:true,pipe:true});
   await fs.mkdir(output,{recursive:true});
   for(const mobile of [false,true])for(const paid of [false,true])await checkSignup(browser,mobile,paid);
+  await checkAuthEntry(browser);
   console.log('PASS signup, verification handover, access request, reset links, desktop, turn prompt, rotation and keyboard');
  }finally{if(server&&server.exitCode===null){await new Promise(resolve=>{server.once('exit',resolve);server.kill('SIGTERM');});}await fs.rm(fixture,{recursive:true,force:true});await fs.rm(path.join(root,'.next/types/app/business/phase1-validation'),{recursive:true,force:true});if(browser)await browser.close();}
 }

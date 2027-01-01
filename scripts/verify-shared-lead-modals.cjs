@@ -549,7 +549,11 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
   await changeView('Dealer view');await page.waitForSelector('[data-dealer-facts]');
   await click('Manage');await page.waitForSelector('[data-manage-actions]');
   if(width===768){
-   assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['loggedProblems','addDocuments','reports']);
+   assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['maintenance','loggedProblems','addDocuments','reports']);
+   await page.click('[data-manage-action="maintenance"]');
+   await page.waitForSelector('[data-manage-action="scheduledWork"]');
+   assert.equal(await page.$('[data-manage-action="addMaintenance"],[data-manage-action="maintenanceSchedules"]'),null,
+     'Read-only maintenance reports allow viewing scheduled work without recording or scheduling services');
    continue;
   }
   assert.deepEqual(await page.$$eval('[data-manage-actions] [data-manage-action]',els=>els.map(e=>e.dataset.manageAction)),['details','maintenance','loggedProblems','addPhotos','location','addDocuments','addCosts','documents','reports','suggestValue']);

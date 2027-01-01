@@ -24,6 +24,12 @@ import { hasShown, isInstallPage, markShown, noteGuideEnded } from '../lib/phone
 
 const FIT_BUTTON_RATIO = 1.25;
 
+function quietPhoneTask(pathname: string) {
+  // An inactive session can render Switch account at the same URL as a new signup.
+  if (pathname === '/auth' && document.getElementById('switch-account-heading')) return true;
+  return isQuietPhoneRoute(pathname, window.location.hash, window.location.search);
+}
+
 function relativeSize(ratio: number, fit: number): WebsitePreference {
   return Math.abs(ratio - 1) < .001 ? { mode: 'auto' } :
     { mode: 'manual', scale: clampManualWebsiteScale(ratio * fit) };
@@ -265,7 +271,7 @@ export default function SiteWorkspaceZoom({ children, footer }: {
   }, [isPhone, native, scale]);
 
   const playPinchGuide = useCallback((replay = false) => {
-    if (!replay && (isQuietPhoneRoute(pathname) || hasShown('guide') || document.hidden ||
+    if (!replay && (quietPhoneTask(pathname) || hasShown('guide') || document.hidden ||
       document.documentElement.hasAttribute('data-phone-editing') || phoneDialogOpen())) return;
     markShown('guide');
     setShowIntro(false);
@@ -294,8 +300,9 @@ export default function SiteWorkspaceZoom({ children, footer }: {
     }
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const syncLandscapeEntry = () => {
+      const entry = pathname === '/auth' ? pathname + window.location.hash : pathname;
       if (document.documentElement.hasAttribute('data-phone-editing')) {
-        if (!qrScan) previousPath.current = pathname;
+        if (!qrScan && pathname !== '/auth') previousPath.current = entry;
         return;
       }
       const orientation = currentPhoneOrientation(coarsePointer);
@@ -310,11 +317,11 @@ export default function SiteWorkspaceZoom({ children, footer }: {
       if (document.hidden) return;
       if (orientation === 'landscape' && landscapeDialogRef.current) {
         finishEntry('landscape');
-        previousPath.current = pathname;
+        previousPath.current = entry;
         return;
       }
-      if (previousPath.current === pathname) return;
-      previousPath.current = pathname;
+      if (previousPath.current === entry) return;
+      previousPath.current = entry;
       if (qrScan && new URLSearchParams(window.location.search).get('resume') === '1') {
         try {
           const code = pathname.split('/')[2].toUpperCase();
@@ -324,7 +331,8 @@ export default function SiteWorkspaceZoom({ children, footer }: {
           }
         } catch { /* Without a login handoff, run the normal scan introduction. */ }
       }
-      if (!qrScan && (isQuietPhoneRoute(pathname) || phoneDialogOpen())) {
+      if (!qrScan && (quietPhoneTask(pathname) || phoneDialogOpen())) {
+        if (pathname === '/auth') setShowPinchGuide(false);
         setShowLandscapeEntry(false);
         return;
       }
@@ -337,7 +345,14 @@ export default function SiteWorkspaceZoom({ children, footer }: {
       setShowLandscapeEntry(false);
       playPinchGuide(qrScan);
     };
-    return observePhoneGeometry(coarsePointer, syncLandscapeEntry);
+    const stop = observePhoneGeometry(coarsePointer, syncLandscapeEntry);
+    if (pathname !== '/auth') return stop;
+    // Switching between Login and Sign up changes only the hash, not usePathname().
+    window.addEventListener('hashchange', syncLandscapeEntry);
+    return () => {
+      window.removeEventListener('hashchange', syncLandscapeEntry);
+      stop();
+    };
   }, [native, pathname, finishEntry, playPinchGuide, qrScan]);
 
   useEffect(() => {

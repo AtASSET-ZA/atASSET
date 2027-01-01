@@ -108,7 +108,12 @@ const quietRoutes = new Set([
   'messages', 'chat', 'upload', 'photos',
 ]);
 
-export function isQuietPhoneRoute(path: string) {
+export function isQuietPhoneRoute(path: string, hash?: string, search = '') {
+  // Signup shares the full website canvas. Login and password recovery stay quiet.
+  if (path === '/auth' && (hash === '' || hash?.toLowerCase() === '#signup')) {
+    const query = new URLSearchParams(search);
+    return query.get('switchAccount') === '1' || query.get('reauth') === 'ai';
+  }
   return path.split('/').some(part => quietRoutes.has(part));
 }
 

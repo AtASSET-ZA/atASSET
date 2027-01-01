@@ -230,4 +230,59 @@ test('Paid Business sends invoices to accounts and one activation notice to the 
   assert.ok(!sent[1].text.includes('Payment received'));
   assert.equal((await billing.listBillingInvoices('two', true)).total, 0);
   assert.equal(await billing.getBillingAgreement('two'), null);
+
+  // A suspension after full payment but before delivery suppresses only the activation wording.
+  await billing.setGlobalBillingHold({ held: false, version:3 }, 'admin');
+  await pg.exec(`
+    insert into "user" values ('three', 'Third', 'third@example.test', true);
+    insert into account_profiles (user_id) values ('three');
+  `);
+  const third = await billing.validateSignupBilling({ ...request, accountAccess:'desktop', email:'third@example.test' });
+  await billing.queueSignupInvoice('three', third);
+  await billing.processSignupInvoices();
+  const [thirdDraft] = (await billing.listBillingInvoices('three', true)).invoices;
+  await billing.actOnBillingInvoice(thirdDraft.id, { action:'issue', version:1 }, 'admin');
+  await billing.actOnBillingInvoice(thirdDraft.id, { ...payment, paymentId:'721da623-3b27-416f-af69-d17efbe72903' }, 'admin');
+  await admin.setAdminUserAccountStatus('three', 'suspended');
+  await mail.dispatchSubscriptionMail();
+  await mail.dispatchSubscriptionMail();
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].to, 'third@example.test');
+  assert.equal(sent[2].subject, 'atASSET payment received');
+  assert.match(sent[2].text, /Payment received in full for invoice A4P-/);
+  assert.doesNotMatch(sent[2].text + sent[2].html, /active|sign in|auth#login|Shared Assets/i);
+});
+
+test('Held Paid Business signup supplies manual draft defaults until a billing profile exists', async t => {
+  const { billing, query, post } = await createSignupFixture(t);
+  await billing.setGlobalBillingHold({ held: true, version: 2 }, 'admin');
+  const request = {
+    signupPlan: 'paid', planKey: 'business-standard-monthly', legalVersion: owner.legalVersion, acceptedTerms: true,
+    accountType: 'business', accountSubtype: 'machinery-dealer', businessName: 'Test Company',
+    email: 'owner@example.test', billingAccepted: true, billingPlanVersion: 1, billingName: 'Invoice Company',
+    billingAddress: '12 Example Street, George', billingEmail: 'accounts@example.test',
+  };
+  assert.equal((await post(request)).status, 200);
+  await billing.setGlobalBillingHold({ held: false, version: 3 }, 'admin');
+  await billing.processSignupInvoices();
+  const workspace = await billing.getBillingWorkspace('one');
+  assert.equal(workspace.accountCustomer.email, request.email);
+  assert.equal(workspace.customer.name, request.billingName);
+  assert.equal(workspace.customer.email, request.billingEmail);
+  assert.equal(workspace.customer.address, request.billingAddress);
+  assert.equal(workspace.interval, 'monthly');
+  assert.equal(workspace.amountCents, 19900);
+  assert.equal(workspace.nextBillingDate, null);
+  assert.equal(workspace.agreement, null);
+  assert.equal((await query("select 1 from aim4price_billing_invoices where user_id='one'")).rowCount, 0);
+  assert.equal((await billing.getBillingWorkspace('two')).customer.email, 'two@example.test');
+
+  const updated = { name: 'Updated Company', email: 'updated@example.test', address: 'Updated address' };
+  await query(`insert into aim4price_billing_profiles(user_id,customer,interval,amount_cents)
+    values ('one', $1, 'annual', 199900)`, [JSON.stringify(updated)]);
+  const saved = await billing.getBillingWorkspace('one');
+  assert.equal(saved.customer.email, updated.email);
+  assert.equal(saved.customer.address, updated.address);
+  assert.equal(saved.interval, 'annual');
+  assert.equal(saved.amountCents, 199900);
 });

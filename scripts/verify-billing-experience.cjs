@@ -879,6 +879,13 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        if(generic){
          await page.select('select[name=offer]','business-standard-monthly');
          await page.waitForSelector('aside button');
+         await page.click('aside button');
+         await page.waitForSelector('select[aria-label="Monthly admin"]');
+         await page.select('select[aria-label="Monthly admin"]','5');
+         await page.click('[data-signup-edit=package] button[type=submit]');
+         await page.waitForSelector('[role=dialog]',{hidden:true});
+         await page.select('select[name=offer]','business-standard-annual');
+         assert.match(await page.$eval(summary,e=>e.textContent), /R1 999 \/ year.*R899 \/ month/);
          await page.select('select[name=offer]','free');
          await page.waitForFunction(()=>document.querySelector('aside h2').textContent==='Free Business');
        }

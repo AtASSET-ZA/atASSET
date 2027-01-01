@@ -30,16 +30,21 @@ export async function dispatchSubscriptionMail() {
     update aim4price_subscription_mail m set next_attempt_at=now()+interval '5 minutes'
     from jobs,"user" u where m.event_key=jobs.event_key and u.id=m.user_id returning m.*,u.email`);
   for(const m of result.rows){
-    const activation = m.event_key.startsWith('business-active:');
-    if (activation && !(await getDb().query(
+    const businessNotice = m.event_key.startsWith('business-active:');
+    const activation = businessNotice && Boolean((await getDb().query(
       "select 1 from account_profiles where user_id=$1 and account_type='dealer' and account_status='active'", [m.user_id]
-    )).rowCount) continue;
+    )).rowCount);
+    // If access changed after payment, still send the receipt without promising access.
+    if (businessNotice && !activation && !m.body) continue;
+    const subject = businessNotice && !activation ? 'atASSET payment received' : m.subject;
+    const body = activation
+      ? [m.body, 'You can now sign in to atASSET and open Shared Assets.'].filter(Boolean).join(' ')
+      : String(m.body);
     const url = getSiteOrigin() + (activation ? '/auth#login' : '/account');
     const label = activation ? 'Sign in to atASSET' : 'Open Account';
-    const body=String(m.body);
     const escaped=body.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
     try{
-      await sendAim4priceEmail({to:m.email,subject:m.subject,text:body+' '+url,html:'<p>'+escaped+'</p><p><a href="'+url+'">'+label+'</a></p>',idempotencyKey:'subscription-'+m.event_key});
+      await sendAim4priceEmail({to:m.email,subject,text:body+' '+url,html:'<p>'+escaped+'</p><p><a href="'+url+'">'+label+'</a></p>',idempotencyKey:'subscription-'+m.event_key});
       await getDb().query('update aim4price_subscription_mail set sent_at=now() where event_key=$1',[m.event_key]);
     }catch{console.warn('Subscription email pending retry.');}
   }

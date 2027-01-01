@@ -203,7 +203,10 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
     if (typeof window !== "undefined") {
       const nextHash = `#${nextMode}`;
       if (window.location.hash !== nextHash) {
-        window.history.replaceState(null, "", nextHash);
+        const oldURL = window.location.href;
+        window.history.replaceState(window.history.state, "", nextHash);
+        // replaceState keeps one history entry but does not notify the phone canvas.
+        window.dispatchEvent(new HashChangeEvent("hashchange", {oldURL, newURL: window.location.href}));
       }
     }
   };
@@ -338,6 +341,7 @@ export default function AuthClient({businessSignup=false,initialBusinessType,ini
   if (mode === 'signup' && (businessSignup || account === 'business')) {
     return <BusinessSignup pricing={pricing} initialEmail={initialEmail} initialBusinessType={initialBusinessType}
       initialOffer={businessSignup ? 'free' : offer} initialEstimate={estimate} service={service}
+      onPackageChange={(nextOffer, code) => { setOffer(nextOffer); setEstimate(code); }}
       sender={sender} invited={businessSignup} exitHref={exitHref} onBack={resetAccount}
       returnTo={sharedEnquiryReturnTo(returnTo) || sharedEnquiryReturnTo(getSafeReturnTo())}/>;
   }

@@ -451,6 +451,21 @@ async function checkLandscapeShortcut(page, url) {
   await page.waitForSelector('[data-phone-orientation="portrait"] [data-home-step="choose-role"]');
   await page.waitForFunction(() => document.fonts.status === 'loaded');
   assert.equal(await page.$eval('[data-home-step]', el => el.dataset.homeStep), 'choose-role');
+  await page.setViewport({...phone,width:844,height:390,isLandscape:true});
+  await page.waitForSelector('[data-phone-orientation="landscape"] #choose-role');
+  await page.tap('#choose-role a[aria-label="Dealers & Suppliers"]');
+  await page.waitForSelector('[data-home-step="dealer-shared-assets"]');
+  await page.tap('[data-dealer-tour] button::-p-text(View subscriptions)');
+  await page.waitForSelector('[data-business-option="paid"]', {visible:true});
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.ok(await page.$$eval('[data-journey-navigation] :is(a,button)', controls =>
+    controls.length === 2 && controls.every(control => {
+      const rect = control.getBoundingClientRect();
+      return control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })), 'Home and Back stay reachable after business prices load');
+  await page.tap('[data-journey-navigation] button');
+  await page.waitForSelector('[data-home-step="dealer-shared-assets"]');
+  await page.setViewport(phone);
   await page.emulateMediaFeatures([]);
   console.log('PASS phone prompt, landscape Paperwork link and shared preview layout');
 }

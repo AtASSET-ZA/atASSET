@@ -710,12 +710,13 @@ async function checkHomeJourney(page, width) {
     await page.click(`[data-owner-range="${i}"]`);
     await step('owner-' + name);
     if (name === 'enterprise') {
-      assert.equal(await href('[data-owner-quote]'), '/contact-us');
       assert.equal(await page.$('[data-owner-signup]'), null);
+      await page.type('[aria-label="Exact number of active assets"]','412');
       await page.click('[data-owner-quote]');
-      await page.waitForSelector('#contact-title', {visible:true});
-      await page.evaluate(() => history.back());
-      await page.waitForSelector('[data-owner-quote]', {visible:true});
+      await page.waitForSelector('[data-owner-options="quote"]',{visible:true});
+      assert.match(await page.$eval('[data-owner-options] a', el => decodeURIComponent(el.href)), /412 active assets/);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-owner-options]',{hidden:true});
       await step('owner-enterprise');
       assert.ok(await page.evaluate(() => {
         const header = document.querySelector('header').getBoundingClientRect();
@@ -723,31 +724,38 @@ async function checkHomeJourney(page, width) {
         return back.top >= header.bottom - 1 && back.bottom <= innerHeight;
       }), 'Back from a quote keeps the package navigation visible');
     } else {
-      const signup = `/auth?accountType=owner&offer=owner-band-${i + 1}-`;
-      assert.equal(await href('[data-owner-signup]'), signup + 'monthly#signup');
+      const signup = period => {
+        const key = `owner-band-${i + 1}-${period}`;
+        return `/auth?accountType=owner&offer=${key}&estimate=${key}.self.self.none#signup`;
+      };
+      assert.equal(await href('[data-owner-signup]'), signup('monthly'));
+      await page.click('[data-owner-help="billing"]');
+      await page.waitForSelector('[data-owner-period="annual"]',{visible:true});
       await page.click('[data-owner-period="annual"]');
-      assert.equal(await href('[data-owner-signup]'), signup + 'annual#signup');
+      const offer = await page.$eval('[data-owner-period="annual"]', el => el.textContent.replace(/\s/g, ''));
+      await page.click('[data-owner-apply]');
+      await page.waitForSelector('[data-owner-options]',{hidden:true});
+      assert.equal(await href('[data-owner-signup]'), signup('annual'));
       if (name === 'growth') {
-        const offer = await page.$eval('[data-owner-period="annual"]', el => el.textContent.replace(/\s/g, ''));
         assert.match(offer, /R2500.*R500/, 'Configured yearly price and saving');
         for (const topic of ['setup', 'admin']) {
           await page.click(`[data-owner-help="${topic}"]`);
-          const close = '[aria-label="Close optional support"]';
+          const close = '[aria-label="Close package options"]';
           await page.waitForSelector(close, {visible:true});
           await page.click(close);
           await page.waitForSelector(close, {hidden:true});
-          assert.equal(await href('[data-owner-signup]'), signup + 'annual#signup');
+          assert.equal(await href('[data-owner-signup]'), signup('annual'));
         }
         // Revisit this package through browser history, then open a fresh one.
         await page.evaluate(() => history.back());
         await step('owner-packages');
         await page.evaluate(() => history.forward());
         await step('owner-growth');
-        assert.equal(await href('[data-owner-signup]'), signup + 'annual#signup');
-        assert.equal(await page.$eval('[data-owner-period="annual"]', el => el.getAttribute('aria-pressed')), 'true');
+        assert.equal(await href('[data-owner-signup]'), signup('annual'));
+        assert.equal(await page.$eval('[data-owner-help="billing"]', el => el.textContent), 'Yearly');
       }
     }
-    if (i % 2) await clickLabel('Back');
+    if (i % 2) await clickLabel('Change asset range');
     else await page.evaluate(() => history.back());
     await step('owner-packages');
   }
@@ -817,10 +825,10 @@ async function check(browser, url) {
   async function compareSubscriptionHeader() {
     const home = await headerDimensions();
     await visit('/canvas-validation?page=pricing', 1366, 768);
-    await page.waitForSelector('[data-subscriptions] button[aria-haspopup="dialog"]');
+    await page.waitForSelector('[data-subscriptions] section[aria-label="Choose your account"] > button');
     assert.deepEqual(await headerDimensions(), home, 'Subscriptions keeps the homepage header and controls');
     assert.ok((await geometry()).headerFits, 'Subscriptions header controls do not overlap');
-    assert.equal(await page.$$eval('[data-subscriptions] button[aria-haspopup="dialog"]', cards =>
+    assert.equal(await page.$$eval('[data-subscriptions] section[aria-label="Choose your account"] > button', cards =>
       cards.filter(card => card.getBoundingClientRect().bottom <= innerHeight + 1).length), 3,
       'All three subscription choices fit below the standard header');
   }

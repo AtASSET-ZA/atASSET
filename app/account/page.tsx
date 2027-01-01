@@ -1,5 +1,5 @@
 import { ownerPublishedRate } from '../../lib/hosting-pricing';
-import { getBillingAgreement, isAccountBillingHeld, listBillingPlans } from '../../lib/billing';
+import { getOwnerBillingSummary, isAccountBillingHeld, listBillingPlans } from '../../lib/billing';
 import { canManageTeamAccess } from '../../lib/team-access';
 import {getBusinessCredits} from '../../components/BusinessCredits';
 import { readBusinessAccount } from '../../lib/business-accounts';
@@ -58,13 +58,14 @@ export default async function AccountPage() {
     getAccountStorageUsage(session.user.id),
     profile.accountType === 'owner' || fullBusiness ? countActiveRegisterAssets(session.user.id) : undefined,
     profile.accountType === 'owner' && !profile.trialEndsAt
-      ? Promise.all([getBillingAgreement(session.user.id), isAccountBillingHeld(session.user.id), listBillingPlans(true).catch(() => [])])
-          .then(([agreement, held, offers]) => ({ interval: agreement?.interval ?? null, held, offers }))
+      ? Promise.all([getOwnerBillingSummary(session.user.id), isAccountBillingHeld(session.user.id), listBillingPlans(true).catch(() => [])])
+          .then(([summary, held, offers]) => ({ ...summary, held, offers }))
       : undefined,
   ]);
 
   const ownerBilling = billingDetails ? {
     interval: billingDetails.interval,
+    manualInvoice: billingDetails.manualInvoice,
     held: billingDetails.held,
     publishedRate: ownerPublishedRate(billingDetails.offers, assetCount),
   } : undefined;

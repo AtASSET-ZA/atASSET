@@ -1,0 +1,22 @@
+.guide {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  padding: clamp(28px, 5%, 72px) 18px;
+  gap: 14px;
+  color: #123b30;
+}
+.guide > svg { width: 162px; height: 110px; }
+.guide h1 { font-size: clamp(2rem, 4vw, 3.3rem); line-height: 1.08; letter-spacing: -.04em; margin: 0; }
+.guide p { font-size: 1.1rem; margin: 0; line-height: 1.5; }
+.guide .trial { color: #00734c; font-size: 1rem; font-weight: 700; }
+.actions, .links { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+.guide button, .links a { cursor: pointer; font: inherit; color: inherit; font-weight: 700; }
+.actions { margin: 14px 0 4px; }
+.actions button { border-radius: 13px; padding: 15px 26px; background: transparent; border: 1px solid #568579; min-width: 184px; }
+.actions button:first-child { color: white; background: #007953; border-color: #007953; }
+.links button, .links a { border: 0; background: none; padding: 8px 0; text-decoration: underline; text-underline-offset: 3px; }
+.actions button:hover { box-shadow: 0 4px 12px #004e3424; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .guide { color: #e7fff6; }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .trial { color: #74eac2; }

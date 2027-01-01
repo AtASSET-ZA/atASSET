@@ -22,7 +22,8 @@ test('invoice lifecycle, signup, ownership, legacy invoice items, payment idempo
  const pg=new PGlite();
  const query=async(sql,values)=>{if(sql===schema.BILLING_SCHEMA_SQL){await pg.exec(sql);return {rows:[],rowCount:0};}if(sql.includes('pg_advisory_xact_lock'))return {rows:[],rowCount:1};const result=await pg.query(sql,values);return {...result,rowCount:result.rows.length||result.affectedRows||0};};
  const db={query,connect:async()=>({query,release(){}})};
- const billing=load('lib/billing.ts',{'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report});
+ const preferences=load('lib/billing-preferences.ts',{'./db':{getDb:()=>db}});
+ const billing=load('lib/billing.ts',{'./billing-preferences':preferences,'./hosting-pricing':load('lib/hosting-pricing.ts'),'./db':{getDb:()=>db},'./billing-schema':schema,'./billing-shared':shared,'./billing-report':report});
  const oldFetch=global.fetch,oldKey=process.env.RESEND_API_KEY;
  try{
   await pg.exec('create table "user"(id text primary key,name text,email text); create table account_profiles(user_id text primary key,business_name text,address_line_1 text,address_line_2 text,town_city text,province text,phone text,account_status text);');
@@ -71,12 +72,12 @@ test('invoice lifecycle, signup, ownership, legacy invoice items, payment idempo
   await assert.rejects(billing.validateSignupBilling({accountType:'owner',accountSubtype:'equipment-middleman'}),/accept/);
   assert.equal(await billing.validateSignupBilling({accountType:'dealer',accountSubtype:'equipment-middleman'}),null);
   await assert.rejects(billing.validateSignupBilling({accountType:'owner',billingAccepted:true,billingPlanVersion:0}),/current/);
-  const quote=await billing.validateSignupBilling({accountType:'owner',billingAccepted:true,billingPlanVersion:1,billingName:customer.name,billingEmail:customer.email,billingAddress:customer.address});
+  const quote=await billing.validateSignupBilling({accountType:'business',accountAccess:'desktop',signupPlan:'paid',planKey:'business-standard-monthly',billingAccepted:true,billingPlanVersion:1,billingName:customer.name,billingEmail:customer.email,billingAddress:customer.address});
+  assert.equal(quote.manualInvoice,false);
   await billing.queueSignupInvoice('two',quote);await billing.processSignupInvoices();await billing.processSignupInvoices();
   assert.equal((await billing.listBillingInvoices('two',false)).total,1);
   assert.equal((await pg.query("select count(*)::int as n from aim4price_billing_mail where invoice_id=$1",[draft.id])).rows[0].n,1);
   await pg.exec("alter table account_profiles add column marketplace_email text; update account_profiles set marketplace_email='billing-business@example.test' where user_id='one'");
-  const preferences=load('lib/billing-preferences.ts',{'./db':{getDb:()=>db}});
   assert.equal((await preferences.getBillingEmailPreference('one')).billingEmail,'one@example.test');
   const mail=load('lib/billing-mail.ts',{'./email-brand':load('lib/email-brand.ts'),'./billing-preferences':preferences,'./db':{getDb:()=>db},'./billing':billing,'./report-pdf':{renderReportHtmlToPdf:async()=>Buffer.from('%PDF-fixture')},'./email':{getSiteOrigin:()=> 'https://aim4price.test'},'./billing-report':report,'./billing-shared':shared,'./billing-email-template':load('lib/billing-email-template.ts',{'./billing-report':report,'./billing-shared':shared,'./email-brand':load('lib/email-brand.ts')})});
   await pg.query("update aim4price_billing_invoices set issuer = jsonb_set(issuer, '{email}', to_jsonb($1::text)) where id=$2", ['Aim4price@gmail.com', draft.id]);
@@ -115,6 +116,56 @@ test('invoice lifecycle, signup, ownership, legacy invoice items, payment idempo
   await pg.query("update aim4price_billing_mail set status='needs_review',last_error='Not sent: account opted out of billing emails.' where status='queued'");
   await mail.dispatchBillingMail();assert.equal(calls.length,7);
   assert.equal((await billing.getBillingInvoice(draft.id,'one',false)).id,draft.id);
+
+  // New owner signups must stay private until an admin chooses to issue and email the invoice.
+  await pg.exec(`insert into "user" values('owner','New Owner','owner@example.test');
+    insert into account_profiles(user_id,marketplace_email) values('owner','public@example.test')`);
+  const request={accountType:'owner',ownerQuickSignup:true,signupPlan:'paid',planKey:'owner-band-1-monthly',
+    name:'New Owner',email:'owner@example.test',billingAccepted:true,billingPlanVersion:1,manualInvoice:false};
+  await assert.rejects(billing.validateSignupBilling({...request,billingPlanVersion:0}),/current/);
+  await assert.rejects(billing.validateSignupBilling({...request,billingAccepted:false}),/accept/);
+  await assert.rejects(billing.validateSignupBilling({...request,billingEmail:'accounts@example.test,bad'}),/valid email/);
+  await assert.rejects(billing.validateSignupBilling({...request,ownerQuickSignup:false,billingName:request.name,billingEmail:request.email}),/address/);
+  const basic=await billing.validateSignupBilling(request);
+  assert.equal(basic.invoiceEmail,undefined);
+  assert.equal(basic.customer.email,request.email);
+  const owner=await billing.validateSignupBilling({...request,billingEmail:'invoices@example.test'});
+  assert.equal(owner.manualInvoice,true);
+  assert.equal(owner.customer.name,request.name);
+  assert.equal(owner.customer.address,'');
+  owner.ownerEstimate='requested extra help';
+  await billing.queueSignupInvoice('owner',owner);
+  await billing.queueSignupInvoice('owner',{...owner,invoiceEmail:'other@example.test'});
+  await billing.processSignupInvoices();
+  await billing.processSignupInvoices();
+  assert.equal(await billing.isSignupInvoicePreparing('owner'),true);
+  assert.equal((await billing.listBillingInvoices('owner',false)).total,0);
+  const {invoices,total}=await billing.listBillingInvoices('owner',true);
+  assert.equal(total,1);
+  const pending=invoices[0];
+  assert.equal(pending.status,'draft');
+  assert.equal(pending.lines.length,1);
+  assert.equal(pending.totalCents,owner.plan.amountCents);
+  assert.equal((await billing.billingHistory(pending.id)).mail.length,0);
+  const recipient=await preferences.getBillingEmailPreference('owner');
+  assert.equal(recipient.accountEmail,request.email);
+  assert.equal(recipient.businessEmail,'public@example.test');
+  assert.equal(recipient.billingEmail,'invoices@example.test');
+  await billing.actOnBillingInvoice(pending.id,{...pending,action:'update_draft'},'admin');
+  await billing.actOnBillingInvoice(pending.id,{action:'issue',sendEmail:true,version:2},'admin');
+  assert.equal(await billing.isSignupInvoicePreparing('owner'),false);
+  await mail.dispatchBillingMail();
+  assert.equal(calls.length,8);
+  assert.deepEqual(JSON.parse(calls[7].options.body).to,['invoices@example.test']);
+  await preferences.saveProfileWithBilling('owner',false,async()=>{},'updated@example.test');
+  assert.equal((await preferences.getBillingEmailPreference('owner')).billingEmail,'updated@example.test');
+  await preferences.saveBillingEmailPreference('owner',false);
+  assert.equal((await preferences.getBillingEmailPreference('owner')).billingEmail,request.email);
+  const renewal={...draft,id:randomUUID(),userId:'owner',customer:basic.customer};
+  await assert.rejects(billing.createBillingDraft({...renewal,userId:'two'},'admin'),/address/);
+  await billing.createBillingDraft(renewal,'admin');
+  await billing.actOnBillingInvoice(renewal.id,{...renewal,action:'update_draft',version:1},'admin');
+  assert.equal((await billing.getBillingInvoice(renewal.id,null,true)).status,'draft');
  }finally{global.fetch=oldFetch;if(oldKey===undefined)delete process.env.RESEND_API_KEY;else process.env.RESEND_API_KEY=oldKey;await pg.close();}
 });
 
@@ -247,10 +298,23 @@ test('Owner trial conversion, current terms, payment and account billing holds',
    await billing.processSignupInvoices();
    const invoice=(await query('select * from aim4price_billing_invoices')).rows[0];
    assert.equal(Number(invoice.total_cents),plan.amountCents);
+   assert.equal(invoice.status,'draft');
+   assert.equal((await billing.billingHistory(invoice.id)).mail.length,0);
+   await query("update aim4price_billing_invoices set created_at=created_at-interval '10 days',due_date=due_date-10 where id=$1",[invoice.id]);
+   const expectedDue = new Date(Date.parse(shared.dateKey())+86400000*plan.dueDays).toISOString().slice(0,10);
+   assert.equal(billing.mapInvoice(await billing.getBillingInvoice(invoice.id,null,true)).dueDate,expectedDue);
+   await billing.actOnBillingInvoice(invoice.id,{action:'issue',version:1},'admin');
+   assert.equal(billing.mapInvoice(await billing.getBillingInvoice(invoice.id,'trial',false)).dueDate,expectedDue);
    const payment={action:'payment',paymentId:randomUUID(),amountCents:plan.amountCents,reference:'Test settlement',paymentDate:shared.dateKey()};
    await billing.actOnBillingInvoice(invoice.id,payment,'admin');
    await billing.actOnBillingInvoice(invoice.id,payment,'admin');
+   assert.equal(await billing.getBillingAgreement('trial'),null);
+   assert.deepEqual(await billing.getOwnerBillingSummary('trial'),{interval:'monthly',manualInvoice:true});
+   // An independently authorised agreement can still be enabled by the team.
+   await billing.saveBillingAgreement({userId:'trial',customer:invoice.customer,lines:invoice.lines,interval:'monthly',
+     dueDays:plan.dueDays,nextInvoiceDate:shared.nextBillingDate(shared.dateKey(),'monthly'),enabled:true,approved:true,version:0},'admin');
    assert.equal((await billing.getBillingAgreement('trial')).enabled,true);
+   assert.deepEqual(await billing.getOwnerBillingSummary('trial'),{interval:'monthly',manualInvoice:false});
    assert.equal((await query("select account_status from account_profiles where user_id='trial'")).rows[0].account_status,'active');
    assert.equal((await query('select count(*)::int as n from aim4price_subscription_mail')).rows[0].n,1);
    const quote=await billing.validateSignupBilling({...input,accountType:'owner',signupPlan:'paid'});

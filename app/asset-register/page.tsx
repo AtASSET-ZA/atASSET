@@ -101,7 +101,7 @@ export default async function AssetRegisterPage({
 
   return (
     <OverviewActions>
-      <AssetRegisterClient supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined} />
+      <AssetRegisterClient trialEndsAt={profile.trialEndsAt} supportTarget={isAdminSupportSession(session) ? {id:session.user.id, email:session.user.email} : undefined} />
       <ValuationSavedNotice assetId={searchParams?.convertedAssetId} />
       <AssetRegisterOverview />
     </OverviewActions>

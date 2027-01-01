@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { publicFeatures } from '../lib/public-features';
 import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -12,7 +11,7 @@ import {
 import styles from './AppFooter.module.css';
 import { observeModalPresence } from '../lib/modal-presence';
 
-const expandedPages = new Set(['/', '/about-us', '/contact-us', ...publicFeatures.map(feature => feature.path)]);
+const expandedPages = new Set(['/', '/about-us', '/contact-us']);
 const footerContentId = 'aim4price-footer-content';
 // Server and browser clocks can be in different calendar years on New Year's Day.
 const copyrightYear = new Intl.DateTimeFormat('en-ZA', { year: 'numeric', timeZone: 'Africa/Johannesburg' });
@@ -92,10 +91,10 @@ export default function AppFooter() {
   const pathname = usePathname();
   const footerRef = useRef<HTMLElement | null>(null);
   const [session, setSession] = useState<HeaderSessionUser | null>();
-  const [isExpanded, setIsExpanded] = useState(() => expandedPages.has(pathname));
+  const [isExpanded, setIsExpanded] = useState(() => expandedPages.has(pathname) || pathname.startsWith('/features/'));
   const scrollTimer = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
-    setIsExpanded(expandedPages.has(pathname));
+    setIsExpanded(expandedPages.has(pathname) || pathname.startsWith('/features/'));
     return () => window.clearTimeout(scrollTimer.current);
   }, [pathname]);
   const [modalOpen, setModalOpen] = useState(false);

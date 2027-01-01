@@ -11,7 +11,11 @@
 }
 .surface .shell {
   width: min(89.25%, max(984px, var(--available) * 1.76));
-  padding-block: clamp(.85cqi, (var(--available) - 48.3cqi) * .39, 7cqi) 1cqi;
+  padding-block: clamp(var(--title-inset, .85cqi), (var(--available) - 48.3cqi) * .39, 7cqi) 1cqi;
+}
+/* Share spare vertical space above and below the account cards. */
+:global([data-website-canvas]:not([data-phone-orientation])) .surface .shell {
+  --title-inset: clamp(.85cqi, (var(--available) - 524px) * .7, 32px);
 }
 /* Keep the original heading line box so the branch anchors stay in place. */
 .shell h1 { font-size: 4.32cqi; font-weight: 815; line-height: 1.2; }

@@ -35,13 +35,19 @@
   background: var(--paper);
 }
 
+/* Reserve room above previews without resizing their artwork or typography. */
+:global([data-website-canvas]:not([data-phone-orientation])) .stage:has(> .progress) {
+  padding-block-start: max(48px, (var(--website-visible-height, 900px) - 910px) * .24);
+}
+
 .stage:focus, .stage h1:focus { outline: none; }
 .stage :is(button, a):focus-visible { outline: 3px solid var(--branch); outline-offset: 4px; }
 .navigation {
   position: absolute;
   z-index: 2;
-  top: 14px;
-  left: 4.1%;
+  top: 18px;
+  /* Match the centred 1280px header even when the phone controls undo canvas zoom. */
+  left: calc(50% - 640px / var(--nav-zoom, 1));
   display: flex;
   align-items: center;
   gap: 16px;
@@ -71,7 +77,8 @@
 .navigation :is(a,button):is(:hover,:focus-visible) { background: color-mix(in srgb, var(--branch) 9%, var(--paper)); }
 .navigation :focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; }
 :global([data-phone-orientation]) .navigation {
-  zoom: var(--website-control-zoom, 1);
+  --nav-zoom: var(--website-control-zoom, 1);
+  zoom: var(--nav-zoom);
   gap: 8px;
   top: 6px;
   font-size: 14px;

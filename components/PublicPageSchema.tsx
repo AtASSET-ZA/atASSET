@@ -1,4 +1,5 @@
 import { ATASSET_CONTACT_EMAIL } from '../lib/email-brand';
+import type { PublicFeature } from '../lib/public-features';
 import { homeDescription, homeFeatures } from '../lib/home-features';
 import { publicSiteUrl } from '../lib/public-site-url';
 
@@ -24,6 +25,22 @@ const services: Partial<Record<keyof typeof labels, string>> = {
   '/valuation': 'Machinery and vehicle valuation',
   '/selling-fees': 'Asset valuation, marketing and sale coordination',
 };
+
+export function FeatureSchema({ feature }: { feature: PublicFeature }) {
+  const url = publicSiteUrl(feature.path);
+  return <Graph graph={[{
+    '@type': 'WebPage', '@id': url + '#webpage', url, name: feature.title,
+    description: feature.description, inLanguage: 'en-ZA', isPartOf: website, publisher,
+    about: { '@type': 'SoftwareApplication', '@id': home + '#software', name: 'atASSET', url: home },
+    breadcrumb: {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: home },
+        { '@type': 'ListItem', position: 2, name: feature.title, item: url },
+      ],
+    },
+  }]} />;
+}
 
 export default function PublicPageSchema({ path }: { path: keyof typeof labels }) {
   const url = publicSiteUrl(path);
@@ -73,6 +90,10 @@ export default function PublicPageSchema({ path }: { path: keyof typeof labels }
     });
   }
 
+  return <Graph graph={graph} />;
+}
+
+function Graph({ graph }: { graph: Record<string, unknown>[] }) {
   const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 }

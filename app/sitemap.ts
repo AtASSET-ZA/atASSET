@@ -1,9 +1,11 @@
 import type { MetadataRoute } from 'next';
+import { publicFeatures } from '../lib/public-features';
 import { publicSiteUrl } from '../lib/public-site-url';
 
 // Only list permanent public pages. Shared assets and account routes can contain customer data.
 const publicPages = [
   '/',
+  ...publicFeatures.map(feature => feature.path),
   '/valuation',
   '/marketplace',
   '/marketplace/browse',

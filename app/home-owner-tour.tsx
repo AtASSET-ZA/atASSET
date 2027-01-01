@@ -17,7 +17,7 @@ export const ownerSlides = [
     title: 'Asset Register',
     image: 'asset-register',
     width: 2594, height: 1810,
-    alt: 'Demo register showing a 2023 Toyota Hilux Single Cab valued at R272 723, including VAT.',
+    alt: 'Digital asset register with a 2023 Toyota Hilux Single Cab, its photo and a value of R272 723 including VAT.',
     headline: 'Everything you own, in one place.',
     description: 'Find an asset’s photos, documents and history in one record.',
     benefits: [
@@ -31,7 +31,7 @@ export const ownerSlides = [
     title: 'Asset Values',
     image: 'asset-values',
     width: 2048, height: 1436,
-    alt: 'The Hilux has an estimated 2027 value of R262 887, down R9 836 from 2026.',
+    alt: 'Asset value projection for the Hilux showing an estimated R262 887 in 2027, down R9 836 from 2026.',
     headline: 'Know what your assets are worth.',
     description: 'Compare today’s estimate with next year’s projected value.',
     benefits: [
@@ -115,7 +115,7 @@ export const ownerSlides = [
     title: 'Integrations',
     image: 'integrations',
     width: 1974, height: 1380,
-    alt: 'Accounting software options including Sage, Xero, QuickBooks and Zoho Books.',
+    alt: 'Accounting integration options for linking asset costs with Sage, Xero, QuickBooks and Zoho Books.',
     headline: 'Less manual work. More control.',
     description: 'Use the tools you already work with to help keep your asset information accurate and up to date.',
     benefits: [

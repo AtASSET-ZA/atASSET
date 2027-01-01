@@ -91,10 +91,10 @@ export default function AppFooter() {
   const pathname = usePathname();
   const footerRef = useRef<HTMLElement | null>(null);
   const [session, setSession] = useState<HeaderSessionUser | null>();
-  const [isExpanded, setIsExpanded] = useState(() => expandedPages.has(pathname));
+  const [isExpanded, setIsExpanded] = useState(() => expandedPages.has(pathname) || pathname.startsWith('/features/'));
   const scrollTimer = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
-    setIsExpanded(expandedPages.has(pathname));
+    setIsExpanded(expandedPages.has(pathname) || pathname.startsWith('/features/'));
     return () => window.clearTimeout(scrollTimer.current);
   }, [pathname]);
   const [modalOpen, setModalOpen] = useState(false);

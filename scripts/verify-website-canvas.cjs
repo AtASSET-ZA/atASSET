@@ -446,6 +446,11 @@ async function checkLandscapeShortcut(page, url) {
   assert.equal(await page.$eval('[data-home-step]', el => getComputedStyle(el).zoom), '1',
     'The preview uses the same scale as the rest of the website');
   await page.waitForSelector('[data-home-step] nav[aria-label="Owner previews"]', {visible:true});
+  // Back from the subscription selector loads this fragment in a fresh document.
+  await page.goto(url + '/#choose-role', {waitUntil:'networkidle2',timeout:120000});
+  await page.waitForSelector('[data-phone-orientation="portrait"] [data-home-step="choose-role"]');
+  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  assert.equal(await page.$eval('[data-home-step]', el => el.dataset.homeStep), 'choose-role');
   await page.emulateMediaFeatures([]);
   console.log('PASS phone prompt, landscape Paperwork link and shared preview layout');
 }

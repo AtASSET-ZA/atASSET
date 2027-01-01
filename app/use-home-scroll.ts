@@ -52,6 +52,7 @@ export function useHomeScroll(navigation: Navigation) {
       const distance = fits ? height : 0;
       const length = fits ? (steps.length - 1) * height / scale : 0;
       if (resize && distance === stride.current && Math.abs(spacer.offsetHeight - length) < 1) return;
+      if (frame !== undefined) cancelAnimationFrame(frame);
       const pastEnd = resize && stride.current && index === steps.length - 1
         ? Math.max(0, window.scrollY - stride.current * index) : 0;
       stride.current = distance;
@@ -67,7 +68,18 @@ export function useHomeScroll(navigation: Navigation) {
         }
       } else if (!dragging.current) {
         // Discard the former slide offset when zoom removes the scroll track.
-        window.scrollTo({ top: distance * index + pastEnd, behavior: 'instant' });
+        const top = distance * index + pastEnd;
+        window.scrollTo({ top, behavior: 'instant' });
+        // On a phone the parent sets the canvas height after this layout
+        // effect. A deep link can be clamped to the old, shorter document.
+        // Finish positioning before interpreting that scroll as a drag.
+        if (distance && window.scrollY < top - 1) {
+          stride.current = 0;
+          frame = requestAnimationFrame(() => {
+            stride.current = distance;
+            window.scrollTo({ top, behavior: 'instant' });
+          });
+        }
       }
       dragging.current = false;
     }

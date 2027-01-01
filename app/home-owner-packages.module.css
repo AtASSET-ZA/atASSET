@@ -138,7 +138,7 @@
 .details dl { border-top: 1px solid #cee3d5; }
 .details dl > div { display: flex; justify-content: space-between; gap: .75em; padding: .72em 0; border-bottom: 1px solid #cee3d5; }
 .details dd { font-weight: 720; margin: 0; }
-.details .primary { width: fit-content; margin: 1.25em auto 0; font-size: 1em; }
+.details > [data-contact-us] { margin-top: 1.25rem; }
 
 /* Draw both sides of each fork simultaneously. Only the artwork moves, so
    every card is readable and available throughout the entrance. */
@@ -320,6 +320,34 @@
 .review .invoice { margin: var(--gap) auto; font-size: .93em; line-height: 1.48; }
 .review form > .primary { width: fit-content; margin-inline: auto; font-size: 1.03em; }
 .review > .textLink { display: inline-block; margin-top: .62em; font-size: .94em; font-weight: 470; }
+.ownerActions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .5em 1em;
+  margin-top: var(--row-gap);
+}
+.review .ownerActions { margin-top: var(--gap); }
+.ownerActions > [data-contact-us] { justify-self: start; }
+:global([data-website-canvas]:not([data-phone-orientation])) .ownerActions > [data-contact-us] {
+  container: contact-footer / inline-size;
+  width: min(100%, 325px);
+  min-width: 145px;
+}
+.ownerActions > .primary, .ownerActions > .secondary { justify-self: center; }
+.ownerActions > :not([data-contact-us]) { grid-column: 2; margin-top: 0; }
+.ownerActions > .textLink { font-size: .94em; font-weight: 470; }
+:global([data-phone-orientation='portrait']) .ownerActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+:global([data-phone-orientation='portrait']) .ownerActions > :is(.textLink, .note) { margin-left: auto; }
+@container (max-width: 560px) {
+  .ownerActions { grid-template-columns: 1fr; }
+  .ownerActions > [data-contact-us] { justify-self: center; }
+  .ownerActions > :not([data-contact-us]) { grid-column: 1; }
+}
 @container (max-width: 800px) {
   .review:has(.intro) { padding-top: .35em; }
   .review:has(.intro) h1 { font-size: 2em; }

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import ContactButton, { businessContactPlan } from './contact-us/contact-button';
 import { businessOffers, ownerHosting, rand } from '../lib/hosting-pricing';
 import { OptionalSupport, PackageOffers, usePackagePeriod } from './home-package-options';
 import { Branches, Cubes, PeriodCards } from './pricing/owner-package-cards';
@@ -10,6 +11,7 @@ import styles from './home-owner-packages.module.css';
 import business from './home-business-packages.module.css';
 
 type Props = {
+  audience: string;
   paid: boolean;
   description: string;
   service?: 'accounting' | 'insurance' | 'finance' | 'licensing';
@@ -24,7 +26,7 @@ function businessSignup(offer: string, service: Props['service']) {
 
 type Offers = ReturnType<typeof businessOffers>;
 
-function Compare({ offers, credits, signedIn, onSelect, description, service }: Pick<Props, 'signedIn' | 'onSelect' | 'description' | 'service'> & {
+function Compare({ offers, credits, signedIn, onSelect, description, service, audience }: Pick<Props, 'signedIn' | 'onSelect' | 'description' | 'service' | 'audience'> & {
   offers: Offers; credits: number;
 }) {
   const rate = offers.monthly ?? offers.annual;
@@ -32,6 +34,7 @@ function Compare({ offers, credits, signedIn, onSelect, description, service }: 
   return <>
     <h2>Will you work alone or with a team?</h2>
     <p>{description}</p>
+    <ContactButton topic={`packages for ${audience}`}/>
     <Branches count={2}/>
     <div className={styles.ranges} role="group" aria-label="Business plans">
       <Link className={styles.card} data-business-option="free" href={freeLocation}>
@@ -71,7 +74,7 @@ function Compare({ offers, credits, signedIn, onSelect, description, service }: 
   </>;
 }
 
-function ClientHosting({ onClose }: { onClose: () => void }) {
+function ClientHosting({ onClose, plan, audience }: { onClose: () => void; plan: string; audience: string }) {
   // These are the published hosting estimates. The enquiry does not add
   // registers, change a subscription or create a billing agreement.
   return <PricingModal open compact title="Client hosting" closeLabel="Close client hosting" onClose={onClose}>
@@ -93,14 +96,16 @@ function ClientHosting({ onClose }: { onClose: () => void }) {
         </div>)}
       </div>
       <p className={business.more}>With hosting, you manage the register for your client. They don’t need an atASSET account.</p>
-      <Link className={styles.primary} href="/contact-us">Enquire about hosting</Link>
       <p className={business.confirm}>Hosting is separate from Paid Business. We’ll confirm the fee and start date with you first.</p>
+      <ContactButton inline topic="Client hosting" plan={plan} audience={audience}/>
     </div>
   </PricingModal>;
 }
 
-function Paid({ offers, signedIn, service }: Pick<Props, 'signedIn' | 'service'> & { offers: Offers }) {
+function Paid({ offers, signedIn, service, audience }: Pick<Props, 'signedIn' | 'service' | 'audience'> & { offers: Offers }) {
   const { selected, onSelect } = usePackagePeriod('businessAnnual', offers);
+  const plan = businessContactPlan(selected?.interval);
+  const signup = !signedIn && selected?.key;
   const [hosting, setHosting] = useState(false);
   return <>
     <h2>{selected ? 'How often would you like to pay?' : 'Contact us for pricing'}</h2>
@@ -109,29 +114,30 @@ function Paid({ offers, signedIn, service }: Pick<Props, 'signedIn' | 'service'>
       <Branches count={offers.monthly && offers.annual ? 2 : 1}/>
       <PeriodCards audience="business" item={offers} selected={selected} onSelect={onSelect}/>
     </>}
-    <OptionalSupport onHosting={() => setHosting(true)}/>
-    {hosting && <ClientHosting onClose={() => setHosting(false)}/>}
+    <OptionalSupport plan={plan} audience={audience} onHosting={() => setHosting(true)}/>
+    {hosting && <ClientHosting plan={plan} audience={audience} onClose={() => setHosting(false)}/>}
     <div className={styles.actions}>
       {signedIn ? <Link className={styles.secondary} href="/account">Go to my account</Link> :
         <Link className={styles.secondary} href={businessSignup('free', service)} data-business-free>Start with Free Business</Link>}
-      {!signedIn && selected?.key ?
-        <Link className={styles.primary} href={businessSignup(selected.key, service)} data-business-signup>
+      {signup ?
+        <Link className={styles.primary} href={businessSignup(signup, service)} data-business-signup>
           Continue to sign up
         </Link> :
-        <Link className={styles.primary} href="/contact-us" data-business-quote>Discuss my package</Link>}
+        <div data-business-quote><ContactButton inline label="Discuss my package" plan={plan} audience={audience}/></div>}
     </div>
     <p className={styles.note}>No VAT added. No payment is taken on this page.</p>
+    {signup && <ContactButton plan={plan} audience={audience}/>}
   </>;
 }
 
-export default function HomeBusinessPackages({ paid, onSelect, signedIn, description, service }: Props) {
+export default function HomeBusinessPackages({ paid, onSelect, signedIn, description, service, audience }: Props) {
   return <section className={paid ? `${styles.review} ${business.paid}` : `${styles.packages} ${business.compare}`}
     data-business={paid ? 'paid' : 'compare'} aria-labelledby="business-package-title">
     <h1 id="business-package-title" tabIndex={-1}>{paid ? 'Paid Business' : 'Business Packages'}</h1>
     <PackageOffers audience="business">{(plans, credits) => {
       const offers = businessOffers(plans);
-      return paid ? <Paid service={service} offers={offers} signedIn={signedIn}/> :
-        <Compare service={service} offers={offers} credits={credits} signedIn={signedIn} onSelect={onSelect} description={description}/>;
+      return paid ? <Paid service={service} offers={offers} signedIn={signedIn} audience={audience}/> :
+        <Compare service={service} offers={offers} credits={credits} signedIn={signedIn} onSelect={onSelect} description={description} audience={audience}/>;
     }}</PackageOffers>
   </section>;
 }

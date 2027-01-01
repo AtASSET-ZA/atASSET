@@ -140,7 +140,6 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
         signedIn={signedIn} trialDays={trialDays} billingHeld={billingHeld} resume={resume} onChange={code => showOwner(code, true)}
         onSelect={(_, code) => showOwner(code)}/>
     </div>
-    <ContactButton topic="the Owner subscription"/>
   </div>;
 
   return <div className={`${home.home} ${styles.surface}`} data-subscriptions data-compact-phone-actions>
@@ -177,12 +176,12 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
       </section>
     </div>
     {!audience && <ContactButton topic="subscription options" />}
-    <PricingModal owner open={audience === 'business'} title={businessTitle} contactTopic="the Paid Business subscription" onClose={close}>
+    <PricingModal owner open={audience === 'business'} title={businessTitle} onClose={close}>
       <BusinessPackageJourney offers={offers} signedIn={signedIn} onTitleChange={setBusinessTitle}
         resume={resume?.audience === 'business' ? resume : null} initialYearly={paidYearly} onDiscardEstimate={discardEstimate}
         onCompare={yearly => { setPaidYearly(yearly); setAudience('compare-from-paid'); }} />
     </PricingModal>
-    <PricingModal open={audience === 'compare-from-paid' || audience === 'compare-from-free'} title="Compare Business plans" contactTopic="the differences between Free Business and Paid Business" onClose={close}>
+    <PricingModal open={audience === 'compare-from-paid' || audience === 'compare-from-free'} title="Compare Business plans" onClose={close}>
       <section className={styles.freeBusiness} data-business-access data-business-comparison>
         <p className={styles.comparisonIntro}>Both plans let you work with assets shared by clients, manage stocklists and publish adverts.</p>
         <table className={styles.comparison} aria-label="Free Business and Paid Business">
@@ -195,7 +194,8 @@ export default function PricingContent({ signedIn = false, initialAudience = nul
         </table>
         <p className={styles.comparisonIntro}>Viewing records, messaging and sharing links use no credits. Optional client hosting and admin help cost extra.</p>
         <div className={styles.freeActions}>
-          <button type="button" onClick={() => setAudience('free-business')}>{audience === 'compare-from-free' ? 'Back' : 'View Free Business'}</button>
+          <ContactButton inline topic="the differences between Free Business and Paid Business" />
+          <button type="button" className={styles.compareAction} onClick={() => setAudience('free-business')}>{audience === 'compare-from-free' ? 'Back' : 'View Free Business'}</button>
           <button type="button" className={styles.button} onClick={() => setAudience('business')}>View Paid Business</button>
         </div>
       </section>

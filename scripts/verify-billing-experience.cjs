@@ -326,15 +326,27 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.equal(await page.$('[data-subscriptions] a[href="/contact-us"]'),null);
 
      // Inspect the destinations without opening either external app.
-     const checkContact = async topic => {
-       const panel = topic ? '[role="dialog"] [data-contact-us]' : '[data-contact-us]';
+     const visibleContacts = () => page.$$eval('[data-contact-us] button[aria-expanded]', buttons =>
+       buttons.filter(button => button.getBoundingClientRect().width > 0).length);
+     const checkContact = async (topic, label = 'Contact us') => {
+       const inDialog = await page.$('[role="dialog"]') !== null;
+       const panel = inDialog ? '[role="dialog"] [data-contact-us]' : '[data-contact-us]';
        const trigger = panel + ' button[aria-expanded]';
-       assert.equal(await page.$eval(trigger, el => el.textContent.trim()), 'Contact us');
+       assert.equal(await visibleContacts(), 1, 'One contact action for the current view');
+       assert.equal(await page.$('[data-subscriptions] a[href="/contact-us"], [role="dialog"] a[href="/contact-us"]'), null, 'No competing link that leaves the current plan');
+       assert.equal(await page.$eval(trigger, el => el.textContent.trim()), label);
        assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false');
-       // This fixed button is outside the panel's scroll clip. Hit-test the
-       // viewport so we also catch an overlay accidentally covering it.
-       const { x, y } = await page.$eval(trigger, el => {
+       // A descendant of the dialog can still float over the backdrop.
+       // Check its rendered position and click the actual screen coordinates.
+       const { x, y } = await page.$eval(trigger, async el => {
+         const dialog = el.closest('[role="dialog"]');
+         if (el.closest('[data-contact-inline]')) el.scrollIntoView({block:'nearest'});
          const rect = el.getBoundingClientRect();
+         if (dialog) {
+           const box = dialog.getBoundingClientRect();
+           if (rect.left < box.left || rect.right > box.right || rect.top < box.top || rect.bottom > box.bottom)
+             throw Error('Contact us is outside the active dialog');
+         }
          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
        });
        await page.mouse.click(x, y);
@@ -345,14 +357,14 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        const whatsapp = new URL(links[0][1]), email = new URL(links[1][1]);
        assert.equal(whatsapp.origin + whatsapp.pathname, 'https://wa.me/27625721650');
        assert.equal(email.protocol + email.pathname, 'mailto:hello@atasset.co.za');
-       if (topic) {
-         assert.match(whatsapp.searchParams.get('text'), topic);
-         assert.match([...email.searchParams.values()].join(' '), topic);
-       }
+       const message = whatsapp.searchParams.get('text');
+       assert.equal(email.searchParams.get('body'), message, 'Both channels use the same enquiry');
+       if (topic) assert.match(message, topic);
+       assert.doesNotMatch(links.map(([, link]) => decodeURIComponent(link)).join(' '), /estimate=|resume=|owner-band-|business-standard-/);
        await page.keyboard.press('Escape');
        assert.equal(await page.$eval(trigger, el => el.getAttribute('aria-expanded')), 'false', 'Escape closes only the contact options');
        assert.equal(await page.$(panel + ' a[href]'), null);
-       if (topic) {
+       if (inDialog) {
          await page.mouse.click(x, y);
          await page.waitForSelector(panel + ' a[href]', {visible:true});
          await page.mouse.click(3, 3);
@@ -376,7 +388,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForSelector('[data-owner-range]');
      assert.equal(await page.$('[role="dialog"]'),null,'Owner opens a standalone package page');
      assert.equal(await page.$eval('#owner-package-title',e=>e.textContent),'Owner Packages');
-     await checkContact();
+     await checkContact(/Owner/i);
      assert.equal(await page.$$eval('[data-owner-range]',els=>els.length),4);
      for (const [index,expected] of [/1–25 assets.*R99 \/ month.*R999 \/ year/,/26–100 assets.*R206.25 \/ month.*R2 099 \/ year/,/101–300 assets.*R399 \/ month.*R3 999 \/ year/,/301\+ assets.*Request a quote/].entries()) {
        assert.match(await page.$eval('[data-owner-range="'+index+'"]',e=>e.textContent),expected);
@@ -384,6 +396,11 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.ok(await page.$$eval('[data-owner-range]',els=>els.every(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)),'All four package prices fit');
      assert.match(await page.$eval('[data-owner-trial]',e=>e.textContent),/21-day/);
      assert.ok(await page.$('[data-owner-trial][href="/auth?accountType=owner&offer=free#signup"]'));
+     if (width === 1440) assert.ok(await page.$eval('[data-owner-trial]', trial => {
+       const contact = document.querySelector('[data-contact-inline] button').getBoundingClientRect();
+       const start = trial.getBoundingClientRect();
+       return contact.right < start.left && Math.abs(contact.top + contact.height / 2 - start.top - start.height / 2) < 2;
+     }), 'Contact us lines up to the left of the free trial');
      await page.$eval('[data-owner-range]', card => Promise.allSettled(card.parentElement.getAnimations({subtree:true}).map(a=>a.finished)));
      await page.screenshot({path:path.join(evidence,`owner-asset-options-${width}.png`)});
      await choose('[data-owner-range="0"]');
@@ -393,16 +410,20 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      assert.match(await page.$eval('[data-subscriptions]',e=>e.textContent),/We’ll email your R99 software invoice/);
      await ownerClick('What’s included?');
      await page.waitForSelector('[data-owner-options="included"]');
+     await checkContact(/Essentials.*1–25.*monthly/i);
      assert.match(await page.$eval('[role="dialog"]',e=>e.textContent),/Asset register.*Costs and fuel.*Maintenance.*Sharing and reports/);
      await clickText('Back to package');
      await openPicker('billing');
      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden','Pricing modal locks background scrolling');
      await choose('[data-owner-period="annual"]');
      assert.match(await page.$eval('[data-owner-period="annual"]',e=>e.textContent),/Save R189 a year/);
+     await checkContact(/Essentials.*1–25.*yearly/i);
      await page.keyboard.press('Escape');
      await page.waitForSelector('[role="dialog"]',{hidden:true});
      assert.match(await signupHref(),/monthly.self.self/,'Cancel must discard the proposed annual selection');
+     await checkContact(/Essentials.*1–25.*monthly/i);
      await openPicker('admin');
+     assert.equal(await visibleContacts(), 0, 'The admin help picker already offers a guided enquiry');
      assert.ok(await page.$('[data-owner-apply]:disabled'));
      await selectOption('Up to 2 hours');
      await clickText('How it works');
@@ -410,6 +431,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForSelector('[data-owner-options="advice"]');
      await clickText('Preview WhatsApp message');
      await page.waitForSelector('[data-owner-options="draft"]');
+     assert.equal(await visibleContacts(), 0, 'The preview already has a contact action');
      assert.match(await page.$eval('[data-owner-options] a',e=>decodeURIComponent(e.href)),/1–25 active assets/);
      await clickText('Back to admin help');
      await page.waitForSelector('[data-owner-options="admin"]');
@@ -433,6 +455,7 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await ownerClick('Change asset range');
      await choose('[data-owner-range="1"]');
      assert.match(await signupHref(),/owner-band-2-annual.assisted.2.none/,'Changing the range preserves help and billing preferences');
+     await checkContact(/Growth.*26–100.*yearly/i);
      await openPicker('admin');
      await selectOption('More than 10');
      await apply();
@@ -442,11 +465,13 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await ownerClick('Change asset range');
      await choose('[data-owner-range="3"]');
      assert.equal(await page.$('[data-owner-signup]'),null);
+     assert.equal(await visibleContacts(), 0, 'The Enterprise quote has a dedicated enquiry flow');
      await choose('[data-owner-quote]');
      assert.equal(await page.$('[role="dialog"]'),null,'Quote requires an exact asset count');
      await page.type('[aria-label="Exact number of active assets"]','410');
      await choose('[data-owner-quote]');
      await page.waitForSelector('[data-owner-options="quote"]');
+     assert.equal(await visibleContacts(), 0, 'No duplicate contact button beside the exact-count quote');
      assert.match(await page.$eval('[data-owner-options] a',e=>decodeURIComponent(e.href)),/wa.me.*410 active assets.*remote uploading.*10 hours/s);
      await clickText('Edit request');
      await ownerClick('Email');
@@ -496,14 +521,16 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
        assert.equal(await page.$eval('[data-business-comparison]',e=>e.parentElement.scrollWidth>e.parentElement.clientWidth+1),false);
      };
      await page.waitForSelector('[data-standard-business]');
-     await checkContact(/Paid Business/i);
+     await checkContact(/Paid Business.*monthly/i);
      assert.equal(await page.$('[aria-label="Customer registers"]'),null,'Standard subscription needs no hosting decision');
      assert.match(await page.$eval('[data-business-period="monthly"]',e=>e.textContent),/R199 \/ month/);
      await choose('[data-business-period="annual"]');
      await clickText('Compare with Free');
      await checkComparison();
+     await checkContact(/Free Business.*Paid Business/i);
      await page.screenshot({path:path.join(evidence,`business-comparison-${width}.png`)});
      await clickText('View Paid Business');
+     await checkContact(/Paid Business.*yearly/i);
      assert.ok(await page.$('[data-business-period="annual"][aria-pressed="true"]'));
      await choose('[data-business-period="monthly"]');
      await clickText('Add optional services');
@@ -661,9 +688,17 @@ const evidence=path.join(root,'.next/billing-experience-validation');fs.mkdirSyn
      await page.waitForSelector('[data-owner-range]');
      assert.equal(await page.$('[data-owner-trial]'),null,'Signed-in members do not start a second trial');
      assert.doesNotMatch(await page.$eval('[data-owner-range="0"]',e=>e.textContent),/month/);
-     await choose('[data-owner-range="0"]');
+     // Exercise a fast contact activation in the same frame as the range change.
+     assert.ok(await page.evaluate(async () => {
+       ReactDOM.flushSync(() => document.querySelector('[data-owner-range="0"]').click());
+       const trigger = document.querySelector('[data-subscriptions] [data-contact-us] button');
+       ReactDOM.flushSync(() => trigger.click());
+       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+       return trigger.getAttribute('aria-expanded') === 'true' && trigger === document.activeElement;
+     }), 'The selected package must not take focus back from its contact menu');
+     await page.keyboard.press('Escape');
      assert.equal(await page.$('[data-owner-signup]'),null);
-     assert.ok(await page.$('[data-subscriptions] a[href="/contact-us"]'));
+     await checkContact(/Essentials.*1–25.*yearly/i, 'Discuss my package');
      await openPicker('billing');
      assert.ok(await page.$('[data-owner-period="annual"][aria-pressed="true"]'),'The only published period is selected');
      assert.equal(await page.$('[data-owner-period="monthly"]'),null);

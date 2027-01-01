@@ -133,7 +133,7 @@
 .heading > p:last-child { font-weight: 500; }
 .navigation { margin-top: auto; flex-shrink: 0; min-height: 4.5rem; flex-wrap: nowrap; }
 .navigation > .note { max-width: 50%; margin: 0; }
-.navigation button { min-width: 8rem; }
+.navigation > button { min-width: 8rem; }
 .choice { position: relative; }
 .choiceTitle { padding-right: 1.8rem; min-height: 1.4em; }
 .selection { position: absolute; right: 1rem; top: 1rem; }
@@ -149,7 +149,7 @@
   :global(html:not(:has([data-website-canvas]))) .choiceTitle { font-size: .9rem; }
   :global(html:not(:has([data-website-canvas]))) .selection { width: 1rem; height: 1rem; right: .65rem; top: .85rem; }
   :global(html:not(:has([data-website-canvas]))) .assetChoices .choice { padding: .8rem .65rem; }
-  :global(html:not(:has([data-website-canvas]))) .navigation button { min-width: 6rem; padding-inline: .85rem; }
+  :global(html:not(:has([data-website-canvas]))) .navigation > button { min-width: 6rem; padding-inline: .85rem; }
   :global(html:not(:has([data-website-canvas]))) .navigation > .note { font-size: .72rem; }
   :global(html:not(:has([data-website-canvas]))) .summaryHead { flex-wrap: nowrap; }
 }
@@ -267,7 +267,7 @@
   :global(html:not(:has([data-website-canvas]))) .reviewTotal .price { font-size: 1.85rem; }
   :global(html:not(:has([data-website-canvas]))) .navigation:has(.finalActions) { flex-wrap: nowrap; gap: .5rem; }
   :global(html:not(:has([data-website-canvas]))) .finalActions { flex: 0 1 auto; }
-  :global(html:not(:has([data-website-canvas]))) .navigation button { min-width: auto; }
+  :global(html:not(:has([data-website-canvas]))) .navigation > button { min-width: auto; }
   :global(html:not(:has([data-website-canvas]))) .finalActions .restart { font-size: .75rem; padding-inline: .25rem; }
   :global(html:not(:has([data-website-canvas]))) .finalActions > a { min-width: 6rem; }
 }
@@ -512,14 +512,27 @@
 
 /* Keep the package price, optional services and signup actions in separate rows. */
 .simpleOwner .trial { padding: 0; }
-.simpleOwner .navigation > a.restart { text-underline-offset: .2em; }
+.simpleOwner .navigation > [data-contact-us] { margin-right: auto; flex-shrink: 0; }
+:global([data-website-canvas]:not([data-phone-orientation])) .simpleOwner .navigation > [data-contact-us] {
+  flex-grow: 1;
+  container: contact-footer / inline-size;
+  min-width: 145px;
+}
+:global([data-website-canvas]) .simpleOwner .navigation > [data-contact-specific] { min-width: max-content; }
+:global([data-phone-orientation='portrait']) .simpleOwner .navigation:has([data-contact-specific]) { flex-wrap: wrap; }
+.simpleOwner .navigation > .primary { margin-left: 0; }
 .simpleOwner .setupTerms { padding-block: .65rem; }
 .simpleOwner .setupTerms summary { font-size: .96rem; }
 .setupTerms p { font-size: .92rem; line-height: 1.55; }
 .standardBusiness .included { margin-top: 1rem; }
 .standardBusiness .extraServices { margin-top: .8rem; padding-block: .8rem .2rem; border-bottom: none; }
-.dealerJourney:has([data-standard-business]) .finalActions { width: 100%; justify-content: space-between; }
 .dealerJourney:has([data-standard-business]) .finalActions .restart { padding-inline: 0; }
+
+@media (max-width: 760px) {
+  :global(html:not(:has([data-website-canvas]))) .simpleOwner .navigation:has([data-contact-us]) { flex-wrap: wrap; gap: .5rem; }
+  :global(html:not(:has([data-website-canvas]))) .simpleOwner .finalActions { flex-wrap: wrap; }
+  :global(html:not(:has([data-website-canvas]))) .simpleOwner .trial { margin-left: auto; }
+}
 
 .simpleOwner .packageTotal {
   display: flex;

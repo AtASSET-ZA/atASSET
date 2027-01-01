@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import ContactButton from '../contact-us/contact-button';
 import { rand } from '../../lib/hosting-pricing';
 import PricingIcon from './pricing-icon';
 import styles from './pricing.module.css';
@@ -43,9 +44,10 @@ export function FreeBusiness({ freeBusinessCredits, signedIn, onCompare }: FreeB
         </div>
       </dl>
       <div className={styles.freeActions}>
+        <ContactButton inline topic="Free Business" />
         <div>
           <p className={styles.freeUpgrade}>Choose Paid Business for staff access and unlimited actions.</p>
-          <button type="button" onClick={onCompare}>Compare Paid Business</button>
+          <button type="button" className={styles.compareAction} onClick={onCompare}>Compare Paid Business</button>
         </div>
         <Link className={styles.button} href={signedIn ? '/account' : '/auth?accountType=business&offer=free#signup'}>
           {signedIn ? 'Go to my account' : 'Create free account'}

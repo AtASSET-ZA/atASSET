@@ -218,6 +218,27 @@ async function checkServiceJourneys(page, width, controls) {
   await step('choose-role');
 }
 
+async function checkPackageContact(page, scope, context) {
+  const trigger = scope + ' [data-contact-us] button[aria-expanded]';
+  await page.waitForSelector(trigger, {visible:true});
+  assert.equal(await page.$$eval('[data-contact-us] button[aria-expanded]', buttons =>
+    buttons.filter(button => button.getBoundingClientRect().width > 0).length), 1, 'One visible package contact action');
+  assert.equal(await page.$('[data-home-step] a[href="/contact-us"], [role="dialog"] a[href="/contact-us"]'), null);
+  const location = page.url();
+  await page.focus(trigger);
+  await page.keyboard.press('Enter');
+  const options = scope + ' [data-contact-us] a';
+  await page.waitForSelector(options, {visible:true});
+  const [chat, email] = await page.$$eval(options, links => links.map(a => a.href));
+  const message = new URL(chat).searchParams.get('text');
+  assert.match(message, context);
+  assert.equal(new URL(email).searchParams.get('body'), message);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(options, {hidden:true});
+  assert.ok(await page.$(trigger + ':focus'), 'Escape returns focus without closing the package or its help dialog');
+  assert.equal(page.url(), location);
+}
+
 async function checkDealerJourney(page, width, controls) {
   const { href, step, clickLabel } = controls;
   const previews = await checkBusinessPreviews(page, width, controls, {
@@ -246,6 +267,7 @@ async function checkDealerJourney(page, width, controls) {
   await page.click(annual);
   assert.match(await compactText(annual), /R2200.*R440/, 'Configured annual price and saving');
   assert.equal(await href('[data-business-signup]'), signup + 'annual#signup');
+  await checkPackageContact(page, 'body', /Paid Business.*yearly/i);
   await page.screenshot({path:path.join(output, `dealer-paid-${width}.png`)});
   for (const topic of ['hosting', 'setup', 'admin']) {
     const trigger = `[data-business-help="${topic}"]`;
@@ -258,7 +280,7 @@ async function checkDealerJourney(page, width, controls) {
       assert.equal(bands.length, 4);
       assert.match(bands[0], /R24\.75.*R249\.75/);
       assert.match(bands[3], /301\+.*quote/i);
-      assert.equal(await href(hosting + ' a'), '/contact-us');
+      await checkPackageContact(page, '[role="dialog"]', /Client hosting/i);
       await page.screenshot({path:path.join(output, `dealer-hosting-${width}.png`)});
       await page.keyboard.press('Escape');
     } else await page.click(close);
@@ -372,6 +394,16 @@ async function checkLandscapeShortcut(page, url) {
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
   const shortcut = '[data-phone-orientation="landscape"] [data-home-asset="hilux"] button[aria-label="Paperwork"]';
   await page.waitForSelector(shortcut, {visible:true});
+  const contact = '[data-contact-us] button[aria-expanded]';
+  await page.waitForSelector(contact, {visible:true});
+  await page.tap(contact);
+  await page.waitForSelector('[data-contact-us] a', {visible:true});
+  assert.ok(await page.$$eval('[data-contact-us] a', links => links.length === 2 && links.every(link => {
+    const r = link.getBoundingClientRect();
+    return r.height >= 43 && r.width >= 43 && link.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  })), 'Both contact options have reachable touch targets in landscape');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-contact-us] a', {hidden:true});
   await page.tap(shortcut);
   // A tap on the middle of the panel misses a collision near its bottom edge.
   const link = '[data-home-asset] a[href="?tourAsset=hilux#owner-paperwork"]';
@@ -734,6 +766,7 @@ async function checkHomeJourney(page, width) {
       ['Yearly', 'On-site visit', 'Up to 5 hours']);
     assert.match(await page.$eval('[data-owner-help="billing"] + span', el => el.textContent), /R3\s?999 \/ year/);
     assert.equal(await page.$('[data-owner-total]'), null, 'Monthly admin stays separate from yearly software');
+    await checkPackageContact(page, 'body', /Professional.*101–300.*yearly/i);
   };
   for (const [i, name] of ['essentials', 'growth', 'professional', 'enterprise'].entries()) {
     await page.waitForSelector(`[data-owner-range="${i}"]`, {visible:true});
@@ -744,6 +777,7 @@ async function checkHomeJourney(page, width) {
       await page.type('[aria-label="Exact number of active assets"]','412');
       await page.click('[data-owner-quote]');
       await page.waitForSelector('[data-owner-options="quote"]',{visible:true});
+      assert.equal(await page.$('[role="dialog"] [data-contact-us]'), null, 'The exact-count quote already includes a contact action');
       assert.match(await page.$eval('[data-owner-options] a', el => decodeURIComponent(el.href)), /412 active assets/);
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-owner-options]',{hidden:true});
@@ -763,10 +797,13 @@ async function checkHomeJourney(page, width) {
       assert.equal(await href('[data-owner-signup]'), signup('annual'));
       if (name === 'growth') {
         assert.match(offer, /R2500.*R500/, 'Configured yearly price and saving');
+        await checkPackageContact(page, 'body', /Growth.*26–100.*yearly/i);
         for (const topic of ['setup', 'admin']) {
           await page.click(`[data-owner-help="${topic}"]`);
           const close = '[aria-label="Close package options"]';
           await page.waitForSelector(close, {visible:true});
+          if (topic === 'setup') await checkPackageContact(page, '[role="dialog"]', /Growth.*26–100.*yearly/i);
+          else assert.equal(await page.$('[role="dialog"] [data-contact-us]'), null, 'Admin help already offers a guided enquiry');
           await page.click(close);
           await page.waitForSelector(close, {hidden:true});
           assert.equal(await href('[data-owner-signup]'), signup('annual'));
@@ -904,6 +941,23 @@ async function check(browser, url) {
   await checkLandscapeShortcut(page, url);
   await visit('/', 1366, 768);
   await compareSubscriptionHeader();
+  // At 106% on a short laptop, clicking Play used to open Contact us.
+  await visit('/', 1366, 650);
+  await page.click('[aria-label="Zoom in"]');
+  await page.waitForSelector('#website-zoom-slider', {visible:true});
+  await page.$eval('#website-zoom-slider', input => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '106');
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+  });
+  await page.waitForSelector('[data-website-scale="1.06"]');
+  await page.click('[aria-label="Close page size"]');
+  await page.waitForFunction(() => ['[data-contact-us] button', '[data-home-asset] button[aria-label="Drill"]', '[data-rotation-control]']
+    .every(selector => {
+      const button = document.querySelector(selector);
+      if (!button) return false;
+      const r = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), {timeout:5000});
   // Exercise all public journeys at desktop and phone canvas scales.
   for (const width of [1920, 430]) {
     if (width === 430) await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}]);

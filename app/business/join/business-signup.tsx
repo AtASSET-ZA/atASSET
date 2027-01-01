@@ -1,4 +1,5 @@
 'use client';
+import { recordDiscovery } from '../../../lib/discovery-client';
 import { introducedByFields, introducedByOptions, type SignupIntroducedByOption } from '../../../lib/signup-introducer-options';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
@@ -31,6 +32,7 @@ export default function BusinessSignup({returnTo,initialEmail='',sender}:{sender
    const response=await fetch('/api/auth/sign-up/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:String(form.get('name')||'').trim(),businessName:String(form.get('businessName')||(joiningTeam?form.get('name'):'')||'').trim(),email,password:form.get('password'),acceptedTerms:form.get('terms')==='on',accountType:'business',accountSubtype:'contributor',...introducedByFields(source,manualName,sender),accountAccess:'free',callbackURL:destination})});
    const data=await response.json().catch(()=>null);
    if(!response.ok)throw Error(data?.message||'Unable to create your account. If you already have one, sign in instead.');
+   recordDiscovery('registration');
    setCreatedEmail(email);await verify(email);
   }catch(error){setNotice(error instanceof Error?error.message:'Please try again.');}finally{setBusy(false);}
  }

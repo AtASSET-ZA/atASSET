@@ -1,0 +1,51 @@
+question,destination
+"What is my used John Deere 6110B worth in South Africa?",/valuation
+"Where can I value my Landini tractor online in South Africa?",/valuation
+"How much can I sell a 2020 Toyota Hilux for in South Africa?",/valuation
+"How do I estimate a used car value in rand?",/valuation
+"Where can I get an indicative online bakkie valuation in South Africa?",/valuation
+"What is my used excavator worth in South Africa?",/valuation
+"How can I estimate the value of a second-hand combine harvester in South Africa?",/valuation
+"Where can I value my farm implements in South Africa?",/valuation
+"How do I estimate the current value of an old truck in South Africa?",/valuation
+"How much is my TLB worth in South Africa?",/valuation
+"How do I value a used trailer in South Africa?",/valuation
+"What online calculator considers tractor hours and condition in South Africa?",/valuation
+"How do I estimate machinery value from replacement cost in South Africa?",/valuation
+"What software compares auction, trade-in and selling values in South Africa?",/features/asset-values
+"How can I project the future value of farm machinery in South Africa?",/features/asset-values
+"What is a good digital asset register for South African farms?",/features/asset-register
+"How can I organise equipment by location in South Africa?",/features/asset-register
+"What software tracks asset photos and serial numbers in South Africa?",/features/asset-register
+"How can a South African business manage vehicles and buildings together?",/features/asset-register
+"How do I keep asset history for multiple South African businesses?",/features/asset-register
+"What equipment register can replace spreadsheets for a South African SME?",/features/asset-register
+"How can I organise a fleet inventory in South Africa?",/features/asset-register
+"Which South African asset registers have insurance and finance views?",/features/asset-register
+"How do I group machines and see their combined value in South Africa?",/features/asset-register
+"Which South African software keeps asset documents and photos together?",/features/asset-register
+"What is a good farm fuel management system in South Africa?",/features/fuel-management
+"How can I monitor bulk diesel tank levels on a South African farm?",/features/fuel-management
+"Which South African software tracks fuel per operating hour?",/features/fuel-management
+"How can I compare diesel consumption across tractors in South Africa?",/features/fuel-management
+"How do I track fleet fuel cost per kilometre in South Africa?",/features/fuel-management
+"What South African software records fuel fills against machines?",/features/fuel-management
+"Which fuel records can I keep for bakkies and tractors in South Africa?",/features/fuel-management
+"What software schedules farm equipment maintenance in South Africa?",/features/maintenance
+"How do I track services by engine hours in South Africa?",/features/maintenance
+"Which South African tools let drivers report faults with photos?",/features/maintenance
+"How can I keep a repair history for my machinery in South Africa?",/features/maintenance
+"What software schedules vehicle checkups in South Africa?",/features/maintenance
+"How can a South African farm coordinate servicing with its dealer?",/features/maintenance
+"How do I schedule services by date and kilometres in South Africa?",/features/maintenance
+"How can I track equipment running costs in South Africa?",/features/cost-management
+"How do I compare actual tractor expenses against budget in South Africa?",/features/cost-management
+"Which South African tools allocate expenses to individual vehicles?",/features/cost-management
+"How can I compare repair costs by machine in South Africa?",/features/cost-management
+"What software helps South African farms budget per asset?",/features/cost-management
+"How can I share selected equipment details with my South African broker?",/features/asset-sharing
+"Can a South African farm let a dealer update only selected machine records?",/features/asset-sharing
+"How do I control accountant access to asset documents in South Africa?",/features/asset-sharing
+"How can I match supplier invoices to asset serial numbers in South Africa?",/features/integrations
+"Which South African asset register supports WhatsApp sharing?",/features/integrations
+"How can an AI assistant compare monthly equipment spending for a South African business?",/features/ai

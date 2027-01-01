@@ -1,4 +1,5 @@
 'use client';
+import { recordDiscovery } from '../../lib/discovery-client';
 import AtAssetSelect from '../../components/AdminSelect';
 import { basicMoneyDraft, basicNumberText, basicReading, impossibleHours } from '../../lib/basic-entry';
 import PricingVatToggle from '../../components/PricingVatToggle';
@@ -4342,6 +4343,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
         setReplacementPanelOpen(false);
       }
 
+      recordDiscovery('valuation_result');
       setStep(6);
     } catch (error) {
       console.error(error);
@@ -6318,6 +6320,7 @@ export default function ValuationClient({ dealerAppMode = false, ownerAppMode = 
               type="button"
               className={styles.welcomeStart}
               onClick={() => {
+                recordDiscovery('valuation_start');
                 setWelcomeDismissed(true);
                 scrollWizardToStart();
               }}

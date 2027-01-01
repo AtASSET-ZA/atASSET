@@ -1,3 +1,4 @@
+import DiscoveryVisit from '../components/DiscoveryVisit';
 import { DesktopWorkspaceProvider } from '../components/DesktopWorkspace';
 import { getDesktopScope, desktopWorkspace } from '../lib/desktop-workspace';
 import type { Metadata, Viewport } from 'next';
@@ -89,6 +90,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         />
       </head>
       <body>
+        <DiscoveryVisit />
         <ScrollbarInteractionGuard />
         <AppThemeSync />
         <StepActionStyles />

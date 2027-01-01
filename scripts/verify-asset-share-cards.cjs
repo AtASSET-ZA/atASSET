@@ -414,6 +414,38 @@ const root=path.resolve(__dirname,'..');
    assert.equal(await page.$eval('a',a=>a.getAttribute('href')),'/leads?sender=farm');
  }
  await registerReset.evaluate(node => node.remove());
+ // Only a genuinely empty inbox should suggest requesting access from a client.
+ const request = '#received-enquiries [aria-labelledby="share-request-title"]';
+ await page.evaluate(() => {
+   window.requestCopies = [];
+   Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+     writeText: async text => window.requestCopies.push(text),
+   }});
+   window.mountEmptyInbox = props => ReactDOM.flushSync(()=>window.fixtureRoot.render(
+     React.createElement(require('app/business/BusinessSharedAssets').default, {
+       key:'empty', shares:[], notice:'', requestFor:{email:'service@example.test',businessName:'Smith & Co'}, ...props,
+     }),
+   ));
+   window.mountEmptyInbox({notice:'Please verify your account.'});
+ });
+ assert.equal(await page.$(request),null);
+ await page.evaluate(()=>window.mountEmptyInbox({remaining:new Promise(()=>{})}));
+ assert.equal(await page.$(request),null);
+ await page.evaluate(()=>window.mountEmptyInbox({remaining:Promise.reject(Error('Offline'))}));
+ await page.waitForFunction(()=>document.body.textContent.includes('Some shared assets could not load'));
+ assert.equal(await page.$(request),null);
+ await page.evaluate(()=>window.mountEmptyInbox({}));
+ assert.equal(await page.$('#received-enquiries input[type="search"]'),null);
+ await page.click(request+' button');
+ await page.waitForFunction(()=>document.body.textContent.includes('Message copied'));
+ assert.deepEqual(await page.evaluate(()=>window.requestCopies),[
+   'Hi, could you please share the asset with Smith & Co on atASSET? Use service@example.test and choose what we can view or update. Thanks!',
+ ]);
+ await page.evaluate(()=>{delete navigator.clipboard;});
+ await page.click(request+' button');
+ await page.waitForFunction(()=>document.body.textContent.includes('manually'));
+ assert.equal(await page.evaluate(()=>getSelection().toString()),(await page.evaluate(()=>window.requestCopies))[0]);
+ console.log('PASS shared inbox first request, copy and manual fallback');
  // Ten sender cards per page, including the asynchronously loaded remainder.
  const pager = 'nav[aria-label="Shared assets pagination"]';
  const inboxSearch = '#received-enquiries input[type="search"]';

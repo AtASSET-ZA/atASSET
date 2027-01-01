@@ -101,3 +101,10 @@
 @media (max-width: 640px) {
   :global(html:not(:has([data-website-canvas]))) .dialog:has([data-owner-options], [data-business-options]) .header h2 { font-size: 1.24rem; }
 }
+
+.dialog:has([data-signup-edit]) { width: min(55rem, 100%); container: edit / inline-size; }
+.dialog:has([data-signup-edit="invoice"]) { width: min(40rem, 100%); }
+:global(html:is([data-background='dark'], [data-app-theme='dark'])) .dialog:has([data-signup-edit]) {
+  background: #162f27;
+  color: #e7faf0;
+}

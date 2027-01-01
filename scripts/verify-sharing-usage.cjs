@@ -76,15 +76,25 @@ const runtime='const sources='+JSON.stringify(modules)+',cache={};'+
  async function click(text){await page.$$eval('button',(nodes,text)=>nodes.find(n=>n.textContent===text).click(),text);}
  await click('Sign out user');assert.equal(requests.length,0);await click('Cancel');assert.equal(requests.length,0);await click('Sign out user');await click('Confirm sign out');await page.waitForFunction(()=>document.body.textContent.includes('User signed out.'));
  assert.deepEqual(requests,[{action:'sign-out',userId:'free'}]);await page.screenshot({path:'/tmp/sharing-usage-manage.png'});await page.keyboard.press('Escape');assert.equal(await page.$('dialog[open]'),null);
- await render('app/auth/auth-client',{},'/auth?accountType=dealer#signup');await page.waitForSelector('h1');await page.waitForSelector('[aria-label^="What would you like to use atASSET for?"]');
+ await render('app/auth/auth-client',{},'/auth#signup');
+ await page.waitForSelector('[aria-label^="What would you like to use atASSET for?"]');
  const download = 'Download the atASSET app';
  assert.equal(await page.evaluate(label=>document.body.textContent.includes(label),download),false,'No signup installation action');
+ await page.click('#accountType-dropdown-button');
+ await page.waitForSelector('[role="option"]');
+ assert.deepEqual(await page.$$eval('[role="option"]',nodes=>nodes.map(node=>node.textContent)),['Owner','Business']);
+ await click('Business');
+ await page.waitForSelector('[data-business-signup-form]');
  assert.equal(await page.$('[aria-label^="Choose your access"]'),null,'Signup has no redundant access selector');
  assert.equal(await page.$('a[href="/business/join"]'),null,'Signup uses one Business entry');
- await page.waitForFunction(()=>document.querySelector('input[name="accountType"]')?.value==='business');
- const [account,work]=await page.evaluate(()=>['What would you like to use atASSET for?','What does your business specialise in?'].map(label=>document.querySelector('[aria-label^="'+label+'"]')?.getBoundingClientRect().toJSON()));
- assert(work.top>account.bottom && account.width>0 && Math.abs(account.left-work.left)<2 && Math.abs(account.right-work.right)<2,'Account type and work controls stack with matching left and right edges');
+ assert.equal(await page.$('input[name="accountType"]'),null,'Selecting Business opens the form directly');
+ const [business,industry]=await page.evaluate(()=>['input[name="businessName"]','[aria-label^="Industry:"]'].map(selector=>document.querySelector(selector).getBoundingClientRect().toJSON()));
+ assert(industry.top>business.bottom && business.width>0 && Math.abs(business.left-industry.left)<2 && Math.abs(business.right-industry.right)<2,'Business name and industry stack with matching left and right edges');
  await page.screenshot({path:'/tmp/sharing-signup-alignment.png',fullPage:true});
+ await render('app/auth/auth-client',{},'/auth?accountType=dealer#signup');
+ await page.waitForSelector('[data-business-signup-form] [aria-label^="Industry:"]');
+ assert.equal(await page.$('input[name="accountType"]'),null,'Legacy dealer links open Business signup directly');
+ assert.equal(await page.evaluate(label=>document.body.textContent.includes(label),download),false,'No Business signup installation action');
  // The normal login form routes usernames and personal emails to separate authenticators.
  await render('app/auth/auth-client',{},'/auth#login');await page.waitForSelector('input[autocomplete="username"]');
  assert.ok(await page.evaluate(()=>document.body.textContent.includes('Email address or username')));

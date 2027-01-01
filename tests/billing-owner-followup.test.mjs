@@ -150,3 +150,84 @@ test('verified Business requests preserve hosting scope and cannot add charges o
   const invoices = await query('select total_cents from aim4price_billing_invoices');
   assert.deepEqual(invoices.rows.map(row => Number(row.total_cents)), [19900]);
 });
+
+test('Paid Business sends invoices to accounts and one activation notice to the sign-in address', async t => {
+  const { pg, billing, query, post } = await createSignupFixture(t);
+  await pg.exec(`
+    alter table account_profiles add column account_type text default 'dealer',
+      add column account_status text default 'pending_payment', add column account_subtype text,
+      add column display_name text, add column phone text, add column introduced_by_option text, add column created_at timestamptz,
+      add column updated_at timestamptz, add column owner_trial_requested boolean default false,
+      add column suspension_reason text, add column billing_suspension_invoice_id uuid;
+    insert into account_profiles (user_id) values ('one'),('two');
+  `);
+  const db = { query, connect: async () => ({ query, release() {} }) };
+  const deps = { './db': { getDb: () => db }, './billing': billing };
+  const admin = load('lib/admin-users.ts', {
+    ...deps, './account-profile': { ensureAccountProfileColumns: async () => {} },
+    './account-deletion': {}, './admin-storage-usage': {},
+  });
+  const preferences = load('lib/billing-preferences.ts', deps);
+  const sent = [];
+  const mail = load('lib/billing-mail.ts', {
+    ...deps, './report-pdf': {}, './billing-email-template': {},
+    './email': { getSiteOrigin: () => 'https://example.test', sendAim4priceEmail: async item => sent.push(item) },
+  });
+  const planKey = 'business-standard-annual';
+  const request = {
+    signupPlan: 'paid', planKey, legalVersion: owner.legalVersion, acceptedTerms: true,
+    accountType: 'business', accountSubtype: 'machinery-dealer', businessName: 'Test Company',
+    email: 'owner@example.test', billingAccepted: true, billingPlanVersion: 1, billingName: 'Company',
+    billingAddress: 'George', billingEmail: 'accounts@example.test', manualInvoice: false,
+    businessEstimate: planKey + '.assisted.5.host-2',
+  };
+  assert.equal((await post({ ...request, billingAddress: '' })).status, 400);
+  assert.equal((await post({ ...request, billingEmail: 'invalid' })).status, 400);
+  assert.equal((await post({ ...request, billingAddress: '', ownerQuickSignup: true })).status, 400);
+  assert.equal((await post(request)).status, 200);
+  await billing.processSignupInvoices();
+  const pending = await billing.pendingBusinessSignup('one');
+  assert.equal(pending.hasInvoices, false);
+  assert.equal(pending.estimate, request.businessEstimate);
+  assert.equal(pending.plan.amountCents, 199900);
+  assert.equal(await billing.pendingBusinessSignup('two'), null);
+  assert.equal((await preferences.getBillingEmailPreference('one')).billingEmail, request.billingEmail);
+  const [draft] = (await billing.listBillingInvoices('one', true)).invoices;
+  assert.equal(draft.status, 'draft');
+  assert.equal(draft.totalCents, 199900);
+  assert.equal(draft.lines.length, 1);
+  await billing.actOnBillingInvoice(draft.id, { action:'issue', version:1 }, 'admin');
+  assert.equal((await billing.pendingBusinessSignup('one')).hasInvoices, true);
+  const payment = { action:'payment', paymentId:'721da623-3b27-416f-af69-d17efbe72902', amountCents:199900,
+                    reference:'Test payment', paymentDate:'2026-01-01' };
+  await billing.actOnBillingInvoice(draft.id, payment, 'admin');
+  await billing.actOnBillingInvoice(draft.id, payment, 'admin');
+  await admin.setAdminUserAccountStatus('one', 'active');
+  await mail.dispatchSubscriptionMail();
+  await mail.dispatchSubscriptionMail();
+  assert.equal(await billing.getBillingAgreement('one'), null);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, request.email);
+  assert.match(sent[0].text, /Payment received in full.*auth#login/);
+  assert.match(sent[0].subject, /Business account is active/);
+  assert.ok(!sent[0].html.includes(request.billingEmail));
+
+  // A separate admin approval under a global hold must not issue or schedule invoices.
+  await billing.setGlobalBillingHold({ held: true, version:2 }, 'admin');
+  const second = await billing.validateSignupBilling({ ...request, accountAccess:'desktop', email:'two@example.test' });
+  await billing.queueSignupInvoice('two', second);
+  assert.equal((await billing.pendingBusinessSignup('two')).held, true);
+  await admin.setAdminUserAccountStatus('two', 'active');
+  await admin.setAdminUserAccountStatus('two', 'active');
+  await admin.setAdminUserAccountStatus('two', 'suspended');
+  await mail.dispatchSubscriptionMail();
+  assert.equal(sent.length, 1, 'Never promise access to a suspended account');
+  await admin.setAdminUserAccountStatus('two', 'active');
+  await query("update aim4price_subscription_mail set next_attempt_at=now() where user_id='two'");
+  await mail.dispatchSubscriptionMail();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].to, 'two@example.test');
+  assert.ok(!sent[1].text.includes('Payment received'));
+  assert.equal((await billing.listBillingInvoices('two', true)).total, 0);
+  assert.equal(await billing.getBillingAgreement('two'), null);
+});

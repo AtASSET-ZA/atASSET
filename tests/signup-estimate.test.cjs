@@ -26,7 +26,7 @@ function render(props) {
 test('Free Business reflects the published credits and never shows billing or paid extras', () => {
   const html = render({ estimate: readEstimate('business-standard-monthly.assisted.2.host') });
   assert.match(html, /Free Business.*475 action credits per month.*R0 \/ month/);
-  assert.doesNotMatch(html, /invoice|Optional help|Client hosting|Admin help|R250/);
+  assert.doesNotMatch(html, /invoice|Optional services|Client hosting|Admin help|R250/);
 });
 
 test('Paid Business separates the subscription, optional admin, a hosting quote and setup', () => {
@@ -35,10 +35,10 @@ test('Paid Business separates the subscription, optional admin, a hosting quote 
   const html = render({ estimate, plan: { key, interval: 'monthly', amountCents: 21500 } });
   assert.match(html, /Paid Business.*R215 \/ month.*We’ll email your invoices/);
   assert.match(html, /approve these services separately/);
-  assert.match(html, /R399\/month/);
-  assert.match(html, /Software \+ admin.*R614 \/ month/);
+  assert.match(html, /R399 \/ month/);
+  assert.doesNotMatch(html, /R614|Monthly total/);
   assert.match(html, /Client hosting · 26–100 assets.*Separate quote/);
-  assert.match(html, /R250\/hour/);
+  assert.match(html, /WhatsApp upload.*R250 \/ hour.*One-off setup/);
   assert.doesNotMatch(html, /No payment today|R24\.75/);
 });
 
@@ -46,12 +46,12 @@ test('Yearly Business keeps admin monthly and drops stale estimates', () => {
   const key = 'business-standard-annual';
   const plan = { key, interval: 'annual', amountCents: 199900, dueDays: 7 };
   const html = render({ plan, estimate: readEstimate(key + '.custom.5.none'), held: false });
-  assert.match(html, /Recurring costs.*R1 999 \/ year.*\+.*R899 \/ month/);
+  assert.match(html, /R1 999 \/ year.*Optional services.*R899 \/ month/);
   assert.match(html, /Setup help.*Separate quote/);
   assert.match(html, /Payment is due within 7 days/);
   const different = render({ plan, estimate: readEstimate('business-standard-monthly.assisted.10.host-1') });
   assert.match(different, /What’s included/);
-  assert.doesNotMatch(different, /Optional help|R250|Client hosting/);
+  assert.doesNotMatch(different, /Optional services|R250|Client hosting/);
 });
 
 test('unavailable or loading plans never masquerade as Free Business', () => {

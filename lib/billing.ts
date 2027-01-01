@@ -194,6 +194,35 @@ async function issueLocked(db: PoolClient, row: QueryResultRow, actor: string, s
   if(sendEmail)await db.query('insert into aim4price_billing_mail(id,invoice_id) values($1,$2)',[randomUUID(),row.id]);
   await event(db,row.id,actor,'issued',number);
 }
+// Only the first activation of a self-registered Paid Business needs a notice.
+// The account email is resolved by the existing outbox, independently of the invoice recipient.
+async function queueBusinessActivation(db: PoolClient, userId: string, receipt = '') {
+  const result = await db.query(`
+    insert into aim4price_subscription_mail(event_key, user_id, subject, body)
+    select 'business-active:' || user_id, user_id, $2, $3
+    from aim4price_billing_signup_jobs
+    where user_id = $1 and quote->>'subscription' = 'true' and quote->>'manualInvoice' = 'true'
+      and quote->'plan'->>'key' in ('business-standard-monthly', 'business-standard-annual')
+    on conflict do nothing returning event_key`, [
+    userId, 'Your atASSET Paid Business account is active',
+    [receipt, 'You can now sign in to atASSET and open Shared Assets.'].filter(Boolean).join(' '),
+  ]);
+  return Boolean(result.rowCount);
+}
+
+// An admin can approve access even when invoicing is on hold. Do not issue an invoice here.
+export async function activatePendingBusiness(userId: string) {
+  await transaction(async db => {
+    const changed = await db.query(`
+      update account_profiles set account_status='active', suspension_reason=null,
+        billing_suspension_invoice_id=null, updated_at=now()
+      where user_id=$1 and account_type='dealer' and account_status='pending_payment'
+      returning user_id`, [userId]);
+    if (!changed.rowCount) throw new BillingError('This account changed. Refresh before activating it.');
+    await queueBusinessActivation(db, userId);
+  });
+}
+
 export async function actOnBillingInvoice(id: string, input: Record<string,unknown>, actor: string) {
   return transaction(async db=>{
     const result=await db.query('select * from aim4price_billing_invoices where id=$1 for update',[billingId(id)]),row=result.rows[0];
@@ -233,19 +262,27 @@ export async function actOnBillingInvoice(id: string, input: Record<string,unkno
       await db.query('insert into aim4price_billing_payments(id,invoice_id,amount_cents,payment_date,reference,actor_id) values($1,$2,$3,$4,$5,$6)',[paymentId,id,cents,paymentDate,reference,actor]);
       await db.query('update aim4price_billing_invoices set paid_cents=paid_cents+$2,version=version+1 where id=$1',[id,cents]);await event(db,id,actor,'payment_recorded',`${cents} cents - ${reference}`);
       if (Number(row.paid_cents)+cents===Number(row.total_cents) && row.user_id) {
-        await db.query('insert into aim4price_subscription_mail(event_key,user_id,subject,body) values($1,$2,$3,$4) on conflict do nothing',['paid:'+id,row.user_id,'atASSET payment received','Payment received in full for invoice '+row.number+'.']);
+        const receipt = 'Payment received in full for invoice ' + row.number + '.';
+        let receiptIncluded = false;
         if(row.generation_key==='signup:'+row.user_id){
           const job=(await db.query('select quote from aim4price_billing_signup_jobs where user_id=$1',[row.user_id])).rows[0];
           if(job?.quote?.subscription && !await billingHeld(db,row.user_id)){
             const plan:BillingPlan=job.quote.plan;
             const expected=plan.accountType==='business'?'dealer':'owner';
             const profile=await db.query("update account_profiles set account_status='active',owner_trial_requested=false where user_id=$1 and account_type=$2 and account_status in ('active','pending_payment') returning user_id",[row.user_id,expected]);
+            if (expected === 'dealer' && profile.rowCount && job.quote.manualInvoice) {
+              receiptIncluded = await queueBusinessActivation(db, row.user_id, receipt);
+            }
             const next=nextBillingDate(dateKey(new Date(row.issued_at)),plan.interval);
             if(profile.rowCount && !job.quote.manualInvoice && next && next>=dateKey()){
               await db.query(`insert into aim4price_billing_agreements(user_id,customer,lines,interval,anchor_date,next_invoice_date,due_days,enabled)
                 values($1,$2,$3,$4,$5,$6,$7,true) on conflict do nothing`,[row.user_id,JSON.stringify(row.customer),JSON.stringify(row.lines),plan.interval,dateKey(new Date(row.issued_at)),next,plan.dueDays]);
             }
           }
+        }
+        if (!receiptIncluded) {
+          await db.query('insert into aim4price_subscription_mail(event_key,user_id,subject,body) values($1,$2,$3,$4) on conflict do nothing',
+            ['paid:'+id,row.user_id,'atASSET payment received',receipt]);
         }
       }
     } else if(action==='send') {
@@ -276,8 +313,10 @@ export async function validateSignupBilling(input: Record<string,unknown>): Prom
   const plan=(await listBillingPlans(true)).find(p=>p.accountType===accountType && (input.planKey?p.key===input.planKey:!p.key||p.key===(accountType==='business'?'dealer':'owner')));
   if(!plan)return null;
   if(input.billingAccepted!==true||Number(input.billingPlanVersion)!==plan.version)throw new BillingError('Please review and accept the current signup invoice price.');
-  const manualInvoice = plan.accountType === 'owner';
-  const quickOwner = manualInvoice && input.ownerQuickSignup === true;
+  const standardBusiness = plan.accountType === 'business' && input.signupPlan === 'paid'
+    && (plan.key === 'business-standard-monthly' || plan.key === 'business-standard-annual');
+  const manualInvoice = plan.accountType === 'owner' || standardBusiness;
+  const quickOwner = plan.accountType === 'owner' && input.ownerQuickSignup === true;
   try {
     const customer = cleanCustomer({
       name: quickOwner ? String(input.billingName ?? '').trim() || input.name : input.billingName,
@@ -285,7 +324,7 @@ export async function validateSignupBilling(input: Record<string,unknown>): Prom
       address: input.billingAddress,
     }, quickOwner);
     const accountEmail = String(input.email ?? '').trim().toLowerCase();
-    const invoiceEmail = quickOwner && accountEmail && customer.email.toLowerCase() !== accountEmail
+    const invoiceEmail = (quickOwner || standardBusiness) && accountEmail && customer.email.toLowerCase() !== accountEmail
       ? customer.email : undefined;
     return { subscription:input.signupPlan==='paid', manualInvoice, invoiceEmail, plan, customer };
   } catch(e) { throw new BillingError((e as Error).message); }
@@ -368,6 +407,23 @@ export async function processSignupInvoices() {
     try { await createSignupInvoice(job.user_id,job.quote);await getDb().query('update aim4price_billing_signup_jobs set processed_at=now(),last_error=null where user_id=$1',[job.user_id]); }
     catch { await getDb().query("update aim4price_billing_signup_jobs set next_attempt_at=now()+interval '5 minutes',last_error='Invoice preparation failed; will retry. Admin can review this account.' where user_id=$1",[job.user_id]); }
   }
+}
+
+// Pending accounts see the software price they accepted, even if public prices change.
+export async function pendingBusinessSignup(userId: string) {
+  await ensureBillingSchema();
+  const result = await getDb().query<{ plan: BillingPlan; estimate?: string; held: boolean; issued: boolean }>(`
+    select j.quote->'plan' as plan, j.quote->>'businessEstimate' as estimate,
+      (g.held or coalesce(c.held, false)) as held,
+      exists(select 1 from aim4price_billing_invoices i where i.user_id=j.user_id and i.status='issued') as issued
+    from aim4price_billing_signup_jobs j
+    cross join aim4price_global_billing g
+    left join aim4price_billing_controls c on c.user_id=j.user_id
+    where j.user_id=$1 and g.singleton and j.quote->>'subscription'='true'
+      and j.quote->>'manualInvoice'='true' and j.quote->'plan'->>'accountType'='business'
+      and j.quote->'plan'->>'key' in ('business-standard-monthly','business-standard-annual')`, [userId]);
+  const row = result.rows[0];
+  return row ? { plan: row.plan, estimate: row.estimate ?? undefined, held: row.held, hasInvoices: row.issued } : null;
 }
 
 export async function isSignupInvoicePreparing(userId: string) {

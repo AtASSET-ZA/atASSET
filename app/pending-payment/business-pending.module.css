@@ -1,0 +1,43 @@
+.status {
+  display: grid;
+  align-self: center;
+  gap: calc(var(--space) + .12rem);
+  min-width: 0;
+  font-size: clamp(.95rem, 1.38cqw, 1.16rem);
+  line-height: 1.5;
+}
+.status :is(h1, p, dl, dd) { margin: 0; }
+.status svg { color: var(--owner-accent); }
+.status :is(dt, strong) { color: var(--owner-ink); font-weight: 740; }
+.status dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .6rem 1.6rem;
+  font-size: .94em;
+}
+.verify { font-size: .9em; }
+.verify button:disabled { cursor: wait; }
+.home {
+  display: grid;
+  place-items: center;
+  min-height: 3.05rem;
+  border-radius: .55rem;
+  background: #007e56;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.22rem;
+  text-decoration: none;
+}
+.home:hover { background: #056748; }
+.links { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; justify-content: center; }
+.links a {
+  font-size: .9em;
+  font-weight: 700;
+  color: var(--owner-accent);
+  text-decoration: underline;
+  text-underline-offset: .16rem;
+}
+/* In the stacked fallback, confirm account creation before repeating the package details. */
+@container signup (max-width: 54rem) {
+  .status + [data-business-signup-summary] { grid-row: auto; }
+}

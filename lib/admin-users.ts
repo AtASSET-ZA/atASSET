@@ -247,6 +247,16 @@ export async function setAdminUserAccountStatus(
   }
 
   const db = getDb();
+  if (normalizedStatus === 'active') {
+    const pendingBusiness = await db.query(
+      "select 1 from account_profiles where user_id=$1 and account_type='dealer' and account_status='pending_payment'",
+      [user.id],
+    );
+    if (pendingBusiness.rowCount) {
+      const { activatePendingBusiness } = await import('./billing');
+      return activatePendingBusiness(user.id);
+    }
+  }
   await db.query(
     `
       insert into account_profiles (

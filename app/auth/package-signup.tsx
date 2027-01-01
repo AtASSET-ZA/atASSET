@@ -17,15 +17,18 @@ export function packageReturnHref(href: string) {
 
 type Props = {
   navigation: ReactNode;
+  join?: { returnTo: string | null };
   titleId: string;
   children: ReactNode;
   flowRef?: Ref<HTMLDivElement>;
 };
 
-export default function PackageSignup({ navigation, titleId, children, flowRef }: Props) {
+export default function PackageSignup({ navigation, titleId, children, flowRef, join }: Props) {
   useDefaultBackground('light');
+  const query = join?.returnTo ? "?returnTo=" + encodeURIComponent(join.returnTo) : "";
   return <main className={styles.page}>
-    <AppHeader active="none" signupHref="#signup" loginHref="#login"/>
+    <AppHeader active="none" signupHref={!navigation ? undefined : join ? "/business/join" + query : "#signup"}
+      loginHref={!navigation ? undefined : join ? "/auth" + query + "#login" : "#login"}/>
     <div className={styles.shell} ref={flowRef}>
       {navigation}
       <section className={styles.panel} aria-labelledby={titleId}>

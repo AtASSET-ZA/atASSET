@@ -7,8 +7,9 @@ import { useDefaultBackground } from '../../components/BackgroundToggle';
 import SignupVerification from '../../components/SignupVerification';
 import type { BillingPlan } from '../../lib/billing-shared';
 import { ownerPackageOptions, rand } from '../../lib/hosting-pricing';
-import { estimateCode, readEstimate } from '../../lib/subscription-estimate';
+import { estimateCode, readEstimate, uploadRates, type PackageEstimate } from '../../lib/subscription-estimate';
 import { isEmailLogin } from '../../lib/team-access-policy';
+import PricingIcon from '../pricing/pricing-icon';
 import auth from './page.module.css';
 import styles from './owner-signup.module.css';
 
@@ -31,6 +32,65 @@ function price(plan: BillingPlan) {
   return rand(plan.amountCents) + (plan.interval === 'annual' ? ' / year' : ' / month');
 }
 
+const features = [
+  'Unlimited asset registers',
+  'Cost and fuel tracking',
+  'Maintenance reminders',
+  'Asset sharing and reports',
+];
+
+function IncludedFeatures() {
+  return <div className={styles.block}>
+    <h3>What’s included</h3>
+    <ul className={styles.features}>
+      {features.map(feature => <li key={feature}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+          <path d="m3 12 6 6L21 5"/>
+        </svg>
+        {feature}
+      </li>)}
+    </ul>
+  </div>;
+}
+
+// Optional services are a request for follow-up, separate from software consent.
+function OptionalHelp({ plan, requested }: { plan: BillingPlan; requested: PackageEstimate }) {
+  const { setup, admin, monthlyAdminCents } = requested;
+  const annual = plan.interval === 'annual';
+  const adminPrice = rand(monthlyAdminCents) + ' / month';
+  return <div className={styles.block}>
+    <h3>Optional help</h3>
+    <p>You’ll approve these services separately.</p>
+    {admin === 'custom' && <div className={styles.service}>
+      <div className={styles.line}>Admin · more than 10 hours<strong>Custom quote</strong></div>
+    </div>}
+    {monthlyAdminCents > 0 && <>
+      <div className={styles.service}>
+        <div className={styles.line}>Admin · up to {admin} hours<strong>{adminPrice}</strong></div>
+      </div>
+      <div className={styles.service}>
+        <div className={styles.line}>
+          <strong>{annual ? 'Recurring costs' : 'Monthly total with admin'}</strong>
+          <strong>{annual ? <>
+            <span>{price(plan)}</span> + <span>{adminPrice}</span>
+          </> : rand(plan.amountCents + monthlyAdminCents) + ' / month'}</strong>
+        </div>
+      </div>
+    </>}
+    {setup === 'assisted' && <div className={styles.service}>
+      <div className={styles.line}>WhatsApp upload<strong>{uploadRates.remote} / hour</strong></div>
+      <p>One-off setup, subject to your approval.</p>
+    </div>}
+    {setup === 'visit' && <div className={styles.service}>
+      <div className={styles.line}>On-site visit<strong>{uploadRates.visit} / hour</strong></div>
+      <p>One-off setup + {uploadRates.travel} / km return travel.</p>
+    </div>}
+    {setup === 'inspection' && <div className={styles.service}>
+      <div className={styles.line}>Inspection or valuation<strong>Separate quote</strong></div>
+    </div>}
+  </div>;
+}
+
 export default function OwnerSignup({
   plans, terms, held, pricingError, initialOffer, estimate, initialEmail, destination, exitHref,
   onBack, create, verify,
@@ -46,7 +106,7 @@ export default function OwnerSignup({
   const heading = useRef<HTMLHeadingElement>(null);
   const name = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    const focusName = !createdEmail && initialOffer === 'free' && !window.matchMedia('(pointer: coarse)').matches;
+    const focusName = !createdEmail && !window.matchMedia('(pointer: coarse)').matches;
     (focusName ? name : heading).current?.focus({ preventScroll: true });
   }, [createdEmail, initialOffer]);
 
@@ -60,6 +120,8 @@ export default function OwnerSignup({
   const hasHelp = Boolean(requested?.services.length);
   const trialAvailable = terms.trial_days > 0;
   const invalidPackage = ready && (trial ? !trialAvailable : !plan || (Boolean(estimate) && !requested));
+  const canChoose = !initialOffer && !createdEmail && ready && options.some(item => item.monthly || item.annual);
+  const mustChoose = canChoose && trial && !trialAvailable;
   const editHref = !invalidPackage && packageCode ? '/pricing?resume=' + encodeURIComponent(packageCode) : '/pricing?audience=owner';
   const title = createdEmail ? 'Check your email' : 'Create your Owner account';
 
@@ -120,102 +182,99 @@ export default function OwnerSignup({
           : <button type="button" disabled={busy} onClick={onBack}>← Back to account type</button>}
       </div>
       <section className={styles.panel} aria-labelledby="owner-signup-title">
-        <h1 className={styles.title} id="owner-signup-title" tabIndex={-1} ref={heading}>{title}</h1>
-        {createdEmail ? <>
-          <SignupVerification email={createdEmail} sent={sent} busy={busy} destination={destination}
-            message={error || undefined} resend={() => void sendLink(createdEmail)}/>
-          {(plan || hasHelp) && <div className={styles.note}>
-            {plan && <p>{held ? 'Billing is on hold. No invoice will be sent now.'
-              : 'We’ll email your software invoice. Access may require payment or approval after verification.'}</p>}
+        <div className={styles.account}>
+          <h1 className={styles.title} id="owner-signup-title" tabIndex={-1} ref={heading}>{title}</h1>
+          {createdEmail ? <>
+            <SignupVerification email={createdEmail} sent={sent} busy={busy} destination={destination}
+              message={error || undefined} resend={() => void sendLink(createdEmail)}/>
             {hasHelp && <p>Our team will contact you to confirm the work and its cost before you approve any help.</p>}
-          </div>}
-        </> : <form data-owner-signup-form onSubmit={submit} aria-busy={busy}
-          onInput={() => { if (error) setError(''); }}>
-          <fieldset className={styles.form} disabled={busy}>
-            {pricingError ? <p role="alert" className={auth.fieldError}>{pricingError}</p>
-              : !ready ? <p role="status">Loading your package…</p>
-              : invalidPackage ? <p role="alert" className={styles.note}>This package is unavailable. <Link href="/pricing?audience=owner">Choose another package</Link></p>
-              : <div className={styles.note}>
-                {plan && tier ? <>
-                  <div className={styles.line}>
-                    <strong>Owner {tier.name} · <span>{price(plan)}</span></strong>
-                    {initialOffer && <Link href={editHref}>Edit package</Link>}
-                  </div>
-                  <p>{held ? 'Billing is on hold. No invoice will be sent now.' : 'We’ll email your software invoice.'} No automatic deductions.</p>
-                  {hasHelp && <p>You’ll approve any paid help separately.</p>}
-                  <details data-signup-estimate>
-                    <summary>View my package</summary>
-                    <dl>
-                      <div><dt>Software · {tier.range} active assets</dt><dd>{price(plan)}</dd></div>
-                      {requested?.services.map(service => <div key={service.label}><dt>{service.label}</dt><dd>{service.price}</dd></div>)}
-                      {requested && requested.monthlyAdminCents > 0 && <div className={styles.total}>
-                        <dt>{plan.interval === 'annual' ? 'Recurring costs' : 'Monthly total'} if approved</dt>
-                        <dd>{plan.interval === 'annual'
-                          ? price(plan) + ' + ' + rand(requested.monthlyAdminCents)
-                          : rand(plan.amountCents + requested.monthlyAdminCents)} / month</dd>
-                      </div>}
-                    </dl>
-                    {requested && requested.setup !== 'self' && <p>Once-off costs are separate. You’ll approve an estimate first.</p>}
-                  </details>
-                </> : <p>{terms.trial_days} {terms.trial_days === 1 ? 'day' : 'days'} free. No payment details required.</p>}
-                {!initialOffer && options.some(item => item.monthly || item.annual) && <details>
-                  <summary>{trial ? 'Choose a paid package' : 'Change package'}</summary>
-                  <select name="offer" aria-label="Owner package" className={auth.select} value={offer} disabled={busy}
-                    onChange={event => { setOffer(event.target.value); setSeparateEmail(false); }}>
-                    {trialAvailable && <option value="free">{terms.trial_days}-day free trial</option>}
-                    {options.map(item => [item.monthly, item.annual].map(option => option &&
-                      <option key={option.key} value={option.key}>{item.name} · {item.range} assets · {price(option)}</option>))}
-                  </select>
-                </details>}
-              </div>}
-            <label className={auth.field}>
-              <span className={auth.label}>Full name</span>
-              <input ref={name} className={auth.input} name="name" autoComplete="name" maxLength={180} required/>
-            </label>
-            <label className={auth.field}>
-              <span className={auth.label}>Email address</span>
-              <input className={auth.input} name="email" type="email" autoComplete="email" maxLength={254} defaultValue={initialEmail} required/>
-            </label>
-            {plan && !invalidPackage && <label className={auth.checkboxRow}>
-              <input className={auth.checkbox} type="checkbox" name="separateEmail" checked={separateEmail}
-                onChange={event => setSeparateEmail(event.target.checked)}/>
-              Send invoices to a different email address
-            </label>}
-            {plan && separateEmail && <label className={auth.field}>
-              <span className={auth.label}>Invoice email address</span>
-              <input className={auth.input} type="email" name="billingEmail" autoComplete="billing email" maxLength={254} required/>
-            </label>}
-            <div className={auth.field}>
-              <label htmlFor="owner-password" className={auth.label}>Password</label>
-              <div className={auth.passwordWrap}>
-                <input id="owner-password" className={[auth.input, auth.passwordInput].join(' ')} name="password"
-                  type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={128}
-                  placeholder="At least 8 characters" required/>
-                <button type="button" className={styles.eye} aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  aria-controls="owner-password" onClick={() => setShowPassword(show => !show)}>
-                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/>
-                    <circle cx="12" cy="12" r="3"/>
-                    {showPassword && <path d="M3 3l18 18"/>}
-                  </svg>
-                </button>
+          </> : <form data-owner-signup-form onSubmit={submit} aria-busy={busy}
+            onInput={() => { if (error) setError(''); }}>
+            <fieldset className={styles.form} disabled={busy}>
+              {pricingError ? <p role="alert" className={auth.fieldError}>{pricingError}</p>
+                : !ready ? <p role="status">Loading your package…</p>
+                : invalidPackage && !mustChoose && <p role="alert">This package is unavailable. <Link href="/pricing?audience=owner">Choose another package</Link></p>}
+              <label className={auth.field}>
+                <span className={auth.label}>Full name</span>
+                <input ref={name} className={auth.input} name="name" autoComplete="name" maxLength={180} required/>
+              </label>
+              <div className={styles.emails}>
+                <div>
+                  <label className={auth.field}>
+                    <span className={auth.label}>Email address</span>
+                    <input className={auth.input} name="email" type="email" autoComplete="email" maxLength={254} defaultValue={initialEmail} required/>
+                  </label>
+                  {plan && !invalidPackage && <button className={styles.billingToggle} type="button" name="separateEmail"
+                    aria-expanded={separateEmail} onClick={() => setSeparateEmail(value => !value)}>
+                    {separateEmail ? 'Use my account email' : 'Use a different billing email'}
+                  </button>}
+                </div>
+                {plan && separateEmail && <label className={auth.field}>
+                  <span className={auth.label}>Invoice email address</span>
+                  <input className={auth.input} type="email" name="billingEmail" autoComplete="billing email" maxLength={254} required/>
+                </label>}
               </div>
+              <div className={auth.field}>
+                <label htmlFor="owner-password" className={auth.label}>Password</label>
+                <div className={auth.passwordWrap}>
+                  <input id="owner-password" className={[auth.input, auth.passwordInput].join(' ')} name="password"
+                    type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={128}
+                    placeholder="At least 8 characters" required/>
+                  <button type="button" className={styles.eye} aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-controls="owner-password" onClick={() => setShowPassword(show => !show)}>
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                      {showPassword && <path d="M3 3l18 18"/>}
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              {plan && !invalidPackage && <label key={offer} className={auth.checkboxRow}>
+                <input className={auth.checkbox} type="checkbox" name="billingAccepted" required/>
+                I agree to pay {rand(plan.amountCents)} per {plan.interval === 'annual' ? 'year' : 'month'} by invoice{held ? ' when billing starts' : ''}.
+              </label>}
+              <label className={auth.checkboxRow}>
+                <input className={auth.checkbox} type="checkbox" name="acceptTerms" required/>
+                <span>I agree to the <a href="/terms-of-service" target="_blank" rel="noopener noreferrer">Terms of Service</a> and acknowledge the <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
+              </label>
+              {error && <p className={auth.fieldError} role="alert">{error}</p>}
+              <button type="submit" className={auth.primaryButton} disabled={busy || !ready || invalidPackage}>
+                {busy ? 'Creating your account…' : trial && trialAvailable ? 'Start my free trial' : 'Create my account'}
+              </button>
+            </fieldset>
+          </form>}
+        </div>
+        <aside className={styles.summary} data-owner-signup-summary data-signup-estimate={plan && !invalidPackage ? '' : undefined}
+          aria-label="Package summary" aria-live="polite">
+          <div className={styles.plan}>
+            <PricingIcon name="stock"/>
+            <div>
+              <h2>{!ready || invalidPackage ? 'Owner packages' : plan && tier ? 'Owner ' + tier.name : 'Owner free trial'}</h2>
+              {ready && !invalidPackage && (plan && tier
+                ? <p>{tier.range} active assets</p>
+                : <p>{terms.trial_days} {terms.trial_days === 1 ? 'day' : 'days'} free. No payment details required.</p>)}
             </div>
-            {plan && !invalidPackage && <label key={offer} className={auth.checkboxRow}>
-              <input className={auth.checkbox} type="checkbox" name="billingAccepted" required/>
-              I agree to pay {rand(plan.amountCents)} per {plan.interval === 'annual' ? 'year' : 'month'} for the Owner software by invoice.
-            </label>}
-            <label className={auth.checkboxRow}>
-              <input className={auth.checkbox} type="checkbox" name="acceptTerms" required/>
-              <span>I agree to the <a href="/terms-of-service" target="_blank" rel="noopener noreferrer">Terms of Service</a> and acknowledge the <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
-            </label>
-            {error && <p className={auth.fieldError} role="alert">{error}</p>}
-            <button type="submit" className={auth.primaryButton} disabled={busy || !ready || invalidPackage}>
-              {busy ? 'Creating your account…' : trial && trialAvailable ? 'Start my free trial' : 'Create my account'}
-            </button>
-          </fieldset>
-        </form>}
+          </div>
+          {canChoose && <details open={mustChoose || undefined}>
+            <summary>{trial ? 'Choose a paid package' : 'Change package'}</summary>
+            <select name="offer" aria-label="Owner package" className={auth.select} value={offer} disabled={busy}
+              onChange={event => { setOffer(event.target.value); setSeparateEmail(false); setError(''); }}>
+              <option value="free" disabled={!trialAvailable}>{trialAvailable ? terms.trial_days + '-day free trial' : 'Choose a package'}</option>
+              {options.map(item => [item.monthly, item.annual].map(option => option &&
+                <option key={option.key} value={option.key}>{item.name} · {item.range} assets · {price(option)}</option>))}
+            </select>
+          </details>}
+          {ready && !invalidPackage && <>
+            {plan && <div className={styles.block}>
+              <div className={styles.line}>Software<strong>{price(plan)}</strong></div>
+              <p>{held ? 'No payment today. We’ll email your invoices.' : 'We’ll email your software invoice. No automatic deductions.'}</p>
+              {createdEmail && !held && <p>Access may require payment or approval after verification.</p>}
+            </div>}
+            {plan && requested && hasHelp ? <OptionalHelp requested={requested} plan={plan}/> : <IncludedFeatures/>}
+          </>}
+        </aside>
       </section>
     </div>
   </main>;

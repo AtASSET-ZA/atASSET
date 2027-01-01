@@ -5,6 +5,7 @@
   --owner-border: #adc7be;
   --owner-canvas: #f3faf8;
   --owner-panel: #fff;
+  --owner-summary: #edf9f3;
   --owner-focus: #07895d;
   display: flex;
   flex-direction: column;
@@ -28,6 +29,7 @@
   --owner-border: #427160;
   --owner-canvas: #0d211a;
   --owner-panel: #162f27;
+  --owner-summary: #1c4034;
   --owner-focus: #72dbaf;
 }
 .shell {
@@ -35,21 +37,28 @@
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: 1.25rem;
-  padding: 1.7rem 5% 3rem;
+  /* Scale the gaps, not the fields, when the header leaves less space. */
+  --space: clamp(.55rem, calc(var(--website-visible-height, 100dvh) * .055 - 1.65rem), 1.25rem);
+  gap: var(--space);
+  padding: var(--space) 4% calc(var(--space) * 1.3);
   background: var(--owner-canvas);
+  container: signup / inline-size;
 }
 .panel {
-  width: min(100%, 38rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 3.4%;
+  width: 92%;
   margin: auto;
-  padding: 1.5rem 2.25rem 2rem;
+  padding: calc(var(--space) + .65rem) 2.5%;
   border: 1px solid color-mix(in srgb, var(--owner-border) 70%, transparent);
   border-radius: 1.35rem;
   background: var(--owner-panel);
   box-shadow: 0 5px 18px #123a2d0d;
   overflow-wrap: anywhere;
 }
-.nav button, .nav a, .form a, .note summary {
+.nav button, .nav a, .form a, .billingToggle, .summary summary {
   background: none;
   border: 0;
   padding: 0;
@@ -67,9 +76,9 @@
   font-weight: 780;
 }
 .title {
-  margin: 0 0 .48rem;
+  margin: 0 0 calc(var(--space) + .3rem);
   color: var(--owner-ink);
-  font-size: clamp(1.6rem, calc(var(--website-design-vw, 1vw) * 4.5), 2rem);
+  font-size: clamp(1.5rem, 3.1cqw, 2.56rem);
   line-height: 1.15;
   letter-spacing: -.045em;
   font-weight: 835;
@@ -85,14 +94,24 @@
   border: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: .75rem;
+  gap: min(var(--space), .96rem);
   --typing-input-fill: var(--owner-panel);
   --typing-field-text: var(--owner-text);
+  --typing-field-placeholder: color-mix(in srgb, var(--owner-text) 75%, var(--owner-panel));
 }
-.form label { color: var(--owner-text); font-size: .84rem; line-height: 1.5; }
-.form label > span:first-child, .form label[for] { color: var(--owner-ink); font-size: 1rem; font-weight: 735; }
+.form label { color: var(--owner-text); font-size: clamp(.82rem, 1.26cqw, 1rem); line-height: 1.38; }
+.form label:has(input[type=checkbox]) + label { margin-top: -.25rem; }
+.emails {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .8rem;
+}
+.emails input { min-width: 0; }
+.form .billingToggle { display: block; margin-top: .34rem; font-size: .92rem; }
+.form label > span:first-child, .form label[for] { color: var(--owner-ink); font-size: 1.06rem; font-weight: 755; }
 .form input[type=checkbox] { margin: .08rem 0 0; accent-color: #007e56; }
-.form input:not([type=checkbox]), .form select {
+.form input:not([type=checkbox]), .summary select {
   min-height: 2.6rem;
   border-color: var(--owner-border);
   border-radius: .54rem;
@@ -100,10 +119,10 @@
   color: var(--owner-text);
   font-size: 1rem;
 }
-.form input::placeholder { color: color-mix(in srgb, var(--owner-text) 75%, var(--owner-panel)); opacity: 1; }
-.form select { appearance: auto; background-image: none; padding-inline: .75rem; }
+.form input::placeholder { color: var(--typing-field-placeholder); opacity: 1; }
+.summary select { appearance: auto; background-image: none; padding-inline: .75rem; }
 .form input[name=password] { padding-right: 3.25rem; }
-.form input:not([type=checkbox]):focus, .form select:focus {
+.form input:not([type=checkbox]):focus, .summary select:focus {
   outline: none;
   border-color: var(--owner-focus);
   box-shadow: 0 0 0 3px #0baf6b24;
@@ -127,64 +146,78 @@
   outline-offset: 2px;
 }
 .form button[type=submit] {
-  margin-top: .4rem;
-  min-height: 2.9rem;
-  font-size: 1.12rem;
+  margin-top: .15rem;
+  min-height: 3.05rem;
+  font-size: 1.27rem;
   font-weight: 800;
   background: #007e56;
   box-shadow: 0 5px 16px #12553912;
   border-radius: .55rem;
 }
 .form button[type=submit]:hover:not(:disabled) { background: #056748; }
-.line, .note dl > div {
+
+.summary {
+  border-radius: 1.15rem;
+  padding: calc(var(--space) + .3rem) 6%;
+  background: var(--owner-summary);
+  color: var(--owner-text);
+  line-height: 1.4;
+  font-size: clamp(.93rem, 1.46cqw, 1.15rem);
+}
+.plan { display: flex; align-items: center; gap: .9rem; }
+.plan svg { width: 2.9rem; flex: none; color: var(--owner-accent); }
+.summary :is(h2, h3, strong) { color: var(--owner-ink); letter-spacing: -.025em; line-height: 1.2; }
+.summary strong { font-weight: 780; }
+.summary :is(h2, h3) { margin: 0; font-weight: 820; }
+.summary h2 { font-size: clamp(1.35rem, 2.5cqw, 2rem); }
+.summary h3 { font-size: 1.24em; }
+.summary p { margin: .25rem 0 0; }
+.summary details, .summary select { margin-top: .6rem; }
+.summary summary { font-size: .93rem; }
+.block {
+  border-top: 1px solid var(--owner-border);
+  margin-top: calc(var(--space) + .2rem);
+  padding-top: calc(var(--space) + .12rem);
+}
+.block p { font-size: .84em; }
+.line {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: .4rem 1rem;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
 }
-.note { color: var(--owner-text); font-size: 1rem; line-height: 1.48; margin: 0 0 .4rem; }
-.line { color: var(--owner-ink); margin-bottom: .45rem; }
-.line strong { font-size: 1.12rem; font-weight: 765; letter-spacing: -.025em; }
+.line strong:last-child { margin-left: auto; text-align: right; }
 .line strong span { white-space: nowrap; }
-.note p, .note dl, .note dd { margin: 0; }
-.note > p:only-child { text-wrap: balance; }
-.note details, .note select { margin-top: .5rem; }
-.note dl > div { margin-top: .5rem; }
-.note dd { font-weight: 700; }
-.note dl + p { margin-top: .6rem; }
-.total { border-top: 1px solid var(--owner-border); padding-top: .6rem; font-weight: 700; }
+.service { margin-top: calc(var(--space) * .88); }
+.service + .service {
+  margin-top: calc(var(--space) * .63);
+  padding-top: calc(var(--space) * .63);
+  border-top: 1px solid var(--owner-border);
+}
+.features {
+  display: grid;
+  gap: var(--space);
+  list-style: none;
+  margin: calc(var(--space) + .15rem) 0 0;
+  padding: 0;
+}
+.features li { display: flex; align-items: center; gap: .8rem; }
+.features svg { width: 1.25em; flex: none; color: var(--owner-focus); }
 
-.panel > section { margin-block: 1rem; color: var(--owner-accent); }
-.panel > section p { color: var(--owner-text); }
-.panel > section strong, .panel > section a:not([target]) { color: var(--owner-ink); }
+.account > section { margin-block: 1rem; color: var(--owner-accent); }
+.account > section p { color: var(--owner-text); }
+.account > section strong, .account > section a:not([target]) { color: var(--owner-ink); }
 .panel [role=alert] { color: #a32626; }
 :global(html:is([data-background='dark'], [data-app-theme='dark'])) .panel [role=alert] { color: #ffb5b5; }
 
-/* Keep the invoice consent and submit action together on short desktop screens. */
-.shell:has([data-signup-estimate]) {
-  position: relative;
-  container: paid-signup / inline-size;
-  gap: .65rem;
-  padding-block: 1rem;
+@container signup (max-width: 70rem) {
+  .panel { width: 100%; gap: 2%; }
+  .summary { padding-inline: 4%; }
 }
-.panel:has([data-signup-estimate]) {
-  padding-block: 1.2rem;
-  width: min(100%, 42rem);
-}
-.form:has([data-signup-estimate]) { gap: .52rem; }
-.form:has([data-signup-estimate]) .note { margin: 0; font-size: .95rem; }
-.form:has([data-signup-estimate]) button[type=submit] { margin-top: .15rem; }
-/* Use the spare space beside the wider paid form for the return link. */
-@container paid-signup (min-width: 76rem) {
-  .nav { position: absolute; top: 1.6rem; left: 5%; }
-}
-:global([data-phone-orientation='landscape']) .shell:has([data-signup-estimate]) { padding-block: .6rem; }
-:global([data-phone-orientation='landscape']) .panel:has([data-signup-estimate]) { padding-block: .88rem; }
-:global([data-phone-orientation='landscape']) .form:has([data-signup-estimate]) { gap: .4rem; }
-@media (max-width: 680px) {
-  :global(html:not(:has([data-website-canvas]))) .shell { padding: 1.25rem 4% 2rem; }
-  :global(html:not(:has([data-website-canvas]))) .panel { padding: 1.4rem 5%; border-radius: 1rem; }
-  :global(html:not(:has([data-website-canvas]))) .nav :is(button, a) { font-size: 1rem; }
-  :global(html:not(:has([data-website-canvas]))) .form :is(input:not([type=checkbox]), select) { min-height: 2.85rem; }
+@container signup (max-width: 54rem) {
+  .panel { grid-template-columns: minmax(0, 1fr); max-width: 38rem; gap: 1.25rem; padding: 1.35rem 5%; }
+  .summary { grid-row: 1; padding: 1.25rem; }
+  .features { gap: .55rem; }
+  .nav :is(button, a) { font-size: 1rem; }
 }
